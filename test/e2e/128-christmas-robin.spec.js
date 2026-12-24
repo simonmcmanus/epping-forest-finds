@@ -1,0 +1,109 @@
+// @ts-check
+// The Christmas robin: between 24 December and 5 January a robin lands on the Nearby panel while snow falls once.
+// The app leaves it out under browser automation (the rest of the suite runs on real dates), so these specs opt in.
+const { test, expect } = require("@playwright/test");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+
+const IN_SEASON = new Date("2026-12-28T12:00:00Z");
+const OUT_OF_SEASON = new Date("2027-01-06T12:00:00Z");
+
+async function open(page, { date = IN_SEASON } = {}) {
+  await page.clock.setFixedTime(date);
+  await page.addInitScript(() => { window.__ffChristmasRobinOn = true; });
+  await setup(page, "/nearby");
+}
+
+const robin = (page) => page.getByRole("button", { name: "Christmas robin" });
+const snow = (page) => page.locator(".christmas-snow");
+
+// Feet on the panel's top edge (the phone's bottom sheet), or tucked into its top corner (the side panel).
+async function expectPerched(page) {
+  await expect.poll(async () => {
+    const bird = await robin(page).boundingBox();
+    const panel = await page.locator("#inspector").boundingBox();
+    const mobile = (page.viewportSize()?.width ?? 0) <= 760;
+    const vertical = mobile ? Math.abs(bird.y + bird.height - panel.y) : Math.abs(bird.y - panel.y - 4);
+    const onRight = bird.x > panel.x + panel.width / 2 && bird.x + bird.width <= panel.x + panel.width;
+    return vertical <= 2 && onRight;
+  }).toBe(true);
+}
+
+test.describe("with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("the robin flies in to the Nearby panel while snow falls once, then nothing is left moving", async ({ page }) => {
+    await open(page);
+    await expect(snow(page)).toBeAttached();
+    await expect(snow(page)).toHaveCSS("pointer-events", "none");
+    await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
+    await expectPerched(page);
+    await expect.poll(() => page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
+    const size = await robin(page).boundingBox();
+    expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
+
+    // The same session does not get the flight or the snow again.
+    await page.reload();
+    await expect(robin(page)).toBeVisible();
+    await expect(robin(page)).not.toHaveClass(/is-arriving/);
+    await expect(snow(page)).toHaveCount(0);
+  });
+
+  test("tapping the robin makes it hop and turn round", async ({ page }) => {
+    await open(page);
+    await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
+    const facing = () => page.locator(".christmas-robin-face").evaluate((el) => getComputedStyle(el).transform);
+    const before = await facing();
+    await robin(page).click();
+    await expect(robin(page)).toHaveClass(/is-hopping/);
+    await expect(robin(page)).not.toHaveClass(/is-hopping/);
+    await expect.poll(facing).toBe("matrix(-1, 0, 0, 1, 0, 0)");
+    expect(before).not.toBe("matrix(-1, 0, 0, 1, 0, 0)");
+    await robin(page).click();
+    await expect.poll(facing).toBe("none");
+  });
+});
+
+test("with reduced motion the robin is already perched and still, with no snow", { tag: "@desktop" }, async ({ page }) => {
+  await open(page);
+  await expect(robin(page)).toBeVisible();
+  await expectPerched(page);
+  await expect(snow(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test("the robin stays with the panel, and is hidden when it is minimised or another screen is open", { tag: "@desktop" }, async ({ page }) => {
+  await open(page);
+  await expectPerched(page);
+
+  if ((page.viewportSize()?.width ?? 0) <= 760) {
+    await page.locator("#inspectorDragHandle").focus();
+    await page.keyboard.press("ArrowUp");
+    await expectPerched(page);
+  }
+
+  await page.evaluate(() => setInspectorMinimized(true));
+  await expect(robin(page)).toBeHidden();
+  await page.evaluate(() => setInspectorMinimized(false));
+  await expect(robin(page)).toBeVisible();
+
+  await page.click("#settingsToggle");
+  await expect(robin(page)).toBeHidden();
+  await page.click("#nearbyToggle");
+  await expect(robin(page)).toBeVisible();
+  await expectPerched(page);
+});
+
+test("outside 24 December to 5 January there is no robin or snow at all", async ({ page }) => {
+  await open(page, { date: OUT_OF_SEASON });
+  await waitForUiToSettle(page);
+  await expect(page.locator(".christmas-robin, .christmas-snow")).toHaveCount(0);
+});
+
+test("snapshot: Nearby with the Christmas robin", async ({ page }) => {
+  await open(page);
+  await expect(robin(page)).toBeVisible();
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+  await expectPerched(page);
+  await expect(page).toHaveScreenshot("nearby-christmas-robin.png", { fullPage: false });
+});

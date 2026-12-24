@@ -1,0 +1,111 @@
+// The Christmas robin: from 24 December to 5 January a small robin flies in to the top edge of the Nearby panel while
+// light snow falls once over the map. All movement is CSS (css/map-ui.css) and finishes; nothing here loops.
+// Outside those days nothing is added to the page. Loaded before app.js, which starts it.
+
+const CHRISTMAS_ROBIN_SEEN_KEY = "ff-christmas-robin-seen"; // sessionStorage: the flight and snow have played
+const CHRISTMAS_ROBIN_FLAKES = 28;
+
+// 24 December to 5 January inclusive, by the device's local date, every year.
+function christmasRobinSeason(date = new Date()) {
+  const month = date.getMonth();
+  const day = date.getDate();
+  return (month === 11 && day >= 24) || (month === 0 && day <= 5);
+}
+
+// Original artwork: a round brown robin with a red breast, standing with its feet on the bottom edge.
+const CHRISTMAS_ROBIN_SVG = `<svg viewBox="0 0 44 40" width="44" height="40" aria-hidden="true" focusable="false">
+<g stroke="#4a3422" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M19 33v6m-3 0h6M27 33v6m-3 0h6"/></g>
+<g class="christmas-robin-body">
+<path fill="#6b4a2f" d="M14 24 2 17c-1 4 2 10 11 13z"/>
+<path fill="#7d5636" d="M11 24c0-8 7-13 14-13 1-5 5-8 9-7 4 1 6 5 5 9 0 12-6 21-16 21-7 0-12-4-12-10z"/>
+<path fill="#d9482f" d="M39 12c0 12-5 20-14 21-4-3-4-10 1-14 3-2 6-3 6-7 1-3 7-3 7 0z"/>
+<path fill="#e9ddc8" d="M25 33c-6 1-11-2-12-6 5 0 9 1 12 6z"/>
+<path class="christmas-robin-wing" fill="#5c3f28" d="M14 21c6-4 13-2 14 3-4 5-12 4-14-3z"/>
+<path fill="#e0a526" d="m38 10 6 2-6 3z"/>
+<circle cx="33" cy="10" r="2" fill="#1d1712"/><circle cx="33.6" cy="9.4" r=".7" fill="#fff"/>
+</g></svg>`;
+
+// The robin itself: a button holding the artwork. Also drawn by the design-system guide.
+function christmasRobinElement() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "christmas-robin";
+  button.setAttribute("aria-label", "Christmas robin");
+  button.innerHTML = `<span class="christmas-robin-flight"><span class="christmas-robin-hop"><span class="christmas-robin-face">${CHRISTMAS_ROBIN_SVG}</span></span></span>`;
+  return button;
+}
+
+function christmasRobinTap(button) {
+  button.classList.remove("is-arriving", "is-hopping");
+  void button.offsetWidth; // a tap during a hop starts it again
+  button.classList.toggle("is-turned");
+  button.classList.add("is-hopping");
+}
+
+function christmasSnowFall(stage) {
+  const layer = document.createElement("div");
+  layer.className = "christmas-snow";
+  layer.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < CHRISTMAS_ROBIN_FLAKES; i += 1) {
+    const flake = document.createElement("i");
+    // Spread across the width, with staggered starts, sizes and drift (fixed steps, so no randomness).
+    flake.style.left = `${(i * 37) % 100}%`;
+    flake.style.setProperty("--flake-delay", String(((i * 5) % 28) / 50));
+    flake.style.setProperty("--flake-drift", String((i % 5) - 2));
+    flake.style.setProperty("--flake-scale", String(0.6 + (i % 4) * 0.2));
+    layer.append(flake);
+  }
+  stage.append(layer);
+  const falls = typeof layer.getAnimations === "function" ? layer.getAnimations({ subtree: true }) : [];
+  Promise.allSettled(falls.map((fall) => fall.finished)).then(() => layer.remove());
+}
+
+let christmasRobin = null; // { button, observer, place }
+
+function christmasRobinSeen() {
+  try { return sessionStorage.getItem(CHRISTMAS_ROBIN_SEEN_KEY) === "1"; } catch { return false; }
+}
+
+function removeChristmasRobin() {
+  if (!christmasRobin) return;
+  christmasRobin.observer?.disconnect();
+  window.removeEventListener("resize", christmasRobin.place);
+  christmasRobin.button.remove();
+  document.querySelector(".christmas-snow")?.remove();
+  christmasRobin = null;
+}
+
+// Adds or removes the robin to match today's date. Safe to call again (boot, and each return to the foreground).
+function syncChristmasRobin(panel, now = new Date()) {
+  // Automated browsers are left without it unless a test asks: the rest of the suite runs on the real date, and its
+  // screenshots must not change for two weeks a year.
+  const automated = navigator.webdriver && !window.__ffChristmasRobinOn;
+  if (!panel?.parentElement || automated || !christmasRobinSeason(now)) { removeChristmasRobin(); return; }
+  if (christmasRobin) return;
+  const stage = panel.parentElement;
+  const button = christmasRobinElement();
+  if (!christmasRobinSeen() && !prefersReducedMotion()) button.classList.add("is-arriving");
+  button.addEventListener("click", () => christmasRobinTap(button));
+  // The flight starts the first time the robin is on screen (CSS), and the snow and the session mark go with it.
+  button.addEventListener("animationstart", (event) => {
+    if (event.animationName !== "christmas-robin-fly" || christmasRobinSeen()) return;
+    try { sessionStorage.setItem(CHRISTMAS_ROBIN_SEEN_KEY, "1"); } catch { /* it may play again after a reload */ }
+    christmasSnowFall(stage);
+  });
+  button.addEventListener("animationend", (event) => {
+    if (event.animationName === "christmas-robin-peck") button.classList.remove("is-arriving");
+    if (event.animationName === "christmas-robin-hop") button.classList.remove("is-hopping");
+  });
+  // The panel clips its own content, so the robin is its sibling and follows its box (drag, resize, height glide).
+  const place = () => {
+    button.style.setProperty("--robin-top", `${panel.offsetTop}px`);
+    button.style.setProperty("--robin-right", `${panel.offsetLeft + panel.offsetWidth}px`);
+    button.classList.toggle("is-crowded", panel.offsetTop < button.offsetHeight); // no room above a full-height sheet
+  };
+  stage.append(button);
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
+  observer?.observe(panel);
+  window.addEventListener("resize", place);
+  christmasRobin = { button, observer, place };
+  place();
+}

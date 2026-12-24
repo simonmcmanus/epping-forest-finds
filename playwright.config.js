@@ -58,6 +58,7 @@ const mobileTestMatch = [
   "**/108-map-recentre-community-far.spec.js",
   "**/109-row-icons-top.spec.js",
   "**/127-settings-ring-centred.spec.js",
+  "**/128-christmas-robin.spec.js",
   "**/13-*.spec.js",
   "**/29-cookie-consent.spec.js",
   "**/39-permission-asks.spec.js",

@@ -1117,6 +1117,7 @@ globalThis.__forestFindsTest = {
   arrivalStep,
   sunsetTime,
   sunsetLineText,
+  christmasRobinSeason,
   arrivalLineText,
   arrivalRadiusMetres,
   syncArrival,
@@ -1286,7 +1287,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/walk-confetti.js", "js/walk-screen.js", "js/walk-share.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/walk-confetti.js", "js/walk-screen.js", "js/walk-share.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -28127,6 +28128,20 @@ test("memoised tag and search normalisation return identical output on repeated 
   assert.equal(app.normalizeTag("Blue Plaque"), "blue_plaque");
   for (let n = 0; n < 20200; n += 1) assert.equal(app.normalizeSearchText(`Name-${n}`), `name ${n}`);
   assert.equal(app.normalizeSearchText("St Mary's Church"), "st marys church");
+});
+
+// --- The Christmas robin (js/christmas-robin.js) ---
+
+test("the Christmas robin is in season from 24 December to 5 January, by the device's local date, every year", () => {
+  const on = (...parts) => app.christmasRobinSeason(new Date(...parts));
+  assert.equal(on(2026, 11, 23, 23, 59), false, "23 December is too early");
+  assert.equal(on(2026, 11, 24, 0, 0), true);
+  assert.equal(on(2026, 11, 31, 12), true);
+  assert.equal(on(2027, 0, 1, 12), true);
+  assert.equal(on(2027, 0, 5, 23, 59), true);
+  assert.equal(on(2027, 0, 6, 0, 0), false, "gone after 5 January");
+  assert.equal(on(2027, 5, 24, 12), false);
+  assert.equal(on(2030, 11, 25, 12), true);
 });
 
 // --- The Nearby sunset line (js/sunset.js) ---
