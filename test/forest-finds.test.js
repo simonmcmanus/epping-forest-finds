@@ -506,6 +506,7 @@ globalThis.__forestFindsTest = {
   walkInfoExpandableHtml,
   formatWalkTime,
   overviewItemsForActiveFilter,
+  uniqueSortedOverviewEntries,
   scanOverviewItemsAround,
   distanceFromPointToPath,
   nearbyWaymarkedPathsWithinDistance,
@@ -4333,6 +4334,18 @@ test("nearbyHeadingUpActive returns false when a location is selected", () => {
   app.state.compassHeading = 45;
   app.state.selected = { type: "tree", item: { id: "t1", ...makePoint(app, 0.001, 0) } };
   assert.equal(app.nearbyHeadingUpActive(), false);
+});
+
+test("a trail and a pond that share a name are both kept in the Nearby list", () => {
+  const trail = { type: "path", item: { key: "Long Running" }, metres: 10 };
+  const pond = { type: "water", item: { name: "Long Running" }, metres: 20 };
+  const listed = app.uniqueSortedOverviewEntries([trail, pond, { ...trail, metres: 30 }]);
+  assert.deepEqual(Array.from(listed, (entry) => [entry.type, entry.metres]), [["path", 10], ["water", 20]]);
+});
+
+test("a Nearby entry with nothing behind it is left out rather than breaking the list", () => {
+  const listed = app.uniqueSortedOverviewEntries([{ type: "landmark", metres: 5 }, { type: "water", item: { name: "Pond" }, metres: 8 }]);
+  assert.deepEqual(Array.from(listed, (entry) => entry.type), ["water"]);
 });
 
 test("nearbyHeadingUpActive returns true in overview mode with location and compass", () => {

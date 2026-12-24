@@ -3974,7 +3974,8 @@ function resolvePlaceKind(place) {
   return placeLabelFilterKey(place) || "landmark";
 }
 
-function overviewEntryKey(entry) {
+// Identifies an entry across every type, for de-duplication. The row's own key (overviewEntryKey) is only unique within its type.
+function overviewDedupeKey(entry) {
   if (!entry || !entry.item) return "";
   if (entry.type === "tree") return `tree:${treeHashKey(entry.item)}`;
   if (entry.type === "town-tree") return `towntree:${entry.item.id}`;
@@ -3987,7 +3988,7 @@ function overviewEntryKey(entry) {
 function uniqueSortedOverviewEntries(entries) {
   const unique = new Map();
   for (const entry of entries) {
-    const key = overviewEntryKey(entry);
+    const key = overviewDedupeKey(entry);
     if (!key) continue;
     const existing = unique.get(key);
     if (!existing || entry.metres < existing.metres) unique.set(key, entry);
