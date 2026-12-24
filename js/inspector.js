@@ -2543,11 +2543,11 @@ function animateNearestItemReorder(previousPositions) {
   });
 }
 
-// The forest's own Nearby list, not a town page or the towns view (css/map-ui.css, the Christmas robin).
+// The forest's own Nearby list, not a town page, the towns view or the Walks page (css/map-ui.css, the Christmas robin).
 function markForestNearby() {
   const scope = townCategoryScope();
   const town = state.townChoosing || state.townSlug || _serverRenderedTownPage || onTownsPage() || (scope && !scope.def.synthetic);
-  els.inspector.classList.toggle("is-forest-nearby", !town);
+  els.inspector.classList.toggle("is-forest-nearby", !town && !walksPageShowing());
 }
 
 function isOverviewScreenActive() {

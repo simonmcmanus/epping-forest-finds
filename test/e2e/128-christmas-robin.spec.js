@@ -76,8 +76,13 @@ test.describe("with motion", () => {
     await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
     const facing = () => page.locator(".christmas-robin-face").evaluate((el) => getComputedStyle(el).transform);
     const before = await facing();
+    // The hop is over in under half a second, so it is recorded in the page rather than polled for.
+    await robin(page).evaluate((el) => {
+      new MutationObserver(() => { if (el.classList.contains("is-hopping")) el.dataset.hopped = "yes"; })
+        .observe(el, { attributes: true, attributeFilter: ["class"] });
+    });
     await robin(page).click();
-    await expect(robin(page)).toHaveClass(/is-hopping/);
+    await expect(robin(page)).toHaveAttribute("data-hopped", "yes");
     await expect(robin(page)).not.toHaveClass(/is-hopping/);
     await expect.poll(facing).toBe("matrix(-1, 0, 0, 1, 0, 0)");
     expect(before).not.toBe("matrix(-1, 0, 0, 1, 0, 0)");
@@ -114,6 +119,21 @@ test("the robin stays with the panel, and is hidden when it is minimised or anot
   await page.click("#nearbyToggle");
   await expect(robin(page)).toBeVisible();
   await expectPerched(page);
+});
+
+test("the robin is not on the Walks page, and comes back with Nearby", { tag: "@desktop" }, async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+  await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+  await open(page, { path: "/walks" });
+  const walkCard = page.locator("#inspectorBody .walk-card").first();
+  await expect(walkCard).toBeVisible();
+  await expect(page.locator(".christmas-robin")).toBeHidden();
+
+  await page.click("#nearbyToggle");
+  await expect(robin(page)).toBeVisible();
+  await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+  await expect(walkCard).toBeVisible();
+  await expect(page.locator(".christmas-robin")).toBeHidden();
 });
 
 test("outside 24 December to 5 January there is no robin or snow at all", async ({ page }) => {
