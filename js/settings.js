@@ -374,12 +374,14 @@ function settingsMotionRowHtml() {
 }
 
 const SETTINGS_OFFLINE_SIGNIN_NOTE = "You're offline. Signing in needs an internet connection.";
+const SETTINGS_OFFLINE_SIGNOUT_NOTE = "You're offline. Signing out needs an internet connection.";
 
 // True only for a "not in the beta" answer received since `since`: a stored one, or one left standing because
-// the request failed or the device is offline, never tells a signed-in person they are outside the beta.
+// the request failed or the device is offline, never tells a signed-in person they are outside the beta. Nor does
+// one the server marked unsure (it could not check).
 function settingsNotInBeta(since) {
   const answer = typeof communityFeatureCache === "function" ? communityFeatureCache() : null;
-  return Boolean(answer && !answer.community && answer.at >= since);
+  return Boolean(answer && !answer.community && !answer.unsure && answer.at >= since);
 }
 
 function settingsSetAccountNote(text) {
@@ -389,7 +391,7 @@ function settingsSetAccountNote(text) {
   note.hidden = !text;
 }
 
-function settingsClearOfflineSigninNote() {
+function settingsClearOfflineNote() {
   settingsSetAccountNote("");
 }
 
@@ -397,20 +399,21 @@ function settingsClearOfflineSigninNote() {
 function settingsSetAccountBody(body, html) {
   if (body.innerHTML === html) return;
   body.innerHTML = html;
-  settingsClearOfflineSigninNote();
+  settingsClearOfflineNote();
 }
 
-// On the web Sign in and Merge leave the app for the provider, which offline would end on a browser error page.
+// On the web Sign in, Sign out and Merge leave the app, which offline would end on a browser error page.
 function setupSettingsAccountRow() {
   const body = document.getElementById("settingsAccountBody");
   if (!body || Native.isNative) return;
   body.addEventListener("click", (event) => {
-    if (navigator.onLine || !event.target.closest("#settingsSignIn, #settingsMerge")) return;
+    const control = !navigator.onLine && event.target.closest("#settingsSignIn, #settingsSignOut, #settingsMerge");
+    if (!control) return;
     event.preventDefault();
-    settingsSetAccountNote(SETTINGS_OFFLINE_SIGNIN_NOTE);
+    settingsSetAccountNote(control.id === "settingsSignOut" ? SETTINGS_OFFLINE_SIGNOUT_NOTE : SETTINGS_OFFLINE_SIGNIN_NOTE);
   });
-  window.removeEventListener("online", settingsClearOfflineSigninNote);
-  window.addEventListener("online", settingsClearOfflineSigninNote);
+  window.removeEventListener("online", settingsClearOfflineNote);
+  window.addEventListener("online", settingsClearOfflineNote);
 }
 
 // The Settings sign-in control. Drawn at once from the last known account (so the screen never flashes an

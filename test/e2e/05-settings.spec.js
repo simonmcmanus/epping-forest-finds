@@ -833,7 +833,7 @@ test.describe("Settings Your account", () => {
     let releaseFeatures;
     const gate = new Promise((resolve) => { releaseFeatures = resolve; });
     // A stored "off" answer from earlier: it must not be what the person is told from.
-    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false, at: Date.now() - 60000, v: 2 })));
     await page.route("**/api/features**", async (route) => {
       await gate;
       try { await route.fulfill(json({ community: false })); } catch {} // a request the client already gave up on
@@ -855,7 +855,7 @@ test.describe("Settings Your account", () => {
     ["the server answers with an error", (page) => page.route("**/api/features**", (route) => route.fulfill({ status: 503 }))],
   ]) {
     test(`a signed-in person is not told they are outside the beta from a stored answer when ${when}`, async ({ page }) => {
-      await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+      await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false, at: Date.now() - 60000, v: 2 })));
       await fail(page);
       await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: true, name: "Sam", account: "acct-aaaa" })));
       await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
@@ -876,23 +876,24 @@ test.describe("Settings Your account", () => {
     await expect(access).not.toContainText(NOT_IN_BETA);
   });
 
-  for (const [control, signedIn] of [["Sign in", false], ["Merge another sign-in", true]]) {
-    test(`offline, tapping ${control} stays in the app and says signing in needs a connection`, async ({ page, context }) => {
+  const OFFLINE_SIGN_OUT = "You're offline. Signing out needs an internet connection.";
+  for (const [control, signedIn, noteText, doing] of [["Sign in", false, OFFLINE_SIGN_IN, "signing in"], ["Merge another sign-in", true, OFFLINE_SIGN_IN, "signing in"], ["Sign out", true, OFFLINE_SIGN_OUT, "signing out"]]) {
+    test(`offline, tapping ${control} stays in the app and says ${doing} needs a connection`, async ({ page, context }) => {
       const logins = [];
-      page.on("request", (req) => { if (req.url().includes("/api/auth/login")) logins.push(req.url()); });
+      page.on("request", (req) => { if (/\/api\/auth\/(login|logout)/.test(req.url())) logins.push(req.url()); });
       await openAccess(page, { community: true, signedIn });
       const access = page.locator("#settingsAccount");
       const link = access.getByRole("link", { name: control });
       await expect(link).toBeVisible();
       await context.setOffline(true);
       await link.click();
-      const note = access.getByRole("status").filter({ hasText: OFFLINE_SIGN_IN });
+      const note = access.getByRole("status").filter({ hasText: noteText });
       await expect(note).toBeVisible();
       expect(new URL(page.url()).pathname).toBe("/settings");
       await expect(link).toBeVisible();
       expect(logins).toEqual([]);
       await context.setOffline(false);
-      await expect(access).not.toContainText(OFFLINE_SIGN_IN);
+      await expect(access).not.toContainText(noteText);
     });
   }
 

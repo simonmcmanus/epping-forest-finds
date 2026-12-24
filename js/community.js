@@ -273,6 +273,8 @@ async function communityFetchFeatures() {
     if (!response.ok) return false;
     const data = await response.json();
     communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now(), v: 2 };
+    // The server could not check membership: the "no" keeps Community off but is not one to tell the person.
+    if (data && data.unsure) communityFeaturesMemory.unsure = true;
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
     communityAddCheckToOpenTreeDetail();

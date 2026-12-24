@@ -131,18 +131,21 @@ async function grant(store, account, code, used) {
   return { ok: true };
 }
 
-// Does this signed-in account have beta access? A store that cannot be read never grants.
-async function betaMember(store, session) {
+// Does this signed-in account have beta access? A store that cannot be read never grants. With `{ strict: true }` it
+// throws instead, for callers (features.js) that must tell "not a member" from "cannot tell".
+async function betaMember(store, session, { strict = false } = {}) {
   if (!session || !session.sub) return false;
   try {
     const { accountOf } = require("./community-account");
-    const account = await accountOf(store, session);
+    // The store's get reads a failure as "no alias"; a strict caller must hear about it.
+    const account = await accountOf(strict ? { get: (key) => store.getStrict(key) } : store, session);
     const member = await store.getStrict(`${USER_PREFIX}${account}`);
     if (!member) return false;
     // The code is the authority: a revoked or re-claimed code ends access even if clean-up never ran.
     const record = await store.getStrict(`${CODE_PREFIX}${member.code}`);
     return Boolean(record && record.claimedBy === account && !(await revokedAtOf(store, member.code, record)));
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return false;
   }
 }

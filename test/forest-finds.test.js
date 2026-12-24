@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null, fetchImpl = null } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -394,7 +394,7 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     // history.state carrying the depth, and on back() delivering a popstate, so a stub that
     // only rewrote the hash could not exercise any of it.
     history,
-    fetch: async () => { throw new Error("fetch should not run in tests"); },
+    fetch: fetchImpl || (async () => { throw new Error("fetch should not run in tests"); }),
     setTimeout,
     clearTimeout,
     setInterval,
@@ -1137,6 +1137,8 @@ globalThis.__forestFindsTest = {
   communityPointsPhrase,
   communityEnabled,
   communityFeaturesKnown,
+  communityRefreshFeatures,
+  settingsNotInBeta,
   communityNudgeCueText,
   communityProximityTier,
   communityQuietSub,
@@ -10497,6 +10499,17 @@ test("a Community answer cached before the empty-list rule changed is ignored un
     if (saved === null) app.localStorage.removeItem("ff-features-v1"); else app.localStorage.setItem("ff-features-v1", saved);
   }
 });
+
+for (const [answer, told] of [[{ community: false }, true], [{ community: false, unsure: true }, false]]) {
+  test(`a signed-in person ${told ? "is" : "is not"} told they are outside the beta when the server answers ${JSON.stringify(answer)}`, async () => {
+    const own = loadAppForTests({ fetchImpl: async () => ({ ok: true, json: async () => answer }) });
+    own.navigator.onLine = true;
+    const since = Date.now();
+    await own.communityRefreshFeatures();
+    assert.equal(own.communityEnabled(), false);
+    assert.equal(own.settingsNotInBeta(since), told);
+  });
+}
 
 test("settings Your account offers email updates only to someone who is not invited", () => {
   const saved = app.localStorage.getItem("ff-features-v1");
