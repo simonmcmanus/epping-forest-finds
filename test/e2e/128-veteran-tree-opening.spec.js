@@ -143,7 +143,7 @@ test.describe("with motion", () => {
       await settle(page);
       const screens = await page.evaluate(() => window.__screens);
       expect(screens, "no flash of the Nearby list once the tree has opened").toEqual(["tree"]);
-      expect((await recorded(page)).filter((a) => a.name === "inspectorTitleEmoji").length, "one opening").toBe(1);
+      expect((await recorded(page)).filter((a) => a.name === "inspectorTitleEmoji").map((a) => a.state), "one opening, played to its end").toEqual(["finished"]);
     });
 
     test("the arrow follows a change of heading in the middle of its swing", async ({ page }) => {

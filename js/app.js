@@ -800,8 +800,9 @@ async function revealMapCenteredOnUser() {
   await new Promise((resolve) => setTimeout(resolve, 320));
 
   // Apply the launch URL's own screen after the wait so it overrides the overview snap. A /find/
-  // landing the loader has already selected keeps its panel rather than re-rendering the same one.
-  if ((!findLandingSlug() || !state.selected) && !communityScreenOpen() && !readerLeftLaunchScreen) applySelectionFromHash();
+  // landing or deep link the loader has already selected keeps its panel rather than re-rendering the same one
+  // (a redraw would cut a tree page's opening short).
+  if ((!findLandingSlug() || !state.selected) && !communityScreenOpen() && !readerLeftLaunchScreen && !launchScreenOpen()) applySelectionFromHash();
 
   // Fade overlay and animate camera to final position simultaneously.
   // Use fresh points (not stale pre-wait revealPoints) to avoid animating back
