@@ -9732,7 +9732,12 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   const flatFrameWeight = plainNearby ? flatNearbyFrameWeight() : 0;
   const bottomFrame = flatFrameWeight > 0 ? bottomEdgeRadiusFrame(focusRect) : null;
   const blendedWithTilt = bottomFrame != null && flatFrameWeight < 1;
-  const tiltFocus = !bottomFrame || blendedWithTilt ? nearbyNavigationFocusPoint(focusRect, useFinalBrowseState) : null;
+  // While the ahead view is left, the ring is solved for the pivot it lands on, not the low one still easing up: a ring
+  // fitted around a low pivot needs a far wider zoom, and the target would swing as the pivot rose.
+  const leavingAhead = !options.animate && !state.aheadView && state.aheadTransition
+    && !state.aheadTransition.anchorOnly && !state.aheadTransition.withSlide;
+  const ringFinal = useFinalBrowseState || Boolean(leavingAhead);
+  const tiltFocus = !bottomFrame || blendedWithTilt ? nearbyNavigationFocusPoint(focusRect, ringFinal) : null;
   const focus = ahead ? aheadFocusPoint(focusRect) : bottomFrame
     ? (blendedWithTilt
       ? {
@@ -9747,14 +9752,14 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   if (ahead) {
     maxScale = aheadScaleAtPitch(ahead, focusRect);
   } else if (blendedWithTilt) {
-    const tiltScale = maxNearbyHeadingUpScale(tiltFocus, focusRect, useFinalBrowseState);
+    const tiltScale = maxNearbyHeadingUpScale(tiltFocus, focusRect, ringFinal);
     maxScale = tiltScale > 0 ? tiltScale + (bottomFrame.scale - tiltScale) * flatFrameWeight : bottomFrame.scale;
   } else {
     maxScale = bottomFrame
       ? bottomFrame.scale
       : selectedNavigationHeadingUpActive()
         ? maxHeadingUpNavigationScale(focus, focusRect)
-        : maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState);
+        : maxNearbyHeadingUpScale(focus, focusRect, ringFinal);
   }
   // An expanded group is pivoted on its own centre (state.nearbyAnchor), so zooming past the
   // bounding-box fit keeps it centred. Raised before resolveHeadingUpTargetScale applies its
