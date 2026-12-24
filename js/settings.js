@@ -278,6 +278,7 @@ function settingsFormHtml() {
       ${Native.isNative ? "" : offlineSaveStatusHtml()}
       ${Native.isNative ? "" : appUpdateStatusHtml()}
       <p class="settings-description">Vibe coded by <a href="https://simonmcmanus.com" target="_blank" rel="noopener noreferrer">Simon McManus</a></p>
+      <p class="settings-description">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></p>
       <p id="dataUpdateNote" class="report-note"${state.dataUpdateAvailable ? "" : " hidden"}>New map data has been downloaded. <button id="dataUpdateReloadButton" class="inline-text-button" type="button">Reload now</button> to see it.</p>
       ${Native.data ? nativeDataHtml() : ""}
       <details class="settings-troubleshooting" id="settingsTroubleshooting">

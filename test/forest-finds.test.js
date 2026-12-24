@@ -10505,6 +10505,22 @@ test("settings form shows the app version", () => {
   assertHasElement(html, "span#appVersionDisplay", "settings form should include the version span for dynamic updates");
 });
 
+test("Settings > About credits OpenStreetMap for the map data and links to its copyright page", () => {
+  const html = app.settingsFormHtml();
+  const about = html.slice(html.indexOf(">About</h3>"));
+  assertShowsText(about, "Map data © OpenStreetMap contributors", "About should credit OpenStreetMap");
+  assertElementShowsText(about, 'p.settings-description a[href="https://www.openstreetmap.org/copyright"][target="_blank"]', "OpenStreetMap");
+});
+
+test("the privacy policy tells iPhone app users what Apple Health, locked-phone location, alerts, widgets and the Watch do", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assertElementShowsText(html, "h2#iphone-app", "The iPhone app");
+  for (const topic of ["Apple Health", "Location with your phone locked", "Notifications", "Widgets", "Apple Watch"]) {
+    assert.ok(queryHtmlAll(html, "li strong").some((el) => htmlNodeText(el) === topic), `the policy should cover ${topic}`);
+  }
+  assertShowsText(html, "it never reads your Health data", "the policy should say Health is write-only");
+});
+
 test("settings form's walking-time value is hidden from assistive tech in favour of the slider's own aria-valuetext", () => {
   resetData(app);
   app.state.userLocation = null;
