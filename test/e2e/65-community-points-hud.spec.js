@@ -30,7 +30,7 @@ const FACE = Buffer.from(
 const SAM = { signedIn: true, name: "Sam Walker", account: "acct-sam", picture: PICTURE };
 
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
-const scoreOf = (points, extra = {}) => ({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0, ...extra });
+const scoreOf = (points, extra = {}) => ({ generatedAt: 1, points, reports: 0, verified: points, confirmed: 0, validated: 0, fixed: 0, keptRank: 0, ...extra });
 
 // An earn of two coins counts up one at a time, and the pill may be seen at the middle number or not, so the digits are
 // required to start and end where they should and only ever climb, not to show every step. That the model really
@@ -1091,32 +1091,32 @@ test.describe("Earning points", () => {
   });
 
   test("the pill's coin follows its level: a score over a threshold swaps the coin", async ({ page }) => {
-    await openApp(page, { points: 4 });
-    await expectPoints(page, "4", "4 coins");
+    await openApp(page, { points: 24 });
+    await expectPoints(page, "24", "24 coins");
     await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "seedling");
     await page.evaluate(() => {
-      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 5, reports: 0, verified: 5, confirmed: 0, validated: 0, fixed: 0 }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 25, reports: 0, verified: 25, confirmed: 0, validated: 0, fixed: 0, keptRank: 0 }));
       pointsHudSync();
     });
-    await expectPoints(page, "5", "5 coins");
+    await expectPoints(page, "25", "25 coins");
     await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "sapling");
   });
 
   test("crossing a level swaps the pill's coin as the chip lands, not while it is still in the air", async ({ page }) => {
     await watchPoints(page);
-    await openApp(page, { path: TREE_PATH, points: 99 });
-    await expectPoints(page, "99", "99 coins");
+    await openApp(page, { path: TREE_PATH, points: 249 });
+    await expectPoints(page, "249", "249 coins");
     await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "warden");
     const verify = await readyToVerify(page);
     await page.evaluate(() => { window.__holdChip = true; });
     await verify.click();
     await page.waitForFunction(() => window.__pointsRec.held);
-    // The total is already 100 underneath, and a refresh while the chip flies must not move the coin.
+    // The total is already 250 underneath, and a refresh while the chip flies must not move the coin.
     const midFlight = await page.evaluate(() => { pointsHudSync(); return { coin: document.querySelector("#navPoints img.nav-points-coin").dataset.coin, number: document.querySelector("#navPoints .nav-points-num").textContent }; });
-    expect(midFlight).toEqual({ coin: "warden", number: "99" });
+    expect(midFlight).toEqual({ coin: "warden", number: "249" });
     await page.evaluate(() => window.__heldChip.animation.finish());
     await celebrationFinished(page);
-    await expectPoints(page, "100", "100 coins");
+    await expectPoints(page, "250", "250 coins");
     await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "verderer");
   });
 
@@ -1470,13 +1470,13 @@ test.describe("Earning points with reduced motion", () => {
         if (num && img) window.__coinAtNumber.push(`${num.textContent}:${img.dataset.coin}`);
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
-    await openApp(page, { path: TREE_PATH, points: 4 });
+    await openApp(page, { path: TREE_PATH, points: 24 });
     await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "seedling");
     const verify = await readyToVerify(page);
     await verify.click();
     await celebrationFinished(page);
-    expect(await page.evaluate(() => window.__coinAtNumber.filter((entry) => entry.startsWith("5:")))).not.toContain("5:seedling");
-    await expectPoints(page, "5", "5 coins");
+    expect(await page.evaluate(() => window.__coinAtNumber.filter((entry) => entry.startsWith("25:")))).not.toContain("25:seedling");
+    await expectPoints(page, "25", "25 coins");
     await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "sapling");
   });
 

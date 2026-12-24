@@ -183,6 +183,39 @@ let walksFeatureChanged = null;
 // Likewise for the towns: the town notice's Retry (js/app.js).
 let retryTownsNow = null;
 
+// What failed to download, so Nearby says so (with Retry) instead of claiming there is nothing around.
+// `trees` is "some" when tree chunks are missing and "all" when none arrived.
+const mapDataMissing = { places: false, trees: "", retrying: false };
+// Set once the map loader exists: the notice's Retry, and the browser coming back online.
+let retryMapDataNow = null;
+
+// The notice at the top of the Nearby list (placeDataNoteHtml, js/app.js). `keptPlace` is the remembered place that
+// could not be reopened, which has its own sentence.
+function mapDataNoticeHtml(keptPlace = false) {
+  const { places, trees, retrying } = mapDataMissing;
+  if (!places && !trees) return "";
+  const what = [
+    places ? (state.landmarks.length ? "some places" : "places") : "",
+    trees ? (trees === "some" ? "some veteran trees" : "veteran trees") : "",
+  ].filter(Boolean).join(" and ");
+  const text = keptPlace && places ? "Couldn't load all place data. Showing Nearby." : `Couldn't load ${what}. Check your connection.`;
+  return `<div class="town-notice" role="status"${keptPlace ? ' id="placeDataNote"' : ""}><p>${text}</p><button class="button button-ghost button-small walks-retry" type="button" data-map-data-retry${retrying ? " disabled" : ""}>${retrying ? "Retrying\u2026" : "Retry"}</button></div>`;
+}
+
+// True when an empty list for these filters may only be empty because of the failed download.
+function mapDataMissingFor(filterKeys = []) {
+  const all = !filterKeys.length;
+  return Boolean((mapDataMissing.trees && (all || filterKeys.includes("trees")))
+    || (mapDataMissing.places && (all || filterKeys.some((key) => key !== "trees" && key !== "cows"))));
+}
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("click", (event) => {
+    const button = event.target && event.target.closest && event.target.closest("[data-map-data-retry]");
+    if (button && retryMapDataNow) retryMapDataNow();
+  });
+}
+
 // `wasControlled` is whether a worker controlled the page when the request went out. That is what decides whether the worker
 // saw (and cached) the response: the worker can take control while the request is in flight, and a response that bypassed
 // it still has to be handed over, or the worker's data sync downloads that file again.
@@ -390,6 +423,7 @@ async function loadMapData() {
     const maxConcurrent = Math.min(6, chunks.length);
     let nextIndex = 0;
     let loadedCount = 0;
+    let failedCount = 0;
 
     const loadChunk = async (chunk) => {
       const data = await loadJson(chunk.url, 30000);
@@ -402,7 +436,8 @@ async function loadMapData() {
         const chunkIndex = nextIndex;
         nextIndex += 1;
         const chunk = chunks[chunkIndex];
-        const trees = await loadChunk(chunk).catch(() => delay(1000).then(() => loadChunk(chunk)));
+        const trees = await loadChunk(chunk).catch(() => delay(1000).then(() => loadChunk(chunk))).catch(() => null);
+        if (!trees) { failedCount += 1; results[chunkIndex] = []; continue; }
         results[chunkIndex] = trees;
         loadedCount += trees.length;
         setLoadStep("trees", "loading", loadedCount);
@@ -411,8 +446,9 @@ async function loadMapData() {
     };
 
     await Promise.all(Array.from({ length: maxConcurrent }, worker));
+    if (failedCount === chunks.length) throw new Error("Every tree chunk failed");
 
-    return {
+    const loaded = {
       dataset: index.dataset,
       sourceFiles: index.sourceFiles,
       generatedAt: index.generatedAt,
@@ -423,6 +459,9 @@ async function loadMapData() {
       historicalNamedTreeEnrichment: index.historicalNamedTreeEnrichment || null,
       trees: results.flat(),
     };
+    // The chunks that did arrive are carried on the error: the caller decides whether to use them.
+    if (failedCount) throw Object.assign(new Error(`${failedCount} tree chunks failed`), { partial: loaded });
+    return loaded;
   };
 
   const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -440,25 +479,30 @@ async function loadMapData() {
         { url: TREE_URL, timeoutMs: 90000 },
         { url: TREE_URL, timeoutMs: 120000, delayMs: 2000 },
       ];
-  const treeAttempts = [
-    { load: () => loadTreeChunks(TREE_CHUNK_INDEX_URL), delayMs: 0 },
-    ...fullFileAttempts.map((attempt) => ({
-      delayMs: attempt.delayMs || 0,
-      load: () => loadTreeDataset(attempt.url, attempt.timeoutMs),
-    })),
-  ];
+  // The chunks first, then the full register. With some chunks missing, `partialAtOnce` shows the trees that arrived
+  // straight away (offline, the full register is rarely cached); a Retry tries the full register before settling for them.
+  const loadTrees = async ({ partialAtOnce }) => {
+    let partial = null;
+    try {
+      return { data: await loadTreeChunks(TREE_CHUNK_INDEX_URL), missing: "" };
+    } catch (error) {
+      partial = (error && error.partial) || null;
+    }
+    if (!partial || !partialAtOnce) {
+      for (const attempt of fullFileAttempts) {
+        await delay(attempt.delayMs || 0);
+        try { return { data: await loadTreeDataset(attempt.url, attempt.timeoutMs), missing: "" }; } catch {}
+      }
+    }
+    if (partial) return { data: partial, missing: "some" };
+    return { data: { trees: [], historicalNamedTreeEnrichment: null }, missing: "all" };
+  };
 
-  const treePromise = treeAttempts.reduce((promise, attempt) => {
-    return promise.catch(() => delay(attempt.delayMs || 0).then(() => attempt.load()));
-  }, Promise.reject())
-    .then((data) => {
-      setLoadStep("trees", "done", data.trees.length);
-      return data;
-    })
-    .catch(() => {
-      setLoadStep("trees", "error");
-      return { trees: [], historicalNamedTreeEnrichment: null };
-    });
+  const treePromise = loadTrees({ partialAtOnce: true }).then(({ data, missing }) => {
+    mapDataMissing.trees = missing;
+    setLoadStep("trees", missing === "all" ? "error" : "done", missing === "all" ? undefined : data.trees.length);
+    return data;
+  });
 
   // Trees are the largest download by a wide margin. Keep that work in flight, but do not
   // make places (and their deep links) wait for every tree chunk to arrive. The map's other
@@ -595,10 +639,12 @@ async function loadMapData() {
   };
   startWalks();
 
-  const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => {
+  const applyTrees = (treeData, namedTrees) => {
+    // A tree already on the map keeps its object, so an open tree stays the one selected after a Retry.
+    const onMap = new Map((state.trees || []).map((tree) => [tree.recordNumber ?? tree.id, tree]).filter(([id]) => id != null));
     state.trees = treeData.trees
       .filter((tree) => tree.location && tree.location.wgs84)
-      .map((tree) => ({
+      .map((tree) => onMap.get(tree.recordNumber ?? tree.id) || ({
         ...tree,
         latitude: Number(tree.location.wgs84.latitude),
         longitude: Number(tree.location.wgs84.longitude),
@@ -635,7 +681,8 @@ async function loadMapData() {
     // Bounds, the overview or open detail, and the redraw follow in the one pass every dataset that lands in this
     // frame shares (flushInteractiveDataChange).
     scheduleInteractiveDataChange({ treesLanded: true });
-  });
+  };
+  const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => applyTrees(treeData, namedTrees));
 
   // Each dataset is useful on its own. The old loader joined every request here, which meant a
   // large environment file or a slow road request held back a shop-only view even though the
@@ -663,22 +710,29 @@ async function loadMapData() {
   };
 
   // Events are small and date-dependent, so they are never baked into the boot file: one request serves both paths.
-  const eventsDataPromise = fetchMapData(EVENTS_URL)
+  let eventsFailed = false;
+  const fetchEvents = () => fetchMapData(EVENTS_URL)
     .then(async (r) => {
       if (!r.ok) throw new Error(`Events data HTTP ${r.status}`);
-      return r.json();
+      const data = await r.json();
+      eventsFailed = false;
+      return data;
     })
     .catch(() => {
+      eventsFailed = true;
       placeDataIncomplete = true;
       return { events: [] };
     });
+  let eventsDataPromise = fetchEvents();
 
   // The source files path: every landmark file, business-slugs.json, folklore and events, each normalised and merged
   // as it lands. It is the path before the boot file existed, and the fallback when that file is missing, invalid or
   // stale.
   // `swapOnce` is the stale-boot-file rebuild: the places on screen stay until every source has landed, then the rebuilt
   // list replaces them in one step (a progressive rebuild would shrink the list to its first file and grow it back).
-  const loadPlacesFromSources = ({ swapOnce = false } = {}) => {
+  // `retry` (the failed-download notice) swaps in a rebuild that is still partial when it holds more than is on screen.
+  const loadPlacesFromSources = ({ swapOnce = false, retry = false } = {}) => {
+    let downloadFailed = false;
     const businessFor = (place) => businessForPlace(businessById, place);
     const fetchSlugIndex = (url) => fetchMapData(url)
       .then((r) => (r.ok ? r.json() : { entries: [] }))
@@ -718,11 +772,13 @@ async function loadMapData() {
         if (r.ok) return r.json();
         placeDataIncomplete = true;
         landmarkFileMissing = true;
+        downloadFailed = true;
         return { features: [] };
       })
       .catch(() => {
         placeDataIncomplete = true;
         landmarkFileMissing = true;
+        downloadFailed = true;
         return { features: [] };
       })
       .then((data) => {
@@ -739,6 +795,8 @@ async function loadMapData() {
       })
       .catch(() => {
         placeDataIncomplete = true;
+        landmarkFileMissing = true;
+        downloadFailed = true;
         return { locations: [] };
       })
       .then((data) => {
@@ -752,7 +810,11 @@ async function loadMapData() {
     });
 
     return Promise.all([businessSlugsPromise, ...landmarkPromises, folklorePromise, eventsPromise]).then((results) => {
-      if (swapOnce && landmarkSources.length && !landmarkFileMissing) {
+      // A stale boot file whose rebuild failed keeps the boot places, which are complete: nothing to say then.
+      if (!swapOnce || retry) mapDataMissing.places = downloadFailed;
+      const rebuilt = swapOnce && landmarkSources.length && (!landmarkFileMissing
+        || (retry && reconcileLinkedLandmarks(landmarkSources).length > state.landmarks.length));
+      if (rebuilt) {
         // An open place still holds the pre-swap object until the swap re-points it below.
         const openBefore = state.selected?.type === "landmark" ? state.selected.item : null;
         state.landmarks = reconcileLinkedLandmarks(landmarkSources);
@@ -853,6 +915,34 @@ async function loadMapData() {
       });
     })
     .catch(() => {});
+
+  retryMapDataNow = () => {
+    if (mapDataMissing.retrying || (!mapDataMissing.places && !mapDataMissing.trees)) return;
+    mapDataMissing.retrying = true;
+    notifyInteractiveDataChange();
+    const retries = [];
+    if (mapDataMissing.trees) {
+      retries.push(Promise.all([loadTrees({ partialAtOnce: false }), namedTreesPromise]).then(([{ data, missing }, namedTrees]) => {
+        if (data.trees.length < state.trees.length) return; // never trade trees already on the map for fewer
+        mapDataMissing.trees = missing;
+        if (missing === "all") return;
+        applyTrees(data, namedTrees);
+        setLoadStep("trees", "done", state.trees.length);
+      }));
+    }
+    const retryingPlaces = mapDataMissing.places;
+    if (retryingPlaces) {
+      placeDataIncomplete = false; // set again by any file that fails this time
+      if (eventsFailed) eventsDataPromise = fetchEvents();
+      retries.push(loadPlacesFromSources({ swapOnce: true, retry: true }));
+    }
+    Promise.all(retries).catch((error) => console.error(error)).then(() => {
+      mapDataMissing.retrying = false;
+      setLoadStep("places", "done", state.landmarks.length);
+      if (retryingPlaces && !mapDataMissing.places) reopenKeptPlace();
+      notifyInteractiveDataChange();
+    });
+  };
 
   const pathsPromise = pathsAndRoadsTurn.then(() => fetchMapData(PATHS_URL))
     .then(async (r) => {
@@ -1021,6 +1111,9 @@ function loadBuildingsIfNeeded() {
       state.buildingsRetryAt = performance.now() + wait;
     });
 }
+
+// Back online after a failed tree or place download: try again straight away.
+window.addEventListener("online", () => { if (retryMapDataNow) retryMapDataNow(); });
 
 // Back online after a failed buildings fetch: try again straight away.
 window.addEventListener("online", () => {
