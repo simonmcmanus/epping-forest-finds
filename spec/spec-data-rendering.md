@@ -1839,6 +1839,8 @@ ready (see "Nearby loading hold" below), and the skeleton only ever appears wher
   Trees filter is on, the line above the list says "Loading veteran trees…", replaced in place so no row moves when it goes (the rows only
   reorder when the trees land). The text replaces the summary sentence for the wait
   (`overviewSummaryHtml()`, a `.nearby-summary-loading` span in the same one-line `.nearby-summary`, so the rows below do not move).
+  On plain Nearby that line is `.nearby-summary-unfolded` like the sentence it stands in for: with the rail folded it takes no room
+  (the wait is still spoken), so the list does not jump when the trees land.
   Nothing is added below the list, where it would sit under the fold. When no row matches yet the in-body `.nearby-loading-note` message
   (`nearbyTreesLoadingHtml()`) replaces "No nearby ... found", which would be untrue. The wait is part of the list's identity key, so the list
   reorders with the existing animation when the trees land. It is spoken through the persistent `#inspectorStatus` (`announceLoadingStatus()`,

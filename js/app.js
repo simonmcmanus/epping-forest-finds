@@ -6228,7 +6228,8 @@ function overviewSummaryHtml(withTreesLoading = true) {
   if (withTreesLoading && nearbyTreesStillLoading()) {
     announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-summary-loading");
     // The wait's wording stands in for the sentence (one line either way), so the first row below does not move when it goes.
-    return `<p class="source-note nearby-summary"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
+    // Plain Nearby hides it with the fold, as it does the sentence that follows; the status line still announces the wait.
+    return `<p class="source-note nearby-summary${sentence ? " nearby-summary-unfolded" : ""}"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
   }
   if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
   if (!sentence) return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;

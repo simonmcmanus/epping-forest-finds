@@ -99,6 +99,24 @@ test.describe("Nearby while the veteran trees are still loading", () => {
     expect(await top()).toBe(before);
   });
 
+  test("with the filters folded the first row does not move when the trees land, and the wait is still announced", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v2", "1"));
+    const release = await nearbyWhileTreesLoad(page);
+    const loading = page.locator("#inspectorBody .nearby-summary-loading");
+    try {
+      await expect(page.locator("#inspectorBody .filter-rail")).toHaveClass(/is-collapsed/);
+      await expect(loading).toHaveCount(1);
+      await expect(page.locator("#inspectorStatus")).toHaveText("Loading veteran trees\u2026");
+      await settle(page);
+      const top = () => page.locator("#inspectorBody .nearest-item").first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
+      const before = await top();
+      release();
+      await expect(loading).toHaveCount(0);
+      await settle(page);
+      expect(await top()).toBe(before);
+    } finally { release(); }
+  });
+
   test("snapshot: nearby list while the veteran trees are still loading", async ({ page }) => {
     const release = await nearbyWhileTreesLoad(page);
     await expect(page.locator("#inspectorBody .nearby-summary-loading")).toContainText("Loading veteran trees\u2026");
