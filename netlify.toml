@@ -437,6 +437,13 @@
   [headers.values]
     Cache-Control = "no-cache"
 
+# iOS universal links: Apple reads this file (no extension, so the type must be set) to learn which addresses open the
+# installed app. See spec/spec-native.md "Universal links".
+[[headers]]
+  for = "/.well-known/apple-app-site-association"
+  [headers.values]
+    Content-Type = "application/json"
+
 # The walks list, a walk's own URL and a town's walks tab are the app shell: never indexed, in step with robots.txt's Disallow lines.
 [[headers]]
   for = "/walks"

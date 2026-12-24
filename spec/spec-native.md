@@ -21,7 +21,7 @@ This spec owns everything inside `native/`, the `js/native.js` capability layer,
 | 1. Shell: `native/`, sync, `js/native.js`, service worker skip, API origin, CORS | **Built** |
 | 2. Offline data bundled in the binary | **Built** |
 | 3. `forest-heading` true-heading plugin | **Built** (Swift and Java, in the app projects) |
-| 4. Permissions and polish | **Built**: permissions, portrait lock, icons, launch screen, keep-awake, haptics, native share, website-only links, safe areas. Universal/app links wait for signing (submission) |
+| 4. Permissions and polish | **Built**: permissions, portrait lock, icons, launch screen, keep-awake, haptics, native share, website-only links, safe areas. iOS universal links declared (see [Universal links](#universal-links-ios)); Android app links not done |
 | 5. Data delta updates | **Built** |
 | 6. Submission | Privacy manifest, permission strings, versioning **built**; TestFlight signing workflow **built** (manual); store listings, screenshots, data-safety form and review notes are follow-on work |
 
@@ -154,7 +154,15 @@ The plugin replaces the heading *source*, not the pipeline: the existing smoothi
 - **Share** — the native share sheet, always with the website address so a link shared from the app opens for anyone. The share button shows whenever the plugin is there (`Native.canShare()`), even in a WebView that exposes neither `navigator.share` nor the clipboard.
 - **Android system bars and cost** — the app targets an edge-to-edge window, so insets come from `--safe-top` / `--safe-bottom`, the larger of `env(safe-area-inset-*)` and the `--safe-area-inset-*` variables Capacitor injects for WebViews older than 140 (which report `env()` as 0). On Android the shell adds `html.native-android`: `backdrop-filter` blur is off, the canvas device pixel ratio is capped at 2 and its bitmap budget at 4 MP (9 MP elsewhere).
 - **Android back button** — the WebView handles it, and the web router already gives it the right behaviour ([spec.md](spec.md) § URL / navigation state).
-- **Follow-on (with signing):** universal links / app links on the production domain (`apple-app-site-association`, `assetlinks.json`), which need the Apple team id and the Play signing certificate.
+- **Follow-on (with signing):** Android app links on the production domain (`assetlinks.json`), which need the Play signing certificate, are not done. iOS universal links are below.
+
+### Universal links (iOS)
+
+A shared website link opens the installed iPhone app; without the app it opens the website as before.
+
+- `/.well-known/apple-app-site-association` (repository root, served as `application/json` by `netlify.toml`) lists `applinks` for `CD4APQ3QUT.uk.eppingforestfinds.app`. It is an allow list of `components`: `/nearby` (or `/nearby/`) with a fragment naming a selected thing (every `SELECTION_ROUTES` parameter, and the old `walk=` form), a place's own `/find/<slug>/` or `/plaques/<slug>/` page, and a walk's `/walks/<id>`. Everything else stays in the browser, including bare `/nearby`, the walks list, the `/find/` and `/plaques/` indexes, `/find/events/`, `/beta*` and `/api/*`. A new selection parameter or shareable page needs a component here (`test/universal-links.test.js`).
+- The app claims `applinks:www.eppingforestfinds.uk` (`ios/App/App/App.entitlements`). Only `www`: the apex redirects and Apple does not follow redirects for this file.
+- The app receives the link (`SceneDelegate` passes it to Capacitor). Opening the linked screen inside the app is added separately.
 
 ## Data Bundling
 
@@ -229,7 +237,7 @@ A one-time invitation inside the native app for someone who is already in the be
 
 ## Not in the first release
 
-- **Opening website links in the app.** Website-only pages open in the system browser; a shared website link opens the website, not the app, until universal links / app links are set up with signing.
+- **Opening website links in the Android app.** On Android a shared website link opens the website; on iOS see [Universal links](#universal-links-ios). Website-only pages open in the system browser on both.
 
 ## Versioning and the Update Story
 
@@ -253,6 +261,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - No compass dialog on iOS; the map turns with true north (check against a known bearing); heading survives screen off/on and backgrounding; the OS calibration prompt appears when the magnetometer needs it.
 - Walking to a find keeps the screen on; arriving buzzes once; backgrounding releases the screen.
 - Share from a find opens the native sheet with a `https://www.eppingforestfinds.uk/…` link; the Privacy Policy link opens in the browser.
+- Universal links (iOS, signed build, after the site is deployed): tapping a shared tree, place, plaque or walk link in Messages or Notes opens the app; a `/beta` link and the bare `/nearby` link open in the browser; with the app deleted the same links open the website.
 - Settings → About shows `1.0.0 (build) · data vNN`; after a data release on the website, "Check for map updates" downloads it and the next launch shows the new data version.
 - Sign in with an existing session (real devices): on iOS with the person already signed in to the site's Auth0 login in Safari, tapping Sign in shows one system "Sign In" confirmation and finishes signed in with no password; on Android with a Chrome session, the Custom Tab likewise finishes with no password. Cancelling the iOS system sheet (or closing the Custom Tab) returns signed out with no error line. The iOS plugin cannot be compiled or run in the Linux dev environment: run `native-build.yml` manually and check this on a device before relying on it.
 - Sign in on iOS and Android (real devices): the system browser (iOS: web authentication sheet) opens, finishing the provider login returns to the app signed in (including the redirect to the custom scheme, and Chrome Custom Tabs on a cold and a warm app); closing the browser leaves no error; airplane mode shows the offline line; sign out then sign in again; kill the app mid-sign-in and the return link does nothing; the token survives a relaunch and is gone after sign out.
