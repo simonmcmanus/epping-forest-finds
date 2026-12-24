@@ -483,6 +483,7 @@ const state = {
   headingUpScaleEasing: false, // latch: the heading-up scale ease is mid-glide (see resolveHeadingUpTargetScale)
   aheadView: false, // the ahead view is what the Nearby map shows (js/nearby-ahead.js)
   aheadTransition: null, // the ease into or out of it
+  renderedFreePan: false, // the last draw was of a free-panned map
   aheadRefitDue: false, // the view changed and no fit has been made for it yet
   aheadAlignedId: null, // the choice of finds the camera was last fitted for
   aheadGrace: null, // { heading, until }: the heading was just lost and the view waits for it (beginAheadGrace)
@@ -9365,7 +9366,9 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
     else if (options.gpsFollow && !pendingNearbyRefitOptions) deferAnimatedNearbyRefit({ animate: true, durationMs: 300, queuedGpsFollow: true });
     return false;
   }
-  if (!options.force && !options.animate && holdingLandingTiltFit()) return false;
+  // (A change of view is a new framing with an ease of its own, so it does not wait for the old one's pitch.)
+  const aheadChanging = Boolean(state.aheadTransition && !state.aheadTransition.anchorOnly);
+  if (!options.force && !options.animate && !aheadChanging && holdingLandingTiltFit()) return false;
   if (state.clusterZoomed) return false;
   // The first heading arrived while the selection's camera move was in flight and that move has now landed:
   // animate the fit once. Never from the smoothing loop's settle call (see the REVERTED note in the compass tick).
@@ -9400,6 +9403,8 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // change and Filters opening (an animated survey fit) all pass `force` or `animate`.
   if (secondaryScreenActive() && !options.force && !options.animate) return false;
   syncAheadView();
+  if (!options.force && !options.animate && aheadChangeLeftToQueuedRefit()) return false;
+  if (!options.animate) startAheadTransition();
   clearHeadingUpCanvasTransform();
   const previousScale = state.viewport.scale;
   const previousTx = state.viewport.tx;
@@ -10058,7 +10063,8 @@ function prepareCanvasForDraw() {
     // The compass is still live but the screen that opened does not follow it (a town, the all-places map, a walk, a
     // forest-wide survey, or the visitor is off the map): ease back to north-up like a lost heading does, landing with
     // the camera move that opens it, rather than turning in one frame. The location going away keeps its snap.
-    const spunByCss = !(state.renderedTiltRotateXDeg > 0) && state.headingUpEntryAnim == null;
+    // A free pan is drawn at its own heading with no CSS spin, and whatever opened has already ended the pan.
+    const spunByCss = !(state.renderedTiltRotateXDeg > 0) && state.headingUpEntryAnim == null && !state.renderedFreePan;
     beginHeadingUpExit(spunByCss ? state.compassHeading : state.renderedNavigationHeading, spunByCss);
     landHeadingUpExitWithCamera();
     state.headingUpEntryFitPending = false;
@@ -10070,6 +10076,7 @@ function prepareCanvasForDraw() {
   // The draw that follows projects every main-canvas point through this angle; record it so
   // later overlay-only frames can tell whether the terrain still matches (tiltRenderStale).
   state.renderedTiltRotateXDeg = tiltRotateXDeg();
+  state.renderedFreePan = Boolean(state.freePan);
   // The arrows follow the heading just drawn, once per frame (and on the landing frame, when the ease has just
   // cleared, so they land on their north-up bearings in the same frame as the map).
   const chromeDriven = chromeFollowsDrawnHeading();

@@ -1,7 +1,7 @@
 // Which finds the ahead view shows (js/nearby-ahead.js), as pure rules. Offsets are metres: `at(metres, bearing)` from the reader.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { chooseAheadFinds, aheadChoiceStale, aheadPinGroups } = require("../js/nearby-ahead.js");
+const { chooseAheadFinds, aheadHeldScale, aheadChoiceStale, aheadPinGroups } = require("../js/nearby-ahead.js");
 
 const at = (name, metres, bearing) => {
   const r = bearing * Math.PI / 180;
@@ -75,6 +75,33 @@ test("the same place listed under two filters is one find", () => {
   assert.deepEqual(choose([at("pub", 50, 0), at("pub", 50, 0), at("b", 60, 0)]).names, ["pub", "b"]);
 });
 
+test("a find ahead that loses its place to five others though nearer than one of them is named, not forgotten", () => {
+  // 74 degrees round, 72 m away: the map would have to be wider for it than for a find 90 m straight ahead.
+  const points = [50, 60, 70, 80, 90].map((metres) => at(`m${metres}`, metres, 0)).concat(at("aside", 72, 74), at("behind", 75, 180));
+  const { names, elsewhere } = choose(points);
+  assert.deepEqual(names, ["m50", "m60", "m70", "m80", "m90"]);
+  assert.equal(elsewhere.point.item, "aside");
+  assert.equal(Math.round(elsewhere.metres), 72);
+  assert.equal(choose([...points, at("closer", 40, 180)]).elsewhere.point.item, "closer", "whatever is nearest is named");
+  assert.equal(choose([...points.slice(0, 5), at("sixth", 95, 0)]).elsewhere, null, "a find past the ones shown is not");
+});
+
+test("the zoom is kept while the new finds fit it, and given up as soon as one would not", () => {
+  // A tall map: 700px of it ahead of the dot. Drawn with 4% to spare inside the held scale; hold within 13%.
+  const tall = { fit: (x, y) => Math.min(x ? 160 / Math.abs(x) : Infinity, y < 0 ? 700 / -y : Infinity) };
+  const next = (metres, held) => {
+    const { scale, finds } = choose([at("a", 60, 0), at("far", metres, 0)], tall);
+    const drawn = aheadHeldScale(scale, held, 0.13, 0.04) * 0.96;
+    return { drawn, top: 700 - Math.max(...finds.map((find) => find.metres)) * drawn };
+  };
+  const first = next(100, null).drawn / 0.96;
+  const farther = next(113, first);
+  assert.ok(farther.top >= 0, `the farther find is on the map, not ${-farther.top}px off the top of it`);
+  assert.equal(next(103, first).drawn, first * 0.96, "a little farther still fits: no zoom");
+  assert.equal(next(90, first).drawn, first * 0.96, "a little nearer: the map does not creep in");
+  assert.ok(next(80, first).drawn > first, "much nearer: it does");
+});
+
 test("a jittering heading and GPS fix leave the same finds on the map", () => {
   const spots = [[50, 74], [60, 0], [65, 10], [70, -20], [80, 30], [81, 5], [82, -5]];
   const points = spots.map(([metres, bearing], i) => at(`p${i}`, metres, bearing));
@@ -95,7 +122,7 @@ test("a newcomer takes a held find's place only when it is clearly nearer", () =
 
 test("a choice is held until the phone turns 10 degrees, the reader walks 4 metres, or the list, map area or tilt changes", () => {
   const source = [];
-  const was = { source, heading: 355, x: 0, y: 0, metresPerUnit: 1, beta: 30, tilted: true, width: 390, height: 300, rectStep: 4, at: 0 };
+  const was = { source, heading: 355, x: 0, y: 0, metresPerUnit: 1, beta: 30, width: 390, height: 300, rectStep: 4, at: 0 };
   const stale = (change, turning = false) => aheadChoiceStale(was, { ...was, at: 1000, ...change }, turning);
   assert.equal(stale({}), false);
   assert.equal(stale({ heading: 3 }), false);
@@ -118,7 +145,7 @@ test("a close find behind the reader is chosen with ground to spare, and chosen 
   assert.ok(choose(behind(5.2), { held: ["behind"] }).names.includes("behind"), "one already shown stays a little longer");
   assert.ok(!choose(behind(5.7), { held: ["behind"] }).names.includes("behind"));
   const { roomMetres } = choose(behind(3));
-  const was = { source: null, heading: 0, x: 0, y: 0, metresPerUnit: 1, beta: 0, tilted: false, width: 390, height: 300, rectStep: 4, at: 0, roomMetres };
+  const was = { source: null, heading: 0, x: 0, y: 0, metresPerUnit: 1, beta: 0, width: 390, height: 300, rectStep: 4, at: 0, roomMetres };
   assert.equal(aheadChoiceStale(was, { ...was, y: -2.5 }, false), false);
   assert.equal(aheadChoiceStale(was, { ...was, y: -3.5 }, false), true);
 });

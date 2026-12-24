@@ -32,43 +32,60 @@ const AHEAD_TILT_STEP_DEG = 4;
 const AHEAD_RECT_STEP_PX = 4;
 const AHEAD_TURN_MIN_MS = 300; // a phone still turning is answered at most this often
 
+// How much of the straight-ahead reach a bearing off the axis has: |rx| <= -ry * tan(sector). Both sectors are under 90 degrees.
+const AHEAD_SECTOR_TAN = Math.tan(AHEAD_SECTOR_DEG * Math.PI / 180);
+const AHEAD_HELD_SECTOR_TAN = Math.tan((AHEAD_SECTOR_DEG + AHEAD_HELD_SECTOR_DEG) * Math.PI / 180);
+
 // The finds to show, tightest first.
-//   points: [{ x, y, ... }] offsets from the reader in world units (x east, y south).
-//   view:   { rotationDeg: map rotation (minus the heading), metresPerUnit,
+//   points: [{ item, x, y, ... }] in world units (x east, y south). With nothing ahead in the walking radius this is every
+//           match in the forest, so the loop makes nothing and does no trigonometry for a point it passes over.
+//   view:   { from: { x, y } the reader (default 0,0), rotationDeg: map rotation (minus the heading), metresPerUnit,
 //             fit(rx, ry): the largest map scale at which a rotated offset (ry negative is ahead) is still on screen,
 //             belowUnits: how far behind the reader the map still shows at its tightest,
 //             held: Set of points' `item`s on the map now, keep, straggler, minScale }
 // Returns { finds, scale, elsewhere, roomMetres }: scale is what the finds need (never tighter than AHEAD_MIN_METRES of ground
-// ahead), null with none; elsewhere is the nearest point that is not ahead, whatever was chosen;
+// ahead), null with none; elsewhere is the nearest point left off the map: one that is not ahead, whatever was chosen, or one
+// that is ahead and lost its place to five others though nearer than the farthest of them (it stands too far to the side);
 // roomMetres is how far the reader can move before a close find behind them reaches the bottom of the map.
 function chooseAheadFinds(points, view) {
   const radians = view.rotationDeg * Math.PI / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
+  const from = view.from || { x: 0, y: 0 };
   const held = view.held || new Set();
   const keep = view.keep || AHEAD_ALWAYS_KEPT;
   const straggler = view.straggler || AHEAD_STRAGGLER_RATIO;
   const tightest = view.fit(0, -AHEAD_MIN_METRES / view.metresPerUnit);
   const best = []; // at most AHEAD_MAX_FINDS, best first
+  const nearestAhead = []; // the nearest finds ahead, one more than can be chosen, so at least one of them is not
   let elsewhere = null;
+  let elsewhereMetres = Infinity;
   for (const point of points) {
-    const rx = point.x * cos - point.y * sin;
-    const ry = point.x * sin + point.y * cos;
-    const metres = Math.hypot(rx, ry) * view.metresPerUnit;
+    const dx = point.x - from.x;
+    const dy = point.y - from.y;
+    const rx = dx * cos - dy * sin;
+    const ry = dx * sin + dy * cos;
+    const metres = Math.sqrt(rx * rx + ry * ry) * view.metresPerUnit;
     if (!Number.isFinite(metres)) continue;
-    const isHeld = held.has(point.item);
-    const offAxis = Math.abs(Math.atan2(rx, -ry)) * 180 / Math.PI;
-    const inSector = offAxis <= AHEAD_SECTOR_DEG + (isHeld ? AHEAD_HELD_SECTOR_DEG : 0);
+    const side = Math.abs(rx);
+    let inSector = side <= -ry * AHEAD_SECTOR_TAN;
+    const nearby = metres <= AHEAD_CLOSE_METRES + AHEAD_HELD_CLOSE_METRES;
+    const isHeld = held.size > 0 && (nearby || side <= -ry * AHEAD_HELD_SECTOR_TAN) && held.has(point.item);
+    if (isHeld && !inSector) inSector = side <= -ry * AHEAD_HELD_SECTOR_TAN;
     // A close find behind the reader only counts while the map shows the ground it stands on, with a little to spare.
     const room = (view.belowUnits - ry) * view.metresPerUnit;
-    const close = metres <= AHEAD_CLOSE_METRES + (isHeld ? AHEAD_HELD_CLOSE_METRES : 0)
+    const close = nearby && metres <= AHEAD_CLOSE_METRES + (isHeld ? AHEAD_HELD_CLOSE_METRES : 0)
       && (ry <= 0 || room >= (isHeld ? AHEAD_HELD_BEHIND_ROOM_METRES : AHEAD_BEHIND_ROOM_METRES));
     if (!inSector && !close) {
-      if (!elsewhere || metres < elsewhere.metres) elsewhere = { point, metres };
+      if (metres < elsewhereMetres) {
+        elsewhere = point;
+        elsewhereMetres = metres;
+      }
       continue;
     }
     const scale = inSector ? view.fit(rx, ry) : view.fit(0, -metres / view.metresPerUnit);
     if (!(scale > 0) || (view.minScale > 0 && scale < view.minScale)) continue;
+    if (nearestAhead.length <= AHEAD_MAX_FINDS || metres < nearestAhead[AHEAD_MAX_FINDS].metres) keepNearest(nearestAhead, point, metres);
     const rank = scale * (isHeld ? AHEAD_HELD_RATIO : 1);
     if (best.length === AHEAD_MAX_FINDS && rank <= best[best.length - 1].rank) continue;
     const twin = best.findIndex((find) => find.point.item === point.item);
@@ -84,20 +101,48 @@ function chooseAheadFinds(points, view) {
   const finds = [];
   let scale = null;
   let roomMetres = Infinity;
+  let farthest = 0;
   for (const find of best) {
     const limit = straggler * (find.isHeld ? AHEAD_HELD_RATIO : 1);
     if (finds.length >= keep && find.scale * limit < scale) break;
     finds.push(find);
     roomMetres = Math.min(roomMetres, find.room);
+    farthest = Math.max(farthest, find.metres);
     scale = scale == null ? find.scale : Math.min(scale, find.scale);
   }
-  return { finds, scale, elsewhere, roomMetres };
+  const passedOver = nearestAhead.find((near) => !finds.some((find) => find.point.item === near.point.item));
+  if (passedOver && passedOver.metres < farthest && passedOver.metres < elsewhereMetres) {
+    elsewhere = passedOver.point;
+    elsewhereMetres = passedOver.metres;
+  }
+  return { finds, scale, elsewhere: elsewhere && { point: elsewhere, metres: elsewhereMetres }, roomMetres };
+}
+
+// Adds to a nearest-first list of at most AHEAD_MAX_FINDS + 1 places, each once.
+function keepNearest(list, point, metres) {
+  const twin = list.findIndex((near) => near.point.item === point.item);
+  if (twin >= 0) {
+    if (list[twin].metres <= metres) return;
+    list.splice(twin, 1);
+  }
+  let at = list.length;
+  while (at > 0 && list[at - 1].metres > metres) at -= 1;
+  list.splice(at, 0, { point, metres });
+  if (list.length > AHEAD_MAX_FINDS + 1) list.pop();
+}
+
+// The scale to hold from here. The one already held stays while the new finds need only a little less room than it gives
+// (hold), so the map does not creep in; it goes as soon as it is too tight for them. The map is drawn a little inside the
+// held scale (buffer), which is the only room there is to be too tight in.
+function aheadHeldScale(scale, heldScale, hold, buffer) {
+  if (!(heldScale > 0)) return scale;
+  return heldScale * (1 - buffer) <= scale && scale <= heldScale * (1 + hold) ? heldScale : scale;
 }
 
 // Whether a held choice no longer describes where the phone is. was/now: { source, heading, x, y, metresPerUnit, beta,
-// tilted, width, height, at }; turning is true while heading readings are still arriving.
+// width, height, at }; turning is true while heading readings are still arriving.
 function aheadChoiceStale(was, now, turning) {
-  if (!was || was.source !== now.source || was.tilted !== now.tilted) return true;
+  if (!was || was.source !== now.source) return true;
   if (Math.abs(was.width - now.width) > now.rectStep || Math.abs(was.height - now.height) > now.rectStep) return true;
   if (Math.abs(was.beta - now.beta) > AHEAD_TILT_STEP_DEG) return true;
   const moved = Math.hypot(was.x - now.x, was.y - now.y) * now.metresPerUnit;
@@ -184,10 +229,9 @@ function aheadCameraFree() {
 function syncAheadView() {
   if (!aheadViewOutOfStep()) return;
   const wanted = !state.aheadView;
-  const origin = cameraOriginPoint();
-  const at = origin ? rawWorldToScreen(origin) : null;
+  const pose = aheadPoseDrawn();
   // Read before any slide away from the reader: the slide's own start point is the old pivot, not the low dot.
-  const anchor = state.aheadView && !state.aheadTransition ? aheadAnchorFraction() : tiltRampedAnchor(false);
+  const anchor = state.aheadView && !state.aheadTransition ? aheadAnchorFraction() : drawnNearbyAnchor();
   state.aheadView = wanted;
   dropAheadChoice();
   state.headingUpScaleEasing = false;
@@ -196,11 +240,11 @@ function syncAheadView() {
   // Behind a panel the camera stays where it is, and the panel's own closing refits it.
   const cameraElsewhere = !aheadCameraFree();
   if (cameraElsewhere) state.aheadRefitDue = false;
-  // A map that was not showing the reader's part of the forest has nothing to ease from: the framing lands outright.
-  const { width, height } = visibleCanvasRect();
-  const shown = at && at.x > -width && at.x < 2 * width && at.y > -height && at.y < 2 * height;
-  state.aheadTransition = !shown || prefersReducedMotion() || document.visibilityState === "hidden" ? null : {
-    fromScale: state.viewport.scale, fromFocus: { x: at.x, y: at.y }, fromAnchor: anchor,
+  // A camera move in flight takes the map somewhere else first: where the ease starts from, and whether the reader is on the
+  // map at all, is read when that has landed (startAheadTransition).
+  const inFlight = state.viewportAnimationTo != null;
+  state.aheadTransition = (!pose && !inFlight) || prefersReducedMotion() || document.visibilityState === "hidden" ? null : {
+    ...pose, fromAnchor: anchor, inFlight,
     // A move to or from a browsed spot runs on that slide's clock, so the map makes one move.
     withSlide: nearbyOriginTransitionActive(), startedAt: null, durationMs: AHEAD_VIEW_EASE_MS, anchorOnly: false,
   };
@@ -209,6 +253,50 @@ function syncAheadView() {
   }
   // A selection fades its own outgoing pins (drawSelectionExitMarkers).
   if (state.aheadTransition && !hasRealSelection()) beginAheadPinSwap();
+}
+
+// The zoom and the reader's place on the canvas as they stand, for an ease to start from. Null when the map is not showing the
+// reader's part of the forest: there is nothing to ease from, and the framing lands outright.
+function aheadPoseDrawn() {
+  const origin = cameraOriginPoint();
+  const at = origin ? rawWorldToScreen(origin) : null;
+  const { width, height } = visibleCanvasRect();
+  const shown = at && at.x > -width && at.x < 2 * width && at.y > -height && at.y < 2 * height;
+  return shown ? { fromScale: state.viewport.scale, fromFocus: { x: at.x, y: at.y } } : null;
+}
+
+// The anchor behind the 3D camera distance on screen, even while a fit is being solved for the pitch the map will land at.
+function drawnNearbyAnchor() {
+  return atDrawnTilt(() => tiltRampedAnchor(false));
+}
+
+// The first frame the ease has the camera to itself: it starts from what is on the map now, not from where a camera move
+// that has landed since stood when the view changed.
+function startAheadTransition() {
+  const transition = state.aheadTransition;
+  if (!transition || transition.anchorOnly || transition.startedAt != null) return;
+  // A browse slide that ran under another camera move has had its clock used up: the ease takes its own.
+  if (transition.withSlide && (transition.inFlight || !nearbyOriginTransitionActive())) {
+    transition.fromAnchor = drawnNearbyAnchor();
+    transition.withSlide = false;
+  }
+  if (!transition.withSlide) {
+    const pose = aheadPoseDrawn();
+    if (!pose) {
+      state.aheadTransition = null;
+      state.aheadRefitDue = true;
+      return;
+    }
+    Object.assign(transition, pose);
+  }
+  transition.startedAt = performance.now();
+}
+
+// An animated refit is waiting for the camera move just landed (deferAnimatedNearbyRefit): it makes the change of view, as
+// one move.
+function aheadChangeLeftToQueuedRefit() {
+  return pendingNearbyRefitOptions != null
+    && (state.aheadRefitDue || Boolean(state.aheadTransition && !state.aheadTransition.anchorOnly));
 }
 
 // The zoom for the held choice, eased and never snapped. The hold band is in the choice's own scale (makeAheadChoice), so
@@ -238,7 +326,7 @@ function aheadTransitionProgress(now = performance.now()) {
 // A camera tween is taking the zoom and the dot the rest of the way: only the 3D camera distance still eases, inside it.
 function handAheadTransitionToTween(durationMs) {
   if (!state.aheadTransition) return;
-  const fromAnchor = tiltRampedAnchor(false);
+  const fromAnchor = drawnNearbyAnchor();
   // A move to or from a browsed spot has its own clock, and the camera is solved for where that one lands.
   state.aheadTransition = { fromAnchor, anchorOnly: true, withSlide: nearbyOriginTransitionActive(), startedAt: performance.now(), durationMs };
 }
@@ -266,9 +354,10 @@ function advanceAheadView() {
   }
   if (!(state.aheadView || state.aheadTransition || state.aheadRefitDue) || state.freePan || state.nearbyOriginTransition) return;
   if (!nearbyNavigationAnchorActive() || secondaryScreenActive() || state.anchoredDragHold || selectionCameraTransitionActive()) return;
+  if (aheadChangeLeftToQueuedRefit()) return;
+  startAheadTransition();
   const moving = state.aheadTransition && !state.aheadTransition.anchorOnly;
   if (moving) {
-    if (state.aheadTransition.startedAt == null) state.aheadTransition.startedAt = performance.now();
     // The last frame lands exactly on the framing rather than within its hold band.
     if (aheadTransitionProgress() >= 1) {
       state.aheadTransition = null;
@@ -300,12 +389,13 @@ function aheadChoice(focusRect = bestVisibleCanvasRect()) {
   const now = {
     source: overviewItemsForActiveFilter(), heading, x: point.x, y: point.y,
     metresPerUnit: metresPerWorldUnit(state.userLocation.latitude),
-    beta: state.tiltBetaSmoothed, tilted: tiltActive(),
+    // Likewise the pitch the phone is held at, not the one the map is still easing to: tilting up is answered by one choice.
+    beta: tiltBetaTargetNow(),
     width: focusRect.width, height: focusRect.height, rectStep: AHEAD_RECT_STEP_PX * pixelRatio(),
     at: performance.now(),
   };
   if (!aheadChoiceStale(_aheadChoice, now, headingUpCompassSensorActive(now.at))) return _aheadChoice;
-  _aheadChoice = makeAheadChoice(now, focusRect, _aheadChoice);
+  _aheadChoice = atLandingTilt(() => makeAheadChoice(now, focusRect, _aheadChoice));
   return _aheadChoice;
 }
 
@@ -318,17 +408,18 @@ function makeAheadChoice(now, focusRect, previous) {
   const tightest = headingUpOffsetMaxScale(frame, 0, -AHEAD_MIN_METRES / now.metresPerUnit);
   const belowPx = focusRect.y + focusRect.height - focus.y;
   const view = {
+    from: { x: now.x, y: now.y },
     rotationDeg: -normalizeDegrees(now.heading),
     metresPerUnit: now.metresPerUnit,
     fit: (rx, ry) => headingUpOffsetMaxScale(frame, rx, ry),
     belowUnits: belowPx / (tightest * (frame.tiltCos + belowPx * frame.k)),
     held: new Set(previous ? previous.finds.map((find) => find.point.item) : []),
   };
-  let choice = chooseAheadFinds(aheadPoints(now.source.filter((entry) => !entry.outOfRadius), now), view);
+  let choice = chooseAheadFinds(aheadPoints(now.source.filter((entry) => !entry.outOfRadius), view.from), view);
   let beyond = false;
   if (!choice.finds.length) {
     // The map never needs to be wider than the whole forest to reach something.
-    const reach = chooseAheadFinds(aheadPoints(aheadBeyondEntries(now.source), now), {
+    const reach = chooseAheadFinds(aheadBeyondPoints(view.from), {
       ...view, keep: 1, straggler: AHEAD_BEYOND_RATIO, minScale: state.baseFitScale > 0 ? state.baseFitScale : 0,
     });
     beyond = reach.finds.length > 0;
@@ -341,7 +432,7 @@ function makeAheadChoice(now, focusRect, previous) {
     const metres = choice.elsewhere ? Math.max(AHEAD_MIN_METRES, Math.min(choice.elsewhere.metres, radius)) : AHEAD_MIN_METRES;
     scale = headingUpOffsetMaxScale(frame, 0, -metres / now.metresPerUnit);
   }
-  if (previous && Math.abs(scale / previous.scale - 1) <= HEADING_UP_SCALE_HOLD_RATIO) scale = previous.scale;
+  scale = aheadHeldScale(scale, previous && previous.scale, HEADING_UP_SCALE_HOLD_RATIO, HEADING_UP_SCALE_BUFFER_RATIO);
   const same = previous && previous.finds.length === choice.finds.length
     && choice.finds.every((find) => view.held.has(find.point.item));
   const lookup = same ? previous.lookup : aheadLookup(choice.finds, beyond);
@@ -350,34 +441,41 @@ function makeAheadChoice(now, focusRect, previous) {
   return { ...now, id: _aheadChoiceId, finds: choice.finds, scale, elsewhere: choice.elsewhere, roomMetres: choice.roomMetres, beyond, lookup };
 }
 
-// Entries as offsets from where the reader is now (their `metres` are measured from the steadier list origin).
-function aheadPoints(entries, now) {
-  const origin = { x: now.x, y: now.y };
+// Entries as points on the map; of a path, the place on it nearest the reader (`from`).
+function aheadPoints(entries, from) {
   const points = [];
   for (const entry of entries) {
-    const at = nearestFitPointForEntry(entry, origin);
-    if (at) points.push({ item: entry.item, entry, x: at.x - now.x, y: at.y - now.y });
+    const at = nearestFitPointForEntry(entry, from);
+    if (at) points.push({ item: entry.item, entry, x: at.x, y: at.y });
   }
   return points;
 }
 
 // Every match of the filters at any distance. It does not depend on where the reader stands, so it is scanned once per
-// filter set and data (the in-radius scan is a new array whenever either changes, or the reader has moved on).
+// filter set and data (the in-radius scan is a new array whenever either changes, or the reader has moved on), and only
+// the few paths, whose nearest place moves with the reader, are measured again for each choice.
 let _aheadBeyondCache = null;
-function aheadBeyondEntries(source) {
-  const key = `${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}`;
-  const cache = _aheadBeyondCache;
-  if (cache && cache.key === key && (cache.source === source || overviewItemsDatasetsUnchanged(cache))) return cache.entries;
-  const { latitude, longitude } = state.userLocation;
-  const filters = getActivePointFilterKeys();
-  const entries = state.overviewFilters.length
-    ? filters.flatMap((filter) => nearestOverviewEntriesForFilter(filter, latitude, longitude, Infinity, { townTrees: false }))
-    : overviewItemsUnlimited(latitude, longitude, Infinity);
-  _aheadBeyondCache = {
-    key, source, entries, trees: state.trees, townTrees: state.townTrees, cows: state.cows, landmarks: state.landmarks,
-    paths: state.paths, waterFeatures: state.waterFeatures,
-  };
-  return entries;
+function aheadBeyondPoints(from) {
+  const cows = !state.overviewFilters.length || state.overviewFilters.includes("cows") ? state.cows : null;
+  const filters = state.overviewFilters.join(",");
+  let cache = _aheadBeyondCache;
+  // The herd is reported afresh every few minutes, which is nothing to a list without cows.
+  const current = cache && cache.filters === filters && cache.cows === cows && cache.trees === state.trees
+    && cache.townTrees === state.townTrees && cache.landmarks === state.landmarks && cache.paths === state.paths
+    && cache.waterFeatures === state.waterFeatures;
+  if (!current) {
+    const { latitude, longitude } = state.userLocation;
+    const entries = state.overviewFilters.length
+      ? getActivePointFilterKeys().flatMap((filter) => nearestOverviewEntriesForFilter(filter, latitude, longitude, Infinity, { townTrees: false }))
+      : overviewItemsUnlimited(latitude, longitude, Infinity);
+    const drawnAsLine = (entry) => Boolean(entry.item && entry.item.segments);
+    cache = _aheadBeyondCache = {
+      filters, cows, trees: state.trees, townTrees: state.townTrees, landmarks: state.landmarks, paths: state.paths,
+      waterFeatures: state.waterFeatures, points: aheadPoints(entries.filter((entry) => !drawnAsLine(entry)), from),
+      lines: entries.filter(drawnAsLine),
+    };
+  }
+  return cache.lines.length ? cache.points.concat(aheadPoints(cache.lines, from)) : cache.points;
 }
 
 // The chosen finds in the shape the marker pass draws from (buildFullNearbyIconLookup, js/renderer.js).
@@ -424,4 +522,4 @@ function aheadPinGroups(tips, held = new Map()) {
   return groups;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { chooseAheadFinds, aheadChoiceStale, aheadPinGroups };
+if (typeof module !== "undefined" && module.exports) module.exports = { chooseAheadFinds, aheadHeldScale, aheadChoiceStale, aheadPinGroups };

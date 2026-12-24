@@ -71,18 +71,37 @@ function tiltLandingFitDue() {
   return !prefersReducedMotion() && Math.abs(tiltBetaTargetNow() - state.tiltBetaSmoothed) > TILT_LANDING_FIT_GAP_DEG;
 }
 
+let _drawnTilt = null; // the pitch on screen while a fit is being solved for the landing one
+
 function atLandingTilt(solve) {
-  const drawn = { beta: state.tiltBetaSmoothed, bounce: state.tiltLimitBounceSeconds, frame: _tiltActiveFrame };
+  if (_drawnTilt) return solve();
+  const drawn = _drawnTilt = { beta: state.tiltBetaSmoothed, bounce: state.tiltLimitBounceSeconds, frame: _tiltActiveFrame };
   state.tiltBetaSmoothed = tiltBetaTargetNow();
   state.tiltLimitBounceSeconds = null;
   _tiltActiveFrame = undefined;
   _tiltProjectionCache = undefined;
   try { return solve(); } finally {
+    _drawnTilt = null;
     state.tiltBetaSmoothed = drawn.beta;
     state.tiltLimitBounceSeconds = drawn.bounce;
     _tiltActiveFrame = drawn.frame;
     _tiltProjectionCache = undefined;
   }
+}
+
+// Reads something as it is drawn now, even from inside a fit being solved for the landing pitch.
+function atDrawnTilt(read) {
+  const drawn = _drawnTilt;
+  if (!drawn) return read();
+  const landing = { beta: state.tiltBetaSmoothed, bounce: state.tiltLimitBounceSeconds, frame: _tiltActiveFrame };
+  const show = (tilt) => {
+    state.tiltBetaSmoothed = tilt.beta;
+    state.tiltLimitBounceSeconds = tilt.bounce;
+    _tiltActiveFrame = tilt.frame;
+    _tiltProjectionCache = undefined;
+  };
+  show(drawn);
+  try { return read(); } finally { show(landing); }
 }
 
 // Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see
