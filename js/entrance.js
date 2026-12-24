@@ -14,6 +14,8 @@
   const CAMPAIGN_PARAM = /^(utm_\w+|fbclid|gclid)$/;
   // Past this from the start, nothing new begins: a screen that took this long to arrive just appears.
   const GIVE_UP_MS = 12000;
+  // The longest the map's part waits for the reader's first fix before it plays where the map already is.
+  const LOCATION_WAIT_MS = 3000;
   const PIN_LIFT_PX = 16;
   const ROWS_DEALT = 6;
 
@@ -29,7 +31,7 @@
 
   // The pins' timing, built from the --motion-* tokens: a later open drops them straight away and close together.
   function entrancePinTiming(mode, { base, slow, entrance, stagger }) {
-    return mode === "short" ? { from: 0, spread: base, drop: slow } : { from: stagger * 6, spread: entrance - stagger, drop: slow };
+    return mode === "short" ? { from: 0, spread: base, drop: slow } : { from: stagger * 8, spread: entrance - stagger * 4, drop: slow * 2 };
   }
 
   // How a map pin looks `elapsed` ms after the map's cue. `ratio` is how far from the reader it is (0 near, 1 the edge
@@ -78,21 +80,22 @@
     ...(mode !== "full" ? [] : [
       // The sign swings on its top edge and settles.
       {
-        selector: "#inspectorTitleEmoji:not([hidden]):not(:empty)", at: stagger * 2, duration: screen * 2,
+        selector: "#inspectorTitleEmoji:not([hidden]):not(:empty)", at: stagger * 3, duration: screen * 3,
         frames: [
           { rotate: "-16deg", opacity: 0 }, { rotate: "9deg", opacity: 1, offset: 0.4 }, { rotate: "-4deg", offset: 0.7 }, { rotate: "0deg", opacity: 1 },
         ].map((frame) => ({ ...frame, transformOrigin: "50% 0" })),
       },
-      { selector: "#inspectorTitle", at: stagger * 4, duration: slow, frames: rise("var(--space-2)") },
-      { selector: "#inspectorType:not(:empty)", at: stagger * 5, duration: slow, frames: rise("var(--space-2)") },
-      { selector: "#inspectorBody .town-tab.is-on", at: stagger * 7, duration: slow, pseudo: "::before", frames: [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }] },
-      { selector: "#inspectorBody .nearest-list:not(.nearby-skel-list) > li", at: stagger * 6, duration: slow, max: ROWS_DEALT, step: stagger, frames: rise("var(--space-3)") },
+      { selector: "#inspectorTitle", at: stagger * 6, duration: screen, frames: rise("var(--space-2)") },
+      { selector: "#inspectorType:not(:empty)", at: stagger * 8, duration: screen, frames: rise("var(--space-2)") },
+      { selector: "#inspectorBody .town-tab.is-on", at: stagger * 11, duration: screen, pseudo: "::before", frames: [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }] },
+      { selector: "#inspectorBody .nearest-list:not(.nearby-skel-list) > li", at: stagger * 10, duration: screen, max: ROWS_DEALT, step: stagger * 2, frames: rise("var(--space-3)") },
     ]),
   ];
 
   const startedAt = performance.now();
   const animations = new Set();
   let map = null; // { at, x, y, reach, end } once the map's cue has run
+  let hold = null; // { animations, timer, cue } while the map waits for the reader's first fix
   let done = false;
   let timer = null;
 
@@ -103,7 +106,9 @@
     try {
       const animation = element.animate(frames, options);
       animations.add(animation);
+      return animation;
     } catch (error) { /* a property or pseudo-element this browser cannot animate: it just appears */ }
+    return null;
   }
 
   const animated = new WeakSet();
@@ -146,6 +151,8 @@
     if (done) return;
     done = true;
     clearTimeout(timer);
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
     observer.disconnect();
     INPUTS.forEach((type) => root.removeEventListener(type, finish, true));
     animations.forEach((animation) => animation.cancel());
@@ -164,10 +171,38 @@
   // --- The map's part ---------------------------------------------------------------------------------------------
   const elapsed = () => (done || !map ? null : performance.now() - map.at);
 
-  // Called by js/app.js just before the map's first real frame. `centre` (the reader, or the middle of the walking ring),
-  // `width` and `height` are canvas pixels.
-  root.entranceMapCue = (canvases, centre, width, height) => {
+  // Called by js/app.js when it has asked for the reader's position: the map stays unseen (it still takes taps) until
+  // entranceMapRelease, so it is not shown at the stand-in place and then moved. It gives up on its own.
+  root.entranceMapHold = (canvases) => {
+    if (done || map || hold || mode !== "full") return;
+    const unseen = [{ opacity: 0 }, { opacity: 0 }];
+    hold = {
+      cue: null,
+      animations: canvases.filter(Boolean).map((canvas) => play(canvas, unseen, { delay: 0, duration: LOCATION_WAIT_MS })),
+      timer: setTimeout(() => root.entranceMapRelease(), LOCATION_WAIT_MS),
+    };
+  };
+  root.entranceMapHolding = () => Boolean(hold);
+  // Ends the wait and plays the map's part from the latest cue (if the map has not been framed yet, its cue plays it).
+  root.entranceMapRelease = () => {
+    if (!hold) return;
+    const { animations: held, timer: giveUp, cue } = hold;
+    hold = null;
+    clearTimeout(giveUp);
+    held.forEach((animation) => { if (animation) { animation.cancel(); animations.delete(animation); } });
+    if (!cue) return;
+    root.entranceMapCue(...cue);
+    if (typeof root.requestDraw === "function") root.requestDraw();
+  };
+
+  // Called by js/app.js just before the map's first framed paint. `centre` (the reader, or the middle of the walking
+  // ring), `width`, `height` and `view` (the part of the map clear of the panel) are canvas pixels.
+  root.entranceMapCue = (canvases, centre, width, height, view) => {
     if (done || map || !width || !height) return;
+    if (hold) {
+      hold.cue = [canvases, centre, width, height, view];
+      return;
+    }
     const x = centre ? centre.x : width / 2;
     const y = centre ? centre.y : height / 2;
     map = { at: performance.now(), x, y, reach: Math.hypot(width, height) / 2 };
@@ -181,15 +216,22 @@
         if (!canvas) continue;
         const cx = (x / width) * canvas.clientWidth;
         const cy = (y / height) * canvas.clientHeight;
-        // Wide enough to cover the canvas from any point inside it.
-        const across = 2 * Math.hypot(canvas.clientWidth, canvas.clientHeight);
+        // The circle reaches the farthest corner of the map in view near the end, so the spread is seen for all of its
+        // time; the last step covers what is left under the panel.
+        const toCss = canvas.clientWidth / width;
+        const reachOf = (box) => Math.max(...[box.x, box.x + box.width].flatMap((left) =>
+          [box.y, box.y + box.height].map((top) => Math.hypot(left * toCss - cx, top * toCss - cy))));
+        const whole = { x: 0, y: 0, width, height };
+        // The mask is solid to 98% of its radius.
+        const inView = (2 * reachOf(view || whole)) / 0.98;
+        const across = Math.max(inView, (2 * reachOf(whole)) / 0.98);
         const circle = (size) => ({
           maskImage: "radial-gradient(circle closest-side, black 98%, transparent)",
           maskRepeat: "no-repeat",
           maskSize: `${size}px ${size}px`,
           maskPosition: `${cx - size / 2}px ${cy - size / 2}px`,
         });
-        play(canvas, [circle(0), circle(across)], { delay: 0, duration: spread, ease: travel });
+        play(canvas, [circle(0), { ...circle(inView), offset: 0.9 }, circle(across)], { delay: 0, duration: spread, ease: travel });
       }
     }
     settleLater();
@@ -210,7 +252,7 @@
   root.entranceRipples = () => {
     const t = elapsed();
     if (t === null || mode !== "full") return [];
-    return [0, 1].map((i) => (t - screen - i * stagger * 4) / (slow * 2)).filter((p) => p > 0 && p < 1);
+    return [0, 1].map((i) => (t - screen - i * stagger * 6) / (slow * 3)).filter((p) => p > 0 && p < 1);
   };
   root.entranceFinish = finish;
 })(typeof window !== "undefined" ? window : globalThis);

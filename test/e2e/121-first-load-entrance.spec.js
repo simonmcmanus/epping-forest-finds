@@ -107,6 +107,37 @@ async function expectNormalState(page) {
   await expect(page.locator("#inspectorTitle")).toHaveCSS("opacity", "1");
 }
 
+// Holds back the reader's position by `delay` ms (never, when null), as a phone finding its fix does, and notes on every
+// frame what the map shows: whether it can be seen, whether it is spreading out and whether the reader's own fix is in.
+async function slowLocation(page, delay) {
+  await page.addInitScript((wait) => {
+    const geolocation = navigator.geolocation;
+    for (const name of ["getCurrentPosition", "watchPosition"]) {
+      const real = geolocation[name].bind(geolocation);
+      geolocation[name] = (success, ...rest) => real((position) => { if (wait !== null) setTimeout(() => success(position), wait); }, ...rest);
+    }
+    window.__frames = [];
+    const note = () => {
+      const canvas = document.getElementById("mapCanvas");
+      if (canvas && typeof state !== "undefined") {
+        const spread = canvas.getAnimations().find((a) => a.id === "entrance" && a.effect.getKeyframes().some((f) => "maskSize" in f));
+        window.__frames.push({
+          at: performance.now(),
+          seen: getComputedStyle(canvas).opacity !== "0",
+          spreading: Boolean(spread),
+          fixed: hasRealLocation(),
+          loaded: Boolean(state.dataLoaded),
+        });
+      }
+      if (window.__frames.length < 2000) requestAnimationFrame(note);
+    };
+    requestAnimationFrame(note);
+  }, delay);
+}
+const frames = (page) => page.evaluate(() => window.__frames);
+// A short walk from High Beach, so the reader's own map is plainly not the stand-in.
+const AWAY = { latitude: 51.6470, longitude: 0.0500, accuracy: 8 };
+
 test.describe("First-load entrance", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" }, permissions: ["geolocation"], geolocation: HIGH_BEACH, deviceScaleFactor: 2 });
 
@@ -128,6 +159,48 @@ test.describe("First-load entrance", () => {
     await expect(page).toHaveURL(/nearby/);
     await waitForUiToSettle(page);
     expect((await played(page)).length).toBe(first.length);
+  });
+
+  test("the map waits for the reader's location and then spreads out from their dot", async ({ page, context }) => {
+    await context.setGeolocation(AWAY);
+    await slowLocation(page, 1500);
+    await stretch(page, ["entrance"]);
+    await open(page);
+    await expect.poll(async () => (await frames(page)).some((frame) => frame.spreading), { timeout: 20_000 }).toBe(true);
+    const seen = await frames(page);
+    const first = seen.findIndex((frame) => frame.spreading);
+    expect(seen[first].fixed).toBe(true);
+    // Until then the forest is not shown, so it is never shown, taken away and shown again.
+    expect(seen.slice(0, first).filter((frame) => frame.loaded && frame.seen)).toEqual([]);
+    // The circle is centred on the reader's dot.
+    const off = await page.evaluate(() => {
+      const canvas = els.canvas;
+      const frame = canvas.getAnimations().find((a) => a.id === "entrance").effect.getKeyframes()[0];
+      const [x, y] = frame.maskPosition.split(" ").map(parseFloat);
+      const dot = worldToScreen(state.userLocation.point);
+      const ratio = canvas.clientWidth / state.canvasLogicalWidth;
+      return Math.hypot(x - dot.x * ratio, y - dot.y * ratio);
+    });
+    expect(off).toBeLessThan(20);
+  });
+
+  test("a location that does not come only holds the map for a few seconds", async ({ page }) => {
+    await slowLocation(page, null);
+    await open(page);
+    await expect.poll(async () => (await frames(page)).some((frame) => frame.loaded && frame.seen), { timeout: 8_000 }).toBe(true);
+    const seen = await frames(page);
+    const shown = seen.find((frame) => frame.loaded && frame.seen);
+    expect(shown.fixed).toBe(false);
+    expect(shown.at).toBeLessThan(6_000);
+    await expectNormalState(page);
+  });
+
+  test("a tap while the map waits for the location shows it at once", async ({ page }) => {
+    await slowLocation(page, null);
+    await open(page);
+    await expect(page.locator("#mapCanvas")).toHaveCSS("opacity", "0");
+    await page.locator("#inspectorTitle").click();
+    await expect(page.locator("#mapCanvas")).toHaveCSS("opacity", "1", { timeout: 500 });
   });
 
   test("a tap during the entrance finishes it at once and still does its job", async ({ page }) => {
@@ -223,6 +296,17 @@ test.describe("First-load entrance", () => {
     await waitForUiToSettle(page);
     await expect(html(page)).not.toHaveAttribute("data-entrance", /.*/);
     expect(await played(page)).toEqual([]);
+  });
+});
+
+test.describe("First-load entrance, location not asked for", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("the map does not wait for a location nobody was asked for", async ({ page }) => {
+    await slowLocation(page, null);
+    await open(page);
+    await expect.poll(async () => (await frames(page)).some((frame) => frame.spreading)).toBe(true);
+    expect((await frames(page)).filter((frame) => frame.loaded && !frame.seen)).toEqual([]);
   });
 });
 
