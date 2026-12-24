@@ -2964,10 +2964,15 @@ function communityPlayRowReward(target, positive, text, keyboard = false) {
   void row.offsetWidth; // restart this row's sequence from the top
   row.classList.add(cls);
   communityRewardWatch(target, cls);
-  // Nothing animating (reduced motion): the static border is shown briefly, then the class is cleared.
+  // No reward animation (reduced motion): the static border is shown briefly, then the class is cleared.
   setTimeout(() => {
-    if (row.isConnected && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
+    if (row.isConnected && !communityRewardPlaying(row)) row.classList.remove(cls);
   }, 1200);
+}
+
+// Only the reward's own animations count: anything else moving on the row must not keep the class.
+function communityRewardPlaying(row) {
+  return row.getAnimations({ subtree: true }).some((a) => /^nearest-(row-pulse|wash|badge)/.test(a.animationName || ""));
 }
 
 // The Nearby list can be rebuilt while a reward is playing (a GPS or heading reorder, hydration after the slide).
@@ -2981,14 +2986,14 @@ function communityRewardStop() {
   clearTimeout(communityRewardActive.timer);
   communityRewardActive = null;
 }
-// The window is over: a row still wearing the reward with nothing animating (reduced motion's static border) rests.
+// The window is over: a row still wearing the reward with no reward animation (reduced motion's static border) rests.
 function communityRewardExpire() {
   const active = communityRewardActive;
   communityRewardStop();
   if (!active) return;
   const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === active.target);
   const row = slot && slot.closest(".nearest-item");
-  if (row && !row.getAnimations({ subtree: true }).length) row.classList.remove(active.cls);
+  if (row && !communityRewardPlaying(row)) row.classList.remove(active.cls);
 }
 function communityRewardWatch(target, cls) {
   communityRewardStop();
@@ -3465,12 +3470,14 @@ if (typeof window !== "undefined" && window.addEventListener) {
     const local = communityReadLocal();
     const key = Object.keys(local).find((k) => local[k].id === detail.item.id);
     if (!key) return;
-    if (detail.ok) {
+    // A report the server says it holds counts as received, even when the outbox gave up resending it.
+    if (detail.ok || detail.saved) {
       if (detail.response && detail.response.issueUrl) local[key].issueUrl = detail.response.issueUrl;
       local[key].sentAt = Date.now(); // the next score can only include it if it was built after this
       // The server's time for the report: compared with the snapshot's (also server) time instead of the phone's.
       // `storedAt` is taken after the report was stored; an older server (or a repeat) only gives `ts`.
-      const serverStamp = detail.response && (Number(detail.response.storedAt) > 0 ? Number(detail.response.storedAt) : Number(detail.response.ts));
+      const answer = detail.saved || detail.response;
+      const serverStamp = answer && (Number(answer.storedAt) > 0 ? Number(answer.storedAt) : Number(answer.ts));
       if (serverStamp > 0) local[key].serverTs = serverStamp;
       delete local[key].failed;
       delete local[key].retry;
@@ -4132,8 +4139,9 @@ function communityAddedTreeItem(mark) {
 }
 
 function communityFindAddedTree(tag) {
-  const wanted = String(tag || "").trim().toLowerCase();
-  const mark = communityOverlayNewTreeMarks().find((m) => m.tag && String(m.tag).toLowerCase() === wanted);
+  // Published tags are lowercase letters and digits only, so compare both sides in that form.
+  const wanted = normalizeTreeNumber(tag || "");
+  const mark = wanted && communityOverlayNewTreeMarks().find((m) => m.tag && normalizeTreeNumber(m.tag) === wanted);
   return mark ? communityAddedTreeItem(mark) : null;
 }
 
