@@ -79,7 +79,7 @@ function openStore(event) {
       // Compare-and-swap read-modify-write: fn gets the current value (or null) and returns the next one.
       // A concurrent writer makes the conditional write fail, so fn is re-run on the fresh value. It can also
       // be re-run on its own result (a write that landed unacknowledged), so it must tolerate that. Any other
-      // failed write throws at once, so an outage does not run past the function's time limit.
+      // failed write is not retried again here once the client gives up.
       async update(key, fn, { attempts = 10, baseDelayMs = 50 } = {}) {
         for (let i = 0; i < attempts; i++) {
           if (i) await backoff(i - 1, baseDelayMs);
