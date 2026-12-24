@@ -12,11 +12,19 @@ struct Picture: View {
     var path = ""
     /// The lock screen card draws from the catalog: iOS can refuse to start a Live Activity with oversized images.
     var asset: String? = nil
+    /// Redraws a data picture no larger than this, for the same reason.
+    var points: CGFloat? = nil
     var grey = false
 
     private var uiImage: UIImage? {
         if let asset = asset { return UIImage(named: asset) }
-        return UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent(path).path)
+        let image = UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent(path).path)
+        guard let points = points, let full = image else { return image }
+        let scale = min(1, points / max(full.size.width, full.size.height))
+        let size = CGSize(width: full.size.width * scale, height: full.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in full.draw(in: CGRect(origin: .zero, size: size)) }
     }
 
     var body: some View {

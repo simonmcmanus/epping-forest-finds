@@ -65,7 +65,7 @@ function walkLockRedraw(pressed = false) {
   if (button) button.focus({ preventScroll: true });
 }
 
-// The one-time question both lock-screen cards ask (this walk's and the nearby trees'): yes, or Not now / close.
+// The one-time question both lock-screen cards ask (this walk's and the nearby one): yes, or Not now / close.
 function openLockScreenSheet({ id, title: titleText, body: bodyText, small: smallText }, answer) {
   if (document.getElementById(id)) return;
   const titleId = `${id}Title`;
@@ -165,7 +165,7 @@ function walkLockFollow(walk) {
   const { following } = walkLockStored();
   const same = Boolean(following && following.walkId === walk.id && walkLockFollowing(walk));
   const next = { walkId: walk.id, since: same ? following.since : Date.now() };
-  // One card at a time: a walk replaces the nearby trees.
+  // One card at a time: a walk replaces the nearby card.
   if (typeof nearbyLockReplaced === "function") nearbyLockReplaced();
   const switching = Boolean(following) && !same;
   walkLockProblem = null;
@@ -289,7 +289,7 @@ function walkLockWhenReady(then, attempts = 240) {
 }
 
 // "End walk" on the card: the walk leaves the lock screen (its progress and any health recording stay), the app shows
-// Nearby and the nearby trees come back if they are turned on. A link for a walk that is not followed only shows Nearby.
+// Nearby and the nearby card comes back if they are turned on. A link for a walk that is not followed only shows Nearby.
 function walkLockEnd(walkId) {
   // Read before the launch merge, which can let the walk go.
   const followed = walkLockStored().following;

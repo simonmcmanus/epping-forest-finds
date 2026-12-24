@@ -2,7 +2,7 @@ import ActivityKit
 import CoreLocation
 import UIKit
 
-/// The trees js/nearby-lockscreen.js hands over to choose from: tree data only, never the person's position.
+/// The trees, places and walks js/nearby-lockscreen.js hands over to choose from, never the person's position.
 struct ForestNearbyList: Codable {
     struct Tree: Codable {
         var key: String
@@ -14,13 +14,36 @@ struct ForestNearbyList: Codable {
         var coins: Int?
     }
 
+    struct Place: Codable {
+        /// The filter it is listed under.
+        var kind: String
+        var name: String
+        var lat: Double
+        var lon: Double
+        var icon: String
+        /// The website path the app opens for it.
+        var path: String
+        var station: Bool?
+    }
+
+    struct Walk: Codable {
+        var name: String
+        var lat: Double
+        var lon: Double
+        var path: String
+    }
+
     var v: Int
     /// Whether this person can earn coins: without it the card says nothing about them.
     var coins: Bool
-    /// How close a tree has to be to count as nearby: the app's walking radius.
+    /// How close a tree or place has to be to count as nearby: the app's walking radius. Stations and walks go further.
     var withinMetres: Double
     /// Nil while the client does not know yet; empty when there is nothing to show.
     var trees: [Tree]?
+    /// Nil and empty as for `trees`.
+    var places: [Place]?
+    /// Empty for someone who does not see walks.
+    var walks: [Walk]?
 }
 
 private struct ForestNearbyState: Codable {
@@ -28,14 +51,16 @@ private struct ForestNearbyState: Codable {
     var ended = false
 }
 
-/// The nearby-trees card (spec/spec-native.md "Nearby trees on the lock screen"): shows the closest trees from the client's
-/// list, asks for a verification within 10 m and stops after three hours. Nothing about the person's position is stored or
+/// The nearby card (spec/spec-native.md "Nearby on the lock screen"): shows the closest of the client's trees and places
+/// and the closest walk, asks for a verification within 10 m and stops after three hours. Nothing about the person's position is stored or
 /// sent. Use on the main thread.
 final class ForestNearbyController: NSObject, ForestWalkLocationListener {
     static let shared = ForestNearbyController()
 
     private static let storageKey = "ffNearbyActivity"
     private static let atTreeMetres = 10.0
+    /// Stations and walks are shown this far off, past the walking radius.
+    private static let farMetres = 5_000.0
     private static let worstAccuracy = 20.0
     private static let fixLifetime = 20.0
     private static let maxDuration = 3.0 * 60 * 60
@@ -123,6 +148,8 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
     private func apply(_ next: ForestNearbyList) {
         var merged = next
         if merged.trees == nil { merged.trees = list?.trees }
+        if merged.places == nil { merged.places = list?.places }
+        if merged.walks == nil { merged.walks = list?.walks }
         list = merged
     }
 
@@ -140,61 +167,107 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
 
     // MARK: The card
 
+    /// A tree or place that could be shown.
+    private struct Find {
+        var item: ForestWalkActivityAttributes.NearbyItem
+        var kind: String
+        var metres: Double
+        var lat: Double
+        var lon: Double
+        var url: URL?
+    }
+
+    private func finds(from here: CLLocation, in list: ForestNearbyList) -> [Find] {
+        let trees = (list.trees ?? []).map { tree -> Find in
+            let metres = here.distance(from: CLLocation(latitude: tree.lat, longitude: tree.lon))
+            var link = URLComponents()
+            link.scheme = "eppingforestfinds"
+            link.host = "tree"
+            link.path = "/" + tree.key
+            let item = ForestWalkActivityAttributes.NearbyItem(name: tree.name, tag: tree.tag, metres: Int(metres.rounded()),
+                                                               coins: list.coins ? tree.coins : nil,
+                                                               here: metres <= Self.atTreeMetres)
+            return Find(item: item, kind: "trees", metres: metres, lat: tree.lat, lon: tree.lon, url: link.url)
+        }.filter { $0.metres <= list.withinMetres }
+        let places = (list.places ?? []).compactMap { place -> Find? in
+            let metres = here.distance(from: CLLocation(latitude: place.lat, longitude: place.lon))
+            guard metres <= (place.station == true ? max(Self.farMetres, list.withinMetres) : list.withinMetres) else { return nil }
+            let item = ForestWalkActivityAttributes.NearbyItem(name: place.name, metres: Int(metres.rounded()), icon: place.icon)
+            return Find(item: item, kind: place.kind, metres: metres, lat: place.lat, lon: place.lon,
+                        url: URL(string: "eppingforestfinds://open" + place.path))
+        }
+        return (trees + places).sorted { $0.metres < $1.metres }
+    }
+
+    private func nearestWalk(from here: CLLocation, in list: ForestNearbyList) -> ForestWalkActivityAttributes.NearbyItem? {
+        (list.walks ?? [])
+            .map { (walk: $0, metres: here.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lon))) }
+            .filter { $0.metres <= Self.farMetres }
+            .min { $0.metres < $1.metres }
+            .map { ForestWalkActivityAttributes.NearbyItem(name: $0.walk.name, metres: Int($0.metres.rounded()), icon: "walk-start") }
+    }
+
+    private static func symbol(for kind: String) -> String {
+        switch kind {
+        case "trees": return "leaf.fill"
+        case "underground", "national_rail": return "tram.fill"
+        default: return "mappin"
+        }
+    }
+
     @available(iOS 16.1, *)
     private func makeContent() -> ForestWalkActivityAttributes.ContentState {
         let ends = Date(timeIntervalSince1970: (state?.session ?? 0) / 1000 + Self.maxDuration)
         let clock = DateFormatter()
         clock.dateFormat = "HH:mm"
         var content = ForestWalkActivityAttributes.ContentState(
-            title: "Trees near you", headline: "Looking for your location", detail: "", caption: nil, coins: nil,
+            title: "Near you", headline: "Looking for your location", detail: "", caption: nil, coins: nil,
             distance: nil, position: "", bars: [], current: nil, linkTitle: nil, linkURL: nil, url: nil)
         content.trailing = "Stops at \(clock.string(from: ends))"
         content.symbol = "leaf.fill"
         content.others = []
         content.glance = ForestGlance(face: .message)
         let location = fix.flatMap { abs($0.timestamp.timeIntervalSinceNow) <= Self.fixLifetime ? $0 : nil }
-        guard let here = location, let list = list, let trees = list.trees else { return content }
+        guard let here = location, let list = list else { return content }
+        // One half not loaded and nothing in the other: not known yet, rather than nothing there.
+        if list.trees == nil && (list.places ?? []).isEmpty { return content }
+        if list.places == nil && (list.trees ?? []).isEmpty { return content }
 
-        let closest = trees
-            .map { (tree: $0, metres: here.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lon))) }
-            .filter { $0.metres <= list.withinMetres }
-            .sorted { $0.metres < $1.metres }
-            .prefix(3)
-        guard let first = closest.first else {
-            content.headline = "No trees close by"
-            content.detail = "We'll show one when you get near"
+        content.walk = nearestWalk(from: here, in: list)
+        let all = finds(from: here, in: list)
+        // A tree to verify comes before anything that happens to be a step closer.
+        guard let first = all.first(where: { $0.item.here }) ?? all.first else {
+            content.headline = "Nothing close by"
+            content.detail = "We'll show something when you get near"
             return content
         }
-        var link = URLComponents()
-        link.scheme = "eppingforestfinds"
-        link.host = "tree"
-        link.path = "/" + first.tree.key
-        content.url = link.url
+        content.url = first.url
         content.distance = ForestWalkController.distanceText(first.metres)
-        let atTree = first.metres <= Self.atTreeMetres
-        // What the lock screen card draws; the strings below are the Dynamic Island's.
-        content.near = closest.prefix(atTree ? 1 : 3).map {
-            ForestWalkActivityAttributes.NearbyTree(name: $0.tree.name, tag: $0.tree.tag, metres: Int($0.metres.rounded()),
-                                                   coins: list.coins ? $0.tree.coins : nil, here: atTree)
-        }
-        var glance = ForestWalkController.wayGlance(from: here, lat: first.tree.lat, lon: first.tree.lon, name: first.tree.name)
+        content.symbol = Self.symbol(for: first.kind)
+        let atTree = first.item.here
+        // What the lock screen card draws; the strings below are the Dynamic Island's. One more find, of another kind
+        // where there is one.
+        let others = all.filter { $0.url != first.url }
+        let second = others.first { $0.kind != first.kind } ?? others.first
+        content.near = [first.item] + (atTree ? [] : second.map { [$0.item] } ?? [])
+        var glance = ForestWalkController.wayGlance(from: here, lat: first.lat, lon: first.lon, name: first.item.name)
         if atTree {
-            let name = first.tree.name == "Veteran tree" ? "veteran tree" : first.tree.name
+            let name = first.item.name == "Veteran tree" ? "veteran tree" : first.item.name
             let article = "aeiouAEIOU".contains(name.first ?? "x") ? "an" : "a"
             content.headline = "You're at \(article) \(name)"
-            content.detail = "Look for tag \(first.tree.tag)"
-            if list.coins, (first.tree.coins ?? 0) > 0 {
+            content.detail = "Look for tag \(first.item.tag ?? "")"
+            if list.coins, (first.item.coins ?? 0) > 0 {
                 content.linkTitle = "Verify this tree for coins"
-                content.linkURL = link.url
-                glance = ForestGlance(face: .coinTree, distance: content.distance, name: first.tree.name,
-                                      note: ForestGlance.earnNote(pays: first.tree.coins, atTree: true))
+                content.linkURL = first.url
+                glance = ForestGlance(face: .coinTree, distance: content.distance, name: first.item.name,
+                                      note: ForestGlance.earnNote(pays: first.item.coins, atTree: true))
             }
             content.glance = glance
             return content
         }
-        glance.note = ForestGlance.earnNote(pays: list.coins ? first.tree.coins : nil, atTree: false)
+        if first.kind == "trees" { glance.note = ForestGlance.earnNote(pays: first.item.coins, atTree: false) }
         content.glance = glance
-        content.headline = "\(first.tree.name) · tag \(first.tree.tag)"
+        content.headline = first.item.tag.map { "\(first.item.name) · tag \($0)" } ?? first.item.name
         content.detail = ForestWalkController.distanceText(first.metres)
         return content
     }

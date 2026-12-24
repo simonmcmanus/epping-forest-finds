@@ -62,7 +62,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.resolve(["started": false])
                     return
                 }
-                // One card at a time: the walk replaces the nearby trees.
+                // One card at a time: the walk replaces the nearby card.
                 self.nearbyStops += 1
                 ForestNearbyController.shared.stop()
                 do {

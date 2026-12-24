@@ -1,6 +1,6 @@
 // @ts-check
 // Nearby trees on the iPhone lock screen (spec/spec-native.md "Nearby trees on the lock screen"), as the client sees it: the
-// sheet that asks, the row on Nearby and the list of trees handed to the phone. window.__FORCE_NATIVE_SHIM__ stands in for the
+// sheet that asks, the row on Nearby and the list of trees, places and walks handed to the phone. window.__FORCE_NATIVE_SHIM__ stands in for the
 // iOS shell and its ForestWalkActivity plugin; the card itself is the Swift half, on the spec's manual device checklist.
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
@@ -20,7 +20,7 @@ async function runInApp(page, { platform }) {
       calls: (name) => read().calls.filter((call) => !name || call.name === name),
       nearby: (changes) => { const value = read(); Object.assign(value.nearby, changes); write(value); },
       refuse: (code) => sessionStorage.setItem("fake-nearby-refuse", code),
-      open: (url) => listeners.appUrlOpen && listeners.appUrlOpen({ url }),
+      open: (url) => (listeners.appUrlOpen || []).forEach((handler) => handler({ url })),
     };
     const fix = { timestamp: Date.now(), coords: { ...here, accuracy: 8 } };
     window.__FORCE_NATIVE_SHIM__ = {
@@ -32,7 +32,7 @@ async function runInApp(page, { platform }) {
           watchPosition: (options, callback) => { setTimeout(() => callback(fix), 0); return "w1"; },
           clearWatch: async () => {},
         },
-        App: { addListener: (event, handler) => { listeners[event] = handler; }, getInfo: async () => ({ version: "1.0.0", build: "1" }) },
+        App: { addListener: (event, handler) => { (listeners[event] = listeners[event] || []).push(handler); }, getInfo: async () => ({ version: "1.0.0", build: "1" }) },
         ForestWalkActivity: {
           isSupported: async () => ({ supported: true }),
           addListener() {},
@@ -72,7 +72,7 @@ async function openNearby(page, { shim = true, platform = "ios", community = tru
   await page.waitForFunction(() => state.dataLoaded && hasRealLocation() && state.trees.length > 0);
 }
 
-const sheet = (page) => page.getByRole("dialog", { name: "Show nearby trees on your lock screen?" });
+const sheet = (page) => page.getByRole("dialog", { name: "Show what is near you on your lock screen?" });
 const row = (page) => page.locator(".nearby-lock-row");
 const calls = (page, name) => page.evaluate((n) => window.__lock.calls(n), name);
 const lastList = async (page) => (await calls(page)).filter((call) => call.list).at(-1).list;
@@ -85,11 +85,11 @@ const accept = async (page) => {
 test.describe("nearby trees on the iPhone lock screen", () => {
   test("asks once on Nearby; saying yes hands over the nearest trees and the row turns them off and on", async ({ page }) => {
     await openNearby(page);
-    await expect(sheet(page)).toContainText("See the closest trees that match your filters, and get asked to verify one when you are within 10 m.");
+    await expect(sheet(page)).toContainText("See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.");
     await expect(sheet(page)).toContainText("Location stays on for up to 3 hours and is used only on your phone.");
     await accept(page);
     const [{ list }] = await calls(page, "startNearby");
-    expect(list).toMatchObject({ v: 1, coins: true });
+    expect(list).toMatchObject({ v: 2, coins: true });
     expect(list.withinMetres).toBeGreaterThan(0);
     expect(list.trees).toHaveLength(300);
     expect(Object.keys(list.trees[0]).sort()).toEqual(["coins", "key", "lat", "lon", "name", "tag"]);
@@ -98,7 +98,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     // Tree data only: nothing kept on the phone says where the person is.
     expect(Object.keys(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORE_KEY)).sort()).toEqual(["choice", "since"]);
 
-    await expect(row(page)).toContainText("Trees on your lock screen");
+    await expect(row(page)).toContainText("Nearby on your lock screen");
     await row(page).getByRole("button", { name: "Turn off" }).click();
     await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
     expect((await calls(page, "stopNearby")).length).toBe(1);
@@ -148,21 +148,68 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect.poll(async () => (await lastList(page)).trees).toEqual([]);
   });
 
-  test("with trees filtered off the question waits", async ({ page }) => {
-    await openNearby(page, { filters: ["pubs"] });
-    await waitForUiToSettle(page);
-    await expect(sheet(page)).toHaveCount(0);
-    await expect(row(page)).toHaveCount(0);
+  test("with only trains on it still asks, and hands over the nearest stations and walks", async ({ page }) => {
+    await openNearby(page, { filters: ["underground", "national_rail"] });
+    await page.waitForFunction(() => loadedWalks());
+    await accept(page);
+    const list = await lastList(page);
+    expect(list.trees).toEqual([]);
+    expect(new Set(list.places.map((place) => place.kind))).toEqual(new Set(["underground", "national_rail"]));
+    for (const place of list.places) {
+      expect(Object.keys(place).sort()).toEqual(["icon", "kind", "lat", "lon", "name", "path", "station"]);
+      expect(place.name).toMatch(/station$/i);
+      expect(["underground", "national-rail"]).toContain(place.icon);
+    }
+    const metres = await page.evaluate(([places, here]) => places.map((place) => distanceMetres(here.latitude, here.longitude, place.lat, place.lon)), [list.places, HERE]);
+    expect(metres).toEqual([...metres].sort((a, b) => a - b));
+    expect(Math.max(...metres)).toBeLessThanOrEqual(5000);
+    // The walk row is offered whatever the filters say.
+    expect(list.walks.length).toBeGreaterThan(0);
+    expect(list.walks.length).toBeLessThanOrEqual(10);
+    expect(Object.keys(list.walks[0]).sort()).toEqual(["lat", "lon", "name", "path"]);
   });
 
+  test("every place filter that is on is listed, a few of each, and a changed filter sends a new list", async ({ page }) => {
+    await openNearby(page, { filters: ["trees", "pubs", "plaques", "ponds_streams", "cows", "events"] });
+    await accept(page);
+    const list = await lastList(page);
+    expect(list.trees.length).toBeGreaterThan(0);
+    const kinds = list.places.map((place) => place.kind);
+    expect(new Set(kinds)).toEqual(new Set(["pubs", "plaques", "ponds_streams"]));
+    for (const kind of new Set(kinds)) expect(kinds.filter((k) => k === kind).length).toBeLessThanOrEqual(15);
+    await page.evaluate(() => { setOverviewFilters(["cafes"]); });
+    await expect.poll(async () => (await lastList(page)).places.map((place) => place.kind)[0]).toBe("cafes");
+    expect((await lastList(page)).trees).toEqual([]);
+  });
+
+  test("without the walks beta the card is given no walks", async ({ page }) => {
+    await openNearby(page, { community: false });
+    await accept(page);
+    expect((await lastList(page)).walks).toEqual([]);
+  });
+
+  for (const [what, filter, hash] of [["station", "underground", "place"], ["pond", "ponds_streams", "water"]]) {
+    test(`tapping a card showing a ${what} opens the app at it`, async ({ page }) => {
+      await openNearby(page, { filters: [filter] });
+      await accept(page);
+      const [place] = (await lastList(page)).places;
+      await page.evaluate((path) => window.__lock.open(`eppingforestfinds://open${path}`), place.path);
+      await expect(page).toHaveURL(new RegExp(`#${hash}=`));
+      await expect(page.locator("#inspectorBody")).toContainText(place.name.replace(/ station$/, ""));
+    });
+  }
+
   test("the question waits while a new badge card is open", async ({ page }) => {
-    await openNearby(page, { filters: ["pubs"], badgeCards: true });
-    await page.evaluate(() => {
+    // Held back until the badge card is up.
+    await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ choice: "off" })), STORE_KEY);
+    await openNearby(page, { badgeCards: true });
+    await page.evaluate((key) => {
+      localStorage.removeItem(key);
       badgeMomentState.queue = [{ kind: "badge", id: "first-check", points: 1 }];
       badgeMomentOpenNext(null);
-    });
+    }, STORE_KEY);
     await expect(page.locator("#badgeMomentOverlay")).toBeVisible();
-    await page.evaluate(() => { setOverviewFilters(["trees"]); });
+    await page.evaluate(() => selectOverview());
     await waitForUiToSettle(page);
     await expect(sheet(page)).toHaveCount(0);
     await page.locator("#badgeMomentKeep").click();

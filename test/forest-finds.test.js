@@ -21992,7 +21992,7 @@ test("each tree on the lock screen carries the coins a verify of it pays", () =>
   const stored = app.localStorage.getItem("ff-community-local-v1");
   setCommunityOverlay(5, { "tree:2": { s: "verified", n: 1 } });
   app.communityWriteLocal({ "tree:3": { status: "NOT_HERE" } });
-  const inputs = { here, treesOn: true, withinMetres: 500, verified: new Set() };
+  const inputs = { here, treesOn: true, placeFilters: [], walksMember: false, withinMetres: 500, verified: new Set() };
   const coins = (list) => Array.from(list.trees, (tree) => tree.coins);
   // Nobody has checked the first (verify and first check), one person the second (verify and confirmation), and for
   // the third, already reported here, the card offers no coins, matching the Nearby list.

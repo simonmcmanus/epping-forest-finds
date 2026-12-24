@@ -5,15 +5,18 @@ import Foundation
 /// The app writes the words; the widget only lays them out, so another card can reuse the activity with its own.
 @available(iOS 16.1, *)
 struct ForestWalkActivityAttributes: ActivityAttributes {
-    /// One tree on the nearby-trees card.
-    struct NearbyTree: Codable, Hashable {
+    /// One line of the nearby card: a tree, a place or a walk.
+    struct NearbyItem: Codable, Hashable {
         var name: String
-        var tag: String
+        /// A tree's tag number.
+        var tag: String? = nil
         var metres: Int
-        /// What a verify of it pays; nil shows no coin.
-        var coins: Int?
-        /// The person is within 10 m of it.
-        var here: Bool
+        /// What a verify of a tree pays; nil shows no coin.
+        var coins: Int? = nil
+        /// The person is within 10 m of a tree.
+        var here = false
+        /// The picture's name in the widget's data (icons/<icon>.png); nil for a tree.
+        var icon: String? = nil
     }
 
     struct ContentState: Codable, Hashable {
@@ -41,10 +44,12 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var url: URL?
         /// Shown opposite the title: when the card stops.
         var trailing: String? = nil
-        /// Set (even empty) on the nearby-trees card, which is how that card is told from a walk's.
+        /// Set (even empty) on the nearby card, which is how that card is told from a walk's.
         var others: [String]? = nil
-        /// The nearby-trees card's trees, closest first; optional so a card from an older build still decodes.
-        var near: [NearbyTree]? = nil
+        /// The nearby card's finds: the closest, then at most one more; optional so a card from an older build still decodes.
+        var near: [NearbyItem]? = nil
+        /// The nearby card's walk row: the walk that starts closest.
+        var walk: NearbyItem? = nil
         /// The Dynamic Island's symbol; a walker when nil.
         var symbol: String? = nil
         /// The Apple Watch card.

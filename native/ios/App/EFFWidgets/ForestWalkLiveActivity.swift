@@ -77,7 +77,8 @@ private struct Words {
     let headline: String
     let detail: String
     let distance: String?
-    let near: [ForestWalkActivityAttributes.NearbyTree]
+    let near: [ForestWalkActivityAttributes.NearbyItem]
+    let walk: ForestWalkActivityAttributes.NearbyItem?
     let linkTitle: String?
 
     init(_ context: ActivityViewContext<ForestWalkActivityAttributes>) {
@@ -88,6 +89,7 @@ private struct Words {
         detail = stale ? state.position : state.detail
         distance = stale ? nil : state.distance
         near = stale ? [] : state.near ?? []
+        walk = stale ? nil : state.walk
         linkTitle = stale && state.others != nil ? nil : state.linkTitle
     }
 }
@@ -238,7 +240,7 @@ private struct WatchCard: View {
         case .checkedIn:
             symbol("checkmark", on: Palette.watchOkFill, in: Palette.watchOkInk)
         default:
-            // Finished, or nothing to point at: the walk's walker, the nearby trees' leaf.
+            // Finished, or nothing to point at: the walk's walker, the nearby card's leaf.
             symbol(state.symbol ?? "figure.walk", on: Palette.watchOkFill, in: Palette.watchOkInk)
         }
     }
@@ -340,7 +342,7 @@ private struct WatchCard: View {
     }
 }
 
-/// "End walk" on the walk card: opens the app, which stops following the walk and can then start the nearby trees' card
+/// "End walk" on the walk card: opens the app, which stops following the walk and can then start the nearby card
 /// (iOS only lets a new Live Activity start in the foreground). The capsule and its tap area reach past the text into the
 /// card's own spacing, so the header row is no taller.
 private struct EndWalk: View {
@@ -362,16 +364,27 @@ private struct EndWalk: View {
     }
 }
 
-/// The nearby-trees lock screen card. The system cuts a card off at 160 pt, so lines do not wrap (bar the waiting
-/// sentence) and text stops growing early, soonest when there are rows of further trees.
+/// The nearby lock screen card: the closest find large, then at most one more and the nearest walk on small rows. The
+/// system cuts a card off at 160 pt, so lines do not wrap (bar the waiting sentence), text stops growing early, soonest
+/// when there are rows, and the rows close up when the roomier spacing does not fit.
 private struct NearbyCard: View {
     let state: ForestWalkActivityAttributes.ContentState
     let words: Words
 
-    private var closest: ForestWalkActivityAttributes.NearbyTree? { words.near.first }
-    private var further: [ForestWalkActivityAttributes.NearbyTree] { Array(words.near.dropFirst()) }
+    private var closest: ForestWalkActivityAttributes.NearbyItem? { words.near.first }
+    private var rows: [ForestWalkActivityAttributes.NearbyItem] {
+        Array(words.near.dropFirst()) + (words.walk.map { [$0] } ?? [])
+    }
 
     var body: some View {
+        ViewThatFits(in: .vertical) {
+            layout(gap: Space.s2)
+            layout(gap: Space.s1)
+        }
+        .dynamicTypeSize(...(rows.isEmpty ? DynamicTypeSize.xLarge : .large))
+    }
+
+    private func layout(gap: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(state.title).lineLimit(1)
@@ -381,40 +394,40 @@ private struct NearbyCard: View {
             .font(.caption)
             .foregroundStyle(Theme.muted)
             hero.padding(.top, Space.s1)
-            if !further.isEmpty {
-                VStack(spacing: Space.s1) {
-                    ForEach(Array(further.enumerated()), id: \.offset) { _, tree in
-                        Hairline()
-                        row(tree)
-                    }
-                }
-                .padding(.top, Space.s1)
-            }
             if let title = words.linkTitle, let url = state.linkURL {
                 verify(title, url)
             }
+            if !rows.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
+                        Hairline()
+                        row(item).padding(.vertical, gap)
+                    }
+                }
+                .padding(.top, gap)
+            }
         }
         .padding(.horizontal, Space.s4)
-        .padding(.vertical, Space.s3)
-        .dynamicTypeSize(...(further.isEmpty ? DynamicTypeSize.xLarge : .large))
+        .padding(.top, Space.s3)
+        .padding(.bottom, rows.isEmpty ? Space.s3 : Space.s1)
     }
 
-    /// The closest tree, or why there is none.
+    /// The closest find, or why there is none.
     private var hero: some View {
-        HStack(spacing: Space.s2) {
-            // Grey while there is no tree to show.
-            Picture(asset: "Tree", grey: words.distance == nil).frame(width: 36, height: 44)
+        HStack(spacing: Space.s3) {
+            // Grey while there is nothing to show.
+            picture(closest, side: 40, grey: words.distance == nil).frame(width: 36, height: 40)
             VStack(alignment: .leading, spacing: 0) {
                 Text(closest.flatMap { $0.here ? nil : name($0) } ?? words.headline)
                     .font(Fonts.heading(18)).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.7)
-                if let tree = closest, !tree.here {
-                    let metres = Double(tree.metres)
+                if let item = closest, !item.here {
+                    let metres = Double(item.metres)
                     walk("\(Format.distance(metres)) · \(Format.walkingTime(metres))")
                         .font(Fonts.strong).foregroundStyle(Theme.forestInk)
                 } else {
                     // Only the waiting states come without a detail line.
-                    Text(words.detail.isEmpty ? "Trees show once your phone knows where you are" : words.detail)
+                    Text(words.detail.isEmpty ? "Shows once your phone knows where you are" : words.detail)
                         .font(Fonts.detail).foregroundStyle(Theme.muted)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
@@ -425,19 +438,26 @@ private struct NearbyCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func row(_ tree: ForestWalkActivityAttributes.NearbyTree) -> some View {
-        HStack(spacing: Space.s2) {
-            Text(name(tree)).fontWeight(.semibold).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
+    private func row(_ item: ForestWalkActivityAttributes.NearbyItem) -> some View {
+        HStack(spacing: Space.s3) {
+            picture(item, side: 20).frame(width: 20, height: 20)
+            Text(name(item)).fontWeight(.semibold).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
             Spacer(minLength: 0)
-            walk(Format.walkingTime(Double(tree.metres))).foregroundStyle(Theme.muted)
-            if let coins = tree.coins { CoinChip(coins: coins, asset: "Coin") }
+            walk(Format.walkingTime(Double(item.metres))).foregroundStyle(Theme.muted)
+            if let coins = item.coins { CoinChip(coins: coins, asset: "Coin") }
         }
         .font(Fonts.detail)
         .accessibilityElement(children: .combine)
     }
 
-    private func name(_ tree: ForestWalkActivityAttributes.NearbyTree) -> String {
-        "\(tree.name), tag \(tree.tag)"
+    /// The tree from the asset catalog; a place or walk has its picture from the widget's data, drawn down to size.
+    private func picture(_ item: ForestWalkActivityAttributes.NearbyItem?, side: CGFloat, grey: Bool = false) -> Picture {
+        if let icon = item?.icon { return Picture(path: "icons/\(icon).png", points: side, grey: grey) }
+        return Picture(asset: "Tree", grey: grey)
+    }
+
+    private func name(_ item: ForestWalkActivityAttributes.NearbyItem) -> String {
+        item.tag.map { "\(item.name), tag \($0)" } ?? item.name
     }
 
     /// A walking time followed by the app's walking figure.
@@ -482,7 +502,7 @@ struct ForestWalkLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(words.headline).font(.headline).lineLimit(2)
-                        // A walk says where in the walk it is; the nearby trees say how far, or what to look for.
+                        // A walk says where in the walk it is; the nearby card says how far, or what to look for.
                         Text(state.others != nil && !words.detail.isEmpty ? words.detail : state.position.isEmpty ? state.title : "\(state.title) · \(state.position)")
                             .font(.footnote).foregroundColor(Palette.islandMuted).lineLimit(1)
                         if let title = words.linkTitle, let url = state.linkURL {
