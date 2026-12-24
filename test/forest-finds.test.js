@@ -1225,7 +1225,6 @@ globalThis.__forestFindsTest = {
   communityPlaceStatusDetailHtml,
   communityPlaceIssueStatusHtml,
   communityPublicNoticeHtml,
-  communityAddPlaceFormHtml,
   communityOverlay,
   communityWriteLocal,
   communityIsMovedEntry,
@@ -12289,7 +12288,7 @@ test("feedback is sent with no position, even with a real fix, and a page addres
 
 test("only the forms that send a position say so in their public notice", () => {
   assert.ok(!app.reportFormHtml().includes("a map position"), "the Feedback form sends no position");
-  assert.ok(app.communityAddPlaceFormHtml().includes("a map position"), "a new place still sends one");
+  assert.ok(app.nearbyMissingFormHtml(false, "", { kind: "place" }).includes("a map position"), "a place the walker is at still sends one");
 });
 
 test("an edited feedback resubmission goes out under a new request id; an identical retry keeps the old one", async () => {
@@ -12423,6 +12422,8 @@ function nearbyMissingWrapper(kind, note) {
     ".nearby-missing-location": line,
     "[data-action='submit-nearby-missing']": app.documentStub.createElement("button"),
     "input[name='nearbyMissingKind']:checked": { value: kind },
+    ".nearby-missing-name": Object.assign(app.documentStub.createElement("input"), { value: kind === "place" ? "Oak Cafe" : "", removeAttribute() {}, setAttribute() {}, focus() {} }),
+    ".nearby-missing-type": { value: "Café", removeAttribute() {}, setAttribute() {}, focus() {} },
   };
   return { status, line, wrapper: { dataset: {}, querySelector: (selector) => nodes[selector] || null } };
 }
@@ -12499,7 +12500,8 @@ test("a missing report opened from Search is sent without a fix, as a Search rep
       assert.deepEqual(body.locationContext, { type: "search", name: "oak cafe" });
       assert.match(body.details, /searched for “oak cafe”/);
       assert.match(body.details, /Round the back of the church/);
-      assert.match(line.textContent, /don't need to be there/i);
+      if (kind === "place") assert.match(body.details, /Name: Oak Cafe \(Café\)/);
+      if (kind === "other") assert.match(line.textContent, /don't need to be there/i);
       assert.match(status.textContent, /review/i);
     });
   }
@@ -12508,7 +12510,7 @@ test("a missing report opened from Search is sent without a fix, as a Search rep
 test("a missing report opened from Search attaches the location when there is a good fix", async () => {
   resetData(app);
   app.state.userLocation = Object.assign(makePoint(app, 51.6512345678, 0.0312345678), { accuracy: 8 });
-  const { wrapper, line } = nearbyMissingWrapper("place", "");
+  const { wrapper, line } = nearbyMissingWrapper("other", "");
   wrapper.dataset.origin = "search";
   wrapper.dataset.query = "oak cafe";
   await withReportNetwork(app, okResponse, async (sent) => {
@@ -12564,18 +12566,44 @@ test("opened from Search the form starts on Place, says what it sends, and a Nea
   assert.doesNotMatch(nearby, /what you searched for/);
 });
 
+test("a missing place with no name is asked for it and nothing is sent", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper, status } = nearbyMissingWrapper("place", "");
+  wrapper.dataset.origin = "search";
+  wrapper.querySelector(".nearby-missing-name").value = " ";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /place's name/);
+  });
+});
+
+test("a missing place with no type chosen is asked for it and nothing is sent", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper, status } = nearbyMissingWrapper("place", "");
+  wrapper.dataset.origin = "search";
+  wrapper.querySelector(".nearby-missing-type").value = "";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /choose the type of place/);
+  });
+});
+
 test("a Search report whose Details still equal the query sends no extra note, and Something else is accepted on the query alone", async () => {
   resetData(app);
   app.state.userLocation = null;
-  for (const [kind, text] of [["place", "oak cafe"], ["other", "oak cafe"], ["other", ""], ["other", "  oak cafe "]]) {
+  for (const [kind, text] of [["other", "oak cafe"], ["other", ""], ["other", "  oak cafe "]]) {
     const { wrapper, status } = nearbyMissingWrapper(kind, text);
     wrapper.dataset.origin = "search";
     wrapper.dataset.query = "oak cafe";
     await withReportNetwork(app, okResponse, async (sent) => {
       await app.submitNearbyMissingReport(wrapper);
       assert.equal(sent.length, 1, `${kind} "${text}"`);
-      assert.equal(sent[0].body.details.trim().split("\n").length, 1, "query not repeated as a note");
-      assert.match(sent[0].body.details, /searched for “oak cafe”\.$/);
+      assert.equal(sent[0].body.details.split("oak cafe").length - 1, 1, "query not repeated as a note");
+      assert.match(sent[0].body.details, /searched for “oak cafe”\.(\n\nName: Oak Cafe \(Café\))?$/);
       assert.deepEqual(sent[0].body.locationContext, { type: "search", name: "oak cafe" });
       assert.match(status.textContent, /review/i);
     });
@@ -16719,6 +16747,22 @@ test("a later GPS fix is eased toward rather than jumping the position", () => {
   for (let t = 3016; t <= 12000; t += 16) app.advanceLocationGlide(t);
   const remaining = Math.hypot(app.state.userLocation.point.x - glide.to.x, app.state.userLocation.point.y - glide.to.y);
   assert.ok(remaining <= app.LOCATION_GLIDE_EPSILON, `the ease should converge on the fix, ${remaining} short`);
+});
+
+test("a sharper fix at the same spot replaces the old accuracy, without a redraw or a camera move", () => {
+  resetData(app);
+  resetLocationSmoothing(app);
+  app.state.userLocation = null;
+  app.state.userLocation = app.ingestLocationFix(51.665, 0.045, 300, 1000);
+  app.state.userLocation = app.ingestLocationFix(51.665, 0.045, 8, 2000);
+  const before = { ...app.state.userLocation.point };
+
+  const moved = app.advanceLocationGlide(2016);
+
+  assert.equal(app.state.userLocation.accuracy, 8, "the missing form must not keep saying the fix is only good to 300m");
+  assert.equal(moved, false, "nothing moved, so there is nothing to redraw");
+  assert.deepEqual({ ...app.state.userLocation.point }, before);
+  assert.equal(app.state.locationGlide, null);
 });
 
 test("a position that stops updating still converges on the last fix, rather than resting short of it", () => {
@@ -31139,8 +31183,105 @@ test("a photo is not left stored when the report was definitely refused or never
   });
 });
 
+// A lost GitHub reply leaves no record of who filed: the outbox's retry has to make it, or an erasure never finds the issue.
+async function withLostReply({ deviceId = ERASED_A1, openIssue = null, commentStatus = 0, photo = false }, run) {
+  const filed = { issues: new Map(), comments: [] };
+  let lose = commentStatus === 0;
+  const respond = () => jsonResponse(201, {});
+  await withReportFiler(respond, async ({ handler, store, photos }) => {
+    global.fetch = async (url, options = {}) => {
+      const address = String(url);
+      if (address.includes("/search/issues")) {
+        const query = decodeURIComponent(address);
+        if (query.includes("place-key:")) return jsonResponse(200, { items: openIssue ? [openIssue] : [] });
+        const id = /"request-id:([^"]+)"/.exec(query)[1];
+        const found = [...filed.issues.values()].filter((i) => i.body.includes(id));
+        if (openIssue && filed.comments.some((c) => c.body.includes(id))) found.push(openIssue);
+        return jsonResponse(200, { items: found });
+      }
+      if (address.includes("/comments?")) return jsonResponse(200, filed.comments);
+      if (address.endsWith("/labels")) return jsonResponse(201, {});
+      const body = JSON.parse(options.body).body;
+      if (address.endsWith("/comments")) {
+        filed.comments.push({ id: filed.comments.length + 1, body });
+        if (commentStatus) return jsonResponse(commentStatus, {});
+      } else {
+        filed.issues.set(41, { number: 41, html_url: "https://github.com/x/y/issues/41", body });
+      }
+      if (lose) { lose = false; throw new Error("socket hang up"); }
+      return jsonResponse(201, filed.issues.get(41) || {});
+    };
+    const erase = () => {
+      const issues = { 41: { body: filed.issues.get(41)?.body || "" } };
+      if (openIssue) issues[openIssue.number] = { body: openIssue.body, comments: filed.comments.map((c) => ({ ...c })) };
+      const github = fakeGithub(issues);
+      return eraseA1(store, github, { photos: removeFrom(photos) }).then((summary) => ({ summary, github }));
+    };
+    const extra = { deviceId, ...(photo ? { photo: tinyPhoto, pageUrl: "https://forest.example/app" } : {}) };
+    await run({ handler, store, photos, filed, erase, extra });
+  });
+}
+const someoneElsesPlace = () => ({ number: 7, html_url: "https://github.com/x/y/issues/7", body: filedBy(OTHER_B1) });
+
+test("a report whose GitHub reply was lost is found by a later erasure once the app has sent it again", async () => {
+  await withLostReply({ photo: true }, async ({ handler, store, erase, extra }) => {
+    assert.equal((await handler(feedbackEvent(extra))).statusCode, 502);
+    const retry = await handler(feedbackEvent(extra));
+    assert.equal(JSON.parse(retry.body).duplicate, true);
+    const { summary } = await erase();
+    assert.deepEqual(summary.issues.redacted, [41]);
+    assert.deepEqual(summary.issues.photosToCheck, [], "the photo sent with it is known to be theirs");
+  });
+});
+
+test("a second report of a place whose reply was lost has its comment erased", async () => {
+  await withLostReply({ openIssue: someoneElsesPlace() }, async ({ handler, erase, extra }) => {
+    assert.equal((await handler(placeCheckEvent(extra))).statusCode, 502);
+    assert.equal(JSON.parse((await handler(placeCheckEvent(extra))).body).duplicate, true);
+    const { summary, github } = await erase();
+    assert.deepEqual(summary.issues.redacted, [7]);
+    assert.equal(github.issues[7].comments[0].body, communityDelete.REDACTED_BODY);
+    assert.match(github.issues[7].body, /What I saw/, "the other person's report is left alone");
+  });
+});
+
+test("sending someone else's request id records nothing against the sender", async () => {
+  for (const openIssue of [null, someoneElsesPlace()]) {
+    await withLostReply({ openIssue }, async ({ handler, store, extra }) => {
+      const event = openIssue ? placeCheckEvent : feedbackEvent;
+      await handler(event(extra));
+      const attacker = await handler(event({ ...extra, deviceId: OTHER_B1 }));
+      assert.equal(JSON.parse(attacker.body).duplicate, true);
+      assert.deepEqual(keysWith(store, "issues/"), []);
+      assert.deepEqual(keysWith(store, "mine/"), []);
+      assert.deepEqual(keysWith(store, "refs/"), []);
+    });
+  }
+});
+
+test("a retry of a report that is already recorded adds no second entry to the log", async () => {
+  await withLostReply({}, async ({ handler, store, extra }) => {
+    await handler(feedbackEvent(extra));
+    await handler(feedbackEvent(extra));
+    const { setClaimStore } = require(require.resolve("../netlify/functions/report-missing-data"));
+    setClaimStore(escalationStoreForReports());
+    const now = Date.now;
+    Date.now = () => now() + 60000;
+    try { await handler(feedbackEvent(extra)); } finally { Date.now = now; }
+    assert.equal((await store.get(`mine/${ERASED_A1}`)).length, 1);
+  });
+});
+
+test("a comment GitHub accepted but answered with a server error is erased along with the new issue", async () => {
+  await withLostReply({ openIssue: someoneElsesPlace(), commentStatus: 502, photo: true }, async ({ handler, erase, extra }) => {
+    assert.equal((await handler(placeCheckEvent(extra))).statusCode, 200);
+    const { summary } = await erase();
+    assert.deepEqual([...summary.issues.redacted].sort((a, b) => a - b), [7, 41]);
+    assert.deepEqual(summary.issues.photosToCheck, []);
+  });
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
-

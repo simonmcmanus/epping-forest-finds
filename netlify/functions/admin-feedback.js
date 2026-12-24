@@ -11,7 +11,7 @@ const DEFAULT_REPO = "simonmcmanus/epping-forest-finds";
 const PER_PAGE = 100;
 const MAX_PAGES = 3;
 const TIMEOUT_MS = 8000;
-const KIND_LABELS = ["place-check", "feature-request", "location-issue", "missing-data"];
+const KIND_LABELS = ["place-check", "feature-request", "location-issue", "missing-data", "feedback"];
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const respond = (statusCode, body) => ({ statusCode, headers: JSON_HEADERS, body: JSON.stringify(body) });

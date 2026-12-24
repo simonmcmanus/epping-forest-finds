@@ -1649,29 +1649,6 @@ test.describe("Tree verified chip snapshots", () => {
   });
 });
 
-test.describe("Missing place sent snapshot", () => {
-  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
-
-  test("snapshot: add a missing place, sent for review", async ({ page }) => {
-    await page.clock.setFixedTime(FROZEN_NOW);
-    await mockCommunity(page, { me: { signedIn: false } });
-    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
-    await page.route("**/.netlify/functions/report-missing-data", (route) => route.fulfill(json({ ok: true })));
-    await setup(page, "/feedback");
-    await page.selectOption("#reportType", "place");
-    await page.fill("#communityPlaceName", "The Test Tavern");
-    await page.selectOption("#communityPlaceType", "Pub");
-    await expect(page.locator("#communityAddPlaceSubmit")).toBeEnabled();
-    await page.click("#communityAddPlaceSubmit");
-    const sent = page.locator(".community-add-place .community-mine");
-    await expect(sent).toContainText("The Test Tavern sent for review");
-    await settle(page);
-    await sent.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await expect(sent).toBeInViewport({ ratio: 1 });
-    await expect(page).toHaveScreenshot("feedback-add-place-sent.png", { fullPage: false });
-  });
-});
-
 // What "Restore" answers under "Back up with a code" (js/community.js communityRestore).
 test.describe("Recovery code restore result snapshots", () => {
   const OWN_ID = "owndevice0000000000000ab";

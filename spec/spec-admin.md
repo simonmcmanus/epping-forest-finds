@@ -340,7 +340,7 @@ The server scrubs and allow-lists again (`sanitizeEvent`), drops an event with a
 
 ## Feedback page
 
-`#adminFeedback` (hash `#feedback`, under Manage) lists the open feedback and place reports, which are GitHub issues labelled `user-report`. No filters bar. It loads on entry ("Loading…" in `#adminFeedbackStatus`), then shows "N open reports, newest first." (or, when capped, "Showing the newest N open reports. There are more on GitHub.") and one row each: the title as a link to GitHub (new tab), `#number`, the kind (Place check, Feature request, Location issue, Missing map data, or Report), the date and the comment count. With none: "No open feedback or place reports." A failed load reads "Could not load the feedback." (plus "Check your connection." with no answer) with **Retry**; a 401 returns to sign-in.
+`#adminFeedback` (hash `#feedback`, under Manage) lists the open feedback and place reports, which are GitHub issues labelled `user-report`. No filters bar. It loads on entry ("Loading…" in `#adminFeedbackStatus`), then shows "N open reports, newest first." (or, when capped, "Showing the newest N open reports. There are more on GitHub.") and one row each: the title as a link to GitHub (new tab), `#number`, the kind (Place check, Feature request, Location issue, Missing map data, Feedback, or Report), the date and the comment count. With none: "No open feedback or place reports." A failed load reads "Could not load the feedback." (plus "Check your connection." with no answer) with **Retry**; a 401 returns to sign-in.
 
 ## Navigation page content
 
