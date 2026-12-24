@@ -71,6 +71,14 @@ const armTransformTransition = (img) => img.evaluate((el) => {
   });
 });
 const transformTransitionRan = (img) => img.evaluate((el) => el.transformTransitionRan);
+// Seconds. A transition can "run" yet be too brief to see (1ms), so the duration is checked too.
+const transformDuration = (img) => img.evaluate((el) => {
+  const style = getComputedStyle(el);
+  const properties = style.transitionProperty.split(", ");
+  const durations = style.transitionDuration.split(", ");
+  const index = properties.findIndex((property) => property === "transform" || property === "all");
+  return index < 0 ? 0 : parseFloat(durations[index % durations.length]);
+});
 
 test.describe("town badge tilt animation", () => {
   test("hovering a town row eases its badge upright and leaving eases it back to its tilt", async ({ page }) => {
@@ -82,8 +90,12 @@ test.describe("town badge tilt animation", () => {
     const rest = await badgeAngle(img);
     expect(Math.abs(rest), "badge is tilted at rest").toBeGreaterThan(0.5);
 
+    expect(await transformDuration(img), "return to tilt is long enough to see").toBeGreaterThanOrEqual(0.05);
+
     await armTransformTransition(img);
     await row.hover();
+    await expect.poll(() => row.evaluate((el) => el.matches(":hover")), { message: "pointer is over the row" }).toBe(true);
+    expect(await transformDuration(img), "easing upright is long enough to see").toBeGreaterThanOrEqual(0.05);
     await expect.poll(() => transformTransitionRan(img), { message: "badge animates upright instead of snapping" }).toBe(true);
     await expect.poll(() => badgeAngle(img).then(Math.abs)).toBeLessThan(0.01);
 
