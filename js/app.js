@@ -1258,7 +1258,7 @@ async function boot() {
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
     if (els.inspectorBody && !hasServerRenderedContent) {
       markBootFailureShown();
-      els.inspectorBody.innerHTML = `<p class="empty">Couldn't load the map. Check your connection and reload the page.</p>`;
+      els.inspectorBody.innerHTML = `<p class="empty" data-boot-failed>Couldn't load the map. Check your connection and reload the page.</p>`;
     }
     setStatus("Couldn't load the map. Check your connection and reload the page.");
   } finally {

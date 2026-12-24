@@ -1440,7 +1440,7 @@ function markBootFailureShown() {
   _bootFailureShown = true;
 }
 function bootFailureStillShowing() {
-  if (_bootFailureShown && els.inspectorBody && els.inspectorBody.textContent.includes("Could not fully load map data")) return true;
+  if (_bootFailureShown && els.inspectorBody && els.inspectorBody.querySelector("[data-boot-failed]")) return true;
   _bootFailureShown = false;
   return false;
 }
