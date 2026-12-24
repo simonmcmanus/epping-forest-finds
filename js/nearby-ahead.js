@@ -430,7 +430,7 @@ function makeAheadChoice(now, focusRect, previous) {
     belowUnits: belowPx / (tightest * (frame.tiltCos + belowPx * frame.k)),
     held: new Set(previous ? previous.finds.map((find) => find.point.item) : []),
   };
-  let choice = chooseAheadFinds(aheadPoints(now.source.filter((entry) => !entry.outOfRadius), view.from), view);
+  let choice = chooseAheadFinds(aheadMapPoints(now.source.filter((entry) => !entry.outOfRadius), view.from), view);
   let beyond = false;
   if (!choice.finds.length) {
     // The map never needs to be wider than the whole forest to reach something.
@@ -457,13 +457,18 @@ function makeAheadChoice(now, focusRect, previous) {
 }
 
 // Entries as points on the map; of a path, the place on it nearest the reader (`from`).
-function aheadPoints(entries, from) {
+function aheadMapPoints(entries, from) {
   const points = [];
   for (const entry of entries) {
     const at = nearestFitPointForEntry(entry, from);
     if (at) points.push({ item: entry.item, entry, x: at.x, y: at.y });
   }
   return points;
+}
+
+// The same as offsets from where the reader is now, for measuring how far off they are (js/ahead-hint.js).
+function aheadPoints(entries, now) {
+  return aheadMapPoints(entries, now).map((point) => ({ ...point, x: point.x - now.x, y: point.y - now.y }));
 }
 
 // Every match of the filters at any distance. It does not depend on where the reader stands, so it is scanned once per
@@ -486,11 +491,11 @@ function aheadBeyondPoints(from) {
     const drawnAsLine = (entry) => Boolean(entry.item && entry.item.segments);
     cache = _aheadBeyondCache = {
       filters, cows, trees: state.trees, townTrees: state.townTrees, landmarks: state.landmarks, paths: state.paths,
-      waterFeatures: state.waterFeatures, points: aheadPoints(entries.filter((entry) => !drawnAsLine(entry)), from),
+      waterFeatures: state.waterFeatures, points: aheadMapPoints(entries.filter((entry) => !drawnAsLine(entry)), from),
       lines: entries.filter(drawnAsLine),
     };
   }
-  return cache.lines.length ? cache.points.concat(aheadPoints(cache.lines, from)) : cache.points;
+  return cache.lines.length ? cache.points.concat(aheadMapPoints(cache.lines, from)) : cache.points;
 }
 
 // The chosen finds in the shape the marker pass draws from (buildFullNearbyIconLookup, js/renderer.js).
