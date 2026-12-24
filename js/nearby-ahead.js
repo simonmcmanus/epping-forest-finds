@@ -32,6 +32,7 @@ const ASIDE_ALWAYS_METRES = 40; // something this close is said whatever is ahea
 const AHEAD_TURN_DEG = 10;
 const AHEAD_MOVE_METRES = 4;
 const AHEAD_TILT_STEP_DEG = 4;
+const AHEAD_TILT_LIFT_DEG = 10; // the phone this far from the drawn pitch is being raised or lowered, not bobbing with each step
 const AHEAD_RECT_STEP_PX = 4;
 const AHEAD_TURN_MIN_MS = 300; // a phone still turning is answered at most this often
 
@@ -165,12 +166,14 @@ function aheadHeldScale(scale, heldScale, hold, buffer) {
   return heldScale * (1 - buffer) <= scale && scale <= heldScale * (1 + hold) ? heldScale : scale;
 }
 
-// Whether a held choice no longer describes where the phone is. was/now: { source, heading, x, y, metresPerUnit, beta,
-// width, height, at }; turning is true while heading readings are still arriving.
+// Whether a held choice no longer describes where the phone is. was/now: { source, heading, x, y, metresPerUnit, width,
+// height, at }, was.beta the pitch it was made for, now.phoneBeta and now.drawnBeta the phone's and the map's (a choice for
+// any pitch the map still has to pass through is good); turning is true while heading readings are still arriving.
 function aheadChoiceStale(was, now, turning) {
   if (!was || was.source !== now.source) return true;
   if (Math.abs(was.width - now.width) > now.rectStep || Math.abs(was.height - now.height) > now.rectStep) return true;
-  if (Math.abs(was.beta - now.beta) > AHEAD_TILT_STEP_DEG) return true;
+  if (was.beta < Math.min(now.phoneBeta, now.drawnBeta) - AHEAD_TILT_STEP_DEG) return true;
+  if (was.beta > Math.max(now.phoneBeta, now.drawnBeta) + AHEAD_TILT_STEP_DEG) return true;
   const moved = Math.hypot(was.x - now.x, was.y - now.y) * now.metresPerUnit;
   if (moved > Math.min(AHEAD_MOVE_METRES, was.roomMetres ?? Infinity)) return true;
   const turned = Math.abs(((now.heading - was.heading) % 360 + 540) % 360 - 180);
@@ -415,24 +418,44 @@ function aheadChoice(focusRect = bestVisibleCanvasRect()) {
   const now = {
     source: overviewItemsForActiveFilter(), heading, x: point.x, y: point.y,
     metresPerUnit: metresPerWorldUnit(state.userLocation.latitude),
-    // Likewise the pitch the phone is held at, not the one the map is still easing to: tilting up is answered by one choice.
-    beta: tiltBetaTargetNow(),
+    phoneBeta: tiltBetaTargetNow(), drawnBeta: drawnTiltBeta(),
     width: focusRect.width, height: focusRect.height, rectStep: AHEAD_RECT_STEP_PX * pixelRatio(),
     at: performance.now(),
   };
   if (!aheadChoiceStale(_aheadChoice, now, headingUpCompassSensorActive(now.at))) return _aheadChoice;
-  _aheadChoice = atLandingTilt(() => makeAheadChoice(now, focusRect, _aheadChoice));
+  // Likewise the pitch a phone being raised has reached, so the map easing up to it adds no choices. A phone that only bobs as
+  // its reader walks is answered by the drawn pitch, which hardly moves with it.
+  now.beta = Math.abs(now.phoneBeta - now.drawnBeta) > AHEAD_TILT_LIFT_DEG ? now.phoneBeta : now.drawnBeta;
+  _aheadChoice = atLandingTilt(() => makeAheadChoice(now, focusRect, _aheadChoice), now.beta);
   return _aheadChoice;
 }
 
-function makeAheadChoice(now, focusRect, previous) {
-  const focus = aheadFocusPoint(focusRect);
-  const frame = headingUpFitFrame(focus, focusRect, {
-    projectTilt: true, useFinalBrowseState: true, rotationDegrees: -normalizeDegrees(now.heading),
+function aheadFitFrame(heading, focusRect) {
+  return headingUpFitFrame(aheadFocusPoint(focusRect), focusRect, {
+    projectTilt: true, useFinalBrowseState: true, rotationDegrees: -normalizeDegrees(heading),
     topRoomPx: Math.min(markerCollisionTop(pixelRatio(), 1), focusRect.height / 4),
   });
+}
+
+// The held scale, or less while the map has yet to tilt to the pitch the finds were chosen for: a flatter map shows less of
+// what is ahead, so the zoom comes in no faster than the finds stay on it.
+function aheadScaleAtPitch(choice, focusRect) {
+  if (Math.abs(state.tiltBetaSmoothed - choice.beta) <= AHEAD_TILT_STEP_DEG) return choice.scale;
+  const frame = aheadFitFrame(choice.heading, focusRect);
+  let scale = choice.scale;
+  for (const { point } of choice.finds) {
+    const dx = point.x - choice.x;
+    const dy = point.y - choice.y;
+    const ry = dx * frame.sin + dy * frame.cos;
+    if (ry < 0) scale = Math.min(scale, headingUpOffsetMaxScale(frame, dx * frame.cos - dy * frame.sin, ry));
+  }
+  return scale;
+}
+
+function makeAheadChoice(now, focusRect, previous) {
+  const frame = aheadFitFrame(now.heading, focusRect);
   const tightest = headingUpOffsetMaxScale(frame, 0, -AHEAD_MIN_METRES / now.metresPerUnit);
-  const belowPx = focusRect.y + focusRect.height - focus.y;
+  const belowPx = focusRect.y + focusRect.height - frame.focus.y;
   const view = {
     from: { x: now.x, y: now.y },
     rotationDeg: -normalizeDegrees(now.heading),

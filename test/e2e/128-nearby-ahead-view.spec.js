@@ -292,12 +292,13 @@ test.describe("where the finds ahead stand a few metres apart", () => {
 
   test("the pins ease to their smaller size as the view opens, leave a selection at it, and ease back with the ring", async ({ page }) => {
     await open(page);
+    await useFrameClock(page);
     await page.evaluate(() => {
       window.__sizes = [];
       const tick = () => {
         window.__badges = (window.__badges || 0) + _drawnMarkerSpecs.filter((spec) => spec.count > 1).length;
         const drawn = _drawnMarkerSpecs.filter((spec) => spec.count === 1).map((spec) => spec.scale / mapEmojiScale());
-        if (drawn.length) window.__sizes.push({ t: performance.now(), size: Math.max(...drawn) });
+        if (drawn.length) window.__sizes.push({ size: Math.max(...drawn) });
         requestAnimationFrame(tick);
       };
       tick();
@@ -305,9 +306,8 @@ test.describe("where the finds ahead stand a few metres apart", () => {
     const sizes = () => page.evaluate(() => window.__sizes.splice(0));
     const expectNoJump = (list, label) => {
       for (let i = 1; i < list.length; i += 1) {
-        const dt = list[i].t - list[i - 1].t;
-        // Arriving pins have a small pop of their own (5%), so a step has to be more than that and than a frame allows.
-        expect(Math.abs(list[i].size - list[i - 1].size), `${label}: size change in one ${dt.toFixed(0)}ms frame`).toBeLessThan(0.08 + dt * 0.003);
+        // Arriving pins have a small pop of their own (5%), so a step has to be more than that and the ease's own.
+        expect(Math.abs(list[i].size - list[i - 1].size), `${label}: size change at frame ${i}`).toBeLessThan(0.12);
       }
     };
     await aim(page, 0, 0);
@@ -315,7 +315,8 @@ test.describe("where the finds ahead stand a few metres apart", () => {
     await settled(page);
     const opening = await sizes();
     expectNoJump(opening, "opening");
-    expect(opening[0].size).toBeCloseTo(1, 1);
+    // The ring here is all badges, so the first pin seen is already a frame into the ease.
+    expect(opening[0].size, "the pins start at nearly the ring's size").toBeGreaterThan(0.9);
     expect(opening.at(-1).size, "smaller, and still readable").toBeCloseTo(0.72, 2);
     // The pins left behind by a tap go as they were: the same size, and not gathered into a badge on their way out.
     await page.evaluate(() => { window.__badges = 0; });
@@ -363,11 +364,21 @@ test("taking hold of the map while it is still closing in keeps the 3D horizon s
   // The phone is already held up, its pitch at rest, when the compass reports.
   await page.evaluate(() => { state.tiltBetaTarget = state.tiltBetaSmoothed = 65; });
   await aim(page, 90, 65);
-  await page.waitForFunction(() => state.aheadTransition && aheadTransitionProgress() > 0.05);
-  const box = await page.locator("#mapCanvas").boundingBox();
-  await page.mouse.move(box.x + 200, box.y + 150);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 200, box.y + 180, { steps: 3 });
+  // Taken hold of in the page, on a frame part-way through the ease: a round trip to the test could miss it.
+  await page.waitForFunction(() => {
+    if (!state.aheadTransition || state.aheadTransition.anchorOnly || aheadTransitionProgress() <= 0.05) return false;
+    window.__caughtAt = aheadTransitionProgress();
+    const canvas = document.getElementById("mapCanvas");
+    const box = canvas.getBoundingClientRect();
+    const send = (type, y) => canvas.dispatchEvent(new PointerEvent(type, {
+      pointerId: 41, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true, clientX: box.left + 200, clientY: box.top + y,
+    }));
+    send("pointerdown", 150);
+    for (const y of [160, 170, 180]) send("pointermove", y);
+    window.__letGo = () => send("pointerup", 180);
+    return true;
+  }, null, { polling: "raf" });
+  expect(await page.evaluate(() => window.__caughtAt), "sanity: the map was still closing in").toBeLessThan(1);
   const horizon = () => page.evaluate(() => ({ y: tiltHorizonCanvasY(), pitch: tiltRotateXDeg(), panned: state.freePan }));
   const held = await horizon();
   expect(held.panned).toBe(true);
@@ -375,7 +386,7 @@ test("taking hold of the map while it is still closing in keeps the 3D horizon s
   const later = await horizon();
   expect(Math.abs(later.pitch - held.pitch), "sanity: the phone is held still").toBeLessThan(0.5);
   expect(Math.abs(later.y - held.y)).toBeLessThan(1);
-  await page.mouse.up();
+  await page.evaluate(() => window.__letGo());
   await page.getByRole("button", { name: "Recentre map" }).click();
   await settled(page);
   expectAheadView(await look(page));
@@ -615,6 +626,127 @@ test("coming back from a town with the phone raised chooses the finds once and l
   expect(landing).toBeGreaterThan(1);
   expect(new Set(shown.slice(landing).map((f) => f.scale)).size, "no second zoom once the move has landed").toBe(1);
   expectAheadView(await look(page));
+});
+
+/** Points the phone from now on, on the frame clock and once a frame: `play` gives { heading, beta } for the time in ms since
+ * it began. */
+const move = async (page, play) => {
+  await useFrameClock(page);
+  await page.evaluate((source) => {
+    window.__aim = null;
+    const at = new Function(`return (${source})`)();
+    const run = window.__move = {};
+    const from = performance.now();
+    const tick = () => {
+      if (window.__move !== run) return;
+      const { heading, beta } = at(performance.now() - from);
+      window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", { alpha: (360 - heading + 360) % 360, beta, gamma: 0, absolute: true }));
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }, play.toString());
+};
+
+for (const [way, play] of [
+  ["still being raised", (t) => ({ heading: 90 + (Math.floor(t / 64) % 2) * 12, beta: 40 + Math.min(22, Math.max(0, t - 400) * 0.04) })],
+  ["raised, then lowered again", (t) => ({ heading: 90 + (Math.floor(t / 64) % 2) * 12, beta: 62 - Math.min(40, Math.max(0, t - 300) * 0.05) })],
+]) {
+  test(`coming back from a town while the compass calibrates, the phone ${way}: the zoom has no step`, async ({ page }) => {
+    await open(page);
+    await page.waitForFunction(() => loadedTowns());
+    await page.evaluate(() => chooseTown("loughton"));
+    await settled(page);
+    await record(page);
+    await move(page, play);
+    await page.click("#nearbyToggle");
+    await page.waitForFunction(() => state.viewportAnimationTo != null);
+    await page.waitForFunction(() => state.viewportAnimationTo == null && !state.landingTiltFit && !tiltBetaInMotion());
+    await waitForFrames(page, 10);
+    expect(await page.evaluate(() => state.compassHeading), "sanity: no heading is trusted yet").toBeNull();
+    expectEased(await recorded(page), "coming back");
+  });
+}
+
+test("the dot keeps to its place while the reader walks on as the map finishes tilting", async ({ page }) => {
+  await open(page);
+  await page.waitForFunction(() => loadedTowns());
+  await page.evaluate(() => chooseTown("loughton"));
+  await settled(page);
+  await record(page);
+  await move(page, (t) => ({ heading: 90 + (Math.floor(t / 64) % 2) * 12, beta: 62 }));
+  // Two metres a frame, from the frame the move back has landed on.
+  await page.evaluate(() => {
+    window.__walk = [];
+    const step = 2 / metresPerWorldUnit(state.userLocation.latitude);
+    let landed = false;
+    const tick = () => {
+      if (state.viewportAnimationTo != null) landed = true;
+      else if (landed && window.__walk.length < 25) {
+        const at = rawWorldToScreen(state.userLocation.point);
+        window.__walk.push({ x: at.x / pixelRatio(), y: at.y / pixelRatio(), short: 62 - state.tiltBetaSmoothed });
+        state.userLocation = { ...state.userLocation, point: { ...state.userLocation.point, x: state.userLocation.point.x + step } };
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.click("#nearbyToggle");
+  await page.waitForFunction(() => window.__walk.length === 25);
+  const walk = await page.evaluate(() => window.__walk);
+  expect(walk[0].short, "sanity: the map has not finished tilting").toBeGreaterThan(1);
+  for (const at of walk.slice(1)) expect(Math.hypot(at.x - walk[0].x, at.y - walk[0].y), "how far the dot has drifted, in px").toBeLessThan(1.5);
+});
+
+test("lifting a flat phone and laying it down again keeps every find on the map in every frame", async ({ page }) => {
+  await openAhead(page, 90, 0);
+  await move(page, (t) => ({ heading: 90, beta: t < 300 ? 0 : t < 3500 ? 60 : 0 }));
+  await page.evaluate(() => {
+    window.__off = [];
+    let chosen = new Map();
+    window.__pitches = [];
+    const tick = () => {
+      const rect = bestVisibleCanvasRect();
+      window.__pitches.push(state.tiltBetaSmoothed);
+      const before = chosen;
+      chosen = new Map();
+      for (const { point } of aheadChoice().finds) {
+        const p = (tiltActive() ? worldToScreenForOverlayTilted : worldToScreenForOverlay)(point.item.point);
+        const off = p.x < rect.x || p.x > rect.x + rect.width || p.y < rect.y || p.y > rect.y + rect.height;
+        const frames = (before.get(point.item) || 0) + 1;
+        chosen.set(point.item, frames);
+        // A find new to the map as it eases to a new choice has a few frames, while it fades in, to come onto it.
+        if (off && frames > 4) {
+          window.__off.push({ frame: window.__pitches.length, pitch: state.tiltBetaSmoothed, x: (p.x - rect.x) / rect.width, y: (p.y - rect.y) / rect.height });
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await page.waitForFunction(() => Math.max(...window.__pitches) > 59 && window.__pitches.at(-1) < 0.1);
+  await settled(page);
+  expect(await page.evaluate(() => window.__off)).toEqual([]);
+  expectAheadView(await look(page));
+});
+
+test("a phone that bobs as its reader walks changes neither the finds nor the zoom", async ({ page }) => {
+  await openAhead(page, 90, 45);
+  await move(page, (t) => ({ heading: 90, beta: 45 + 5 * Math.sin(t / 1000 * 2 * Math.PI * 2) }));
+  await page.evaluate(() => {
+    window.__bob = [];
+    const from = performance.now();
+    const tick = () => {
+      window.__bob.push({ t: performance.now() - from, id: aheadChoice().id, scale: state.viewport.scale, phone: state.tiltBetaTarget });
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await page.waitForFunction(() => window.__bob.at(-1).t > 5000);
+  const bob = await page.evaluate(() => window.__bob);
+  expect(Math.max(...bob.map((f) => f.phone)) - Math.min(...bob.map((f) => f.phone)), "sanity: the phone bobs").toBeGreaterThan(9);
+  const later = bob.filter((f) => f.t > 1000);
+  expect(new Set(later.map((f) => f.id)).size, "one choice").toBe(1);
+  expect(new Set(later.map((f) => f.scale)).size, "one zoom").toBe(1);
 });
 
 test("the 3D camera does not jump as the map sets off back from a flat map with the phone raised", async ({ page }) => {

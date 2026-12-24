@@ -68,25 +68,31 @@ function tiltActive() {
 const TILT_LANDING_FIT_GAP_DEG = 5;
 
 function tiltLandingFitDue() {
-  return !prefersReducedMotion() && Math.abs(tiltBetaTargetNow() - state.tiltBetaSmoothed) > TILT_LANDING_FIT_GAP_DEG;
+  return !prefersReducedMotion() && Math.abs(tiltBetaTargetNow() - drawnTiltBeta()) > TILT_LANDING_FIT_GAP_DEG;
 }
 
 let _drawnTilt = null; // the pitch on screen while a fit is being solved for the landing one
 
-function atLandingTilt(solve) {
-  if (_drawnTilt) return solve();
-  const drawn = _drawnTilt = { beta: state.tiltBetaSmoothed, bounce: state.tiltLimitBounceSeconds, frame: _tiltActiveFrame };
-  state.tiltBetaSmoothed = tiltBetaTargetNow();
+// Solves something as it will be at another pitch: the one the phone is held at, unless told which.
+function atLandingTilt(solve, beta = tiltBetaTargetNow()) {
+  const outer = _drawnTilt;
+  const was = { beta: state.tiltBetaSmoothed, bounce: state.tiltLimitBounceSeconds, frame: _tiltActiveFrame };
+  if (!outer) _drawnTilt = was;
+  state.tiltBetaSmoothed = beta;
   state.tiltLimitBounceSeconds = null;
   _tiltActiveFrame = undefined;
   _tiltProjectionCache = undefined;
   try { return solve(); } finally {
-    _drawnTilt = null;
-    state.tiltBetaSmoothed = drawn.beta;
-    state.tiltLimitBounceSeconds = drawn.bounce;
-    _tiltActiveFrame = drawn.frame;
+    _drawnTilt = outer;
+    state.tiltBetaSmoothed = was.beta;
+    state.tiltLimitBounceSeconds = was.bounce;
+    _tiltActiveFrame = was.frame;
     _tiltProjectionCache = undefined;
   }
+}
+
+function drawnTiltBeta() {
+  return _drawnTilt ? _drawnTilt.beta : state.tiltBetaSmoothed;
 }
 
 // Reads something as it is drawn now, even from inside a fit being solved for the landing pitch.
@@ -208,12 +214,15 @@ function tiltBetaTargetNow() {
   return typeof tiltFlatScreenActive === "function" && tiltFlatScreenActive() ? 0 : state.tiltBetaTarget;
 }
 
+function tiltBetaSpringOmega() {
+  return tiltTuned("rate", TILT_BETA_SMOOTHING_RATE) * TILT_BETA_SPRING_OMEGA_PER_RATE;
+}
+
 // Advances state.tiltBetaSmoothed one frame towards state.tiltBetaTarget and runs the limit bounce off it.
 // Returns the pitch before the step.
 function tiltAdvanceBeta(dt) {
   const previousBeta = state.tiltBetaSmoothed;
-  const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, tiltBetaTargetNow(), dt,
-    tiltTuned("rate", TILT_BETA_SMOOTHING_RATE) * TILT_BETA_SPRING_OMEGA_PER_RATE);
+  const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, tiltBetaTargetNow(), dt, tiltBetaSpringOmega());
   state.tiltBetaSmoothed = step.position;
   state.tiltBetaVelocity = step.velocity;
   tiltAdvanceLimitBounce(previousBeta, step.position, dt);

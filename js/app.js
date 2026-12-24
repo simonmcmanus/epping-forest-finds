@@ -503,7 +503,7 @@ const state = {
   chromeDrivenLastFrame: false, // the last drawn frame wrote the arrows from the drawn heading (prepareCanvasForDraw)
   radarConeAlpha: 1, // strength it was last painted at (1 live; fading while the map eases to north-up)
   headingUpEntryAnim: null,
-  landingTiltFit: null, // the framing solved for the pitch the map is still easing to (holdingLandingTiltFit)
+  landingTiltFit: null, // the pitch the camera is fitted for while the drawn one is still on its way (advanceLandingTiltFit)
   headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
   selectedBasisPhase: null, // 0..1 progress of the selected camera basis toward its target (selectedBasisWeight)
   selectedBasisAt: null,
@@ -7185,9 +7185,7 @@ function startCalibrationViewportSync() {
       return;
     }
 
-    // A move just landed on the framing for the pitch the map is still easing to keeps it: fitting the pitch drawn now
-    // would step the zoom out and chase it back in.
-    if (navigationAnchorActive() && !state.freePan && !holdingLandingTiltFit()) {
+    if (navigationAnchorActive() && !state.freePan) {
       // force: true bypasses resolveHeadingUpTargetScale's "compass sensor is actively
       // firing, defer non-urgent zoom changes" deferral. That deferral exists to stop
       // zoom fighting an in-progress rotation -- but calibration holds rotation at 0
@@ -9470,12 +9468,12 @@ let _solvingLandingTilt = false;
 function alignHeadingUpNavigationViewport(options = {}) {
   // An animated move while the map is still tilting up (Back from a town with the phone raised) is fitted for the pitch
   // it will reach, so the zoom lands once rather than starting again when the move ends.
-  if (options.animate && !_solvingLandingTilt && !selectionCameraTransitionActive() && tiltLandingFitDue()) {
+  if (options.animate && !_solvingLandingTilt && !selectionCameraTransitionActive()) state.landingTiltFit = landingTiltFitNow();
+  const landingFit = _solvingLandingTilt ? null : state.landingTiltFit;
+  if (landingFit && landingFit.target === state.selected) {
     _solvingLandingTilt = true;
     try {
-      const moved = atLandingTilt(() => alignHeadingUpNavigationViewport(options));
-      state.landingTiltFit = state.viewportAnimationTo != null ? { target: state.selected, until: performance.now() + LANDING_TILT_HOLD_MS } : null;
-      return moved;
+      return atLandingTilt(() => alignHeadingUpNavigationViewport(options), landingFit.beta);
     } finally { _solvingLandingTilt = false; }
   }
   if (!options.ringOnly || _ringOnlyFit) return alignHeadingUpNavigationViewportNow(options);
@@ -9514,9 +9512,6 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
     else if (options.gpsFollow && !pendingNearbyRefitOptions) deferAnimatedNearbyRefit({ animate: true, durationMs: 300, queuedGpsFollow: true });
     return false;
   }
-  // (A change of view is a new framing with an ease of its own, so it does not wait for the old one's pitch.)
-  const aheadChanging = Boolean(state.aheadTransition && !state.aheadTransition.anchorOnly);
-  if (!options.force && !options.animate && !aheadChanging && holdingLandingTiltFit()) return false;
   if (state.clusterZoomed) return false;
   // The first heading arrived while the selection's camera move was in flight and that move has now landed:
   // animate the fit once. Never from the smoothing loop's settle call (see the REVERTED note in the compass tick).
@@ -9607,7 +9602,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
       : tiltFocus;
   let maxScale;
   if (ahead) {
-    maxScale = ahead.scale;
+    maxScale = aheadScaleAtPitch(ahead, focusRect);
   } else if (blendedWithTilt) {
     const tiltScale = maxNearbyHeadingUpScale(tiltFocus, focusRect, useFinalBrowseState);
     maxScale = tiltScale > 0 ? tiltScale + (bottomFrame.scale - tiltScale) * flatFrameWeight : bottomFrame.scale;
@@ -9789,18 +9784,32 @@ function clearHeadingUpCanvasTransform() {
   }
 }
 
-// How long the compass follow may wait, at most, for the pitch to reach the one the camera move was fitted for.
-const LANDING_TILT_HOLD_MS = 2500;
+// A camera move made while the map is still tilting is fitted for the pitch the phone is held at, and so is every fit after
+// it (alignHeadingUpNavigationViewport): one for the pitch drawn now would zoom out and back in as the map finishes tilting.
+function landingTiltFitNow() {
+  return tiltLandingFitDue() ? { target: state.selected, beta: tiltBetaTargetNow(), velocity: 0, at: null } : null;
+}
 
-// The camera has landed on the framing for the pitch the map is still easing to (atLandingTilt): the compass follow
-// leaves it there, or it would zoom out for the pitch drawn now and back in as the map finishes tilting.
-function holdingLandingTiltFit() {
+// Once that move has landed the fitted pitch follows the phone on the same spring as the drawn one, so a phone that did not
+// stop where it was eases the zoom, until the two meet. Called once per frame by prepareCanvasForDraw.
+function advanceLandingTiltFit() {
   const fit = state.landingTiltFit;
-  if (!fit) return false;
-  if (fit.target === state.selected && performance.now() < fit.until && !prefersReducedMotion()
-    && Math.abs(tiltBetaTargetNow() - state.tiltBetaSmoothed) > 0.5) return true;
-  state.landingTiltFit = null;
-  return false;
+  if (!fit) return;
+  const now = performance.now();
+  if (!selectionCameraTransitionActive()) {
+    if (fit.target !== state.selected || state.freePan || !navigationAnchorActive() || prefersReducedMotion()
+      || Math.abs(fit.beta - state.tiltBetaSmoothed) < 0.5) {
+      state.landingTiltFit = null;
+      return;
+    }
+    const dt = fit.at == null ? 0 : Math.min(0.05, (now - fit.at) / 1000);
+    const step = tiltBetaSpringStep(fit.beta, fit.velocity, tiltBetaTargetNow(), dt, tiltBetaSpringOmega());
+    fit.beta = step.position;
+    fit.velocity = step.velocity;
+    alignHeadingUpNavigationViewport();
+  }
+  fit.at = now;
+  requestDraw();
 }
 
 function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMATION_MS, options = {}) {
@@ -9824,9 +9833,8 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   // assumeInspectorOpen: a caller that has just expanded the panel (a followed link) fits against its
   // full footprint, as the flat fit does; measuring now would report the panel mid-transition.
   const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: Boolean(options.assumeInspectorOpen) });
-  const landingTilt = tiltLandingFitDue();
-  const atFitTilt = landingTilt ? atLandingTilt : (solve) => solve();
-  state.landingTiltFit = landingTilt ? { target: state.selected, until: performance.now() + LANDING_TILT_HOLD_MS } : null;
+  const atFitTilt = tiltLandingFitDue() ? (solve) => atLandingTilt(solve) : (solve) => solve();
+  state.landingTiltFit = landingTiltFitNow();
   const focus = atFitTilt(() => navigationFocusPoint(focusRect));
   const maxScale = atFitTilt(() => maxHeadingUpNavigationScale(focus, focusRect));
   // Fit the selected target even when coming from a wider zoom (e.g. walking-radius overview), at the
@@ -10139,6 +10147,7 @@ function prepareCanvasForDraw() {
     }
   }
   advanceAheadView();
+  advanceLandingTiltFit();
   // The canvas size no longer depends on heading-up or tilt (see resizeCanvas), so nothing here
   // resizes it.
   if (headingUpActive()) {

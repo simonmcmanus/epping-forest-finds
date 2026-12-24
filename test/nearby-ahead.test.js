@@ -169,14 +169,17 @@ test("a newcomer takes a held find's place only when it is clearly nearer", () =
 test("a choice is held until the phone turns 10 degrees, the reader walks 4 metres, or the list, map area or tilt changes", () => {
   const source = [];
   const was = { source, heading: 355, x: 0, y: 0, metresPerUnit: 1, beta: 30, width: 390, height: 300, rectStep: 4, at: 0 };
-  const stale = (change, turning = false) => aheadChoiceStale(was, { ...was, at: 1000, ...change }, turning);
+  const stale = (change, turning = false) => aheadChoiceStale(was, { ...was, at: 1000, phoneBeta: 30, drawnBeta: 30, ...change }, turning);
   assert.equal(stale({}), false);
   assert.equal(stale({ heading: 3 }), false);
   assert.equal(stale({ heading: 6 }), true);
   assert.equal(stale({ x: 3 }), false);
   assert.equal(stale({ x: 3, y: 3 }), true);
-  assert.equal(stale({ beta: 33 }), false);
-  assert.equal(stale({ beta: 36 }), true);
+  assert.equal(stale({ phoneBeta: 33, drawnBeta: 33 }), false);
+  assert.equal(stale({ phoneBeta: 36, drawnBeta: 36 }), true);
+  assert.equal(stale({ phoneBeta: 36, drawnBeta: 32 }), false, "a phone that bobs takes the map with it only a little");
+  assert.equal(stale({ phoneBeta: 32, drawnBeta: 0 }), false, "the map is still tilting up to the pitch it was made for");
+  assert.equal(stale({ phoneBeta: 0, drawnBeta: 20 }), true, "the phone came back down before the map got there");
   assert.equal(stale({ height: 260 }), true);
   assert.equal(stale({ source: [] }), true);
   assert.equal(aheadChoiceStale(null, was, false), true);
@@ -192,8 +195,8 @@ test("a close find behind the reader is chosen with ground to spare, and chosen 
   assert.ok(!choose(behind(5.7), { held: ["behind"] }).names.includes("behind"));
   const { roomMetres } = choose(behind(3));
   const was = { source: null, heading: 0, x: 0, y: 0, metresPerUnit: 1, beta: 0, width: 390, height: 300, rectStep: 4, at: 0, roomMetres };
-  assert.equal(aheadChoiceStale(was, { ...was, y: -2.5 }, false), false);
-  assert.equal(aheadChoiceStale(was, { ...was, y: -3.5 }, false), true);
+  assert.equal(aheadChoiceStale(was, { ...was, phoneBeta: 0, drawnBeta: 0, y: -2.5 }, false), false);
+  assert.equal(aheadChoiceStale(was, { ...was, phoneBeta: 0, drawnBeta: 0, y: -3.5 }, false), true);
 });
 
 const tip = (item, x, y) => ({ item, x, y });
