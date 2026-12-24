@@ -720,7 +720,7 @@ function openPathTarget(raw) {
   for (const key of OPEN_QUERY_KEYS) if (url.searchParams.has(key)) kept.set(key, url.searchParams.get(key));
   const search = kept.toString() ? `?${kept.toString().replace(/%2C/g, ",")}` : "";
   // A link must not pre-fill the Feedback form (#report=<text>, applyRouteToScreen).
-  const parts = url.hash.replace(/^#+/, "").split("&").filter((part) => part && !new URLSearchParams(part).has(ROUTE_REPORT));
+  const parts = url.hash.split("&").map((part) => part.replace(/^#+/, "")).filter((part) => part && !new URLSearchParams(part).has(ROUTE_REPORT));
   const hash = parts.length ? `#${parts.join("&")}` : "";
   return {
     url: `${pathname}${search}${hash}`,

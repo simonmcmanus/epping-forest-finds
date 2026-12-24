@@ -1255,6 +1255,8 @@ test("a link drops a report pre-fill and keeps the rest of the hash", () => {
   const target = openPathTargetAt("https://www.eppingforestfinds.uk");
   assert.equal(target("/feedback#report=hello").url, "/feedback");
   assert.equal(target("/nearby##report=hello").url, "/nearby");
+  assert.equal(target("/feedback#&#report=hello").url, "/feedback");
+  assert.equal(target("/nearby#&##place=a").url, "/nearby#place=a");
   assert.equal(target("/nearby#%72eport=hello&place=a%2Fb").url, "/nearby#place=a%2Fb");
   assert.equal(target("/walks/golden-hill-trail#stop-2").url, "/walks/golden-hill-trail#stop-2");
 });

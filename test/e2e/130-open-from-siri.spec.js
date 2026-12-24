@@ -119,8 +119,8 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     await page.evaluate(() => window.__native.sendFix());
     await page.waitForFunction(() => hasRealLocation());
     await expect(page.locator("#inspectorBody .nearest-list.overview-list .nearest-item").first()).toBeVisible();
-    // Longer than the two looks the flag needs before it taps.
-    await page.waitForTimeout(1000);
+    // Longer than the two looks (OPEN_POLL_MS apart) the flag needs before it taps: 60 frames is about a second.
+    await waitForFrames(page, 60);
     expect(await selected()).toBe(false);
     // The same link, left alone, does select.
     await openLink(page, "/nearby?nearest=1");
