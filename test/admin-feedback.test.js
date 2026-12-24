@@ -46,12 +46,12 @@ test("feedback is for admins only and asks GitHub nothing for anyone else", asyn
 });
 
 test("open user reports come back newest first with only the listed fields, and no pull requests", async () => {
-  await withServer(ENV, () => reply([issue(9, { labels: [{ name: "place-check" }, { name: "user-report" }] }), issue(8, { pull_request: {} }), issue(7)]), async ({ calls }) => {
+  await withServer(ENV, () => reply([issue(9, { labels: [{ name: "place-check" }, { name: "user-report" }] }), issue(8, { pull_request: {} }), issue(7), issue(6, { labels: [{ name: "feedback" }, { name: "user-report" }] })]), async ({ calls }) => {
     const res = await get();
     assert.equal(res.statusCode, 200);
     assert.equal(res.headers["Cache-Control"], "no-store");
     const body = JSON.parse(res.body);
-    assert.deepEqual(body.items.map((i) => [i.number, i.kind]), [[9, "place-check"], [7, "feature-request"]]);
+    assert.deepEqual(body.items.map((i) => [i.number, i.kind]), [[9, "place-check"], [7, "feature-request"], [6, "feedback"]]);
     assert.deepEqual(Object.keys(body.items[0]).sort(), ["comments", "createdAt", "kind", "number", "title", "url"]);
     assert.equal(body.capped, false);
     assert.ok(!res.body.includes("51.6") && !res.body.includes("ghp_secret"));
