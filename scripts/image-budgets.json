@@ -24,7 +24,10 @@
     { "match": "^data/icons/(icon-512|icon-maskable-512)\\.png$", "max": 512, "why": "web manifest size" },
     { "match": "^data/icons/town-[^/]*-sign[^/]*\\.png$", "max": 256, "why": "84px title sign" },
     { "match": "^data/icons/town-[^/]*\\.png$", "max": 384, "why": "town About picture" },
-    { "match": "^data/icons/", "max": 256, "why": "map pins, trees and title art: 84px title size" },
+    { "match": "^data/icons/walk-start-large\\.png$", "max": 96, "why": "32px .walk-btn-icon-slot" },
+    { "match": "^data/icons/(loading|tick)\\.png$", "max": 96, "why": "loading step marks, about 26px or less" },
+    { "match": "^data/icons/compass\\.png$", "max": 96, "why": "1.3rem calibration banner icon" },
+    { "match": "^data/icons/", "max": 256,"why": "map pins, trees and title art: 84px title size" },
 
     { "match": "^assets/home/map-icons/oak\\.png$", "max": 256, "why": "80px pillar icon" },
     { "match": "^assets/home/map-icons/", "max": 132, "why": "44px and smaller" },

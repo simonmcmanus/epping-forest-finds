@@ -760,8 +760,8 @@
       "slugs": [
         "compass"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "app.html"
       ]
@@ -1524,8 +1524,8 @@
       "slugs": [
         "loading"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "css/loading.css"
       ]
@@ -2248,8 +2248,8 @@
       "slugs": [
         "tick"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "css/loading.css"
       ]
@@ -5430,8 +5430,8 @@
       "slugs": [
         "walk-start-large"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "js/walks.js"
       ]
