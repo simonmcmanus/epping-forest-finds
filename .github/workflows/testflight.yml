@@ -24,7 +24,8 @@ concurrency:
 jobs:
   upload:
     name: Archive, sign and upload
-    runs-on: macos-15
+    # Intel: the arm64 macOS queue has been failing jobs for want of a runner.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5

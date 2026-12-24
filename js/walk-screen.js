@@ -742,7 +742,8 @@ function walkLiveSnapshot(walk) {
 }
 
 function publishWalkSnapshot(walk) {
-  if (typeof Native !== "undefined" && Native.watch) Native.watch.send(walkLiveSnapshot(walk));
+  // A trail walk's one stop is its start, which the Watch would check in by itself and so finish the walk unwalked.
+  if (typeof Native !== "undefined" && Native.watch && !walk.routeKind) Native.watch.send(walkLiveSnapshot(walk));
 }
 
 // When each walk was last started again: a Watch check-in made before that is out of date.

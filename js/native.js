@@ -427,6 +427,7 @@
 
   // How long after listening starts the launch address and its replay as an event count as one tap.
   const LAUNCH_LINK_MS = 3000;
+  const LOCK_LINK_SEEN_KEY = "ff-lock-link-seen";
 
   function walkActivityControl(Activity, App) {
     const listen = (target, event, handler) => { try { Promise.resolve(target.addListener(event, handler)).catch(() => {}); } catch {} };
@@ -452,6 +453,13 @@
             if (twin >= 0) { unpaired.splice(twin, 1); return; }
             unpaired.push({ url: raw, from });
           }
+          // Capacitor keeps the launch address for the life of the process, so a reloaded page hears it again.
+          let seen = null;
+          try {
+            seen = window.sessionStorage.getItem(LOCK_LINK_SEEN_KEY);
+            window.sessionStorage.setItem(LOCK_LINK_SEEN_KEY, raw);
+          } catch {}
+          if (from === "launch" && seen === raw) return;
           const link = walkLink(raw);
           if (link) handler(link);
         };

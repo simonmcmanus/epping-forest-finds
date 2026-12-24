@@ -1803,3 +1803,12 @@ test("signing out in the app tells the widget at once that this reader is no lon
   const last = forest.sent.at(-1);
   assert.deepEqual([last.walksMember, last.activeWalk, last.verifiedTrees], [false, null, []]);
 });
+
+test("a trail walk is not sent to the Watch, which would check in its start and finish it unwalked", () => {
+  const trail = { ...WATCH_WALK, id: "trail", routeKind: "official", stops: [WATCH_WALK.stops[0]] };
+  const { context, ForestWatch } = loadWatchApp({ walks: [WATCH_WALK, trail] });
+  context.publishWalkSnapshot(trail);
+  assert.equal(ForestWatch.sent.length, 0);
+  context.publishWalkSnapshot(WATCH_WALK);
+  assert.deepEqual(ForestWatch.sent.map((s) => s.walkId), ["royal"]);
+});
