@@ -7805,25 +7805,17 @@ const HEADING_UP_SCALE_EASE_STALE_MS = 500;
 // camera 4% tighter than the true fit, the worst a full band of drift can do is put the
 // framed target about 8% past where a perfect fit would place it -- still inside
 // headingUpFitMarginPx, which is 10% of the rect plus 12dp. Anything genuinely off-screen
-// is caught by HEADING_UP_SCALE_SNAP_RATIO below rather than by this band.
+// is eased back more stiffly (HEADING_UP_SCALE_SNAP_RATIO below) once past this band.
 //
 // Once the band is broken the ease runs to completion rather than stopping the moment it
 // is back inside it -- otherwise the camera would glide a token amount, halt 13% short of
 // the fit, and sit there re-triggering. state.headingUpScaleEasing is that latch; it
-// clears when the ease converges, and on any snap or settle path.
+// clears when the ease converges, and wherever the fit is taken outright.
 const HEADING_UP_SCALE_HOLD_RATIO = 0.13;
 
-// Overshoot past which a zoom-out is applied in one frame instead of eased. Below it the
-// target is merely encroaching on the fit margin and there is nothing to correct urgently;
-// at or above it the target has genuinely left the framed area and waiting out an ease
-// would leave the thing being navigated to off-screen.
-//
-// This is the asymmetry that caused the reported jumping. Zoom-*in* has always been eased,
-// but ANY zoom-out -- however slight -- used to fall straight through to the snap at the
-// bottom of resolveHeadingUpTargetScale. Walking with a live compass produces a steady
-// trickle of small zoom-out requests, so the camera sawtoothed: snap out hard, ease back
-// in over ~1s, snap out hard again. Easing both directions and reserving the snap for a
-// real overshoot is what turns that into one continuous motion.
+// Overshoot past which a zoom-out is eased urgently. Below it the target is merely encroaching
+// on the fit margin; at or above it the target has genuinely left the framed area, so the spring
+// is stiffened (HEADING_UP_SCALE_EASE_URGENT_RATE) rather than leaving it off-screen for long.
 const HEADING_UP_SCALE_SNAP_RATIO = 1.25;
 // Rate (per second) a zoom-*out* ease integrates at. Faster than HEADING_UP_SCALE_EASE_RATE
 // because the two directions are not equally urgent: zooming out is recovering room the
@@ -8713,6 +8705,8 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
 // that is still moving, so neither waits for the compass tick's slower, sensor-driven fits. It stops by itself: the ease
 // asks for the next frame only while it runs (resolveHeadingUpTargetScale, resolveHeadingUpAnchorFraction).
 function advanceHeadingUpScaleEase() {
+  // The anchor is only damped for a selected place: an ease cut off by leaving it must not keep every draw fitting.
+  if (!selectedNavigationHeadingUpActive()) state.headingUpAnchorEasing = false;
   if (!state.headingUpScaleEasing && !state.headingUpAnchorEasing && !(tiltActive() && tiltBetaInMotion())) return;
   // The ahead view drives its own ease (advanceAheadView).
   if (state.aheadView || state.aheadTransition || state.nearbyOriginTransition || state.headingUpEntryFitPending) return;

@@ -721,6 +721,9 @@ function walkNavigateToStop() {
   updateCompassOverlay();
   // With a compass the map turns to the phone: one move to that framing, as picking a place makes.
   if (selectedNavigationHeadingUpActive()) {
+    // Framing the stop takes the camera back from a pan, as the flat fit (force) does.
+    endFreePan();
+    clearManualCameraOverride();
     animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS, { assumeInspectorOpen: true, deliberate: true });
   } else {
     ensureUserAndSelectionVisible({ force: true, animate: !prefersReducedMotion(), assumeInspectorOpen: true });

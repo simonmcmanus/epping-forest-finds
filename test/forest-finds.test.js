@@ -739,6 +739,7 @@ globalThis.__forestFindsTest = {
   headingUpFitMarginPx,
   headingUpFitTiltCamera,
   resolveHeadingUpTargetScale,
+  advanceHeadingUpScaleEase,
   resolveHeadingUpAnchorFraction,
   TILT_FIT_MIN_PERSPECTIVE_SCALE,
   HEADING_UP_SCALE_BUFFER_RATIO,
@@ -16083,20 +16084,40 @@ test("a heading-up target that has genuinely left the view is corrected quickly 
 });
 
 test("the heading-up zoom follow takes the same path at 30 and 120 frames a second, easing in and out", () => {
-  const run = (frameMs) => {
-    const sizes = [];
-    let previous = 800;
-    for (let ms = frameMs; ms <= 1000; ms += frameMs) {
-      const { scale } = easeScaleFrames(app, { maxScale: 1000 / (1 - app.HEADING_UP_SCALE_BUFFER_RATIO), from: 800, frames: Math.round(ms / frameMs) + 1, frameMs });
-      sizes.push(scale - previous);
-      previous = scale;
-    }
-    return { end: previous, sizes };
-  };
-  const slow = run(100 / 3);
-  const fast = run(25 / 3);
-  assert.ok(Math.abs(slow.end - fast.end) < 2, `same place after a second: ${slow.end} and ${fast.end}`);
-  assert.ok(fast.sizes[0] < Math.max(...fast.sizes) * 0.4, "the first step is a small one");
+  const at = (ms, frameMs) => easeScaleFrames(app, { maxScale: 1000 / (1 - app.HEADING_UP_SCALE_BUFFER_RATIO), from: 800, frames: Math.round(ms / frameMs) + 1, frameMs }).scale;
+  // Part-way through the glide, where a per-frame rate would have the two well apart.
+  for (const ms of [100, 200, 400]) {
+    const slow = at(ms, 100 / 3);
+    const fast = at(ms, 25 / 3);
+    assert.ok(slow > 800 && slow < 995, `still gliding after ${ms} ms, at ${slow}`);
+    assert.ok(Math.abs(slow - fast) < 2, `same place after ${ms} ms: ${slow} and ${fast}`);
+  }
+  const steps = [];
+  for (let ms = 25 / 3; ms <= 600; ms += 25 / 3) steps.push(at(ms, 25 / 3) - at(ms - 25 / 3, 25 / 3));
+  assert.ok(steps[0] < Math.max(...steps) * 0.4, "the first step is a small one");
+});
+
+test("after leaving a selected place mid-ease, redrawing Nearby does not keep re-fitting the map", () => {
+  // A fresh app: the follow stands back while a refit is queued, which an earlier test can leave behind.
+  const app = loadAppForTests();
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.trees.push({ id: "ahead-tree", commonName: "Ahead tree", ...makePoint(app, 0.001, 0) });
+  app.state.compassHeading = 0;
+  app.state.compassLastEventAt = 0;
+  // A browsed spot: the plain ring view, without the ahead view's own ease.
+  app.state.nearbyAnchor = makePoint(app, 0, 0);
+  app.state.viewport = { scale: 10, tx: 500, ty: 440 };
+  assert.equal(app.alignHeadingUpNavigationViewport({ force: true }), true, "sanity: the ring view is fitted");
+  app.state.headingUpScaleEasing = false;
+  app.state.headingUpAnchorEasing = true;
+  app.state.viewport.tx += 40;
+  const before = { ...app.state.viewport };
+
+  app.advanceHeadingUpScaleEase();
+  const after = { ...app.state.viewport };
+
+  assert.deepEqual(after, before, "a redraw leaves the camera alone");
 });
 
 test("heading-up scale drift inside the hold band moves the camera not at all", () => {

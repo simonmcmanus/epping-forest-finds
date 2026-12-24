@@ -79,7 +79,7 @@ async function drawsOnceSettled(page, ms = 2000) {
   return draws.filter((d, i) => i === draws.length - 1 || draws[i + 1].t !== d.t);
 }
 
-/** No snap: from one frame to the next, the zoom's and the marker's speed change only a little. */
+/** No snap: from one draw to the next, the zoom's and the marker's speed change only a little. */
 function expectSmooth(draws, label) {
   let zoomSpeed = 0;
   let dx = 0;
@@ -88,8 +88,10 @@ function expectSmooth(draws, label) {
     const zoom = Math.log(draws[i].scale / draws[i - 1].scale);
     const x = draws[i].x - draws[i - 1].x;
     const y = draws[i].y - draws[i - 1].y;
-    // Frames nothing asked for a draw in are counted as the time they are.
-    const frames = Math.max(1, Math.round((draws[i].t - draws[i - 1].t) / 16));
+    // A draw a few frames late is allowed that time. A longer wait is a still map, and moving after it is judged as one
+    // frame's move: dividing by the whole wait would let a jump from a still map pass.
+    const late = Math.round((draws[i].t - draws[i - 1].t) / 16);
+    const frames = late >= 1 && late <= 3 ? late : 1;
     expect(Math.abs(zoom / frames - zoomSpeed), `${label}: the zoom snaps at draw ${i} (${Math.exp(zoom).toFixed(3)}x)`).toBeLessThan(0.045);
     expect(Math.hypot(x / frames - dx, y / frames - dy), `${label}: the map snaps at draw ${i} (${Math.round(Math.hypot(x, y))} px)`).toBeLessThan(28);
     zoomSpeed = zoom / frames;
@@ -110,7 +112,7 @@ async function dragSheet(page, dy) {
   await page.mouse.down();
   for (let i = 1; i <= 8; i += 1) {
     await page.mouse.move(x, y + (dy * i) / 8);
-    await page.waitForTimeout(40);
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
   }
   await page.mouse.up();
 }
@@ -134,6 +136,7 @@ test("with reduced motion, releasing the sheet fits the map at once", async ({ p
   await recordDraws(page);
   await dragSheet(page, 220);
   const draws = await drawsOnceSettled(page);
+  expect(zoomedBy(draws), "sanity: the map was fitted to the smaller sheet").toBeGreaterThan(0.1);
   expect(zoomSteps(draws), "the zoom changes in one step").toBeLessThanOrEqual(1);
 });
 
@@ -154,6 +157,8 @@ test("with reduced motion, turning 3D view off lays the map flat at once", async
   await page.evaluate(() => setMap3dPreference(false));
   const draws = await drawsOnceSettled(page);
   expect(draws.filter((d) => d.pitch > 1 && d.pitch < draws[0].pitch - 1), "no pitch between is drawn").toEqual([]);
+  expect(draws[draws.length - 1].pitch, "sanity: the map was laid flat").toBeLessThan(1);
+  expect(zoomedBy(draws), "sanity: the zoom was fitted to the flat map").toBeGreaterThan(0.02);
   expect(zoomSteps(draws)).toBeLessThanOrEqual(1);
 });
 
@@ -210,6 +215,19 @@ for (const { view, pitch, compass } of VIEWS) {
   });
 }
 
+for (const { view, pitch, compass } of VIEWS) {
+  test(`turning the phone just after leaving Nearby for a town ${view} moves on to the new framing`, async ({ page }) => {
+    await openFacing(page, "/nearby", { pitch, compass });
+    await recordDraws(page);
+    await go(page, "/places/loughton/");
+    const from = await page.evaluate(() => performance.now());
+    await page.waitForFunction((until) => performance.now() >= until, from + 250);
+    await page.setViewportSize({ width: 780, height: 393 });
+    expectSmooth(await drawsOnceSettled(page, 3000), "rotated 250 ms in");
+    expect(await page.evaluate(() => townFrameOffScreen()), "the town fills the turned phone").toBe(false);
+  });
+}
+
 for (const { view, pitch } of COMPASS_VIEWS) {
   test(`resizing while the map is moving to a place ${view} does not cut the move short`, async ({ page }) => {
     await openFacing(page, "/settings", { pitch });
@@ -226,6 +244,7 @@ test("with reduced motion, turning the phone at a town fits it at once", async (
   await recordDraws(page);
   await page.setViewportSize({ width: 780, height: 393 });
   const draws = await drawsOnceSettled(page);
+  expect(zoomedBy(draws), "sanity: the town was fitted to the turned phone").toBeGreaterThan(0.1);
   expect(zoomSteps(draws)).toBeLessThanOrEqual(1);
 });
 
@@ -263,3 +282,79 @@ test("a town frame found cut off after a late sheet or location change is eased 
   expect(zoomedBy(draws), "sanity: the town was fitted again").toBeGreaterThan(0.4);
   expectSmooth(draws, "town refit");
 });
+
+for (const { view, pitch, compass } of VIEWS) {
+  test(`opening Settings straight after loading Search ${view} widens the map to its ring smoothly @desktop`, async ({ page }, testInfo) => {
+    // The desktop's side panel and top-right nav take a different fit from the phone's sheet.
+    if (testInfo.project.name === "desktop") await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await skipOnboarding(page);
+    if (compass) {
+      await page.addInitScript((beta) => {
+        setInterval(() => window.dispatchEvent(Object.assign(new Event("deviceorientationabsolute"), { alpha: 230, beta, gamma: 0, absolute: true })), 60);
+      }, pitch);
+    } else {
+      await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
+    }
+    await mockCowApi(page);
+    await page.goto("/nearby/search");
+    // No waiting for the screen to settle: the walking radius has not yet been widened to what Settings' slider allows.
+    await page.waitForFunction(() => state.dataLoaded && state.searchScreenOpen && state.userLocation);
+    await recordDraws(page);
+    await go(page, "/settings");
+    const draws = await drawsOnceSettled(page, 3000);
+    expect(zoomedBy(draws), "sanity: the map was framed on the ring").toBeGreaterThan(0.1);
+    expectSmooth(draws, "Search to Settings");
+  });
+}
+
+test("with reduced motion, turning the phone at a place in 2D fits it at once", async ({ page }) => {
+  await openFacing(page, PLACE, { compass: false, motion: "reduce" });
+  await recordDraws(page);
+  await page.setViewportSize({ width: 780, height: 393 });
+  const draws = await drawsOnceSettled(page);
+  expect(zoomedBy(draws), "sanity: the place was fitted to the turned phone").toBeGreaterThan(0.1);
+  expect(zoomSteps(draws), "the zoom changes in one step").toBeLessThanOrEqual(1);
+});
+
+test("turning the phone while a finger is on the map waits for it to lift before fitting", async ({ page }) => {
+  await openFacing(page, PLACE, { compass: false });
+  await page.mouse.move(200, 120);
+  await page.mouse.down();
+  const scale = () => page.evaluate(() => state.viewport.scale);
+  const held = await scale();
+  await recordDraws(page);
+  await page.setViewportSize({ width: 780, height: 393 });
+  const from = await page.evaluate(() => performance.now());
+  await page.waitForFunction((until) => performance.now() > until, from + 1000);
+  expect(await scale(), "the map holds under the finger").toBe(held);
+  await page.mouse.up();
+  await expect.poll(scale).not.toBe(held);
+  expectSmooth(await drawsOnceSettled(page), "fitted once the finger lifted");
+});
+
+for (const { view, pitch } of COMPASS_VIEWS) {
+  test(`choosing another walk stop after dragging the map ${view} turns back and follows in one smooth move`, async ({ page }) => {
+    await openFacing(page, "/walks/golden-hill-trail", { pitch, laysFlat: true });
+    await page.waitForFunction(() => Boolean(loadedWalkById("golden-hill-trail")));
+    await page.evaluate(() => ensureRoutingGraph());
+    await page.waitForFunction(() => state.routingGraphReady, null, { timeout: 30000 });
+    await page.evaluate(() => setWalkView({ stopIndex: 0 }));
+    await page.waitForFunction(() => state.selected && state.selected.navTarget);
+    await settle(page);
+    const map = await page.locator("#mapCanvas").boundingBox();
+    await page.mouse.move(map.x + map.width / 2, map.y + map.height * 0.3);
+    await page.mouse.down();
+    await page.mouse.move(map.x + map.width / 2 + 90, map.y + map.height * 0.3 + 60, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForFunction(() => state.freePan);
+    await settle(page);
+    await recordDraws(page);
+    await page.evaluate(() => setWalkView({ stopIndex: 1 }));
+    const draws = await drawsOnceSettled(page, 3000);
+    expect(await page.evaluate(() => state.freePan), "the map follows again").toBe(false);
+    expectSmooth(draws, "to the next stop");
+    const moves = draws.filter((d, i) => d.moving && !(i && draws[i - 1].moving)).length;
+    expect(moves, "one camera move").toBeLessThanOrEqual(1);
+  });
+}

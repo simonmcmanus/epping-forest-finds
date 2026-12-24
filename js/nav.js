@@ -1412,10 +1412,10 @@ function refreshStageLayout() {
   if (activeNavTab) navHighlightPosition(activeNavTab);
   resizeCanvas();
   if (state.bounds) {
-    // A resize or rotation part-way through a camera move does not cut it: the map is fitted to its new room once the
-    // move has landed, as a second eased one.
-    if (state.viewportAnimationTo != null) refitStageOnceLanded(widthChanged);
-    else refitStageCamera(widthChanged, false);
+    // A resize or rotation part-way through a camera move does not cut it, and one under the reader's finger waits for
+    // it to lift: the map is fitted to its new room afterwards.
+    if (state.viewportAnimationTo != null || state.dragging) refitStageOnceLanded(widthChanged);
+    else refitStageCamera(widthChanged);
   }
   requestDraw();
 }
@@ -1427,21 +1427,24 @@ function refitStageOnceLanded(widthChanged) {
   stageRefitWidthChanged = stageRefitWidthChanged || widthChanged;
   if (stageRefitFrame != null) return;
   const retry = () => {
-    if (selectionCameraTransitionActive()) {
+    if (selectionCameraTransitionActive() || state.dragging) {
       stageRefitFrame = requestAnimationFrame(retry);
       return;
     }
     stageRefitFrame = null;
     const rotated = stageRefitWidthChanged;
     stageRefitWidthChanged = false;
-    refitStageCamera(rotated, !prefersReducedMotion());
+    refitStageCamera(rotated);
     requestDraw();
   };
   stageRefitFrame = requestAnimationFrame(retry);
 }
 
-// The camera's answer to a stage of a new size. eased: move there, because the reader has just watched the map moving.
-function refitStageCamera(widthChanged, eased) {
+// The camera's answer to a stage of a new size: one eased move, made at once with reduced motion. A still map is eased
+// too, because its screen may be about to move (a town still loading), and fitting it outright would be that move cut
+// short. A panned map is never eased: an animated fit is the camera going back, which would end the pan.
+function refitStageCamera(widthChanged) {
+  const eased = !prefersReducedMotion() && !state.freePan;
   if (walkScreen() && !(state.selected && state.selected.navTarget)) {
     // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it,
     // unless the reader has moved the map: it stays where they put it.
@@ -1452,14 +1455,15 @@ function refitStageCamera(widthChanged, eased) {
     // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
     alignHeadingUpNavigationViewport(secondaryScreenActive() || state.freePan ? {} : { force: true, animate: eased });
   } else if (state.userLocation && selectedCompassTarget()) {
-    ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
+    ensureUserAndSelectionVisible({ animate: eased, durationMs: 360 });
   } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
     // Settings and Feedback refit to the ring too: without force a secondary screen holds the camera,
     // which left the ring off centre in the resized map. A panned map stays where it was left. On a touch screen
     // only a new width (rotation, split view) refits them, so the on-screen keyboard never moves the map.
     const keyboardOrToolbar = !widthChanged && window.matchMedia?.("(pointer: coarse)").matches;
     const refitRing = ringAloneScreenOpen() && !state.freePan && !keyboardOrToolbar;
-    ensureOverviewTargetsVisible({ animate: eased, force: refitRing });
+    // An animated fit moves a secondary screen's held camera, so it is asked for only where a forced one is.
+    ensureOverviewTargetsVisible({ animate: eased && (refitRing || !secondaryScreenActive()), force: refitRing });
   } else {
     fitToBounds(false, eased ? { animate: true } : {});
   }
