@@ -170,11 +170,12 @@ module.exports = defineConfig({
   timeout: 60_000,
   // A page drawing the map keeps one core busy and its browser part of another, so on a 4-core
   // machine three workers finish soonest: 146 phone tests took 6.3 minutes with two, 5.2 with
-  // three and 5.7 with four. GitHub-hosted runners have 4 vCPUs for a public repository like
+  // three and 5.7 with four. CI still runs two: with three, each of the first three full runs failed on
+  // a different test that lost a timing race, and one re-run costs far more than the minute saved. GitHub-hosted runners have 4 vCPUs for a public repository like
   // this one (2 for a private one, where this must drop to 1: too many workers per core
   // stretches the app's boot-and-draw cycle past the waits the specs bound it with, and whole
   // spec files fail together in `beforeEach`). CI runs one Playwright project per runner.
-  workers: process.env.CI ? 3 : 4,
+  workers: process.env.CI ? 2 : 4,
   // Shard and schedule by test, not by file. With whole files as the unit, CI's --shard=N/5 put
   // the heaviest spec files together: one desktop shard ran 117 tests for 13 minutes while
   // another finished in under 3. Tests already share nothing but the on-disk build output.

@@ -104,7 +104,7 @@ jobs:
         if: needs.scope.outputs.code == 'true'
 
   e2e:
-    # One Playwright project per runner, rather than both on one, at 3 workers each (see
+    # One Playwright project per runner, rather than both on one, at 2 workers each (see
     # playwright.config.js). Each project is split into shards of about equal recorded duration
     # (see the run step). The phone project holds most of the tests, so it gets most of the
     # shards; the counts are chosen so that every E2E and visual job takes about as long.
