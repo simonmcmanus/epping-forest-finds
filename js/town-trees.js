@@ -1,11 +1,11 @@
-// Public-realm and protected (TPO) trees for Chingford, Woodford, Wanstead and Leytonstone (beta). data/town-trees/ holds an
+// Public-realm and protected (TPO) trees for Chingford, Woodford, Wanstead, Leytonstone, Walthamstow and Leyton (beta). data/town-trees/ holds an
 // index and one file per ~1 km cell; only the cells near what the reader is looking at are fetched, and the service worker keeps
 // what was fetched for offline use. These trees are their own map type ("town-tree"), never part of state.trees, so nothing that
 // pays coins, verifies or counts veteran trees can see them. See spec/spec-data-fetching.md "Town trees".
 
 const TOWN_TREE_INDEX_URL = "data/town-trees/index.json";
 const TOWN_TREE_DIR = "data/town-trees/";
-const TOWN_TREE_SLUGS = ["chingford", "woodford", "wanstead", "leytonstone"];
+const TOWN_TREE_SLUGS = ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton"];
 // The box round the four towns' borders (data/towns.json), [west, south, east, north]. A ring that does not reach it fetches
 // nothing, so walking elsewhere in the Forest costs no request.
 const TOWN_TREE_REGION = [-0.024, 51.549, 0.064, 51.647];

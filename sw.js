@@ -205,7 +205,7 @@ const WALK_BADGE_SIZES = [96, 192, 384];
 // What install fetches for a device that has not said which sizes it renders: nobody gets 384 px unasked.
 const INSTALL_DEFAULT_BADGE_SIZES = [96, 192];
 const TOWN_BADGE_IDS = [
-  "buckhurst-hill", "chingford", "epping", "high-beach", "leytonstone",
+  "buckhurst-hill", "chingford", "epping", "forest-gate", "high-beach", "leytonstone",
   "leyton", "loughton", "theydon-bois", "walthamstow", "wanstead", "woodford",
 ];
 // Smallest size first: the install fetch and the data sync work through this list in order.
