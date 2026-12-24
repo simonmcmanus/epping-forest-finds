@@ -384,9 +384,12 @@ for (const { view, pitch } of COMPASS_VIEWS) {
     await page.waitForFunction(() => state.selected && state.selected.navTarget);
     await settle(page);
     const map = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(map.x + map.width / 2, map.y + map.height * 0.3);
+    // The finger lands on the map above the sheet, which at a stop can leave only a strip.
+    const sheet = await page.locator("#inspector").boundingBox();
+    const y = Math.min(map.y + map.height * 0.3, sheet.width > map.width / 2 ? sheet.y / 2 : map.height);
+    await page.mouse.move(map.x + map.width / 2, y);
     await page.mouse.down();
-    await page.mouse.move(map.x + map.width / 2 + 90, map.y + map.height * 0.3 + 60, { steps: 6 });
+    await page.mouse.move(map.x + map.width / 2 + 90, y + 60, { steps: 6 });
     await page.mouse.up();
     await page.waitForFunction(() => state.freePan);
     await settle(page);

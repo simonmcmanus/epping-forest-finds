@@ -15,7 +15,7 @@
 // The celebration is a longer run of strong pulses. Ticks asked for while it is playing are dropped, and so is the
 // coin tick that follows as the coins land, so it is felt as one thing.
 //
-// Every tick plays under reduced motion: a tick is not motion. Only the arrival's animated settle ring is skipped
+// Every tick plays under reduced motion: a tick is not motion. Only the arrival celebration is skipped
 // there (js/arrival.js).
 const HAPTIC_TICKS = {
   rail: { ms: 8, native: "rail" },

@@ -54,6 +54,7 @@ const APP_SHELL = [
   "./css/tracking.css",
   "./assets/fonts/RobotoSlab-latin-var.woff2",
   "./js/theme.js",
+  "./js/entrance.js",
   "./js/native.js",
   "./js/shared.js",
   "./js/ui.js",
@@ -94,6 +95,7 @@ const APP_SHELL = [
   "./js/beta-notices.js",
   "./js/report.js",
   "./js/town-sheet.js",
+  "./js/town-entrance.js",
   "./js/walk-confetti.js",
   "./js/walk-recording.js",
   "./js/walk-screen.js",
@@ -113,6 +115,7 @@ const APP_SHELL = [
   "./js/badge-moment.js",
   "./js/arrival.js",
   "./js/sunset.js",
+  "./js/christmas-robin.js",
   "./js/adventure.js",
   "./js/app.js",
 ].map(withRelease);
