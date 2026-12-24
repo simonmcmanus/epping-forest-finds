@@ -7257,23 +7257,23 @@ function outsideAreaText(filters, { cows = [], pubs = [], trees = [] }, minutes 
 }
 
 test("a type with matches only outside the search area says how many the Search button would bring in", () => {
-  // 0.01 degrees is about 1.1 km: the button reaches 15% past it, so the cow twice as far is not "just outside".
+  // 0.01 degrees is about 1.1 km: the button reaches 15% past it, so the cow twice as far is not counted.
   const three = outsideAreaText(["cows"], { cows: [0.01, 0.0102, 0.0105, 0.02] });
-  assert.equal(three.text, "No cows found nearby. 3 cows are just outside your search area.");
+  assert.equal(three.text, "No cows found nearby. 3 cows are outside your search area.");
   app.state.walkingDistanceMinutes = three.minutes;
   assert.equal(app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length, 3, "the button's radius shows that many");
 
-  assert.equal(outsideAreaText(["cows"], { cows: [0.01] }).text, "No cows found nearby. 1 cow is just outside your search area.");
-  assert.equal(outsideAreaText(["pubs"], { pubs: [0.01] }).text, "No pubs and bars found nearby. 1 pub or bar is just outside your search area.");
-  assert.equal(outsideAreaText(["pubs"], { pubs: [0.01, 0.0101] }).text, "No pubs and bars found nearby. 2 pubs and bars are just outside your search area.");
+  assert.equal(outsideAreaText(["cows"], { cows: [0.01] }).text, "No cows found nearby. 1 cow is outside your search area.");
+  assert.equal(outsideAreaText(["pubs"], { pubs: [0.01] }).text, "No pubs and bars found nearby. 1 pub or bar is outside your search area.");
+  assert.equal(outsideAreaText(["pubs"], { pubs: [0.01, 0.0101] }).text, "No pubs and bars found nearby. 2 pubs and bars are outside your search area.");
 });
 
 test("several filters with matches only outside the search area are counted together as matches", () => {
   const near = outsideAreaText(["trees", "cows"], { cows: [0.01], trees: [0.0101] });
-  assert.equal(near.text, "No matches found nearby. 2 matches are just outside your search area.");
+  assert.equal(near.text, "No matches found nearby. 2 matches are outside your search area.");
   // The tree is far past the button's reach: it is listed, but not counted.
   const one = outsideAreaText(["trees", "cows"], { cows: [0.01], trees: [0.03] });
-  assert.equal(one.text, "No matches found nearby. 1 match is just outside your search area.");
+  assert.equal(one.text, "No matches found nearby. 1 match is outside your search area.");
 });
 
 test("a closest match past the widest radius is given by its distance, with no Search button that would find nothing", () => {
