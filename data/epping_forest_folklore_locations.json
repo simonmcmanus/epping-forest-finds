@@ -6058,9 +6058,10 @@
         "industry"
       ],
       "coordinates": {
-        "latitude": 51.646,
-        "longitude": 0.048,
-        "accuracy": "unverified placeholder, street/area approximate"
+        "latitude": 51.64551,
+        "longitude": 0.051263,
+        "accuracy": "approximate: postcode centroid for IG10 4DP, not the plaque position",
+        "source": "postcodes.io (ONS postcode unit centroid)"
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "8 Connaught Avenue, Loughton IG10 4DP",
@@ -6071,19 +6072,26 @@
         "inscription_or_summary": "Industrialist and philanthropist Charles Frederick Clark (1876-1945) lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
-      "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
+      "notes": "Public plaque/address included. The coordinate is the approximate postcode centroid for IG10 4DP; it is not a plaque-level point and should not be used for exact navigation.",
+      "confidence": "high for plaque/address, approximate (postcode centroid) for coordinate",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "Loughton Town Council: blue plaque list Aug 2026",
+          "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "type": "blue_plaque_or_council_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "coordinate_source": "https://api.postcodes.io/postcodes/IG104DP"
     },
     {
       "id": "folklore-152",
@@ -6099,12 +6107,13 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.648,
-        "longitude": 0.058,
-        "accuracy": "unverified placeholder, street/area approximate"
+        "latitude": 51.650933,
+        "longitude": 0.064085,
+        "accuracy": "approximate: postcode centroid for IG10 1NL, not the plaque position",
+        "source": "postcodes.io (ONS postcode unit centroid)"
       },
       "location_precision": "public_address_known_coordinates_approximate",
-      "address": "62 The Uplands, Loughton IG10 1NH",
+      "address": "62 The Uplands, Loughton IG10 1NL",
       "story": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -6112,19 +6121,26 @@
         "inscription_or_summary": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
-      "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
+      "notes": "Public plaque/address included. The coordinate is the approximate postcode centroid for IG10 1NL; it is not a plaque-level point and should not be used for exact navigation.",
+      "confidence": "high for plaque/address, approximate (postcode centroid) for coordinate",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "Loughton Town Council: blue plaque list Aug 2026",
+          "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "type": "blue_plaque_or_council_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "coordinate_source": "https://api.postcodes.io/postcodes/IG101NL"
     },
     {
       "name": "Blue Plaque: Diana Kennedy",
@@ -6157,12 +6173,18 @@
       "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
       "confidence": "high for plaque/address; coordinates set by hand to the house (approximate)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "Loughton Town Council: blue plaque list Aug 2026",
+          "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -7586,6 +7608,7 @@
     "https://www.houseandgarden.co.uk/article/knives-out-filming-locations-wake-up-dead-man": "Knives Out filming locations: Where was Wake Up Dead Man: A Knives Out Mystery filmed? | House & Garden",
     "https://www.ianvisits.co.uk/articles/exhibition-charts-the-city-of-london-ended-up-owning-epping-forest-88561/": "Exhibition charts how the City of London ended up owning Epping Forest",
     "https://www.london-walking-tours.co.uk/london-history/dick-turpin.htm": "The Legend of Dick Turpin",
+    "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf": "Loughton Town Council: blue plaque list Aug 2026",
     "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)",
     "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)",
     "https://www.megalithic.co.uk/article.php?sid=12253": "High Beach Artificial Mound, Essex | Megalithic Portal",

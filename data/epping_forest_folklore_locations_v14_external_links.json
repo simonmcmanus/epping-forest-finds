@@ -5829,8 +5829,8 @@
         "source": "nominatim.openstreetmap.org"
       },
       "location_precision": "geocoded_address",
-      "address": "62 The Uplands, Loughton IG10 1NH",
-      "location_description": "62 The Uplands, Loughton IG10 1NH",
+      "address": "62 The Uplands, Loughton IG10 1NL",
+      "location_description": "62 The Uplands, Loughton IG10 1NL",
       "story": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
