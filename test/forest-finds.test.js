@@ -10504,10 +10504,25 @@ for (const [answer, told] of [[{ community: false }, true], [{ community: false,
   test(`a signed-in person ${told ? "is" : "is not"} told they are outside the beta when the server answers ${JSON.stringify(answer)}`, async () => {
     const own = loadAppForTests({ fetchImpl: async () => ({ ok: true, json: async () => answer }) });
     own.navigator.onLine = true;
+    own.localStorage.removeItem("ff-features-v1"); // no stored answer
     const since = Date.now();
     await own.communityRefreshFeatures();
     assert.equal(own.communityEnabled(), false);
     assert.equal(own.settingsNotInBeta(since), told);
+  });
+}
+
+for (const member of [true, false]) {
+  test(`an unsure feature answer leaves ${member ? "Community on for a member" : "Community off"} as the last sure answer had it`, async () => {
+    const own = loadAppForTests({ fetchImpl: async () => ({ ok: true, json: async () => ({ community: false, unsure: true }) }) });
+    own.navigator.onLine = true;
+    const stored = JSON.stringify({ community: member, at: Date.now() - 60000, v: 2 });
+    own.localStorage.setItem("ff-features-v1", stored);
+    const since = Date.now();
+    await own.communityRefreshFeatures();
+    assert.equal(own.communityEnabled(), member);
+    assert.equal(own.localStorage.getItem("ff-features-v1"), stored, "the stored answer and its age are unchanged");
+    assert.equal(own.settingsNotInBeta(since), false, "an unsure check never calls anyone outside the beta");
   });
 }
 

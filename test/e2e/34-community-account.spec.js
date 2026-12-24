@@ -13,6 +13,32 @@ test.describe("Community sign-in", () => {
     );
   });
 
+  for (const [control, me, text, doing] of [
+    ["Sign out", { signedIn: true, name: "Sam Walker", account: "acct-sam" }, "You're offline. Signing out needs an internet connection.", "signing out"],
+    ["Sign in to take your coins with you", { signedIn: false }, "You're offline. Signing in needs an internet connection.", "signing in"],
+    ["Sign in", null, "You're offline. Signing in needs an internet connection.", "signing in after a failed sign-in check"],
+  ]) {
+    test(`offline, tapping ${control} on Community stays in the app and says ${doing} needs a connection`, async ({ page, context }) => {
+      const logins = [];
+      page.on("request", (req) => { if (/\/api\/auth\/(login|logout)/.test(req.url())) logins.push(req.url()); });
+      if (!me) await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" })));
+      await page.route(ME_URL, (route) => route.fulfill(me ? { status: 200, contentType: "application/json", body: JSON.stringify(me) } : { status: 500, body: "" }));
+      await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+      await setup(page, "/community");
+      const link = page.getByRole("link", { name: control, exact: true });
+      await expect(link).toBeVisible();
+      await context.setOffline(true);
+      await link.click();
+      const note = page.locator("#communityAccount").getByRole("status").filter({ hasText: text });
+      await expect(note).toBeVisible();
+      await expect(note).toBeInViewport({ ratio: 1 });
+      expect(new URL(page.url()).pathname).toBe("/community");
+      expect(logins).toEqual([]);
+      await context.setOffline(false);
+      await expect(note).toBeHidden();
+    });
+  }
+
   test("an anonymous visitor is offered sign-in and keeps the anonymous check-ins", async ({ page }) => {
     await page.route(ME_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) })
