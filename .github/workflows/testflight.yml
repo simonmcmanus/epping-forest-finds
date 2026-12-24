@@ -24,8 +24,9 @@ concurrency:
 jobs:
   upload:
     name: Archive, sign and upload
-    # Intel: the arm64 macOS queue has been failing jobs for want of a runner.
-    runs-on: macos-15-intel
+    # Apple Silicon, not macos-15-intel: the Intel runners look like one machine to Apple, so automatic signing
+    # fails there once an earlier run has made a development certificate ("Revoke certificate").
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
