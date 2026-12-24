@@ -841,9 +841,9 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving g { animation: none !important; }
 .christmas-robin.is-hopping .christmas-robin-hop { animation: christmas-robin-hop var(--motion-screen) var(--ease-in-out); }
 @keyframes christmas-robin-fly {
-  0% { opacity: 0; transform: translate(-160px, -90px); }
+  0% { opacity: 0; transform: translate(40px, -160px); }
   20% { opacity: 1; }
-  60% { transform: translate(-40px, -44px); }
+  60% { transform: translate(20px, -56px); }
   100% { opacity: 1; transform: none; }
 }
 @keyframes christmas-robin-flap { to { transform: rotate(-55deg); } }

@@ -12,8 +12,10 @@ function christmasRobinSeason(date = new Date()) {
   return (month === 11 && day >= 24) || (month === 0 && day <= 5);
 }
 
-// Original artwork: a round brown robin with a red breast, standing with its feet on the bottom edge.
+// Original artwork: a round brown robin with a red breast, standing with its feet on the bottom edge,
+// facing left (into the screen): the paths are drawn facing right and the outer group mirrors them.
 const CHRISTMAS_ROBIN_SVG = `<svg viewBox="0 0 44 40" width="44" height="40" aria-hidden="true" focusable="false">
+<g transform="matrix(-1 0 0 1 44 0)">
 <g stroke="#4a3422" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M19 33v6m-3 0h6M27 33v6m-3 0h6"/></g>
 <g class="christmas-robin-body">
 <path fill="#6b4a2f" d="M14 24 2 17c-1 4 2 10 11 13z"/>
@@ -21,9 +23,9 @@ const CHRISTMAS_ROBIN_SVG = `<svg viewBox="0 0 44 40" width="44" height="40" ari
 <path fill="#d9482f" d="M39 12c0 12-5 20-14 21-4-3-4-10 1-14 3-2 6-3 6-7 1-3 7-3 7 0z"/>
 <path fill="#e9ddc8" d="M25 33c-6 1-11-2-12-6 5 0 9 1 12 6z"/>
 <path class="christmas-robin-wing" fill="#5c3f28" d="M14 21c6-4 13-2 14 3-4 5-12 4-14-3z"/>
-<path fill="#e0a526" d="m38 10 6 2-6 3z"/>
+<path class="christmas-robin-beak" fill="#e0a526" d="m38 10 6 2-6 3z"/>
 <circle cx="33" cy="10" r="2" fill="#1d1712"/><circle cx="33.6" cy="9.4" r=".7" fill="#fff"/>
-</g></svg>`;
+</g></g></svg>`;
 
 // The robin itself: a button holding the artwork. Also drawn by the design-system guide.
 function christmasRobinElement() {

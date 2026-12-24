@@ -32,9 +32,18 @@ test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
   test("the robin flies in to the Nearby panel while snow falls once, then nothing is left moving", async ({ page }) => {
+    // The snow is gone within seconds, so it is recorded in the page as it appears rather than polled for.
+    await page.addInitScript(() => {
+      new MutationObserver((_, observer) => {
+        const layer = document.querySelector(".christmas-snow");
+        if (!layer) return;
+        Object.assign(window, { __snowPointerEvents: getComputedStyle(layer).pointerEvents });
+        observer.disconnect();
+      }).observe(document, { childList: true, subtree: true });
+    });
     await open(page);
-    await expect(snow(page)).toBeAttached();
-    await expect(snow(page)).toHaveCSS("pointer-events", "none");
+    const fell = await page.waitForFunction(() => /** @type {any} */ (window).__snowPointerEvents);
+    expect(await fell.jsonValue()).toBe("none");
     await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
     await expectPerched(page);
     await expect.poll(() => page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
@@ -69,6 +78,33 @@ test.describe("with motion", () => {
         || bird.y >= banner.y + banner.height || banner.y >= bird.y + bird.height;
       expect(apart).toBe(true);
     }
+  });
+
+  test("the robin faces left, into the screen, and flies in from above and to the right of its perch", async ({ page }) => {
+    // The flight is short, so its two ends are measured in the page the moment it starts.
+    await page.addInitScript(() => {
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName !== "christmas-robin-fly") return;
+        const flight = /** @type {Element} */ (event.target);
+        const [fly] = flight.getAnimations();
+        const at = () => { const box = flight.getBoundingClientRect(); return { x: box.x, y: box.y }; };
+        fly.pause();
+        fly.currentTime = 0;
+        const start = at();
+        fly.finish();
+        Object.assign(window, { __robinFlight: { start, end: at() } });
+      }, true);
+    });
+    await open(page);
+    const measured = await page.waitForFunction(() => /** @type {any} */ (window).__robinFlight);
+    const { start, end } = await measured.jsonValue();
+    expect(start.x).toBeGreaterThan(end.x);
+    expect(start.y).toBeLessThan(end.y);
+
+    // The yellow beak is the robin's leading edge.
+    const beak = await robin(page).locator(".christmas-robin-beak").boundingBox();
+    const bird = await robin(page).locator("svg").boundingBox();
+    expect(beak.x + beak.width / 2).toBeLessThan(bird.x + bird.width / 4);
   });
 
   test("tapping the robin makes it hop and turn round", async ({ page }) => {
