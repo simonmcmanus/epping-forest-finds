@@ -7428,6 +7428,16 @@ function dismissCompassCalibrationPrompt() {
   hideCompassCalibrationPrompt();
 }
 
+// The compass loop's own repaint of the overlay. In 3D a heading change asks for a full draw, which paints the overlay
+// itself, so painting it here too would do it twice a frame. A flat map is spun by CSS at once, so its overlay keeps step
+// now; so does one whose pending draw is stranded and will never run.
+function drawOverlayForCompass() {
+  if (typeof drawOverlay !== "function") return;
+  if (tiltRotateXDeg() > 0 && state.animationFrame != null
+    && !animationFrameWedged(state.animationFrame, state.animationFrameRequestedAt, performance.now())) return;
+  drawOverlay();
+}
+
 function startCompassSmoothing() {
   if (state.compassAnimationFrame != null) return;
   let paintedHeading = null;
@@ -7515,7 +7525,7 @@ function startCompassSmoothing() {
     if (viewportChanged || tiltNeedsFullRedraw) requestDraw();
     // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
     // drawOverlay, so painting it here too would double the per-frame overlay work.
-    else if (moved && state.headingUpEntryAnim == null && typeof drawOverlay === "function") drawOverlay();
+    else if (moved && state.headingUpEntryAnim == null) drawOverlayForCompass();
 
     const remaining = hasHeading
       ? Math.abs(shortestCompassDelta(state.compassHeading, state.compassHeadingTarget))
@@ -7557,7 +7567,7 @@ function startCompassSmoothing() {
       if (headingUpActive()) {
         updateHeadingUpCanvasRotationTransform();
         if (finalViewportChanged || tiltRenderStale() || (state.headingUpEntryFitPending && selectedNavigationHeadingUpActive())) requestDraw();
-        else if (typeof drawOverlay === "function") drawOverlay();
+        else drawOverlayForCompass();
       } else {
         requestDraw();
       }

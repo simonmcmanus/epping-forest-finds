@@ -230,6 +230,36 @@ test.describe("where the finds one way are much farther off than the other", () 
   });
 });
 
+/** Turns the aimed phone steadily, 3 degrees every 50 ms (60 degrees a second). */
+const keepTurning = (page) => page.evaluate(() => {
+  window.__turnTimer = setInterval(() => { window.__aim.heading = (window.__aim.heading + 3) % 360; }, 50);
+});
+
+test("while the phone turns in 3D the pins are painted once a frame, not twice", async ({ page }) => {
+  await openAhead(page);
+  await keepTurning(page);
+  const paints = await page.evaluate(() => new Promise((done) => {
+    const byFrame = new Map();
+    const paint = window.paintOverlay;
+    // One timeline reading per rendered frame, whichever animation callback paints.
+    window.paintOverlay = () => {
+      const frame = document.timeline.currentTime;
+      byFrame.set(frame, (byFrame.get(frame) || 0) + 1);
+      paint();
+    };
+    let frames = 0;
+    const count = () => {
+      if (++frames < 60) return requestAnimationFrame(count);
+      window.paintOverlay = paint;
+      done({ painted: byFrame.size, most: Math.max(...byFrame.values()), tilted: tiltActive() });
+    };
+    requestAnimationFrame(count);
+  }));
+  expect(paints.tilted, "the map is in 3D").toBe(true);
+  expect(paints.painted, "the pins still follow the turn").toBeGreaterThan(30);
+  expect(paints.most, "paints of the pins in one frame").toBe(1);
+});
+
 test("a find that comes onto the map as the phone turns is fully there within a fifth of a second", async ({ page }) => {
   await openAhead(page);
   await useFrameClock(page);
