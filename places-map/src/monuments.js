@@ -132,6 +132,8 @@ export const LANDMARKS = [
     x: -0.01144,
     y: 51.58448,
     k: 'pub',
+    /* a house beside a church: less tall than a pub is drawn */
+    high: 5,
     link: '/nearby#place=id:manual/the-ancient-house',
   },
   {
@@ -195,6 +197,7 @@ export const LANDMARKS = [
     x: -0.00379,
     y: 51.68842,
     k: 'pub',
+    high: 5,
     link: '/nearby#place=id:manual/abbey-gateway',
   },
   {

@@ -19,6 +19,8 @@ const OUT = path.join(ROOT, "data/places-map/still");
 const APP = path.join(ROOT, "js/places-map.js");
 const PORT = Number(process.env.PORT || 8127);
 const QUALITY = 0.7;
+// The most a still picture may weigh, as the image budget test has it: one over it is written at a lower quality.
+const MOST = require("./image-budgets.json").places3dStill.maxFileBytes;
 const SEED = { width: 36, quality: 0.5 };
 // `like`: the screen whose view of the forest this is, seen from as far off. `size`: the screen it is drawn on, `centre` where
 // on that its middle is (shares), and `fine` its pixels to a CSS pixel. `crop` is the part of it that is
@@ -87,7 +89,7 @@ async function shoot(browser, name, theme) {
   await page.waitForTimeout(300);
   const at = await lies(page);
   const png = (await page.locator(".places-map-3d-scene").screenshot({ type: "png" })).toString("base64");
-  const made = await page.evaluate(async ({ png, edge, crop, seed, quality }) => {
+  const made = await page.evaluate(async ({ png, edge, crop, seed, quality, most }) => {
     const image = new Image();
     image.src = `data:image/png;base64,${png}`;
     await image.decode();
@@ -115,8 +117,11 @@ async function shoot(browser, name, theme) {
     const s = small.getContext("2d");
     s.imageSmoothingQuality = "high";
     s.drawImage(canvas, 0, 0, small.width, small.height);
-    return { tone, width: W, height: H, seed: small.toDataURL("image/webp", seed.quality), picture: canvas.toDataURL("image/webp", quality) };
-  }, { png, edge, crop, seed: SEED, quality: QUALITY });
+    // a step less fine at a time until it fits
+    let picture = canvas.toDataURL("image/webp", quality);
+    for (let q = quality - 0.04; q > 0.1 && atob(picture.split(",")[1]).length > most; q -= 0.04) picture = canvas.toDataURL("image/webp", q);
+    return { tone, width: W, height: H, seed: small.toDataURL("image/webp", seed.quality), picture };
+  }, { png, edge, crop, seed: SEED, quality: QUALITY, most: MOST });
   await page.context().close();
   const file = `forest-${name}-${theme}.webp`;
   fs.mkdirSync(OUT, { recursive: true });
