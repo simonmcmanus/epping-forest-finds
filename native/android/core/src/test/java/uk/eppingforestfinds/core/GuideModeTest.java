@@ -37,4 +37,12 @@ public class GuideModeTest {
     public void onlySomeoneWithWalksFollowsOne() {
         assertEquals(GuideMode.NEARBY, mode("{\"walksMember\":false," + WALK + "}", STARTED));
     }
+
+    @Test
+    public void thePriorityFromWhatASurfaceAlreadyKnows() {
+        assertEquals(GuideMode.DESTINATION, GuideMode.of(true, true));
+        assertEquals(GuideMode.DESTINATION, GuideMode.of(true, false));
+        assertEquals(GuideMode.WALK, GuideMode.of(false, true));
+        assertEquals(GuideMode.NEARBY, GuideMode.of(false, false));
+    }
 }

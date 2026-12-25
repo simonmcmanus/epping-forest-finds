@@ -1399,9 +1399,9 @@ test("sign-in links on Android still reach sign-in beside open links", async () 
 });
 
 test("the Android app gets none of the iPhone-only features", () => {
-  const iPhoneOnly = ["ForestIntents", "ForestWatch", "ForestAlerts", "ForestWalkActivity", "ForestWalkRecorder", "ForestShortcuts"];
+  const iPhoneOnly = ["ForestIntents", "ForestAlerts", "ForestWalkActivity", "ForestWalkRecorder", "ForestShortcuts"];
   const { Native } = openLinkShell({ platform: "android", extra: Object.fromEntries(iPhoneOnly.map((name) => [name, {}])) });
-  for (const feature of ["siri", "watch", "treeAlerts", "walkActivity", "walkRecorder"]) assert.equal(Native[feature], null, feature);
+  for (const feature of ["siri", "treeAlerts", "walkActivity", "walkRecorder"]) assert.equal(Native[feature], null, feature);
 });
 
 // js/router.js openPathTarget in the iOS shell, whose origin is capacitor://localhost: URL.origin is "null" there.
@@ -1603,9 +1603,9 @@ const WATCH_WALK = {
 };
 
 // The walk screen's own check-in and publishing code over the real walk and progress stores, with the walk screen closed.
-function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [] } = {}) {
+function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [], platform = "ios" } = {}) {
   const ForestWatch = fakeForestWatch({ held });
-  const capacitor = fakeCapacitor();
+  const capacitor = fakeCapacitor({ platform });
   capacitor.Plugins.ForestWatch = ForestWatch;
   const app = loadNative({ capacitor, storage });
   const { context } = app;
@@ -1695,7 +1695,7 @@ test("the Watch is sent each change once, and nothing outside the iPhone app", (
   assert.equal(ForestWatch.sent[3].openedAt, ForestWatch.sent[2].openedAt);
   assert.equal(link.walkId, "royal");
   assert.equal(loadNative().Native.watch, null);
-  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "Android has no Watch bridge");
+  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "an Android app without the Wear OS link has no watch");
 });
 
 test("\"Start again\" on the phone is not undone by a check-in the Watch made before it", () => {
@@ -2054,10 +2054,26 @@ test("nothing is sent as a destination without a real location, or for a place t
   assert.deepEqual(ForestWatch.destinations, [""]);
 });
 
-test("the website and the Android app send no destination", () => {
-  for (const options of [{ native: false }, { platform: "android" }]) {
-    const { ForestWatch, select } = loadDestinationApp(options);
-    select({ type: "tree", item: OAK });
-    assert.deepEqual(ForestWatch.destinations, [], JSON.stringify(options));
-  }
+test("the website and an app without the watch link send no destination", () => {
+  const web = loadDestinationApp({ native: false });
+  web.select({ type: "tree", item: OAK });
+  assert.deepEqual(web.ForestWatch.destinations, []);
+  assert.equal(loadNative({ capacitor: fakeCapacitor({ platform: "android" }) }).Native.watch, null);
+});
+
+test("the place selected in the Android app goes to the Wear OS watch", () => {
+  const { ForestWatch, select } = loadDestinationApp({ platform: "android" });
+  select({ type: "tree", item: OAK });
+  const sent = ForestWatch.destinations.at(-1);
+  assert.deepEqual([sent.name, sent.latitude, sent.longitude, sent.icon], ["Pedunculate Oak", 51.661235, 0.051235, "tree-english-oak"]);
+  select(null);
+  assert.equal(ForestWatch.destinations.at(-1), "");
+});
+
+test("a check-in from a Wear OS watch marks the stop reached in the Android app, and the watch hears back", () => {
+  const { ForestWatch, progress } = loadWatchApp({ platform: "android" });
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0, checkedAt: Date.now() });
+  assert.deepEqual([...progress().reached], [0]);
+  assert.equal(ForestWatch.sent.at(-1).walkId, "royal");
+  assert.equal(ForestWatch.sent.at(-1).items[0].reached, true);
 });

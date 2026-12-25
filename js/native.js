@@ -293,7 +293,8 @@
     };
   }
 
-  // --- Apple Watch (native/ios/App/App/ForestWatchPlugin.swift, spec/spec-native.md "Apple Watch") ---
+  // --- The watch: Apple Watch (native/ios/App/App/ForestWatchPlugin.swift) or Wear OS (ForestWatchPlugin.java) ---
+  // The two plugins have the same calls and checkIn event (spec/spec-native.md "Apple Watch", "Wear OS").
   // The walk last sent, kept across launches: a late check-in for an older walk must not move the Watch back to it.
   const WATCH_WALK_KEY = "ff-watch-walk-v1";
   // When a walk was last sent for its own sake (not just for a coin): the Watch follows it for 12 hours from then.
@@ -1125,8 +1126,8 @@
     widget: (platform === "ios" || platform === "android") && plugins.ForestWidget ? widgetBridge(plugins.ForestWidget) : null,
     // null on the web, where the browser's own deviceorientation events are the only source.
     heading: isNative && plugins.ForestHeading ? nativeHeading(plugins.ForestHeading) : null,
-    // null on the web and on Android.
-    watch: platform === "ios" && plugins.ForestWatch ? watchLink(plugins.ForestWatch) : null,
+    // null on the web and in a build without the plugin.
+    watch: (platform === "ios" || platform === "android") && plugins.ForestWatch ? watchLink(plugins.ForestWatch) : null,
     treeAlerts: isNative && platform === "ios" && plugins.ForestAlerts ? treeAlertsControl(plugins.ForestAlerts) : null,
     keepAwake: keepAwakeControl(isNative ? plugins.KeepAwake : null),
     haptics: hapticsControl(isNative ? plugins.Haptics : null),

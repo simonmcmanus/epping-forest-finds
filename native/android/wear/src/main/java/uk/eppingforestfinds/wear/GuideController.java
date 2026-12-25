@@ -38,6 +38,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import uk.eppingforestfinds.core.WatchPaths;
 import uk.eppingforestfinds.wear.logic.Destination;
 import uk.eppingforestfinds.wear.logic.Fix;
 import uk.eppingforestfinds.wear.logic.GuideEngine;
@@ -56,9 +57,9 @@ final class GuideController implements LocationListener, SensorEventListener {
     private static final String KEY_DESTINATION = "destination";
     private static final String KEY_STATE = "state";
 
-    static final String PATH_WALK = "/eff/walk";
-    static final String PATH_DESTINATION = "/eff/destination";
-    static final String PATH_STATE = "/eff/state";
+    static final String PATH_WALK = WatchPaths.WALK;
+    static final String PATH_DESTINATION = WatchPaths.DESTINATION;
+    static final String PATH_STATE = WatchPaths.STATE;
 
     private static final long STALE_TICK_MS = 10_000;
     private static final long TAP_TICK_MS = 1000;
@@ -337,9 +338,9 @@ final class GuideController implements LocationListener, SensorEventListener {
 
     /** The key each path's string travels under in its data map. */
     static String valueKey(String path) {
-        if (PATH_WALK.equals(path)) return "snapshot";
-        if (PATH_DESTINATION.equals(path)) return "destination";
-        if (PATH_STATE.equals(path)) return "state";
+        if (PATH_WALK.equals(path)) return WatchPaths.WALK_KEY;
+        if (PATH_DESTINATION.equals(path)) return WatchPaths.DESTINATION_KEY;
+        if (PATH_STATE.equals(path)) return WatchPaths.STATE_KEY;
         return null;
     }
 

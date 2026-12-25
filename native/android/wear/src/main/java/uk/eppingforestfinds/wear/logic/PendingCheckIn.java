@@ -1,5 +1,7 @@
 package uk.eppingforestfinds.wear.logic;
 
+import uk.eppingforestfinds.core.WatchPaths;
+
 /** A stop reached on the watch that the phone has not yet shown as reached. */
 public final class PendingCheckIn {
     public final String walkId;
@@ -18,6 +20,6 @@ public final class PendingCheckIn {
 
     /** The data item this check-in travels as. */
     public String path() {
-        return "/eff/checkin/" + walkId + "/" + stopIndex;
+        return WatchPaths.CHECK_IN + walkId + "/" + stopIndex;
     }
 }

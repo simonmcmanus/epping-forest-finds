@@ -11310,7 +11310,7 @@ function setLocationRequestPending(pending) {
 }
 
 // The walking aids, re-evaluated on every fix and selection change (updateCompassOverlay): the screen stays awake
-// (syncScreenAwake, js/settings.js), arriving at the find is noticed and the Apple Watch is told the destination.
+// (syncScreenAwake, js/settings.js), arriving at the find is noticed and the watch is told the destination.
 function syncNativeWalkingAids() {
   syncScreenAwake();
   syncArrival();

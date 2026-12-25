@@ -1,5 +1,5 @@
-// The place being navigated to, told to the Apple Watch (spec/spec-native.md "Apple Watch"). Does nothing unless Native.watch
-// exists, so the website and Android are unchanged. app.js calls watchDestinationSync() on every fix and selection change.
+// The place being navigated to, told to the Apple Watch or Wear OS watch (spec/spec-native.md "Apple Watch", "Wear OS").
+// Does nothing unless Native.watch exists, so the website is unchanged. app.js calls watchDestinationSync() on every fix and selection change.
 // Only the place's name, position and icon are sent; the reader's position never is.
 
 // The name of the app's picture for a selection, which the Watch holds as "Place-<key>" in its asset catalog

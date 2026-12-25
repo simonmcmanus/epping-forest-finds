@@ -5,9 +5,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import uk.eppingforestfinds.core.GuideMode;
+
 /**
  * Joins the walk, the picked place and the nearby finds to the watch's position (WalkModel.refresh, WalkModel.swift).
- * A place picked on the phone beats a walk, a walk beats nearby. Main thread only.
+ * Which of a picked place, a walk and nearby has the screen is {@link GuideMode}'s rule. Main thread only.
  */
 public final class GuideEngine {
     public enum Access {
@@ -131,10 +133,22 @@ public final class GuideEngine {
     public Screen refresh(Inputs in) {
         // First, so that finishing the walk here shows at once.
         autoCheckIn(in);
-        if (destination != null && destination.isCurrent(in.nowMs)) screen = destinationScreen(in);
-        else if (walk.isHeld(in.nowMs)) screen = walkScreen(in);
-        else screen = nearbyScreen(in);
+        // A finished walk keeps the screen until "Done", so a held walk counts here.
+        switch (GuideMode.of(hasDestination(in.nowMs), walk.isHeld(in.nowMs))) {
+            case DESTINATION: screen = destinationScreen(in); break;
+            case WALK: screen = walkScreen(in); break;
+            default: screen = nearbyScreen(in);
+        }
         return screen;
+    }
+
+    private boolean hasDestination(long nowMs) {
+        return destination != null && destination.isCurrent(nowMs);
+    }
+
+    /** What is being walked to: a finished walk has nowhere left to go. */
+    private GuideMode heading(long nowMs) {
+        return GuideMode.of(hasDestination(nowMs), walk.isFollowing(nowMs));
     }
 
     private static Screen.Kind refused(Access access) {
@@ -256,8 +270,9 @@ public final class GuideEngine {
 
     /** The place or stop being walked to; null when there is none. */
     public String targetName(long nowMs) {
-        if (destination != null && destination.isCurrent(nowMs)) return destination.name;
-        if (!walk.isFollowing(nowMs)) return null;
+        GuideMode mode = heading(nowMs);
+        if (mode == GuideMode.DESTINATION) return destination.name;
+        if (mode != GuideMode.WALK) return null;
         Integer next = walk.nextStop();
         return next == null ? null : walk.stops().get(next).name;
     }
@@ -267,10 +282,11 @@ public final class GuideEngine {
         String heading = screen.isNearby() ? "Near you" : "Heading to";
         String name = null;
         Double metres = null;
-        if (destination != null && destination.isCurrent(in.nowMs)) {
+        GuideMode mode = heading(in.nowMs);
+        if (mode == GuideMode.DESTINATION) {
             name = destination.name;
             if (screen.kind == Screen.Kind.DEST_AWAY || screen.kind == Screen.Kind.DEST_ARRIVED) metres = screen.metres;
-        } else if (walk.isFollowing(in.nowMs)) {
+        } else if (mode == GuideMode.WALK) {
             Integer next = walk.nextStop();
             if (next != null) {
                 WalkSnapshot.Item stop = walk.stops().get(next);

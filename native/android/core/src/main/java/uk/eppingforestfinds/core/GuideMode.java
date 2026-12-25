@@ -15,8 +15,13 @@ public enum GuideMode {
     /** {@code state} is null until the app has sent one; {@code now} is milliseconds since 1970. */
     public static GuideMode of(GuideState state, long now) {
         if (state == null) return NEARBY;
-        if (state.destination != null) return DESTINATION;
-        return walkUnderWay(state, now) ? WALK : NEARBY;
+        return of(state.destination != null, walkUnderWay(state, now));
+    }
+
+    /** The rule for a surface that keeps its own destination and walk, as the watch does. */
+    public static GuideMode of(boolean destinationPicked, boolean walkUnderWay) {
+        if (destinationPicked) return DESTINATION;
+        return walkUnderWay ? WALK : NEARBY;
     }
 
     private static boolean walkUnderWay(GuideState state, long now) {

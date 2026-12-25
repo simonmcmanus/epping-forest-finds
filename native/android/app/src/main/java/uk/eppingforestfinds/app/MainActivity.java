@@ -27,6 +27,7 @@ public class MainActivity extends BridgeActivity {
         // Plugins that live in this app module rather than in an npm package.
         registerPlugin(ForestHeadingPlugin.class);
         registerPlugin(ForestWidgetPlugin.class);
+        registerPlugin(ForestWatchPlugin.class);
 
         // Reopened from Recents after the process ended, Android hands over the old link again: it was acted on already.
         if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
