@@ -441,6 +441,7 @@ const state = {
   compassCalibrationPromptVisible: false,
   compassCalibrationPromptDismissed: false,
   calibrationViewportSyncFrame: null,
+  calibrationViewportSyncFrameRequestedAt: null,
   locationWatchId: null,
   locationWatchPaused: false,
   dragging: false,
@@ -504,6 +505,7 @@ const state = {
   locationEcho: null, // the last jump and the echo position being ignored, if any (isEchoFix)
   locationGlide: null, // in-flight glide of the smoothed position toward the latest fix
   locationGlideFrame: null, // rAF handle for the loop that advances it (see ensureLocationGlideLoop)
+  locationGlideFrameRequestedAt: null,
   locationSmoothedAt: null, // timestamp the location low-pass last ran
   navigationHeadingUp: false,
   renderedNavigationHeading: null,
@@ -7074,6 +7076,23 @@ function releaseStrandedAnimationFrames(wedgedAt = null) {
   // interrupted by the app going away cannot keep the heading-up fit switched off.
   if (stranded(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt)
       || (state.viewportAnimationTo && state.viewportAnimationFrame == null)) stopViewportAnimation();
+  // Nothing else asks for these again while their handle is parked, so each is released and asked for afresh.
+  if (state.locationGlideFrame != null && stranded(state.locationGlideFrame, state.locationGlideFrameRequestedAt)) {
+    cancelAnimationFrame(state.locationGlideFrame);
+    state.locationGlideFrame = null;
+    ensureLocationGlideLoop();
+  }
+  if (state.calibrationViewportSyncFrame != null
+      && stranded(state.calibrationViewportSyncFrame, state.calibrationViewportSyncFrameRequestedAt)) {
+    stopCalibrationViewportSync();
+    startCalibrationViewportSync();
+  }
+  // A dropped one would hold its refit, and the compass follow that waits for it, for ever.
+  if (pendingNearbyRefitFrame != null && stranded(pendingNearbyRefitFrame, pendingNearbyRefitFrameRequestedAt)) {
+    cancelAnimationFrame(pendingNearbyRefitFrame);
+    pendingNearbyRefitFrame = null;
+    if (pendingNearbyRefitOptions) deferAnimatedNearbyRefit(pendingNearbyRefitOptions);
+  }
 }
 
 // A parked rAF handle IS the duplicate-loop guard: while it is set, the loop refuses to start
@@ -7098,7 +7117,10 @@ function animationLoopsWedged(now = performance.now()) {
   return animationFrameWedged(state.animationFrame, state.animationFrameRequestedAt, now)
     || animationFrameWedged(state.overlayAnimationFrame, state.overlayAnimationFrameRequestedAt, now)
     || animationFrameWedged(state.compassAnimationFrame, state.compassAnimationFrameRequestedAt, now)
-    || animationFrameWedged(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt, now);
+    || animationFrameWedged(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt, now)
+    || animationFrameWedged(state.locationGlideFrame, state.locationGlideFrameRequestedAt, now)
+    || animationFrameWedged(state.calibrationViewportSyncFrame, state.calibrationViewportSyncFrameRequestedAt, now)
+    || animationFrameWedged(pendingNearbyRefitFrame, pendingNearbyRefitFrameRequestedAt, now);
 }
 
 // Unlike handleForegroundResume, this is safe to run on the 10-second heartbeat: it only acts
@@ -7469,10 +7491,14 @@ function startCalibrationViewportSync() {
       if (viewportChanged) requestDraw();
     }
 
+    requestTick();
+  };
+  const requestTick = () => {
+    state.calibrationViewportSyncFrameRequestedAt = performance.now();
     state.calibrationViewportSyncFrame = requestAnimationFrame(tick);
   };
 
-  state.calibrationViewportSyncFrame = requestAnimationFrame(tick);
+  requestTick();
 }
 
 function stopCalibrationViewportSync() {
@@ -9668,6 +9694,7 @@ function nearbyFirstPersonFitZoom(browsing) {
 // it runs, so an older request's options never need merging.
 let pendingNearbyRefitOptions = null;
 let pendingNearbyRefitFrame = null;
+let pendingNearbyRefitFrameRequestedAt = null;
 
 function deferAnimatedNearbyRefit(options) {
   pendingNearbyRefitOptions = { ...options };
@@ -9676,7 +9703,7 @@ function deferAnimatedNearbyRefit(options) {
     pendingNearbyRefitFrame = null;
     if (!pendingNearbyRefitOptions) return;
     if (selectionCameraTransitionActive()) {
-      pendingNearbyRefitFrame = requestAnimationFrame(retry);
+      requestRetry();
       return;
     }
     const next = pendingNearbyRefitOptions;
@@ -9685,7 +9712,11 @@ function deferAnimatedNearbyRefit(options) {
     if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen || state.freePan)) return;
     alignHeadingUpNavigationViewport(next);
   };
-  pendingNearbyRefitFrame = requestAnimationFrame(retry);
+  const requestRetry = () => {
+    pendingNearbyRefitFrameRequestedAt = performance.now();
+    pendingNearbyRefitFrame = requestAnimationFrame(retry);
+  };
+  requestRetry();
 }
 
 function wideFramingVisibility(fromPoint, toPoint, focusRect) {

@@ -587,6 +587,8 @@ globalThis.__forestFindsTest = {
   walkCheckpointCoinTotalFor,
   walkCheckpointVerifyHtml,
   releaseStrandedAnimationFrames,
+  ensureLocationGlideLoop,
+  deferAnimatedNearbyRefit,
   setOverviewFilters,
   loadStoredOverviewFilters,
   saveFilterState,
@@ -31840,11 +31842,70 @@ for (const [source, reading] of [
 test("many direction readings while a frame is overdue ask for only one extra look", () => {
   resetData(app);
   resetHeadingSource(app);
-  withHeldFrames(({ queue }) => {
+  withHeldFrames(({ queue, runFrame }) => {
     strandFrame("animationFrame", 42);
     strandFrame("compassAnimationFrame", 43);
     for (let i = 0; i < 30; i += 1) app.runWithTimeout("onNativeHeading({ accuracy: 5, trueHeading: 90 })", 1000);
     assert.equal(queue.size, 1);
+    runFrame(); // the look itself, so the next test's reading can ask for one
+  });
+});
+
+// Each loop that only its own frame keeps going: how it starts, and what running again does.
+const DEMAND_LOOPS = [
+  ["the camera refit waiting its turn", "alignHeadingUpNavigationViewport", () => app.deferAnimatedNearbyRefit({ animate: true })],
+  ["the location dot gliding to a new fix", "advanceLocationGlide", () => { app.state.locationGlide = {}; app.ensureLocationGlideLoop(); }],
+  ["the zoom settling while the compass calibrates", "navigationAnchorActive", () => { app.state.compassHeading = null; app.startCalibrationViewportSync(); }],
+];
+
+for (const [what, work, start] of DEMAND_LOOPS) {
+  for (const [how, recover] of [
+    ["the watchdog", () => assert.equal(app.recoverWedgedAnimationFrames(app.performance.now() + 60000), true)],
+    ["coming back to the app", () => app.releaseStrandedAnimationFrames()],
+  ]) {
+    test(`${what} carries on after its frame is dropped, once ${how} looks`, () => {
+      resetData(app);
+      resetHeadingSource(app);
+      withHeldFrames(({ queue, runFrame }) => {
+        let ran = 0;
+        const real = app.swapGlobalFunction(work, () => { ran += 1; return false; });
+        const draw = app.swapGlobalFunction("requestDraw", () => {}); // only the loop's own frame may do the work
+        try {
+          start();
+          queue.clear(); // the frame never runs
+          recover();
+          runFrame();
+          assert.equal(ran, 1);
+        } finally {
+          app.swapGlobalFunction(work, real);
+          app.swapGlobalFunction("requestDraw", draw);
+          app.stopCalibrationViewportSync();
+          app.state.locationGlide = null;
+          runFrame();
+        }
+      });
+    });
+  }
+}
+
+test("the watchdog leaves a waiting camera refit and location glide whose frames are not overdue", () => {
+  resetData(app);
+  resetHeadingSource(app);
+  withHeldFrames(({ queue, runFrame }) => {
+    const real = app.swapGlobalFunction("alignHeadingUpNavigationViewport", () => false);
+    try {
+      app.deferAnimatedNearbyRefit({ animate: true });
+      app.state.locationGlide = {};
+      app.ensureLocationGlideLoop();
+      const waiting = [...queue.keys()];
+      strandFrame("animationFrame", 42);
+      app.recoverWedgedAnimationFrames();
+      for (const id of waiting) assert.ok(queue.has(id), "still the same request");
+    } finally {
+      app.state.locationGlide = null;
+      runFrame();
+      app.swapGlobalFunction("alignHeadingUpNavigationViewport", real);
+    }
   });
 });
 
@@ -31877,6 +31938,7 @@ test("a camera move whose frame is only late because the page was busy is not cu
     app.state.compassAnimationFrame = 43;
     app.state.compassAnimationFrameRequestedAt = app.performance.now();
     app.runWithTimeout("onNativeHeading({ accuracy: 5, trueHeading: 90 })", 1000);
+    assert.ok([...queue.keys()].some((id) => id !== 11), "the reading queued a look behind the late frame");
     runFrame();
     assert.equal(app.state.viewportAnimationTo, move);
     app.state.viewportAnimationTo = null;
