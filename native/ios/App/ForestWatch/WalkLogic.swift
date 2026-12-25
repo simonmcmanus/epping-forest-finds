@@ -362,14 +362,14 @@ enum Spoken {
         "art": "art", "beer": "pub", "celebrities": "famous people", "crown": "royal history", "education": "school",
         "event": "event", "film": "film", "ghost": "ghost story", "historic": "historic place", "literature": "literature",
         "medicine": "medicine", "plaques": "plaque", "blue-plaques": "blue plaque", "politics": "politics", "ponds": "pond",
-        "science": "science", "social-history": "social history", "waymarked": "path", "walking-large": "walk stop",
+        "science": "science", "social-history": "social history", "waymarked": "path",
         "wwII": "Second World War", "national-rail": "railway station", "underground": "Underground station",
         "bus": "bus stop",
     ]
 
-    /// The words for a place's picture; nil for the pin, which says nothing.
+    /// The words for a place's picture; nil for the pin, and for the walker, which gyms and walk stops share: neither says anything.
     private static func kind(_ icon: String?) -> String? {
-        guard let icon = icon, !icon.isEmpty, icon != "pin" else { return nil }
+        guard let icon = icon, !icon.isEmpty, icon != "pin", icon != "walking-large" else { return nil }
         if let known = kinds[icon] { return known }
         if icon.hasPrefix("landmark-") { return icon.dropFirst(9).replacingOccurrences(of: "-", with: " ") }
         if icon.hasPrefix("tree-") { return icon.dropFirst(5).replacingOccurrences(of: "-", with: " ") + " tree" }

@@ -20,7 +20,8 @@ const input = {
   distances: [1, 239.6, 1000, 1240],
   directions: [0, -45, 315, 180, 95],
   places: [{ name: "The Owl", icon: "beer" }, { name: "English Oak", icon: "tree-english-oak" },
-    { name: "Old Charlie", icon: "tree-common-beech" }, { name: "Somewhere", icon: "pin" }, { name: "Stop" }],
+    { name: "Old Charlie", icon: "tree-common-beech" }, { name: "Somewhere", icon: "pin" }, { name: "Stop" },
+    { name: "Loughton Leisure Centre", icon: "walking-large" }],
   targets: [{ name: "Oak", metres: 240, arrow: -45 }, { name: "The Owl", icon: "beer", metres: 30 },
     { name: "Oak", metres: 60, arrow: 0, coins: "a coin", away: true }],
   rows: [{ name: "The Owl", icon: "beer", metres: 120 }, { name: "Oak", metres: 1, coins: "2 coins" }],
@@ -52,7 +53,8 @@ check("VoiceOver reads distances and directions in words", () => {
 });
 
 check("VoiceOver says what kind of place a picture stands for, unless the name already does", () => {
-  assert.deepEqual(out.places, ["The Owl, pub", "English Oak", "Old Charlie, common beech tree", "Somewhere", "Stop"]);
+  assert.deepEqual(out.places, ["The Owl, pub", "English Oak", "Old Charlie, common beech tree", "Somewhere", "Stop",
+    "Loughton Leisure Centre"]);
 });
 
 check("the arrow, distance and name are read as one sentence", () => {

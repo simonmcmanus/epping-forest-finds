@@ -523,7 +523,7 @@ Dark tokens on black, stop names in the system serif. A walk's title and one pro
 
 Every screen scrolls when its content does not fit (large text, a small Watch); names and lines wrap in full. Buttons are at least 44 points tall, and the distance follows the text size setting.
 
-**VoiceOver.** A change of screen (not of distance) is announced: the arrival, check-in, weak signal and so on. The arrow, distance and name are one element read as "Oak, 240 metres, ahead and left", with the coins where shown. A picture is read as the kind of place or tree where the name does not already say it (the rows of Also near and Then too), the arrived badge as "Stop N", and titles are headings.
+**VoiceOver.** A change of screen (not of distance) is announced: the arrival, check-in, weak signal and so on. The arrow, distance and name are one element read as "Oak, 240 metres, ahead and left", with the coins where shown. A picture is read as the kind of place or tree where the name does not already say it (the rows of Also near and Then too) (the walking picture, which gyms and walk stops share, is not read), the arrived badge as "Stop N", and titles are headings.
 
 ### Rules
 
