@@ -1241,6 +1241,7 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   /* Also over the 2D map of a town that is still to come up in 3D, where nothing else of the stage is seen. */
   visibility: visible;
   box-sizing: border-box;
+  width: max-content;
   max-width: min(320px, calc(100% - 2 * var(--space-4)));
   padding: var(--space-2) var(--space-4);
   border-radius: var(--stat-chip-radius);
