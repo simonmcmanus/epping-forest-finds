@@ -532,7 +532,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const pictures = Promise.all([under3d().then(sharpen), art.load(['trees', 'clouds']), cattle()]);
     pictures.catch(ignore);
     const rising = fromSouth(W);
-    art.queue(rising.flatMap((t) => W.marks.filter((m) => m.town === t).map((m) => m.id)));
+    /* on the homepage nothing is shown before all of them are there */
+    art.queue(rising.flatMap((t) => W.marks.filter((m) => m.town === t).map((m) => m.id)), tale.on ? W.marks.length : undefined);
     await base();
     for (const t of rising) await stand(t);
     await kit.rails.lay(null);

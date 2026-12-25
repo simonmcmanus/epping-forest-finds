@@ -498,6 +498,48 @@ test("every stop of the story has a view to go to, on a phone and on a desktop",
   }
 });
 
+test("the forest wakes once it covers the still picture: town after town hops from the south to the north, its name comes out after it, and it is over within two seconds", async (t) => {
+  inPage(t);
+  const W = await forest();
+  const { story } = await engine("story/story.js");
+  // `wakes`: what the page asks for, `calm`: no movement wanted. Gives when each town hopped, when its name came, and when the page was told.
+  async function morning({ wakes = true, calm = false }) {
+    let covered = false;
+    let now = 0;
+    let told = null;
+    const [hops, names] = [new Map(), new Map()];
+    const tale = story({
+      W, host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {},
+      cam: lens(SCREENS[0]).cam, size: () => ({ w: 390, h: 664 }), phone: () => true, calm: () => calm, dive: { on: false }, covers: () => covered, hop: (town) => hops.set(town, now),
+    });
+    tale.wake(wakes).then((done) => (told ??= [done, now]));
+    const go = async (seconds) => {
+      for (const end = now + seconds; now < end - 1e-6;) {
+        now += 0.02;
+        tale.step(0.02, 1, 400);
+        await null;
+        for (const town of W.towns) if (tale.called(town) && !names.has(town)) names.set(town, now);
+      }
+    };
+    await go(1);
+    const before = { told, asleep: tale.asleep, hops: hops.size, names: names.size };
+    covered = true;
+    await go(3);
+    return { before, told, hops, names, waking: tale.waking };
+  }
+  const south = [...W.towns].sort((a, b) => b.c[1] - a.c[1]).map((town) => town.slug);
+  const { before, told, hops, names, waking } = await morning({});
+  assert.deepEqual(before, { told: null, asleep: true, hops: 0, names: 0 }, "nothing stirs while the picture can still be seen");
+  assert.ok(told[0] && told[1] < 1.05, "the page is told at once when it is covered");
+  assert.deepEqual([...hops.keys()].map((town) => town.slug), south);
+  for (const town of W.towns) assert.ok(names.get(town) > hops.get(town), `${town.slug}'s name comes after it`);
+  assert.ok(Math.max(...names.values()) < 2.2 && !waking, "about a second and a half, and then no more");
+  for (const how of [{ wakes: false }, { calm: true }]) {
+    const { before, told, hops } = await morning(how);
+    assert.ok(!before.asleep && before.names === W.towns.length && told[0] && !hops.size, JSON.stringify(how));
+  }
+});
+
 test("the followed train goes where the page has been scrolled to, at once for a reader who wants no movement", async () => {
   const { leader } = await engine("story/story.js");
   const train = { r: { n: "main" }, d: 10, dir: -1, lane: -1 };

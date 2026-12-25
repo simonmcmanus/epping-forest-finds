@@ -40,7 +40,7 @@
   /* near enough to a town to see its streets: a share over 1 lets the edges of the town go past the clear part of the screen */
   const TOWN = [1.6, 1.45];
   /* Where the land is in each still picture, as shares of it: left, top, right and foot, with nothing to point with and then with a mouse,
-     for which the engine keeps more room over the buildings (`boxes`, PLACES_MAP_STILLS in js/places-map.js) */
+     for which the engine keeps more room over the buildings (the app has the same figures, `boxes` in PLACES_MAP_STILLS) */
   const LIES = {
     phone: [[0.2735, 0.1707, 0.7634, 0.7493], [0.2735, 0.1371, 0.7634, 0.7493]],
     tall: [[0.2989, 0.2348, 0.7179, 0.7652], [0.2989, 0.1992, 0.7179, 0.7652]],
@@ -331,9 +331,9 @@
     return (s === STOPS.trees && sub ? null : s.look) || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   }
   /* what there is to see at a beat, `u` of the way through it. Where stops take turns the time is theirs, and the camera is still */
-  const view = (i, u) => (!i && stacked && made ? asStill() : { mix: [seen(i), beats[i].tabs.length ? 0 : ease(u), clear(i)], names: named(i) });
-  /* The forest just as the still picture has it. The 3D begins there, so nobody sees it take over, and in a stacked opening it stays there. The
-     names have all the room that the opening leaves them, evenly above the land and below it, as the engine sets the land in the middle of that */
+  const view = (i, u) => (!i && stacked && made && !mouse.matches ? asStill() : { mix: [seen(i), beats[i].tabs.length ? 0 : ease(u), clear(i)], names: named(i) });
+  /* The forest just as the still picture has it. The 3D begins there, so nobody sees it take over, and in a stacked opening with nothing to
+     point with it stays there. The names have all the room that the opening leaves them, evenly above the land and below it, as the engine sets the land in the middle of that */
   function asStill() {
     const shape = /forest-(\w+)-/.exec(picture.currentSrc)?.[1];
     const { left, top, right, bottom } = clear(0);
@@ -859,7 +859,7 @@
   }
   addEventListener("keydown", (event) => {
     const { key, target, shiftKey: shift } = event;
-    if (!KEYS[key] || !live || !inView || story.classList.contains("is-leaving")) return;
+    if (!KEYS[key] || !live || story.getBoundingClientRect().bottom <= 0 || story.classList.contains("is-leaving")) return;
     if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || (shift && key !== " ")) return;
     const arrow = key.startsWith("Arrow");
     if (target.closest?.([KEEPS, key === " " ? PRESSED : "", arrow ? ARROWED : ""].filter(Boolean).join())) return;
