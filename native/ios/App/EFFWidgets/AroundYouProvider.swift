@@ -54,7 +54,12 @@ struct AroundYouProvider: AppIntentTimelineProvider {
                 .map { Date(timeIntervalSince1970: (fix.timestamp + $0 + 1000) / 1000) }
                 .filter { $0 > now }
         }
-        return dates.map { date in
+        if let at = state?.destination?.at {
+            // The destination is dropped on time even if iOS is late with the reload.
+            let expiry = Date(timeIntervalSince1970: (at + AroundYou.destinationLifetime) / 1000)
+            if expiry > now { dates.append(expiry) }
+        }
+        return dates.sorted().map { date in
             AroundYouEntry(date: date, model: AroundYou.model(
                 data: data, state: state, fix: fix, authorisation: authorisation,
                 settings: configuration.settings, now: date))
