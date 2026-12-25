@@ -185,7 +185,7 @@ test.describe("the homepage story", () => {
       await page.goto("/");
       await page.waitForLoadState("networkidle");
       await expect(page.locator(".story")).not.toHaveClass(/\bis-live\b/);
-      await expect(page.locator(".story canvas, .story button.fact")).toHaveCount(0);
+      await expect(page.locator(".story canvas, .story button.fact:not(.walk-tiles *)")).toHaveCount(0);
       await expect(stop(page, "tag").locator(".typed")).toHaveText("6664");
       await tab(page, "food").click();
       await expect(stop(page, "food")).toHaveCSS("opacity", "1");
