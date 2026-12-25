@@ -4156,6 +4156,143 @@
         "distanceToForestBoundaryMetres": 1272.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "node/9968666754",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.013182,
+          51.6995763
+        ]
+      },
+      "properties": {
+        "id": "node/9968666754",
+        "osmType": "node",
+        "osmId": 9968666754,
+        "name": "Powdermill Cut",
+        "category": "attraction",
+        "categoryLabel": "Heritage Railway Stop",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 839.9,
+        "distanceLimitFromForestBoundaryMetres": 1166.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/9968666772",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0121029,
+          51.6941835
+        ]
+      },
+      "properties": {
+        "id": "node/9968666772",
+        "osmType": "node",
+        "osmId": 9968666772,
+        "name": "Long Walk",
+        "category": "attraction",
+        "categoryLabel": "Heritage Railway Stop",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1080.5,
+        "distanceLimitFromForestBoundaryMetres": 1166.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/walthamstow-pumphouse-museum",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.034621,
+          51.576759
+        ]
+      },
+      "properties": {
+        "id": "manual/walthamstow-pumphouse-museum",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Walthamstow Pumphouse Museum",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://walthamstowpumphouse.org.uk/",
+        "description": "Transport and local history museum in a Grade II listed Victorian pumping station.",
+        "phone": null,
+        "address": "10 South Access Road, Walthamstow E17 8AX",
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 1756.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/vestry-house-museum",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.012887,
+          51.584058
+        ]
+      },
+      "properties": {
+        "id": "manual/vestry-house-museum",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Vestry House Museum",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://vestryhousemuseum.org.uk/",
+        "description": "Local history museum in a Grade II listed parish workhouse of 1730. Temporarily closed for refurbishment.",
+        "phone": null,
+        "address": "2 Vestry Road, Walthamstow E17 9NH",
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "openingHours": "Temporarily closed for refurbishment",
+        "distanceToForestBoundaryMetres": 706.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

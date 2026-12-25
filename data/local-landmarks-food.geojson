@@ -8090,39 +8090,6 @@
     },
     {
       "type": "Feature",
-      "id": "node/12847089792",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0084509,
-          51.5700613
-        ]
-      },
-      "properties": {
-        "id": "node/12847089792",
-        "osmType": "node",
-        "osmId": 12847089792,
-        "name": "Gjana Bakery",
-        "category": "cafe",
-        "categoryLabel": "Café",
-        "amenity": "cafe",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "645 High Road Leyton, London",
-        "distanceToForestBoundaryMetres": 399.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "node/12890535260",
       "geometry": {
         "type": "Point",
@@ -9309,39 +9276,6 @@
         "phone": null,
         "address": "151 Tilbury Road",
         "distanceToForestBoundaryMetres": 399.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "node/13717333242",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0133038,
-          51.5754985
-        ]
-      },
-      "properties": {
-        "id": "node/13717333242",
-        "osmType": "node",
-        "osmId": 13717333242,
-        "name": "Capital Fruit Market",
-        "category": "greengrocer",
-        "categoryLabel": "Greengrocer",
-        "amenity": null,
-        "shop": "greengrocer",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "500 Hoe Street, London",
-        "distanceToForestBoundaryMetres": 412.3,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -13776,39 +13710,6 @@
         "distanceToForestBoundaryMetres": 136.9,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo-Su 12:00-23:00"
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "way/460135884",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0066076,
-          51.5782569
-        ]
-      },
-      "properties": {
-        "id": "way/460135884",
-        "osmType": "way",
-        "osmId": 460135884,
-        "name": "Nan Thai",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "764 Lea Bridge Road, London E17 9DN",
-        "distanceToForestBoundaryMetres": 143.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -43934,6 +43835,637 @@
         "openingHours": null,
         "distanceToForestBoundaryMetres": 60.7,
         "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-angel",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.000543,
+          51.6868204
+        ]
+      },
+      "properties": {
+        "id": "manual/the-angel",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Angel",
+        "category": "pub",
+        "categoryLabel": "Pub",
+        "amenity": "pub",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "48 Sun Street, Waltham Abbey, EN9 1EJ",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1063.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-sun-inn",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0011711,
+          51.6867109
+        ]
+      },
+      "properties": {
+        "id": "manual/the-sun-inn",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Sun Inn",
+        "category": "pub",
+        "categoryLabel": "Pub",
+        "amenity": "pub",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "21 Sun Street, Waltham Abbey, EN9 1ER",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1178.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-queens-arms",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.002235,
+          51.686531
+        ]
+      },
+      "properties": {
+        "id": "manual/the-queens-arms",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Queens Arms",
+        "category": "pub",
+        "categoryLabel": "Pub",
+        "amenity": "pub",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "13 Market Square, Waltham Abbey, EN9 1DP",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1254.0,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/welsh-harp",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0028618,
+          51.6870887
+        ]
+      },
+      "properties": {
+        "id": "manual/welsh-harp",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Welsh Harp",
+        "category": "pub",
+        "categoryLabel": "Pub",
+        "amenity": "pub",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Market Square, Waltham Abbey, EN9 1DL",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1274.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-crown",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.004629,
+          51.6876959
+        ]
+      },
+      "properties": {
+        "id": "manual/the-crown",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Crown",
+        "category": "pub",
+        "categoryLabel": "Pub",
+        "amenity": "pub",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Romeland, Waltham Abbey, EN9 1QZ",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1375.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-sultan",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0014395,
+          51.6845843
+        ]
+      },
+      "properties": {
+        "id": "manual/the-sultan",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Sultan",
+        "slugName": "The Sultan Waltham Abbey",
+        "category": "pub",
+        "categoryLabel": "Pub",
+        "amenity": "pub",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Sewardstone Road, Waltham Abbey, EN9 1PD",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1127.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-maze-restobar",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0028825,
+          51.6867343
+        ]
+      },
+      "properties": {
+        "id": "manual/the-maze-restobar",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Maze Restobar",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "21 Market Square, Waltham Abbey, EN9 1DU",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1288.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/abbey-cafe",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0029054,
+          51.6868151
+        ]
+      },
+      "properties": {
+        "id": "manual/abbey-cafe",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Abbey Cafe",
+        "category": "cafe",
+        "categoryLabel": "Caf\u00e9",
+        "amenity": "cafe",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "22 Market Square, Waltham Abbey, EN9 1DU",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1287.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/apollo-cafe",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.000232,
+          51.6868272
+        ]
+      },
+      "properties": {
+        "id": "manual/apollo-cafe",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Apollo Cafe",
+        "category": "cafe",
+        "categoryLabel": "Caf\u00e9",
+        "amenity": "cafe",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "42 Sun Street, Waltham Abbey, EN9 1EJ",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1083.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/costa",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0095534,
+          51.6862773
+        ]
+      },
+      "properties": {
+        "id": "manual/costa",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Costa",
+        "category": "cafe",
+        "categoryLabel": "Caf\u00e9",
+        "amenity": "cafe",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Highbridge Retail Park, Highbridge Street, Waltham Abbey, EN9 1BY",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1689.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/kalik-cafe",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.000157,
+          51.686883
+        ]
+      },
+      "properties": {
+        "id": "manual/kalik-cafe",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Kalik Cafe",
+        "category": "cafe",
+        "categoryLabel": "Caf\u00e9",
+        "amenity": "cafe",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "33 Sun Street, Waltham Abbey, EN9 1EJ",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1085.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/pearlys",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.001475,
+          51.686947
+        ]
+      },
+      "properties": {
+        "id": "manual/pearlys",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Pearlys",
+        "category": "cafe",
+        "categoryLabel": "Caf\u00e9",
+        "amenity": "cafe",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "4 Sun Street, Waltham Abbey, EN9 1EE",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1189.0,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/belini-restaurant-bar",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.000157,
+          51.686883
+        ]
+      },
+      "properties": {
+        "id": "manual/belini-restaurant-bar",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Belini Restaurant & Bar",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "58 Sun Street, Waltham Abbey, EN9 1EJ",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1085.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/tony-s-pie-mash",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0026232,
+          51.6867383
+        ]
+      },
+      "properties": {
+        "id": "manual/tony-s-pie-mash",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Tony's Pie & Mash",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "10 Market Square, Waltham Abbey, EN9 1DP",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1271.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/shuhag",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.004512,
+          51.687637
+        ]
+      },
+      "properties": {
+        "id": "manual/shuhag",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Shuhag",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "16 Highbridge Street, Waltham Abbey, EN9 1DG",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1368.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/naira-indian-bangladeshi-cuisine",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0048,
+          51.68668
+        ]
+      },
+      "properties": {
+        "id": "manual/naira-indian-bangladeshi-cuisine",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Naira Indian & Bangladeshi Cuisine",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "1 Greenyard, Waltham Abbey, EN9 1RD",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1416.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/chilli-pickle",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.006135,
+          51.687566
+        ]
+      },
+      "properties": {
+        "id": "manual/chilli-pickle",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Chilli Pickle",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "40 Highbridge Street, Waltham Abbey, EN9 1BS",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1473.0,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-phoenix-restaurant",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.000157,
+          51.686883
+        ]
+      },
+      "properties": {
+        "id": "manual/the-phoenix-restaurant",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Phoenix Restaurant",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "46 Sun Street, Waltham Abbey, EN9 1EJ",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1085.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
       }
     }
   ]
