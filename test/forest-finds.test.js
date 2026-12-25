@@ -8653,7 +8653,7 @@ test("a half-turn heading entry takes longer than a small one", () => {
 });
 
 test("a heading-up nearby zoom change eases in rather than applying in one step", () => {
-  // No time passes between the fits, so a slow machine cannot integrate a step of the ease between them.
+  // No time passes between the fits, so a fast machine cannot integrate a step of the ease between them.
   withFrozenAppClock(app, () => {
     resetData(app);
     app.state.userLocation = makePoint(app, 0, 0);
@@ -11281,7 +11281,7 @@ test("the wheel stops at the walking-radius floor and shows the same limit notic
   const floor = app.walkingRadiusFloorMinutes(app.nearbyOrigin());
 
   // The ring glides by elapsed time, so the notches are spaced one frame apart on a clock the test drives: left on the
-  // wall clock, a slow machine's 1 ms between calls moves the ring too little to reach the floor.
+  // wall clock, a fast machine's 1 ms between calls moves the ring too little to reach the floor.
   withAppClock(({ at }) => {
     for (let i = 0; i < 30; i += 1) {
       at(i * 16);
