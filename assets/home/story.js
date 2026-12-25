@@ -84,8 +84,8 @@
     const far = journey.on - rode;
     const want = braked ? 0 : Math.sign(far) * Math.min(PACE, Math.sqrt(2 * PULL * Math.abs(far)));
     pace += Math.min(PULL * s, Math.max(-PULL * s, want - pace));
-    rode += pace * s;
-    if (rode > 0 && rode < 1 && (braked || Math.abs(journey.on - rode) > 0.002)) return;
+    rode = Math.min(1, Math.max(0, rode + pace * s));
+    if (braked || Math.abs(journey.on - rode) > 0.002) return;
     rode = journey.on;
     pace = 0;
   }

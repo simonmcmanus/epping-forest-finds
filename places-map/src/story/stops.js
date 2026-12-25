@@ -163,7 +163,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const dist = f / o.scale;
     const back = ((high / 2) * dist) / (f * sin + (high / 2) * cos);
     const [up, near] = [0.55 + 0.45 * cos, 0.45 * sin].map((v) => v / Math.hypot(0.55 + 0.45 * cos, 0.45 * sin));
-    const tall = (FILLS * high * (dist - back * cos)) / (f * up + FILLS * high * near);
+    const tall = (FILLS * high * (dist - back * cos)) / (f * up + (FILLS - 0.5) * high * near);
     return eye(m.p[0] - Math.sin(o.yaw) * back, m.p[1] - Math.cos(o.yaw) * back, { dist, star: { m, tall } });
   }
 
