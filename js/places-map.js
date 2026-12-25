@@ -30,9 +30,8 @@ const PLACES_MAP_SCROLLED_PX = 8;
 const PLACES_MAP_SETTLED_MS = 80;
 // How soon a town page asks again whether its map has come to rest.
 const PLACES_MAP_RETRY_MS = 200;
-// What the 2D map shows better than a few pins can: walks, trails and water are lines and areas on the ground, and trees come
-// by the thousand, which would be five groups on the whole town.
-const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails", "ponds_streams", "trees"]);
+// What the 2D map shows better than a few pins can: walks and trails are lines on the ground. (Water is pins there too.)
+const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails"]);
 // The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
 const PLACES_MAP_DROP_PX = 26;
 const PLACES_MAP_DROP_LATER_MS = 180;
@@ -170,14 +169,17 @@ function placesMapAsOpen(run) {
   s.behind = under;
   try { run(); } finally { state.selected = selected; }
 }
-// A place's page keeps the raised town it was opened from, if the place is on that town's land. What the 3D map shows now says
+// A place's page, or a tree's, keeps the raised town it was opened from, if it is on that town's land. What the 3D map shows now says
 // where it was opened from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
+const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree"]);
 function placesMapPlace() {
   const { mode } = placesMap3d;
-  if (!placesMapTown(mode) || state.selected?.type !== "landmark" || secondaryScreenActive()) return null;
-  const { item } = state.selected;
+  if (!placesMapTown(mode) || !PLACES_MAP_VISITS.has(state.selected?.type) || secondaryScreenActive()) return null;
+  const { type, item } = state.selected;
   const town = loadedTownBySlug(placesMapSlug(mode));
-  return town && item && item.point && pointInTown(town, item.longitude, item.latitude) ? `place:${town.slug}:${placeHashKey(item)}` : null;
+  if (!town || !item || !item.point || !pointInTown(town, item.longitude, item.latitude)) return null;
+  const { toKey } = SELECTION_ROUTES.find((route) => route.type === type);
+  return `place:${town.slug}:${type === "landmark" ? "" : `${type}:`}${toKey(item)}`;
 }
 const placesMapSlug = (screen) => screen.split(":")[1] || null;
 // The 3D map is one raised town, by itself or with the camera down at a place in it.
@@ -1031,7 +1033,7 @@ function placesMapPins(markers) {
   if (!marks || !marks.size) return (placesMap3d.painted = markers);
   return (placesMap3d.painted = markers.filter((marker) => marker.items.length !== 1 || !placesMapLinks(marker.items[0]).some((link) => marks.has(link))));
 }
-// The addresses that a place can have on a monument.
+// The addresses that a place can have on a monument. A tree has none.
 function placesMapLinks(item) {
   return [placePagePath(item), item.findSlug && `/find/${item.findSlug}/`, `/nearby#place=${placeHashKey(item)}`];
 }

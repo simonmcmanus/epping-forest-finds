@@ -196,6 +196,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     openTownChip: (href, chip) => { calls.push(["chip", href, chip]); context.goTo(href); context.state.overviewFilters = [chip]; },
     placePagePath: (item) => (item.findSlug ? `/find/${item.findSlug}/` : null),
     placeHashKey: (item) => `id:${item.id}`,
+    SELECTION_ROUTES: [{ type: "landmark", toKey: (item) => `id:${item.id}` }, { type: "tree", toKey: (item) => `r${item.recordNumber}` }, { type: "town-tree", toKey: (item) => item.id }, { type: "addedtree", toKey: (item) => item.tag }],
     cowKey: (cow) => (cow.serialNo ? `cow:${cow.serialNo}` : `cow:@${cow.latitude.toFixed(5)},${cow.longitude.toFixed(5)}`),
     setting,
     searching: false,
@@ -556,8 +557,17 @@ test("a town's Nearby tab is the 2D map with its small buildings with everything
   assert.equal(app.stage.dataset.mode, "town");
   assert.equal(app.run("placesMapPinned()"), true);
   await app.land();
-  // What is lines, areas or thousands on the ground is for the 2D map alone.
-  for (const key of ["trees", "walks", "waymarked_trails", "ponds_streams"]) {
+  // Trees and water have their pins on the town like any other places.
+  const stood = app.moved().length;
+  for (const key of ["trees", "ponds_streams"]) {
+    app.context.state.overviewFilters = [key];
+    await app.settle();
+    assert.equal(app.moved().length, stood, key);
+    assert.equal(app.stage.dataset.mode, "town", key);
+    assert.equal(app.run("placesMapPinned()"), true, key);
+  }
+  // What is lines on the ground is for the 2D map alone.
+  for (const key of ["walks", "waymarked_trails"]) {
     app.context.state.overviewFilters = [key, "cafes"];
     await app.settle();
     assert.deepEqual(app.moved().at(-1), ["drop", {}], key);
@@ -680,9 +690,27 @@ test("a place opened from a raised town keeps it, with its own pin alone, and Ba
   assert.equal(app.run("placesMapPinned()"), true);
 });
 
-test("a place opened from the 2D map stays on it, and so does a tree or a cow opened from a raised town", async () => {
+test("a tree opened from a raised town keeps it, with its own pin, whether it is of the register, the town's or one that was added", async () => {
+  const at = { longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+  for (const [type, item, key] of [["tree", { ...at, recordNumber: 7 }, "tree:r7"], ["town-tree", { ...at, id: "l-3" }, "town-tree:l-3"], ["addedtree", { ...at, tag: "a9" }, "addedtree:a9"]]) {
+    const app = harness();
+    await app.show("/places/loughton/");
+    await app.land();
+    app.context.goTo("/nearby#tree=r7");
+    app.context.state.selected = { type, item };
+    app.context.state.selectionTransition = { startedAt: 5 };
+    await app.settle();
+    assert.equal(app.run("placesMapScreen()"), `place:loughton:${key}`);
+    assert.equal(app.stage.dataset.mode, "place", type);
+    assert.equal(app.stage.marked.has("data-pins"), true, type);
+    assert.deepEqual(app.moved().at(-1).slice(0, 1), ["visit"], type);
+    assert.equal(app.calls.some(([name]) => name === "drop"), false, type);
+  }
+});
+
+test("a place or a tree opened from the 2D map stays on it, and so does a cow opened from a raised town", async () => {
   const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
-  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/nearby/", "landmark", "hide"], ["/places/loughton/", "cow", "drop"], ["/places/loughton/", "tree", "drop"]]) {
+  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/nearby/", "landmark", "hide"], ["/nearby", "tree", null], ["/places/loughton/nearby/", "tree", "hide"], ["/places/loughton/", "cow", "drop"]]) {
     const app = harness();
     await app.show(from);
     await app.land();
@@ -973,9 +1001,10 @@ test("on a town's map a tap on a monument opens it, its 2D pin is not drawn, and
 
 test("what is tapped on a raised town opens as its own page, and its trees as the town's trees", async () => {
   for (const [what, call, move] of [
-    [{ kind: "place", link: "/find/hall/" }, ["navigate", "/find/hall/"], { link: "/find/hall/" }],
-    [{ kind: "cow", serial: "C 1" }, ["navigate", "/nearby#cow=C%201"], {}],
-    [{ kind: "trees" }, ["chip", "/places/loughton/nearby/", "trees"], {}],
+    [{ kind: "place", link: "/find/hall/" }, ["navigate", "/find/hall/"], ["drop", { link: "/find/hall/" }]],
+    [{ kind: "cow", serial: "C 1" }, ["navigate", "/nearby#cow=C%201"], ["drop", {}]],
+    // Their pins come on to the town, which stays where it is.
+    [{ kind: "trees" }, ["chip", "/places/loughton/nearby/", "trees"], ["enter", { slug: "loughton" }]],
   ]) {
     const app = harness();
     await app.show("/places/loughton/");
@@ -983,7 +1012,7 @@ test("what is tapped on a raised town opens as its own page, and its trees as th
     app.host().onOpen({ slug: "loughton", ...what });
     await app.settle();
     assert.deepEqual(app.calls.filter(([name]) => ["haptic", "navigate", "chip"].includes(name)), [["haptic", "select"], call]);
-    assert.deepEqual(app.moved().at(-1), ["drop", move]);
+    assert.deepEqual(app.moved().at(-1), move);
   }
 });
 
