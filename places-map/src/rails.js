@@ -278,6 +278,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   const beyond = kindsOf(true);
   await turn();
   const pieces = [];
+  /* those where a line goes on past the last of the land, into its cloud */
+  const ends = [];
   const done = new Set();
   /* how far along the line each point of one of its stretches is */
   const along = (s) => {
@@ -285,9 +287,11 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     return s.p.map((q, i) => (i ? (d += Math.hypot(q[0] - s.p[i - 1][0], q[1] - s.p[i - 1][1])) : d));
   };
   /* the stretches of line on this town, or with no town the ones that cross the country between them */
-  async function lines(town, put) {
+  async function lines(town, all) {
     for (const r of W.routes)
       for (const s of r.runs) {
+        const end = !s.t && ((r.startOpen && s.a <= 0.01) || (r.trains && s.b >= r.len - 0.01));
+        const put = (kind, g) => all(kind, g, end);
         if (s.t !== town || s.p.length < 2 || (!r.trains && s.t && s.b - s.a < 3.5)) continue;
         const key = [s.p[0], s.p[s.p.length - 1]]
           .flat()
@@ -373,14 +377,15 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     textures: [bed, brick, dim],
     /* one town's railway, or with no town the viaducts between them */
     async lay(town) {
-      const kinds = { track: [], arch: [], shut: [], plain: [] };
-      const put = (kind, g) => kinds[kind].push(g);
+      const kinds = {};
+      const put = (kind, g, end) => (kinds[`${kind}${end ? ' end' : ''}`] ||= []).push(g);
       await lines(town, put);
       if (town) platforms(town, put);
       await turn();
-      for (const [kind, list] of Object.entries(kinds)) {
-        if (!list.length) continue;
+      for (const [name, list] of Object.entries(kinds)) {
+        const [kind, end] = name.split(' ');
         const q = new T.Mesh(mergeGeometries(list), (town ? M : beyond)[kind]);
+        if (end) ends.push(q);
         for (const g of list) g.dispose();
         q.receiveShadow = true;
         q.castShadow = kind !== 'track';
@@ -393,6 +398,10 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     },
     fade(v) {
       M.track.opacity = beyond.track.opacity = v;
+    },
+    /* how high the ends of the lines are against the rest */
+    tips(y) {
+      for (const q of ends) q.position.y = y;
     },
     /* the share of its full width that it has, seen from here */
     narrow(v) {

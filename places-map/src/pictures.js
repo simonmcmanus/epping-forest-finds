@@ -10,15 +10,25 @@ function decodesAway() {
   return typeof createImageBitmap === 'function' && !(safari && safari < 17) && !(firefox && firefox < 98);
 }
 
-/* `base` holds them at the size they are mostly seen, and `base`close/ large, for when they are seen from close to */
-export function pictures({ R, base, aniso, turn }) {
+const AT_ONCE = 6;
+
+/* `base` holds them at the size they are mostly seen, and `base`close/ large, for when they are seen from close to.
+   `ahead(url)`: the file of one that the app has asked for already, on its way or here, so that none is asked for twice */
+export function pictures({ R, base, aniso, turn, ahead = () => null }) {
   const held = new Map();
   const away = decodesAway();
   async function fetched(url) {
-    if (!away) return new T.ImageLoader().loadAsync(url);
-    const answer = await fetch(url);
-    if (!answer.ok) throw new Error(`A picture for the 3D map did not load: ${url}`);
-    return createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    let file = await ahead(url);
+    if (!away) {
+      const own = file && URL.createObjectURL(file);
+      return new T.ImageLoader().loadAsync(own || url).finally(() => own && URL.revokeObjectURL(own));
+    }
+    if (!file) {
+      const answer = await fetch(url);
+      if (!answer.ok) throw new Error(`A picture for the 3D map did not load: ${url}`);
+      file = await answer.blob();
+    }
+    return createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   }
   function get(id) {
     if (!held.has(id)) {
@@ -85,6 +95,12 @@ export function pictures({ R, base, aniso, turn }) {
     texture: (id) => get(id).texture,
     ready: (id) => !!held.get(id)?.ready,
     load: (ids) => Promise.all(ids.map(load)),
+    /* these one after another, a few on their way at any time, so that the first come first */
+    queue(ids, at = AT_ONCE) {
+      const rest = [...ids];
+      const next = () => rest.length && load(rest.shift()).catch(() => {}).then(next);
+      for (let i = 0; i < at; i++) next();
+    },
     dispose() {
       for (const { texture } of held.values()) texture.dispose();
     },

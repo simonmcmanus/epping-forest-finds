@@ -38,6 +38,8 @@
   --motion-entrance: 1600ms; --motion-stagger: 60ms;
   /* The town entrances (js/town-entrance.js). */
   --motion-town-entrance: 1.5s;
+  /* The land of the 3D Places map while its forest is on the way: the light going over it once, and its trees breathing. */
+  --motion-waking: 2.6s;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1); --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
   /* System-bar insets. Android WebView older than 140 reports env() as 0 under edge-to-edge, so
      the Capacitor shell's injected --safe-area-inset-* values are taken when they are larger. */
