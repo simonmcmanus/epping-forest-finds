@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
-const { town, pack, sources, forest, WAYS, AREAS } = require("../scripts/build-places-towns.js");
+const { town, pack, sources, forest, WAYS, AREAS, KIND } = require("../scripts/build-places-towns.js");
 const slugs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => t.slug);
 const served = (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`));
 const read = async (file) => (await import("../places-map/src/detail.js")).unpack(Uint8Array.from(file).buffer);
@@ -113,6 +113,10 @@ test("Loughton is laid out as Loughton is", async () => {
   assert.equal(onLine, 0, "no house stands on the railway");
   assert.ok(t.homes.n > 4500, `${t.homes.n} houses`);
   for (const kind of ["pitch", "parking", "allotments", "churchyard", "school"]) assert.ok(t.areas.some((a) => a.kind === AREAS[kind]), `it has its ${kind}`);
+  // where the app itself has shops and cafés the buildings they are in have shop fronts
+  const shops = [...t.shapes.filter((o) => o.kind === KIND.shop).map((o) => o.p), ...Array.from({ length: t.homes.n }, (_, i) => i).filter((i) => t.homes.kind[i] === KIND.shop).map((i) => [[t.homes.x[i], t.homes.y[i]]])];
+  const along = shops.filter((p) => p.some((q) => main.some((w) => toLine(q, w.p) < 0.35))).length;
+  assert.ok(along > 30, `${along} buildings with shops along its main road`);
 });
 
 test("landmarks are giants over the forest, about a third of that over a town and near their real size in the street, with no jump between", async () => {

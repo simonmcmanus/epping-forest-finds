@@ -8,6 +8,7 @@
 //   node scripts/build-places-towns.js loughton          only that one
 //   node scripts/build-places-towns.js --fetch           asks OpenStreetMap (Overpass) for that second file again first
 //   node scripts/build-places-towns.js --fetch leyton    asks only for what lies on that town: the rest of the file stays as it is
+//   node scripts/build-places-towns.js --shops           takes where the app's own shops and cafés are from its places again first
 //
 // Streets, paths, streams, parks, woods and the veteran trees are the app's own data. Buildings, pitches, allotments,
 // churchyards, school grounds and car parks are OpenStreetMap's, which the app credits, and so is all of it west of where the
@@ -38,6 +39,11 @@ const WAY_OF = {
 };
 const AREAS = { farmland: 0, grass: 1, park: 2, garden: 3, scrub: 4, meadow: 5, allotments: 6, churchyard: 7, school: 8, golf: 9, wood: 10, parking: 11, pitch: 12, playground: 13, heath: 14, green: 15, wetland: 16 };
 const KIND = { house: 0, shop: 1, works: 2, hall: 3 };
+// OpenStreetMap often says no more of a building on a high street than that it is one. A shop, café, bar or restaurant that
+// the app itself lists inside it makes it a shop. The app's list changes every week and the towns' files need not, so where
+// they are is kept in a file of its own, and `--shops` takes it from the app's places again
+const SHOPS = path.join(ROOT, "places-map/data/shops.json");
+const SELLS = new Set(["restaurant", "convenience", "deli", "cafe", "pastry", "bakery", "supermarket", "bar", "butcher", "greengrocer", "confectionery", "chemist", "dry_cleaning"]);
 const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
 
 // ---- shapes ----
@@ -248,8 +254,13 @@ async function sources() {
   for (const [kind, name, flat] of extra.ways || []) add(kind, name, pairs(flat));
   const trees = fs.readdirSync(path.join(ROOT, "data/trees")).filter((f) => /^chunk-/.test(f)).flatMap((f) => read(`trees/${f}`).trees.map((t) => ({ p: xy([t.location.wgs84.longitude, t.location.wgs84.latitude]), latin: t.latinName || "" })))
     .concat(fs.readdirSync(path.join(ROOT, "data/town-trees")).flatMap((f) => read(`town-trees/${f}`).trees || []).map((t) => ({ p: xy([t.lon, t.lat]), latin: t.species?.latin || "", street: true })));
-  shared = { map, ways, areas, trees, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
+  const sells = JSON.parse(fs.readFileSync(SHOPS, "utf8")).map(([lon, lat]) => xy([lon / 1e5, lat / 1e5]));
+  shared = { map, ways, areas, trees, sells, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
   return shared;
+}
+function takeShops() {
+  const at = read("boot-places.json").places.filter((p) => SELLS.has(p.category)).map((p) => [p.longitude, p.latitude].map((v) => Math.round(v * 1e5)));
+  fs.writeFileSync(SHOPS, `${JSON.stringify(at.sort((a, b) => a[0] - b[0] || a[1] - b[1]))}\n`);
 }
 // [lon, lat, dlon, dlat, ...] in hundred-thousandths of a degree
 function pairs(flat) {
@@ -266,7 +277,7 @@ const kindOf = (latin) => {
 
 // ---- one town ----
 async function town(slug) {
-  const { map, ways, areas, trees, buildings } = await sources();
+  const { map, ways, areas, trees, buildings, sells } = await sources();
   const t = map.towns.find((o) => o.slug === slug);
   const i = map.towns.indexOf(t);
   const poly = [];
@@ -329,6 +340,8 @@ async function town(slug) {
 
   // its buildings: a box with a pitched roof for a house or a terrace, the real outline for one that is large and no box
   const marks = map.spots.filter((p) => inPoly(...p, poly));
+  const shops = new Near(0.5);
+  for (const p of sells) if (meets([...p, ...p])) shops.add(...p, p);
   const homes = [], shapes = [];
   for (const b of buildings) {
     const c = centre(b.p);
@@ -338,7 +351,7 @@ async function town(slug) {
     if (marks.some((m) => Math.hypot(m[0] - c[0], m[1] - c[1]) < 0.17)) continue;
     const r = rectangle(b.p);
     const full = size / (r.size / METRE ** 2);
-    const kind = KIND[b.kind] ?? (size > 900 ? KIND.works : KIND.house);
+    const kind = KIND[b.kind] ?? ([...shops.by(...c, Math.hypot(r.long, r.short) / 2 + 0.01)].some((p) => inPoly(...p, b.p)) ? KIND.shop : size > 900 ? KIND.works : KIND.house);
     if (size > 420 && (full < 0.8 || size > 1500)) {
       shapes.push({ kind, levels: b.levels, p: simplerRing(b.p, 0.012), c });
       continue;
@@ -699,6 +712,7 @@ if (require.main === module) {
     const args = process.argv.slice(2);
     const only = args.filter((a) => !a.startsWith("--"));
     if (args.includes("--fetch")) await fetchExtra(only);
+    if (args.includes("--shops")) takeShops();
     fs.mkdirSync(OUT, { recursive: true });
     for (const { slug } of (await sources()).map.towns) {
       if (only.length && !only.includes(slug)) continue;
