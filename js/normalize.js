@@ -474,6 +474,8 @@ function normalizeFolkloreLocations(data) {
           scheme: item.plaque.scheme_or_authority || null,
           inscription: item.plaque.inscription_or_summary || null,
         } } : {}),
+        // When the connection began, with its source (data/**): a plaque's sits in the plaque block, a history entry's at the top.
+        ...((item.era || (item.plaque && item.plaque.era)) ? { era: item.era || item.plaque.era } : {}),
         latitude: coords.latitude,
         longitude: coords.longitude,
         point: projectLonLat(coords.longitude, coords.latitude),
@@ -511,6 +513,7 @@ function reconcileLinkedLandmarks(places) {
       findSlug: osm?.findSlug || curated.findSlug || null,
       ...(curated.plaqueSlug ? { plaqueSlug: curated.plaqueSlug } : {}),
       verifiedAt: osm?.verifiedAt || curated.verifiedAt || null,
+      era: curated.era || osm?.era || null,
       folkloreTopics: curated.folkloreTopics,
       folkloreSummary: curated.folkloreSummary,
       sourceLinks: curated.sourceLinks,

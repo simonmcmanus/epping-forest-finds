@@ -34,6 +34,8 @@ const WEB_ADDRESS_RE = /\.\p{L}\p{M}*\p{L}/u;
 const INVISIBLE_RE = /[\u115F\u1160\u3164\uFFA0]/;
 // What the admin's private note becomes when the person it names has their account data deleted.
 const ERASED_NOTE = "Deleted account";
+// The holder of a code whose account was deleted. Not an account key (those are hex), so nothing is ever granted to it.
+const DELETED_HOLDER = "deleted";
 
 // The name an invite greets its tester by: tidied, "" when blank, or null when it is not a plain name. The note is
 // private to the admin, so this is the only text about a tester that may reach them.
@@ -236,15 +238,27 @@ async function betaMember(store, session, { strict = false } = {}) {
 // Takes the tester's name off every code held by one of these accounts, revoked and merge-dropped codes included: the
 // greeting goes and the private note, which names the same person, is replaced. The claim and the grant are left as
 // they are, so a used code stays used. Reads are strict and it is safe to repeat. Returns how many codes it changed.
-async function eraseBetaNames(store, accounts) {
+// With `release` (the person deleted their account) the code also forgets who held it: the claim is re-pointed to
+// nobody and marked spent, so the code stays used and no account hash is left on it.
+async function eraseBetaNames(store, accounts, { release = false } = {}) {
   let erased = 0;
   for (const key of await store.list(CODE_PREFIX)) {
     const code = normalizeCode(String(key).slice(CODE_PREFIX.length));
     const record = code && (await store.getStrict(`${CODE_PREFIX}${code}`));
-    if (!record || (record.erasedAt && !record.greeting)) continue;
-    if (!accounts.has((await claimOf(store, code, record)).account)) continue;
+    if (!record || (record.erasedAt && !record.greeting && !release)) continue;
+    const claim = await claimOf(store, code, record);
+    // A release that stopped part-way has re-pointed the claim to nobody and left the account on the code.
+    const halfReleased = release && claim.account === DELETED_HOLDER && accounts.has(record.claimedBy);
+    if (!accounts.has(claim.account) && !halfReleased) continue;
     const { greeting, ...rest } = record;
-    await store.put(`${CODE_PREFIX}${code}`, { ...rest, note: ERASED_NOTE, erasedAt: Date.now() });
+    const next = { ...rest, note: ERASED_NOTE, erasedAt: Date.now() };
+    // Each step leaves the record findable by a retry: the claim is re-pointed before the claimant is dropped.
+    await store.put(`${CODE_PREFIX}${code}`, next);
+    if (release) {
+      await store.put(`${CLAIM_PREFIX}${code}`, { account: DELETED_HOLDER, at: claim.at || record.claimedAt || Date.now(), spent: true });
+      const { claimedBy, ...unclaimed } = next;
+      await store.put(`${CODE_PREFIX}${code}`, unclaimed);
+    }
     erased += 1;
   }
   return erased;

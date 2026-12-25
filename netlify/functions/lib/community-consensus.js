@@ -2,11 +2,12 @@
 // same code runs in the Netlify functions and in the unit tests.
 //
 // A report: { id, deviceId, kind: "tree"|"place", target, status, targetLat, targetLon,
-//             lat, lon (reporter's GPS, optional), newLat, newLon (MOVED), ts }
+//             lat, lon (reporter's GPS, optional), newLat, newLon (MOVED, VERIFIED_OFFSET), ts }
 
 const STATUSES = {
   tree: {
     VERIFIED: "confirm",
+    VERIFIED_OFFSET: "confirm", // there, but the listed pin is a little off; newLat/newLon is the reporter's fix
     NO_TAG_LIKELY_SAME: "question",
     NO_TAG_UNSURE: "question",
     DIFFERENT_TREE: "question",
@@ -37,6 +38,21 @@ const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirm
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
 const NEW_TREE_MAX_ACCURACY_METRES = 30; // a new tree is only as good as the GPS fix it was reported from
+const OFFSET_MAX_METRES = MOVED_TO_REPORTED_METRES;
+// A move is confirmed, and drawn on the map, once this many people's claims all lie within NEAR_METRES of their
+// average and reach the server over at least this long.
+const MOVE_CONFIRM_PEOPLE = 3;
+const MOVE_CONFIRM_SPAN_MS = 24 * 60 * 60 * 1000; // further than this from the listed pin is not "a little off"
+
+// A pin-off report: a fix accurate to 30 m, standing at the spot it reports, which is close to the listed pin.
+function offsetProblem(r) {
+  if (![r.lat, r.lon].every(Number.isFinite)) return "VERIFIED_OFFSET needs your position";
+  if (![r.newLat, r.newLon].every(Number.isFinite)) return "VERIFIED_OFFSET needs newLat/newLon";
+  if (!(Number.isFinite(r.accuracy) && r.accuracy <= NEW_TREE_MAX_ACCURACY_METRES)) return "location is not accurate enough";
+  if (distanceMetres(r.lat, r.lon, r.newLat, r.newLon) > NEAR_METRES) return "newLat/newLon must be where you are";
+  if (distanceMetres(r.targetLat, r.targetLon, r.newLat, r.newLon) > OFFSET_MAX_METRES) return "too far from the listed position";
+  return null;
+}
 
 // Own properties only: kind and status come from the caller, and "__proto__" or "constructor"
 // must not resolve to something inherited.
@@ -100,6 +116,7 @@ function validateReport(r) {
   } else if (r.status === "MOVED" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) {
     return "MOVED needs newLat/newLon";
   }
+  if (r.kind === "tree" && r.status === "VERIFIED_OFFSET") return offsetProblem(r);
   return null;
 }
 
@@ -124,6 +141,8 @@ function isNear(r) {
     if (!(Number.isFinite(r.accuracy) && r.accuracy <= NEW_TREE_MAX_ACCURACY_METRES)) return false;
     return distanceMetres(r.lat, r.lon, r.newLat, r.newLon) <= MOVED_TO_REPORTED_METRES;
   }
+  // The walker is at the true spot, which may be further than 10 m from the listed pin.
+  if (r.kind === "tree" && r.status === "VERIFIED_OFFSET") return !offsetProblem(r);
   if (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon)) return true;
   if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return false;
   return distanceMetres(r.lat, r.lon, r.targetLat, r.targetLon) <= (r.kind === "place" ? PLACE_NEAR_METRES : NEAR_METRES);
@@ -133,7 +152,7 @@ function isNear(r) {
 // the tree register, and always requires a real nearby GPS report. If the register is unavailable,
 // fail closed: report coordinates are never a substitute for register-backed target data.
 function isAdventureEligibleReport(r, adventureTargets = null) {
-  if (!r || r.kind !== "tree" || r.status !== "VERIFIED" || r.adventure !== true) return false;
+  if (!r || r.kind !== "tree" || (r.status !== "VERIFIED" && r.status !== "VERIFIED_OFFSET") || r.adventure !== true) return false;
   if (!/^tree:\d+$/.test(String(r.target || ""))) return false;
   if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return false;
   if (!(adventureTargets instanceof Map)) return false;
@@ -170,16 +189,51 @@ function targetOf(r) {
   return statusClass(r.kind, r.status) === "new" ? newKey(r) : r.target;
 }
 
+// The largest group of MOVED claims (one per account, earliest first) that confirms a move, or null. `history` is
+// every counted signed-in MOVED claim on the tree, so a person repeating their claim later does not restart the
+// 24 hours; the 24 hours must separate reports by two different accounts.
+function confirmedMove(claims, history, voterOf) {
+  let best = null;
+  for (const seed of claims) {
+    const group = claims.filter((o) => distanceMetres(seed.newLat, seed.newLon, o.newLat, o.newLon) <= NEAR_METRES * 2);
+    let lat;
+    let lon;
+    while (group.length >= MOVE_CONFIRM_PEOPLE) {
+      lat = group.reduce((a, r) => a + r.newLat, 0) / group.length;
+      lon = group.reduce((a, r) => a + r.newLon, 0) / group.length;
+      const off = group.map((r) => distanceMetres(lat, lon, r.newLat, r.newLon));
+      const worst = off.indexOf(Math.max(...off));
+      if (off[worst] <= NEAR_METRES) break;
+      group.splice(worst, 1);
+    }
+    if (group.length < MOVE_CONFIRM_PEOPLE || (best && group.length <= best.claims.length)) continue;
+    const voices = new Set(group.map((r) => voterOf(r.deviceId)));
+    const theirs = history.filter((r) => voices.has(voterOf(r.deviceId)) && distanceMetres(lat, lon, r.newLat, r.newLon) <= NEAR_METRES);
+    const spanned = theirs.some((a) => theirs.some((b) => voterOf(a.deviceId) !== voterOf(b.deviceId) && (b.ts || 0) - (a.ts || 0) >= MOVE_CONFIRM_SPAN_MS));
+    if (spanned) best = { claims: group, lat, lon };
+  }
+  return best;
+}
+
+// One per voice (the latest) of reports already about one thing, for counting people.
+const onePerVoice = (reports, voterOf) => [...new Map([...reports].sort((a, b) => (a.ts || 0) - (b.ts || 0)).map((r) => [voterOf(r.deviceId), r])).values()];
+
+// What the problem reports made at a moved tree's new spot say against the move. "No tag, looks right" says the
+// tree is there, so it is not one.
+const CONTRADICTS_MOVE = new Set(["NOT_HERE", "DIFFERENT_TREE", "NO_TAG_UNSURE", "MOVED"]);
+const MOVE_UNDO_PEOPLE = 2;
+
 // Latest report per (device, target): a device can change its mind but only ever counts once.
 // `voterOf` maps a device id to who it counts as: devices linked to one account are one voice, so one
 // person cannot be several independent reporters by signing the same account in on several devices.
 // Anonymous devices stay separate voices (nothing says they belong to one person).
-function latestPerDevice(reports, voterOf = (id) => id) {
+// `apart` marks reports that keep a slot of their own beside the person's other report on the target.
+function latestPerDevice(reports, voterOf = (id) => id, apart = () => false) {
   const latest = new Map();
   for (const r of reports) {
     // A confirmation of a moved tree is its own voice on the target: it must not replace the same
     // person's MOVED claim (or verify) there, nor be replaced by it.
-    const key = `${voterOf(r.deviceId)}|${targetOf(r)}${statusClass(r.kind, r.status) === "moved-confirm" ? "|mc" : ""}`;
+    const key = `${voterOf(r.deviceId)}|${targetOf(r)}${statusClass(r.kind, r.status) === "moved-confirm" ? "|mc" : ""}${apart(r) ? "|new" : ""}`;
     const prev = latest.get(key);
     if (!prev || (r.ts || 0) >= (prev.ts || 0)) latest.set(key, r);
   }
@@ -197,7 +251,7 @@ function mostCommon(values) {
 // `registerTargets` (optional Map "tree:<record>" -> {lat, lon}): the register's own tree positions. A tree
 // MOVED claim only counts when it lies within MOVED_MAX_METRES of the register's position; with no
 // register position it fails closed.
-function computeCommunityState(reports, validations = [], owners = null, { adventureTargets = null, adventureReportIds = null, registerTargets = null, carriedMovedAgreed = null } = {}) {
+function computeCommunityState(reports, validations = [], owners = null, { adventureTargets = null, adventureReportIds = null, registerTargets = null, carriedMovedAgreed = null, previousOverlay = null } = {}) {
   const valid = reports.filter((r) => !validateReport(r));
   const movedUncounted = new Set(); // MOVED reports that pass the local checks but not the register reach
   // Whether a MOVED report that passes the local checks also reaches the register's position. While the
@@ -223,7 +277,62 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   const movedAgreed = new Set(); // ids of the MOVED reports that formed an overlay entry
   const voterOf = (deviceId) => (owners && owners[deviceId]) || deviceId;
   const isMovedConfirm = (r) => statusClass(r.kind, r.status) === "moved-confirm";
-  const latest = latestPerDevice(valid.filter((r) => !isMovedConfirm(r)), voterOf);
+  const haveRegister = registerTargets instanceof Map;
+  const listedOf = (target) => {
+    const at = haveRegister ? registerTargets.get(target) : null;
+    return at && Number.isFinite(at.lat) && Number.isFinite(at.lon) ? at : null;
+  };
+  // A MOVED claim the register has since adopted: made against an older position, naming about where it is now.
+  // Not one made of the tree where an earlier claim said it had moved to (the card draws it there once confirmed):
+  // that is a walker saying the tree is back at the listed position, and it counts against the move. Only an older,
+  // counted, signed-in claim names such a spot, so a later claim cannot bring back the ones the register adopted.
+  const signedIn = (r) => Boolean(owners && owners[r.deviceId]);
+  const claimedSpots = new Map(); // target -> the signed-in, counted claims naming a spot elsewhere
+  for (const r of valid) {
+    const listed = r.kind === "tree" && r.status === "MOVED" ? listedOf(r.target) : null;
+    if (!listed || !signedIn(r) || !counts(r) || distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= NEAR_METRES * 2) continue;
+    if (!claimedSpots.has(r.target)) claimedSpots.set(r.target, []);
+    claimedSpots.get(r.target).push(r);
+  }
+  const isStale = (r) => {
+    const listed = r.kind === "tree" && r.status === "MOVED" ? listedOf(r.target) : null;
+    return !!listed && distanceMetres(listed.lat, listed.lon, r.targetLat, r.targetLon) > NEAR_METRES
+      && distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= NEAR_METRES * 2
+      && !(claimedSpots.get(r.target) || []).some((c) => (c.ts || 0) < (r.ts || 0)
+        && distanceMetres(c.newLat, c.newLon, r.targetLat, r.targetLon) <= NEAR_METRES);
+  };
+  // Confirmed moves, by tree. Only signed-in walkers can move a tree (device ids are free to mint; accounts are not),
+  // so anonymous claims only ever question it. Without the register, only the move already published stands.
+  const movedHistory = new Map();
+  for (const r of valid) {
+    if (r.kind !== "tree" || r.status !== "MOVED" || !signedIn(r) || isStale(r) || !counts(r)) continue;
+    if (!movedHistory.has(r.target)) movedHistory.set(r.target, []);
+    movedHistory.get(r.target).push(r);
+  }
+  const moves = new Map(); // target -> {lat, lon, n, claims?}
+  if (haveRegister) {
+    for (const [target, history] of movedHistory) {
+      const listed = listedOf(target);
+      const move = listed ? confirmedMove(latestPerDevice(history, voterOf), history, voterOf) : null;
+      // A "move" this small from the listed position is only a question.
+      if (move && distanceMetres(listed.lat, listed.lon, move.lat, move.lon) > NEAR_METRES) moves.set(target, { ...move, n: move.claims.length });
+    }
+  } else {
+    for (const [target, prev] of Object.entries(previousOverlay || {})) {
+      if (prev && prev.moved && Number.isFinite(prev.lat) && Number.isFinite(prev.lon)) moves.set(target, { lat: prev.lat, lon: prev.lon, n: prev.n });
+    }
+  }
+  // A check or report made of the tree where a confirmed move draws it.
+  const atMovedSpot = (r) => {
+    const move = r.kind === "tree" ? moves.get(r.target) : null;
+    if (!move) return false;
+    const listed = listedOf(r.target) || (previousOverlay?.[r.target] ? { lat: previousOverlay[r.target].tlat, lon: previousOverlay[r.target].tlon } : null);
+    return distanceMetres(r.targetLat, r.targetLon, move.lat, move.lon) <= NEAR_METRES
+      && !(listed && distanceMetres(r.targetLat, r.targetLon, listed.lat, listed.lon) <= NEAR_METRES);
+  };
+  // A verify at the new spot neither contradicts the move nor replaces the same person's claim.
+  const atClaimedSpot = (r) => statusClass(r.kind, r.status) === "confirm" && atMovedSpot(r);
+  const latest = latestPerDevice(valid.filter((r) => !isMovedConfirm(r)), voterOf, atClaimedSpot);
   const latestConfirms = latestPerDevice(valid.filter(isMovedConfirm), voterOf);
   const byTarget = new Map();
   for (const r of latest) {
@@ -238,10 +347,12 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   const conflictDetails = [];
   const resolved = new Map(); // target -> {s, st}
   for (const [target, list] of byTarget) {
-    const near = list.filter(counts);
-    const t = Math.max(...list.map((r) => r.ts || 0));
+    const live = list.filter((r) => !isStale(r));
+    if (!live.length) continue;
+    const near = live.filter(counts);
+    const t = Math.max(...live.map((r) => r.ts || 0));
     if (target.startsWith("new:")) {
-      const sample = near[0] || list[0];
+      const sample = near[0] || live[0];
       overlay[target] = {
         s: near.length >= 2 ? "new-confirmed" : "new",
         st: sample.status,
@@ -254,8 +365,16 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       resolved.set(target, { s: overlay[target].s });
       continue;
     }
-    const confirms = near.filter((r) => statusClass(r.kind, r.status) === "confirm");
-    const questions = near.filter((r) => statusClass(r.kind, r.status) === "question");
+    const confirms = onePerVoice(near.filter((r) => statusClass(r.kind, r.status) === "confirm"), voterOf);
+    let questions = near.filter((r) => statusClass(r.kind, r.status) === "question");
+    // Problem reports made at a confirmed move's new spot speak against the move, not for it: two people undo it.
+    let move = moves.get(target) || null;
+    if (move) {
+      const against = questions.filter((r) => CONTRADICTS_MOVE.has(r.status) && atMovedSpot(r)
+        && !(r.status === "MOVED" && distanceMetres(r.newLat, r.newLon, move.lat, move.lon) <= NEAR_METRES));
+      questions = questions.filter((r) => !against.includes(r));
+      if (onePerVoice(against, voterOf).length >= MOVE_UNDO_PEOPLE) move = null;
+    }
     // MOVED claims only agree when they cluster: take the largest group of claimed spots all within
     // MOVED_TO_REPORTED_METRES of each other. The rest of the MOVED claims stay pending.
     // Which of several equal-size groups wins must not depend on ledger read order: claims are taken
@@ -270,17 +389,29 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       }
       if (group.length > cluster.length) cluster = group;
     }
+    // The confirmed move's own claims are the agreeing ones, however many anonymous claims name another spot.
+    if (move) cluster = movedClaims.filter((r) => distanceMetres(move.lat, move.lon, r.newLat, r.newLon) <= NEAR_METRES);
     const agreeing = questions.filter((r) => r.status !== "MOVED" || cluster.includes(r));
     const [topStatus, topCount] = mostCommon(agreeing.map((r) => r.status));
-    if (agreeing.length >= 2 && topCount >= 2 && agreeing.length > confirms.length) {
-      const entry = { s: "questioned", st: topStatus, n: topCount, t };
-      const at = list.find((r) => Number.isFinite(r.targetLat) && Number.isFinite(r.targetLon));
-      if (at) { entry.tlat = Number(at.targetLat.toFixed(6)); entry.tlon = Number(at.targetLon.toFixed(6)); }
+    // The position shown for a tree is the register's, never the reporter's. Without the register, what was last
+    // published stands. (A place has no register: its position is the one its reporters saw.)
+    const isTree = target.startsWith("tree:");
+    const previous = isTree && !haveRegister ? previousOverlay?.[target] : null;
+    const seen = isTree ? null : live.find((r) => Number.isFinite(r.targetLat) && Number.isFinite(r.targetLon));
+    const listed = isTree ? listedOf(target) || (previous && Number.isFinite(previous.tlat) ? { lat: previous.tlat, lon: previous.tlon } : null)
+      : seen && { lat: seen.targetLat, lon: seen.targetLon };
+    const position = listed ? { tlat: Number(listed.lat.toFixed(6)), tlon: Number(listed.lon.toFixed(6)) } : {};
+    if (topStatus !== "MOVED") move = null;
+    const contradicting = move ? confirms.filter((r) => !atMovedSpot(r)) : confirms;
+    if (agreeing.length >= 2 && topCount >= 2 && agreeing.length > contradicting.length) {
+      const entry = { s: "questioned", st: topStatus, n: topCount, t, ...position };
       if (topStatus === "MOVED") {
-        const moved = cluster;
-        for (const r of moved) movedAgreed.add(r.id);
-        entry.lat = Number((moved.reduce((a, r) => a + r.newLat, 0) / moved.length).toFixed(6));
-        entry.lon = Number((moved.reduce((a, r) => a + r.newLon, 0) / moved.length).toFixed(6));
+        for (const r of cluster) movedAgreed.add(r.id);
+        // `moved` on a questioned entry, so an app that does not know it still shows the tree as questioned.
+        const spot = !haveRegister ? previous && Number.isFinite(previous.lat) && { lat: previous.lat, lon: previous.lon }
+          : move || { lat: cluster.reduce((a, r) => a + r.newLat, 0) / cluster.length, lon: cluster.reduce((a, r) => a + r.newLon, 0) / cluster.length };
+        if (spot) Object.assign(entry, { lat: Number(spot.lat.toFixed(6)), lon: Number(spot.lon.toFixed(6)) });
+        if (move) Object.assign(entry, { moved: true, n: move.n });
       }
       overlay[target] = entry;
       resolved.set(target, { s: "questioned", st: topStatus });
@@ -288,12 +419,44 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       conflicts.push(target);
       const counts = Object.create(null);
       for (const r of near) counts[r.status] = (counts[r.status] || 0) + 1;
-      const at = list.find((r) => Number.isFinite(r.targetLat) && Number.isFinite(r.targetLon));
-      conflictDetails.push({ target, counts, t, ...(at ? { tlat: Number(at.targetLat.toFixed(6)), tlon: Number(at.targetLon.toFixed(6)) } : {}) });
+      conflictDetails.push({ target, counts, t, ...position });
     } else if (confirms.length) {
       overlay[target] = { s: confirms.length >= 2 ? "confirmed" : "verified", n: confirms.length, t };
       resolved.set(target, { s: "verified" });
     }
+  }
+
+  // A register reward for a pin-off report answers the offsets reported up to it, not later ones.
+  const answered = new Map(); // target -> time
+  for (const item of validations) {
+    if (item.kind !== "register" || item.status !== "VERIFIED_OFFSET") continue;
+    answered.set(item.target, Math.max(answered.get(item.target) || 0, item.at ?? Infinity));
+  }
+  // Pin-off reports, averaged per verified tree (one per voice). Measured from the register's position when known;
+  // a spot further than OFFSET_MAX_METRES from it is left out.
+  for (const [target, list] of byTarget) {
+    const entry = overlay[target];
+    if (!entry || !target.startsWith("tree:") || (entry.s !== "verified" && entry.s !== "confirmed")) continue;
+    const listed = listedOf(target);
+    const reported = onePerVoice(list.filter((r) => r.status === "VERIFIED_OFFSET" && counts(r)), voterOf)
+      .filter((r) => !answered.has(target) || (r.ts || 0) > answered.get(target));
+    if (!haveRegister) {
+      if (reported.length && previousOverlay?.[target]?.off) entry.off = previousOverlay[target].off;
+      continue;
+    }
+    if (!listed) continue;
+    const offsets = reported.filter((r) => distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= OFFSET_MAX_METRES)
+      .sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)));
+    if (!offsets.length) continue;
+    const average = (field) => Number((offsets.reduce((sum, r) => sum + r[field], 0) / offsets.length).toFixed(6));
+    entry.off = {
+      n: offsets.length,
+      lat: average("newLat"),
+      lon: average("newLon"),
+      tlat: Number(listed.lat.toFixed(6)),
+      tlon: Number(listed.lon.toFixed(6)),
+      t: Math.max(...offsets.map((r) => r.ts || 0)),
+    };
   }
 
   // Confirmations of a moved tree. They count only against a MOVED entry that exists now: the walker is
@@ -313,7 +476,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   for (const r of confirmsInOrder) {
     const entry = overlay[r.target];
     if (!entry || entry.s !== "questioned" || entry.st !== "MOVED" || !isNear(r)) continue;
-    if (distanceMetres(r.lat, r.lon, entry.lat, entry.lon) > NEAR_METRES) continue;
+    if (!(distanceMetres(r.lat, r.lon, entry.lat, entry.lon) <= NEAR_METRES)) continue;
     if (movedVoices.get(r.target)?.has(voterOf(r.deviceId))) continue;
     movedConfirmed.add(r.id);
     entry.mv = (entry.mv || 0) + 1;
@@ -327,7 +490,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   // photo or report id); `d` is the distance in metres between the listed and the reported spot.
   const adminMoved = [];
   for (const [target, entry] of Object.entries(overlay)) {
-    if (entry.s !== "questioned" || entry.st !== "MOVED" || !target.startsWith("tree:")) continue;
+    if (entry.s !== "questioned" || entry.st !== "MOVED" || !target.startsWith("tree:") || !Number.isFinite(entry.lat)) continue;
     const tagged = (byTarget.get(target) || []).filter((r) => movedAgreed.has(r.id) && normalizeTag(r.tagNumber))
       .sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))[0];
     adminMoved.push({
@@ -406,7 +569,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   // A tree report that is its own device's newest on the target but not its voice's: another device on the same account
   // reported on that tree later, and only that later report scores. The row for the older device says so.
   const latestIds = new Set(latest.map((r) => r.id));
-  const supersededReports = new Set(latestPerDevice(valid.filter((r) => r.kind === "tree" && !isMovedConfirm(r))).filter((r) => !latestIds.has(r.id)).map((r) => r.id));
+  const supersededReports = new Set(latestPerDevice(valid.filter((r) => r.kind === "tree" && !isMovedConfirm(r)), undefined, atClaimedSpot).filter((r) => !latestIds.has(r.id)).map((r) => r.id));
   for (const r of [...latest].sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))) {
     const voter = voterOf(r.deviceId);
     const eligible = adventureReportIds instanceof Set
@@ -431,6 +594,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   // later reports or a new register would no longer pay it on a recount.
   const paidItems = [];
   const pay = (deviceId, key, points) => { ensure(deviceId).points += points; paidItems.push({ deviceId, key, points }); };
+  const verifiedBy = new Set(); // "voice|target": a voice with a verify at both spots of a moved tree counts once
   for (const [target, list] of byTarget) {
     const near = list.filter(counts);
     // The first counted verify of a tree earns POINTS.firstCheck on top, once per tree, to whoever made the earliest
@@ -455,6 +619,9 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       if (r.kind === "place") continue;
       const cls = statusClass(r.kind, r.status);
       if (cls === "confirm") {
+        const once = `${voterOf(r.deviceId)}|${target}`;
+        if (verifiedBy.has(once) && !(firstVerify && firstVerify.id === r.id)) continue;
+        verifiedBy.add(once);
         score.verified += 1;
         pay(r.deviceId, `verify|${target}`, adventureReports.has(r.id) ? POINTS.adventure : POINTS.verify);
         if (firstVerify && firstVerify.id === r.id) { pay(r.deviceId, `firstCheck|${target}`, POINTS.firstCheck); firstCheckPaid.add(r.id); }

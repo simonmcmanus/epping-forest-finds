@@ -6,8 +6,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 const vm = require("node:vm");
 
 const { generateTownHubPages: generateTownPages, listTownPagePaths } = require("../scripts/generate-find-pages.js");
@@ -31,7 +31,7 @@ function notableTrees(town) {
 }
 
 // One throwaway site: data (symlinked), the real app.html, then both town generators.
-const SITE = fs.mkdtempSync(path.join(os.tmpdir(), "town-category-pages-"));
+const SITE = makeTempDir("town-category-pages-");
 fs.symlinkSync(path.join(ROOT, "data"), path.join(SITE, "data"));
 fs.copyFileSync(path.join(ROOT, "app.html"), path.join(SITE, "app.html"));
 fs.writeFileSync(path.join(SITE, "index.html"), "<html></html>");

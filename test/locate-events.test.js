@@ -8,8 +8,8 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 
 const { locateEvents, runFile } = require("../scripts/locate-events.js");
 
@@ -97,7 +97,7 @@ test("at most three distinct queries are tried per entry", async () => {
 });
 
 test("the written file keeps two-space JSON with a trailing newline, and dry run writes nothing", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "locate-"));
+  const dir = makeTempDir("locate-");
   const file = path.join(dir, "events.json");
   const original = JSON.stringify({ _comment: "c", entries: [entry()], sourceNotes: [] }, null, 2) + "\n";
   fs.writeFileSync(file, original);
