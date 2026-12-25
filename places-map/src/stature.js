@@ -19,7 +19,7 @@ export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
    is no wider than a main road, and it widens a little until one town is in view */
 export const line = (ppu, far, town, rails) => share(ppu, far, town, 0.45, 1.1, 0.058, rails);
 /* its trains are larger for it there, to be seen */
-export const train = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058, 0.56);
+export const train = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058, 0.62);
 /* and it is drawn as a map would: all of it with the forest in view, and nothing with one town */
 export const mapped = (ppu, far, town) => 1 - smooth(0, 1, Math.log(Math.max(1, ppu / far)) / Math.log(Math.max(1.5, town / far)));
 /* how far the rest of a town's houses and trees have come up between the first */

@@ -369,6 +369,16 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
     g.moveTo(x + r, y);
     g.ellipse(x, y, r, r * 0.5, 0.1, 0, 7);
   }
+  /* and under the single trees of the open land that stand live on the painting of all of it (woods.js) */
+  if (spaced && t.sketch) {
+    const { x: xs, y: ys, wood, tall } = t.sketch.trees;
+    for (let i = 0; i < xs.length; i++) {
+      if (wood[i] || !on(ys[i] - 1, ys[i] + 1) || xs[i] < sides[0] - 1 || xs[i] > sides[1] + 1) continue;
+      const wide = tall[i] * spaced.crowns * 0.2;
+      g.moveTo(xs[i] + wide * 1.42, ys[i]);
+      g.ellipse(xs[i] + wide * 0.42, ys[i], wide, wide * 0.5, 0.1, 0, 7);
+    }
+  }
   g.fill();
   g.restore();
   await turn();

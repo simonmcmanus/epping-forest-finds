@@ -18,9 +18,11 @@ const BACK = 1.1;
 const CROWN = [[0, 0.3], [-0.24, 0.46], [0.24, 0.46], [0, 0.6], [-0.34, 0.64], [0.34, 0.64], [-0.22, 0.85], [0.22, 0.85], [0, 0.96]];
 /* the sizes that are tried, against what a tree is to have */
 const TRIED = [1, 0.88, 0.76, 0.64, 0.53];
-/* single trees in the open land and along the roads: how far they are from each other at least, and how tall */
-const LONE = 2.7;
+/* Single trees here and there in the open land and along the roads: how far they are from each other at least, and how tall. They keep to
+   some parts of the land and leave the others open, or they would be dots all over it */
+const LONE = 3.1;
 const LONELY = 1.18;
+const parts = (x, y) => 0.5 + 0.25 * (Math.sin(x * 0.31 + y * 0.17 + 1) + Math.sin(y * 0.37 - x * 0.13 + 4));
 
 const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
 const view = (x, y) => [x * co - y * si, x * si + y * co];
@@ -75,13 +77,14 @@ export function woods(file) {
     /* the open land's: those by a road first */
     const lone = [];
     const open = Array.from({ length: w.n }, (_, i) => i).filter((i) => !w.wood[i]);
-    const order = open.map((i) => ({ i, x: w.x[i], y: w.y[i], first: rnd(w.x[i], w.y[i]) + (byRoad(w.x[i], w.y[i]) ? 0 : 0.6) })).sort((a, b) => a.first - b.first);
+    const order = open.map((i) => ({ i, x: w.x[i], y: w.y[i], road: byRoad(w.x[i], w.y[i]) })).map((q) => ({ ...q, first: rnd(q.x, q.y) + (q.road ? 0 : 0.6) })).sort((a, b) => a.first - b.first);
     for (const q of order) {
+      if (!q.road && parts(q.x, q.y) < 0.52) continue;
       if (lone.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < LONE) || found.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 1.2)) continue;
       if (line.some((p) => Math.hypot(p[0] - q.x, p[1] - q.y) < 1.1) || distLine(q.x, q.y, t.poly, true) < 0.8) continue;
       const most = LONELY * lerp(0.85, 1.12, rnd(q.y, q.x));
       const k = TRIED.slice(0, 4).find((v) => !hides(q.x, q.y, v * most * TALL * 0.74, 0));
-      if (k) lone.push({ ...q, tall: k * most });
+      if (k) lone.push({ i: q.i, x: q.x, y: q.y, tall: k * most });
     }
     return [...found, ...lone].sort((a, b) => a.i - b.i).map(({ i, tall }) => ({ i, tall }));
   };
