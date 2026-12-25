@@ -273,6 +273,20 @@ function pinProjection() {
   return nearbyHeadingUpActive() ? { toScreen: worldToScreenForOverlay, tilted: true } : { toScreen: worldToScreen, tilted: false };
 }
 
+// The nearest lone pin of those painted that a tap reaches, a place before a cow, a cow before a tree, and those before water, as below.
+const CROWD_PIN_ORDER = { landmark: 0, cow: 1, tree: 2, "town-tree": 2, water: 3 };
+function crowdPinHit(markers, distanceTo, reach) {
+  let best = null;
+  for (const { items, itemType, screenPt } of markers) {
+    if (items.length !== 1 || !(itemType in CROWD_PIN_ORDER)) continue;
+    const distance = distanceTo(screenPt, items[0]);
+    if (!(distance < reach(items[0]))) continue;
+    const before = best ? CROWD_PIN_ORDER[itemType] - CROWD_PIN_ORDER[best.type] : -1;
+    if (before < 0 || (before === 0 && distance < best.distance)) best = { type: itemType, item: items[0], distance };
+  }
+  return best || { type: "none" };
+}
+
 function findHit(screen, world) {
   const dpr = pixelRatio();
   const mapScale = mapEmojiScale();
@@ -300,6 +314,12 @@ function findHit(screen, world) {
   // hidden because a location is selected (where only the selected pin itself is drawn -- so
   // that one stays tappable, and tapping anywhere else near it is open ground).
   const iconLookup = activeIconLookup();
+  // Of the thousands of places on a raised town only the few that are painted as pins of their own are looked at.
+  if (raised && crowdedLookup(iconLookup)) {
+    const markers = mapMarkersForHit(toScreen, tilted);
+    _hitTestMarkerCache = null;
+    return crowdPinHit(markers, pinDistance, (item) => mapMarkerPinHitRadius(dpr, pinScaleFor(item)));
+  }
   const markerByItem = new Map();
   for (const marker of mapMarkersForHit(toScreen, tilted)) {
     for (const item of marker.items) markerByItem.set(item, marker);

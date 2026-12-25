@@ -4146,7 +4146,7 @@ const CROWD_PLACES = 500;
 // to be a few trees and no more.
 const CROWD_CELL_FACES = 1;
 const CROWD_STREET_FACES = 0.8;
-const CROWD_STREET_NEARER = 1.7;
+const CROWD_STREET_NEARER = 1.25;
 const CROWD_SPECKS = 8;
 // While the map moves the groups stay as they are, unless it has come nearer or gone further off by more than this.
 const CROWD_REGROUP_SCALE = 1.35;
@@ -4172,43 +4172,56 @@ function crowdField(lookup, flat) {
       places.push([longitude, latitude]);
     }
   }
-  return { lookup, items, types, kinds, land: flat(places), grids: new Map() };
+  return { lookup, items, types, kinds, icons: [], land: flat(places), grids: new Map() };
 }
 
-// Those places in cells 2^(step / 2) map units wide, and in each the specks: { at: its index, members }. Kept, as each step is
-// come by again and again.
+// Those places in cells 2^(step / 2) map units wide: { kind, cx, cz, members, specks }. Kept, as each step is come by again and again.
 function crowdGrid(field, step) {
   const known = field.grids.get(step);
   if (known) return known;
-  const fine = Math.pow(2, step / 2) / CROWD_SPECKS;
-  const cells = new Map();
-  const specks = [];
+  const width = Math.pow(2, step / 2);
+  const byKey = new Map();
+  const cells = [];
   const { land, kinds } = field;
   for (let i = 0; i < field.items.length; i += 1) {
-    const sx = Math.floor(land[i * 2] / fine), sz = Math.floor(land[i * 2 + 1] / fine);
-    const cx = Math.floor(sx / CROWD_SPECKS), cz = Math.floor(sz / CROWD_SPECKS);
+    const cx = Math.floor(land[i * 2] / width), cz = Math.floor(land[i * 2 + 1] / width);
     const key = clusterWorldCellKey(kinds[i], cx, cz);
-    let cell = cells.get(key);
-    if (!cell) cells.set(key, (cell = { kind: kinds[i], slots: new Array(CROWD_SPECKS * CROWD_SPECKS).fill(null), specks: [], groups: new Map() }));
-    const slot = (sz - cz * CROWD_SPECKS) * CROWD_SPECKS + sx - cx * CROWD_SPECKS;
-    let speck = cell.slots[slot];
-    if (!speck) {
-      speck = cell.slots[slot] = { at: specks.length, members: [] };
-      specks.push(speck);
-      cell.specks.push(speck);
+    let cell = byKey.get(key);
+    if (!cell) {
+      cell = { id: cells.length, kind: kinds[i], cx, cz, members: [], specks: null, groups: new Map() };
+      byKey.set(key, cell);
+      cells.push(cell);
     }
-    speck.members.push(i);
+    cell.members.push(i);
   }
-  const at = new Float64Array(specks.length * 2);
-  for (const speck of specks) {
-    for (const i of speck.members) {
-      at[speck.at * 2] += land[i * 2] / speck.members.length;
-      at[speck.at * 2 + 1] += land[i * 2 + 1] / speck.members.length;
-    }
-  }
-  const grid = { cells: [...cells.values()], at, screen: new Float64Array(at.length), merged: new Map() };
+  const centres = new Float64Array(cells.length * 2);
+  cells.forEach(({ cx, cz }, k) => { centres[k * 2] = (cx + 0.5) * width; centres[k * 2 + 1] = (cz + 0.5) * width; });
+  const grid = { width, cells, centres, screen: new Float64Array(centres.length), merged: new Map() };
   field.grids.set(step, grid);
   return grid;
+}
+
+// The specks of a cell, each { id, members }, and where they are on the land. Made when the cell first comes into sight.
+function crowdSpecks(field, grid, cell) {
+  if (cell.specks) return cell.specks;
+  const fine = grid.width / CROWD_SPECKS;
+  const { land } = field;
+  const byKey = new Map();
+  for (const i of cell.members) {
+    const key = Math.floor(land[i * 2 + 1] / fine - cell.cz * CROWD_SPECKS) * CROWD_SPECKS + Math.floor(land[i * 2] / fine - cell.cx * CROWD_SPECKS);
+    const speck = byKey.get(key);
+    if (speck) speck.members.push(i); else byKey.set(key, { id: byKey.size, members: [i], x: 0, y: 0 });
+  }
+  cell.specks = [...byKey.values()];
+  cell.land = new Float64Array(cell.specks.length * 2);
+  for (const { id, members } of cell.specks) {
+    for (const i of members) {
+      cell.land[id * 2] += land[i * 2] / members.length;
+      cell.land[id * 2 + 1] += land[i * 2 + 1] / members.length;
+    }
+  }
+  cell.screen = new Float64Array(cell.land.length);
+  return cell.specks;
 }
 
 // One group of a crowd, or one pin: which places it holds and the one it stands on, the nearest to the middle of them.
@@ -4233,6 +4246,16 @@ function crowdMarker(field, group) {
   const itemsByType = {};
   for (const i of group.members) (itemsByType[field.types[i]] || (itemsByType[field.types[i]] = [])).push(field.items[i]);
   const types = Object.keys(itemsByType);
+  // Trees of two sorts have the tree on their face (collapseMixedTreeKinds): no need to look at thousands more of them.
+  if (types.every((type) => type === "tree" || type === "town-tree")) {
+    const sorts = new Set();
+    for (const i of group.members) {
+      sorts.add(field.icons[i] || (field.icons[i] = markerItemIconSrc(field.types[i], field.items[i])));
+      if (sorts.size < 2) continue;
+      _clusterKindsMemo.set(itemsByType, { byCategory: [{ total: items.length, kinds: [{ key: "tree:mixed", src: iconPath("tree"), count: items.length, itemType: "tree" }] }] });
+      break;
+    }
+  }
   group.marker = {
     items, itemsByType, itemType: types.length > 1 ? "_mega" : types[0], kind: group.kind,
     screenPt: { x: 0, y: 0 }, worldPt: field.items[group.anchor].point, cellWidth: 0, crowd: true,
@@ -4252,37 +4275,29 @@ function groupCrowd(field, view, step = null) {
   const keeps = Number.isFinite(step) && step >= ideal - CLUSTER_CELL_HYSTERESIS && step <= ideal + 1 + CLUSTER_CELL_HYSTERESIS;
   const now = keeps ? step : Math.ceil(ideal);
   const grid = crowdGrid(field, now);
-  const at = view.spread(grid.at, grid.screen);
+  const middles = view.spread(grid.centres, grid.screen);
   const { lone } = view;
   const threshold = MARKER_OVERLAP_THRESHOLD_CSS_PX;
-  const sees = (x, y) => x > -wide && x < view.width + wide && y > -MARKER_REACH_Y && y < view.height + MARKER_REACH_Y * 2;
+  const touch = (a, b) => markerPaintedDepth(a.x, a.y, lone, 1, b.x, b.y, lone, 1, threshold) > threshold;
+  // As far round the screen as a cell can reach into it from, and the face of its group.
+  const reach = grid.width * view.scale * 1.5 + wide;
   const found = [];
   for (const cell of grid.cells) {
-    const { specks } = cell;
-    if (!specks.some((speck) => sees(at[speck.at * 2], at[speck.at * 2 + 1]))) continue;
-    // Which of its specks touch, as pins, by way of each other or not.
-    const parent = specks.map((_, k) => k);
-    const root = (k) => { while (parent[k] !== k) k = parent[k] = parent[parent[k]]; return k; };
-    for (let a = 1; a < specks.length; a += 1) {
-      const ax = at[specks[a].at * 2], ay = at[specks[a].at * 2 + 1];
-      for (let b = 0; b < a; b += 1) {
-        const [ra, rb] = [root(a), root(b)];
-        if (ra === rb) continue;
-        if (markerPaintedDepth(ax, ay, lone, 1, at[specks[b].at * 2], at[specks[b].at * 2 + 1], lone, 1, threshold) > threshold) parent[Math.max(ra, rb)] = Math.min(ra, rb);
-      }
-    }
-    const parts = new Map();
-    for (let k = 0; k < specks.length; k += 1) {
-      const r = root(k);
-      if (parts.has(r)) parts.get(r).push(k); else parts.set(r, [k]);
-    }
-    for (const part of parts.values()) {
-      const key = part.length === specks.length ? "all" : part.join();
+    const [x, y] = [middles[cell.id * 2], middles[cell.id * 2 + 1]];
+    if (!(x > -reach && x < view.width + reach && y > -reach && y < view.height + reach)) continue;
+    const specks = crowdSpecks(field, grid, cell);
+    const at = view.spread(cell.land, cell.screen);
+    for (const speck of specks) { speck.x = at[speck.id * 2]; speck.y = at[speck.id * 2 + 1]; }
+    // Which of them touch, as pins, whether straight or by way of others.
+    for (let left = specks; left.length;) {
+      const part = [left[0]];
+      left = left.slice(1);
+      for (let k = 0; k < part.length && left.length; k += 1) left = left.filter((speck) => !touch(part[k], speck) || !part.push(speck));
+      const key = part.length === specks.length ? "all" : part.map(({ id }) => id).sort((a, b) => a - b).join();
       let group = cell.groups.get(key);
       if (!group) {
-        group = crowdGroup(field, part.flatMap((k) => specks[k].members), cell.kind);
-        group.id = `${specks[part[0]].at}/${key}`;
-        group.specks = part.map((k) => specks[k]);
+        group = crowdGroup(field, part.length === specks.length ? cell.members : part.flatMap(({ members }) => members), cell.kind);
+        Object.assign(group, { id: `${cell.id}/${key}`, specks: part });
         cell.groups.set(key, group);
       }
       found.push(group);
@@ -4294,12 +4309,11 @@ function groupCrowd(field, view, step = null) {
 // A group whose face would lie over another's stands on another of its places instead, the nearest that is clear of them all. Null
 // where there is none.
 function crowdAside(field, grid, mark, stand, view) {
-  const at = grid.screen;
-  const near = mark.group.specks.map((speck) => ({ speck, x: at[speck.at * 2], y: at[speck.at * 2 + 1] }))
-    .sort((a, b) => Math.hypot(a.x - mark.x, a.y - mark.y) - Math.hypot(b.x - mark.x, b.y - mark.y));
-  for (const { speck, x, y } of near) {
+  const far = (speck) => Math.hypot(speck.x - mark.x, speck.y - mark.y);
+  for (const speck of mark.group.specks.slice().sort((a, b) => far(a) - far(b))) {
+    const { x, y } = speck;
     if (stand.some((other) => markerPaintedDepth(x, y, 1, mark.count, other.x, other.y, other.count > 1 ? 1 : view.lone, other.count, 0) > 0)) continue;
-    const id = `${mark.group.id}@${speck.at}`;
+    const id = `${mark.group.id}@${speck.id}`;
     let group = grid.merged.get(id);
     if (!group) {
       group = { ...mark.group, anchor: speck.members[0], specks: null, id, marker: null };

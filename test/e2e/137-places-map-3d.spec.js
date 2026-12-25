@@ -36,6 +36,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     companion(slug) { fake.calls.push("companion:" + slug); town = null; show(false); },
     async hide() { fake.calls.push("hide"); town = null; show(false); return true; },
     place: () => [180, 160], nearer: () => false, hop() {},
+    flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), lens: { scale: 8, lean: 0.7, nearer: 10, moving: false },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
     hit: () => fake.hit,
     hover() {}, mapDrawn() {}, fresh() {}, resize() {},
@@ -147,9 +148,16 @@ test.describe("The 3D Places map", () => {
     await page.goBack();
     await expectTownPage(page, "loughton");
     expect((await calls(page)).at(-1)).toBe("enter:loughton");
-    // Trees come by the thousand: the 2D map, and nothing stands over it.
+    // Its trees have their pins on the raised town, which stays as it is.
     await page.locator('#inspectorBody a[data-town-chip="trees"]').click();
     await expect(page).toHaveURL(/show=trees/);
+    await expect(stage(page)).toHaveAttribute("data-pins", "");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    expect((await calls(page)).at(-1)).toBe("enter:loughton");
+    await page.goBack();
+    await expectTownPage(page, "loughton");
+    // Walks are lines on the ground: the 2D map, and nothing stands over it.
+    await tab(page, "Walks").click();
     await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     expect((await calls(page)).at(-1)).toBe("drop:");
     await page.goBack();
@@ -213,7 +221,7 @@ test.describe("The 3D Places map", () => {
     for (const [tapped, url, to] of [
       [{ kind: "place", link }, new RegExp(link), ["place", `visit:${link}`]],
       [{ kind: "cow", serial }, new RegExp(`#cow=${serial}`), ["hidden", "drop:"]],
-      [{ kind: "trees" }, /\/places\/loughton\/nearby\/\?show=trees/, ["hidden", "drop:"]],
+      [{ kind: "trees" }, /\/places\/loughton\/nearby\/\?show=trees/, ["town", "enter:loughton"]],
     ]) {
       await page.evaluate((what) => { window.__fake3d.tapped = what; }, tapped);
       await tapMap(page);
@@ -584,7 +592,8 @@ test.describe("The 3D Places map, real engine", () => {
     const trees = await point("trees");
     await page.mouse.click(trees.x, trees.y);
     await expect(page).toHaveURL(/\/places\/loughton\/nearby\/\?show=trees/);
-    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect(stage(page)).toHaveAttribute("data-pins", "");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
   });
 
   test("a church with no page of its own stays on the town's page when it is tapped", async ({ page }) => {
@@ -3076,7 +3085,8 @@ test.describe("The 3D town turns into the 2D map", () => {
     for (let i = 3; i < data.length; i += 16) sum += data[i];
     return sum / 255 / (data.length / 16);
   });
-  const openTrees = (page) => page.evaluate(() => document.querySelector('#inspectorBody a[data-town-chip="trees"]').click());
+  // The waymarked trails are lines that the 2D map shows, here with the trees and their groups.
+  const openTrails = (page) => page.evaluate(() => { navigateInApp("/places/loughton/nearby/"); setOverviewFilters(["trees", "waymarked_trails"], { persist: false }); });
   const middleOf = (list, share = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))];
   // How much of the clear part of the map, or of the pins on it, differs between two pictures of it.
   const differs = (page, [a, b], { pins = false } = {}) => page.evaluate(async ({ pictures, pins }) => {
@@ -3114,7 +3124,7 @@ test.describe("The 3D town turns into the 2D map", () => {
       test.slow();
       await page.emulateMedia({ colorScheme: theme });
       const errors = await openMoving(page, "/places/loughton/");
-      await openTrees(page);
+      await openTrails(page);
       await page.clock.fastForward(FRAME);
       const places = await spread(page);
       const frames = [];
@@ -3161,7 +3171,7 @@ test.describe("The 3D town turns into the 2D map", () => {
 
   test("the 2D map is there within 0.8 of a second of the tap, its pins upright where they stay, and no other pin is seen after", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
-    await openTrees(page);
+    await openTrails(page);
     let shots = [];
     let bare;
     let time = 0;
@@ -3191,7 +3201,7 @@ test.describe("The 3D town turns into the 2D map", () => {
 
   test("a finger on the map during the way down has the 2D map under it at once", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
-    await openTrees(page);
+    await openTrails(page);
     await film(page, (at) => at.stage === "falling" && at.p > 0.2);
     const { x, y } = onTheMap(page);
     const before = await page.evaluate(() => state.viewport.tx);
@@ -3225,4 +3235,177 @@ test.describe("The 3D town turns into the 2D map", () => {
     await film(page, raised("loughton"), 60);
     expect(errors).toEqual([]);
   });
+});
+
+// Loughton has 12,506 trees: they have their pins on the raised town like any other places, and a tree's page stays there too.
+test.describe("The 3D Places map with a town's trees", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  const TREES = "/places/loughton/nearby/";
+  const eye = ({ at, dist, yaw, pitch }) => [...at, dist, yaw, pitch].map((value) => Number(value.toFixed(2)));
+  const press = (page, isMobile, [x, y]) => (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  const groups = (pins) => pins.filter((pin) => pin.count > 1 && pin.free).sort((a, b) => b.count - a.count);
+  const biggest = (pins) => groups(pins)[0];
+  // From the town's page by its Trees tile. How many it says there are.
+  async function openTrees(page) {
+    const tile = page.locator('#inspectorBody a[data-town-chip="trees"]');
+    const count = Number((await tile.locator("strong").innerText()).replace(/\D/g, ""));
+    await tile.evaluate((link) => link.click());
+    const frames = await film(page, (at) => at.mode === "town:loughton" && !at.moving, 1);
+    await settle(page);
+    return { count, frames };
+  }
+  // No face of a group, nor a pin, lies over another.
+  const covered = (page) => page.evaluate(() => {
+    const at = placesMap3d.painted.map(({ screenPt, items }) => markerPaintedRects(screenPt.x, screenPt.y, items.length, pixelRatio(), items.length > 1 ? 1 : mapEmojiScale()));
+    const over = (a, b) => a.some((p) => b.some((q) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 3 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3));
+    return at.flatMap((one, i) => at.slice(i + 1).filter((other) => over(one, other))).length;
+  });
+
+  test("the Trees tile leaves the 3D town where it is and puts all of its trees on it, in groups of which none covers another @desktop", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    const before = await look(page);
+    const { count } = await openTrees(page);
+    await expect(page).toHaveURL(/\/places\/loughton\/nearby\/\?show=trees$/);
+    const now = await look(page);
+    expect([now.mode, now.covering, now.slug]).toEqual(["town:loughton", true, null]);
+    expect(eye(now)).toEqual(eye(before));
+    const pins = await pinsOf(page);
+    expectOnTheirPlaces(pins);
+    expect(count).toBeGreaterThan(10000);
+    expect(places(pins)).toBe(count);
+    expect(pins.length).toBeGreaterThan(3);
+    expect(pins.length).toBeLessThan(40);
+    expect(await covered(page)).toBe(0);
+    await back(page);
+    await rest(page, pinned("loughton", "/places/loughton/"));
+    expect(await page.evaluate(() => placesMapStage().hasAttribute("data-pins"))).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test("a tap on a group of trees goes a good way in until it parts, down to single trees; one of those has its page in 3D, and Back is that very view @desktop", async ({ page, isMobile }) => {
+    test.slow(); // down into the wood, to a tree and back, frame by frame
+    const errors = await openMoving(page, "/places/loughton/");
+    await openTrees(page);
+    let pins = await pinsOf(page);
+    const lone = (pin) => pin.count === 1 && pin.free;
+    // Thousands of them: two or three times nearer, to where most of them are.
+    const [whole, most] = [await look(page), biggest(pins)];
+    await press(page, isMobile, most.face);
+    await rest(page, (at) => !at.moving);
+    pins = await pinsOf(page);
+    expect(whole.dist / (await look(page)).dist).toBeGreaterThan(2);
+    expect(whole.dist / (await look(page)).dist).toBeLessThan(3.2);
+    expect(pins.filter((pin) => pin.seen).length, "it has parted").toBeGreaterThan(4);
+    expect(Math.max(...pins.filter((pin) => pin.seen).map((pin) => pin.count))).toBeLessThan(most.count / 3);
+    expectOnTheirPlaces(pins);
+    expect(await covered(page)).toBe(0);
+    // And on, by way of small groups at the edge of the wood, to trees that stand alone.
+    for (let taps = 0; taps < 3 && !pins.some(lone); taps += 1) {
+      const was = await look(page);
+      await press(page, isMobile, groups(pins).at(-1).face);
+      await rest(page, (at) => !at.moving);
+      pins = await pinsOf(page);
+      expect((await look(page)).mode).toBe("town:loughton");
+      expect((await look(page)).dist).toBeLessThan(was.dist * 0.95);
+      expectOnTheirPlaces(pins);
+      expect(await covered(page)).toBe(0);
+    }
+    const town = await look(page);
+    const tree = pins.find(lone);
+    await press(page, isMobile, tree.face);
+    for (const at of await film(page, atPlace("loughton"))) expect([["town", "place"].includes(at.stage), at.opacity, at.covering, at.slug]).toEqual([true, 1, true, null]);
+    expect(await page.evaluate(() => state.selected.type)).toBe("tree");
+    await expect(page).toHaveURL(/#tree=/);
+    // Its own pin stands there, and no other.
+    const there = await page.evaluate(() => {
+      const [x, y] = placesMap3d.map.place(state.selected.item.longitude, state.selected.item.latitude);
+      const { data } = els.overlayCanvas.getContext("2d").getImageData(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
+      let marks = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 200) marks += 1;
+      return { face: data[(Math.round(y - 25) * els.overlayCanvas.width + Math.round(x)) * 4 + 3], marks };
+    });
+    expect(there.face).toBeGreaterThan(200);
+    expect(there.marks).toBeLessThan(4000);
+    await back(page);
+    await film(page, raised("loughton"));
+    await settle(page);
+    expect(eye(await look(page))).toEqual(eye(town));
+    const again = await pinsOf(page);
+    expectOnTheirPlaces(again);
+    expect(again.map((pin) => pin.count).sort()).toEqual(pins.map((pin) => pin.count).sort());
+    expect(await sameMap(page)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test("a tree in the list opens in 3D too, and so does another from there, and Back leads back to all of the town @desktop", async ({ page }) => {
+    test.slow(); // three moves, frame by frame
+    const errors = await openMoving(page, "/places/loughton/");
+    await openTrees(page);
+    const town = await look(page);
+    await page.locator('#inspectorBody [data-overview-type="tree"]').first().evaluate((row) => row.click());
+    await film(page, atPlace("loughton"));
+    const first = new URL(page.url()).hash;
+    expect(first).toMatch(/^#tree=/);
+    const [one, other] = await page.evaluate(() => {
+      const here = state.selected.item;
+      const near = state.trees.filter((tree) => tree !== here).sort((a, b) => Math.hypot(a.longitude - here.longitude, a.latitude - here.latitude) - Math.hypot(b.longitude - here.longitude, b.latitude - here.latitude))[30];
+      return [here, near].map(({ longitude, latitude, recordNumber }) => ({ longitude, latitude, key: `r${recordNumber}` }));
+    });
+    await goTo(page, `/nearby#tree=${other.key}`);
+    await film(page, atPlace("loughton"));
+    const [from, to] = await page.evaluate((trees) => trees.map(({ longitude, latitude }) => placesMap3d.map.place(longitude, latitude)), [one, other]);
+    const middle = await page.evaluate(`(() => { const [left, top, right, bottom] = (${clearPart})(); return [(left + right) / 2, (top + bottom) / 2]; })()`);
+    expect(apart(to, middle), "the camera is at the other one").toBeLessThan(40);
+    expect(apart(from, middle)).toBeGreaterThan(40);
+    await back(page);
+    await film(page, atPlace("loughton"));
+    expect(new URL(page.url()).hash).toBe(first);
+    await back(page);
+    await film(page, raised("loughton"));
+    await settle(page);
+    expect(eye(await look(page))).toEqual(eye(town));
+    expect(await sameMap(page)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test("a finger that moves the town takes the groups of trees along as they are, and they are grouped afresh once it is still, those that stay in their places", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    await openTrees(page);
+    await press(page, true, biggest(await pinsOf(page)).face);
+    await rest(page, (at) => !at.moving);
+    const { x, y } = onTheMap(page);
+    const names = () => page.evaluate(() => placesMap3d.painted.map((marker) => `${marker.worldPt.x},${marker.worldPt.y}:${marker.items.length}`));
+    const before = await names();
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: at[0], y: at[1], id: 0 }] : [] });
+    await touch("touchStart", [x, y]);
+    for (let i = 1; i <= 8; i += 1) {
+      await touch("touchMove", [x + i * 12, y + i * 5]);
+      await page.clock.fastForward(FRAME);
+      expectOnTheirPlaces(await pinsOf(page), `frame ${i}`);
+      expect(await names(), "the same groups under the finger").toEqual(before);
+    }
+    await touch("touchEnd");
+    await rest(page, (at) => !at.moving);
+    const after = await names();
+    expect(after).not.toEqual(before);
+    // What is in the middle of the screen before and after is the same groups, with the same numbers.
+    expect(after.filter((name) => before.includes(name)).length).toBeGreaterThan(before.length / 3);
+    expect(await covered(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  for (const theme of ["light", "dark"]) {
+    test(`snapshot: a town's trees on the 3D town, ${theme}`, async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+      await openReal(page, "/places/loughton/");
+      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      await goTo(page, `${TREES}?show=trees`);
+      await expect.poll(() => page.evaluate(() => placesMap3d.painted.length)).toBeGreaterThan(3);
+      await page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-town-trees${theme === "dark" ? "-dark" : ""}.png`);
+    });
+  }
 });
