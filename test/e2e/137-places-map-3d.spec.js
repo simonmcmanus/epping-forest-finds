@@ -1602,6 +1602,52 @@ test.describe("The 3D Places map, moving", () => {
     expect(errors).toEqual([]);
   });
 
+  // The small trees of a wood are painted on the land. Its first ones stand live on that, larger than life, and make a forest of it.
+  test("from far off the woods stand tall and alive, a tap on their town sends a ripple through them, and by the time it is in view they are as large as its other trees @desktop", async ({ page, isMobile }) => {
+    const errors = await openMoving(page, "/places/", { made: "forest" });
+    const wood = () => page.evaluate(() => ({ ppu: placesMap3d.map.state.ppu, there: placesMap3d.map.state.streets.find(({ slug }) => slug === "loughton")?.there || 0, moving: placesMap3d.map.state.moving, trees: placesMap3d.map.woods("loughton") }));
+    const middle1 = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+    const first = (now) => now.trees.filter((tree) => tree.first);
+    const rest = await wood();
+    // About two map units each, which is 5 pixels and more on a phone and 7 on a laptop. As they are painted they would be half of that at most.
+    expect(first(rest).length).toBeGreaterThan(200);
+    expect(middle1(first(rest).map((tree) => tree.high))).toBeGreaterThan(isMobile ? 2.1 : 1.75);
+    expect(middle1(first(rest).map((tree) => tree.tall))).toBeGreaterThan(isMobile ? 5 : 6.5);
+    const all = await page.evaluate(() => placesMap3d.map.slugs.reduce((sum, slug) => sum + placesMap3d.map.woods(slug).length, 0));
+    expect(all).toBeLessThan(isMobile ? 3000 : 5000);
+
+    const spot = await page.evaluate(() => placesMap3d.map.spots().find(({ id }) => id === "lopping-hall"));
+    await tapTown(page);
+    const frames = [];
+    for (let i = 0; i < 24; i += 1) {
+      await page.clock.fastForward(17);
+      frames.push(await wood());
+    }
+    // Each tree against its own height at rest, for how large all of them are by then: up by a third at least, the nearest to the tap before the furthest.
+    const named = (now) => new Map(now.trees.map((tree) => [tree.from.join(), tree.high]));
+    const heights = frames.map(named);
+    const sizes = frames.map((now) => middle1(first(now).map((tree) => tree.high)) / middle1(first(rest).map((tree) => tree.high)));
+    const jumped = first(rest).map((tree) => ({ far: Math.hypot(tree.at[0] - spot.at[0], tree.at[1] - spot.at[1]), when: heights.findIndex((now) => now.get(tree.from.join()) > tree.high * 1.33), most: Math.max(...heights.map((now) => now.get(tree.from.join()) || 0)) / tree.high }));
+    expect(jumped.filter((tree) => tree.when >= 0).length).toBeGreaterThan(jumped.length * 0.8);
+    const [near, far] = [0, 1].map((half) => { const by = jumped.filter((tree) => tree.when >= 0).sort((a, b) => a.far - b.far); return by.slice(half * Math.ceil(by.length / 2), (half + 1) * Math.ceil(by.length / 2)); });
+    const when = (list) => list.reduce((sum, tree) => sum + tree.when, 0) / list.length;
+    expect(when(far)).toBeGreaterThan(when(near));
+    expect(sizes.every((size) => size > 0.4), `their size on the way: ${sizes.map((size) => size.toFixed(2))}`).toBe(true);
+
+    // On the way in none of them goes, and the town's own trees come up between until those that stood for them are no larger.
+    let now = frames.at(-1);
+    for (let i = 0; i < 200 && (now.moving || now.there < 1); i += 1) {
+      await page.clock.fastForward(34);
+      now = await wood();
+      expect(first(now).length, `at ${now.ppu.toFixed(1)} pixels to a unit`).toBeGreaterThanOrEqual(first(rest).filter((tree) => tree.high > 0).length * 0.95);
+    }
+    expect(now.there).toBe(1);
+    expect(now.trees.length).toBeGreaterThan(rest.trees.length * 2);
+    const others = middle1(now.trees.filter((tree) => !tree.first).map((tree) => tree.high));
+    expect(middle1(first(now).map((tree) => tree.high)) / others).toBeLessThan(1.45);
+    expect(errors).toEqual([]);
+  });
+
   test("Back straight after a tap returns to the forest @desktop", async ({ page }) => {
     const errors = await openMoving(page, "/places/");
     await tapTown(page);
