@@ -18,6 +18,8 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "updateNearby", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopNearby", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getNearbyState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getNearbyVerified", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "ackNearbyVerified", returnType: CAPPluginReturnPromise),
     ]
 
     // Counts stops, so a start still waiting for the location answer does not outlive one. Main thread only.
@@ -62,7 +64,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.resolve(["started": false])
                     return
                 }
-                // One card at a time: the walk replaces the nearby trees.
+                // One card at a time: the walk replaces the nearby card.
                 self.nearbyStops += 1
                 ForestNearbyController.shared.stop()
                 do {
@@ -145,6 +147,20 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             self.nearbyStops += 1
             ForestNearbyController.shared.stop()
+            call.resolve()
+        }
+    }
+
+    @objc func getNearbyVerified(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(["records": ForestNearbyController.shared.verifiedForClient])
+        }
+    }
+
+    @objc func ackNearbyVerified(_ call: CAPPluginCall) {
+        let ids = (call.getArray("ids") ?? []).compactMap { $0 as? String }
+        DispatchQueue.main.async {
+            ForestNearbyController.shared.acknowledge(ids: ids)
             call.resolve()
         }
     }

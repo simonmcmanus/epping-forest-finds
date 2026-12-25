@@ -747,37 +747,42 @@ function filterKindIconSlug(kind) {
   }
 }
 
-function landmarkIconSlug(place) {
-  const check = (tags) => tags.some((t) => hasPlaceTag(place, t));
-  if (check(["gate", "entrance", "stile", "kissing_gate", "cycle_barrier", "lift_gate", "swing_gate", "cattle_grid", "fence"])) return "gate";
-  if (check(["bench"])) return "landmark-bench";
-  if (check(["toilets"])) return "landmark-toilets";
-  if (check(["drinking_water", "water_well"])) return "landmark-drinking-water";
-  if (check(["information"])) return "landmark-information";
-  if (check(["bicycle_parking", "cycle_parking"])) return "landmark-bicycle-parking";
-  if (check(["memorial", "war_memorial"])) return "landmark-memorial";
-  if (check(["monument", "boundary_stone"])) return "landmark-monument";
-  if (check(["picnic_site", "picnic_table"])) return "landmark-picnic";
-  if (check(["viewpoint"])) return "landmark-viewpoint";
-  if (check(["telephone"])) return "landmark-telephone";
-  if (check(["archaeological_site", "roman_road", "ruins"])) return "landmark-archaeological";
-  if (check(["museum", "attraction", "building", "folly", "tomb", "gate_pier"])) return "landmark-museum";
-  if (check(["camp_site", "caravan_site"])) return "landmark-campsite";
-  if (check(["dry_cleaning"])) return "landmark-dry-cleaning";
-  if (check(["taxi"])) return "landmark-taxi";
-  if (check(["alcohol"])) return "shop";
-  if (check(["chemist"])) return "medicine";
+// The tags that pin a place, first match wins. A table so that the iPhone build can bundle every picture it can give
+// (native/scripts/build-widget-data.js).
+const LANDMARK_TAG_ICONS = [
+  [["gate", "entrance", "stile", "kissing_gate", "cycle_barrier", "lift_gate", "swing_gate", "cattle_grid", "fence"], "gate"],
+  [["bench"], "landmark-bench"],
+  [["toilets"], "landmark-toilets"],
+  [["drinking_water", "water_well"], "landmark-drinking-water"],
+  [["information"], "landmark-information"],
+  [["bicycle_parking", "cycle_parking"], "landmark-bicycle-parking"],
+  [["memorial", "war_memorial"], "landmark-memorial"],
+  [["monument", "boundary_stone"], "landmark-monument"],
+  [["picnic_site", "picnic_table"], "landmark-picnic"],
+  [["viewpoint"], "landmark-viewpoint"],
+  [["telephone"], "landmark-telephone"],
+  [["archaeological_site", "roman_road", "ruins"], "landmark-archaeological"],
+  [["museum", "attraction", "building", "folly", "tomb", "gate_pier"], "landmark-museum"],
+  [["camp_site", "caravan_site"], "landmark-campsite"],
+  [["dry_cleaning"], "landmark-dry-cleaning"],
+  [["taxi"], "landmark-taxi"],
+  [["alcohol"], "shop"],
+  [["chemist"], "medicine"],
   // The places a town uses that are not food: a village hall, a library, an
   // arts centre. They only became something the map can carry when the weekly
   // run learned to add them, and without a line here each one would draw as a
   // bare emoji instead of a pin. Mapped onto icons the set already has rather
   // than waiting on new artwork.
-  if (check(["theatre"])) return "theatre";
-  if (check(["cinema"])) return "film";
-  if (check(["arts_centre"])) return "art";
-  if (check(["library"])) return "literature";
-  if (check(["community_centre", "public_hall", "townhall", "social_centre", "events_venue"])) return "landmark-museum";
-  return null;
+  [["theatre"], "theatre"],
+  [["cinema"], "film"],
+  [["arts_centre"], "art"],
+  [["library"], "literature"],
+  [["community_centre", "public_hall", "townhall", "social_centre", "events_venue"], "landmark-museum"],
+];
+
+function landmarkIconSlug(place) {
+  const row = LANDMARK_TAG_ICONS.find(([tags]) => tags.some((t) => hasPlaceTag(place, t)));
+  return row ? row[1] : null;
 }
 
 // The checkbox-like circle at a Nearby rail chip's end, after its label: always drawn so a chip is the same width on or off (hollow ring off, filled disc with a tick on). The one definition: js/app.js's live chips and scripts/generate-find-pages.js's static ones both use it (the generator reads it through loadAppRules). Styled by css/inspector.css (.rail-chip-ring, .rail-chip-tick) and listed in spec/spec-icons.md.
