@@ -24,4 +24,38 @@ public final class Geo {
         double x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
         return (Math.toDegrees(Math.atan2(y, x)) + 360) % 360;
     }
+
+    /** Whether the point is inside any of the rings of [lon, lat] points. */
+    public static boolean contains(double[][][] rings, double lat, double lon) {
+        for (double[][] ring : rings) {
+            boolean inside = false;
+            for (int i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                double[] a = ring[i];
+                double[] b = ring[j];
+                if ((a[1] > lat) != (b[1] > lat) && lon < (b[0] - a[0]) * (lat - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+            }
+            if (inside) return true;
+        }
+        return false;
+    }
+
+    /** Metres to the nearest edge (0 inside). Flat projection round the point: plenty at these distances. */
+    public static double metresTo(double[][][] rings, double lat, double lon) {
+        if (contains(rings, lat, lon)) return 0;
+        double ky = EARTH_RADIUS_METRES * Math.PI / 180;
+        double kx = ky * Math.cos(Math.toRadians(lat));
+        double best = Double.POSITIVE_INFINITY;
+        for (double[][] ring : rings) {
+            for (int i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                double ax = (ring[j][0] - lon) * kx;
+                double ay = (ring[j][1] - lat) * ky;
+                double dx = (ring[i][0] - lon) * kx - ax;
+                double dy = (ring[i][1] - lat) * ky - ay;
+                double length = dx * dx + dy * dy;
+                double t = length > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length)) : 0;
+                best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+            }
+        }
+        return best;
+    }
 }

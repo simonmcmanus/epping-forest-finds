@@ -17,3 +17,10 @@ java {
 dependencies {
     testImplementation "junit:junit:$junitVersion"
 }
+
+// The iPhone widget's fixtures (native/test-widget), so both widgets are held to the same places.
+tasks.named('test') {
+    def fixtures = file('../../test-widget/fixtures')
+    inputs.dir(fixtures)
+    systemProperty 'widget.fixtures', fixtures.absolutePath
+}

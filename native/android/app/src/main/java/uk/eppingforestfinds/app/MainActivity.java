@@ -29,8 +29,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ForestWidgetPlugin.class);
         registerPlugin(ForestWatchPlugin.class);
 
-        // Reopened from Recents after the process ended, Android hands over the old link again: it was acted on already.
-        if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+        // Reopened or restored from Recents after the process ended, Android hands over the old link again: it was acted
+        // on already. A new link for a restored app arrives through onNewIntent.
+        if (savedInstanceState != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
             setIntent(new Intent(getIntent()).setData(null));
         }
         super.onCreate(savedInstanceState);
@@ -46,5 +47,13 @@ public class MainActivity extends BridgeActivity {
                 }
             );
         }
+    }
+
+    /** The widget shows where the reader was when they left the app: read now, while this is still on screen. */
+    @Override
+    public void onPause() {
+        super.onPause();
+        WidgetLocation.saveLastKnown(this);
+        ForestWidgetProvider.updateAll(this);
     }
 }

@@ -1381,10 +1381,11 @@ test("an open link works on an older Android WebView that cannot parse the app's
   assert.deepEqual(shell.paths, ["/walks/golden-hill-trail?start=1"]);
 });
 
-test("sign-in links on Android still reach sign-in beside open links", async () => {
+test("sign-in links reach sign-in on an older Android WebView too, beside open links", async () => {
   const opened = [];
   const shell = openLinkShell({
     platform: "android",
+    URL: OldWebViewURL,
     extra: {
       Browser: { open: async ({ url }) => { opened.push(url); }, close: async () => {}, addListener: async () => ({}) },
       SecureStorage: { internalGetItem: async () => ({ data: null }), internalSetItem: async () => {}, internalRemoveItem: async () => ({}) },

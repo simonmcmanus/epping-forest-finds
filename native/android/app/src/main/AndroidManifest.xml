@@ -45,6 +45,24 @@
             </intent-filter>
         </service>
 
+        <!-- The home screen widget (spec/spec-native.md "Android widget"). -->
+        <receiver
+            android:name=".ForestWidgetProvider"
+            android:label="@string/app_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/forest_widget_info" />
+        </receiver>
+        <!-- The widget's refresh button: one position, read while this see-through screen is up. -->
+        <activity
+            android:name=".RefreshActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

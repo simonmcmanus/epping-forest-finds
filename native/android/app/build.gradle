@@ -22,6 +22,19 @@ android {
     sourceSets {
         main.assets.srcDirs += ['../core-assets']
     }
+    // Robolectric draws the widget's real RemoteViews, so it needs the merged resources and assets.
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                systemProperty 'widget.fixtures', file('../../test-widget/fixtures').absolutePath
+                // Where the android-all jar is fetched from, when Maven Central itself refuses.
+                if (System.getenv('ROBOLECTRIC_REPO_URL')) {
+                    systemProperty 'robolectric.dependency.repo.url', System.getenv('ROBOLECTRIC_REPO_URL')
+                }
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
@@ -45,6 +58,7 @@ dependencies {
     implementation project(':core')
     implementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
     testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.robolectric:robolectric:$robolectricVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')

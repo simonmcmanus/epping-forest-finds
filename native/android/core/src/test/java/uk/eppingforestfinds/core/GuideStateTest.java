@@ -30,15 +30,14 @@ public class GuideStateTest {
 
     @Test
     public void readsAPickedDestination() {
-        GuideState state = GuideState.parse("{\"destination\":{\"key\":\"id:7\",\"name\":\"The \\\"Oak\\\" caf\\u00e9\","
-                + "\"lat\":51.66,\"lon\":-0.05,\"icon\":\"icons/cafe.png\",\"path\":\"/nearby#place=id%3A7\",\"pickedAt\":5}}");
-        assertEquals("id:7", state.destination.key);
+        GuideState state = GuideState.parse("{\"destination\":{\"name\":\"The \\\"Oak\\\" caf\\u00e9\","
+                + "\"lat\":51.66,\"lon\":-0.05,\"icon\":\"icons/cafe.png\",\"path\":\"/nearby#place=id%3A7\",\"at\":5}}");
         assertEquals("The \"Oak\" caf\u00e9", state.destination.name);
         assertEquals(51.66, state.destination.lat, 0);
         assertEquals(-0.05, state.destination.lon, 0);
         assertEquals("icons/cafe.png", state.destination.icon);
         assertEquals("/nearby#place=id%3A7", state.destination.path);
-        assertEquals(Long.valueOf(5), state.destination.pickedAt);
+        assertEquals(Long.valueOf(5), state.destination.at);
     }
 
     @Test
