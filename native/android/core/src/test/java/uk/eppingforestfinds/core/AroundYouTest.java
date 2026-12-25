@@ -294,6 +294,57 @@ public class AroundYouTest {
         assertEquals("as of yesterday, 10:42", AroundYou.model(FIXTURES, in).caption);
     }
 
+    private static String picked() {
+        return ",\"destination\":{\"name\":\"Loughton Camp\",\"lat\":51.6592,"
+                + "\"lon\":0.0495,\"path\":\"/nearby#place=id:camp\",\"at\":" + NOW + "}";
+    }
+
+    @Test
+    public void anOldPositionIsLastSeenEvenWithAWalkOrAPickedPlace() throws IOException {
+        for (String extra : new String[] {walking(NOW - HOUR), picked()}) {
+            AroundYou.Input in = input(state(DEFAULT, true, extra), HALL);
+            in.fix = new LocationFix(HALL[0], HALL[1], 5, NOW - 31 * MINUTE, false);
+            WidgetModel m = AroundYou.model(FIXTURES, in);
+            assertEquals(WidgetModel.Kind.LAST_SEEN, m.kind);
+            assertNull(m.target);
+            assertEquals("Last seen · 10:11", m.small.caption);
+        }
+    }
+
+    @Test
+    public void anOldPositionAwayFromTheForestIsLastSeenWithNoWalkOffer() throws IOException {
+        AroundYou.Input in = input(member(), HALL);
+        in.fix = new LocationFix(51.655 - 8000 * METRE, 0.05, 5, NOW - 31 * MINUTE, false);
+        WidgetModel m = AroundYou.model(FIXTURES, in);
+        assertEquals(WidgetModel.Kind.LAST_SEEN, m.kind);
+        assertEquals("Last seen away from the Forest", m.title);
+        assertNull(m.banner.button);
+        assertEquals("Last seen · 10:11", m.small.caption);
+    }
+
+    @Test
+    public void theTargetSaysHereOnlyWithAFreshAccurateFix() throws IOException {
+        double[] stop = stopTwo();
+        for (String extra : new String[] {picked(), walking(NOW - HOUR)}) {
+            double[] at = extra.contains("destination") ? CAMP : stop;
+            AroundYou.Input in = input(state(DEFAULT, true, extra), at);
+            assertEquals("Here", AroundYou.model(FIXTURES, in).target.meta);
+            in.fix = new LocationFix(at[0], at[1], 26, NOW, false);
+            assertEquals("< 10 m", AroundYou.model(FIXTURES, in).target.meta);
+            in.fix = new LocationFix(at[0], at[1], 5, NOW - 6 * MINUTE, false);
+            WidgetModel stale = AroundYou.model(FIXTURES, in);
+            assertEquals("< 10 m", stale.target.meta);
+            assertTrue(stale.target.longMeta.startsWith("< 10 m"));
+            assertEquals("< 10 m", stale.small.detail);
+        }
+    }
+
+    private static double[] stopTwo() throws IOException {
+        WidgetData.Point stop = WidgetData.load(FIXTURES, new LocationFix(HALL[0], HALL[1], 5, NOW, false))
+                .walks.stream().filter(w -> w.id.equals("save-the-forest")).findFirst().get().stops.get(1);
+        return new double[] {stop.lat, stop.lon};
+    }
+
     @Test
     public void awayTheForestsDistanceStationLastVisitAndAWalk() throws IOException {
         WidgetModel m = model(state(DEFAULT, true, visits(visit("id:hall", 1, TUESDAY), visit("tree:r1", 1, TUESDAY - MINUTE))),
@@ -338,5 +389,44 @@ public class AroundYouTest {
         }
         java.util.Collections.sort(keys);
         return keys;
+    }
+
+    @Test
+    public void nothingMatchingSaysWhenWhereThereIsLessRoomToo() throws IOException {
+        assertEquals(" · as of 10:42", model(state("\"pubs\",\"cafes\"", true, ""), EMPTY).shortCaptionEnd);
+    }
+
+    @Test
+    public void anApproximatePositionSaysAboutAndNeverWarmer() throws IOException {
+        AroundYou.Input in = input(member(), HALL);
+        in.fix = new LocationFix(HALL[0], HALL[1], 2000, NOW, false);
+        assertEquals("about 470 m", row(AroundYou.model(FIXTURES, in), "English Oak, tag 15606").detail);
+        in.fix = new LocationFix(HALL[0], HALL[1], 100, NOW, false);
+        assertEquals("470 m", row(AroundYou.model(FIXTURES, in), "English Oak, tag 15606").detail);
+        in.fix = new LocationFix(CAMP[0], CAMP[1], 2000, NOW, false);
+        assertEquals("Close by", row(AroundYou.model(FIXTURES, in), "Beech, tag 9931").detail);
+
+        in = input(state(DEFAULT, true, picked()), HALL);
+        in.fix = new LocationFix(HALL[0], HALL[1], 2000, NOW, true);
+        in.before = new LocationFix(HALL[0] - 100 * METRE, HALL[1], 2000, NOW - MINUTE, true);
+        WidgetModel m = AroundYou.model(FIXTURES, in);
+        assertTrue(m.target.meta, m.target.meta.startsWith("about "));
+        assertEquals(m.target.meta, m.target.longMeta);
+        in.fix = new LocationFix(CAMP[0], CAMP[1], 2000, NOW, false);
+        assertEquals("Close by", AroundYou.model(FIXTURES, in).target.meta);
+    }
+
+    @Test
+    public void checkedInATapOpensThatPlace() throws IOException {
+        WidgetModel m = model(state(DEFAULT, true, visits(visit("id:hall", 3, NOW - MINUTE))), HALL);
+        assertEquals("/nearby#place=id:hall", m.path);
+    }
+
+    @Test
+    public void theSmallSizeOpensTheTreeToVerify() throws IOException {
+        WidgetModel m = model(member(), CAMP);
+        assertEquals("Beech, tag 9931", m.small.title);
+        assertEquals(row(m, "Beech, tag 9931").path, m.small.path);
+        assertNotEquals("/nearby", m.small.path);
     }
 }
