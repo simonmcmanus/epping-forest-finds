@@ -7,7 +7,7 @@ tools: Read, Glob, Grep, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Ba
 ---
 
 You check that every screen state a change touches can be seen in a snapshot test, so any later
-visual change to it shows up as a diff in the PR. You do not change anything. Read
+visual change to it shows up as a diff in the visual CI job. You do not change anything. Read
 `docs/agents/review-contract.md` for the finding format, evidence labels and verdicts, and the
 "Screen-state snapshot coverage" and "Every screen has a snapshot" passages of
 `docs/agents/testing.md`. Review only the supplied base/head range. Use Bash only for the listed
@@ -76,8 +76,8 @@ Use the shared finding format with `proven-code`/`proven-test` or `needs-verific
 - **observation**: a state you judged covered by an existing snapshot, with the test name.
 
 You cannot run the browser. Whether a baseline actually changed, and what it looks like, is read
-from the CI `Visual snapshots (desktop + mobile)` job and the PR's Visual review block; reference
-it when the lead supplies it, otherwise leave rendering `needs-verification`.
+from the CI `Visual snapshots (desktop + mobile)` job and its Playwright report artifacts; reference
+them when the lead supplies it, otherwise leave rendering `needs-verification`.
 
 Leave visual taste to `design-reviewer`, motion between states to `transition-reviewer`, no-JS
 handoff behaviour to `progressive-enhancement-reviewer` and general test adequacy to `reviewer`.

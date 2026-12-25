@@ -19,8 +19,8 @@ function isPixelDifference(result) {
 }
 
 // A snapshot with no committed baseline yet. Playwright fails that attempt and writes the render as the actual; CI
-// generates the baseline in the workspace (--update-snapshots=missing) and the trusted publisher shows the first render
-// in the PR description. It is a warning, not a failure, so a new screen does not turn the visual check red.
+// generates the baseline in the workspace (--update-snapshots=missing) and the Playwright report artifact holds the
+// first render. It is a warning, not a failure, so a new screen does not turn the visual check red.
 function isMissingBaseline(result) {
   if (result.status !== "failed") return false;
   const errors = result.errors?.length ? result.errors : result.error ? [result.error] : [];
@@ -78,7 +78,7 @@ if (require.main === module) {
     console.log(JSON.stringify(result));
     for (const error of result.blocking) console.error(error);
     if (result.differences.length) console.log(`::warning title=Visual differences need review::${result.differences.length} screenshot comparison(s) differ; inspect the current-head artifacts.`);
-    if (result.missing.length) console.log(`::warning title=New visual snapshots need review::${result.missing.length} snapshot(s) have no committed baseline yet; their first render is in the PR description.`);
+    if (result.missing.length) console.log(`::warning title=New visual snapshots need review::${result.missing.length} snapshot(s) have no committed baseline yet; their first render is in the Playwright report artifact.`);
     process.exitCode = result.blocking.length ? 1 : 0;
   } catch (error) {
     console.error(`Visual result classification failed: ${error.message}`);

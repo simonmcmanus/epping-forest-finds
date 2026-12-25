@@ -35,7 +35,7 @@ def setup_steps():
 
 
 class VisualWorkspaceTests(unittest.TestCase):
-    def test_reporter_can_read_checkout_for_every_event_without_trusting_other_repositories(self):
+    def test_job_can_read_checkout_for_every_event_without_trusting_other_repositories(self):
         for event in ('push', 'pull_request', 'workflow_dispatch'):
             with self.subTest(event=event), tempfile.TemporaryDirectory() as folder:
                 base = Path(folder)
@@ -53,8 +53,7 @@ class VisualWorkspaceTests(unittest.TestCase):
                 snapshot.write_bytes(b'fixture')
                 subprocess.run(['git', 'add', '.'], cwd=repo, env=env, check=True)
                 env.update(GIT_TEST_ASSUME_DIFFERENT_OWNER='true', GITHUB_WORKSPACE=str(repo),
-                           GITHUB_STEP_SUMMARY=str(base / 'summary'),
-                           VISUAL_EVIDENCE_DIR=str(base / 'evidence'), VISUAL_PROJECT='mobile')
+                           GITHUB_STEP_SUMMARY=str(base / 'summary'))
 
                 def git_files(directory):
                     return subprocess.run(['git', 'ls-files', 'test/e2e/__screenshots__'],
@@ -75,16 +74,9 @@ class VisualWorkspaceTests(unittest.TestCase):
                     result = subprocess.run(['bash', '-e', '-c', script], cwd=repo, env=env,
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                # Invoke the production reporter constructor: this is the Git call
-                # that aborted the entire visual job before tests could start.
-                result = subprocess.run(['node', '-e',
-                                         'const Reporter = require(process.argv[1]); '
-                                         'const reporter = new Reporter(); '
-                                         'console.log(JSON.stringify([...reporter.tracked]));',
-                                         str(ROOT / '.github/scripts/visual-reporter.cjs')],
-                                        cwd=repo, env=env, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), '["test/e2e/__screenshots__/map-mobile-linux.png"]')
+                after = git_files(repo)
+                self.assertEqual(after.returncode, 0, after.stderr)
+                self.assertEqual(after.stdout.strip(), 'test/e2e/__screenshots__/map-mobile-linux.png')
                 self.assertEqual((base / 'summary').exists(), event == 'pull_request')
                 untrusted = git_files(other)
                 self.assertNotEqual(untrusted.returncode, 0)

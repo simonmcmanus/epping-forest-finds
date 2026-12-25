@@ -41,7 +41,7 @@ Hard limits:
 - No spec edits, and no place names, statuses or coordinates in any `spec/*.md` file.
 - Do not change app code to make a bad fact look right. Fix the data.
 - Do not run the full e2e suite. If a snapshot might move (the overview near Loughton High Road
-  can), say so in the report and leave the baseline to the CI publisher.
+  can), say so in the report and leave the baseline to CI.
 
 Report: the place, the fields changed before and after, the source file or script changed, the
 exact-head test receipts with counts, IDs/slug compatibility, and whether snapshots might move.

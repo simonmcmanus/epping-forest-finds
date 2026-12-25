@@ -148,3 +148,11 @@ test('the generated links include the fake-tree test link with nuke=true', async
   const next = h.updates[0].body;
   assert.ok(next.includes(`<a href="${PREVIEW}/settings?fakeTree=1&nuke=true">/settings?fakeTree=1</a>`));
 });
+
+// GitHub refuses to start a `pull_request_target` run in a public repository (startup_failure).
+test('no workflow waits on a trigger GitHub will not run', () => {
+  const workflows = path.join(__dirname, '..', '.github', 'workflows');
+  for (const file of fs.readdirSync(workflows)) {
+    assert.doesNotMatch(fs.readFileSync(path.join(workflows, file), 'utf8'), /^\s*pull_request_target\s*:/m, file);
+  }
+});

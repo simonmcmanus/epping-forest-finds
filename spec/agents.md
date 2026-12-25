@@ -35,7 +35,7 @@ Skills live in `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex). Us
 - **Non-trivial feature or ambiguous request:** start with `/grill-with-docs` (it uses the repo's `grilling` skill), then `/to-spec`. Specs go into the matching `spec/*.md` file, not only an issue. These and `/implement` only run when typed, so suggest the command to the user instead of skipping the step.
 - **Implementation:** `/implement` or `/tdd`. A new user-facing behaviour still needs its BDD test in `test/e2e/`.
 - **Bug, failing or flaky test:** `/diagnosing-bugs`; establish CI-to-CI whether a failure is pre-existing (see Testing).
-- **Pull request body:** follow `/pr`, but `.github/pull_request_template.md`, the screenshot rules and the preview-links block win where they differ.
+- **Pull request body:** follow `/pr`, but `.github/pull_request_template.md` and the preview-links block win where they differ.
 - **Throwaway UX/logic experiment:** `/prototype`. Delete the prototype code before committing.
 - **Code review:** use independent `reviewer` plus selected risk lenses from `/team`; keep Standards
   and Spec as separate questions without automatically launching another duplicate review team.
@@ -226,7 +226,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
   remains a failure; a visual mismatch requires a current-head decision. Compare failing test IDs,
   project and error signatures CI-to-CI before calling any failure pre-existing. A passing rerun
   establishes intermittency, not that the PR is innocent.
-- "Green" CI, waiting-state ownership, the no-CI rule, description/visual reconciliation and base
+- "Green" CI, waiting-state ownership, the no-CI rule, visual differences and base
   staleness are defined once in `.claude/skills/team/SKILL.md` section 5.
 - A periodic open-PR sweep follows up PRs whose lead session ended; it only reads, edits the sticky
   `<!-- ready-gate -->` comment in place, resumes follow-up work through the lead and marks ready, never pushes, approves or merges. See `.claude/skills/team/SKILL.md` section 7.
@@ -256,9 +256,9 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - Before handoff: map the diff to specs, commit on the task branch, pass local gates, push and open a
   PR. Reconcile feedback and CI after every push. Leave the preview-links markers in place and never hand-write the block (`update-preview-links.yml` regenerates it). Wait for the
   current preview and give a representative testing URL containing `nuke=true`; explicitly report
-  when unavailable. Visual changes need before/after evidence; nonvisual changes state why none is needed.
+  when unavailable. Never put screenshots in a PR description or comment.
 
-Detailed commands, snapshot rules, CI diagnosis and screenshot evidence:
+Detailed commands, snapshot rules and CI diagnosis:
 `docs/agents/testing.md`. Read its relevant section before changing tests or preparing a PR.
 
 ## Code Quality
@@ -273,8 +273,8 @@ Detailed commands, snapshot rules, CI diagnosis and screenshot evidence:
 Every pull request, whichever agent opens it, follows `.github/pull_request_template.md` and these rules:
 
 - **Description:** keep it concise and easy to scan. Lead with who benefits, what changes for them, and why it matters; include implementation details only to explain an impact or risk. Provide repeatable testing steps with expected results and a short, change-specific checklist of areas to check. Remove optional sections and checks that do not apply, and state any testing gaps.
-- **Visual changes:** when a PR changes any `toHaveScreenshot()` baseline, list each changed snapshot by name in the PR body and embed its before and after images as Markdown images (`![before](...)`, `![after](...)`). Link each image to the file at the commit it came from, for example `https://raw.githubusercontent.com/<owner>/<repo>/<sha>/test/e2e/__screenshots__/<name>.png`, so the images need no separate hosting. Take them from the CI `Visual snapshots (desktop + mobile)` artifact or from the committed baselines before and after the change.
-- **Baselines:** every PR run publishes each changed snapshot's committed baseline, actual render and diff to the `visual-diffs` branch and writes them into a `### Visual review` section in the PR description, with per-device counts (changed, added screenshots, flaky, failed captures, passed, skipped), before and after thumbnails for each changed screen with pixel diffs collapsed under After, failed captures and new screens. Snapshot publication never commits into the PR branch, so binary baselines cannot conflict between feature branches. After a source change reaches `main`, the `Update Snapshots` workflow regenerates the canonical files and commits them directly to `main` through the protected-branch GitHub App path. That commit starts no CI run of its own; the next code change on `main` or in a PR is compared against the new baselines.
+- **No screenshots in PRs:** never put screenshots or before/after images in a PR description or comment.
+- **Baselines:** a PR run compares against the committed baselines; differences are warnings, and their expected, actual and diff images are in the `playwright-report-visual-*` artifacts. CI never commits into the PR branch, so binary baselines cannot conflict between feature branches. After a source change reaches `main`, the `Update Snapshots` workflow regenerates the canonical files and commits them directly to `main` through the protected-branch GitHub App path. That commit starts no CI run of its own; the next code change on `main` or in a PR is compared against the new baselines.
 - **Preview link:** keep the Netlify block between `<!-- preview-links:start -->` and `<!-- preview-links:end -->` in the PR body. Leave the markers in place and never write or copy the block's contents by hand; `update-preview-links.yml` regenerates the block on every PR body edit and after each Netlify deploy.
 - **Specialist review:** keep the template's `Specialist review` table in every PR body you write or rewrite, updating status, reviewed SHA and verdict. Never replace the template with a custom layout that drops it.
 - **Review risk label:** every PR carries one of the `risk:high`, `risk:medium` or `risk:low` labels, rated from how likely the change is to alter what users see or do (`spec/spec-issue-workflow.md`). No table in the PR body.

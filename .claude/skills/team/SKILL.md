@@ -207,7 +207,7 @@ updated when the gate is satisfied. Content:
 - head SHA it describes;
 - checklist: the `reviewer` receipt for the current head (files reviewed, `complete`, open findings); each selected specialist with reviewed SHA vs current head; local verification; each
   CI job on the exact head (green as
-  defined below); unresolved threads; base staleness decision; visual-review reconciliation;
+  defined below); unresolved threads; base staleness decision; visual-difference decision;
 - the section 5a statement: in-scope items closed, follow-ups done in this PR or owner-decision issues (numbers, or none), nothing
   outstanding;
 - the single named blocker with next action and owner (or "gate satisfied, marked ready"; if the
@@ -240,9 +240,8 @@ failed, rerun it with `actions_run_trigger` (rerun or rerun-failed-jobs). If no 
 "no CI on <sha>", name the trigger as the blocker and ask a human. Never push an empty commit and
 never rerun a run for a different SHA.
 
-Before marking ready, reconcile the PR description with the CI "Visual review" block: if the
-description says no baselines or visuals changed but the block lists changed screenshots, fix the
-description or name the unexplained diff as a blocker.
+Before marking ready, check the visual jobs' difference warnings (images are in the Playwright report
+artifacts): name an unexplained difference as a blocker. Never put screenshots in the PR.
 
 Before marking ready, compare the head's base SHA with current `main`. If behind, record it and
 decide explicitly: update the branch or state why the existing CI evidence still applies. Never skip
@@ -331,8 +330,8 @@ comment (the recorded outcome), and base staleness against current `main`. Class
 - satisfied: the sticky `<!-- ready-gate -->` comment records a head SHA equal to the CURRENT head (an
   older SHA does not count) and records local
   review and verification complete (specialists recorded `not selected` count as complete; never treat
-  an unrun specialist the lead did not select as a blocker) with no open findings and the PR description reconciled with the
-  Visual review block, CI is green (section 5) on that head, and base staleness is recorded
+  an unrun specialist the lead did not select as a blocker) with no open findings and every visual difference
+  explained, CI is green (section 5) on that head, and base staleness is recorded
   and decided (or the base is current). `actionable`
   takes precedence if both classes match. The sweep may mark ready (`update_pull_request`
   `draft: false`) and records it;
