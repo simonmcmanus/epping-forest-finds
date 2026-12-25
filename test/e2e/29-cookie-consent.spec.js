@@ -64,12 +64,12 @@ test.describe("Cookie consent banner", () => {
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
   });
 
-  test("on first visit the banner leaves the hero's Open the map button visible and says the map asks separately", async ({ page }) => {
+  test("on first visit the banner leaves the hero's Ledger link visible and says the map asks separately", async ({ page }) => {
     await page.goto("/");
     const banner = page.locator("#cookieConsentBanner");
     await expect(banner).toBeVisible();
     await expect(banner).toContainText("If you accept, the map will still ask you separately.");
-    const cta = page.locator(".hero").getByRole("link", { name: "Open the map" });
+    const cta = page.locator(".hero-stop").getByRole("link", { name: "Read the latest Ledger →" });
     for (const size of [null, { width: 390, height: 664 }]) {
       if (size) await page.setViewportSize(size);
       await expect(banner).toBeVisible();
@@ -84,7 +84,7 @@ test.describe("Cookie consent banner", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.locator("#cookieConsentBanner")).toBeVisible();
-    await expect.poll(() => page.locator(".hero img").first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect.poll(() => page.locator(".story-still img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
     await expect(page).toHaveScreenshot("homepage-hero-first-visit-cookie-banner.png");
   });
 
