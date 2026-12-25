@@ -62,9 +62,9 @@ body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; m
 .story { position: relative; overflow-x: clip; background: var(--story-sky); }
 .story-back { position: sticky; top: 0; height: var(--story-screen); overflow: hidden; }
 .story-still, .story-still img, .story-forest { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the still picture stands where the forest will, beside the words, and its near edge is lost in the sky */
+.story-still { left: calc(var(--story-gutter) + var(--words-wide)); width: auto; --edge: linear-gradient(90deg, transparent, black 30%); -webkit-mask: var(--edge); mask: var(--edge); }
 .story-still img { object-fit: cover; }
-/* quiet ground behind the headline, whatever the forest is doing there */
-.story-back::after { position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, var(--story-sky) 12%, transparent 52%); content: ""; pointer-events: none; opacity: .85; }
 .story-forest { touch-action: pan-y; }
 .story.is-live .story-still { opacity: 0; transition: opacity var(--motion-still) var(--ease-out); }
 .story-stops { position: relative; z-index: 2; margin-top: calc(-1 * var(--story-screen)); pointer-events: none; }
@@ -72,7 +72,7 @@ body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; m
 .story.is-leaving .story-stops { opacity: 0; transition: opacity var(--motion-leave) ease; }
 .story .stop { position: relative; display: flex; align-items: flex-start; border: 0; padding: var(--space-5) var(--story-gutter); }
 .story .stop-card { position: relative; width: var(--card-wide); max-width: 100%; border-radius: var(--radius-card); margin-top: var(--space-5); padding: 24px; background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); }
-.story .hero-stop + .stop .stop-card { margin-top: 48px; }
+.story .hero-stop + .stop .stop-card { margin-top: var(--stand-high); }
 /* With the forest up, each stop is a stretch of scrolling and its card waits in view, above the cookie banner while that is
    asked (--consent-space). story.js says how tall each card is (--card-high). One that has not the room is read down to its
    end, and waits there; one taller than the whole screen (is-tall) is not held at all. --room is what is left above it */
@@ -91,7 +91,8 @@ body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; m
 .story .hero-sub strong { color: var(--tree-deep); }
 .story .hero-ledger-link { border: 1px solid var(--tree); background: var(--surface); color: var(--tree-deep); }
 .story .hero-ledger-link:hover { background: var(--surface-alt); }
-.story .cta-note { color: var(--ink); }
+.story .cta { flex-direction: column; align-items: flex-start; }
+.story .cta .cta-note { flex-basis: auto; color: var(--ink); }
 .cue { position: absolute; bottom: var(--space-4); translate: 0 calc(-1 * var(--consent-space, 0px)); transition: translate var(--motion-slow) var(--ease-out); left: var(--story-gutter); display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; border-radius: var(--radius-pill); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); background: var(--surface); box-shadow: var(--story-lift); font-weight: 700; white-space: nowrap; }
 .cue svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; animation: story-nod 1.8s ease-in-out infinite; }
 @keyframes story-nod { 50% { transform: translateY(5px); } }
@@ -291,6 +292,7 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
   .fact img { width: 28px; height: 28px; margin-bottom: 2px; }
   .fact strong { font-size: 1.06rem; }
   .fact span { font-size: .78rem; }
+  .facts:is(.kinds, .ages) span { font-size: .74rem; }
   .six .fact img { width: 22px; height: 22px; }
   .stop-card h3 { margin-top: var(--space-2); font-size: .84rem; }
   .facts.kinds img { width: auto; height: 34px; }
@@ -326,8 +328,8 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
 @media (max-width: 639px), (max-width: 899px) and (max-aspect-ratio: 1/1) {
   :root { --story-layout: stacked; --card-wide: 520px; --words-wide: 100%; }
   body > .site-head { right: 0; width: auto; }
-  .story-back::after { background: linear-gradient(var(--story-sky) 40%, transparent 60%); }
-  .story-still { top: 14%; }
+  .story-still { --below: 18%; top: var(--below); left: 0; height: auto; --edge: linear-gradient(transparent, black 12%); }
+  .story-still img { object-position: 50% 0; }
   .story .stop { align-items: flex-end; justify-content: center; padding-inline: var(--space-2); }
   .story-3d .story .stop { min-height: 135vh; padding-block: 0; }
   .story-3d .story .stop.is-tall { padding-top: 60vh; }
@@ -340,6 +342,8 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
 
 /* ---------- a phone, either way up: the opening words leave the forest more of the screen ---------- */
 @media (max-width: 639px), (max-height: 559px) {
+  /* the land begins a little way down the still, by the phone's width: this puts it just under the words, where the forest will be */
+  .story-still { --below: calc(23.5rem - 22.67vw); }
   body > .site-head { padding-block: var(--space-3); }
   .story .stop.hero-stop { padding-top: 68px; }
   .brand-mark { width: 36px; height: 36px; }
@@ -356,4 +360,3 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
 @media (prefers-reduced-motion: reduce) {
   .story *, .story-purse * { animation: none !important; transition: none !important; }
 }
-.story.is-live .story-back::after { display: none; }
