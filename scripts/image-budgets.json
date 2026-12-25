@@ -57,6 +57,13 @@
     "maxTotalBytes": 1700000,
     "why": "the same pictures for a map zoomed right in, where a building is up to 1100 pixels tall: only those in view are downloaded"
   },
+  "places3dStill": {
+    "root": "data/places-map/still",
+    "maxHeight": 1700,
+    "maxFileBytes": 90000,
+    "maxTotalBytes": 420000,
+    "why": "the whole forest as one picture, shown until the 3D map is there: a phone or computer downloads the one for its screen and theme"
+  },
   "responsive": [
     {
       "source": "assets/home/tree-tag-example.jpg",

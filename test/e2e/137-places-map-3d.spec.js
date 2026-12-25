@@ -44,7 +44,8 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
 const stage = (page) => page.locator("#placesMapStage");
 const calls = (page) => page.evaluate(() => window.__fake3d.calls.slice());
 
-async function open(page, path, { engine = "fake", force = true, motion = false, hold = false } = {}) {
+// `until`: a page whose engine is held back never finishes loading.
+async function open(page, path, { engine = "fake", force = true, motion = false, hold = false, until = "load" } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
@@ -53,7 +54,7 @@ async function open(page, path, { engine = "fake", force = true, motion = false,
   if (hold) await page.addInitScript(() => { window.__fake3dHold = true; });
   if (engine === "fake") await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
   if (engine === "broken") await page.route(ENGINE, (route) => route.abort());
-  await page.goto(path);
+  await page.goto(path, { waitUntil: until });
   await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
   // The first-visit cards float over the map; these journeys are about the map under them.
   await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
@@ -681,7 +682,7 @@ async function openHeld(page, path) {
   let arrive;
   const held = new Promise((done) => { arrive = done; });
   await page.route(ENGINE, async (route) => { await held; await route.continue(); });
-  await open(page, path, { engine: "real", motion: true });
+  await open(page, path, { engine: "real", motion: true, until: "domcontentloaded" });
   return { errors, arrive };
 }
 async function openMoving(page, path, { made = null } = {}) {
@@ -1613,6 +1614,222 @@ test.describe("The 3D Places map, moving on a sharp display", () => {
   });
 });
 
+// What stands in for the 3D forest until it is there: a still picture of it, never the 2D towns map.
+test.describe("The 3D Places map's still picture", () => {
+  test.use({ deviceScaleFactor: 1 });
+  const PLACE = "/find/st-john-the-baptist-ig10/";
+  // Counts, from the page's very first frame, those of /places/ in which the 2D towns map can be seen.
+  const watch = (page) => page.addInitScript(() => {
+    window.__towns2d = 0;
+    let holds = "";
+    const solid = (el) => Boolean(el) && Number(getComputedStyle(el).opacity) > 0.99 && getComputedStyle(el).visibility === "visible";
+    const each = () => {
+      requestAnimationFrame(each);
+      if (typeof placesMap3d === "undefined" || typeof state === "undefined") return;
+      if (!window.__watched) {
+        window.__watched = true;
+        const drew = window.placesMapDrew;
+        window.placesMapDrew = () => { if (placesMap3d.forced || !placesMapCovering()) holds = state.townChoosing && !state.selected ? "towns" : "other"; drew(); };
+      }
+      const covered = solid(document.querySelector(".places-map-still")) || Boolean(placesMap3d.map && placesMap3d.map.covering && solid(document.querySelector(".places-map-3d-scene")));
+      if (window.location.pathname === "/places/" && holds === "towns" && !covered) window.__towns2d += 1;
+    };
+    requestAnimationFrame(each);
+  });
+  const towns2d = (page) => page.evaluate(() => window.__towns2d);
+  const picture = (page) => page.locator(".places-map-still");
+  // The real engine, on its way until `arrive`.
+  async function openWaiting(page, path, { motion = true } = {}) {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    let arrive;
+    const held = new Promise((done) => { arrive = done; });
+    await page.route(ENGINE, async (route) => { await held; await route.continue(); });
+    await watch(page);
+    await open(page, path, { engine: "real", motion, until: "domcontentloaded" });
+    return { errors, arrive };
+  }
+  // How long the move that is on takes, and how much nearer it begins.
+  const way = (page) => page.evaluate(() => {
+    const moves = document.querySelector(".places-map-still").getAnimations({ subtree: true });
+    const from = moves.map((move) => /scale\(([\d.]+)\)/.exec(move.effect.getKeyframes()[0].transform || "")).find(Boolean);
+    return { ms: Math.max(0, ...moves.map((move) => move.effect.getComputedTiming().endTime)), from: from ? Number(from[1]) : 1 };
+  });
+  const theForest = async (page) => {
+    await settled(page, "/places/");
+    await expect(picture(page)).toHaveCount(0);
+  };
+  const allOf = (page) => page.waitForFunction(() => placesMap3d.map && placesMap3d.map.has("forest"));
+
+  test("on a first visit it is there from the start, a tap on it opens the town, and the 2D towns map never shows", async ({ page }) => {
+    const { errors, arrive } = await openWaiting(page, "/places/");
+    await expect(picture(page)).toBeVisible();
+    await expect.poll(() => picture(page).locator("img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    const at = await page.evaluate(() => placesMapStillTown(placesMap3d.still, "epping"));
+    await page.mouse.click(at.x, at.y);
+    await expect(page).toHaveURL(/\/places\/epping\/$/);
+    await expect(picture(page)).toHaveCount(0);
+    await goTo(page, "/places/");
+    await expect(picture(page)).toBeVisible();
+    arrive();
+    await theForest(page);
+    // It was in use before the 3D map came, which is simply there then.
+    expect(await page.evaluate(() => placesMap3d.map.state.opening)).toBeNull();
+    expect(await towns2d(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  for (const [from, path, on] of [["a town's page", "/places/loughton/", null], ["a town's map", "/places/loughton/nearby/", null], ["a place", PLACE, null], ["Nearby", "/nearby", 1]]) {
+    test(`straight after ${from} was opened by a link, Places is there at once and the 2D towns map never shows`, async ({ page }) => {
+      const { errors, arrive } = await openWaiting(page, path);
+      await goTo(page, "/places/");
+      await expect(picture(page)).toBeVisible();
+      const { ms, from: near } = await way(page);
+      expect(ms).toBeLessThanOrEqual(800);
+      // Out of the town, or the place in it, that was there; Nearby is wherever the reader is.
+      if (on) expect(near).toBe(on);
+      else expect(near).toBeGreaterThan(1.3);
+      arrive();
+      await theForest(page);
+      expect(await towns2d(page)).toBe(0);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("the 3D map is kept for minutes, small and still, and after it has gone Places is there at once all the same", async ({ page }) => {
+    test.slow(); // it is made twice
+    await watch(page);
+    const errors = await openMoving(page, "/places/loughton/", { made: "forest" });
+    await goTo(page, PLACE);
+    await film(page, gone);
+    const canvas = () => page.evaluate(() => [...document.querySelectorAll("#placesMapStage canvas")].map(({ width, height }) => width * height));
+    await page.clock.runFor(20000);
+    expect(await canvas()).toEqual([1, 1]);
+    const { frames } = await look(page);
+    await page.clock.runFor(60000);
+    expect((await look(page)).frames).toBe(frames);
+    // Come back to now, it is the same map, whole again in the first frame.
+    await goTo(page, "/places/");
+    await page.clock.fastForward(FRAME);
+    expect(await look(page)).toMatchObject({ mode: "forest", opacity: 1, covering: true });
+    expect(Math.min(...(await canvas()))).toBeGreaterThan(100000);
+    await film(page, onForest);
+    expect(await sameMap(page)).toBe(true);
+    await goTo(page, PLACE);
+    await film(page, gone);
+    await page.clock.fastForward("11:00");
+    expect(await page.evaluate(() => placesMap3d.map)).toBeNull();
+    await goTo(page, "/places/");
+    await expect(picture(page)).toBeVisible();
+    expect((await way(page)).ms).toBeLessThanOrEqual(800);
+    await page.clock.resume();
+    await theForest(page);
+    expect(await towns2d(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("Back within a second of a town being opened, over and over, never shows the 2D towns map", async ({ page }) => {
+    const { errors, arrive } = await openWaiting(page, "/places/");
+    for (const wait of [30, 250, 700]) {
+      await page.evaluate(() => chooseTown("loughton"));
+      await page.waitForTimeout(wait);
+      await back(page);
+      await expect(picture(page)).toHaveCount(1);
+      if (wait === 250) arrive();
+    }
+    await theForest(page);
+    expect(await towns2d(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  const lose = (page) => page.evaluate(() => { document.querySelector(".places-map-3d-scene").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext(); });
+  const seen = (page, is) => page.evaluate((visibility) => {
+    Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, is);
+  test("a phone that takes the 3D picture away in the background, again and again, comes back to the forest", async ({ page }) => {
+    test.slow(); // and four times
+    await watch(page);
+    await openReal(page, "/places/");
+    for (let i = 0; i < 3; i += 1) {
+      await remember(page);
+      await seen(page, "hidden");
+      // Under the 3D map already, before the phone takes that.
+      await expect(picture(page)).toHaveCount(1);
+      await lose(page);
+      await seen(page, "visible");
+      await expect(picture(page)).toBeVisible();
+      await page.waitForFunction(() => placesMap3d.map && placesMap3d.map !== window.__sameMap);
+      await theForest(page);
+    }
+    // Away for a moment and nothing taken: it is the same map, and the picture under it goes.
+    await remember(page);
+    await seen(page, "hidden");
+    await seen(page, "visible");
+    await expect(picture(page)).toHaveCount(0, { timeout: 8000 });
+    expect(await sameMap(page)).toBe(true);
+    expect(await towns2d(page)).toBe(0);
+  });
+
+  test("a device that loses the 3D picture twice in a row while it is looked at keeps the 2D towns map", async ({ page }) => {
+    await openReal(page, "/places/");
+    await lose(page);
+    await expect(picture(page)).toBeVisible();
+    await page.waitForFunction(() => placesMap3d.map);
+    await theForest(page);
+    await lose(page);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect(picture(page)).toHaveCount(0);
+    expect(await page.evaluate(() => placesMapCovering())).toBe(false);
+  });
+
+  test("with reduced motion it is simply there, and so is the town after it", async ({ page }) => {
+    const { arrive } = await openWaiting(page, "/places/loughton/", { motion: false });
+    await goTo(page, "/places/");
+    await expect(picture(page)).toBeVisible();
+    expect((await way(page)).ms).toBe(0);
+    await page.evaluate(() => chooseTown("epping"));
+    await expect(picture(page)).toHaveCount(0);
+    await goTo(page, "/places/");
+    arrive();
+    await theForest(page);
+    expect(await towns2d(page)).toBe(0);
+  });
+
+  for (const [device, options] of [["a phone", { viewport: { width: 390, height: 844 } }], ["a small phone", { viewport: { width: 375, height: 667 } }], ["a tablet", { viewport: { width: 820, height: 1180 } }], ["a computer", { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false }]]) {
+    test.describe(device, () => {
+      test.use(options);
+      test(`the 3D map comes in exactly over it on ${device}, in every town`, async ({ page }) => {
+        const { arrive } = await openWaiting(page, "/places/", { motion: false });
+        const still = await page.evaluate(() => loadedTowns().map((town) => placesMapStillTown(placesMap3d.still, town.slug)));
+        arrive();
+        await theForest(page);
+        const live = await page.evaluate(() => placesMap3d.map.lies(loadedTowns().map(({ bounds: [w, s, e, n] }) => [(w + e) / 2, (s + n) / 2])).at);
+        expect(still).toHaveLength(9);
+        still.forEach((at, i) => expect(apart([at.x, at.y], live[i]), `town ${i}`).toBeLessThan(4));
+      });
+    });
+  }
+
+  test("the forest stays behind Settings and an empty Search opened over Places, and gives way to what is found @desktop", async ({ page }) => {
+    await watch(page);
+    await openReal(page, "/places/");
+    await remember(page);
+    for (const toggle of ["#settingsToggle", "#searchToggle"]) {
+      await page.locator(toggle).click();
+      await expect(page.locator("#inspectorTitle")).toHaveText(toggle === "#searchToggle" ? "Search" : "Settings");
+      await waitForFrames(page, 10);
+      await expect(stage(page)).toHaveAttribute("data-mode", "forest");
+    }
+    expect(await towns2d(page)).toBe(0);
+    await page.locator("#mapSearchInput").fill("oak");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await page.locator("#mapSearchInput").fill("");
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest");
+    expect(await sameMap(page)).toBe(true);
+  });
+});
+
 for (const theme of ["light", "dark"]) {
   test.describe(`The 3D Places map, ${theme}`, () => {
     test.beforeEach(async ({ page }) => {
@@ -1627,6 +1844,15 @@ for (const theme of ["light", "dark"]) {
       let before = -1;
       await expect.poll(async () => { const was = before; before = await still(); return before === was; }, { intervals: [500] }).toBe(true);
     }
+
+    test(`snapshot: the still picture of the forest while the 3D map is on its way, ${theme}`, async ({ page }) => {
+      await page.route(ENGINE, () => {});
+      await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      await expect.poll(() => page.locator(".places-map-still img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-still${suffix}.png`);
+    });
 
     // On a phone it is the whole screen, with every town named and the list down at its peek.
     test(`snapshot: the whole forest in 3D, ${theme}`, async ({ page }) => {

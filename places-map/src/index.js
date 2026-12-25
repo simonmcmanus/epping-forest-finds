@@ -18,6 +18,8 @@ export const landed = () => LAYOUT.towns.map((t) => t.slug);
 
 /* how finely to draw, from best to plainest: the most pixels to a CSS pixel, and at the end no shadows drawn while
    something moves. A phone that cannot keep up steps down one, between moves, and stays there while the page is open */
+/* How long it is off the screen before its canvases and its large pictures go, in ms */
+const SLIM = 15000;
 const FINE = [{ dpr: 2 }, { dpr: 1.5 }, { dpr: 1.25 }, { dpr: 1.25, plain: true }];
 let fine = 0;
 
@@ -48,12 +50,14 @@ export async function create(host) {
   /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.
      True when the scene's canvas has changed: it is empty then, so it has to be drawn before the page is next shown */
   const box = { w: 0, h: 0, dpr: 1, sharp: 1, plain: false };
+  let slender = false;
   function measure() {
     const r = host.stage.getBoundingClientRect();
     const sharp = Math.min(2, window.devicePixelRatio || 1);
     const dpr = Math.min(FINE[fine].dpr, sharp);
     if (!r.width || !r.height) return false;
-    const resized = r.width !== box.w || r.height !== box.h || sharp !== box.sharp;
+    const resized = slender || r.width !== box.w || r.height !== box.h || sharp !== box.sharp;
+    slender = false;
     if (!resized && dpr === box.dpr) return false;
     Object.assign(box, { w: r.width, h: r.height, dpr, sharp });
     R.setPixelRatio(dpr);
@@ -94,8 +98,21 @@ export async function create(host) {
     if (!more) {
       last = 0;
       canvas.style.visibility = over.style.visibility = 'hidden';
+      clearTimeout(slimming);
+      slimming = setTimeout(slim, SLIM);
     }
     return more;
+  }
+  /* Off the screen it draws nothing, and keeps what takes long to make: the land, the trees and the small pictures. The
+     canvases themselves, the shadows and the large paintings go */
+  let slimming = 0;
+  function slim() {
+    clearTimeout(slimming);
+    if (dead || slender || map.visible) return;
+    map.release();
+    slender = true;
+    R.setSize(1, 1, false);
+    over.width = over.height = 1;
   }
   function tick(t) {
     frame = 0;
@@ -168,6 +185,7 @@ export async function create(host) {
 
   function destroy() {
     dead = true;
+    clearTimeout(slimming);
     rest();
     canvas.removeEventListener('webglcontextlost', lost);
     map?.destroy();
@@ -259,6 +277,7 @@ export async function create(host) {
       map.resized(w !== box.w || h !== box.h);
       now();
     },
+    slim,
     destroy,
     get covering() {
       return !dead && map.covering;
@@ -272,6 +291,7 @@ export async function create(host) {
     /* where each monument is drawn now, and how a move is going, for tests */
     spots: () => map.markSpots(),
     trees: () => map.treeSpots(),
+    lies: (places) => map.lies(places),
     get state() {
       return { ...map.state, fine, frames: R.info.render.frame };
     },

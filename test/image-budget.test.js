@@ -65,7 +65,7 @@ test("large homepage photos have smaller WebP copies for the size they are shown
   }
 });
 
-for (const [which, budget] of [["", "places3d"], [" large", "places3dClose"]]) {
+for (const [which, budget, count] of [["", "places3d", 18], [" large", "places3dClose", 18], [" still", "places3dStill", 6]]) {
   test(`the 3D Places map's${which} pictures are no taller than they are drawn, and download within their budget together`, () => {
     const { root, maxHeight, maxFileBytes, maxTotalBytes } = BUDGETS[budget];
     const pictures = fs.readdirSync(path.join(ROOT, root)).filter((name) => name.endsWith(".webp")).map((name) => {
@@ -73,7 +73,7 @@ for (const [which, budget] of [["", "places3d"], [" large", "places3dClose"]]) {
       const bytes = fs.readFileSync(path.join(ROOT, file));
       return { file, bytes: bytes.length, height: webpSize(bytes).height };
     });
-    assert.ok(pictures.length > 10, `found the pictures (${pictures.length})`);
+    assert.ok(pictures.length >= count, `found the pictures (${pictures.length})`);
     assert.deepEqual(pictures.filter(({ bytes, height }) => height > maxHeight || bytes > maxFileBytes), []);
     const total = pictures.reduce((sum, { bytes }) => sum + bytes, 0);
     assert.ok(total <= maxTotalBytes, `${total} bytes together, over ${maxTotalBytes}`);

@@ -17,7 +17,19 @@ test("the committed 3D Places map is what its sources and the towns data build",
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => file !== "close").sort());
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => file !== "close" && !file.startsWith("still")).sort());
+});
+
+test("the app has a still picture of the forest for each kind of screen in each theme, with every town in its place", () => {
+  const context = vm.createContext({ console });
+  vm.runInContext(`${fs.readFileSync(path.join(ROOT, "js/places-map.js"), "utf8")};globalThis.stills = PLACES_MAP_STILLS;`, context);
+  const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug).sort();
+  const files = Object.keys(context.stills).flatMap((kind) => ["dark", "light"].map((theme) => `forest-${kind}-${theme}.webp`));
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/still")).sort(), files.sort());
+  for (const [kind, still] of Object.entries(context.stills)) {
+    assert.deepEqual(Object.keys(still.towns).sort(), towns, `${kind}: run npm run picture:places-map`);
+    for (const theme of ["light", "dark"]) assert.ok(still[theme].seed.length < 1000, `${kind} ${theme}: ${still[theme].seed.length} characters of seed`);
+  }
 });
 
 test("every town the app lists has land on the 3D Places map", () => {

@@ -711,7 +711,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       land.full.dispose();
       land.full = null;
     }
-    for (const t of W.towns) if (t !== up && t.slug !== dive.slug) forgo(t);
+    /* off the screen a town's own painting goes too, unless there is no other of its ground */
+    for (const t of W.towns) if ((t !== up || (!shown && land.small)) && t.slug !== dive.slug) forgo(t);
     dropNear();
     for (const id of ['trees', 'cows', ...large.splice(0)]) art.usual(id);
     kit?.lamp.release();
@@ -797,9 +798,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     return v;
   }
   /* with a mouse there is room for a building to rise and grow when it is pointed at */
-  const edges = () => [
+  const edges = (still = always()) => [
     ...W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]])),
-    ...W.marks.map((m) => [m.stand[0], always() ? m.H * S.hoverPop : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
+    ...W.marks.map((m) => [m.stand[0], still ? m.H * S.hoverPop : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
     ...ends.filter((e) => !e.small).map((e) => [e.p[0], 0, e.p[1] + 2]),
   ];
   /* one town where it stands raised, down to the foot of its land, with its buildings at their full size */
@@ -2222,7 +2223,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* the app has painted its map. True when this one shows another place, so that it moves with it in the same frame */
     painted() {
       dive.painted();
-      checkHerds();
+      if (shown) checkHerds();
       if (!dive.on || !(shown || fade)) return false;
       const at = dive.above(host.viewport());
       const where = `${at.x},${at.z},${at.dist}`;
@@ -2259,6 +2260,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     gap,
     step,
+    release,
+    /* Where the forest is on the screen now, for the still picture of it (scripts/render-places-map-stills.js): the box its framing
+       goes by, without a mouse and with one, and each of these [lon, lat] */
+    lies: (places) => ({
+      boxes: [true, false].map((still) => {
+        const at = edges(still).map((p) => pr(...p));
+        return [Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2])));
+      }),
+      at: places.map(([lon, lat]) => xy(lon, lat)).map(([x, z]) => pr(x, 0, z)),
+    }),
     treeSpots: () => {
       const t = townBy(dive.slug);
       if (!t || !dive.clear || !dive.stay) return [];
