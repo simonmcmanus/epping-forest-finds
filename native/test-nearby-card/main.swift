@@ -1,6 +1,6 @@
 import Foundation
 
-// Test driver for test/nearby-lock-card.test.js: reads {bundle, lists, headings, rows} and prints what the lock screen card's rules
+// Test driver for test/nearby-lock-card.test.js: reads {bundle, lists, headings, rows, events} and prints what the lock screen card's rules
 // (native/ios/App/App/ForestNearbyCard.swift) make of each.
 
 struct Input: Codable {
@@ -10,6 +10,8 @@ struct Input: Codable {
     var lists: [String: String]
     var headings: [String: Heading]
     var rows: [String: Rows]
+    struct Events: Codable { var nowMs: Double; var places: [ForestNearbyList.Place] }
+    var events: Events
 }
 struct Output: Codable {
     struct Heading: Codable { var title: String; var icon: String? }
@@ -17,6 +19,7 @@ struct Output: Codable {
     var rows: [String: [String]] = [:]
     var empty: [String: ForestNearbyList.Empty] = [:]
     var decoded: [String] = []
+    var current: [String] = []
 }
 
 let input = try JSONDecoder().decode(Input.self, from: FileHandle.standardInput.readDataToEndOfFile())
@@ -34,6 +37,7 @@ for (name, asked) in input.headings {
 for (name, asked) in input.rows {
     out.rows[name] = ForestNearbyCard.finds(asked.kinds, atTree: asked.atTree, walk: asked.walk) { $0 }
 }
+out.current = ForestNearbyCard.current(input.events.places, nowMs: input.events.nowMs).map { $0.name }
 out.decoded.sort()
 let encoder = JSONEncoder()
 encoder.outputFormatting = [.sortedKeys]

@@ -10812,7 +10812,9 @@ test("the privacy policy says up front that a recorded walk stays on the iPhone 
   const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assertShowsText(html, "Recording a walk (iPhone app only).", "section 1 should cover walk recording");
   assertShowsText(html, "if you choose not to save it the app deletes it", "an unsaved recording is deleted");
-  assertShowsText(html, "a walk you record stays on your iPhone", "what we do not collect should cover recorded walks");
+  assertShowsText(html, "the recording of a walk stays on your iPhone", "what we do not collect should cover recorded walks");
+  assertShowsText(html, "The recording itself is never sent to us (usage data, if on, still notes your position while the app is on screen, as below)",
+    "usage data still notes the position during a recorded walk");
 });
 
 test("settings form's walking-time value is hidden from assistive tech in favour of the slider's own aria-valuetext", () => {
@@ -22315,6 +22317,25 @@ test("the lock screen card lists an event that is on within reach, and not as no
   const list = app.nearbyLockList(inputs);
   assert.deepEqual(Array.from(list.places, (place) => [place.kind, place.name, place.icon]), [["events", "Forest Fair", "event"]]);
   assert.equal(list.empty, undefined);
+});
+
+test("the lock screen card is told when each event ends, and is not given one already over", () => {
+  const inputs = nearbyCardInputs(["events", "pubs"]);
+  const hour = 60 * 60 * 1000;
+  const now = Date.now();
+  const at = (ms) => new Date(ms).toISOString();
+  const event = (name, latitude, startsAt, endsAt) => ({ name, category: "event", categoryTags: ["event"], dataSource: "event",
+    startsAt, endsAt, ...makePoint(app, latitude, 0.0431) });
+  app.state.landmarks = [
+    event("Forest Fair", 51.6613, at(now - hour), at(now + hour)),
+    event("Open Day", 51.6614, at(now - hour), null),
+    event("Morning Market", 51.6615, at(now - 3 * hour), at(now - hour)),
+    { name: "The Owl", category: "pub", categoryTags: ["pub"], ...makePoint(app, 51.6616, 0.0431) },
+  ];
+  const list = app.nearbyLockList(inputs);
+  // With no end given, an event runs for a day, as on the map.
+  assert.deepEqual(Array.from(list.places, (place) => [place.name, place.ends]),
+    [["Forest Fair", Date.parse(at(now + hour))], ["Open Day", Date.parse(at(now - hour)) + 24 * hour], ["The Owl", undefined]]);
 });
 
 test("a tree is high value only while checking it could still earn this walker something", () => {

@@ -149,13 +149,17 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         sharedFrom = here
         let done = verifiedTargets(in: list)
         let trees = list.trees?.filter { !done.contains($0.target ?? "") }.map { ForestWatchNearby.Item(name: $0.name, lat: $0.lat, lon: $0.lon, key: $0.key, tag: $0.tag, coins: $0.coins) }
-        let places = list.places?.map { ForestWatchNearby.Item(name: $0.name, lat: $0.lat, lon: $0.lon, station: $0.station, icon: $0.icon) }
+        let places = list.places.map(Self.current)?.map { ForestWatchNearby.Item(name: $0.name, lat: $0.lat, lon: $0.lon, station: $0.station, icon: $0.icon, ends: $0.ends) }
         // Nil while not known yet (as after a relaunch), which is not "off": the Watch keeps what it has.
         guard let shared = ForestWatchNearby(
             since: state.session, lifetimeMs: Self.maxDuration * 1000, earnsCoins: list.coins, withinMetres: list.withinMetres,
             trees: trees, places: places,
             metres: here.map { here in { lat, lon in here.distance(from: CLLocation(latitude: lat, longitude: lon)) } }) else { return }
         ForestWatchPlugin.setNearby(shared)
+    }
+
+    private static func current(_ places: [ForestNearbyList.Place]) -> [ForestNearbyList.Place] {
+        ForestNearbyCard.current(places, nowMs: Date().timeIntervalSince1970 * 1000)
     }
 
     // MARK: Verify
@@ -340,7 +344,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
                                                                here: metres <= ForestVerify.atTreeMetres)
             return Find(item: item, kind: "trees", metres: metres, lat: tree.lat, lon: tree.lon, url: link.url, tree: tree.key, story: tree.story)
         }.filter { $0.metres <= list.withinMetres }
-        let places = (list.places ?? []).compactMap { place -> Find? in
+        let places = Self.current(list.places ?? []).compactMap { place -> Find? in
             let metres = here.distance(from: CLLocation(latitude: place.lat, longitude: place.lon))
             guard metres <= ForestWatchNearby.reach(station: place.station, within: list.withinMetres) else { return nil }
             let item = ForestWalkActivityAttributes.NearbyItem(name: place.name, metres: Int(metres.rounded()), icon: place.icon)

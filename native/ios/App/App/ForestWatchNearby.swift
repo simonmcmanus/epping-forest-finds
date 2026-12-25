@@ -15,6 +15,8 @@ struct ForestWatchNearby: Codable, Equatable {
         var station: Bool? = nil
         /// The name of a place's picture, the widget data's; nil for a tree.
         var icon: String? = nil
+        /// When an event ends, in milliseconds since 1970; nil for anything that does not.
+        var ends: Double? = nil
 
         var isTree: Bool { key != nil }
         /// Tells one find from another.

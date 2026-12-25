@@ -64,6 +64,9 @@ const walks = {
   noCoins: { trees: [tree("a", 0)], steps: [at(2)] },
   oneCoin: { trees: [tree("a", 0, { coins: 1 })], steps: [at(2)] },
   empty: { steps: [at(0)] },
+  // The Watch driver's clock reads 1,800,000,000 s.
+  eventOver: { places: [place("Fair", 0, { ends: 1799999999000 }), place("Lodge", 100)], steps: [at(0)] },
+  eventOn: { places: [place("Fair", 0, { ends: 1800000001000 }), place("Lodge", 100)], steps: [at(0)] },
 };
 
 // What the Watch may find under "nearby" in the application context; "" is how the iPhone says off.
@@ -170,4 +173,9 @@ check("at a tree the Watch says which tag to look for, and what a verify pays wh
   assert.equal(out.walks.noCoins[0].text, "Look for tag 0042");
   assert.equal(out.walks.oneCoin[0].text, "Look for tag 0042. Verify it on your iPhone to earn a coin");
   assert.equal(out.walks.approach[3].text, "Look for tag 0042. Verify it on your iPhone to earn 11 coins");
+});
+
+check("the Watch drops an event that has ended since the iPhone sent it", () => {
+  assert.deepEqual(sights("eventOver"), [["away", "Lodge"]]);
+  assert.deepEqual(sights("eventOn"), [["at", "Fair"]]);
 });

@@ -165,6 +165,9 @@ function nearbyLockPlaces(here, filters) {
       const water = type === "water";
       const path = `/nearby#${routeParam(water ? "water" : "place", water ? waterHashKey(item) : placeHashKey(item))}`;
       if (found.has(path)) continue;
+      // An event carries its end, so the locked phone can drop it; one that ended since the map loaded is left out.
+      const times = !water && isEventCategory(item) ? eventTimeWindow(item) : null;
+      if (times && times.ends < Date.now()) continue;
       // The filter the app names it under, when that one is on.
       const label = water ? filter : placeLabelFilterKey(item);
       const kind = filters.includes(label) ? label : filter;
@@ -175,6 +178,7 @@ function nearbyLockPlaces(here, filters) {
           name: nearbyLockPlaceName(water ? item.name : placeTitle(item), kind),
           icon: (!water && placeIconSlug(item)) || filterKindIconSlug(kind),
           ...(NEARBY_LOCK_STATION_FILTERS.has(kind) ? { station: true } : {}),
+          ...(times ? { ends: times.ends } : {}),
         },
       });
     }

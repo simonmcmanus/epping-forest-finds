@@ -58,6 +58,9 @@ const asked = {
   atTree: rows(["trees", "pubs"], { atTree: true }),
   nothing: rows([]),
 };
+const place = (name, extra = {}) => ({ kind: "events", name, lat: 51.65, lon: 0.04, icon: "event", path: "/nearby", ...extra });
+// The list was made while both events were on; the card reads it later. The pub is as an older app sends it.
+const events = { nowMs: 2000, places: [place("Over", { ends: 1000 }), place("On", { ends: 3000 }), place("Pub", { kind: "pubs" })] };
 
 let out;
 if (!skip) {
@@ -69,8 +72,8 @@ if (!skip) {
       path.join(ROOT, "native", "test-nearby-card", "main.swift")];
     execFileSync(SWIFTC, ["-swift-version", "5", "-o", driver, ...sources], { stdio: ["ignore", "pipe", "pipe"] });
     const run = (input) => JSON.parse(execFileSync(driver, { input: JSON.stringify(input) }));
-    const nothing = { lists: {}, headings: {}, rows: {} };
-    out = run({ ...nothing, lists, headings, rows: asked, bundle: bundled(path.join(dir, "squares"), JSON.stringify({ towns })) });
+    const nothing = { lists: {}, headings: {}, rows: {}, events: { nowMs: 0, places: [] } };
+    out = run({ ...nothing, lists, headings, rows: asked, events, bundle: bundled(path.join(dir, "squares"), JSON.stringify({ towns })) });
     // As native/scripts/sync-www.js writes it into the app.
     out.real = run({ ...nothing, headings: Object.fromEntries(grid.map((point, index) => [index, point])),
       bundle: bundled(path.join(dir, "real"), compactJson(townsFile, false)) }).headings;
@@ -113,4 +116,8 @@ check("one small row under the closest find: the walk, else one more find of ano
 check("a list from an older app still reads, and a current one carries what to say when nothing is near", () => {
   assert.deepEqual(out.decoded, ["now", "old"]);
   assert.deepEqual(out.empty, { now: { icons: ["cow"], text: "No cows within 30 min" } });
+});
+
+check("an event that has ended since the list was made is dropped from the locked card", () => {
+  assert.deepEqual(out.current, ["On", "Pub"]);
 });

@@ -31,6 +31,8 @@ struct ForestNearbyList: Codable {
         /// The website path the app opens for it.
         var path: String
         var station: Bool?
+        /// When an event ends, in milliseconds since 1970; nil for anything that does not.
+        var ends: Double?
     }
 
     struct Walk: Codable {
@@ -96,6 +98,11 @@ enum ForestNearbyCard {
             last = point
         }
         return inside
+    }
+
+    /// The places still there: the list is chosen while the app is on screen and read for up to three hours after.
+    static func current(_ places: [ForestNearbyList.Place], nowMs: Double) -> [ForestNearbyList.Place] {
+        places.filter { $0.ends.map { $0 >= nowMs } ?? true }
     }
 
     /// The finds the card draws, from all of them nearest first: the closest (large), and one small row under it. The walk

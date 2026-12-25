@@ -496,10 +496,14 @@ private struct NearbyCard: View {
     }
 
     private func layout(gap: CGFloat, rows: [ForestWalkActivityAttributes.NearbyItem], story: String? = nil, lines: Int = 0) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // A story or a button needs the height: the heading then takes only its caption line.
+        let compact = words.story != nil || words.linkTitle != nil
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.s2) {
-                if let icon = state.townIcon { Picture(path: "icons/\(icon).png", points: 22).frame(width: 20, height: 22) }
-                Text(state.title).font(Fonts.heading(16)).foregroundStyle(Theme.ink)
+                if let icon = state.townIcon {
+                    Picture(path: "icons/\(icon).png", points: compact ? 16 : 22).frame(width: compact ? 16 : 20, height: compact ? 16 : 22)
+                }
+                Text(state.title).font(Fonts.heading(compact ? 12 : 16)).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
