@@ -50,11 +50,19 @@ async function pitch(page, { heading } = {}) {
   expect(await page.evaluate(() => tiltActive()), "3D tilt is on").toBe(true);
 }
 
-async function selectPlace(page) {
-  const row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").first();
+/**
+ * Selects a place from the Nearby list and returns its key. With no `key` it takes the first row, which depends on
+ * the heading and on when the list last re-sorted: a comparison of two selections passes the first one's key to the
+ * second, so both frame the same place.
+ */
+async function selectPlace(page, key) {
+  const byKey = key ? `[data-overview-key="${key}"]` : "[data-overview-key]";
+  const row = page.locator(`#inspectorBody [data-overview-type]:not([data-overview-type=cow])${byKey}`).first();
   await expect(row).toBeVisible();
+  const selected = await row.getAttribute("data-overview-key");
   await row.click();
   await page.waitForFunction(() => Boolean(state.selected));
+  return selected;
 }
 
 /**
@@ -67,8 +75,8 @@ async function withoutMappedPaths(page) {
   await page.route("**/data/local-paths.geojson*", empty);
 }
 
-/** Selects the first place, optionally from a free pan, and returns where the camera settles. */
-async function selectAndMeasure(page, { heading, panFirst, flat = false }) {
+/** Selects a place (see selectPlace), optionally from a free pan, and returns where the camera settles. */
+async function selectAndMeasure(page, { heading, panFirst, flat = false, key }) {
   await withoutMappedPaths(page);
   await setup(page, "/nearby");
   await pitch(page, { heading });
@@ -90,10 +98,10 @@ async function selectAndMeasure(page, { heading, panFirst, flat = false }) {
     });
     expect(await page.evaluate(() => state.freePan), "the map is free panned").toBe(true);
   }
-  await selectPlace(page);
+  const selected = await selectPlace(page, key);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
-  return page.evaluate(() => {
+  const framing = await page.evaluate(() => {
     const target = selectedCompassTarget();
     const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
     const drawn = (p) => { const s = worldToScreen(p); return { x: s.x, y: s.y }; };
@@ -105,6 +113,7 @@ async function selectAndMeasure(page, { heading, panFirst, flat = false }) {
       user: drawn(state.userLocation.point),
     };
   });
+  return { ...framing, key: selected };
 }
 
 for (const [label, heading] of [["pitch only", undefined], ["live compass", 40]]) {
@@ -121,14 +130,14 @@ for (const [label, heading] of [["pitch only", undefined], ["live compass", 40]]
 
   test(`${label}: selecting from a tilted free pan frames it the same as selecting at rest`, async ({ page }) => {
     const panned = await selectAndMeasure(page, { heading, panFirst: true });
-    const atRest = await selectAndMeasure(page, { heading, panFirst: false });
+    const atRest = await selectAndMeasure(page, { heading, panFirst: false, key: panned.key });
     expect(Math.abs(panned.scale - atRest.scale) / atRest.scale, "same zoom").toBeLessThan(0.02);
     expect(Math.abs(panned.place.x - atRest.place.x), "place lands at the same x").toBeLessThan(4);
     expect(Math.abs(panned.place.y - atRest.place.y), "place lands at the same y").toBeLessThan(4);
     // With a heading the fit is solved against the pitch the map is drawn at, so a pitched map frames the place
     // markedly tighter than a level one. Pitch only keeps the flat fit, which is the same at any pitch.
     if (Number.isFinite(heading)) {
-      const level = await selectAndMeasure(page, { heading, panFirst: false, flat: true });
+      const level = await selectAndMeasure(page, { heading, panFirst: false, flat: true, key: panned.key });
       expect(panned.scale / level.scale, "the pitched fit is tighter than the level one").toBeGreaterThan(1.5);
     }
   });
@@ -166,7 +175,7 @@ test("with a live compass and pitch, the zoom holds after a place is selected", 
  * later correction can move it. `panFirst` drags the tilted map away (a free pan) and turns the phone on the
  * spot meanwhile, so the pan holds an older heading than the live one.
  */
-async function firstSelectionDestination(page, { heading, panFirst }) {
+async function firstSelectionDestination(page, { heading, panFirst, key }) {
   await setup(page, "/nearby");
   await pitch(page, { heading });
   await page.evaluate(() => { ensureRoutingGraph(); });
@@ -204,9 +213,9 @@ async function firstSelectionDestination(page, { heading, panFirst }) {
     };
   });
   try {
-    await selectPlace(page);
+    const selected = await selectPlace(page, key);
     await page.waitForFunction(() => window.__firstDestination != null);
-    return await page.evaluate(() => window.__firstDestination);
+    return { ...await page.evaluate(() => window.__firstDestination), key: selected };
   } finally {
     await page.evaluate(() => window.__restoreMoveCamera()).catch(() => {});
   }
@@ -215,7 +224,7 @@ async function firstSelectionDestination(page, { heading, panFirst }) {
 for (const [label, heading] of [["pitch only", undefined], ["live compass", 40]]) {
   test(`${label}: the first camera destination for a selection from a tilted free pan is the at-rest framing`, async ({ page }) => {
     const panned = await firstSelectionDestination(page, { heading, panFirst: true });
-    const atRest = await firstSelectionDestination(page, { heading, panFirst: false });
+    const atRest = await firstSelectionDestination(page, { heading, panFirst: false, key: panned.key });
     expect(Math.abs(panned.scale - atRest.scale) / atRest.scale, "same zoom").toBeLessThan(0.02);
     expect(Math.abs(panned.tx - atRest.tx), "same horizontal placement").toBeLessThan(6);
     expect(Math.abs(panned.ty - atRest.ty), "same vertical placement").toBeLessThan(6);
