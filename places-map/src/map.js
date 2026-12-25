@@ -691,8 +691,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const within = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
   /* pixels of the scene to a map unit in the middle of the view */
   const grainOf = () => size().dpr * ppuNow();
-  /* this painting of this ground will do for what is in view now: its streets are not much wider than they would be */
-  const serves = (at, scale) => !!at && scale > Math.min(FINEST, grainOf()) * 0.75 && within(inView(0), at) && near.plans === plans();
+  /* the finer painting there is will do for what is in view now: one made for here, at this scale, would have its streets much the same width */
+  const serves = (scale) => !!near.at && near.scale > scale * 0.9 && within(inView(0), near.at) && near.plans === plans();
   /* the towns whose streets are known */
   const plans = () => W.towns.filter((t) => t.fine).map((t) => t.i).join();
   const looking = () => shown === 1 && !dive.on && !!kit;
@@ -718,11 +718,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const mid = up || W.townOf([view.x, view.z]);
     const has = mid?.own?.full ? mid.own.grain : !up && land.full ? GROUND[i] : GROUND_SMALL;
     if (grainOf() < has * 1.3) return dropNear();
-    if (near.painting || serves(near.at, near.scale)) return;
-    near.painting = true;
     const at = inView(0.12);
-    const known = plans();
     const scale = Math.min(FINEST, grainOf(), Math.sqrt(PATCH[i] / ((at[2] - at[0]) * (at[3] - at[1]))));
+    if (near.painting || serves(scale)) return;
+    near.painting = true;
+    const known = plans();
     /* moved on from while it was being painted: there is no use for it any more */
     const watch = async (whole) => {
       await turn(whole);
