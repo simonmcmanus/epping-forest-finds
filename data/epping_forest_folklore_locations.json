@@ -7825,23 +7825,24 @@
       },
       "location_precision": "gps_precise",
       "address": "41/43 Billet Road, Walthamstow E17",
-      "story": "Site of “Moones” where lived George Monoux Mayor of London Local benefactor 1477-1543",
+      "story": "George Monoux was born by 1465, not in 1477 as the plaque says. Plaque wording: “Site of “Moones” where lived George Monoux Mayor of London Local benefactor 1477-1543”",
       "plaque": {
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "George Monoux",
-        "inscription_or_summary": "Site of “Moones” where lived George Monoux Mayor of London Local benefactor 1477-1543",
+        "inscription_or_summary": "George Monoux was born by 1465, not in 1477 as the plaque says. Plaque wording: “Site of “Moones” where lived George Monoux Mayor of London Local benefactor 1477-1543”",
         "public_location": true,
         "era": {
           "year": null,
-          "reason": "The inscription gives only life dates (1477-1543), not when George Monoux came to live here.",
+          "reason": "The inscription gives only life dates, not when George Monoux came to live here.",
           "verifiedOn": "2026-12-25"
         }
       },
-      "notes": "OpenPlaques plaque 9632 (blue plaque). Wording as recorded by the sources.",
+      "notes": "OpenPlaques plaque 9632 (blue plaque). Wording as recorded by the sources. The plaque gives 1477; he was born by 1465, so the correction leads, with the plaque wording quoted after it. Wikipedia puts his death in February 1544, which is 1543 in the old calendar that began the year on 25 March, so the plaque's 1543 is left.",
       "confidence": "high for plaque/address, high for coordinate",
       "sources": [
         "https://openplaques.org/plaques/9632",
-        "https://www.blueplaques.net/show_images.php?search_id=id!3009"
+        "https://www.blueplaques.net/show_images.php?search_id=id!3009",
+        "https://en.wikipedia.org/wiki/George_Monoux"
       ],
       "external_links": [
         {
@@ -7853,6 +7854,11 @@
           "title": null,
           "url": "https://www.blueplaques.net/show_images.php?search_id=id!3009",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://en.wikipedia.org/wiki/George_Monoux",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true
@@ -8094,11 +8100,11 @@
       },
       "location_precision": "mapped_plaque_point",
       "address": "14B Orford Road, Walthamstow E17",
-      "story": "The Old Town Hall. Grade II Listed building. The first Waltham Forest Town Hall erected in 1876, originally incorporating an earlier public hall. Replaced by the present Town Hall in Forest Road in 1941 and for many years part of Connaught Hospital. Restored 1994",
+      "story": "In 1876 this became Walthamstow's town hall, not Waltham Forest's: the borough of Waltham Forest was not formed until 1965. Plaque wording: “The Old Town Hall. Grade II Listed building. The first Waltham Forest Town Hall erected in 1876, originally incorporating an earlier public hall. Replaced by the present Town Hall in Forest Road in 1941 and for many years part of Connaught Hospital. Restored 1994”",
       "plaque": {
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Walthamstow Old Town Hall",
-        "inscription_or_summary": "The Old Town Hall. Grade II Listed building. The first Waltham Forest Town Hall erected in 1876, originally incorporating an earlier public hall. Replaced by the present Town Hall in Forest Road in 1941 and for many years part of Connaught Hospital. Restored 1994",
+        "inscription_or_summary": "In 1876 this became Walthamstow's town hall, not Waltham Forest's: the borough of Waltham Forest was not formed until 1965. Plaque wording: “The Old Town Hall. Grade II Listed building. The first Waltham Forest Town Hall erected in 1876, originally incorporating an earlier public hall. Replaced by the present Town Hall in Forest Road in 1941 and for many years part of Connaught Hospital. Restored 1994”",
         "public_location": true,
         "era": {
           "year": 1876,
@@ -8107,11 +8113,12 @@
           "verifiedOn": "2026-12-25"
         }
       },
-      "notes": "OpenPlaques plaque 9652 (blue plaque). Wording as recorded by the sources.",
+      "notes": "OpenPlaques plaque 9652 (blue plaque). Wording as recorded by the sources. The plaque calls it a Waltham Forest town hall; British History Online records that Walthamstow's local board bought and enlarged the hall as its town hall in 1876, and that Waltham Forest was formed in 1965. The correction leads, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address, high for coordinate",
       "sources": [
         "https://openplaques.org/plaques/9652",
-        "https://www.blueplaques.net/show_images.php?search_id=id!2993"
+        "https://www.blueplaques.net/show_images.php?search_id=id!2993",
+        "https://www.british-history.ac.uk/node/35865"
       ],
       "external_links": [
         {
@@ -8123,6 +8130,11 @@
           "title": null,
           "url": "https://www.blueplaques.net/show_images.php?search_id=id!2993",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.british-history.ac.uk/node/35865",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true,
@@ -8254,29 +8266,41 @@
       },
       "location_precision": "gps_precise",
       "address": "Low Hall Pumphouse, Low Hall Lane, Walthamstow E17",
-      "story": "Low Hall Pump House. Grade II Listed building. Victorian sewerage pumping station built by Walthamstow Urban District Council in 1885, with two surviving C-type steam engines circa 1897",
+      "story": "Walthamstow's local board built this in 1877, not the Urban District Council in 1885. The council only replaced the board in 1895. Plaque wording: “Low Hall Pump House. Grade II Listed building. Victorian sewerage pumping station built by Walthamstow Urban District Council in 1885, with two surviving C-type steam engines circa 1897”",
       "plaque": {
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Low Hall Pump House",
-        "inscription_or_summary": "Low Hall Pump House. Grade II Listed building. Victorian sewerage pumping station built by Walthamstow Urban District Council in 1885, with two surviving C-type steam engines circa 1897",
+        "inscription_or_summary": "Walthamstow's local board built this in 1877, not the Urban District Council in 1885. The council only replaced the board in 1895. Plaque wording: “Low Hall Pump House. Grade II Listed building. Victorian sewerage pumping station built by Walthamstow Urban District Council in 1885, with two surviving C-type steam engines circa 1897”",
         "public_location": true,
         "era": {
-          "year": 1885,
-          "basis": "The inscription says the pumping station was built in 1885.",
-          "source": "https://openplaques.org/plaques/9658",
+          "year": 1877,
+          "basis": "Historic England dates the pump house to 1877, with its engines installed in 1897.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1379203",
           "verifiedOn": "2026-12-25"
         }
       },
-      "notes": "OpenPlaques plaque 9658 (blue plaque). Wording as recorded by the sources.",
+      "notes": "OpenPlaques plaque 9658 (blue plaque). Wording as recorded by the sources. The plaque says 1885 and names the Urban District Council. Historic England (list entry 1379203) dates the pump house 1877, and British History Online records that the local board built the Low Hall works in 1875-7 and was replaced by the council in 1895. The list entry itself says “for Walthamstow Urban District Council”, which the 1895 date rules out. The correction leads, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address, high for coordinate",
       "sources": [
-        "https://openplaques.org/plaques/9658"
+        "https://openplaques.org/plaques/9658",
+        "https://historicengland.org.uk/listing/the-list/list-entry/1379203",
+        "https://www.british-history.ac.uk/node/35865"
       ],
       "external_links": [
         {
           "title": null,
           "url": "https://openplaques.org/plaques/9658",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://historicengland.org.uk/listing/the-list/list-entry/1379203",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.british-history.ac.uk/node/35865",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true
@@ -12388,6 +12412,7 @@
     "https://en.wikipedia.org/wiki/Epping_(UK_Parliament_constituency)": "Epping (UK Parliament constituency) - Wikipedia",
     "https://en.wikipedia.org/wiki/Epping_Forest": "Epping Forest - Wikipedia",
     "https://en.wikipedia.org/wiki/Essex_Wives": "Essex Wives - Wikipedia",
+    "https://en.wikipedia.org/wiki/George_Monoux": "George Monoux - Wikipedia",
     "https://en.wikipedia.org/wiki/Holy_Innocents_Church%2C_High_Beach": "Holy Innocents Church, High Beach - Wikipedia",
     "https://en.wikipedia.org/wiki/Jack_Rann": "Jack Rann - Wikipedia",
     "https://en.wikipedia.org/wiki/Leytonstone": "Leytonstone - Wikipedia",
@@ -12706,12 +12731,14 @@
     "https://www.blueplaques.net/show_images.php?search_id=id!9739": "A. S. Jasper: photograph - Blue Plaques Places (blueplaques.net)",
     "https://www.blueplaques.net/show_images.php?search_id=id!9741": "Beryl Swain: photograph - Blue Plaques Places (blueplaques.net)",
     "https://www.british-history.ac.uk/node/35859": "Leyton: Education and charities | British History Online",
+    "https://www.british-history.ac.uk/node/35865": "Walthamstow: Local government and public services | British History Online",
     "https://www.englandfootball.com/articles/2024/Oct/02/viv-anderson-england-first-black-international-story": "Viv Anderson 'proud and privileged' to be England first Black player | England Football",
     "https://www.waymarking.com/waymarks/WMP308_Margaret_of_York_Highbridge_Street_Waltham_Abbey_Essex_UK": "Margaret of York - Highbridge Street, Waltham Abbey, Essex, UK - Blue Plaques on Waymarking.com",
     "https://walthamforestecho.co.uk/2021/08/23/dawns-blue-plaque/": "Dawn's blue plaque - Waltham Forest Echo",
     "https://walthamforestecho.co.uk/2024/10/07/historian-says-council-not-interested-in-honouring-waltham-forests-industrial-heritage/": "Historian says council not interested in honouring Waltham Forest's industrial heritage - Waltham Forest Echo",
     "https://historicengland.org.uk/listing/the-list/list-entry/1065588": "Leytonstone House, listing 1065588 - Historic England",
     "https://historicengland.org.uk/listing/the-list/list-entry/1065608": "Squire's Almshouses, listing 1065608 - Historic England",
+    "https://historicengland.org.uk/listing/the-list/list-entry/1379203": "The Pump House, listing 1379203 - Historic England",
     "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf": "Waltham Abbey character appraisal - Epping Forest District Council"
   }
 }
