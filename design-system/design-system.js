@@ -220,7 +220,7 @@
   function christmasRobinDemo() {
     const figure = demo("christmas-robin", {
       title: "Perched robin (tap to hop and turn round)", html: "",
-      classes: [".christmas-robin", ".christmas-snow", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-snow-fall", "--snow-flake"],
+      classes: [".christmas-robin", ".christmas-snow", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-robin-leave", "--motion-robin-return", "--motion-snow-fall", "--snow-flake"],
       source: "js/christmas-robin.js; css/map-ui.css",
       note: "In the app it flies in once a session to the Nearby panel while snow falls for about four seconds. Every now and then it hops to the panel title, pecks it and hops back. With reduced motion it is already perched and there is no snow.",
     });
@@ -241,8 +241,10 @@
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"],
       ["--motion-robin-flight", "the Christmas robin flying in to the Nearby panel", "--ease-out"],
       ["--motion-robin-peck", "one of the robin's two pecks on landing", "--ease-in-out"],
-      ["--motion-robin-hop", "the robin hopping to the panel title, and back", "--ease-out"],
+      ["--motion-robin-hop", "the robin hopping to the panel title and back, or along the panel edge", "--ease-out"],
       ["--motion-robin-visit-peck", "one of the robin's three pecks at the title", "--ease-in-out"],
+      ["--motion-robin-leave", "the robin crouching and flying off as its panel goes", "--ease-in-out"],
+      ["--motion-robin-return", "the robin swooping back in and landing", "--ease-out"],
       ["--motion-snow-fall", "one snowflake falling over the map at Christmas", "linear"],
       ["--motion-entrance", "the first-load map spreading out from the reader, with the walking ring growing", "--ease-in-out"],
       ["--motion-stagger", "the gap between pieces or list rows that arrive one after another on first load", "--ease-out"]];

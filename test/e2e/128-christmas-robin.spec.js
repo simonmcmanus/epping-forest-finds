@@ -78,6 +78,34 @@ const awayFromPerch = (page) => page.evaluate(() => {
   return Math.abs((bird.left + bird.width / 2) - (button.left + button.width / 2));
 });
 
+// The robin's performances (taking off, swooping back, hopping along) are over in under a second, so each is held as it
+// starts and stepped through by hand.
+const holdPerformances = (page) => page.evaluate(() => {
+  document.addEventListener("animationstart", (event) => {
+    if (!/^christmas-robin-(leave|return|cross)$/.test(event.animationName)) return;
+    if (window.__robinHeld === event.animationName) return; // stepped back into it, or played on
+    // Kept, as a paused one stepped past its end is no longer listed, and would be left paused.
+    window.__robinMoving = document.querySelector(".christmas-robin").getAnimations({ subtree: true });
+    window.__robinMoving.forEach((a) => a.pause());
+    window.__robinHeld = event.animationName;
+  }, true);
+});
+const heldPerformance = (page, name) => page.waitForFunction((wanted) => /** @type {any} */ (window).__robinHeld === wanted, name);
+const playPerformance = (page) => page.evaluate(() => window.__robinMoving.forEach((a) => a.play()));
+const birdBox = (page) => page.evaluate(() => document.querySelector(".christmas-robin svg").getBoundingClientRect().toJSON());
+// Where the bird's drawing is at each time of the held performance, and whether a tap on it there would reach the robin.
+const birdAt = (page, times) => page.evaluate((list) => list.map((time) => {
+  window.__robinMoving.forEach((a) => { a.currentTime = time; });
+  const box = document.querySelector(".christmas-robin-flight").getBoundingClientRect();
+  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  return { ...document.querySelector(".christmas-robin svg").getBoundingClientRect().toJSON(), tappable: Boolean(hit?.closest(".christmas-robin")) };
+}), times);
+// Every performance is over: nothing moving, and no class of one left behind.
+async function expectAtRest(page) {
+  await expect(page.locator(".christmas-robin:is(.is-leaving, .is-returning, .is-crossing)")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
+}
+
 async function openSettled(page) {
   await open(page, { timers: true });
   await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
@@ -231,7 +259,8 @@ test.describe("with motion", () => {
     await expect(page.locator(".christmas-robin")).not.toHaveClass(/is-arriving/);
     await page.evaluate(() => document.getElementById("inTheWay").remove());
     await expectPerched(page);
-    expect(await page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
+    // Its swoop back ends, and the arrival is not part of it.
+    await expect.poll(() => page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
     await page.clock.fastForward(9_000);
     await expect(visiting(page)).toHaveCount(1);
   });
@@ -369,6 +398,7 @@ test.describe("with motion", () => {
 
     await page.evaluate(() => setInspectorMinimized(false));
     await expectPerched(page);
+    await expectAtRest(page);
     await waitForUiToSettle(page);
     await page.clock.fastForward(40_000);
     await expect(visiting(page)).toHaveCount(1);
@@ -377,6 +407,95 @@ test.describe("with motion", () => {
     // Nor while a dialog is open.
     await page.clock.fastForward(40_000);
     await expect(visiting(page)).toHaveCount(0);
+  });
+
+  test("the robin takes off when another screen opens, and swoops back in with Nearby", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    await holdPerformances(page);
+    const perch = await birdBox(page);
+
+    await page.click("#settingsToggle");
+    await heldPerformance(page, "christmas-robin-leave");
+    const [start, rising, gone] = await birdAt(page, [0, 340, 700]);
+    // From where it stood, up and then off the top of the screen, and never in the way of a tap.
+    expect(Math.abs(start.left - perch.left)).toBeLessThanOrEqual(3);
+    expect(Math.abs(start.top - perch.top)).toBeLessThanOrEqual(8);
+    expect(rising.top).toBeLessThan(perch.top - 30);
+    expect(gone.bottom).toBeLessThanOrEqual(0);
+    expect([start.tappable, rising.tappable]).toEqual([false, false]);
+    await playPerformance(page);
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+
+    await page.click("#nearbyToggle");
+    await heldPerformance(page, "christmas-robin-return");
+    const [off, swooping, landed] = await birdAt(page, [0, 405, 900]);
+    // From off the left edge, and on screen well before it lands.
+    expect(off.right).toBeLessThanOrEqual(0);
+    expect(swooping.left).toBeGreaterThan(0);
+    expect(swooping.right).toBeLessThan(landed.left - 30);
+    expect(Math.abs(landed.left - perch.left)).toBeLessThanOrEqual(2);
+    expect(Math.abs(landed.top - perch.top)).toBeLessThanOrEqual(2);
+    await playPerformance(page);
+    await expectAtRest(page);
+    await expectPerched(page);
+    // No second snow or first-visit flight.
+    await expect(snow(page)).toHaveCount(0);
+  });
+
+  test("switching back and forth quickly leaves the robin perched, and it still visits the title", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    await page.evaluate(() => {
+      window.__robinMoves = [];
+      document.addEventListener("animationstart", (event) => window.__robinMoves.push(event.animationName), true);
+    });
+    for (let i = 0; i < 2; i += 1) {
+      await page.click("#settingsToggle");
+      await expect(page.locator(".christmas-robin.is-leaving")).toHaveCount(1);
+      await page.click("#nearbyToggle");
+      await expect(page.locator(".christmas-robin.is-returning")).toHaveCount(1);
+    }
+    await expectAtRest(page);
+    await expectPerched(page);
+    const moves = await page.evaluate(() => window.__robinMoves);
+    expect(moves).toContain("christmas-robin-leave");
+    expect(moves).toContain("christmas-robin-return");
+    await waitForUiToSettle(page);
+    await page.clock.fastForward(40_000);
+    await expect(visiting(page)).toHaveCount(1);
+  });
+
+  test("a dialog hides a departing robin at once", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    await holdPerformances(page);
+    await page.click("#settingsToggle");
+    await heldPerformance(page, "christmas-robin-leave");
+    await page.evaluate(() => openFilterSetup());
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+  });
+
+  test("the robin hops across the sheet to a clear spot instead of jumping there", { tag: "@desktop" }, async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) > 760, "beside the side panel there is nowhere else on the edge to go");
+    await openSettled(page);
+    await holdPerformances(page);
+    const usual = await birdBox(page);
+    await page.evaluate(() => {
+      const box = document.querySelector(".christmas-robin").getBoundingClientRect();
+      const button = document.createElement("button");
+      button.id = "inTheWay";
+      button.setAttribute("aria-label", "In the way");
+      Object.assign(button.style, { position: "fixed", left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px`, zIndex: "50" });
+      document.body.append(button);
+    });
+    await heldPerformance(page, "christmas-robin-cross");
+    const [from, over, to] = await birdAt(page, [0, 300, 600]);
+    expect(Math.abs(from.left - usual.left)).toBeLessThanOrEqual(3);
+    expect(to.left).toBeLessThan(usual.left - 30);
+    expect(over.left).toBeLessThan(from.left);
+    expect(over.left).toBeGreaterThan(to.left);
+    expect(over.top).toBeLessThan(to.top - 8);
+    await playPerformance(page);
+    await expectAtRest(page);
   });
 });
 
@@ -551,7 +670,7 @@ test("the robin still moves off a button that is only restyled into view just af
   // Away from the panel, and no node is added or removed: only its style changes.
   await page.evaluate(() => { document.getElementById("inTheWay").style.display = ""; });
   // What a visible robin is sitting on: nothing once it has moved along the edge, or hidden.
-  const under = async () => (await page.locator(".christmas-robin").isVisible() ? page.evaluate(underRobin) : []);
+  const under = async () => (await page.locator(".christmas-robin:not(.is-leaving)").isVisible() ? page.evaluate(underRobin) : []);
   await page.clock.runFor(100);
   expect(await under()).toContain("inTheWay"); // too soon to look again
   await page.clock.runFor(400);

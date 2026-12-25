@@ -31,7 +31,7 @@
      --ease-in-out is for things that travel and stop. Each is switched off under prefers-reduced-motion where it moves anything. */
   --motion-fast: 120ms; --motion-base: 200ms; --motion-slow: 280ms;
   /* Longer roles: a screen or panel sliding (also the nav highlight), a loading spinner turn, a shimmer sweep and a "look here" pulse. */
-  --motion-robin-flight: 1.4s; --motion-robin-peck: 700ms; --motion-robin-hop: 600ms; --motion-robin-visit-peck: 450ms; --motion-snow-fall: 2.6s;
+  --motion-robin-flight: 1.4s; --motion-robin-peck: 700ms; --motion-robin-hop: 600ms; --motion-robin-visit-peck: 450ms; --motion-robin-leave: 700ms; --motion-robin-return: 900ms; --motion-snow-fall: 2.6s;
   --snow-flake: #ffffff; --snow-flake-edge: #9fb4c4;
   --motion-screen: 380ms; --motion-spin: 1.1s; --motion-shimmer: 1.3s; --motion-attention: 1.5s;
   /* The first-load entrance (js/entrance.js): the map spreading out from the reader, and the gap between pieces dealt in turn. */
