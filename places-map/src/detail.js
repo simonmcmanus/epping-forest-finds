@@ -628,7 +628,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       u.bulk.value = treeSize(apart);
       u.giant.value.set(giant * like.crowns, 1 - (fine ? there : 0));
       u.lean.value = lean;
-      u.sway.value = breeze ? S.sway * 0.8 : 0;
+      u.sway.value = breeze ? S.sway * (0.8 + 0.4 * u.giant.value.y) : 0;
       if (!fine) return;
       const near = like.roads * Math.pow(Math.max(1, ppu / like.roads), there);
       const { shared } = t;
