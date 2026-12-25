@@ -11,11 +11,13 @@ async function openAsIPhoneApp(page, path) {
   await mockCowApi(page);
   await page.addInitScript(() => {
     window.__watchSent = [];
+    window.__watchDestinations = [];
     window.__FORCE_NATIVE_SHIM__ = {
       platform: "ios",
       plugins: {
         ForestWatch: {
           send: async ({ snapshot }) => { window.__watchSent.push(JSON.parse(snapshot)); },
+          destination: async ({ destination }) => { window.__watchDestinations.push(destination && JSON.parse(destination)); },
           addListener: (event, callback) => { window.__watchCheckIn = callback; return { remove() {} }; },
           pending: async () => ({ checkIns: [] }),
           ack: async () => {},
@@ -69,4 +71,61 @@ test("a Watch check-in saved before the app was closed is shown once the walks l
   await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}")["save-the-forest"]?.reached, PROGRESS_KEY)).toEqual([1]);
   await page.evaluate(() => openWalk("save-the-forest"));
   await expect(page.locator("#inspectorBody .walk-stop-row.is-reached[data-walk-stop='1']")).toBeVisible();
+});
+
+test("the Watch is told which of a walk's coins came from another device", async ({ page }) => {
+  await openAsIPhoneApp(page, "/walks/save-the-forest");
+  await expect.poll(async () => (await latest(page))?.coins.total).toBeGreaterThan(0);
+  expect((await latest(page)).coins.brought).toBeUndefined();
+
+  // A verify brought over by a sync, then the walk screen redrawn.
+  await page.evaluate(() => {
+    const cp = checkpointsFor("save-the-forest", walkCheckpointsData).find(checkpointEarnsCoin);
+    communityWriteLocal({ [`tree:${cp.feature.recordNumber}`]: { id: "theirs", status: "VERIFIED", ts: 1, counted: true, remote: true } });
+    openWalk("save-the-forest");
+  });
+  await expect.poll(async () => (await latest(page)).coins.earned).toBe(1);
+  expect((await latest(page)).coins.brought).toBe(1);
+});
+
+test("a place picked on the iPhone becomes the Watch's destination until it is closed", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 51.6553, longitude: 0.0406, accuracy: 8 });
+  await openAsIPhoneApp(page, "/nearby");
+  const destination = () => page.evaluate(() => window.__watchDestinations.at(-1));
+  await expect.poll(destination).toBe("");
+  await page.evaluate(() => navigator.geolocation.getCurrentPosition((position) => applyLocationFix(position)));
+  await page.locator("#inspectorBody .nearest-walk").first().click();
+  await expect.poll(async () => (await destination())?.icon).toBeTruthy();
+  await page.locator("#inspectorBack").click();
+  await expect.poll(destination).toBe("");
+});
+
+test("a walk stop the Watch would not point to by itself becomes its destination while navigating to it", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 51.6553, longitude: 0.0406, accuracy: 8 });
+  await openAsIPhoneApp(page, "/nearby");
+  await page.evaluate(() => navigator.geolocation.getCurrentPosition((position) => applyLocationFix(position)));
+  const destination = () => page.evaluate(() => window.__watchDestinations.at(-1));
+  const stopName = (walkId, index) => page.evaluate(([id, i]) => loadedWalkById(id).stops[i].name, [walkId, index]);
+  await page.evaluate(() => openWalk("save-the-forest"));
+  await expect.poll(async () => (await latest(page))?.walkId).toBe("save-the-forest");
+
+  // Another stop than the next one.
+  await page.evaluate(() => setWalkView({ stopIndex: 2 }));
+  await expect.poll(async () => (await destination())?.name).toBe(await stopName("save-the-forest", 2));
+  expect((await destination()).icon).toBe("walking-large");
+
+  // The next stop is the walk the Watch already follows.
+  await page.evaluate(() => setWalkView({ stopIndex: 0 }));
+  await expect.poll(destination).toBe("");
+  await page.evaluate(() => setWalkView({ stopIndex: 2 }));
+  await expect.poll(async () => (await destination())?.name).toBeTruthy();
+  await page.evaluate(() => setWalkView({}));
+  await expect.poll(destination).toBe("");
+
+  // A trail walk is never sent to the Watch, so even its first stop is a destination.
+  const trail = await page.evaluate(() => loadedWalks().find((walk) => walk.routeKind).id);
+  await page.evaluate((id) => { openWalk(id); setWalkView({ stopIndex: 0 }); }, trail);
+  await expect.poll(async () => (await destination())?.name).toBe(await stopName(trail, 0));
 });

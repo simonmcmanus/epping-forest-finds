@@ -1,8 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 
 const {
   collectUrls,
@@ -15,7 +15,7 @@ const {
 } = require("../scripts/generate-sitemap.js");
 
 function makeSite({ reports = [], terms = true } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sitemap-test-"));
+  const dir = makeTempDir("sitemap-test-");
   fs.writeFileSync(path.join(dir, "index.html"), "<html></html>");
   if (terms) fs.writeFileSync(path.join(dir, "terms.html"), "<html></html>");
   fs.mkdirSync(path.join(dir, "reports"));
@@ -99,7 +99,7 @@ test("the gated app screens are kept out of the sitemap and disallowed to crawle
   // Each screen answers a crawler with a redirect to the homepage while the alpha is
   // closed, which is a soft-404 signal with nothing to gain -- and the app has
   // no indexable content in any case. See spec/spec-alpha-access.md section 6.
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "sitemap-app-"));
+  const root = makeTempDir("sitemap-app-");
   fs.mkdirSync(path.join(root, "reports"), { recursive: true });
   fs.writeFileSync(path.join(root, "index.html"), "<!doctype html>");
   fs.writeFileSync(path.join(root, "terms.html"), "<!doctype html>");

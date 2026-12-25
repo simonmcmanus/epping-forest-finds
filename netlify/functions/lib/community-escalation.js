@@ -16,6 +16,7 @@ const treeConflicts = (computed) => ((computed && computed.conflictDetails) || [
 
 const STATUS_TEXT = {
   VERIFIED: "verified it is right",
+  VERIFIED_OFFSET: "found it there, pin a bit off",
   NO_TAG_LIKELY_SAME: "found no tag but it looks right",
   NO_TAG_UNSURE: "found no tag and doubt it",
   DIFFERENT_TREE: "found a different tree",

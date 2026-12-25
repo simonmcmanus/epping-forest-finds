@@ -5,6 +5,15 @@
 // request goes out.
 
 (function () {
+  // Safari before 16 (the iPhone app runs from 15.0) has no AbortSignal.timeout, and every request that uses it would throw.
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout !== "function") {
+    AbortSignal.timeout = (ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("signal timed out", "TimeoutError")), ms);
+      return controller.signal;
+    };
+  }
+
   const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
   // Relative request paths that live on the Netlify site rather than in the app bundle. On the
   // web they resolve against the page's own origin; inside the shell the page origin is the
@@ -291,6 +300,8 @@
   const WATCH_ACTIVE_KEY = "ff-watch-walk-at-v1";
   function watchLink(ForestWatch) {
     let sent = null;
+    // The destination last sent ("" for none); null until the first, which clears what an earlier launch left there.
+    let sentDestination = null;
     // When the walk screen was last opened or started again: the Watch stays ended until this is newer (0: not since launch).
     let openedAt = 0;
     return {
@@ -314,6 +325,14 @@
           if (!coinOnly) localStorage.setItem(WATCH_ACTIVE_KEY, String(updatedAt));
         } catch {}
         Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(stamped) })).catch(() => { if (sent === key) sent = null; });
+      },
+      // { name, latitude, longitude, icon, at } for the place being navigated to (js/watch-destination.js), or null.
+      destination(place) {
+        const json = place ? JSON.stringify(place) : "";
+        // An app build whose plugin has no such call goes without.
+        if (json === sentDestination || typeof ForestWatch.destination !== "function") return;
+        sentDestination = json;
+        Promise.resolve(ForestWatch.destination({ destination: json })).catch(() => { if (sentDestination === json) sentDestination = null; });
       },
       // The walker opened the walk screen or started again: the next send goes even if unchanged.
       opened() { openedAt = Date.now(); sent = null; },
@@ -582,7 +601,7 @@
   // header and that read the session (netlify/edge-functions/native-cors.js). native-token, which makes the
   // token, needs none.
   const BEARER_PATHS = [
-    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout",
+    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout", "/api/auth/delete-account",
     "/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track",
   ];
   // Reading the stored token must not hold the app up if the keystore is slow: that launch starts signed out.

@@ -5,6 +5,7 @@ const { openStore } = require("./lib/community-store");
 const { accountOf, linkDevice } = require("./lib/community-account");
 
 const { isDeviceId } = require("./lib/device-id");
+const { deviceDeleted, deletedDeviceBody, DELETED_DEVICE_STATUS } = require("./lib/deleted-devices");
 
 // Tests hand in a store of their own so nothing touches disk.
 let storeOverride = null;
@@ -25,6 +26,12 @@ exports.handler = async (event) => {
   if (!input || typeof input !== "object") return respond(400, { error: "Invalid device id" });
   if (!isDeviceId(input.deviceId)) return respond(400, { error: "Invalid device id" });
   const store = getStore(event);
+  // A deleted id is never taken up again. One still linked (a deletion not yet finished) is left as it is.
+  try {
+    if (await deviceDeleted(store, input.deviceId) && !(await store.get(`devicelink/${input.deviceId}`))) return respond(DELETED_DEVICE_STATUS, deletedDeviceBody());
+  } catch {
+    return respond(503, { error: "Couldn't link this device right now." });
+  }
   const result = await linkDevice(store, await accountOf(store, session), input.deviceId);
   if (!result.ok) return respond(result.status, { error: result.error });
   return respond(200, { ok: true });

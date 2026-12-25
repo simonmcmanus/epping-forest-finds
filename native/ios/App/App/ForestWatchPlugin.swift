@@ -10,6 +10,7 @@ public class ForestWatchPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
     public let jsName = "ForestWatch"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "send", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "destination", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pending", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ack", returnType: CAPPluginReturnPromise),
     ]
@@ -22,11 +23,29 @@ public class ForestWatchPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
     /// The newest snapshot, kept until the session is ready and a Watch app is installed. Main queue only.
     private var snapshot: String?
 
+    /// The place being navigated to, "" for none; nil until the client has said, which leaves what the Watch has. Main queue only.
+    private var destination: String?
+
+    /// The nearby list the Watch app should hold. Unsaid since launch leaves whatever it was last sent. Main queue only.
+    private enum Nearby {
+        case unsaid, off
+        case list(String)
+    }
+    private static var nearby = Nearby.unsaid
+    private static weak var loaded: ForestWatchPlugin?
+
+    /// ForestNearbyController's list; nil when the nearby card is off. Main queue only.
+    static func setNearby(_ list: ForestWatchNearby?) {
+        nearby = list.flatMap { try? JSONEncoder().encode($0) }.map { .list(String(decoding: $0, as: UTF8.self)) } ?? .off
+        loaded?.deliver()
+    }
+
     override public func load() {
         // False on iPad.
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
+        DispatchQueue.main.async { ForestWatchPlugin.loaded = self }
     }
 
     @objc func send(_ call: CAPPluginCall) {
@@ -36,6 +55,18 @@ public class ForestWatchPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
         }
         DispatchQueue.main.async {
             self.snapshot = json
+            self.deliver()
+            call.resolve()
+        }
+    }
+
+    @objc func destination(_ call: CAPPluginCall) {
+        guard let json = call.getString("destination") else {
+            call.reject("No destination")
+            return
+        }
+        DispatchQueue.main.async {
+            self.destination = json
             self.deliver()
             call.resolve()
         }
@@ -71,12 +102,25 @@ public class ForestWatchPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
             && entry["checkedAt"] as? Double == checkedAt
     }
 
+    // The application context is replaced whole, so each send starts from the last one: the walk, the nearby list and the
+    // destination change separately and none may drop another.
     private func deliver() {
-        guard WCSession.isSupported(), let json = snapshot else { return }
+        guard WCSession.isSupported() else { return }
+        // Nothing to say since launch: leave what the Watch has.
+        if case .unsaid = ForestWatchPlugin.nearby, snapshot == nil, destination == nil { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
-        // A failure leaves it for the next change of session or walk.
-        try? session.updateApplicationContext(["snapshot": json])
+        var context = session.applicationContext
+        if let json = snapshot { context["snapshot"] = json }
+        if let json = destination { context["destination"] = json }
+        switch ForestWatchPlugin.nearby {
+        case .unsaid: break
+        // Said, not left out: an empty context may not be delivered.
+        case .off: context["nearby"] = ""
+        case .list(let json): context["nearby"] = json
+        }
+        // A failure leaves it for the next change of session, walk, list or destination.
+        try? session.updateApplicationContext(context)
     }
 
     public func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {

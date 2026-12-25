@@ -101,6 +101,7 @@ const APP_SHELL = [
   "./js/walk-confetti.js",
   "./js/walk-recording.js",
   "./js/walk-screen.js",
+  "./js/watch-destination.js",
   "./js/widget-state.js",
   "./js/walk-share.js",
   "./js/native-index.js",

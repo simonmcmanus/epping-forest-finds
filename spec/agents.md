@@ -65,7 +65,7 @@ long-lived work needs direct coordination. Use Sonnet for judgment and Haiku for
 agent frontmatter sets the normal model and turn budget. Escalate for a concrete unresolved problem.
 
 - `implementer`: a scoped code/test/spec part of the batch; commits locally, never pushes.
-- `data-curator`: place-fact correction in the authoritative data source and regenerated outputs.
+- `data-curator`: place-fact correction in the authoritative data source and regenerated outputs, including each place's sourced `era` (`plaque.era` and top-level `era` in the folklore dataset, `data/landmark-corrections.json` and `data/local-landmarks-historic.geojson` for OSM historic features). An implementer changes how the era is shown (`spec/spec-data-rendering.md`, "Place era badge"), never its facts; `test/era-data.test.js` guards the data's shape.
 - `reviewer`: independent correctness, state-transition regression and test-contract review.
 - Conditional reviewers: `security-reviewer` for auth, endpoints, uploads, private data and privileged
   workflows; `offline-reviewer` for caching, fetch/failure paths, outbox and native parity;
@@ -84,6 +84,10 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   text in `data/**`, or history stated in copy), read-only, checking claims against cited and public
   sources and leaving unconfirmed ones `needs-verification` (locally it can search the web; the
   on-demand CI run has no web tools, so it checks source support and consistency only);
+  `apple-reviewer` for App Store rules on native, permission, account, data, reward and
+  community changes, and as a whole-app readiness audit before a submission, with proposals for Apple
+  features worth adding (the on-demand CI run has no web tools, so it marks guideline claims it cannot
+  read `needs-verification`);
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and
@@ -166,8 +170,9 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/walk-screen.js` — the walk screen (`walkScreen`, `walkScreenHtml`, `renderWalkScreen`, `openWalk`): stop and checkpoint actions, checkpoint loading, walk map framing and its click handling. Loaded before `app.js`
 - `js/walk-recording.js` — recording a walk for Apple Health on the walk screen (the record button, the Recording row, the "Walk recorded" card and their actions), empty without `Native.walkRecorder`. Loaded before `walk-screen.js`; `app.js` calls `wireWalkRecording()`
 - `js/walk-snapshot.js` — the description of a walk in progress for its lock-screen card (`walkSnapshotFor`; `buildWalkSnapshot` is pure): stops and tree checkpoints in journey order, which are reached or verified, and coins; never the reader's position. Loaded after `walk-screen.js`, before `walk-lockscreen.js`
+- `js/watch-destination.js` — the place being navigated to, sent to the Apple Watch with its name, position and icon key; inert without `Native.watch`. Loaded before `app.js`
 - `js/walk-lockscreen.js` — walk on the iPhone lock screen: the consent sheet (`openLockScreenSheet`, shared with the nearby card), the walk screen row, starting and stopping, and merging the native check-ins. Does nothing without `Native.walkActivity`. Loaded after `walk-snapshot.js`, before `app.js`
-- `js/nearby-lockscreen.js` — what is near you on the iPhone lock screen when not on a walk: when to ask, the Nearby row, the trees, places and walks handed to the native side, and start/stop/resume. Loaded after `walk-lockscreen.js`, before `app.js`
+- `js/nearby-lockscreen.js` — what is near you on the iPhone lock screen when not on a walk: when to ask, the Settings switch, the trees, places and walks handed to the native side, and start/stop/resume. Loaded after `walk-lockscreen.js`, before `app.js`
 - `js/walk-share.js` — the walk share dialog (`openWalkShare`) and the inert lock on the page behind it. Loaded before `app.js`
 - `js/walk-confetti.js` — the tap point the walk check-in confetti (`walkConfettiBurst` in `js/ui.js`) bursts from (`wireWalkConfettiPoint`). Loaded before `app.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`

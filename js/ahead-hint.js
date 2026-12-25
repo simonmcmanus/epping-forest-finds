@@ -1,5 +1,5 @@
 // Epping Forest Finds — What the ahead view (js/nearby-ahead.js) leaves out: the small pill beside the blue dot that says
-// something close is behind or beside the reader (#aheadHint), and the line at the top of the Nearby list that says the
+// something close is behind or beside the reader (#aheadHint), and the line near the top of the Nearby list that says the
 // filters are hiding something a lot closer.
 //
 // keepAsideFind, asideDirection and hiddenWorthSaying are pure; the rest reads the app's state.
@@ -93,6 +93,13 @@ function asideKey(entry) {
   return `${entry.type}:${nearestEntryKey(entry)}`;
 }
 
+// A cow with no serial number is keyed by where it stands, so one that has wandered between two reports of the herd has
+// a new key: it is the same animal when the report that named it is gone and this one now stands nearest there.
+function asideSameCow(was, entry) {
+  return Boolean(was) && was.type === "cow" && entry.type === "cow" && !cowHasSerial(was.item)
+    && !state.cows.includes(was.item) && cowNearPosition(state.cows, was.item.latitude, was.item.longitude) === entry.item;
+}
+
 // The find aside for the held choice. Worked out once per choice, not per frame.
 function asideFindFor(choice, heading) {
   if (_aside.choiceId === choice.id) return _aside.find;
@@ -139,7 +146,7 @@ function syncAheadHint() {
 }
 
 function paintAheadHint(find, relative) {
-  const swapped = _aside.shown && _aside.key && _aside.key !== find.key;
+  const swapped = _aside.shown && _aside.key && _aside.key !== find.key && !asideSameCow(_aside.entry, find.entry);
   const { arrow, where } = _aside.parts;
   _aside.key = find.key;
   _aside.entry = find.entry;
@@ -419,7 +426,7 @@ function filterNudgeText() {
   return metres == null ? "" : `Your filters are hiding something ${formatDistance(Math.max(1, metres))} away.`;
 }
 
-// The row for the top of the Nearby list, or "". While a finger is on the list it stays as drawn.
+// The row for near the top of the Nearby list, or "". While a finger is on the list it stays as drawn.
 function filterNudgeRowHtml() {
   if (performance.now() >= _nudge.touchedUntil) _nudge.drawn = filterNudgeText();
   _nudge.asked = _nudge.drawn;

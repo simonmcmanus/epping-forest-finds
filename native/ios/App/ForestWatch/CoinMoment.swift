@@ -7,6 +7,8 @@ import Foundation
 struct CoinsHeld: Codable, Equatable {
     var walkId: String
     var earned: Int
+    /// Of those, the ones earned on this iPhone; absent in a value saved by an earlier version.
+    var own: Int?
 }
 
 /// Coins just earned, waiting to be shown or on screen.
@@ -50,17 +52,18 @@ enum CoinMoment {
 }
 
 extension WalkState {
-    /// The coins newly earned that a snapshot reports, once it has been taken with receive(). 0 for the first sight of a
-    /// walk's coins, another walk, no rise, an ended walk, or a snapshot sent too long ago to be news.
+    /// The coins newly earned on this iPhone that a snapshot reports, once it has been taken with receive(). 0 for the first
+    /// sight of a walk's coins, another walk, no rise, an ended walk, or a snapshot sent too long ago to be news.
     mutating func takeCoins(_ next: WalkSnapshot, nowMs: Double) -> Int {
         guard next.v == 1 else { return 0 }
         if coinsHeld?.walkId != next.walkId { coinsHeld = nil }
         // A total of 0 is also what the iPhone sends before it has loaded the walk's coin trees: nothing to go by.
         guard let coins = next.coins, coins.total > 0 else { return 0 }
         let before = coinsHeld
-        coinsHeld = CoinsHeld(walkId: next.walkId, earned: coins.earned)
-        guard let held = before, coins.earned > held.earned, !isEnded,
-              CoinMoment.isFresh(next.updatedAt, nowMs: nowMs) else { return 0 }
-        return coins.earned - held.earned
+        let own = coins.earned - (coins.brought ?? 0)
+        coinsHeld = CoinsHeld(walkId: next.walkId, earned: coins.earned, own: own)
+        guard let held = before, !isEnded, CoinMoment.isFresh(next.updatedAt, nowMs: nowMs) else { return 0 }
+        // Only a rise in both: coins brought over are not news, nor is checking one of their trees again here.
+        return max(0, min(coins.earned - held.earned, own - (held.own ?? held.earned)))
     }
 }

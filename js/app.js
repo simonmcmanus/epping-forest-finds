@@ -1801,6 +1801,27 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
   return recentre;
 }
 
+// The forest towns are part of the app's ground: their pages list its places and cattle graze inside them, some
+// further than the walking limit from any forest land, so a visitor inside a town's border is never far.
+function pointInForestTown(latitude, longitude) {
+  return Boolean(townForPoint(loadedTowns() || [], longitude, latitude));
+}
+
+// True while the towns are still on their way and this fix could yet turn out to be inside one.
+function farVerdictAwaitsTowns() {
+  if (loadedTowns() || townsLoadFailed() || !hasRealLocation()) return false;
+  const { latitude, longitude } = state.userLocation;
+  return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
+    <= FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
+}
+
+// The towns have arrived, or are not coming: judge the fix again and say anything that was held back.
+function settleFarFromForestForTowns() {
+  if (!hasRealLocation()) return;
+  updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
+  showFarFromForestNotice();
+}
+
 // Whether a real fix is far from the forest. Exact once the outline has loaded. Before that, a fix
 // beyond the outline's furthest reach plus the walking limit is already far: otherwise the camera
 // framed the raw fix (central London, say) until the outline arrived and then flew across to High
@@ -1808,7 +1829,7 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
 function isFarFromForestFix(latitude, longitude) {
   if (!hasRealLocation()) return false;
   const metres = distanceToForestMetres(latitude, longitude);
-  if (metres != null) return metres > FAR_FROM_FOREST_METRES;
+  if (metres != null) return metres > FAR_FROM_FOREST_METRES && !pointInForestTown(latitude, longitude);
   return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
     > FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
 }
@@ -1822,7 +1843,7 @@ const FAR_FROM_FOREST_NOTICE_TEXT = "Directions and walking times come back once
 // would only land the visitor back on the same far-away fix. Its OK does not record a location choice.
 // Raised once per page load, and held back while the consent card is up so the two never overlap.
 function showFarFromForestNotice() {
-  if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest()) return;
+  if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest() || farVerdictAwaitsTowns()) return;
   if (whenCardSlotFree(() => {
     state.farNoticeWaiting = false;
     showFarFromForestNotice();
@@ -4631,7 +4652,7 @@ function updateDocumentTitle() {
         : selected.type === "tree"
         ? treeDisplayName(item)
         : selected.type === "cow"
-          ? `Cow ${displayValue(item.serialNo)}`
+          ? cowName(item)
           : selected.type === "railway"
             ? (item.properties?.name || item.properties?.ref || "Unnamed railway line")
             : selected.type === "environment"
@@ -6023,6 +6044,18 @@ function renderNearestItemsWithBeyondLabel(entries) {
   return `${renderNearestItemsHtml(inRadius)}${label}${renderNearestItemsHtml(beyond)}`;
 }
 
+// `html` (another <li>) after the first `count` result rows, or after the last where there are fewer.
+function insertAfterResults(rowsHtml, html, count = 2) {
+  if (!html) return rowsHtml;
+  const rows = rowsHtml.split(/(?<=<\/li>)/);
+  let at = 0;
+  for (let seen = 0; at < rows.length && seen < count; at += 1) {
+    if (!rows[at].startsWith('<li class="nearest-beyond-label"')) seen += 1;
+  }
+  rows.splice(at, 0, html);
+  return rows.join("");
+}
+
 // The category rail at the top of every Nearby view (spec-data-rendering.md "Nearby filter rail"): a strip of
 // one round icon per group and, under it, a peek card for the open group. Tapping an icon opens (or closes)
 // that group's card and never changes the filter set; the card holds a switch for the whole group and one
@@ -6528,6 +6561,22 @@ function nearbyTreesLoadingHtml() {
   announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-loading-note");
   return `<p class="source-note nearby-loading-note">${TREES_LOADING_TEXT}</p>`;
 }
+// "Nearest selected filters around you" says only what the filter bar above it already shows. The other wordings stay:
+// a count, a category landing, and an origin that is not the reader (a spot on the map, the High Beach stand-in).
+function summaryRestatesFilterBar() {
+  return !townCategoryContext() && !townCategoryScope() && !isNearbyCategoryLandingPath()
+    && railSelection().length > 0 && getActivePointFilterKeys().length !== 1
+    && !state.nearbyAnchor && !nearbyOrigin().isDefault;
+}
+// A line the reader is waiting on or reading as a stand-in (the trees wait, the High Beach sentence, the generated /nearby
+// page's own) may be replaced by one that is left out: its space is then kept, empty, so that no row moves.
+function summarySpaceTaken() {
+  const body = els.inspectorBody;
+  if (!body || typeof body.querySelector !== "function") return false;
+  if (body.querySelector(".nearby-summary-loading") || body.querySelector(".nearby-summary-held")) return true;
+  const line = body.querySelector(".nearby-summary");
+  return Boolean(line) && /around High Beach$/.test(String(line.textContent).trim());
+}
 function overviewSummaryHtml(withTreesLoading = true) {
   if (!forestTopLevelHeader()) return "";
   const text = overviewHeadingText();
@@ -6538,6 +6587,7 @@ function overviewSummaryHtml(withTreesLoading = true) {
     return `<p class="source-note nearby-summary"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
   }
   if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
+  if (summaryRestatesFilterBar()) return summarySpaceTaken() ? '<p class="source-note nearby-summary-held" aria-hidden="true">&nbsp;</p>' : "";
   return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
 }
 // How many places of a town the category filters leave out of its list: everything the Everything set lists in that town
@@ -6599,8 +6649,7 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const lockRowHtml = typeof nearbyLockRowHtml === "function" ? nearbyLockRowHtml() : "";
-  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${lockRowHtml}`;
+  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
   const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
@@ -6666,7 +6715,7 @@ function overviewPlacesListHtml() {
     if (nearbyTownTreesStatus()) return `${navigationHtml}${overviewCategoryContentHtml("")}`;
     return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(emptyNoun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
   }
-  // Something hidden by the filters is a lot closer than anything listed: said first, in place of the count at the foot.
+  // Something hidden by the filters is a lot closer than anything listed: said near the top, in place of the count at the foot.
   const nudgeHtml = filterNudgeRowHtml();
   if (!allEntries.length) {
     const nudgeListHtml = nudgeHtml ? `<ul class="nearest-list overview-list">${nudgeHtml}</ul>` : "";
@@ -6689,7 +6738,7 @@ function overviewPlacesListHtml() {
   const moreHtml = moreLeft > 0
     ? `<li class="nearest-more"><button type="button" class="nearest-more-btn" data-nearby-more>Show ${Math.min(moreLeft, TOWN_LIST_CHUNK)} more (${moreLeft} to go)</button></li>`
     : "";
-  const itemsHtml = nudgeHtml + renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml
+  const itemsHtml = insertAfterResults(renderNearestItemsWithBeyondLabel(shownEntries), nudgeHtml) + moreHtml
     + (nudgeHtml ? "" : nearbyExcludedRowHtml(townScope, allEntries.filter((entry) => entry.type === "landmark").length));
 
   const fallbackNotice = state.overviewOutsideRadiusFallback ? outsideSearchAreaHtml(allEntries) : "";
@@ -11147,16 +11196,43 @@ function findPlaceByHashKey(key) {
   return null;
 }
 
+// The live feed gives many collars no serial number, so a cow is named "Cow" and told apart by where it stands.
+// How far a cow is taken to have wandered between two position refreshes and still be the same animal.
+const COW_SAME_ANIMAL_METRES = 150;
+
+function cowHasSerial(cow) {
+  return cow.serialNo !== undefined && cow.serialNo !== null && cow.serialNo !== "";
+}
+
+function cowName(cow) {
+  return cowHasSerial(cow) ? `Cow ${cow.serialNo}` : "Cow";
+}
+
 function cowKey(cow) {
-  return `cow:${String(cow.serialNo)}`;
+  return cowHasSerial(cow)
+    ? `cow:${String(cow.serialNo)}`
+    : `cow:@${Number(cow.latitude).toFixed(5)},${Number(cow.longitude).toFixed(5)}`;
+}
+
+// The cow standing where one was last seen, or null when none is that close.
+function cowNearPosition(cows, latitude, longitude) {
+  let best = null;
+  let bestMetres = COW_SAME_ANIMAL_METRES;
+  for (const cow of cows) {
+    const metres = distanceMetres(latitude, longitude, cow.latitude, cow.longitude);
+    if (metres <= bestMetres) { best = cow; bestMetres = metres; }
+  }
+  return best;
 }
 
 function findCowByKey(key) {
   const probe = String(key).trim().toLowerCase().replace(/^cow:/, "");
   for (const cow of state.cows) {
-    if (String(cow.serialNo).toLowerCase() === probe) return cow;
+    if (cowKey(cow).toLowerCase() === `cow:${probe}`) return cow;
   }
-  return null;
+  if (!probe.startsWith("@")) return null;
+  const [latitude, longitude] = probe.slice(1).split(",").map(Number);
+  return cowNearPosition(state.cows, latitude, longitude);
 }
 
 // True from the moment a location request starts until it answers, so the direction arrow can spin
@@ -11172,10 +11248,11 @@ function setLocationRequestPending(pending) {
 }
 
 // The walking aids, re-evaluated on every fix and selection change (updateCompassOverlay): the screen stays awake
-// (syncScreenAwake, js/settings.js) and arriving at the find is noticed.
+// (syncScreenAwake, js/settings.js), arriving at the find is noticed and the Apple Watch is told the destination.
 function syncNativeWalkingAids() {
   syncScreenAwake();
   syncArrival();
+  if (typeof watchDestinationSync === "function") watchDestinationSync();
 }
 
 // The arrival moment (js/arrival.js): re-evaluated on every fix and selection change. Only a selected tree or
@@ -11429,10 +11506,13 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
   const cowsWereMissing = !state.cows || state.cows.length === 0;
   state.cows = cows;
   state.cowPastures = pastures;
-  // The open cow is a stale object once the list is replaced: follow it by its serial number, so a cow that has
-  // moved out of reach is seen as such (and one still in reach shows its new position).
+  // The open cow is a stale object once the list is replaced: follow it by its serial number (by where it stood,
+  // without one), so a cow that has moved out of reach is seen as such (and one still in reach shows its new position).
   if (state.selected && state.selected.type === "cow" && state.selected.item) {
-    const current = cows.find((cow) => cow.serialNo === state.selected.item.serialNo);
+    const open = state.selected.item;
+    const current = cowHasSerial(open)
+      ? cows.find((cow) => cow.serialNo === open.serialNo)
+      : cowNearPosition(cows, open.latitude, open.longitude);
     if (current) state.selected.item = current;
   }
   pruneBeyondMapReach({ trees: false, landmarks: false });
