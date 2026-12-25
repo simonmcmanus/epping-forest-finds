@@ -1400,9 +1400,19 @@ test("sign-in links reach sign-in on an older Android WebView too, beside open l
 });
 
 test("the Android app gets none of the iPhone-only features", () => {
-  const iPhoneOnly = ["ForestIntents", "ForestWatch", "ForestAlerts", "ForestWalkActivity", "ForestWalkRecorder", "ForestShortcuts"];
+  const iPhoneOnly = ["ForestIntents", "ForestWatch", "ForestAlerts", "ForestWalkRecorder", "ForestShortcuts"];
   const { Native } = openLinkShell({ platform: "android", extra: Object.fromEntries(iPhoneOnly.map((name) => [name, {}])) });
-  for (const feature of ["siri", "watch", "treeAlerts", "walkActivity", "walkRecorder"]) assert.equal(Native[feature], null, feature);
+  for (const feature of ["siri", "watch", "treeAlerts", "walkRecorder"]) assert.equal(Native[feature], null, feature);
+});
+
+test("the Android app reaches its lock-screen cards through the same calls as the iPhone app", async () => {
+  const calls = [];
+  const plugin = new Proxy({}, { get: (_, name) => (name === "then" ? undefined : (options) => { calls.push([name, options]); return Promise.resolve({}); }) });
+  const { Native } = openLinkShell({ platform: "android", extra: { ForestWalkActivity: plugin } });
+  await Native.walkActivity.start({ session: 1 });
+  await Native.walkActivity.startNearby({ session: 2 });
+  await Native.walkActivity.getNearbyVerified();
+  assert.deepEqual(calls.map(([name]) => name), ["start", "startNearby", "getNearbyVerified"]);
 });
 
 // js/router.js openPathTarget in the iOS shell, whose origin is capacitor://localhost: URL.origin is "null" there.

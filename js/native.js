@@ -438,7 +438,7 @@
     };
   }
 
-  // --- A walk on the lock screen (native/ios/App/App/ForestWalkActivityPlugin.swift) ---
+  // --- A walk on the lock screen (native/ios/App/App/ForestWalkActivityPlugin.swift, ForestWalkActivityPlugin.java) ---
   // The plugin's calls as they are, plus its check-in event and the card's eppingforestfinds://walk/<id>?stop=N|checkpoint=N
   // link, both from a running app and as the address that launched it.
   // "End walk" on that card: this exact shape and nothing else.
@@ -449,12 +449,15 @@
     if (end) return { walkId: end[1], endWalk: true };
     let url;
     let id;
+    const text = String(raw);
+    // Parsed as an http address: an older Android WebView finds no host in an app scheme's one (see openLinkPath).
+    if (text.slice(0, AUTH_LINK_PROTOCOL.length + 2).toLowerCase() !== `${AUTH_LINK_PROTOCOL}//`) return null;
     // A malformed percent-escape (e.g. %E0%A4%A) is a bad link: ignore it rather than throw.
     try {
-      url = new URL(String(raw));
+      url = new URL(`http:${text.slice(AUTH_LINK_PROTOCOL.length)}`);
       id = decodeURIComponent(url.pathname.replace(/^\//, ""));
     } catch { return null; }
-    if (url.protocol !== "eppingforestfinds:" || !id) return null;
+    if (!id) return null;
     // The nearby-trees card's link: one tree, by its #tree= key.
     if (url.hostname === "tree") return { treeKey: id };
     if (url.hostname !== "walk") return null;
@@ -1145,8 +1148,8 @@
     // null everywhere but an iOS build that carries the recorder.
     walkRecorder: isNative && platform === "ios" && plugins.ForestWalkRecorder
       ? walkRecorderControl(plugins.ForestWalkRecorder) : null,
-    // null everywhere but the iOS shell with its plugin: the website and Android have no lock-screen walk.
-    walkActivity: isNative && platform === "ios" && plugins.ForestWalkActivity ? walkActivityControl(plugins.ForestWalkActivity, plugins.App) : null,
+    // null everywhere but the iOS and Android apps with their plugin: the website has no lock-screen walk.
+    walkActivity: (platform === "ios" || platform === "android") && plugins.ForestWalkActivity ? walkActivityControl(plugins.ForestWalkActivity, plugins.App) : null,
     share,
     canShare,
     canShareFile,

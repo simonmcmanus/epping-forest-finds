@@ -27,6 +27,7 @@ public class MainActivity extends BridgeActivity {
         // Plugins that live in this app module rather than in an npm package.
         registerPlugin(ForestHeadingPlugin.class);
         registerPlugin(ForestWidgetPlugin.class);
+        registerPlugin(ForestWalkActivityPlugin.class);
 
         // Reopened or restored from Recents after the process ended, Android hands over the old link again: it was acted
         // on already. A new link for a restored app arrives through onNewIntent.
