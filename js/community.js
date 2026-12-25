@@ -4996,6 +4996,7 @@ function communityStoreOlderPaid(local, remote) {
 // Entries that came from the server rather than from this device. Dropped when the signed-in account
 // changes, so one person's history is never shown to the next person to use the same browser.
 function communityClearRemoteEntries() {
+  if (typeof communityLeaderboardClear === "function") communityLeaderboardClear();
   const local = communityReadLocal();
   let changed = false;
   for (const [key, entry] of Object.entries(local)) {
@@ -5508,6 +5509,8 @@ async function communityForgetDeletedAccount(account, answer = {}) {
   try { localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices)); } catch {}
   await communityForgetDevices(gone);
   communityAccountMemory = { signedIn: false };
+  // The testers' board and the chosen name held in the page were that account's.
+  if (typeof communityLeaderboardClear === "function") communityLeaderboardClear();
   communityFeaturesMemory = { community: false, at: Date.now(), v: 2 };
   try {
     for (const key of [COMMUNITY_ACCOUNT_KEY, COMMUNITY_LINKED_KEY, "ff-beta-name-v1", "ff-beta-welcome-v1"]) localStorage.removeItem(key);
@@ -5729,8 +5732,10 @@ async function communityOpenContributions() {
   if (identity === "offline") communityRenderAccount(known);
   if (identity === "failed" && known && known.signedIn) {
     communityShowIdentityFailed();
+    if (typeof communityLeaderboardHide === "function") communityLeaderboardHide();
     return;
   }
+  if (typeof communityLeaderboardLoad === "function") communityLeaderboardLoad();
   // A signed-in account's totals and reports live on the server: keep the skeleton until that has been tried
   // (answered, failed or timed out), unless the cached view is already on screen. Anonymous and offline browsers
   // draw from the device straight away.
