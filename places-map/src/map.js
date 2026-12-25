@@ -19,7 +19,7 @@ import { hands } from './hands.js';
 import { guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
-import { clear, lines, turned } from './beside.js';
+import { clear, sides, turned } from './beside.js';
 import { details } from './detail.js';
 import * as stature from './stature.js';
 import { clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
@@ -58,6 +58,8 @@ const SINK = 0.42;
 const RISE = 0.2;
 const RIPPLE = [2.4, 1.9];
 const BESIDE = 26;
+/* a building goes over the railway in this long */
+const HOP = 0.3;
 /* back to all of it from wherever the reader has gone */
 const HOME = 0.7;
 /* nearer to a group of the app's pins, which then take up this share of the width and height that no panel covers */
@@ -1817,13 +1819,19 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const kept = (m, k) => (MONUMENT[phone() ? 0 : 1] * Math.sqrt(m.H / 10.4)) / (m.H * k);
   /* Where a building has its foot, and which way that lies: near its real place or on it (`home`), and clear of the railway for how
      large it is (beside.js). Most of them face us, `yaw` being which way we look */
-  for (const m of W.marks) m.line = (m.along && lines(W, m.p).find((l) => l.n === m.along)) || null;
-  function stood(m, home, big, yaw, px) {
-    const q = [lerp(m.stand[0], m.p[0], home), lerp(m.stand[1], m.p[1], home)];
-    if (!m.line) return { q, turn: 0, foot: null };
-    const turn = turned(m.line.heading, yaw);
+  for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
+  /* `dt`: one that is planned on the other side of a line goes over the rails in one hop when it is time, and never rests on them */
+  function stood(m, home, big, yaw, px, dt = 1e3) {
+    const at = [lerp(m.stand[0], m.p[0], home), lerp(m.stand[1], m.p[1], home)];
+    const own = m.along && m.rails.near.find((l) => l.n === m.along);
+    const turn = own ? turned(own.heading, yaw) : 0;
     const foot = [Math.cos(yaw + turn), -Math.sin(yaw + turn)];
-    return { q: clear(m.line, q, foot, (m.W * big) / 2, slimOf(px), stature.train(px, far, framed)), turn, foot };
+    const to = (all) => clear(all, at, foot, (m.W * big) / 2, slimOf(px), stature.train(px, far, framed));
+    const over = m.rails.over(at) ? 1 : 0;
+    m.over = calm() || m.over === undefined ? over : clamp(m.over + (over ? 1 : -1) * (dt / HOP), 0, 1);
+    if (!m.over || m.over === 1) return { q: to(m.over ? m.rails.far : m.rails.near), turn, foot };
+    const [a, b] = [to(m.rails.near), to(m.rails.far)];
+    return { q: [0, 1].map((i) => lerp(a[i], b[i], smooth(0, 1, m.over))), turn, foot };
   }
   /* how big a building is to be */
   function wanted(m, small) {
@@ -1902,7 +1910,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       m.size = lerp(stature.landmark(ppu, far, framed), 1, e);
       const home = Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       /* over the app's map all of them face us on their real places */
-      const { q, turn, foot } = stood(m, home, m.size * Math.max(m.pop, 0), view.yaw, ppu);
+      const { q, turn, foot } = stood(m, home, m.size * Math.max(m.pop, 0), view.yaw, ppu, dt);
       m.q[0] = lerp(q[0], m.p[0], e);
       m.q[1] = lerp(q[1], m.p[1], e);
       m.turn = turn * (1 - e);
@@ -1912,7 +1920,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const u = m.mesh.material.uniforms;
       u.pop.value = Math.max(0, m.pop) * m.size;
       u.heading.value.set(Math.cos(m.turn), Math.sin(m.turn));
-      if (foot) m.town.lies?.[m.order].set(...foot);
+      if (turn) m.town.lies?.[m.order].set(...foot);
       u.give.value = clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       u.lean.value = lean();
       u.away.value = e;

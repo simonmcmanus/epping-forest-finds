@@ -13,8 +13,8 @@ const ROUND = (24 * Math.PI) / 180;
 const PLATFORM = [2.7, 3];
 /* how much of the land in front of or behind a carriage it hides, for its height */
 const HIDES = 0.8;
-/* no part of a line further off than this can be in a building's way */
-const REACH = 14;
+/* no part of a line further off than this can be in a building's way, and further off than the second it is no matter on which side of it that is */
+const REACH = [14, 5];
 /* a foot is looked at in so many places */
 const STEPS = 8;
 
@@ -24,11 +24,18 @@ export function lines({ routes }, [x, y]) {
   const out = [];
   for (const r of routes) {
     const pieces = [];
+    let last = null;
     for (let i = 1; i < r.p.length; i++) {
       const [a, b] = [r.p[i - 1], r.p[i]];
-      if (Math.min(Math.hypot(a[0] - x, a[1] - y), Math.hypot(b[0] - x, b[1] - y)) > REACH) continue;
+      if (Math.min(Math.hypot(a[0] - x, a[1] - y), Math.hypot(b[0] - x, b[1] - y)) > REACH[0]) {
+        if (last) last.ends = true;
+        last = null;
+        continue;
+      }
       const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      pieces.push({ x: a[0], y: a[1], u: (b[0] - a[0]) / long, v: (b[1] - a[1]) / long, long, stop: Math.min(...r.stops.map((s) => Math.abs(s - r.cum[i]))) });
+      /* `starts` and `ends`: the first and the last of a stretch */
+      pieces.push({ starts: !last, ends: i === r.p.length - 1, x: a[0], y: a[1], u: (b[0] - a[0]) / long, v: (b[1] - a[1]) / long, long, stop: Math.min(...r.stops.map((s) => Math.abs(s - r.cum[i]))) });
+      last = pieces[pieces.length - 1];
     }
     if (!pieces.length) continue;
     const line = { n: r.n, pieces, side: 1 };
@@ -41,12 +48,12 @@ export function lines({ routes }, [x, y]) {
 /* the piece of a line that is nearest to a point, and how far that is: less than nothing on the line's other side */
 function nearest(line, x, y) {
   let [best, piece, past] = [1e9, null, false];
-  line.pieces.forEach((p, i) => {
+  for (const p of line.pieces) {
     const at = (x - p.x) * p.u + (y - p.y) * p.v;
     const on = clamp(at, 0, p.long);
     const d = Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on);
-    if (d < best) [best, piece, past] = [d, p, (!i && at < 0) || (i === line.pieces.length - 1 && at > p.long)];
-  });
+    if (d < best) [best, piece, past] = [d, p, (p.starts && at < 0) || (p.ends && at > p.long)];
+  }
   /* past the end of it there are no two sides */
   const across = past ? 0 : (y - piece.y) * piece.u - (x - piece.x) * piece.v;
   return { away: best * Math.sign(across * line.side || 1), piece };
@@ -65,17 +72,29 @@ export function free(line, [x, y], foot, half, slim, big) {
   for (let i = 0; i <= STEPS; i++) {
     const at = half * ((2 * i) / STEPS - 1);
     const { away, piece } = nearest(line, x + foot[0] * at, y + foot[1] * at);
-    least = Math.min(least, away - (piece.stop < PLATFORM[1] * slim ? Math.max(train, PLATFORM[0] * slim) : train));
+    least = Math.min(least, (away < -REACH[1] ? -away : away) - (piece.stop < PLATFORM[1] * slim ? Math.max(train, PLATFORM[0] * slim) : train));
   }
   return least;
 }
-/* where it stands clear of its line: straight away from that, by as little as it takes */
-export function clear(line, [x, y], foot, half, slim, big) {
-  for (let i = 0; i < 12; i++) {
-    const short = -free(line, [x, y], foot, half, slim, big);
-    if (short < 0.002) break;
-    x += line.off[0] * short;
-    y += line.off[1] * short;
+/* The lines round a building as they are from its real place (`near`), and from the one it is planned on with all of the forest in view
+   (`far`), which can be on the other side of one. `over` is whether a place is still on that other side */
+export function sides(W, p, stand) {
+  const near = lines(W, p);
+  const between = near.filter((l) => nearest(l, ...stand).away < 0);
+  const far = near.map((l) => (between.includes(l) ? { ...l, side: -l.side, off: l.off.map((v) => -v) } : l));
+  return { near, far, over: (at) => between.some((l) => nearest(l, ...at).away < 0) };
+}
+/* where it stands clear of every line round it: straight away from each, by as little as it takes */
+export function clear(all, [x, y], foot, half, slim, big) {
+  for (let i = 0; i < 16; i++) {
+    let [short, off] = [0.002, null];
+    for (const line of all) {
+      const by = -free(line, [x, y], foot, half, slim, big);
+      if (by > short) [short, off] = [by, line.off];
+    }
+    if (!off) break;
+    x += off[0] * short;
+    y += off[1] * short;
   }
   return [x, y];
 }
