@@ -50,7 +50,7 @@ export const OPENING = {
   /* it comes in over the still picture of its own first frame in this long, and has begun by then */
   fade: 0.12,
   /* the camera leans down from straight above to where it rests */
-  camera: [0.03, 1.85],
+  camera: [0.05, 2.05],
   /* The southernmost town springs up then, each of the others this long after the one south of it, and the viaducts between them */
   first: 0.14,
   apart: 0.07,

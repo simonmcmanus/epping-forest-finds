@@ -1231,16 +1231,16 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   70% { transform: scale(1.12, 1.18); }
 }
 @keyframes places-map-breathe { to { transform: scale(1.05, 1.09) rotate(1deg); } }
-/* What a map says while its reader waits for it, in the shape of the "Whole forest" pill but no button. The line along its foot is
-   how much has arrived. It is empty until there is something to say. */
+/* What a map says while its reader waits for it, in the shape and the corner of the "Whole forest" pill but no button. The line along
+   its foot is how much has arrived. It is empty until there is something to say. */
 .map-wait-pill {
   position: absolute;
+  left: var(--space-4);
+  bottom: calc(var(--space-5) + var(--safe-bottom));
   z-index: 1;
   box-sizing: border-box;
   max-width: min(320px, calc(100% - 2 * var(--space-4)));
-  margin-bottom: var(--space-4);
   padding: var(--space-2) var(--space-4);
-  overflow: hidden;
   border-radius: var(--stat-chip-radius);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -1252,11 +1252,16 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   text-wrap: balance;
   pointer-events: none;
   opacity: 0;
-  transform: translate(-50%, var(--space-3));
+  transform: translate(var(--across, 0), var(--space-3));
   transition: opacity var(--motion-base) ease, transform var(--motion-slow) var(--ease-out);
 }
-.map-wait-pill.is-there { opacity: 1; transform: translate(-50%, 0); }
-.map-wait-pill.is-going { opacity: 0; transform: translate(-50%, var(--space-2)); }
+.map-wait-pill.is-there { opacity: 1; transform: translate(var(--across, 0), 0); }
+.map-wait-pill.is-going { opacity: 0; transform: translate(var(--across, 0), var(--space-2)); }
+/* On a phone it is in the middle, just over the sheet (`--foot`, js/places-map.js): the forest leaves a little room there. */
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  .map-wait-pill { --across: -50%; left: 50%; bottom: calc(var(--foot, 0px) + var(--space-4)); }
+}
 .map-wait-words { display: block; }
 .map-wait-bar {
   display: block;

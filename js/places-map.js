@@ -766,7 +766,12 @@ function placesMapLoad() {
   // A town's page is one Back away from the forest: the picture of that is here by then.
   if (!s.still) Object.assign(new Image(), { fetchPriority: "low", src: placesMapStillLook("forest", placesMapStillBox("forest").kind).src });
   // Under the still picture nothing else is waited for.
-  if (s.still) { placesMapAsk(); placesMapBuild(); return; }
+  if (s.still) {
+    if (!s.waking) placesMapWake();
+    placesMapAsk();
+    placesMapBuild();
+    return;
+  }
   // On its way at once, and only run then.
   if (!window.PlacesMap3d && !s.script) {
     const early = document.createElement("link");
@@ -921,27 +926,21 @@ const PLACES_MAP_WAKE_WORDS = { growing: "Growing the forest", slow: "Slow signa
 function placesMapWake() {
   const s = placesMap3d;
   placesMapAwake();
-  const pill = document.createElement("div");
   // It is there before its words are, or they would not be read out.
-  pill.className = "map-wait-pill";
+  const [pill, text, bar] = ["map-wait-pill", "map-wait-words", "map-wait-bar"].map((className) => Object.assign(document.createElement("div"), { className }));
   pill.setAttribute("role", "status");
-  pill.hidden = false;
+  pill.append(text);
+  pill.append(bar);
   placesMapStage().append(pill);
-  const say = (words) => {
-    if (!pill.firstChild) {
-      pill.append(Object.assign(document.createElement("span"), { className: "map-wait-words" }), Object.assign(document.createElement("i"), { className: "map-wait-bar" }));
-      placesMapWakeShare();
-    }
-    pill.firstElementChild.textContent = words;
-    pill.classList.add("is-there");
-    placesMapWakePlace();
-  };
+  const say = (words) => { text.textContent = words; pill.classList.add("is-there"); };
   const { life, words, slow } = PLACES_MAP_WAKE_MS;
-  s.waking = { pill, land: null, timers: [
+  s.waking = { pill, bar, land: null, timers: [
     setTimeout(placesMapWakeLand, life),
     setTimeout(() => say(PLACES_MAP_WAKE_WORDS.growing), words),
     setTimeout(() => say(PLACES_MAP_WAKE_WORDS.slow), slow),
   ] };
+  placesMapWakeShare();
+  placesMapWakePlace();
 }
 // Clumps of trees where the towns will be, in the order in which those come up, and the light. Over the picture in which the
 // towns stand already there is only the light.
@@ -956,7 +955,7 @@ function placesMapWakeLand() {
   if (still.of !== "land") { land.classList.add("is-there"); return; }
   const { towns } = PLACES_MAP_STILLS.land[still.kind];
   const theme = /-dark\.webp$/.test(still.src) ? "dark" : "light";
-  const clumps = Object.assign(new Image(), { src: `${PLACES_MAP_PICTURES}still/clumps-${theme}.webp` });
+  const clumps = Object.assign(new Image(), { src: `${PLACES_MAP_PICTURES}waking/${theme}.webp` });
   Object.values(towns).sort((a, b) => b[1] - a[1]).forEach(([x, y], i) => {
     const clump = document.createElement("i");
     clump.className = "places-map-clump";
@@ -977,16 +976,12 @@ function placesMapWoken() {
 // How much of what is needed has arrived.
 function placesMapWakeShare() {
   const { waking, here } = placesMap3d;
-  const bar = waking && waking.pill.querySelector(".map-wait-bar");
-  if (bar) bar.style.setProperty("--share", Math.min(1, 0.06 + here * 0.94).toFixed(3));
+  if (waking) waking.bar.style.setProperty("--share", Math.min(1, 0.06 + here * 0.94).toFixed(3));
 }
-// In the middle of what no panel covers, at its foot.
+// Clear of the sheet on a phone.
 function placesMapWakePlace() {
   const { waking, insets } = placesMap3d;
-  if (!waking) return;
-  const width = placesMapStage().clientWidth;
-  waking.pill.style.left = `${(insets.left + width - insets.right) / 2}px`;
-  waking.pill.style.bottom = `${insets.bottom}px`;
+  if (waking) waking.pill.style.setProperty("--foot", `${insets.bottom}px`);
 }
 function placesMapAwake() {
   const s = placesMap3d;
@@ -1080,8 +1075,8 @@ function placesMapStillPlace() {
     const sharp = Object.assign(new Image(), { alt: "", draggable: false, decoding: "async", fetchPriority: "high" });
     sharp.onload = () => sharp.classList.add("is-there");
     sharp.src = src;
-    picture.querySelector("img")?.remove();
-    picture.prepend(sharp);
+    picture.replaceChildren(sharp, ...[...picture.children].filter((el) => el !== still.sharp));
+    still.sharp = sharp;
   }
   Object.assign(still, box);
   for (const [side, value] of [["left", box.x], ["top", box.y], ["width", box.w], ["height", box.h]]) picture.style[side] = `${value}px`;
@@ -1134,7 +1129,8 @@ function placesMapStillUp({ at = false } = {}) {
   placesMapStage().prepend(el);
   placesMapStillPlace();
   placesMapAsk();
-  placesMapWake();
+  // Under the live forest it only waits for the page to come back.
+  if (s.mode !== "forest") placesMapWake();
   placesMapMark(s.mode === "forest" ? "forest" : "hidden");
   if (at || prefersReducedMotion()) return;
   const from = s.came && state.dataLoaded && loadedTowns() ? placesMapStillOver(s.came) : null;

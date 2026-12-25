@@ -21,7 +21,8 @@ function deferred() {
 // As much of an element as the still picture needs.
 function element(animations) {
   const el = {
-    style: {}, children: [], parent: null, runs: {},
+    style: { setProperty(name, value) { el.style[name] = value; } }, children: [], parent: null, runs: {},
+    classList: { add: (name) => { el.className = `${el.className || ""} ${name}`; } },
     setAttribute() {},
     append(child) { el.children.push(child); child.parent = el; },
     prepend(child) { el.children.unshift(child); child.parent = el; },
@@ -90,7 +91,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   }
   const rect = { left: 0, top: 0, width: 400, height: 800 };
   const animations = [];
-  const stage = Object.assign(element(animations), { dataset: {}, marked: new Set(), getBoundingClientRect: () => rect });
+  const stage = Object.assign(element(animations), { dataset: {}, marked: new Set(), clientWidth: 400, getBoundingClientRect: () => rect });
   stage.toggleAttribute = (name, on) => { stage.marked[on ? "add" : "delete"](name); };
   const frames = [];
   const scroller = { scrollTop: 0, addEventListener: (type, run) => listeners.push([type, run]) };
@@ -103,6 +104,12 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     clearTimeout: (id) => timers.delete(id),
     requestAnimationFrame: (run) => frames.push(run),
     Image: class {},
+    AbortController,
+    // What this device has kept already, and every download that the app has asked for itself.
+    caches: { match: async (url) => (context.kept.includes(new URL(url).pathname) ? {} : undefined) },
+    kept: [],
+    downloads: [],
+    fetch: async (url, options = {}) => { context.downloads.push({ url, ...options }); return { ok: true, headers: { get: () => "image/webp" }, blob: async () => ({ of: url }) }; },
     matchMedia: () => ({ matches: false }),
     clamp: (value, low, high) => Math.min(high, Math.max(low, value)),
     projectLonLat: (x, y) => ({ x, y }),
@@ -124,7 +131,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     document: {
       currentScript: null,
       visibilityState: "visible",
+      baseURI: "https://app.test/",
       addEventListener: (type, run) => listeners.push([type, run]),
+      removeEventListener: () => {},
       getElementById: () => stage,
       createElement: (tag) => (tag === "canvas"
         ? { getContext: () => (webgl2 ? { RENDERER: 1, getExtension: (name) => (name === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL: 2 } : null), getParameter: () => renderer } : null) }
@@ -183,6 +192,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   context.window = context;
   context.location = { pathname: "/nearby" };
   context.addEventListener = () => {};
+  context.removeEventListener = () => {};
   context.__placesMap3dForce = forced;
   context.PlacesMap3d = {
     create: async (given) => {
@@ -930,7 +940,8 @@ test("the 3D map is kept for ten minutes away, its large pictures given back whe
   await app.show("/places/");
   await app.show("/nearby");
   await app.land();
-  assert.deepEqual([...app.timers.values()].map((timer) => timer.ms), [600000]);
+  // Beside the look at whether to fetch it ahead, which finds that it is there.
+  assert.deepEqual([...app.timers.values()].map((timer) => timer.ms).filter((ms) => ms !== 5000), [600000]);
   app.context.document.visibilityState = "hidden";
   await app.comeBack();
   assert.equal(app.calls.filter(([name]) => name === "slim").length, 1);
@@ -943,6 +954,81 @@ test("the 3D map is kept for ten minutes away, its large pictures given back whe
   await app.show("/places/");
   assert.equal(app.calls.filter(([name]) => name === "create").length, 2);
 });
+
+test("what the forest begins on is asked for at once, each thing once, and the engine is given those files", async () => {
+  const app = harness({ forest: "later" });
+  await app.show("/places/");
+  const pictures = ["ground/phone", "trees", "clouds", "cows"].map((name) => `./data/places-map/${name}.webp`);
+  assert.deepEqual(app.context.downloads.map(({ url }) => url), pictures);
+  for (const url of pictures) assert.deepEqual({ ...(await app.host().ahead(url)) }, { of: url });
+  // Once: from then on, and for any other, the engine fetches it itself.
+  assert.equal(await app.host().ahead(pictures[1]), null);
+  assert.equal(await app.host().ahead("./data/places-map/temple.webp"), null);
+  await app.show("/nearby");
+  await app.show("/places/");
+  assert.equal(app.context.downloads.length, pictures.length);
+});
+
+test("the words that the forest is growing come after a moment, change when it takes long, and go as it opens", async () => {
+  const app = harness({ forest: "later", town: "later" });
+  const words = () => app.stage.children.filter((el) => /map-wait-pill/.test(el.className) && !/is-going/.test(el.className)).map((el) => el.children[0].textContent || "");
+  app.context.goTo("/places/");
+  app.run("placesMapStillUp()");
+  assert.deepEqual(words(), [""]);
+  await app.settle();
+  assert.deepEqual(words(), ["Growing the forest"]);
+  await app.wait();
+  assert.deepEqual(words(), ["Slow signal, but it's growing. The list of places is ready"]);
+  await app.arrive();
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "forest");
+  assert.deepEqual(words(), []);
+});
+
+test("a forest that is there at once says nothing about waiting", async () => {
+  const app = harness();
+  app.context.goTo("/places/");
+  app.run("placesMapStillUp()");
+  // The app draws, and the engine is there, before any time has passed.
+  app.run("placesMapDrew()");
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(app.stage.dataset.mode, "forest");
+  assert.deepEqual([...app.timers.values()].map((timer) => timer.ms).filter((ms) => [400, 700, 8000].includes(ms)), []);
+});
+
+test("on another screen at rest it is fetched ahead once, with little urgency, and only what the device has not kept", async () => {
+  const app = harness();
+  app.context.PlacesMap3d = undefined;
+  app.context.kept = ["/data/places-map/trees.webp"];
+  await app.show("/nearby");
+  assert.equal(app.context.downloads.length, 0);
+  await app.wait();
+  for (let i = 0; i < 60; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  const urls = app.context.downloads.map(({ url }) => url);
+  assert.deepEqual(urls, ["js/places-map-3d.js", "./data/places-map/still/land-phone-light.webp", "./data/places-map/ground/phone.webp", "./data/places-map/clouds.webp", "./data/places-map/cows.webp"]);
+  assert.ok(app.context.downloads.every(({ priority }) => priority === "low"));
+  await app.wait();
+  for (let i = 0; i < 60; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(app.context.downloads.length, urls.length);
+});
+
+for (const [why, options, set] of [
+  ["a reader who saves data", { saveData: true }, () => {}],
+  ["a slow connection", {}, (app) => { app.context.navigator.connection.effectiveType = "3g"; }],
+  ["no signal", {}, (app) => { app.context.navigator.onLine = false; }],
+  ["a page in the background", {}, (app) => { app.context.document.visibilityState = "hidden"; }],
+  ["3D view turned off", { setting: false }, () => {}],
+  ["a device without real 3D", { renderer: "SwiftShader" }, () => {}],
+]) {
+  test(`nothing is fetched ahead with ${why}`, async () => {
+    const app = harness(options);
+    set(app);
+    await app.show("/nearby");
+    await app.wait();
+    for (let i = 0; i < 30; i += 1) await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(app.context.downloads, []);
+  });
+}
 
 test("a tap on the still picture opens the town it is on, and one beside the forest opens nothing", async () => {
   const app = harness({ forest: "later" });

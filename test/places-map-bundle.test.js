@@ -17,7 +17,9 @@ test("the committed 3D Places map is what its sources and the towns data build",
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground"].includes(file) && !/^(still|towns)/.test(file)).sort());
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground"].includes(file) && !/^(still|towns|waking)/.test(file)).sort());
+  // The trees over the still picture while it is on its way, which the app itself shows.
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/waking")).sort(), ["dark.webp", "light.webp"]);
 });
 
 test("the app has a still picture of the forest, standing and as flat land, for each kind of screen in each theme, with every town in its place", () => {
