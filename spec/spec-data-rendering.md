@@ -150,7 +150,7 @@ Draw order (back to front):
    of dotted lines to a dozen pins crowded the map and implied a walk nobody had chosen. A
    drawn route now always means "this is the destination you selected".
 9. **Trees** — rounded rectangular pins
-10. **Landmarks** — rounded rectangular pins with category-specific artwork
+10. **Landmarks** — rounded rectangular pins with category-specific artwork, or the place's own painting where it has one ("Painted places" in `spec-icons.md`)
 11. **Cows** — rounded rectangular pins
 12. **User location** — a layered blue location puck with a soft halo and white edge. It stays anchored to the live GPS fix and is drawn beneath nearby pins; in tilt mode its small circular footprint is sampled in flat ground space and projected through `projectCanvasPoint`, so it reads as a ground mark rather than an upright screen-facing disc. Its facing-direction radar is a separate lightweight overlay. The high-contrast `You` pill is opt-in: it is hidden until the puck is tapped and hides again on another map tap.
 13. **Selected overlay** — highlight ring on selected item

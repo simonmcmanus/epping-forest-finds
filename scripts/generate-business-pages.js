@@ -331,6 +331,8 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     return null;
   };
   const iconFor = (name) => rules.appIconHtml(name);
+  // A place with a painting of its own has that, as it has in the app ("Painted places" in spec/spec-icons.md).
+  const placeIcon = (place, name) => rules.placePaintingHtml({ id: place.id, findSlug: place.slug }, rules.iconPath(name), { meanwhile: false }) || iconFor(name);
 
   // The same rows the live inspector's detailsHtml() renders for a place (js/inspector.js): a
   // website shows its hostname, a phone number is a tel: link.
@@ -410,7 +412,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
         .map((n) => {
           const sub = rulesSubfilter(n.key);
           // The live "Places close by" tile: walk chip, category and direction arrow too (bearing from the Forest centre, as the other static cards).
-          return `<li>${staticNearestTileHtml(rules, entryPagePath(n), sub ? iconFor(sub.icon) : "", n.name, n.metres, {
+          return `<li>${staticNearestTileHtml(rules, entryPagePath(n), sub ? placeIcon(n, sub.icon) : "", n.name, n.metres, {
             typeLabel: sub ? sub.label : "", latitude: n.lat, longitude: n.lon
           })}</li>`;
         })
@@ -434,7 +436,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     nearestHtml +
     relatedHtml +
     (plaqueCopy ? plaqueSourcesHtml : royalSourcesMarkup(entry));
-  const headerIconHtml = subfilter ? iconFor(subfilter.icon) : "";
+  const headerIconHtml = subfilter ? placeIcon(entry, subfilter.icon) : "";
 
   let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");

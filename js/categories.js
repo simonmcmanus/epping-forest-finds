@@ -900,16 +900,17 @@ function appIconHtml(name, className = "app-icon", options = {}) {
 }
 
 // A place's own painting as its icon, in the box its kind's icon has (`kindIcon`, a path), or "" for a place without one. The kind's
-// icon stands there until the painting has come, and stays if it does not: the listeners at the end of this file see to both. Lists
-// are drawn again and again, so what has come is remembered, and one that could not is asked for again only after a while.
+// icon stands there until the painting has come, and stays if it does not: the listeners at the end of this file see to both, so a
+// page that is written before they run leaves it out (`meanwhile: false`). Lists are drawn again and again, so what has come is
+// remembered, and one that could not is asked for again only after a while.
 const PLACE_PAINTING_AGAIN_MS = 60000;
 const _paintingsCome = new Set();
 const _paintingsMissing = new Map();
-function placePaintingHtml(place, kindIcon, className = "app-icon") {
+function placePaintingHtml(place, kindIcon, { meanwhile = true } = {}) {
   const painting = placePainting(place);
   if (!painting || Date.now() - (_paintingsMissing.get(painting.src) || 0) < PLACE_PAINTING_AGAIN_MS) return "";
-  const meanwhile = _paintingsCome.has(painting.src) ? "" : ` style="background-image:url(${kindIcon})"`;
-  return iconImgHtml(painting.src, `${className} place-painting`, false).replace("<img", `<img data-kind-icon="${kindIcon}"${meanwhile}`);
+  const behind = meanwhile && !_paintingsCome.has(painting.src) ? ` style="background-image:url(${kindIcon})"` : "";
+  return iconImgHtml(painting.src, "app-icon place-painting", false).replace("<img", `<img data-kind-icon="${kindIcon}"${behind}`);
 }
 function placePaintingCame(img) {
   _paintingsCome.add(img.getAttribute("src"));

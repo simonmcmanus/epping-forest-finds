@@ -221,6 +221,20 @@ const PLAQUE_ENTRY = {
   verifiedAt: null, id: "folklore-12",
 };
 
+test("a painted place's page is served with its painting beside its name, and in the row of a neighbour's page", () => {
+  const rules = loadAppRules();
+  const painted = { slug: "st-john-the-baptist-ig10", name: "St John the Baptist", key: "churches", lat: 51.65295, lon: 0.06497, id: "way/148890455" };
+  const neighbour = { ...painted, slug: "another-church", name: "Another Church", id: "way/1", lat: 51.6535 };
+  const index = [painted, neighbour];
+  const own = renderBusinessPage(painted, APP_HTML, rules, index);
+  assert.match(own, /<span id="inspectorTitleEmoji"[^>]*><img [^>]*src="data\/icons\/places\/church-loughton\.webp"/);
+  // Nothing takes the church from behind it before the app runs, so it is not put there.
+  assert.doesNotMatch(own, /background-image/);
+  const other = renderBusinessPage(neighbour, APP_HTML, rules, index);
+  assert.match(other, /<span id="inspectorTitleEmoji"[^>]*><img [^>]*src="data\/icons\/church\.png"/);
+  assert.match(other, /href="\/find\/st-john-the-baptist-ig10\/"[^>]*>\s*<span class="nearest-icon"[^>]*><img [^>]*src="data\/icons\/places\/church-loughton\.webp"/);
+});
+
 test("a plaque page names its subject, inscription, scheme and address in its title, description and body", () => {
   const rules = loadAppRules();
   const html = renderBusinessPage(PLAQUE_ENTRY, APP_HTML, rules, [PLAQUE_ENTRY, ...FAKE_INDEX]);

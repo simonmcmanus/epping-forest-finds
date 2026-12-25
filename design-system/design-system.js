@@ -341,12 +341,13 @@
       ["Reported (is-reported)", tile({ classes: "is-reported", metaParts: [walkInfo("120 m · 2 min"), "Pub"] })],
       ["Out of radius", tile({ classes: "out-of-radius", iconHtml: icon("cafe"), name: "Beyond the radius", metaParts: [walkInfo("1.4 km · 17 min"), "Café"] })],
       ["No distance: name and category only", tile({ arrow: null, metaParts: ["Pub"] })],
+      ["A place with a painting of its own", tile({ iconHtml: fixUrls(placePaintingHtml({ findSlug: "st-john-the-baptist-ig10" }, iconPath("church"), { meanwhile: false })), name: "St John the Baptist", metaParts: [walkInfo("230 m · 3 min"), "Churches"] })],
       ["A tree, with its tag", tile({ iconHtml: fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), name: "English Oak", metaParts: [walkInfo("120 m · 2 min"), "Tree · #4215"] })],
     ];
     demo("nearby-tile", {
       title: "Row tile: every state",
       html: frame(`<ul class="nearest-list overview-list">${states.map(([, html]) => html).join("")}</ul>`),
-      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
+      classes: [".nearest-item", ".nearest-icon", ".place-painting", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
       source: "js/shared.js nearestTileHtml(), the builder behind js/app.js renderNearestItemsHtml()",
       note: `Top to bottom: ${states.map(([label]) => label.toLowerCase()).join("; ")}. Hover, press and focus states are the real ones: try them.`,
     });
