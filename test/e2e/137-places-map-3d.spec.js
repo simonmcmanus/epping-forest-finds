@@ -35,6 +35,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     companion(slug) { fake.calls.push("companion:" + slug); town = null; show(false); },
     async hide() { fake.calls.push("hide"); town = null; show(false); return true; },
     place: () => [180, 160], nearer: () => false, hop() {},
+    springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
     hit: () => fake.hit,
     hover() {}, mapDrawn() {}, fresh() {}, resize() {},
     destroy() { fake.calls.push("destroy"); canvas.remove(); },
@@ -647,7 +648,8 @@ test.describe("The 3D Places map, real engine", () => {
         // The forest is not made behind it: only this town's own pictures were asked for.
         expect(await page.evaluate(() => placesMap3d.map.has("forest"))).toBe(false);
         const own = await page.evaluate(() => placesMap3d.map.monuments("loughton").map(({ id }) => id));
-        expect([...pictures].sort()).toEqual(["cows", "trees", ...own].sort());
+        // Standing by itself it also has the small clouds that its railway goes into.
+        expect([...pictures].sort()).toEqual(["cows", "trees", ...own, ...(path === "/places/loughton/" ? ["clouds"] : [])].sort());
         return;
       }
       // Until something changes: it is seen from nearer.
@@ -737,7 +739,7 @@ test.describe("The 3D Places map's names on a touch screen", () => {
     .some((at) => signs.some((sign) => over([...at, 0, 0], sign)))).map(({ slug }) => slug);
 
   // `room`: whether there is enough of it for every pointer to go round the signs as well.
-  for (const [device, viewport, room] of [["a phone", { width: 390, height: 844 }, true], ["a small phone", { width: 375, height: 667 }], ["a tablet", { width: 820, height: 1180 }]]) {
+  for (const [device, viewport, room] of [["a phone", { width: 390, height: 844 }, true], ["a small phone", { width: 375, height: 667 }, true], ["a tablet", { width: 820, height: 1180 }]]) {
     test.describe(device, () => {
       test.use({ viewport });
       test(`all twelve are beside the land, clear of each other and of the panel, and no pointer crosses another, on ${device}`, async ({ page }) => {
@@ -915,6 +917,8 @@ async function openMoving(page, path, { made = null } = {}) {
   await remember(page);
   return errors;
 }
+// A desktop window no larger than a long journey needs: every pixel of every frame is drawn by this machine's processor.
+const smallWindow = async (page) => { if (page.viewportSize().width > 920) await page.setViewportSize({ width: 920, height: 560 }); };
 async function tapTown(page, monument = "lopping-hall") {
   const at = await page.evaluate((id) => placesMap3d.map.spots().find((spot) => spot.id === id).at, monument);
   await page.mouse.click(at[0], at[1] - 8);
@@ -1693,9 +1697,11 @@ test.describe("The 3D Places map, moving", () => {
   });
 
   test("from forest to town to its map and all the way back, one 3D map carries every move @desktop", async ({ page }) => {
+    await smallWindow(page);
     const errors = await openMoving(page, "/places/");
     await tapTown(page);
-    await film(page, raised("loughton"));
+    // The way in has tests of its own, frame by frame.
+    await film(page, raised("loughton"), 90, 2 * FRAME);
     // It falls into the app's own map, which is there under it the whole way.
     await goTo(page, "/places/loughton/nearby/");
     const down = await film(page, onMap("loughton"));
@@ -2772,3 +2778,53 @@ for (const theme of ["light", "dark"]) {
     });
   });
 }
+
+test.describe("The 3D Places map, small things", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("the trees of the wait stay where they stand as the live map comes, and each goes into the ground once its own town springs up", async ({ page }) => {
+    await page.clock.install();
+    let arrive;
+    const held = new Promise((done) => { arrive = done; });
+    await page.route(ENGINE, async (route) => { await held; await route.continue(); });
+    await open(page, "/places/", { engine: "real", motion: true, until: "domcontentloaded" });
+    await expect(page.locator(".places-map-waking.is-there .places-map-clump")).toHaveCount(TOWNS);
+    // Where the foot of each is, how large it is, and whether its town is up yet: by the town whose middle it stood on.
+    const stand = () => page.evaluate(() => {
+      const { map, still, mode } = placesMap3d;
+      const box = placesMapStage().getBoundingClientRect();
+      window.__stood ||= Object.keys(PLACES_MAP_STILLS.land[still.kind].towns).map((slug) => ({ slug, ...placesMapStillTown(still, slug) }));
+      const { opening = null, towns = [] } = mode === "forest" ? map.state : {};
+      return { opening, mode, trees: [...document.querySelectorAll(".places-map-clump")].map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        const foot = [x - box.x + width / 2, y - box.y + height * 0.88];
+        el.town ||= window.__stood.reduce((a, b) => (Math.hypot(b.x - foot[0], b.y - foot[1]) < Math.hypot(a.x - foot[0], a.y - foot[1]) ? b : a)).slug;
+        const town = towns.find(({ slug }) => slug === el.town);
+        return { town: el.town, foot, width, lies: town ? town.y : null, seen: getComputedStyle(el).visibility === "visible" };
+      }) };
+    });
+    // Every one of them has come up.
+    await expect.poll(async () => Math.min(...(await stand()).trees.map(({ width }) => width))).toBeGreaterThan(15);
+    const before = await stand();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500));
+    arrive();
+    await page.waitForFunction(() => window.PlacesMap3d);
+    let now = before;
+    for (let i = 0; i < 2000 && now.mode !== "forest"; i += 1) { await page.clock.fastForward(4); now = await stand(); }
+    const flat = now.trees[0].lies;
+    let least = TOWNS;
+    for (let i = 0; i < 40 && now.opening !== null; i += 1) {
+      const waiting = now.trees.filter(({ lies }) => lies === flat);
+      least = Math.min(least, waiting.length);
+      // Where nothing has come up yet all of them are there, as large as they were, and none has jumped.
+      expect(waiting.every(({ seen, width }) => seen && width > 15), JSON.stringify(waiting)).toBe(true);
+      if (now.opening < 0.13) expect(waiting).toHaveLength(TOWNS);
+      if (now.opening < 0.13) for (const [k, { foot }] of now.trees.entries()) expect(Math.hypot(foot[0] - before.trees[k].foot[0], foot[1] - before.trees[k].foot[1]), now.trees[k].town).toBeLessThan(4);
+      await page.clock.fastForward(FRAME);
+      now = await stand();
+    }
+    expect(least).toBe(0);
+    // They go down by the browser's own clock.
+    await expect.poll(async () => { await page.clock.fastForward(FRAME); return page.locator(".places-map-clump").count(); }).toBe(0);
+  });
+});

@@ -54,6 +54,21 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     return false;
   };
 
+  /* the same to the last pixel: whether any of the line from a to b is in the box, or this near it */
+  const cuts = (a, b, [x, y, w, h], near = 2) => {
+    let [from, to] = [0, 1];
+    for (const [p, d, lo, hi] of [[a[0], b[0] - a[0], x - near, x + w + near], [a[1], b[1] - a[1], y - near, y + h + near]]) {
+      if (Math.abs(d) < 1e-6) {
+        if (p < lo || p > hi) return false;
+        continue;
+      }
+      const [u, v] = [(lo - p) / d, (hi - p) / d];
+      from = Math.max(from, Math.min(u, v));
+      to = Math.min(to, Math.max(u, v));
+    }
+    return from <= to;
+  };
+
   /* the station badge sits on the end of the name that faces the map, and the pointer leaves from its circle */
   const badgeR = () => (phone() ? 9.5 : 12);
   const wing = () => badgeR() * 1.23;
@@ -75,8 +90,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       return { kind: q.kind, line: OUTLINE[q.kind].map(([u, v]) => pr(...p(q.flip ? -u : u, v), c)) };
     });
   };
-  /* the signs that say where the lines go, just under their clouds */
-  function clouds(c) {
+  /* the signs that say where the lines go, just under their clouds. `aside`: how far each has moved out of a pointer's way */
+  function clouds(c, moved = true) {
     const { w } = size();
     const area = free();
     const fs = phone() ? 10.5 : 13;
@@ -88,9 +103,10 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       .flatMap((e) => {
         const p = pr(e.sign.x, e.sign.z0, e.sign.y, c);
         if (p[0] < area.x - 20 || p[0] > area.x + area.w + 20) return [];
-        const x = clamp(p[0] - tw / 2, area.x + 4, Math.min(w, area.x + area.w) - tw - 4);
-        const y = p[1] + fs * 0.75;
-        return { n, fs, x, y, box: [x - 6, y - 12, tw + 12, 24] };
+        const [over, down] = (moved && e.aside) || [0, 0];
+        const x = clamp(p[0] - tw / 2 + over, area.x + 4, Math.min(w, area.x + area.w) - tw - 4);
+        const y = p[1] + fs * 0.75 + down;
+        return { e, n, fs, x, y, box: [x - 6, y - 12, tw + 12, 24] };
       });
   }
 
@@ -132,6 +148,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     laid = key;
     from = to.dist;
     const list = known.get(key);
+    for (const e of ends) e.aside = list.aside.get(e);
     for (const q of tags) {
       const it = list.find((i) => i.t === q.t);
       q.left = !it.box;
@@ -208,7 +225,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     };
 
     const fs = phone() ? 12 : area.w < 560 ? 13 : 15;
-    const fixed = clouds(probe).map((t) => t.box);
+    const said = clouds(probe, false);
+    const fixed = said.map((t) => t.box);
     if (bird) fixed.push([bird.x, bird.y, bird.w, bird.h]);
     const all = W.towns.map((t) => {
       g.font = font(fs);
@@ -340,14 +358,27 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
             yield;
           }
     }
+    /* Words that a pointer still runs over move aside under their cloud, as little as they can, clear of the names and of each other */
+    const aside = new Map();
+    const words = said.map((t) => t.box);
+    said.forEach(({ e, box: [x, y, w, h] }, i) => {
+      const clear = (b) => b[0] >= area.x && b[0] + b[2] <= area.x + area.w && !best.done.some((o) => hit(b, o.box, 4) || cuts(o.e, o.at, b)) && !words.some((o, k) => k !== i && hit(b, o, 0));
+      /* to either side, or a little further down */
+      const tries = [];
+      for (let d = -Math.ceil(w * 0.35) * 2; d <= w * 0.7; d += 2) for (let down = 0; down <= 18; down += 3) tries.push([d, down]);
+      tries.sort((a, b) => Math.abs(a[0]) + a[1] * 1.5 - Math.abs(b[0]) - b[1] * 1.5);
+      const go = tries.find(([d, down]) => clear([x + d, y + down, w, h])) || [0, 0];
+      aside.set(e, go);
+      words[i] = [x + go[0], y + go[1], w, h];
+    });
     /* the spot on the ground under the middle of each. One with no clean place gets one just over its town, for when that is
        seen from nearer */
     aim(probe, to);
-    return all.map((it) => {
+    return Object.assign(all.map((it) => {
       const { box } = best.done.find((o) => o.t === it.t) || {};
       const [x, y] = box ? [box[0] + it.w / 2, box[1] + it.h / 2] : [it.at[0], it.at[1] - 34];
       return { t: it.t, fs: it.fs, lines: it.lines, w: it.w, h: it.h, box, base: ground(x, y, probe) };
-    });
+    }), { aside });
   }
 
   /* ---------- where they are now ---------- */

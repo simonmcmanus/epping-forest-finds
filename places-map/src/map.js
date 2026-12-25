@@ -431,7 +431,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* one town, to stand by itself */
   async function alone3d(t) {
-    await Promise.all([town(t.slug), block(t)]);
+    /* a railway goes into a small cloud at the edges of its land. Without that picture the town is there all the same */
+    const lines = W.routes.some((r) => r.trains && r.runs.some((s) => s.t === t));
+    await Promise.all([town(t.slug), block(t), lines && art.load(['clouds']).catch(ignore)]);
     if (!land.small) await detail(t, true);
     if (land.small) t.mesh.material[0].map = land.small;
     if (t.made) return;
@@ -2615,6 +2617,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }),
       at: places.map(([lon, lat]) => xy(lon, lat)).map((p) => pr(p[0], heightOf(W.townOf(p) || W.towns[0]), p[1])),
     }),
+    /* where the middle of each of these towns is on the screen now, on the flat land, and whether it has begun to spring up */
+    springs: (slugs) => slugs.map(townBy).map((t) => ({ at: pr(t.c[0], FLAT, t.c[1]), up: !growth || growth.t >= t.born })),
     treeSpots: () => {
       const t = townBy(dive.slug);
       if (!t || !dive.clear || !dive.stay) return [];
