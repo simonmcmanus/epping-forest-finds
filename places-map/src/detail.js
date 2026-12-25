@@ -665,7 +665,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       u.grow.value = tall * clump;
       u.apart.value = apart;
       u.bulk.value = treeSize(apart);
-      const lined = from(rowGap(like.trees, like.roads), rowGap(treeGap(px, ppu), ppu));
+      const lined = from(rowGap(like.roads), rowGap(ppu));
       u.rowed.value.set(lined, treeSize(lined));
       u.giant.value.set(giant * like.crowns, huge);
       u.lean.value = lean;

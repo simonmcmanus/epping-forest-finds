@@ -426,8 +426,8 @@ async function town(slug) {
     taken.fill([[l, w], [-l, w], [-l, -w], [l, -w]].map(([u, v]) => [h.x + u * c - v * s, h.y + u * s + v * c]));
   }
   // The rows that people know come first, and nothing takes their place. Each tree stands clear of the road beside it, as wide as that is drawn
-  // with the town in view, and is there from as far off as its place in the row says: every eighth, every fourth, every second, then
-  // the rest, so that a row is evenly spaced at every distance
+  // with the town in view, and every second one is there from however far off and the rest
+  // from nearer, so that a row is evenly spaced at every distance
   const built = new Mask(reach);
   for (const v of map.water) { built.fill(v); built.line([...v, v[0]], 0.14); }
   for (const b of shapes) built.fill(b.p);
@@ -443,7 +443,7 @@ async function town(slug) {
     /* those of a row that runs away from us stand further apart (scripts/build-tree-rows.js), and are no larger for it */
     const apart = Math.max(LINED, far / (placed.length - 1) / (1 + (AWAY * Math.abs(b[1] - a[1])) / far));
     const middle = placed.length >> 1;
-    const stands = placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ([4, 2, 1].map((n) => n * 2).find((n) => (k - middle) % n === 0) || 1) })).map((q) => land.at(q.x, q.y) && !edge.at(q.x, q.y) && !street(q.x, q.y, 0.06, WAYS.service) && !built.at(q.x, q.y) && q);
+    const stands = placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ((k - middle) % 2 ? 1 : 2) })).map((q) => land.at(q.x, q.y) && !edge.at(q.x, q.y) && !street(q.x, q.y, 0.06, WAYS.service) && !built.at(q.x, q.y) && q);
     /* one or two by themselves are no row */
     return stands.filter((q, k) => q && [0, 1, 2].some((n) => [0, 1, 2].every((m) => stands[k - n + m])));
   });

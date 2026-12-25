@@ -357,7 +357,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   g.fill();
   await turn();
   const apart = spaced?.trees || treeGap(shown, ppu);
-  const lined = rowGap(apart, spaced?.roads || ppu);
+  const lined = rowGap(spaced?.roads || ppu);
   g.fillStyle = `rgba(22,40,20,${0.3 - 0.08 * calm})`;
   g.beginPath();
   for (let i = 0; i < w.n; i++) {
