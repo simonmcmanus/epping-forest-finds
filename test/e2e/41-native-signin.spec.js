@@ -251,6 +251,21 @@ test.describe("signing in from the native app", () => {
     });
   });
 
+  test("signing in brings in what the account already reported, without opening Community", async ({ page }) => {
+    await open(page, "/settings");
+    let lists = 0;
+    await page.route("**/api/community/overlay**", (route) => {
+      const list = new URL(route.request().url()).searchParams.get("list");
+      if (list) lists += 1;
+      const body = list ? { generatedAt: 1, reports: [{ id: "otherdevicecheck00000001", kind: "place", status: "OPEN_CONFIRMED", target: "place:id:elsewhere", ts: Date.now(), outcome: "pending" }] } : { generatedAt: 1, entries: {} };
+      return route.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
+    });
+    await page.locator("#settingsAccountBody [data-action='native-signin']").click();
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect.poll(() => page.evaluate(() => communityReadLocal()["place:id:elsewhere"]?.status)).toBe("OPEN_CONFIRMED");
+    expect(lists).toBe(1);
+  });
+
   test("a keystore that answers after a sign-in has finished does not delete the new sign-in's stored token", async ({ page }) => {
     // The stored record is stale (expired), and its read is still outstanding while the person signs in.
     await open(page, "/community", { stored: { ...ACCOUNT, token: "old.token", expiresAt: Date.now() - 1000 }, holdRestore: true });
