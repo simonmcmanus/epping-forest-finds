@@ -1,225 +1,287 @@
-/* Every walk with a route, as a line lying on the land in a colour of its own: all of them together, side by side where
-   they share a path. `pick` is the walk that stands out, drawn broad along its way with its badge at its start. */
+/* One walk at a time, as a line that lies on the land along its own streets and paths. It draws itself from its start to its end,
+   with its badge where it sets out and a numbered pin at each of its stops as it comes by, and the trees that stand in its way
+   make room for it (story.js) */
 import * as T from 'three';
-import { grid, layWalks, length } from './walk-lines.js';
-import { xy } from '../util.js';
+import { COLOURS, badgeOver, laid, parted, passing, stretches } from './walk-lines.js';
+import { LOOK } from './signs.js';
+import { smooth, xy } from '../util.js';
 
 /* the badges' sheet: this many across, each this large */
 const ACROSS = 11;
 const BADGE = 96;
-/* the three times each walk is drawn: every pale edge first, then every colour, then the one that stands out over them all */
-const [EDGE, INK, PICKED] = [3000, 2000, 1000];
+/* how large the badge is on the screen, and a pin on a wide one and on a phone */
+export const SIGN = 56;
+export const PIN = [26, 30];
+/* in seconds: the walk before goes, the camera is nearly there, and then the line takes so long from its start to its end */
+const GOING = 0.25;
+const WAIT = 0.5;
+const DRAWN = 2.4;
+const POP = 0.42;
+/* It lies close to the ground, or from the camera's slant it would be beside its street. Trees have made way this far behind its head */
+const HIGH = 0.03;
+const ROOM = 1.5;
+/* half as wide as its colour is, and its pale edge, in pixels */
+const [INK, EDGE] = [4, 6.3];
+/* the colours of the walks are for a pale ground, and at night they are lighter */
+const PALE = 0.3;
+const FONT = '700 52px "Roboto Slab", serif';
+/* a pin's picture is this large, and the pin in it */
+const SHEET = 112;
+const DISC = 96;
 
-export function walks({ W, scene, base, night, changed }) {
-  let mesh = null;
-  let behind = null;
-  let age = 0;
-  let want = 0;
-  let since = 0;
-  let named = [];
+const canvas = (size) => {
+  const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
+  const g = c.getContext('2d');
+  g.shadowColor = 'rgba(10,20,5,.55)';
+  g.shadowBlur = 7;
+  return [c, g];
+};
+function pin(n, colour, dusk) {
+  const [c, g] = canvas(SHEET);
+  const [mid, r] = [SHEET / 2, DISC / 2];
+  g.fillStyle = LOOK[dusk][0];
+  g.beginPath();
+  g.arc(mid, mid, r, 0, 7);
+  g.fill();
+  g.shadowColor = 'transparent';
+  g.strokeStyle = g.fillStyle = dusk ? `#${new T.Color(colour).lerp(new T.Color('#fff'), PALE).getHexString()}` : colour;
+  g.lineWidth = 10;
+  g.beginPath();
+  g.arc(mid, mid, r - 5, 0, 7);
+  g.stroke();
+  g.font = FONT;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(n, mid, mid + 3);
+  return c;
+}
+
+/* The line is a ribbon as wide on the screen from anywhere, laid twice: its pale edge, and its colour over all of that, so that it
+   is one line round a corner and where it crosses itself. Each corner has how far along it is, its side, and where its stretch begins and ends */
+function ribbon({ runs }) {
+  const [pos, side, along, index] = [[], [], [], []];
+  for (const layer of [0, 1])
+    for (const r of runs)
+      r.forEach((p, i) => {
+        const [a, b] = [r[Math.max(0, i - 1)], r[Math.min(r.length - 1, i + 1)]];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const n = pos.length / 3;
+        for (const s of [-1, 1]) {
+          pos.push(p[0], layer, p[1]);
+          side.push(((a[1] - b[1]) / l) * s, ((b[0] - a[0]) / l) * s);
+          along.push(p[2], s, r[0][2], r.at(-1)[2]);
+        }
+        if (i) index.push(n - 2, n - 1, n, n, n - 1, n + 1);
+      });
+  const g = new T.BufferGeometry();
+  for (const [name, values, size] of [['position', pos, 3], ['side', side, 2], ['along', along, 4]]) g.setAttribute(name, new T.Float32BufferAttribute(values, size));
+  return g.setIndex(index);
+}
+const inking = (uniforms, under) => new T.ShaderMaterial({
+  uniforms: { ...uniforms, share: { value: under ? 0.6 : 1 } },
+  depthTest: !under,
+  transparent: true,
+  depthWrite: false,
+  side: T.DoubleSide,
+  /* the land's own alpha is kept */
+  blending: T.CustomBlending,
+  blendSrc: T.SrcAlphaFactor,
+  blendDst: T.OneMinusSrcAlphaFactor,
+  blendSrcAlpha: T.ZeroFactor,
+  blendDstAlpha: T.OneFactor,
+  /* it goes on a little past its ends, which are round */
+  vertexShader: `attribute vec2 side;attribute vec4 along;uniform float unit;varying vec3 at;varying vec2 ends;
+    void main(){
+      float end=along.x==along.z?-1.:along.x==along.w?1.:0.,far=12.*unit;
+      at=vec3(along.y*12.,along.x+end*far,position.y);ends=along.zw;
+      vec2 p=position.xz+(side+vec2(side.y,-side.x)*along.y*end)*far;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,${HIGH},p.y,1.);
+    }`,
+  /* how far a place is from the line that there is so far, whose head is larger while it goes; and steps go along it */
+  fragmentShader: `uniform float on,share,head,going,unit,now,night;uniform vec3 ink;varying vec3 at;varying vec2 ends;
+    void main(){
+      float x=abs(at.x),past=max(ends.x-at.y,at.y-min(head,ends.y))/unit,a;
+      float off=min(past>0.?length(vec2(x,past)):x,length(vec2(x,(at.y-head)/unit))-2.4*going);
+      vec3 c,cream=mix(vec3(1.,.97,.87),vec3(.5,.55,.58),night);
+      if(at.z<.5){
+        float pale=smoothstep(${EDGE}+.5,${EDGE}-.5,off);
+        c=mix(vec3(.03,.06,.02),cream,pale);a=max(pale,smoothstep(${EDGE}+3.4,${EDGE}-.5,off)*.42);
+      }else{
+        c=mix(ink,mix(ink,vec3(1.),${PALE})*.8,night);a=smoothstep(${INK.toFixed(1)}+.5,${INK.toFixed(1)}-.5,off);
+        float f=fract(at.y/unit/15.-now*.9)-.5;
+        c=mix(c,cream,smoothstep(2.3,1.5,length(vec2(f*15.*.62,x))));
+      }
+      a*=on*share;
+      if(a<.01)discard;
+      gl_FragColor=vec4(c,a);
+      #include <colorspace_fragment>
+    }`,
+});
+
+export function walks({ W, scene, base, night, changed, cam, size, phone }) {
+  let list = [];
+  const routes = new Map();
+  let want = -1;
+  /* seconds since that one was asked for */
+  let asked = 0;
+  /* the walk that there is: { id, route, by, age, on, marks }, the first of its marks for each of its pins and then its badge */
+  let now = null;
   let sheet = null;
-  let flag = null;
+  let lines = [];
+  /* what the lines have to draw while there is no walk: nothing that can be seen, only so that their shader is there before the first */
+  const nothing = ribbon({ runs: [] }).setAttribute('position', new T.Float32BufferAttribute(3, 3));
   let dead = false;
-  const u = { age: { value: 0 }, on: { value: 0 }, pick: { value: -1 }, since: { value: 0 }, unit: { value: 0.2 }, now: { value: 0 }, hub: { value: new T.Vector2() }, night };
-  /* the paths, by the square of ground, for which trees make way */
-  const trails = grid(2.6);
+  const u = { ink: { value: new T.Color() }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, unit: { value: 0.03 }, now: { value: 0 }, night };
   const trod = new T.Vector2();
+  const V = new T.Vector3();
 
-  const dropFlag = () => {
-    if (!flag) return;
-    flag.o.removeFromParent();
-    flag.o.material.map.dispose();
-    flag.o.material.dispose();
-    flag = null;
-  };
-  /* the badge of the walk that stands out, if it starts on this land */
-  function badge() {
-    const w = named[u.pick.value];
-    if (flag?.walk === w) return;
-    dropFlag();
-    if (!sheet || !w || !W.townOf(xy(...w.at))) return;
-    const c = document.createElement('canvas');
-    c.width = c.height = BADGE + 8;
-    const g = c.getContext('2d');
-    g.shadowColor = 'rgba(10,20,5,.6)';
-    g.shadowBlur = 7;
-    const n = w.badge ?? u.pick.value;
-    g.drawImage(sheet, (n % ACROSS) * BADGE, Math.floor(n / ACROSS) * BADGE, BADGE, BADGE, 4, 2, BADGE, BADGE);
-    const map = new T.CanvasTexture(c);
+  function route(id) {
+    if (!routes.has(id)) routes.set(id, list[id] ? laid(W, list[id]) : null);
+    return routes.get(id);
+  }
+  /* a picture that keeps its size on the screen, over all else. `d`: how far along the walk it comes up */
+  function mark(at, d, order, draw) {
+    const map = new T.CanvasTexture(draw());
     map.colorSpace = T.SRGBColorSpace;
-    const o = new T.Sprite(new T.SpriteMaterial({ map, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
-    o.center.set(0.5, 0.08);
-    const p = xy(...w.at);
-    o.position.set(p[0], 0.5, p[1]);
-    o.renderOrder = 40;
+    const o = new T.Sprite(new T.SpriteMaterial({ map, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false }));
+    o.position.set(at[0], HIGH, at[1]);
+    o.renderOrder = order;
+    o.visible = false;
     scene.add(o);
-    flag = { walk: w, o, age: 0 };
-    changed();
+    now.marks.push({ o, d, draw, age: 0 });
+  }
+  function badge() {
+    const { id, route: { start } } = now;
+    if (!sheet || !start) return;
+    const n = list[id].badge ?? id;
+    mark(start, 0, 40, () => {
+      const [c, g] = canvas(BADGE + 8);
+      g.drawImage(sheet, (n % ACROSS) * BADGE, Math.floor(n / ACROSS) * BADGE, BADGE, BADGE, 4, 2, BADGE, BADGE);
+      return c;
+    });
+  }
+  function begin(id) {
+    now = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0, marks: [] };
+    const g = ribbon(now.route);
+    for (const o of lines) o.geometry = g;
+    u.ink.value.set(list[id].colour);
+    for (const { at, d, n } of now.route.pins) mark(at, d, 60 - n, () => pin(n, list[id].colour, now.dusk));
+    badge();
+  }
+  function end() {
+    if (!now) return;
+    for (const o of lines) {
+      o.geometry.dispose();
+      o.geometry = nothing;
+    }
+    for (const { o } of now.marks) {
+      o.removeFromParent();
+      o.material.map.dispose();
+      o.material.dispose();
+    }
+    now = null;
   }
 
-  function build(list) {
-    named = list;
-    const img = new Image();
-    img.src = `${base}walk-badges.webp`;
-    img.decode().then(
-      () => {
-        if (dead) return;
-        sheet = img;
-        badge();
-      },
-      () => {},
-    );
-    const { net, own } = layWalks(W, list);
-    const [pos, side, along, who, aside, tint, index] = [[], [], [], [], [], [], []];
-    const add = (id, runs, paint) => {
-      const total = runs.reduce((n, r) => n + length(r), 0);
-      let d = 0;
-      for (const r of runs) {
-        r.forEach((p, i) => {
-          const [a, b] = [r[Math.max(0, i - 1)], r[Math.min(r.length - 1, i + 1)]];
-          const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-          if (i) d += Math.hypot(p[0] - a[0], p[1] - a[1]);
-          const n = pos.length / 3;
-          for (const s of [-1, 1]) {
-            pos.push(p[0], 0.35, p[1]);
-            side.push((-(b[1] - a[1]) / l) * s, ((b[0] - a[0]) / l) * s, s);
-            along.push(d, total);
-            who.push(id);
-            aside.push(...(r.aside?.[i] || [0, 0]));
-            tint.push(...paint);
-          }
-          if (i) index.push(n - 2, n - 1, n, n, n - 1, n + 1);
-        });
-      }
-    };
-    for (const layer of [EDGE, INK, PICKED]) own.forEach((runs, id) => add(layer + id, runs, new T.Color(list[id].colour || '#fff').toArray()));
-    const all = net.flat();
-    if (!all.length) return;
-    for (const p of all) trails.add(p);
-    /* the network grows outwards from the path nearest its middle */
-    const mid = [0, 1].map((k) => all.reduce((n, p) => n + p[k], 0) / all.length);
-    u.hub.value.set(...all.reduce((a, b) => (Math.hypot(a[0] - mid[0], a[1] - mid[1]) < Math.hypot(b[0] - mid[0], b[1] - mid[1]) ? a : b)));
-    const g = new T.BufferGeometry();
-    for (const [name, values, size] of [['position', pos, 3], ['side', side, 3], ['along', along, 2], ['who', who, 1], ['aside', aside, 2], ['tint', tint, 3]]) g.setAttribute(name, new T.Float32BufferAttribute(values, size));
-    g.setIndex(index);
-    const m = new T.ShaderMaterial({
-      uniforms: { ...u, under: { value: 0 } },
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      /* the land's own alpha is kept */
-      blending: T.CustomBlending,
-      blendSrc: T.SrcAlphaFactor,
-      blendDst: T.OneMinusSrcAlphaFactor,
-      blendSrcAlpha: T.ZeroFactor,
-      blendDstAlpha: T.OneFactor,
-      vertexShader: `attribute vec3 side,tint;attribute vec2 along,aside;attribute float who;uniform float unit,pick;uniform vec2 hub;varying float v,d,L,mine,out_,edge;varying vec3 ink;
-        void main(){
-          out_=distance(position.xz,hub);v=side.z;d=along.x;L=along.y;ink=tint;
-          mine=pick>=0.&&abs(who-pick-${PICKED}.)<.5?1.:0.;
-          edge=who>${EDGE - 1}.?1.:0.;
-          if(mine<.5&&who<${INK}.){gl_Position=vec4(2.,2.,2.,1.);return;}
-          vec3 p=position+vec3(aside.x,0.,aside.y)*4.4*unit+vec3(side.x,0.,side.y)*12.*unit;
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-        }`,
-      fragmentShader: `uniform float age,on,since,unit,now,under,night;varying float v,d,L,mine,out_,edge;varying vec3 ink;
-        void main(){
-          float x=abs(v)*12.,a;vec3 c,cream=mix(vec3(1.,.97,.87),vec3(.5,.55,.58),night),dark=vec3(.03,.06,.02),own=ink*mix(1.,.72,night);
-          if(mine<.5){
-            /* one lane: its colour, with a pale edge that also parts it from the lane beside it */
-            float seen=smoothstep(0.,14.,age*(24.+age*9.)-out_);
-            if(edge>.5){float pale=smoothstep(3.3,2.5,x);c=mix(dark,cream,pale);a=max(pale,smoothstep(6.,2.8,x)*.3)*seen;}
-            else{c=own;a=smoothstep(2.1,1.3,x)*seen;}
-          }else{
-            /* the one that stands out is drawn along its way, broad, and steps go along it */
-            float head=smoothstep(0.,2.6,since)*L,core=smoothstep(4.1,3.3,x),pale=smoothstep(6.1,5.3,x);
-            c=mix(mix(dark,cream,pale),own,core);a=max(pale,smoothstep(9.5,5.6,x)*.42)*smoothstep(0.,2.*unit,head-d);
-            if(since>1.2){
-              float f=fract(d/unit/15.-now*.9)-.5;
-              c=mix(c,cream,smoothstep(2.2,1.4,length(vec2(f*15.*.62,x)))*smoothstep(1.2,2.8,since));
-            }
-            if(since<3.){
-              float far=length(vec2(x,(d-head)/unit)),dot=smoothstep(8.,7.,far)*smoothstep(3.,2.4,since);
-              c=mix(c,mix(cream,own,smoothstep(5.4,4.4,far)),dot);a=max(a,dot);
-            }
-          }
-          a*=on*(under>.5?(mine>.5?.85:.6):1.);
-          if(a<.01)discard;
-          gl_FragColor=vec4(c,a);
-          #include <colorspace_fragment>
-        }`,
+  /* `px`: a pixel of the page, for what keeps its size on the screen */
+  function stand(dt, there, head, px) {
+    const { w, h } = size();
+    const wide = PIN[phone() ? 1 : 0];
+    const { pins } = now.route;
+    const on = pins.map(({ at }) => {
+      V.set(at[0], HIGH, at[1]).project(cam);
+      return [((V.x + 1) / 2) * w, ((1 - V.y) / 2) * h];
     });
-    mesh = new T.Mesh(g, m);
-    /* where trees stand in front of a path it is still there, faintly */
-    const under = m.clone();
-    under.uniforms = { ...u, under: { value: 1 } };
-    under.depthTest = false;
-    behind = new T.Mesh(g, under);
-    for (const [o, order] of [[behind, 19], [mesh, 20]]) {
-      Object.assign(o, { renderOrder: order, frustumCulled: false, visible: false });
-      scene.add(o);
-    }
+    const over = badgeOver(now.route, SIGN, wide);
+    const badged = now.marks.length > pins.length && pins[0]?.n === 1;
+    const put = parted(on, wide + 2, ...(badged ? [over, (SIGN + wide) / 2 + 2] : []));
+    let busy = false;
+    now.marks.forEach((m, i) => {
+      if (head < m.d - 0.01 || now.age <= 0) return;
+      m.age += dt;
+      const isPin = i < pins.length;
+      const full = isPin ? (wide * SHEET) / DISC : (SIGN * (BADGE + 8)) / BADGE;
+      /* how far aside it is of the place that it stands for */
+      const k = isPin ? i : 0;
+      const [x, y] = isPin || badged ? [put[k][0] - on[k][0], put[k][1] - on[k][1]] : [0, 0];
+      m.o.center.set(0.5 - (isPin ? x : x + over[0]) / full, 0.5 + (isPin ? y : y + over[1] + 2) / full);
+      const q = Math.min(1, m.age / POP) - 1;
+      m.o.scale.setScalar(Math.max(1e-4, 1 + 2.7 * q * q * q + 1.7 * q * q) * full * px);
+      m.o.material.opacity = now.on * there;
+      m.o.visible = there > 0;
+      busy ||= m.age < POP;
+    });
+    return busy;
   }
 
   return {
-    /* how far out from where the walks begin the trees have made way, and how much of the walks there is */
+    /* how far along the walk the trees have made way, and how much of it there is */
     trod,
-    /* how far from where the walks begin the nearest path is that `near` says a tree at (x, y) is on */
-    beside(x, y, near) {
-      let best = 1e6;
-      for (const p of trails.round([x, y])) if (near(x - p[0], y - p[1])) best = Math.min(best, Math.hypot(p[0] - u.hub.value.x, p[1] - u.hub.value.y));
-      return best;
+    route,
+    /* how far along it the walk that is there comes by a tree, or null with none */
+    get by() {
+      return now?.by || null;
     },
-    /* true once there are lines to draw */
-    get built() {
-      return !!mesh;
-    },
-    show(list) {
-      if (list && !mesh) build(list);
-      if (list && !want) age = 0;
-      want = list ? 1 : 0;
+    /* The page's walks, once: each is told if some of it is on this land, if it sets out there, and its colour. The lines have nothing to
+       draw yet, but the graphics card makes their shader for that now, while nothing moves */
+    take(all) {
+      list = all;
+      all.forEach((w, i) => Object.assign(w, { shown: stretches(W, w.line).length > 0, near: !!(w.at && W.townOf(xy(...w.at))), colour: COLOURS[i % COLOURS.length] }));
+      lines = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(u, under)), { renderOrder: 19 + i, frustumCulled: false }));
+      scene.add(...lines);
+      document.fonts?.load(FONT).catch(() => {});
+      const img = new Image();
+      img.src = `${base}walk-badges.webp`;
+      img.decode().then(
+        () => {
+          if (dead) return;
+          sheet = img;
+          if (now) badge();
+          changed();
+        },
+        () => {},
+      );
     },
     pick(id) {
-      if (id === u.pick.value) return;
-      since = 0;
-      u.pick.value = id;
-      badge();
+      if (id === want) return;
+      want = id;
+      asked = 0;
     },
-    /* `unit`: map units to a pixel. True while something of them is on its way */
-    step(dt, there, unit, calm) {
-      if (!mesh) return false;
-      const goal = want * there;
-      const on = u.on;
-      on.value = calm || Math.abs(goal - on.value) < 0.01 ? goal : on.value + (goal - on.value) * (1 - Math.exp(-6 * dt));
-      mesh.visible = behind.visible = on.value > 0;
-      if (flag) {
-        flag.age += calm ? 9 : dt;
-        const q = Math.min(1, flag.age / 0.5) - 1;
-        const k = on.value * (1 + 2.7 * q * q * q + 1.7 * q * q) * 56 * unit;
-        flag.o.visible = k > 0;
-        flag.o.scale.set(k, k, 1);
+    /* `dist`: how far off the camera is. True while something of it is on its way */
+    step(dt, there, dist, calm) {
+      const t = calm ? 9 : dt;
+      asked += t;
+      if (now) now.on = Math.max(0, Math.min(1, now.on + ((now.id === want ? 1 : -1) * t) / GOING));
+      if (now && !now.on) end();
+      if (!now && route(want)) begin(want);
+      for (const o of lines) o.visible = !now || (now.age > 0 && there > 0);
+      trod.y = 0;
+      if (!now) return false;
+      now.age += t;
+      const { long } = now.route;
+      const drawn = smooth(0, DRAWN, now.age);
+      const px = (2 * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
+      if (night.value > 0.5 !== !!now.dusk) {
+        now.dusk = 1 - now.dusk;
+        for (const { o, draw } of now.marks) Object.assign(o.material.map, { image: draw(), needsUpdate: true });
       }
-      trod.set(age * (24 + age * 9), on.value);
-      if (!mesh.visible) return on.value !== goal;
-      if (there > 0.9) age += calm ? 99 : dt;
-      since += calm ? 99 : dt;
-      u.age.value = age;
-      u.since.value = since;
-      u.unit.value = unit;
+      u.on.value = now.on * there;
+      u.head.value = drawn * long;
+      u.going.value = 1 - smooth(DRAWN, DRAWN + 0.4, now.age);
+      u.unit.value = dist * px * (phone() ? 0.86 : 1);
       if (!calm) u.now.value += dt;
-      return on.value !== goal || (there > 0.9 && (age < 6 || (u.pick.value >= 0 && since < 3)));
+      trod.set(drawn * (long + ROOM), u.on.value);
+      return stand(t, there, u.head.value, px) || now.id !== want || now.on < 1 || now.age < DRAWN + 0.4;
     },
-    objects: () => [behind, mesh, flag?.o].filter(Boolean),
+    objects: () => [...lines, ...(now?.marks.map(({ o }) => o) || [])],
     dispose() {
       dead = true;
-      dropFlag();
-      for (const o of [behind, mesh]) {
-        if (!o) continue;
+      end();
+      for (const o of lines) {
         o.removeFromParent();
         o.geometry.dispose();
         o.material.dispose();
       }
-      mesh = behind = null;
+      lines = [];
     },
   };
 }

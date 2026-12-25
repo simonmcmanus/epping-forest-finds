@@ -4,12 +4,15 @@
    { path: [[lon, lat]], yaw: [from, to], far }  on a way over the land
    { tagged: true, near }  the tagged tree
    { herd: true }  the herd with the most collars
+   { walk: i }  that walk on the land, with its badge and pins, fitted, but no nearer than shows what is round it
    { from: look, into: look }  from one to the other as the stop is read
    each with `yaw`, `pitch`, `dist` and `share` where it wants its own. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
 import { TAGGED, YAW } from '../constants.js';
 import { FULL, view as lying } from '../field.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
+import { badgeOver } from './walk-lines.js';
+import { PIN, SIGN } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
 
@@ -69,7 +72,10 @@ export function overHerd(W, h, wanted) {
   return { x: at[0] - Math.sin(yaw) * over, z: at[1] - Math.cos(yaw) * over, yaw };
 }
 
-export function stops({ W, size, phone, tilt, fit, within, everything, arrived }) {
+/* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.4 km */
+const ROUND = 12.6;
+
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, walk, arrived }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* what the tagged tree is, among the large trees that stand for a wood and among its real ones */
   const oakTall = () => lerp(TAGGED.H, TAGGED.near, smooth(0, 1, arrived() || 0));
@@ -97,6 +103,31 @@ export function stops({ W, size, phone, tilt, fit, within, everything, arrived }
   const framings = new Map();
   /* the herd with the most collars, and with no collars the one with the most cows and the largest field */
   const herd = () => W.herds.filter((h) => !h.going).sort((a, b) => b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length)[0];
+
+  /* A walk with its pins and its badge, which keep their size on the screen: how much of the land they take is known once it is
+     known how far off it is seen from */
+  function round(o, yaw, pitch, share) {
+    const { runs, pins, start } = o;
+    const { w, h } = size();
+    const { left = 0, right = 0, top = 0, bottom = 0 } = room() || {};
+    const px = (2 * Math.tan((cam.fov * Math.PI) / 360)) / h;
+    const least = ROUND / Math.min(w - left - right, h - top - bottom) / px;
+    const way = runs.flat().map((p) => [p[0], 0, p[1]]);
+    const pin = PIN[phone() ? 1 : 0];
+    const over = badgeOver(o, SIGN, pin);
+    let v = { dist: least };
+    for (let i = 0; i < 4; i++) {
+      const unit = v.dist * px;
+      /* the corners of a mark this large, whose middle is so many pixels to the right of a place and below it */
+      const mark = (at, wide, [x, y] = [0, 0]) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+        const [right, up] = [(x + (a * wide) / 2) * unit, (((b * wide) / 2 - y) * unit) / Math.sin(pitch)];
+        return [at[0] + Math.cos(yaw) * right - Math.sin(yaw) * up, 0, at[1] - Math.sin(yaw) * right - Math.cos(yaw) * up];
+      });
+      v = fit([...way, ...pins.flatMap(({ at }) => mark(at, pin)), ...(start ? mark(start, SIGN, over) : [])], yaw, pitch, share);
+      v.dist = Math.max(v.dist, least);
+    }
+    return v;
+  }
 
   /* one stop's view, `k` of the way through it. `ride` is told of the train to follow */
   function view(o, k, insets, ride) {
@@ -136,11 +167,14 @@ export function stops({ W, size, phone, tilt, fit, within, everything, arrived }
       const from = (h.from ||= overHerd(W, h, o.yaw));
       return eye(from.x, from.z, { yaw: from.yaw + lerp(-0.12, 0.12, k) });
     }
+    const walked = 'walk' in o && walk(o.walk);
+    /* with none of it on the land, all of the forest */
+    if ('walk' in o && !walked) return view({}, k, insets);
     const { w, h } = size();
     const key = JSON.stringify([o, insets, w, h]);
     if (!framings.has(key)) {
       if (framings.size > 60) framings.clear();
-      framings.set(key, within(insets, () => fit(sights(o), o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95]))));
+      framings.set(key, within(insets, () => (walked ? round(walked, o.yaw ?? YAW, o.pitch ?? tilt(), o.share) : fit(sights(o), o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])))));
     }
     return framings.get(key);
   }

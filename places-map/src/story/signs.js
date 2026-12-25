@@ -41,7 +41,7 @@ export function gather(points, R, most) {
 const short = (n) => (n > 9999 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-GB'));
 const FONT = '700 40px "Roboto Slab", serif';
 /* the card and its writing, by day and by night */
-const LOOK = [['#fffdf7', '#1b3a2a'], ['#22312b', '#f1f4e8']];
+export const LOOK = [['#fffdf7', '#1b3a2a'], ['#22312b', '#f1f4e8']];
 function card(img, text, night) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
