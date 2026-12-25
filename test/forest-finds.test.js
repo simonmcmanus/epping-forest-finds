@@ -8653,7 +8653,7 @@ test("a half-turn heading entry takes longer than a small one", () => {
 });
 
 test("a heading-up nearby zoom change eases in rather than applying in one step", () => {
-  // No time passes between the fits, so a fast machine cannot integrate a step of the ease between them.
+  // No time passes between the fits, so a slow machine cannot integrate a step of the ease between them.
   withFrozenAppClock(app, () => {
     resetData(app);
     app.state.userLocation = makePoint(app, 0, 0);
