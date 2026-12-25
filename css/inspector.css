@@ -3753,7 +3753,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .update-banner button.update-banner-close {
   display: grid;
   place-items: center;
-  width: 40px;
+  width: var(--tap-target);
+  min-height: var(--tap-target);
   padding: 0;
   background: transparent;
   color: var(--muted);
@@ -3776,7 +3777,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .update-banner button:focus-visible {
-  outline: 3px solid rgba(var(--forest-rgb), 0.45);
+  outline: 3px solid var(--nav);
   outline-offset: 2px;
 }
 
@@ -5672,27 +5673,26 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-heading { flex: 1; min-width: 0; }
 .walk-stop-title { margin: 0; font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
 .walk-stop-sub { margin: var(--space-1) 0 0; color: var(--muted); font-size: 0.9rem; }
-.walk-end { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
-.walk-end-back { font-size: 1.4rem; line-height: 1; }
+.walk-end { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; min-width: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.walk-end-back { flex: none; width: 18px; height: 18px; }
 .walk-end-own-line { justify-self: start; } /* the checkpoint panel's "All checkpoints": a line of its own, so the title keeps the full width */
-.walk-segments { display: flex; gap: 6px; }
-.walk-segments { gap: 4px; }
+.walk-segments { display: flex; gap: var(--space-1); }
 .walk-segment { flex: 1; min-width: 0; height: 44px; padding: 0; margin: 0; border: 0; background: transparent; display: flex; align-items: center; cursor: pointer; }
-.walk-segment-bar { display: block; width: 100%; height: 5px; border-radius: 3px; background: #8f8c82; } /* ~3:1 on the light surface */
+.walk-segment-bar { display: block; width: 100%; height: 5px; border-radius: 3px; box-shadow: inset 0 0 0 1px #8f8c82; } /* an outline until reached, ~3:1 on the light surface */
 .walk-segment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.walk-segment.is-reached .walk-segment-bar { background: var(--gold-ink); }
+.walk-segment.is-reached .walk-segment-bar { background: var(--gold-ink); box-shadow: none; }
 /* The highlighted section is one marker that stays on the bar and slides to the current stop (js/inspector.js animates it between panels). */
 .walk-segments { position: relative; }
-.walk-segments-marker { position: absolute; left: calc(var(--i) * ((100% - (var(--n) - 1) * 4px) / var(--n) + 4px)); top: 50%; width: calc((100% - (var(--n) - 1) * 4px) / var(--n)); height: 8px; margin-top: -4px; border-radius: 3px; background: #8f7d35; pointer-events: none; }
-.walk-segments-marker.is-reached { background: var(--gold-ink); }
+.walk-segments-marker { position: absolute; left: calc(var(--i) * ((100% - (var(--n) - 1) * 4px) / var(--n) + 4px)); top: 50%; width: calc((100% - (var(--n) - 1) * 4px) / var(--n)); height: 8px; margin-top: -4px; border-radius: 3px; background: var(--surface); box-shadow: inset 0 0 0 2px #8f7d35; pointer-events: none; }
+.walk-segments-marker.is-reached { background: var(--gold-ink); box-shadow: none; }
 .walk-segments-row { display: flex; align-items: center; gap: var(--space-1); }
 .walk-segments-row > .walk-end { flex: none; margin-right: var(--space-1); }
 .walk-segments-row > .walk-segments { flex: 1; min-width: 0; }
 .walk-step-arrow { flex: none; width: 44px; height: 44px; margin: -10px 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--accent); font-size: 1.5rem; line-height: 1; cursor: pointer; display: grid; place-items: center; }
 .walk-step-arrow:disabled { opacity: 0.3; cursor: default; }
 .walk-step-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-:root[data-theme="dark"] .walk-segments-marker { background: #a8923f; }
-:root[data-theme="dark"] .walk-segments-marker.is-reached { background: var(--gold-ink); }
+:root[data-theme="dark"] .walk-segments-marker { box-shadow: inset 0 0 0 2px #a8923f; }
+:root[data-theme="dark"] .walk-segments-marker.is-reached { background: var(--gold-ink); box-shadow: none; }
 .walk-fact { margin: 0; padding: 12px var(--space-3); max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; line-height: 1.4; border: 1px solid #e3d28a; border-radius: 12px; background: #fdf6dc; color: #2b2410; font-size: 0.9rem; }
 /* The fact's text on the left, a small outline lightbulb on the right. */
 .walk-fact { display: flex; align-items: flex-start; gap: var(--space-2); }
@@ -5715,6 +5715,9 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-complete-tile { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); }
 .walk-complete-tile strong { color: var(--gold-ink); font-size: 1.2rem; line-height: 1.2; }
 .walk-complete-tile span { color: var(--muted); font-size: 0.85rem; }
+/* Something did not work: the warning tint, not the gold of an achievement. */
+.walk-complete-tile.is-warning { background: var(--surface-warning); }
+.walk-complete-tile.is-warning strong { color: var(--ink); }
 .walk-complete .walk-actions, .walk-complete .walk-complete-next, .walk-complete .walk-record-row { width: 100%; }
 .walk-next-icon { width: 40px; height: 40px; flex: none; }
 /* Recording for Apple Health (js/walk-recording.js): the chip and Finish on one row, and the result tile across the card. */
@@ -5851,9 +5854,9 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 :root[data-theme="dark"] .walk-stop-done { color: #7fd6a3; }
 :root[data-theme="dark"] .walk-ring-fill { stroke: #6fcf97; }
 :root[data-theme="dark"] .walk-ring-track { stroke: #4a525b; }
-:root[data-theme="dark"] .walk-segment-bar { background: #6a737d; }
-:root[data-theme="dark"] .walk-segment.is-reached .walk-segment-bar { background: var(--gold-ink); }
-:root[data-theme="dark"] .walk-segment.is-here:not(.is-reached) .walk-segment-bar { background: #a8923f; }
+:root[data-theme="dark"] .walk-segment-bar { box-shadow: inset 0 0 0 1px #6a737d; }
+:root[data-theme="dark"] .walk-segment.is-reached .walk-segment-bar { background: var(--gold-ink); box-shadow: none; }
+:root[data-theme="dark"] .walk-segment.is-here:not(.is-reached) .walk-segment-bar { box-shadow: inset 0 0 0 1px #a8923f; }
 :root[data-theme="dark"] .walk-fact { background: #3a3114; border-color: #6b5a1c; color: #f3ecd2; }
 
 /* Forced colours replace the tint that marks a turned-on chip: Highlight and a thicker border keep it set apart, the tick circle
@@ -5903,7 +5906,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .town-picker.town-choose-bar[hidden] { display: none; }
 .town-picker.town-choose-bar { position: fixed; inset: 12px auto auto 12px; max-width: calc(100vw - 24px); z-index: 2000; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-1); border-radius: 18px; background: var(--surface); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); overflow: visible; }
 
-.walk-confirm { flex: 1 1 100%; display: grid; gap: 8px; }
+.walk-confirm { flex: 1 1 100%; display: grid; gap: var(--space-2); }
 .walk-confirm-text { margin: 0; color: var(--muted); }
 .walk-share-url { width: 100%; box-sizing: border-box; min-height: 44px; padding: 4px 12px; border: 1px solid var(--tile-border); border-radius: 12px; font: inherit; }
 

@@ -92,8 +92,8 @@ function walkRecordingOverviewHtml(walk, screen) {
     (screen.recordMessage ? `<p class="walk-complete-sub">${escapeHtml(screen.recordMessage)}</p>` : "");
 }
 
-function walkRecordingTile(value, label) {
-  return `<div class="walk-complete-tile"><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`;
+function walkRecordingTile(value, label, modifier = "") {
+  return `<div class="walk-complete-tile${modifier}"><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`;
 }
 
 const WALK_RECORDING_PROBLEMS = {
@@ -110,10 +110,10 @@ function walkRecordingResult(walk, screen) {
   if (!saved && !unsaved) return null;
   const figures = saved || status;
   const tiles = `<div class="walk-complete-tiles">${walkRecordingTile(walkRecordingDistanceText(figures.distanceMetres), "distance")}${walkRecordingTile(walkRecordingTimeText(figures.durationSeconds), "time")}</div>`;
-  const resultTile = ([title, words]) => `<div class="walk-complete-tiles walk-record-result">${walkRecordingTile(title, words)}</div>`;
+  const resultTile = ([title, words], modifier) => `<div class="walk-complete-tiles walk-record-result">${walkRecordingTile(title, words, modifier)}</div>`;
   if (saved) return { html: tiles + resultTile(["\u2713 Saved to Apple Health", saved.route ? "See it in the Fitness app, with your route." : "Saved without the route."]) };
   const note = problem
-    ? resultTile(WALK_RECORDING_PROBLEMS[problem] || WALK_RECORDING_PROBLEMS.failed)
+    ? resultTile(WALK_RECORDING_PROBLEMS[problem] || WALK_RECORDING_PROBLEMS.failed, " is-warning")
     : `<p class="walk-complete-sub">Your route stays on your iPhone.</p>`;
   return {
     html: tiles + note,
