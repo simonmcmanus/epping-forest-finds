@@ -168,9 +168,8 @@ test("a walk draws itself from its start to its end, and each stop's pin comes u
   assert.equal(after(0.1), false, "it has come to rest");
   /* and for a reader who wants no movement all of it is there at once */
   stroll(1);
-  after(0.1, true);
-  assert.equal(drawn().marks.length, list[1].stops.length + 1);
   assert.equal(after(0.05, true), false);
+  assert.equal(drawn().marks.length, list[1].stops.length + 1);
 });
 
 test("the camera has all of a walk in the clear part of the screen with its pins and its badge, none over another, and comes near to it", async (t) => {
@@ -202,15 +201,53 @@ test("the camera has all of a walk in the clear part of the screen with its pins
   }
 });
 
+// Trees that stand at these places on the land, as the map has them.
+function wood(spots) {
+  const attributes = { at: { count: spots.length, getX: (i) => spots[i][0], getZ: (i) => spots[i][1] } };
+  return { userData: {}, geometry: { attributes, setAttribute: (name, value) => { attributes[name] = value; } }, material: { uniforms: {}, vertexShader: "" } };
+}
+// The story as the map tells it over this land, on a screen this wide, for a reader who wants no movement.
+async function telling(t, W, w) {
+  inPage(t);
+  const { story } = await engine("story/story.js");
+  const groups = W.towns.map(() => new T.Group());
+  const tale = story({
+    W, groups, scene: new T.Scene(), host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, cam: new T.PerspectiveCamera(24, w / 800, 1, 1400), to: { dist: 400 },
+    size: () => ({ w, h: 800 }), phone: () => w < 800, calm: () => true, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false,
+  });
+  return { tale, groups };
+}
+
+test("for a reader who wants no movement all the trees along a walk have made way for it in its first frame", async (t) => {
+  const land = await forest();
+  const list = handed();
+  const walk = landOf(land, list[0]);
+  /* each town has three lots of trees: those from far off and in between, and its own */
+  const towns = land.towns.map((town) => {
+    const [trees, far, fine] = [1, 2, 3].map(() => wood(walk.filter((p) => land.townOf(p) === town)));
+    return { ...town, trees, far: { trees: far }, fine: { trees: fine } };
+  });
+  const { tale } = await telling(t, { ...land, towns }, 390);
+  tale.walks(list);
+  tale.stroll(0);
+  assert.equal(tale.step(0.016, 1, 100), false, "nothing is still on its way, so there may be no other frame");
+  const lots = towns.flatMap((town) => [town.trees, town.far.trees, town.fine.trees]).filter((lot) => lot.geometry.attributes.at.count);
+  assert.ok(lots.length >= 3);
+  for (const { geometry, material } of lots) {
+    const { x: head, y: there } = material.uniforms.trod.value;
+    assert.equal(there, 1);
+    assert.ok([...geometry.attributes.path.array].every((d) => d + 1.5 <= head), "a tree still stands in the way of the line");
+  }
+});
+
 test("only the trees along the walk that is there make way for it", async (t) => {
   const { W, list, strolls, stroll, after, go } = await strolling(t, SCREENS[0]);
   const { dress, makeWay } = await engine("story/story.js");
   const [turpin, pubs] = [0, 2].map((i) => landOf(W, list[i]));
   const spots = [turpin[turpin.length >> 1], [turpin[0][0] - 8, turpin[0][1] - 8], pubs[pubs.length >> 1]];
-  const attributes = { at: { count: spots.length, getX: (i) => spots[i][0], getZ: (i) => spots[i][1] } };
-  const mesh = { userData: {}, geometry: { attributes, setAttribute: (name, value) => { attributes[name] = value; } }, material: { uniforms: {}, vertexShader: "" } };
+  const mesh = wood(spots);
   dress(mesh, true, { value: null });
-  const parting = () => [...attributes.path.array].map((d) => d < 1000);
+  const parting = () => [...mesh.geometry.attributes.path.array].map((d) => d < 1000);
   for (const [i, way] of [[0, [true, false, false]], [2, [false, false, true]]]) {
     go(i);
     stroll(i);
@@ -446,10 +483,9 @@ test("trees make way in front of the tagged tree, and no others", async () => {
   const { xy } = await engine("util.js");
   const [x, y] = xy(TAGGED.lon, TAGGED.lat);
   const spots = [[x + 1, y + 2], [x, y - 8], [x + 30, y]];
-  const attributes = { at: { count: spots.length, getX: (i) => spots[i][0], getZ: (i) => spots[i][1] } };
-  const mesh = { userData: {}, geometry: { attributes, setAttribute: (name, value) => { attributes[name] = value; } }, material: { uniforms: {}, vertexShader: "" } };
+  const mesh = wood(spots);
   dress(mesh, false, { value: null });
-  assert.deepEqual([...attributes.room.array], [0, 1, 1]);
+  assert.deepEqual([...mesh.geometry.attributes.room.array], [0, 1, 1]);
   assert.ok(inFront(...spots[0]) && !inFront(...spots[1]));
 });
 

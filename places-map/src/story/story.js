@@ -266,7 +266,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   }
 
   /* Every tree that has come into the scene since the last frame, and those along a walk that has just been picked: one lot of them a frame, as
-     there is time enough before its line begins */
+     there is time enough before its line begins. With no movement wanted its line is there at once and no other frame may follow, so all of them are done */
   function trees() {
     let { by } = strolls;
     for (const t of W.towns) {
@@ -278,7 +278,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         if (!s.open && !by.meets(t.box)) s.by = by;
         else {
           makeWay(mesh, by);
-          by = null;
+          if (!calm()) by = null;
         }
       }
     }
