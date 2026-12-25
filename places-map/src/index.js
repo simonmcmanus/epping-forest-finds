@@ -306,6 +306,7 @@ export async function create(host) {
     /* where each monument is drawn now, and how a move is going, for tests */
     spots: () => map.markSpots(),
     trees: () => map.treeSpots(),
+    woods: (slug) => map.woodSpots(slug),
     lies: (places) => map.lies(places),
     get state() {
       return { ...map.state, fine, frames: R.info.render.frame };

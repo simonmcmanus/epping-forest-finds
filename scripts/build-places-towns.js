@@ -596,13 +596,14 @@ async function fetchExtra(only = []) {
 const save = (extra) => fs.writeFileSync(EXTRA, zlib.gzipSync(JSON.stringify(extra), { level: 9 }));
 
 // ---- all the towns from far off: one small piece for the whole forest, cut from the files above ----
-// It holds the first forest trees of each file, just as they are there: they stand live on the painting of the land, which has all the
-// houses and trees (npm run ground:places-map). Its streets and land are simplified, and the ground people have built on is a grid.
+// It holds the first forest trees of each file and a few of its open land, just where they are there, and how tall each is from far off
+// (places-map/src/woods.js): they stand live on the painting of the land, which has all the houses and small trees (npm run
+// ground:places-map). Its streets and land are simplified, and the ground people have built on is a grid.
 // It goes into the bundle (scripts/build-places-map.js): the first painting of the ground needs it, and it can never fail to come.
-const SKETCH = { trees: 0.8, line: 0.12, small: 0.24, land: 0.2, least: 0.8, cell: 0.33, step: 0.05 };
+const SKETCH = { tall: 160, line: 0.12, small: 0.24, land: 0.2, least: 0.8, cell: 0.33, step: 0.05 };
 const SKETCHED = ["farmland", "grass", "park", "golf", "wood", "pitch", "churchyard", "heath", "school", "allotments", "meadow", "wetland", "scrub", "green"];
 const areaOf = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
-function sketch(file) {
+function sketch(file, stands) {
   const [x0, y0, unit] = [4, 8, 12].map((i) => file.readFloatLE(i));
   const [homes, trees, shapes, shapePoints, ways, wayPoints, areas, areaPoints] = Array.from({ length: 8 }, (_, i) => file.readUInt32LE(16 + i * 4));
   let at = 48;
@@ -622,11 +623,11 @@ function sketch(file) {
   const u8 = (...v) => out.push(Buffer.from(v));
   const u16 = (...v) => out.push(Buffer.from(Uint16Array.from(v).buffer));
 
-  const wood = treeIs.map((q, i) => i).filter((i) => treeIs[i][0] & 8 && treeIs[i][1] >= gapByte(SKETCH.trees));
   out.push(file.subarray(4, 16));
-  u16(wood.length);
-  u16(...wood.flatMap((i) => treeAt[i]));
-  for (let k = 0; k < 2; k++) u8(...wood.map((i) => treeIs[i][k]));
+  u16(stands.length);
+  u16(...stands.flatMap(({ i }) => treeAt[i]));
+  for (let k = 0; k < 2; k++) u8(...stands.map(({ i }) => treeIs[i][k]));
+  u8(...stands.map(({ tall }) => Math.min(255, Math.round(tall * SKETCH.tall))));
 
   // lines a step at a time: a kind, how many points, where the first is, and how far on each of the others is
   const { step } = SKETCH;
@@ -693,9 +694,11 @@ function runOn(list) {
   return [...out];
 }
 /* the whole forest: each town's piece after how long it is, in the order of data/towns.json */
-function forest(slugs) {
+async function forest(slugs) {
+  const file = (slug) => fs.readFileSync(path.join(OUT, `${slug}.bin`));
+  const stands = (await engine("woods.js")).woods(file);
   return Buffer.concat(slugs.flatMap((slug) => {
-    const piece = sketch(fs.readFileSync(path.join(OUT, `${slug}.bin`)));
+    const piece = sketch(file(slug), stands(slug));
     const long = Buffer.alloc(4);
     long.writeUInt32LE(piece.length);
     return [long, piece];

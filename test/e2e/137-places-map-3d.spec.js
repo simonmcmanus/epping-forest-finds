@@ -732,7 +732,12 @@ test.describe("The 3D Places map's names on a touch screen", () => {
     return placed.flatMap((a, i) => placed.slice(i + 1).filter((b) => turn(...a.line, b.line[0]) !== turn(...a.line, b.line[1]) && turn(...b.line, a.line[0]) !== turn(...b.line, a.line[1])).map((b) => `${a.slug} over ${b.slug}`));
   };
 
-  for (const [device, viewport] of [["a phone", { width: 390, height: 844 }], ["a small phone", { width: 375, height: 667 }], ["a tablet", { width: 820, height: 1180 }]]) {
+  // Which pointers run over the words of a sign.
+  const overWords = ({ names: placed, signs }) => placed.filter(({ line: [from, to] }) => Array.from({ length: 101 }, (_, i) => [0, 1].map((k) => from[k] + (to[k] - from[k]) * (i / 100)))
+    .some((at) => signs.some((sign) => over([...at, 0, 0], sign)))).map(({ slug }) => slug);
+
+  // `room`: whether there is enough of it for every pointer to go round the signs as well.
+  for (const [device, viewport, room] of [["a phone", { width: 390, height: 844 }, true], ["a small phone", { width: 375, height: 667 }], ["a tablet", { width: 820, height: 1180 }]]) {
     test.describe(device, () => {
       test.use({ viewport });
       test(`all twelve are beside the land, clear of each other and of the panel, and no pointer crosses another, on ${device}`, async ({ page }) => {
@@ -741,6 +746,7 @@ test.describe("The 3D Places map's names on a touch screen", () => {
         const now = await names(page);
         expectClean(now);
         expect(crossed(now.names)).toEqual([]);
+        if (room) expect(overWords(now), "over the words To London").toEqual([]);
       });
     });
   }
@@ -1601,6 +1607,56 @@ test.describe("The 3D Places map, moving", () => {
     expect(Object.values(frames.at(-1).there).filter(Boolean)).toHaveLength(1);
     expect(frames.at(-1).dist).toBeLessThan(frames[0].dist * 0.75);
     expectNoCut(frames);
+    expect(errors).toEqual([]);
+  });
+
+  // The small trees of a wood are painted on the land. Its first ones stand live on that, larger than life, and make a forest of it.
+  test("from far off the woods stand tall and alive, a tap on their town sends a ripple through them, and by the time it is in view they are as large as its other trees @desktop", async ({ page, isMobile }) => {
+    const errors = await openMoving(page, "/places/", { made: "forest" });
+    const wood = () => page.evaluate(() => ({ ppu: placesMap3d.map.state.ppu, there: placesMap3d.map.state.streets.find(({ slug }) => slug === "loughton")?.there || 0, moving: placesMap3d.map.state.moving, trees: placesMap3d.map.woods("loughton") }));
+    const middle1 = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+    const first = (now) => now.trees.filter((tree) => tree.first);
+    const rest = await wood();
+    // About two map units each, which is 5 pixels and more on a phone and 7 on a laptop. As they are painted they would be half of that at most.
+    expect(first(rest).length).toBeGreaterThan(200);
+    expect(middle1(first(rest).map((tree) => tree.high))).toBeGreaterThan(isMobile ? 2.1 : 1.75);
+    expect(middle1(first(rest).map((tree) => tree.tall))).toBeGreaterThan(isMobile ? 5 : 6.5);
+    const all = await page.evaluate(() => placesMap3d.map.slugs.reduce((sum, slug) => sum + placesMap3d.map.woods(slug).length, 0));
+    expect(all).toBeLessThan(isMobile ? 3000 : 5000);
+
+    const spot = await page.evaluate(() => placesMap3d.map.spots().find(({ id }) => id === "lopping-hall"));
+    await tapTown(page);
+    const frames = [];
+    for (let i = 0; i < 48; i += 1) {
+      await page.clock.fastForward(17);
+      frames.push(await wood());
+    }
+    // Each tree against its own height at rest, and how far all of them have drawn in by then, as the camera comes nearer: most of them stretch
+    // well past that, those near the tap before those far from it.
+    const heights = frames.map((now) => new Map(now.trees.map((tree) => [tree.from.join(), tree.high])));
+    const share = (now, tree) => (now.get(tree.from.join()) || 0) / tree.high;
+    const drawn = heights.map((now) => middle1(first(rest).map((tree) => share(now, tree))));
+    const stretched = first(rest)
+      .map((tree) => ({ far: Math.hypot(tree.at[0] - spot.at[0], tree.at[1] - spot.at[1]), way: heights.map((now, i) => share(now, tree) / drawn[i]) }))
+      .map(({ far, way }) => ({ far, most: Math.max(...way), when: way.indexOf(Math.max(...way)) }))
+      .sort((p, q) => p.far - q.far);
+    const lively = stretched.filter((tree) => tree.most > 1.3);
+    expect(lively.length, `of ${stretched.length}, by ${middle1(stretched.map((tree) => tree.most))}`).toBeGreaterThan(stretched.length * 0.6);
+    const third = Math.floor(lively.length / 3);
+    const when = (list) => list.reduce((sum, tree) => sum + tree.when, 0) / list.length;
+    expect(when(lively.slice(-third))).toBeGreaterThan(when(lively.slice(0, third)) + 2);
+
+    // On the way in none of them goes, and the town's own trees come up between until those that stood for them are no larger.
+    let now = frames.at(-1);
+    for (let i = 0; i < 200 && (now.moving || now.there < 1); i += 1) {
+      await page.clock.fastForward(34);
+      now = await wood();
+      expect(first(now).length, `at ${now.ppu.toFixed(1)} pixels to a unit`).toBeGreaterThanOrEqual(first(rest).filter((tree) => tree.high > 0).length * 0.95);
+    }
+    expect(now.there).toBe(1);
+    expect(now.trees.length).toBeGreaterThan(rest.trees.length * 2);
+    const others = middle1(now.trees.filter((tree) => !tree.first).map((tree) => tree.high));
+    expect(middle1(first(now).map((tree) => tree.high)) / others).toBeLessThan(1.45);
     expect(errors).toEqual([]);
   });
 

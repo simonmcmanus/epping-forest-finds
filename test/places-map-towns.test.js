@@ -49,15 +49,78 @@ test("what is packed comes back out as it was", async () => {
 });
 
 // The piece of the bundle that all the towns are drawn from while the whole forest is in view.
-const fromFar = async () => (await import("../places-map/src/sketch.js")).read(new Uint8Array(forest(slugs))).map((plan) => plan());
+let cut;
+const fromFar = async () => (await import("../places-map/src/sketch.js")).read(new Uint8Array(await (cut ||= forest(slugs)))).map((plan) => plan());
 
-test("the trees that stand live on the painting of the land are the first of each town's woods, each just as it is in the town's own file", async () => {
+test("the trees that stand live on the painting of the land are the first of each town's woods and a few of its open land, each just as it is in the town's own file", async () => {
   const plans = await fromFar();
   assert.equal(plans.length, slugs.length);
+  let all = 0;
   for (const [i, slug] of slugs.entries()) {
     const [far, near] = [plans[i], await read(served(slug))];
-    const wood = Array.from(near.trees.x, (_, k) => k).filter((k) => near.trees.wood[k] && near.trees.gap[k] >= 0.8);
-    for (const key of ["x", "y", "gap", "kind"]) assert.deepEqual(Array.from(far.trees[key]), wood.map((k) => near.trees[key][k]), `${slug}: trees' ${key}`);
+    const { x, y, wood, gap } = near.trees;
+    const known = new Map(Array.from(x, (_, k) => [`${x[k]},${y[k]}`, k]));
+    const from = Array.from(far.trees.x, (_, k) => known.get(`${far.trees.x[k]},${far.trees.y[k]}`));
+    assert.ok(!from.includes(undefined), `${slug}: every one of them stands where it does from near`);
+    for (const key of ["gap", "kind", "wood"]) assert.deepEqual(Array.from(far.trees[key]), from.map((k) => near.trees[key][k]), `${slug}: trees' ${key}`);
+    assert.deepEqual(from.filter((k) => wood[k]), Array.from(x, (_, k) => k).filter((k) => wood[k] && gap[k] >= 0.8), `${slug}: the first of its woods, and all of those`);
+    const alone = from.filter((k) => !wood[k]);
+    assert.ok(alone.length > 3 && alone.length < 60, `${slug}: ${alone.length} single trees`);
+    for (const k of alone) assert.ok(alone.every((o) => o === k || Math.hypot(x[k] - x[o], y[k] - y[o]) > 3), `${slug}: they stand well apart`);
+    all += from.length;
+  }
+  assert.ok(all < 3000, `${all} trees in all, which a phone can draw`);
+});
+
+test("from far off most of the woods' trees are twice as tall as they are painted, and none hides a main road, a lake, a landmark or a station behind it", async () => {
+  const { PAINTED, treeSize, wide } = await import("../places-map/src/stature.js");
+  const { YAW } = await import("../places-map/src/constants.js");
+  const { map } = await sources();
+  const plans = await fromFar();
+  const inside = ([x, y], ring) => ring.reduce((odd, [a, b], i) => { const [c, d] = ring[(i || ring.length) - 1]; return b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a ? !odd : odd; }, false);
+  // The camera that all of the forest is seen by looks down at this angle, with north a little to the left. A tree is a picture that leans
+  // back a little towards it, so what its crown is in front of is this far behind its foot.
+  for (const like of PAINTED) {
+    const [up, back] = [0.45 + 0.55 * Math.cos(like.pitch), 0.55 * Math.sin(like.pitch)].map((v, _, [a, b]) => v / Math.hypot(a, b));
+    const behind = (high) => high * (up / Math.tan(like.pitch) + back);
+    const north = [-Math.sin(YAW), -Math.cos(YAW)];
+    let [tall, woods, lakes] = [0, 0, 0];
+    for (const [i, slug] of slugs.entries()) {
+      const { trees: t, ways } = plans[i];
+      const main = ways.filter((w) => w.kind <= WAYS.tertiary);
+      for (let k = 0; k < t.x.length; k++) {
+        const high = t.tall[k] * like.crowns;
+        if (t.wood[k]) woods++;
+        if (t.wood[k] && high >= 1.9 * treeSize(like.trees)) tall++;
+        if (!high) continue;
+        const crown = [0, 1].map((n) => [t.x[k], t.y[k]][n] + north[n] * behind(high * 0.62));
+        for (const w of main) assert.ok(toLine(crown, w.p) > wide(w.kind, like.roads) * 0.25, `${slug}: a tree at ${t.x[k]}, ${t.y[k]} stands over a main road`);
+        for (const s of map.stations) assert.ok(Math.hypot(s[1] - crown[0], s[2] - crown[1]) > 0.9, `${slug}: a tree stands over ${s[0]} station`);
+        if (map.water.some((ring) => inside(crown, ring))) lakes++;
+      }
+    }
+    assert.ok(tall / woods > 0.7, `${like.name}: ${tall} of ${woods}`);
+    assert.equal(lakes, 0, `${like.name}: none stands over a lake`);
+  }
+});
+
+test("the railway is no wider than a main road with the forest in view, and widens evenly to its real self on the way in", async () => {
+  const { PAINTED, line, train, wide } = await import("../places-map/src/stature.js");
+  // of the strip that it is painted on the ballast has this much, in map units, and a carriage is this wide
+  const [BED, CARRIAGE] = [2.64, 1.55 * 0.74];
+  for (const [like, far, over] of [[PAINTED[0], 3.2, 8], [PAINTED[0], 2.6, 8], [PAINTED[1], 5.3, 18]]) {
+    const primary = wide(WAYS.primary, like.roads);
+    assert.ok(line(far, far, over, like.rails) * BED <= primary, `${like.name}: ${(line(far, far, over, like.rails) * BED).toFixed(2)} by a road of ${primary.toFixed(2)}`);
+    // yet its trains can be seen: nearly as wide as all of it
+    const share = (train(far, far, over) * CARRIAGE) / (line(far, far, over, like.rails) * BED);
+    assert.ok(share > 0.8 && share < 1.15, `a train is ${share.toFixed(2)} of its width`);
+    let was = null;
+    for (let ppu = far; ppu < 230; ppu *= 1.01) {
+      const now = [line(ppu, far, over, like.rails), train(ppu, far, over)];
+      if (was) now.forEach((v, i) => assert.ok(Math.abs(Math.log(v / was[i])) < 0.02, `number ${i} at ${ppu.toFixed(1)}: ${was[i]} to ${v}`));
+      was = now;
+    }
+    assert.ok(was[0] < 0.07 && Math.abs(was[0] - was[1]) < 1e-9, "in the street both have their real size");
   }
 });
 
@@ -81,8 +144,8 @@ test("from far off a town's streets, woods and built-up ground lie where they do
   }
 });
 
-test("all the towns from far off are one small piece", () => {
-  const size = forest(slugs).length / slugs.length;
+test("all the towns from far off are one small piece", async () => {
+  const size = (await forest(slugs)).length / slugs.length;
   assert.ok(size < 8 * 1024, `${Math.round(size / 1024)} KB a town`);
 });
 

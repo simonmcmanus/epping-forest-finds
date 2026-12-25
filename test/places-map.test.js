@@ -1153,18 +1153,20 @@ test("cows stay on the open ground of their own pasture and hide no house, throu
   }
 });
 
-test("three to six cows of a herd are seen from far off, none of them in another, and more from nearer", async () => {
+test("three to five cows of a herd are seen from far off, each clear of the next, and more from nearer", async () => {
   const { placed } = await land();
   for (const [cows, pastures] of [[FEED.cows, FEED.pastures], [[], []]]) {
     for (const h of placed(cows, pastures)) {
       const seen = (size) => h.life.cows.filter((c) => h.life.there(c, size) > 0.5);
-      assert.ok(seen(1).length >= Math.min(h.n, 3) && seen(1).length <= 6, `${h.town.slug}: ${seen(1).length} from far off`);
+      assert.ok(seen(1).length >= Math.min(h.n, 3) && seen(1).length <= 5, `${h.town.slug}: ${seen(1).length} from far off`);
       assert.ok(seen(0.05).length === h.life.cows.length && seen(0.05).length <= 12);
       if (h.n > 6) assert.ok(seen(0.7).length > seen(1).length, "more of a large herd with one town in view");
       for (const size of [1, 0.76, 0.4]) {
         h.life.draw(size);
         const across = 2.35 * h.size * size;
-        for (const a of seen(size)) for (const b of seen(size)) if (a !== b) assert.ok(Math.hypot((a.q[0] - b.q[0]) / across, (a.q[1] - b.q[1]) / (across * 0.45)) > 0.9, `${h.town.slug}: two cows at ${a.q} and ${b.q}, ${across} long`);
+        // With all of the forest in view no two lie over each other: one is a cow's length from the next, or most of her height above it.
+        const [long, high] = size === 1 ? [1.18, 0.66] : [0.9, 0.405];
+        for (const a of seen(size)) for (const b of seen(size)) if (a !== b) assert.ok(Math.hypot((a.q[0] - b.q[0]) / (across * long), (a.q[1] - b.q[1]) / (across * high)) > 1, `${h.town.slug}: two cows at ${a.q} and ${b.q}, ${across} long`);
       }
     }
   }
