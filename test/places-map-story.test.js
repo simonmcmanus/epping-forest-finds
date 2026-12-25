@@ -312,12 +312,128 @@ test("the signs of history over the whole forest are few enough to read, and cou
 const LOOKS = {
   train: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 },
   town: { towns: ["woodford"], yaw: -0.35, pitch: 0.62, share: [1.6, 1.45] },
-  trees: { path: [[0.098, 51.688], [0.068, 51.676], [0.05, 51.668]], yaw: [-0.75, -0.35], pitch: 0.46, far: 104, dist: 60 },
-  tag: { tagged: true, yaw: 0.4, pitch: 0.42, dist: 32, near: 5.4 },
+  trees: { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] },
+  tag: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },
   walks: { from: { pitch: 1.12, yaw: -0.45 }, into: { box: [-0.002, 51.612, 0.112, 51.708], pitch: 0.98, yaw: -0.45, share: [1, 1] } },
   news: {},
 };
+
+// The view of one of those looks on a screen, `k` of the way through it. `arrived`: how much of the town's own streets and trees there is.
+async function viewOf(look, k, screen, arrived = 1) {
+  const [W, { stops }] = await Promise.all([forest(), engine("story/stops.js")]);
+  const [w, h, insets] = screen;
+  const seen = lens(screen);
+  const view = stops({ W, size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => arrived });
+  const to = {};
+  view.aim(to, [[look, k, insets], [look, k, insets], 0]);
+  seen.aim(to);
+  return { W, to, view, ...seen };
+}
+// A town's own file, as the map reads it, with the trees that are only there from near.
+async function streetsOf(slug) {
+  const [W, { unpack }, { thicken }] = await Promise.all([forest(), engine("detail.js"), engine("thicket.js")]);
+  const { poly } = W.towns.find((town) => town.slug === slug);
+  return thicken(unpack(Uint8Array.from(fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`))).buffer), poly, async () => {}, W.inWater);
+}
+
+test("the flight over the veteran trees is low over the woods from side to side at one pace, with no edge of the land and no sky", async () => {
+  const [W, { inPoly }] = await Promise.all([forest(), engine("util.js")]);
+  const areas = (await Promise.all(["high-beach", "loughton", "theydon-bois"].map(streetsOf))).flatMap((plan) => plan.areas.filter((area) => area.kind === 10).map((area) => area.p));
+  const wooded = (p) => W.forest.some((ring) => inPoly(...p, ring)) || areas.some((ring) => inPoly(...p, ring));
+  /* between two towns there is a narrow gap */
+  const land = ([x, y]) => [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => W.townOf([x + a, y + b]));
+  for (const screen of [[390, 664, { left: 0, right: 0, top: 8, bottom: 422 }], [1404, 749, { left: 497, right: 10, top: 16, bottom: 10 }], [1710, 980, { left: 560, right: 10, top: 16, bottom: 10 }]]) {
+    const [w, h] = screen;
+    const steps = [];
+    for (let k = 0; k <= 1.001; k += 0.125) {
+      const { to, cam, clear } = await viewOf(LOOKS.trees, Math.min(1, k), screen);
+      steps.push([to.x, to.z]);
+      assert.ok(to.dist >= 24 && to.dist <= 36 && to.pitch < 0.5, `${w}px: it is seen from ${to.dist} at ${to.pitch}`);
+      /* what lies under every part of the screen, and how much of what the page's words leave clear is woodland */
+      let [trees, all] = [0, 0];
+      for (let x = 0; x <= w; x += w / 24)
+        for (let y = 0; y <= (w < 800 ? clear[3] : h); y += h / 24) {
+          const way = new T.Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(cam).sub(cam.position);
+          assert.ok(way.y < 0, `${w}px, ${k}: the sky is in view`);
+          const at = cam.position.clone().addScaledVector(way, -cam.position.y / way.y);
+          assert.ok(land([at.x, at.z]), `${w}px, ${k}: the land ends in view, at ${at.x.toFixed(1)},${at.z.toFixed(1)}`);
+          if (x < clear[0] || x > clear[2] || y < clear[1] || y > clear[3]) continue;
+          all++;
+          trees += wooded([at.x, at.z]) ? 1 : 0;
+        }
+      assert.ok(trees / all > (w < 800 ? 0.8 : 0.68), `${w}px, ${k}: ${Math.round((trees / all) * 100)}% of it is woodland`);
+    }
+    const paces = steps.slice(1).map((p, i) => Math.hypot(p[0] - steps[i][0], p[1] - steps[i][1]));
+    assert.ok(Math.max(...paces) < Math.min(...paces) * 1.01 && paces.reduce((a, b) => a + b, 0) > 12, `${w}px: ${paces.map((v) => v.toFixed(2))}`);
+  }
+});
+
+test("the tagged oak is a third taller than the trees round it, those are two and a half houses tall, and all of it is in the clear part of the screen", async () => {
+  const { treeSize, treeGap, PAINTED } = await engine("stature.js");
+  /* the trees of a file are this much of that size, one with another (detail.js) */
+  const usual = 1.024 * 1.02;
+  /* two storeys and a roof */
+  const house = 9.5 / 111.2;
+  for (const screen of [[390, 664, { left: 0, right: 0, top: 8, bottom: 397 }], [1404, 749, { left: 497, right: 10, top: 16, bottom: 10 }], [1710, 980, { left: 560, right: 10, top: 16, bottom: 10 }]]) {
+    for (const arrived of [0, 1]) {
+      const { to, view, pr, clear } = await viewOf(LOOKS.tag, 1, screen, arrived);
+      const ppu = screen[1] / (2 * Math.tan((12 * Math.PI) / 180) * to.dist);
+      const beside = usual * treeSize(arrived ? treeGap(ppu, ppu) : PAINTED[screen[0] < 800 ? 0 : 1].trees);
+      const oak = view.oakTall();
+      assert.ok(oak / beside > 1.25 && oak / beside < 1.45, `${screen[0]}px, ${arrived}: ${oak} beside ${beside}`);
+      if (arrived) assert.ok(beside / house > 2.2 && beside / house < 3.2, `a tree is ${beside / house} houses tall`);
+      const [foot, top] = [pr(view.at[0], 0, view.at[1]), pr(view.at[0], oak, view.at[1])];
+      const share = (foot[1] - top[1]) / (clear[3] - clear[1] + 16);
+      assert.ok(share > 0.5 && share < 0.72, `${screen[0]}px, ${arrived}: it takes ${share} of the clear height`);
+      assert.ok(top[1] > clear[1] && foot[1] < clear[3] && foot[0] > clear[0] && foot[0] < clear[2], `${screen[0]}px, ${arrived}: from ${top} to ${foot}`);
+    }
+  }
+});
+
+test("the glade in front of the tagged oak opens to the side that it is seen from, and only while the reader is there", async () => {
+  const [{ dress, room }, { xy }, { TAGGED }] = await Promise.all(["story/story.js", "util.js", "constants.js"].map(engine));
+  const [x, y] = xy(TAGGED.lon, TAGGED.lat);
+  for (const yaw of [-0.3, 0.4, 2]) {
+    const at = (ahead, side) => [x + Math.sin(yaw) * ahead + Math.cos(yaw) * side, y + Math.cos(yaw) * ahead - Math.sin(yaw) * side];
+    for (const near of [true, false]) {
+      assert.equal(room(...at(0, 0), near, yaw), 0, "no other tree stands in its place");
+      for (const ahead of [0.3, 0.8, 1.3]) assert.equal(room(...at(ahead, 0), near, yaw), 0.5, `${ahead} in front of it`);
+      assert.equal(room(...at(-1.2, 0), near, yaw), 1, "the wood behind it stays");
+      assert.equal(room(...at(0, 1), near, yaw), 1, "and beside it");
+    }
+  }
+  const mesh = wood([[x, y], [x + 0.5, y], [x + 9, y]]);
+  dress(mesh, true, { value: null }, { value: 0 }, Math.PI / 2);
+  assert.deepEqual([...mesh.geometry.attributes.room.array], [0, 0.5, 1]);
+});
+
+test("from near a wood has a tree wherever there is room for one, none of them in a path or a pond, and further off only those of the file", async () => {
+  const [W, { distLine, xy }, { TAGGED }, { treeGap }] = await Promise.all([forest(), engine("util.js"), engine("constants.js"), engine("stature.js")]);
+  const { trees, ways: all1 } = await streetsOf("high-beach");
+  const [ox, oy] = xy(TAGGED.lon, TAGGED.lat);
+  const ways = all1.filter((way) => way.box[0] < ox + 6 && way.box[2] > ox - 6 && way.box[1] < oy + 6 && way.box[3] > oy - 6);
+  const all = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
+  const more = all.slice(trees.first);
+  const here = all.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 6);
+  assert.ok(more.length > trees.first, `${more.length} more`);
+  for (let i = trees.first; i < trees.n; i++) assert.ok(trees.wood[i] && trees.gap[i] < treeGap(60 * 3, 60) && trees.gap[i] > treeGap(400, 400) * 1.18, "one that is there from further off, or not even from near");
+  const round = more.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 5);
+  for (const [x, y] of round) {
+    assert.ok(!W.inWater(x, y, 0.03), `${x},${y} is in a pond`);
+    assert.ok(ways.every((way) => distLine(x, y, way.p) > 0.03), `${x},${y} is in a path`);
+    assert.ok(here.filter(([a, b]) => Math.hypot(a - x, b - y) < 0.07).length === 1, `${x},${y} is in another tree`);
+  }
+  /* behind the oak: how far it is from anywhere in the wood to a tree */
+  const bare = [];
+  for (let back = 0.5; back < 4; back += 0.1) for (let side = -1.5; side <= 1.5; side += 0.1) {
+    const p = [ox + Math.sin(0.3) * back + Math.cos(0.3) * side, oy - Math.cos(0.3) * back + Math.sin(0.3) * side];
+    if (W.inWater(...p, 0.15) || ways.some((way) => distLine(...p, way.p) < 0.15)) continue;
+    bare.push(Math.min(...here.map(([x, y]) => Math.hypot(x - p[0], y - p[1]))));
+  }
+  bare.sort((a, b) => a - b);
+  assert.ok(bare[Math.floor(bare.length * 0.95)] < 0.24, `95% of it is within ${bare[Math.floor(bare.length * 0.95)]} of a tree`);
+});
 
 // The two pastures that lie on the land, with this many collars in one of them or in none.
 const PASTURES = { loughton: [0.0759, 51.6399], north: [0.0768, 51.6916] };
@@ -466,6 +582,7 @@ test("every stop of the story has a view to go to, on a phone and on a desktop",
       size: () => ({ w, h }),
       phone: () => w < 800,
       tilt: () => 0.9,
+      cam: { fov: 24 },
       // Stands in for the camera's fitting: the middle of what is to be seen.
       fit: (points, yaw, pitch) => {
         fitted++;

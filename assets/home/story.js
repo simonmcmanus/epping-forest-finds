@@ -48,8 +48,8 @@
     train: { ms: 8000, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, streets: ["wanstead", "leytonstone", "woodford"] },
     woodford: { ms: 5000, tells: "woodford", look: { towns: ["woodford"], yaw: -0.35, pitch: 0.62, share: TOWN }, streets: ["woodford", "buckhurst-hill", "chingford"] },
     loughton: { ms: 5000, tells: "loughton", look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
-    trees: { ms: 9000, look: { path: [[0.098, 51.688], [0.068, 51.676], [0.05, 51.668]], yaw: [-0.75, -0.35], pitch: 0.46, far: 104, dist: 60 }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
-    tag: { ms: 4200, look: { tagged: true, yaw: 0.4, pitch: 0.42, dist: 32, near: 5.4 }, streets: ["high-beach", "loughton"] },
+    trees: { ms: 14000, even: true, look: { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
+    tag: { ms: 4200, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, streets: ["high-beach", "loughton"] },
     cows: { ms: 9000, look: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
     filters: { free: true },
@@ -332,13 +332,15 @@
 
   /* ---------- the camera ---------- */
   const ease = (u) => u * u * (3 - 2 * u);
+  /* at one pace, and to a stop over the last quarter */
+  const glide = (u) => (u - 2 * Math.max(0, u - 0.75) ** 2) / 0.875;
   /* stacked, the opening's overview leaves room for the "To London" sign above the "Scroll to explore" cue */
   function seen(i) {
     const s = now(beats[i]);
     return (s === STOPS.trees && sub ? null : s.look) || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   }
   /* what there is to see at a beat, `u` of the way through it. Where stops take turns the time is theirs, and the camera is still */
-  const view = (i, u) => ({ mix: [seen(i), beats[i].tabs.length ? 0 : ease(u), clear(i)], names: named(i) });
+  const view = (i, u) => ({ mix: [seen(i), beats[i].tabs.length ? 0 : (now(beats[i]).even ? glide : ease)(u), clear(i)], names: named(i) });
   function steer() {
     if (!api) return;
     const here = view(step, done);

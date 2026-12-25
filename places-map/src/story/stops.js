@@ -1,8 +1,8 @@
 /* Where the camera goes for each stop of the page's story. A `look` says what one stop sees:
    { rail, between: [station, station] }  along a line, behind the train that is followed
    { towns: [slug] } or { box: [west, south, east, north] } or {}  those towns, that ground or all of it, fitted
-   { path: [[lon, lat]], yaw: [from, to], far }  on a way over the land
-   { tagged: true, near }  the tagged tree
+   { path: [[lon, lat]], yaw: [from, to], dist: [phone, wider] }  on a way over the land, at one pace
+   { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height
    { herd: true }  the herd with the most collars
    { walk: i }  that walk on the land, with its badge and pins, fitted, but no nearer than shows what is round it
    { from: look, into: look }  from one to the other as the stop is read
@@ -10,6 +10,7 @@
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
 import { TAGGED, YAW } from '../constants.js';
 import { FULL, view as lying } from '../field.js';
+import { PAINTED, TREE, treeSize } from '../stature.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
 import { badgeOver } from './walk-lines.js';
 import { PIN, SIGN } from './walks.js';
@@ -77,8 +78,8 @@ const ROUND = 9.45;
 
 export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, walk, arrived }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
-  /* what the tagged tree is, among the large trees that stand for a wood and among its real ones */
-  const oakTall = () => lerp(TAGGED.H, TAGGED.near, smooth(0, 1, arrived() || 0));
+  /* how tall the tagged tree is from near: the trees round it are larger until its town's own have come */
+  const oakTall = () => TAGGED.over * lerp(treeSize(PAINTED[phone() ? 0 : 1].trees), TREE, smooth(0, 1, arrived() || 0));
   const sights = (o) => {
     if (o.towns)
       return W.towns
@@ -157,14 +158,17 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       const pts = o.path.map((v) => xy(...v));
       const f = k * (pts.length - 1);
       const i = clamp(Math.floor(f), 0, pts.length - 2);
-      return eye(lerp(pts[i][0], pts[i + 1][0], f - i), lerp(pts[i][1], pts[i + 1][1], f - i), { dist: lerp(o.far || o.dist, o.dist, smooth(0, 1, k)), yaw: lerp(o.yaw[0], o.yaw[1], k) });
+      return eye(lerp(pts[i][0], pts[i + 1][0], f - i), lerp(pts[i][1], pts[i + 1][1], f - i), { dist: o.dist[phone() ? 0 : 1], yaw: lerp(o.yaw[0], o.yaw[1], k) });
     }
     if (o.tagged) {
       const e = smooth(0.05, 0.7, k);
       const H = oakTall();
       /* the ground behind the trunk that is in line with what we want in the middle */
-      const back = (H * lerp(0.48, 0.42, e)) / Math.tan(o.pitch);
-      return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist: o.dist * Math.pow((H * o.near * (phone() ? 1 : 0.82) + back * Math.cos(o.pitch)) / o.dist, e) });
+      const back = (H * 0.44) / Math.tan(o.pitch);
+      const { top = 0, bottom = 0 } = insets || {};
+      const { h } = size();
+      const near = (H * h) / (2 * Math.tan((cam.fov * Math.PI) / 360) * (h - top - bottom) * o.tall) + back * Math.cos(o.pitch);
+      return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist: o.dist * Math.pow(near / o.dist, e) });
     }
     if (o.herd) {
       const h = herd();
@@ -202,7 +206,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return {
       /* the train that is followed is in place before we reach it, and runs on once we leave it */
       riding: t > 0.25 ? second : first,
-      part: { rail: share('rail'), herd: share('herd'), tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
+      part: { rail: share('rail'), herd: share('herd'), glade: share('tagged'), tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
   return { aim, at, oakTall };
