@@ -3,6 +3,7 @@
 // like /nearby/<slug>/ and /places/<slug>/<category>/. The live app takes over at boot, so nothing here is a
 // standalone page: no own stylesheet, the app's own script tags, and only internal links.
 const test = require("node:test");
+const { after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -14,8 +15,14 @@ const ROOT = path.join(__dirname, "..");
 const APP = fs.readFileSync(path.join(ROOT, "app.html"), "utf8");
 const TOWNS = loadTowns(ROOT);
 
+const siteRoots = [];
+after(() => {
+  for (const dir of siteRoots) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 function siteRoot() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "efi-hub-"));
+  siteRoots.push(dir);
   fs.copyFileSync(path.join(ROOT, "app.html"), path.join(dir, "app.html"));
   fs.cpSync(path.join(ROOT, "data"), path.join(dir, "data"), { recursive: true });
   return dir;
