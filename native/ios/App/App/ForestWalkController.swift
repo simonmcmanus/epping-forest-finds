@@ -288,7 +288,11 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
             content.position = ""
             content.current = nil
             content.url = link(nil)
-            content.story = justReached?.story
+            // The card names the place its story is about.
+            if let item = justReached, let story = item.story {
+                content.caption = "Checked in at \(item.name)"
+                content.story = story
+            }
             content.glance = ForestGlance(face: .finished)
             return content
         }
