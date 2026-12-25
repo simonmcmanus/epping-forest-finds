@@ -65,7 +65,7 @@ test("large homepage photos have smaller WebP copies for the size they are shown
   }
 });
 
-for (const [which, budget, count] of [["", "places3d", 28], [" large", "places3dClose", 28], [" still", "places3dStill", 6]]) {
+for (const [which, budget, count] of [["", "places3d", 28], [" large", "places3dClose", 28], [" still", "places3dStill", 12]]) {
   test(`the 3D Places map's${which} pictures are no taller than they are drawn, and download within their budget together`, () => {
     const { root, maxHeight, maxFileBytes, maxTotalBytes } = BUDGETS[budget];
     const pictures = fs.readdirSync(path.join(ROOT, root)).filter((name) => name.endsWith(".webp")).map((name) => {

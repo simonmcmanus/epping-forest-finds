@@ -238,12 +238,16 @@ test("nothing is loaded on Nearby", async () => {
   assert.deepEqual(app.calls.filter(([name]) => name === "create"), []);
 });
 
-test("the first time the forest has its opening, over its still picture and never the 2D map, and is simply there afterwards", async () => {
+// The picture that stands in for the forest, by its file.
+const stillOf = (app) => /still\/([a-z]+)-phone-light\.webp$/.exec(app.stage.children[0].firstElementChild.children[0].src)[1];
+
+test("the first time the forest has its opening, over a still picture of the flat land it begins with and never the 2D map, and is simply there afterwards", async () => {
   const app = harness();
   app.context.goTo("/places/");
   app.run("placesMapDrew()");
   await tick();
   assert.equal(app.stage.dataset.mode, "still");
+  assert.equal(stillOf(app), "land");
   assert.equal(app.run("placesMapCovering()"), true);
   await app.settle();
   assert.equal(app.calls.some(([name]) => name === "paint"), false);
@@ -321,10 +325,25 @@ test("an opening whose forest cannot be finished gives way to the 2D map", async
   assert.equal(app.calls.some(([name]) => name === "destroy"), true);
 });
 
-test("with reduced motion the forest has no opening", async () => {
+test("with reduced motion the forest has no opening, and its still picture has every town standing", async () => {
   const app = harness({ calm: true });
-  await app.show("/places/");
+  app.context.goTo("/places/");
+  app.run("placesMapDrew()");
+  await tick();
+  assert.equal(stillOf(app), "forest");
+  await app.settle();
   assert.deepEqual(app.moved()[0][1], { animate: false });
+});
+
+test("a finger on the flat land that opens nothing leaves it the opening: the towns never stand there at a stroke", async () => {
+  const app = harness();
+  app.context.goTo("/places/");
+  app.run("placesMapDrew()");
+  await tick();
+  app.uses("pointerdown");
+  app.uses("pointerup");
+  await app.settle();
+  assert.deepEqual(app.moved()[0][1], { animate: true });
 });
 
 test("the 2D map is not painted while the forest hides it, and its camera lands at once", async () => {
@@ -465,6 +484,7 @@ test("from a town page opened directly, Places is a still picture of the forest 
   await app.show("/places/");
   await app.land();
   assert.equal(app.stage.dataset.mode, "still");
+  assert.equal(stillOf(app), "forest");
   assert.equal(app.run("placesMapCovering()"), true);
   assert.equal(app.run("placesMapSnap()"), true);
   assert.deepEqual(app.calls.filter(([name]) => name === "prepare").at(-1), ["prepare", "forest"]);

@@ -20,15 +20,15 @@ test("every picture the 3D Places map loads is served, and none is left over", (
   assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground"].includes(file) && !/^(still|towns)/.test(file)).sort());
 });
 
-test("the app has a still picture of the forest for each kind of screen in each theme, with every town in its place", () => {
+test("the app has a still picture of the forest, standing and as flat land, for each kind of screen in each theme, with every town in its place", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(path.join(ROOT, "js/places-map.js"), "utf8")};globalThis.stills = PLACES_MAP_STILLS;`, context);
   const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug).sort();
-  const files = Object.keys(context.stills).flatMap((kind) => ["dark", "light"].map((theme) => `forest-${kind}-${theme}.webp`));
-  assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/still")).sort(), files.sort());
-  for (const [kind, still] of Object.entries(context.stills)) {
-    assert.deepEqual(Object.keys(still.towns).sort(), towns, `${kind}: run npm run picture:places-map`);
-    for (const theme of ["light", "dark"]) assert.ok(still[theme].seed.length < 1000, `${kind} ${theme}: ${still[theme].seed.length} characters of seed`);
+  const all = ["forest", "land"].flatMap((of) => ["phone", "wide", "tall"].map((kind) => [`${of}-${kind}`, context.stills[of][kind]]));
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/still")).sort(), all.flatMap(([name]) => [`${name}-dark.webp`, `${name}-light.webp`]).sort());
+  for (const [name, still] of all) {
+    assert.deepEqual(Object.keys(still.towns).sort(), towns, `${name}: run npm run picture:places-map`);
+    for (const theme of ["light", "dark"]) assert.ok(still[theme].seed.length < 1000, `${name} ${theme}: ${still[theme].seed.length} characters of seed`);
   }
 });
 
