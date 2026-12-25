@@ -3,13 +3,14 @@
    few houses and large trees that stand for it from far off. streets.js paints its ground. */
 import * as T from 'three';
 import { cutouts } from './cutouts.js';
+import { BAYS, HOUSES, PAINTED, SHEET, SHOPS, SIDES, STRIP, WINDOW, laid } from './fronts.js';
 import { GONE } from './pace.js';
 import { S } from './settings.js';
 import { KINDS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
 import { houseGap, kerb, least, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
-import { box, distLine, inPoly, rnd, smooth } from './util.js';
+import { box, clamp, distLine, inPoly, rnd, smooth } from './util.js';
 
 const MAGIC = 0x31544650;
 const HEAD = 16 + 8 * 4;
@@ -96,6 +97,11 @@ const list = (name, all) => `vec3 ${name}(float k){int i=int(k*${all.length.toFi
 const WALLS = ['#f0e4cb', '#f7efdd', '#dcae8a', '#cf9877', '#ead9b8', '#e4d3bd'];
 const ROOFS = ['#b0603f', '#97503a', '#c17150', '#6d6f77', '#855a43', '#a86a4c', '#7b6a60'];
 const PLAIN = ['#bfc4c6', '#a9afb3', '#d3d0c6', '#98a0a6'];
+/* From close to: the brick of a terrace, in one of a few colours (the plaster on it is the colour of the house's own walls),
+   and what the walls round the corner from a painted front have, that over each of the eight shops and that of a large building */
+const TERRACE = ['#ca6642', '#b8623f', '#cda36c', '#a9583f', '#c98a5c'];
+const OVER = ['#dfa267', '#ebc99e', '#d9976b', '#ebc79e', '#e8caa4', '#dfa267', '#ecca9f', '#d99469'];
+const LARGE = ['#e6b46e', '#c67c58', '#dcc49a', '#b98a66'];
 
 function homesMaterial(uniforms) {
   const m = new T.MeshLambertMaterial();
@@ -103,9 +109,10 @@ function homesMaterial(uniforms) {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 spot,how,look;uniform float gap,bed;uniform vec3 row;uniform vec4 edge;
-        varying vec3 tint;varying vec3 face;varying float roofed;
-        ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}
+        attribute vec4 spot,how,look;uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
+        varying vec3 tint;varying vec3 face;varying float roofed;varying vec4 front;varying vec3 kindly;
+        ${STRIP}
+        ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}${list('overOf', OVER)}${list('largeOf', LARGE)}
         vec3 stretched;float tallness;mat2 turned;`)
       .replace('#include <beginnormal_vertex>', `
         float there=smoothstep(gap,gap*1.18,how.y);
@@ -117,6 +124,8 @@ function homesMaterial(uniforms) {
         float ridge=min(D*.42,tallness*.9)*mix(1.,.22,flat1);
         float up=position.y<.5?0.:position.y<1.5?tallness:position.y<2.5?tallness+ridge:position.y<3.5?tallness+ridge*.5:(tallness+ridge*1.35)*(1.-flat1);
         roofed=position.y>1.0005&&position.y<2.5&&normal.y>.5?1.:position.y>2.5?.5:0.;
+        /* the head of a wall is under the eaves, or a line of it would show along the roof */
+        if(roofed<.1&&position.y>.5&&position.y<1.5)up-=ridge*.1;
         float over=roofed>.75?1.09:1.;
         float cs=cos(how.x),sn=sin(how.x);turned=mat2(cs,sn,-sn,cs);
         vec2 on=turned*vec2(position.x*L*mix(1.,1.03,step(1.05,over)),position.z*D*over)*there;
@@ -130,11 +139,28 @@ function homesMaterial(uniforms) {
         tint=roofed>.75?top:roofed>.25?${rgb('#a4573d')}:wallOf(fract(look.x*7.3));
         if(flat1>.5&&roofed<.25)tint=mix(tint,plainOf(fract(look.x*3.1)),.6);
         if(roofed<.75)tint=mix(tint,top*.8,row.z*.8);
-        face=vec3(abs(normal.x)>.5?position.z*D:position.x*L,up,look.x);`)
+        face=vec3(abs(normal.x)>.5?position.z*D:position.x*L,up,look.x);
+        /* the painted front, on the wall that looks to the street, or all round a hall or a works: so many along it, whole ones. The
+           other walls have windows only */
+        front=vec4(0.);kindly=vec3(0.);
+        if(roofed<.1){
+          float hall=step(1.5,look.y),shop=step(.5,look.y)*step(look.y,1.5),own=floor(look.x*512.)/512.,k=max(1.,floor(look.z/${STOREY.toFixed(5)}+.5)),s=shop>.5?0.:hall>.5?2.:1.;
+          vec4 p=strip(s);
+          vec2 street=-vec2(cos(how.z),sin(how.z)),wall=turned*normal.xz;
+          float high=highOf(p,k),one=tallness/high*p.w,broad=abs(normal.x)>.5?D:L,room=broad/one,n=max(1.,floor(room+.586)),part=min(1.,room/.7);
+          if(hall<.5&&dot(wall,street)<.7071||room<.45){s=3.;high=k;n=max(1.,floor(broad/${WINDOW}+.5));part=1.;}
+          float along=abs(normal.x)>.5?-sign(normal.x)*position.z:sign(normal.z)*position.x;
+          front=vec4((along*part+.5)*n,up/tallness*high,high,1.);
+          kindly=vec3(s,k,own);
+          /* and round the corner the colour of the front's own wall: of a row of shops, that of the one at this end */
+          float many=max(1.,floor((abs(dot(turned*vec2(0.,1.),street))>.7071?L:D)/one+.586)),end=dot(wall,vec2(street.y,-street.x))>.5?many-1.:0.;
+          if(shop+hall>.5)tint=mix(tint,shop>.5?overOf((mod(floor(own*8.)+end,8.)+.5)/8.):largeOf(fract(own*5.3)),close);
+        }`)
       .replace('#include <begin_vertex>', 'vec3 transformed=stretched;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float dusk;uniform vec3 row;varying vec3 tint;varying vec3 face;varying float roofed;float pane;`)
+        uniform float dusk;uniform vec3 row;varying vec3 tint;varying vec3 face;varying float roofed;varying vec4 front;varying vec3 kindly;float pane,shown;
+        ${PAINTED}${list('terraceOf', TERRACE)}${list('largeOf', LARGE)}`)
       .replace('#include <map_fragment>', `
         diffuseColor.rgb*=tint;
         /* windows, once there are pixels enough for them */
@@ -142,18 +168,28 @@ function homesMaterial(uniforms) {
         pane=roofed>.2?0.:step(.28,q.x)*step(q.x,.72)*step(.3,q.y)*step(q.y,.76)*smoothstep(.45,.2,max(fw.x,fw.y));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1,.14,.19),pane*.8);
         /* tiles */
-        if(roofed>.75)diffuseColor.rgb*=1.-.13*step(.5,fract(face.x/.012))*smoothstep(.6,.2,fwidth(face.x/.012));`)
+        if(roofed>.75)diffuseColor.rgb*=1.-.13*step(.5,fract(face.x/.012))*smoothstep(.6,.2,fwidth(face.x/.012));
+        /* the painted front in place of all that */
+        shown=0.;vec2 ax=dFdx(front.xy),ay=dFdy(front.xy);
+        if(close>0.&&roofed<.1&&front.w>.5&&front.y<front.z){
+          float own=floor(kindly.z*512.+.5)/512.,s=floor(kindly.x+.5);
+          vec3 c=painted(s,floor(kindly.y+.5),front.xy,ax,ay,own);
+          float which=fract(own*(s>1.5&&s<2.5?5.3:11.7));
+          if(s>1.5&&s<2.5)c=which<.25?c:rebrick(c,largeOf(which),.45,.64,.545);
+          else if(s>.5)c=rebrick(which<.2?c:rebrick(c,terraceOf(which),-1.,.34,.261),tint,.72,2.,.806);
+          diffuseColor.rgb=mix(diffuseColor.rgb,c,close);shown=close;
+        }`)
       .replace('#include <emissivemap_fragment>', `
         float in1=step(.35,fract(sin(dot(floor(cellAt),vec2(12.9,78.2))+floor(face.z*128.+.5)*.71)*4375.5));
         float far1=1.-smoothstep(.2,.45,max(fw.x,fw.y));
-        totalEmissiveRadiance+=dusk*(roofed>.2?diffuseColor.rgb*(vec3(.10,.07,.05)+row.z*vec3(.2,.12,.08)):mix(vec3(.62,.36,.12)*step(mix(.3,.62,row.z),face.z)*(1.-row.z*.45)+diffuseColor.rgb*vec3(.16,.1,.06),vec3(1.,.66,.25)*pane*in1*1.5+diffuseColor.rgb*vec3(.22,.13,.05),far1));`);
+        totalEmissiveRadiance+=dusk*(roofed>.2?diffuseColor.rgb*(vec3(.10,.07,.05)+row.z*vec3(.2,.12,.08)):mix(vec3(.62,.36,.12)*step(mix(.3,.62,row.z),face.z)*(1.-row.z*.45)+diffuseColor.rgb*vec3(.16,.1,.06),vec3(1.,.66,.25)*mix(pane*in1,glass*lamp,shown)*1.5+diffuseColor.rgb*vec3(.22,.13,.05),far1));`);
   };
   return m;
 }
 
 /* ---------- the larger buildings, by their real outline ---------- */
 const BRICK = ['#c98a67', '#b9714f', '#dcc6a0', '#e9dfca', '#cfa482', '#d9b48c'];
-const SHEET = ['#dcd9cc', '#bccac8', '#e0d3b6', '#c6cdb6', '#d3b497'];
+const SHEETS = ['#dcd9cc', '#bccac8', '#e0d3b6', '#c6cdb6', '#d3b497'];
 const FELT = ['#cbbd9f', '#bda98c', '#c9c2b1', '#a9b08a', '#c39c80', '#b4ada0'];
 const METAL = ['#c3c6bd', '#a9b9b8', '#cdc3aa', '#a8b596', '#c4a084'];
 /* an outline drawn in by `w` all round, or null where it is too narrow for that. `least`: of its area, this much stays */
@@ -174,10 +210,30 @@ function drawnIn(p, w, least) {
   for (let i = 0; i < n; i++) if (p[(i + 1) % n].clone().sub(p[i]).dot(out[(i + 1) % n].clone().sub(out[i])) <= 0) return null;
   return out;
 }
-/* Every corner has `how`: a place on its wall (along, up) or its roof (along the building, across), what it is (0 a wall, 1 a
-   flat roof, 2 tiles, 3 a parapet or a box), and its kind and its own chance. Painted pictures can be laid by the same places */
-async function larger(shapes, turn) {
-  const [at, way, tint, how] = [[], [], [], []];
+/* the ground that a shop covers when the walls at its back are those of a large building, in square map units */
+const WIDE = 0.05;
+/* Is there a street in front of this side of a building? `n`: which way the side looks */
+const FACES = 0.24;
+function streetBy(near, a, b, n) {
+  const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+  for (const w of near)
+    for (let i = 1; i < w.p.length; i++) {
+      const [p, q] = [w.p[i - 1], w.p[i]];
+      const [u, v] = [q[0] - p[0], q[1] - p[1]];
+      const k = clamp(((x - p[0]) * u + (y - p[1]) * v) / (u * u + v * v || 1), 0, 1);
+      const [dx, dy] = [p[0] + u * k - x, p[1] + v * k - y];
+      const off = Math.hypot(dx, dy);
+      if (off < FACES && dx * n[0] + dy * n[1] > off * 0.8) return true;
+    }
+  return false;
+}
+/* Every corner has `how`: where it is, along and up its wall or along and across its roof, what that is, and the building's
+   kind and own chance. What it is: 1 a flat roof, 2 tiles, 3 a parapet or a box, and from 4 on a wall with that strip of
+   painted fronts (fronts.js), with eight for each of its storeys. A wall's places are in fronts and in heights of the strip,
+   and all others in map units. `own`: the colour of a wall from close to */
+export async function larger(shapes, ways, turn) {
+  const [at, way, tint, how, own] = [[], [], [], [], []];
+  const streets = ways.filter((w) => w.kind > 0 && w.kind < 5);
   const c = new T.Color();
   const pick = (all, k) => c.set(all[Math.floor(k * all.length) % all.length]).toArray();
   for (const o of shapes) {
@@ -194,14 +250,19 @@ async function larger(shapes, turn) {
       const l = a.distanceTo(b);
       if (l > long) [long, an] = [l, Math.atan2(b.y - a.y, b.x - a.x)];
     });
+    /* by whole quarter turns, so that what is painted on a roof stands up in the usual view, from the south */
+    an -= Math.round(an / (Math.PI / 2)) * (Math.PI / 2);
     const [cs, sn] = [Math.cos(an), Math.sin(an)];
     const lies = (q) => [(q.x - p[0].x) * cs + (q.y - p[0].y) * sn, (q.y - p[0].y) * cs - (q.x - p[0].x) * sn];
-    const put = (q, y, n, col, u, v, what) => (at.push(q.x, y, q.y), way.push(...n), tint.push(...col), how.push(u, v, what, mark));
+    /* the colour that the building's walls have from close to, and what is on them */
+    const storeys = Math.max(1, Math.round(high / STOREY));
+    const flats = o.kind === 0 && storeys > 3;
+    const put = (q, y, n, col, u, v, what, near = col) => (at.push(q.x, y, q.y), way.push(...n), tint.push(...col), how.push(u, v, what, mark), own.push(...near));
     /* one side of a ring: from the outline `p` at one height to the outline `r` at another */
-    const side = (a, b, y0, a2, b2, y1, n, col, what, from = 0) => {
+    const side = (a, b, y0, a2, b2, y1, n, col, what, from = 0, near = col) => {
       const l = a.distanceTo(b);
       const run = Math.hypot(y1 - y0, a.distanceTo(a2) * 0.7);
-      for (const [q, y, u, v] of [[a, y0, 0, 0], [b2, y1, l, run], [b, y0, l, 0], [a, y0, 0, 0], [a2, y1, 0, run], [b2, y1, l, run]]) put(q, y, n, col, u, from + v, what);
+      for (const [q, y, u, v] of [[a, y0, 0, 0], [b2, y1, l, run], [b, y0, l, 0], [a, y0, 0, 0], [a2, y1, 0, run], [b2, y1, l, run]]) put(q, y, n, col, u, from + v, what, near);
     };
     const outward = (a, b) => {
       const l = a.distanceTo(b) || 1;
@@ -211,10 +272,17 @@ async function larger(shapes, turn) {
     const lid = (r, y, col, what) => {
       for (const f of T.ShapeUtils.triangulateShape(r, [])) for (const i of [f[0], f[2], f[1]]) put(r[i], y, [0, 1, 0], col, ...lies(r[i]), what);
     };
-    const walls = pick(works ? SHEET : o.kind === 0 ? WALLS : BRICK, (k * 13) % 1);
+    const walls = pick(works ? SHEETS : o.kind === 0 ? WALLS : BRICK, (k * 13) % 1);
+    const mine = o.kind === 0 && !flats ? walls : pick(o.kind === 1 ? OVER : LARGE, k);
+    const near = o.kind === 1 || (o.kind === 0 && !flats) ? streets.filter((w) => w.box[0] < o.box[2] + FACES && w.box[2] > o.box[0] - FACES && w.box[1] < o.box[3] + FACES && w.box[3] > o.box[1] - FACES) : [];
     each((a, b) => {
       const n = outward(a, b);
-      side(a, b, 0, a, b, high, [n[0], 0, n[1]], walls, 0);
+      const l = a.distanceTo(b);
+      let strip = o.kind > 1 || flats ? BAYS : streetBy(near, a, b, n) ? (o.kind === 1 ? SHOPS : HOUSES) : o.kind === 1 && size > WIDE ? BAYS : SIDES;
+      const f = laid(strip, storeys, l, high) || laid((strip = SIDES), storeys, l, high);
+      /* a front goes from left to right for who looks at it, and a ring from right to left */
+      const [from, to] = [((1 + f.part) / 2) * f.n, ((1 - f.part) / 2) * f.n];
+      for (const [q, y, u, v] of [[a, 0, from, 0], [b, high, to, f.high], [b, 0, to, 0], [a, 0, from, 0], [a, high, from, f.high], [b, high, to, f.high]]) put(q, y, [n[0], 0, n[1]], walls, u, v, 4 + strip + 8 * storeys, mine);
     });
     /* tiles over a church hall, a small school, a house or a row of shops; felt or metal behind a parapet over the rest */
     let slopes = null;
@@ -243,7 +311,7 @@ async function larger(shapes, turn) {
     each((a, b, i, j) => {
       const n = outward(a, b);
       side(a, b, high, rim[i], rim[j], high, [0, 1, 0], pale, 3);
-      side(rim[j], rim[i], low, rim[j], rim[i], high, [-n[0], 0, -n[1]], walls, 3);
+      side(rim[j], rim[i], low, rim[j], rim[i], high, [-n[0], 0, -n[1]], walls, 3, 0, mine);
     });
     const inner = T.ShapeUtils.triangulateShape(rim, []);
     lid(rim, low, roof, 1);
@@ -274,24 +342,27 @@ async function larger(shapes, turn) {
   g.setAttribute('normal', new T.Float32BufferAttribute(way, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(tint, 3));
   g.setAttribute('how', new T.Float32BufferAttribute(how, 4));
+  g.setAttribute('own', new T.Float32BufferAttribute(own, 3));
   return g;
 }
 function largeMaterial(uniforms) {
   const m = new T.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 how;varying vec4 lies;').replace('#include <begin_vertex>', '#include <begin_vertex>\nlies=how;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 how;attribute vec3 own;uniform float close;varying vec4 lies;').replace('#include <begin_vertex>', '#include <begin_vertex>\nlies=how;').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,own,close);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float dusk;varying vec4 lies;float lit;
+        uniform float dusk;varying vec4 lies;float lit;${PAINTED}${list('terraceOf', TERRACE)}
         float chance(vec2 c){return fract(sin(dot(c,vec2(12.9,78.2)))*4375.5);}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         /* what is one number all over a building comes to a pixel a hair off, which the chances below would make much of */
-        lit=0.;float what=floor(lies.z+.5),sort=floor(lies.w+.004),own=floor((lies.w-sort)*64.+.5)/64.;
-        if(what<.5){
+        lit=0.;float is=floor(lies.z+.5),storeys=floor(is/8.),what=is-storeys*8.,sort=floor(lies.w+.004),own=floor((lies.w-sort)*64.+.5)/64.;
+        vec2 ax=dFdx(lies.xy),ay=dFdy(lies.xy);
+        if(what>3.5){
           /* bands of windows, storey by storey; a works has them high up and far between */
           float works=step(1.5,sort)*step(sort,2.5);
-          vec2 cell=lies.xy/vec2(mix(.026+.012*own,.075,works),${STOREY.toFixed(5)});vec2 q=fract(cell),fw=fwidth(cell);
+          vec2 per=vec2(what>6.5||works>.5?1.:what>5.5?.34:.5,highOf(strip(what-4.),storeys)/storeys);
+          vec2 cell=lies.xy/per;vec2 q=fract(cell),fw=(abs(ax)+abs(ay))/per;
           float clear=smoothstep(.5,.2,max(fw.x,fw.y));
           float pane=step(.12,q.x)*step(q.x,.88)*step(mix(.34,.62,works),q.y)*step(q.y,mix(.8,.86,works));
           float panel=step(.12,q.x)*step(q.x,.88)*step(.1,q.y)*step(q.y,.3)*step(.55,own)*(1.-works);
@@ -300,17 +371,31 @@ function largeMaterial(uniforms) {
           /* the side of a window that catches the sky */
           diffuseColor.rgb+=vec3(.1,.14,.16)*pane*clear*step(q.x+q.y*.4,.62);
           lit=pane*clear*step(.42,chance(floor(cell)+own*91.));
+          if(close>0.){
+            vec3 c=painted(what-4.,storeys,lies.xy,ax,ay,own);
+            float which=lies.w-sort;
+            if(what>5.5&&what<6.5)c=which<.25?c:rebrick(c,vColor.rgb,.45,.64,.545);
+            else if(what>4.5)c=rebrick(which<.2?c:rebrick(c,terraceOf(which),-1.,.34,.261),vColor.rgb,.72,2.,.806);
+            diffuseColor.rgb=mix(diffuseColor.rgb,c,close);lit=mix(lit,glass*lamp,close);
+          }
         }else if(what<1.5){
           /* a flat roof: laid in strips, some of them newer, with a light let in here and there */
-          vec2 strip=lies.xy/vec2(.21,.034);vec2 j=fract(strip),fw=fwidth(strip);
-          diffuseColor.rgb*=.93+.13*chance(vec2(floor(strip.x*.5),floor(strip.y*.25))+own*37.);
+          vec2 felt=lies.xy/vec2(.21,.034);vec2 j=fract(felt),fw=fwidth(felt);
+          vec3 plain=diffuseColor.rgb;
+          diffuseColor.rgb*=.93+.13*chance(vec2(floor(felt.x*.5),floor(felt.y*.25))+own*37.);
           diffuseColor.rgb*=1.-.14*smoothstep(.9,.97,j.y)*smoothstep(.5,.15,fw.y);
           vec2 sky=lies.xy/vec2(.13,.1);vec2 r=abs(fract(sky)-.5);vec2 fs=fwidth(sky);
           float there=step(.52,chance(floor(sky*vec2(.5,1.))+own*53.))*smoothstep(.4,.14,max(fs.x,fs.y));
           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.62,there*step(r.x,.27)*step(r.y,.16));
-          float glass=there*step(r.x,.235)*step(r.y,.115)*step(.03,r.x);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.68,.74),glass);
-          lit=glass*.35;
+          float pane=there*step(r.x,.235)*step(r.y,.115)*step(.03,r.x);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.68,.74),pane);
+          lit=pane*.35*(1.-close);
+          /* the painted roof, the same size on every building and in the colour of this one's */
+          if(close>0.){
+            const float wide=.2;
+            vec3 c=sheet(vec2(720.,304.)+fract(lies.xy/wide+own*vec2(3.,7.))*288.,ax/wide*288.,ay/wide*288.).rgb;
+            diffuseColor.rgb=mix(diffuseColor.rgb,mix(c,plain*(dot(c,vec3(.3,.6,.1))/.277),.5),close);
+          }
         }else if(what<2.5)diffuseColor.rgb*=(1.-.13*step(.5,fract(lies.y/.012))*smoothstep(.6,.2,fwidth(lies.y/.012)))*(.96+.08*step(.5,fract(lies.x/.09)));`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=dusk*(vec3(1.,.68,.3)*lit*1.35+diffuseColor.rgb*vec3(.12,.08,.05));');
   };
@@ -365,7 +450,29 @@ function offLine(lines, x, y) {
   return best;
 }
 
-export function details({ art, groups, routes, base, night, dusk, turn }) {
+/* The painted fronts come in between these, in pixels of the scene to a map unit: a wall of two storeys is then from about 9 to
+   15 of them high. They are asked for a little before, once */
+const COMING = [170, 290];
+const ASKED = 130;
+/* and over this long when they arrive later than that, in ms */
+const FADE = 450;
+
+export function details({ art, groups, routes, base, night, dusk, turn, changed }) {
+  const fronts = { fronts: { value: art.texture(SHEET) }, close: { value: 0 } };
+  let [sent, since] = [false, 0];
+  function comeCloser(px, breeze) {
+    /* without signal they are asked for again the next time that it is come near */
+    if (px < ASKED * 0.8 && !since) sent = false;
+    if (px > ASKED && !sent) {
+      sent = true;
+      art.load([SHEET]).then(() => {
+        since = performance.now();
+        changed();
+      }, () => {});
+    }
+    const there = since ? (breeze ? smooth(0, FADE, performance.now() - since) : 1) : 0;
+    fronts.close.value = there * smooth(...COMING, px);
+  }
   /* the railway near a town, in short stretches */
   const rails = (t) => (t.rails ||= routes.flatMap((r) => {
     const out = [];
@@ -432,7 +539,7 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
     for (const k of ['time', 'kick', 'amp', 'from', 'dim']) trees.material.uniforms[k] = t.uniforms[0][k];
     return trees;
   }
-  const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, dusk });
+  const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, dusk, ...fronts });
   function add(t, parts) {
     const sphere = new T.Sphere(new T.Vector3(t.c[0], 1, t.c[1]), t.reach + 4);
     for (const o of parts) {
@@ -457,7 +564,7 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
     const { homes: h, trees: w, shapes, ways } = t.plan;
     const homes = await houses(h, t, turn);
     await turn();
-    const large = new T.Mesh(await larger(shapes, turn), largeMaterial({ dusk }));
+    const large = new T.Mesh(await larger(shapes, ways, turn), largeMaterial({ dusk, ...fronts }));
     await turn();
     const trees = await wooded(w, t, turn);
     await turn();
@@ -498,6 +605,7 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
       const on = tall > 0.01 && clump > 0;
       const fine = !!f && there > 0.004;
       const px = ppu * dpr;
+      if (on && fine) comeCloser(px, breeze);
       for (const k of ['homes', 'large', 'trees']) if (f) f[k].visible = on && fine;
       if (f) f.lit.visible = on && fine && dusk.value > 0.01;
       if (first) first.homes.visible = first.trees.visible = on && !fine;

@@ -253,7 +253,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
     for (const k of kinds) {
       g.beginPath();
       for (const v of ways) if (v.kind === k && seen(v.box, 0.3)) v.p.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
-      g.strokeStyle = colour[k] || colour;
+      g.strokeStyle = Array.isArray(colour) ? colour[k] : colour;
       g.lineWidth = wide(k, ppu) + extra;
       g.stroke();
       await turn();

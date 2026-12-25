@@ -62,7 +62,7 @@ const DOWN = DEPTH + 1.4;
 const CHANGE = 0.35;
 /* As near as it goes, a map unit takes this many pixels: a house is then about as large as a fingertip. Nearer the camera leans lower, to this at the nearest; a reader can tilt it as low and as high as these, the lowest for
    the furthest off and the nearest */
-const NEAREST = [190, 230];
+const NEAREST = [304, 368];
 const LEAN = (39 * Math.PI) / 180;
 const LOW = [0.6, 0.34];
 const HIGH = 1.32;
@@ -71,7 +71,7 @@ const CLOSE = 0.62;
 /* It has been still for this long before what is in view is made finer, in ms. The ground close to is painted at no more
    than this many pixels a map unit, and this many in all: [phone, wider]. At most this many buildings are kept large */
 const PAUSE = 180;
-const FINEST = 400;
+const FINEST = 640;
 const PATCH = [2.4e6, 5e6];
 const LARGE = 6;
 /* Towns that have their real streets and houses at one time: [phone, wider]. They come up over this long, in seconds, once
@@ -166,7 +166,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const near = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, at: null, scale: 0, painting: false };
 
   /* the real streets, houses and trees of the towns that are seen from near */
-  const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn });
+  const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed });
 
   /* ---------- the cows: where they are now, and the pastures they stand in ---------- */
   const { clearing, stands: fits, chart } = meadows(W);

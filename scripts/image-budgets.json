@@ -54,8 +54,8 @@
     "root": "data/places-map/close",
     "maxHeight": 1024,
     "maxFileBytes": 300000,
-    "maxTotalBytes": 2650000,
-    "why": "the same pictures for a map zoomed right in, where a building is up to 1100 pixels tall: only those in view are downloaded"
+    "maxTotalBytes": 2793682,
+    "why": "the same pictures for a map zoomed right in, where a building is up to 1100 pixels tall, and one sheet of painted fronts for the streets: only those in view are downloaded"
   },
   "places3dStill": {
     "root": "data/places-map/still",

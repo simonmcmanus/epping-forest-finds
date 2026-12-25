@@ -142,3 +142,54 @@ test("houses, trees and streets draw in evenly from the whole forest down to the
     }
   }
 });
+
+test("a shop has painted fronts on its side to the street alone: whole ones, near their own shape, and the right way round", async () => {
+  const { larger } = await import("../places-map/src/detail.js");
+  // 33 m by 13 m, three storeys, with a street along its south side and none anywhere else
+  for (const turn of [0, 0.7, 2.2, 4]) {
+    const at = ([x, y]) => [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)];
+    const p = [[0, 0], [0.3, 0], [0.3, 0.12], [0, 0.12]].map(at);
+    const street = [[-1, 0.2], [1.3, 0.2]].map(at);
+    const boxed = (q) => [Math.min(...q.map((v) => v[0])), Math.min(...q.map((v) => v[1])), Math.max(...q.map((v) => v[0])), Math.max(...q.map((v) => v[1]))];
+    const g = await larger([{ kind: 1, levels: 3, p, box: boxed(p) }], [{ kind: 1, p: street, box: boxed(street) }], async () => {});
+    const { position, normal, how } = g.attributes;
+    const walls = new Map();
+    for (let i = 0; i < position.count; i++) {
+      const what = Math.round(how.getZ(i)) % 8;
+      if (Math.abs(normal.getY(i)) > 0.1 || what < 4) continue;
+      const out = [normal.getX(i), normal.getZ(i)].map((v) => v.toFixed(2)).join();
+      if (!walls.has(out)) walls.set(out, []);
+      walls.get(out).push({ x: position.getX(i), y: position.getY(i), z: position.getZ(i), along: how.getX(i), up: how.getY(i), what, out: [normal.getX(i), normal.getZ(i)] });
+    }
+    const shops = [...walls.values()].filter((wall) => wall[0].what === 4);
+    assert.equal(walls.size, 4);
+    assert.equal(shops.length, 1, "one side has the shops");
+    const [wall] = shops;
+    const south = at([0, 1]);
+    assert.ok(wall[0].out[0] * south[0] + wall[0].out[1] * south[1] > 0.99, "the one to the street");
+    const [left, right] = [wall.reduce((a, b) => (b.along < a.along ? b : a)), wall.reduce((a, b) => (b.along > a.along ? b : a))];
+    const [n, long, tall] = [right.along - left.along, Math.hypot(right.x - left.x, right.z - left.z), Math.max(...wall.map((c) => c.y))];
+    assert.ok(Math.abs(left.along) < 1e-6 && Math.abs(n - Math.round(n)) < 1e-6 && n >= 2, `${n} whole fronts`);
+    assert.ok(Math.abs(Math.log(long / n / tall / 0.376)) < Math.log(1.42), "each about as wide for its height as it is painted");
+    // seen from the street, up and to the right of who stands there
+    const toRight = [wall[0].out[1], -wall[0].out[0]];
+    assert.ok((right.x - left.x) * toRight[0] + (right.z - left.z) * toRight[1] > 0.29, "from left to right, so that it is never seen in a mirror");
+    assert.ok(wall.every((c) => (c.up > 0.5) === (c.y > tall / 2)), "with its feet on the ground");
+  }
+});
+
+test("a wall of any height has whole storeys of the painting, and one too narrow for a front has none", async () => {
+  const { laid, SHOPS, HOUSES, BAYS } = await import("../places-map/src/fronts.js");
+  const storey = 0.0337;
+  for (const strip of [SHOPS, HOUSES, BAYS]) {
+    let was = 0;
+    for (const k of [1, 2, 3, 4, 7]) {
+      const { high, n } = laid(strip, k, 0.6, k * storey);
+      assert.ok(high > was, `${k} storeys come higher up the strip than ${k - 1}`);
+      assert.ok(high / k > 0.27 && high / k < 0.6, `and a storey is much the same height at ${k}: ${(high / k).toFixed(2)}`);
+      assert.ok(Number.isInteger(n) && n >= 1);
+      was = high;
+    }
+    assert.equal(laid(strip, 3, 0.006, 3 * storey), null);
+  }
+});
