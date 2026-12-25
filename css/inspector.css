@@ -1221,6 +1221,8 @@ button.settings-toggle.has-update::after {
 .settings-board-name .report-input { min-height: 44px; }
 .settings-board-name .report-input[aria-invalid="true"] { border-color: var(--status-error); }
 #settingsBoardNameStatus.is-error { color: var(--status-error); }
+/* Kept on the page while empty, so what is written there is announced; out of the flow it takes no gap. */
+#settingsBoardNameStatus:empty { position: absolute; }
 .settings-section strong[data-name] { overflow-wrap: anywhere; }
 .settings-form #settingsAccountBody,
 .settings-form #settingsDelete,
@@ -1363,6 +1365,18 @@ button.settings-toggle.has-update::after {
   color: var(--tree);
   text-decoration: underline;
   cursor: pointer;
+  position: relative;
+}
+
+/* A full tap target around the words, without moving the text they sit in. */
+.inline-text-button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--tap-target);
+  transform: translateY(-50%);
 }
 
 .report-form {
@@ -3481,6 +3495,9 @@ dd {
 .community-board-row { display: grid; grid-template-columns: 2.25em minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); }
 .community-board-row + .community-board-row { border-top: 1px solid var(--tile-border); }
 .community-board-row.is-you { background: var(--surface-selected); }
+/* Muted text on the selected tint is under 4.5:1, so your own row's is in full ink. */
+.community-board-row.is-you :is(.community-board-place, .community-board-rank, .community-board-coins) { color: var(--ink); }
+.community-leaderboard [data-leaderboard="body"] { display: grid; gap: var(--space-2); }
 .community-board-row.is-apart { border-top: 3px double var(--line); }
 .community-board-place { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
 .community-board-who { display: grid; min-width: 0; }
