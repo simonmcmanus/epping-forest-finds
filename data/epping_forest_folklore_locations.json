@@ -4815,6 +4815,7 @@
       "has_more_detail_links": true
     },
     {
+      "id": "folklore-118",
       "name": "Blue Plaque: William Morris birthplace site",
       "aliases": [
         "William Morris birthplace site",
@@ -4823,39 +4824,46 @@
       "category": [
         "blue plaque",
         "heritage plaque",
-        "Waltham Forest blue plaques",
+        "Waltham Forest Council blue plaques",
         "art",
         "design"
       ],
       "coordinates": {
-        "latitude": 51.6538,
-        "longitude": 0.0458,
-        "accuracy": "very approximate"
+        "latitude": 51.58969,
+        "longitude": -0.02877,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
-      "address": "Elm House site, Walthamstow / Waltham Forest",
-      "story": "Plaque marking the birthplace site of William Morris.",
+      "location_precision": "gps_precise",
+      "address": "Walthamstow Fire Station, 341/343 Forest Road, Walthamstow E17",
+      "story": "Directly opposite stood Elm House (demolished in 1898 ) in extensive grounds, the birthplace of William Morris 24 March 1834",
       "plaque": {
-        "scheme_or_authority": "Waltham Forest blue plaques",
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "William Morris birthplace site",
-        "inscription_or_summary": "Plaque marking the birthplace site of William Morris.",
+        "inscription_or_summary": "Directly opposite stood Elm House (demolished in 1898 ) in extensive grounds, the birthplace of William Morris 24 March 1834",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "OpenPlaques plaque 9630 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
       "sources": [
-        "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques"
+        "https://openplaques.org/plaques/9630",
+        "https://www.blueplaques.net/show_images.php?search_id=id!3006"
       ],
       "external_links": [
         {
-          "title": "Waltham Forest Council: libraries arts parks and leisure",
-          "url": "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques",
+          "title": null,
+          "url": "https://openplaques.org/plaques/9630",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!3006",
           "type": "blue_plaque_or_council_source"
         }
       ],
       "has_more_detail_links": true
     },
     {
+      "id": "folklore-119",
       "name": "Blue Plaque: Old Watch House or Cage",
       "aliases": [
         "Old Watch House or Cage",
@@ -4864,32 +4872,38 @@
       "category": [
         "blue plaque",
         "heritage plaque",
-        "Waltham Forest blue plaques",
+        "Waltham Forest Council blue plaques",
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.6538,
-        "longitude": 0.0458,
-        "accuracy": "very approximate"
+        "latitude": 51.58402,
+        "longitude": -0.01306,
+        "accuracy": "gps_precise"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
-      "address": "Waltham Forest",
-      "story": "Plaque marking the former Old Watch House or Cage, erected in 1765 and removed in 1912.",
+      "location_precision": "gps_precise",
+      "address": "Vestry House Museum, Vestry Road, Walthamstow E17",
+      "story": "Here stood the Old Watch House or “Cage” Erected in 1765 Removed in 1912",
       "plaque": {
-        "scheme_or_authority": "Waltham Forest blue plaques",
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Old Watch House or Cage",
-        "inscription_or_summary": "Plaque marking the former Old Watch House or Cage, erected in 1765 and removed in 1912.",
+        "inscription_or_summary": "Here stood the Old Watch House or “Cage” Erected in 1765 Removed in 1912",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "OpenPlaques plaque 9629 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
       "sources": [
-        "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques"
+        "https://openplaques.org/plaques/9629",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2997"
       ],
       "external_links": [
         {
-          "title": "Waltham Forest Council: libraries arts parks and leisure",
-          "url": "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques",
+          "title": null,
+          "url": "https://openplaques.org/plaques/9629",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2997",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -7077,6 +7091,3910 @@
         }
       ],
       "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-168",
+      "name": "Blue Plaque: William Morris and Edward Lloyd",
+      "aliases": [
+        "William Morris and Edward Lloyd",
+        "William Morris and Edward Lloyd blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "art"
+      ],
+      "coordinates": {
+        "latitude": 51.59125,
+        "longitude": -0.02068,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "William Morris Gallery, Forest Road, Walthamstow E17",
+      "story": "William Morris 1834-1896 lived here 1848-1856. Edward Lloyd Publisher lived here 1857-1885",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "William Morris and Edward Lloyd",
+        "inscription_or_summary": "William Morris 1834-1896 lived here 1848-1856. Edward Lloyd Publisher lived here 1857-1885",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9631 (blue plaque). Wording as recorded by the sources. The plaque is at the William Morris Gallery, the former Water House.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9631",
+        "https://www.blueplaques.net/show_images.php?search_id=id!769"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9631",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!769",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-169",
+      "name": "Blue Plaque: Frederick Bremer",
+      "aliases": [
+        "Frederick Bremer",
+        "Frederick Bremer blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "transport history"
+      ],
+      "coordinates": {
+        "latitude": 51.5799,
+        "longitude": -0.02145,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "1 Connaught Road, Walthamstow E17",
+      "story": "Frederick Bremer 1872 - 1941. Between 1892-1894 in a small workshop in the garden of this house, Fred Bremer and Tom Bates constructed the first British car powered by an internal combustion engine. In 1931 he donated it to Vestry House Museum where it can still be seen today",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Frederick Bremer",
+        "inscription_or_summary": "Frederick Bremer 1872 - 1941. Between 1892-1894 in a small workshop in the garden of this house, Fred Bremer and Tom Bates constructed the first British car powered by an internal combustion engine. In 1931 he donated it to Vestry House Museum where it can still be seen today",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9559 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9559",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2984"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9559",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2984",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-170",
+      "name": "Blue Plaque: James Hilton",
+      "aliases": [
+        "James Hilton",
+        "James Hilton blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "literature"
+      ],
+      "coordinates": {
+        "latitude": 51.57864,
+        "longitude": -0.00825,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "16 College Road, Walthamstow E17",
+      "story": "James Hilton 1900-1954 The noted author and scriptwriter lived here from 1906-1921, and as a boy attended Sir George Monoux Grammar School. His most memorable works include Goodbye Mr Chips, Lost Horizon and Random Harvest",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "James Hilton",
+        "inscription_or_summary": "James Hilton 1900-1954 The noted author and scriptwriter lived here from 1906-1921, and as a boy attended Sir George Monoux Grammar School. His most memorable works include Goodbye Mr Chips, Lost Horizon and Random Harvest",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9620 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9620",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2981"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9620",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2981",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-171",
+      "name": "Blue Plaque: Sir Robert Wigram",
+      "aliases": [
+        "Sir Robert Wigram",
+        "Sir Robert Wigram blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.58607,
+        "longitude": -0.00826,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Walthamstow House, 1 Shernhall Street, Walthamstow E17 3EA",
+      "story": "Sir Robert Wigram, MP, 1744-1830 High Sheriff of Essex Merchant lived here",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Sir Robert Wigram",
+        "inscription_or_summary": "Sir Robert Wigram, MP, 1744-1830 High Sheriff of Essex Merchant lived here",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9118 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9118",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2999"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9118",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2999",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-172",
+      "name": "Blue Plaque: George Monoux",
+      "aliases": [
+        "George Monoux",
+        "George Monoux blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.60051,
+        "longitude": -0.02116,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "41/43 Billet Road, Walthamstow E17",
+      "story": "Site of “Moones” where lived George Monoux Mayor of London Local benefactor 1477-1543",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "George Monoux",
+        "inscription_or_summary": "Site of “Moones” where lived George Monoux Mayor of London Local benefactor 1477-1543",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9632 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9632",
+        "https://www.blueplaques.net/show_images.php?search_id=id!3009"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9632",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!3009",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-173",
+      "name": "Blue Plaque: Essex Hall and Benjamin Disraeli",
+      "aliases": [
+        "Essex Hall and Benjamin Disraeli",
+        "Essex Hall and Benjamin Disraeli blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "education"
+      ],
+      "coordinates": {
+        "latitude": 51.59965,
+        "longitude": -0.03117,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Essex Hall site, Billet Road, Walthamstow E17",
+      "story": "Site of Essex Hall Rev E Cogan’s Academy 1802-1828 Benjamin Disraeli a student",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Essex Hall and Benjamin Disraeli",
+        "inscription_or_summary": "Site of Essex Hall Rev E Cogan’s Academy 1802-1828 Benjamin Disraeli a student",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9633 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9633",
+        "https://www.blueplaques.net/show_images.php?search_id=id!3008"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9633",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!3008",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-174",
+      "name": "Blue Plaque: Church Common enclosure",
+      "aliases": [
+        "Church Common enclosure",
+        "Church Common enclosure blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.58303,
+        "longitude": -0.01339,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "7 Vestry Road, Walthamstow E17 9NH",
+      "story": "The Playground opposite was part of Bury Field or Church Common enclosed 1850",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Church Common enclosure",
+        "inscription_or_summary": "The Playground opposite was part of Bury Field or Church Common enclosed 1850",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9635 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9635",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2998"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9635",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2998",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-175",
+      "name": "Blue Plaque: National Spiritualist Church",
+      "aliases": [
+        "National Spiritualist Church",
+        "National Spiritualist Church blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "historic building"
+      ],
+      "coordinates": {
+        "latitude": 51.5842,
+        "longitude": -0.01247,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "National Spiritualist Church, Vestry Road, Walthamstow",
+      "story": "National Spiritualist Church Locally Listed building. Originally St Mary’s National School erected in 1819 on part of the Workhouse Acre. It was designed to accommodate a master and mistress plus 200 pupils.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "National Spiritualist Church",
+        "inscription_or_summary": "National Spiritualist Church Locally Listed building. Originally St Mary’s National School erected in 1819 on part of the Workhouse Acre. It was designed to accommodate a master and mistress plus 200 pupils.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41041 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41041",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2996",
+        "https://openplaques.org/plaques/9650"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41041",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2996",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9650",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-176",
+      "name": "Blue Plaque: Walthamstow Fire Engine House",
+      "aliases": [
+        "Walthamstow Fire Engine House",
+        "Walthamstow Fire Engine House blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.58427,
+        "longitude": -0.01233,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Beside the National Spiritualist Church, Vestry Road, Walthamstow E17",
+      "story": "Walthamstow Fire Engine House. For most of the 19th century this small building housed the Walthamstow parish fire “engine”. Manually operated and originally hand-drawn, it was adapted to the horse in 1863",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Walthamstow Fire Engine House",
+        "inscription_or_summary": "Walthamstow Fire Engine House. For most of the 19th century this small building housed the Walthamstow parish fire “engine”. Manually operated and originally hand-drawn, it was adapted to the horse in 1863",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9651 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9651",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2995"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9651",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2995",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-177",
+      "name": "Blue Plaque: Walthamstow Old Town Hall",
+      "aliases": [
+        "Walthamstow Old Town Hall",
+        "Walthamstow Old Town Hall blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "historic building"
+      ],
+      "coordinates": {
+        "latitude": 51.58295,
+        "longitude": -0.01166,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "14B Orford Road, Walthamstow E17",
+      "story": "The Old Town Hall. Grade II Listed building. The first Waltham Forest Town Hall erected in 1876, originally incorporating an earlier public hall. Replaced by the present Town Hall in Forest Road in 1941 and for many years part of Connaught Hospital. Restored 1994",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Walthamstow Old Town Hall",
+        "inscription_or_summary": "The Old Town Hall. Grade II Listed building. The first Waltham Forest Town Hall erected in 1876, originally incorporating an earlier public hall. Replaced by the present Town Hall in Forest Road in 1941 and for many years part of Connaught Hospital. Restored 1994",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9652 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9652",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2993"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9652",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2993",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/11773388959"
+    },
+    {
+      "id": "folklore-178",
+      "name": "Blue Plaque: The Nag's Head",
+      "aliases": [
+        "The Nag's Head",
+        "The Nag's Head blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "pub history"
+      ],
+      "coordinates": {
+        "latitude": 51.58405,
+        "longitude": -0.01127,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "The Nag's Head, Orford Road, Walthamstow E17",
+      "story": "The Nag's Head. Locally Listed building. Erected in 1857 by Francis Wragg as a replacement for the original village inn which stood on the corner of Orford Road/Church End. Wragg ran the local stagecoach service to London and also built the adjacent coach houses for his use",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "The Nag's Head",
+        "inscription_or_summary": "The Nag's Head. Locally Listed building. Erected in 1857 by Francis Wragg as a replacement for the original village inn which stood on the corner of Orford Road/Church End. Wragg ran the local stagecoach service to London and also built the adjacent coach houses for his use",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9653 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9653",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2992"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9653",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2992",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-179",
+      "name": "Blue Plaque: St Stephen's Old Vicarage",
+      "aliases": [
+        "St Stephen's Old Vicarage",
+        "St Stephen's Old Vicarage blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "historic building"
+      ],
+      "coordinates": {
+        "latitude": 51.57918,
+        "longitude": -0.01035,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "106 Grove Road, Walthamstow E17 9BY",
+      "story": "The Old Vicarage. Locally Listed building. Erected in 1883 to designs by Habershon & Fawckner as the original Vicarage to St Stephen’s Church which stood nearby. It was converted to a Registry Office in 1924",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "St Stephen's Old Vicarage",
+        "inscription_or_summary": "The Old Vicarage. Locally Listed building. Erected in 1883 to designs by Habershon & Fawckner as the original Vicarage to St Stephen’s Church which stood nearby. It was converted to a Registry Office in 1924",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9654 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9654",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2983"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9654",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2983",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-180",
+      "name": "Blue Plaque: Low Hall Pump House",
+      "aliases": [
+        "Low Hall Pump House",
+        "Low Hall Pump House blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "engineering"
+      ],
+      "coordinates": {
+        "latitude": 51.57689,
+        "longitude": -0.03504,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Low Hall Pumphouse, Low Hall Lane, Walthamstow E17",
+      "story": "Low Hall Pump House. Grade II Listed building. Victorian sewerage pumping station built by Walthamstow Urban District Council in 1885, with two surviving C-type steam engines circa 1897",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Low Hall Pump House",
+        "inscription_or_summary": "Low Hall Pump House. Grade II Listed building. Victorian sewerage pumping station built by Walthamstow Urban District Council in 1885, with two surviving C-type steam engines circa 1897",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9658 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9658"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9658",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-181",
+      "name": "Blue Plaque: The Cock Tavern",
+      "aliases": [
+        "The Cock Tavern",
+        "The Cock Tavern blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "pub history"
+      ],
+      "coordinates": {
+        "latitude": 51.58268,
+        "longitude": -0.02918,
+        "accuracy": "approximate (OpenPlaques point)"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "The Cock, High Street, Walthamstow E17",
+      "story": "The Cock Tavern. Designed by Hill & Fletcher Architects and erected in 1880. The Coach house and stables were added in 1888. A tavern is first mentioned on this site in 1747",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "The Cock Tavern",
+        "inscription_or_summary": "The Cock Tavern. Designed by Hill & Fletcher Architects and erected in 1880. The Coach house and stables were added in 1888. A tavern is first mentioned on this site in 1747",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9668 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9668",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2988"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9668",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2988",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-182",
+      "name": "Blue Plaque: Blake, Dury, Greenaway and Russell",
+      "aliases": [
+        "Blake, Dury, Greenaway and Russell",
+        "Blake, Dury, Greenaway and Russell blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "art"
+      ],
+      "coordinates": {
+        "latitude": 51.59129,
+        "longitude": -0.0064,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Waltham Forest College, Forest Road, Walthamstow E17 4JB",
+      "story": "Peter Blake, Ian Dury, Peter Greenaway & Ken Russell Erected in 1938 as The South West Essex Technical College Waltham Forest College has contributed to the careers of several notable talents. Musician Ian Dury, filmmakers Peter Greenaway and Ken Russell, attended the Art School where artist Peter Blake was a lecturer.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Blake, Dury, Greenaway and Russell",
+        "inscription_or_summary": "Peter Blake, Ian Dury, Peter Greenaway & Ken Russell Erected in 1938 as The South West Essex Technical College Waltham Forest College has contributed to the careers of several notable talents. Musician Ian Dury, filmmakers Peter Greenaway and Ken Russell, attended the Art School where artist Peter Blake was a lecturer.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9819 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9819",
+        "https://www.blueplaques.net/show_images.php?search_id=id!3003"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9819",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!3003",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-183",
+      "name": "Plaque: Sergeant Alan King",
+      "aliases": [
+        "Sergeant Alan King",
+        "Sergeant Alan King plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "Police Memorial Trust",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.59407,
+        "longitude": -0.03457,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "285 Higham Hill Road, Walthamstow E17 5RQ",
+      "story": "Here fell Sgt Alan King 29th November 1991",
+      "plaque": {
+        "scheme_or_authority": "Police Memorial Trust",
+        "subject": "Sergeant Alan King",
+        "inscription_or_summary": "Here fell Sgt Alan King 29th November 1991",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 10440 (plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/10440",
+        "https://www.blueplaques.net/show_images.php?search_id=id!3007"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/10440",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!3007",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-184",
+      "name": "Blue Plaque: Dave Shepherd",
+      "aliases": [
+        "Dave Shepherd",
+        "Dave Shepherd blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "music"
+      ],
+      "coordinates": {
+        "latitude": 51.58887,
+        "longitude": -0.02299,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "27 Brookdale Road, Walthamstow E17 6QH",
+      "story": "Dave Shepherd Britain's acclaimed jazz clarinetist and bandleader was born here on 7th February 1929",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Dave Shepherd",
+        "inscription_or_summary": "Dave Shepherd Britain's acclaimed jazz clarinetist and bandleader was born here on 7th February 1929",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 30506 (blue plaque, erected 2014). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/30506",
+        "https://www.blueplaques.net/show_images.php?search_id=id!3005"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/30506",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!3005",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-185",
+      "name": "Blue Plaque: Manze's Pie and Mash Shop",
+      "aliases": [
+        "Manze's Pie and Mash Shop",
+        "Manze's Pie and Mash Shop blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.5824,
+        "longitude": -0.02974,
+        "accuracy": "approximate (OpenPlaques point)"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "76 High Street, Walthamstow E17 7LD",
+      "story": "Manze's Pie & Mash Shop. Locally listed building. Originally from Ravello in Italy, the Manze family emigrated to England in 1878 and founded an empire of fourteen pie & mash shops across London. In 1929 Luigi Manze rebuilt 76 High Street in its present form.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Manze's Pie and Mash Shop",
+        "inscription_or_summary": "Manze's Pie & Mash Shop. Locally listed building. Originally from Ravello in Italy, the Manze family emigrated to England in 1878 and founded an empire of fourteen pie & mash shops across London. In 1929 Luigi Manze rebuilt 76 High Street in its present form.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 39549 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/39549",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2990"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/39549",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2990",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-186",
+      "name": "Plaque: The Ancient House restoration",
+      "aliases": [
+        "The Ancient House restoration",
+        "The Ancient House restoration plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "architecture"
+      ],
+      "coordinates": {
+        "latitude": 51.584455,
+        "longitude": -0.01154,
+        "accuracy": "approximate point on the building"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "2 Church Lane, Walthamstow",
+      "story": "The Ancient House was restored in 1934. The building at that time was very deformed and the 1934 repairs retained the building in its settled position. The 2001 restoration re-established the integrity of the timber frame and as such realigned many of the timers. The wall at ground level along Orford Road was built in 1934 to look as if it was deformed Tudor brickwork. This 1934 architectural conceit, which was executed superbly by the bricklayer, has been retained as part of the history of the house.",
+      "plaque": {
+        "scheme_or_authority": null,
+        "subject": "The Ancient House restoration",
+        "inscription_or_summary": "The Ancient House was restored in 1934. The building at that time was very deformed and the 1934 repairs retained the building in its settled position. The 2001 restoration re-established the integrity of the timber frame and as such realigned many of the timers. The wall at ground level along Orford Road was built in 1934 to look as if it was deformed Tudor brickwork. This 1934 architectural conceit, which was executed superbly by the bricklayer, has been retained as part of the history of the house.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41028 (plaque). Wording as recorded by the sources. OpenPlaques' point is about 39 m off the building; placed on the Ancient House footprint from OpenStreetMap.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41028"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41028",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/198709756"
+    },
+    {
+      "id": "folklore-187",
+      "name": "Blue Plaque: Jones's Butchers Shop",
+      "aliases": [
+        "Jones's Butchers Shop",
+        "Jones's Butchers Shop blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.58933,
+        "longitude": -0.00432,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Wood Street, Walthamstow",
+      "story": "Jones's Butchers Shop. Grade II Listed building. Timber framed & weatherboarded former village butchers shop, probably late 18th C. The business was established by the Jones family in 1790 and survived until the 1970's",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Jones's Butchers Shop",
+        "inscription_or_summary": "Jones's Butchers Shop. Grade II Listed building. Timber framed & weatherboarded former village butchers shop, probably late 18th C. The business was established by the Jones family in 1790 and survived until the 1970's",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41030 (blue plaque). Wording as recorded by the sources. Sources give different house numbers on Wood Street (73 and 78), so no number is shown.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41030",
+        "https://www.blueplaques.net/show_images.php?search_id=id!3000"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41030",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!3000",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-188",
+      "name": "Blue Plaque: Lord Roberts of Macdonald",
+      "aliases": [
+        "Lord Roberts of Macdonald",
+        "Lord Roberts of Macdonald blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.59497,
+        "longitude": -0.0047,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "16 MacDonald Road, Walthamstow",
+      "story": "Lord Roberts of Macdonald 1897 - 1994 lived here",
+      "plaque": {
+        "scheme_or_authority": null,
+        "subject": "Lord Roberts of Macdonald",
+        "inscription_or_summary": "Lord Roberts of Macdonald 1897 - 1994 lived here",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41102 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41102"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41102",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-189",
+      "name": "Plaque: Walthamstow strawberry tree",
+      "aliases": [
+        "Walthamstow strawberry tree",
+        "Walthamstow strawberry tree plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.59069,
+        "longitude": -0.01954,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "458 Forest Road, Walthamstow",
+      "story": "Arbutus Unedo Strawberry Tree Planted in 2014 to celebrate local High Streets. The strawberry tree features on a wallpaper printed by the William Morris Company. Native to the Mediterranean Region it is also found in southern Ireland. The name unedo can be explained as \"I eat one\", referring to the bitter and mealy taste of the fruit.",
+      "plaque": {
+        "scheme_or_authority": null,
+        "subject": "Walthamstow strawberry tree",
+        "inscription_or_summary": "Arbutus Unedo Strawberry Tree Planted in 2014 to celebrate local High Streets. The strawberry tree features on a wallpaper printed by the William Morris Company. Native to the Mediterranean Region it is also found in southern Ireland. The name unedo can be explained as \"I eat one\", referring to the bitter and mealy taste of the fruit.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41296 (plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41296",
+        "https://www.blueplaques.net/show_images.php?search_id=id!3004"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41296",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!3004",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-190",
+      "name": "Blue Plaque: Hoe Street V1 flying bomb",
+      "aliases": [
+        "Hoe Street V1 flying bomb",
+        "Hoe Street V1 flying bomb blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "war history"
+      ],
+      "coordinates": {
+        "latitude": 51.58514,
+        "longitude": -0.01955,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Central Parade, Hoe Street, Walthamstow",
+      "story": "In Remembrance On this site on the 16th August 1944 a V1 flying bomb fell resulting in 22 deaths and 144 recorded casualties",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Hoe Street V1 flying bomb",
+        "inscription_or_summary": "In Remembrance On this site on the 16th August 1944 a V1 flying bomb fell resulting in 22 deaths and 144 recorded casualties",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41334 (blue plaque, erected 2015). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41334",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2991"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41334",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2991",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-191",
+      "name": "Blue Plaque: Pete Curran MP",
+      "aliases": [
+        "Pete Curran MP",
+        "Pete Curran MP blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "politics"
+      ],
+      "coordinates": {
+        "latitude": 51.581959,
+        "longitude": -0.033419,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "Pretoria Avenue, Walthamstow",
+      "story": "Pete Curran MP 1860-1910 The pioneering socialist, trade union leader and first Labour MP for Jarrow lived at 1 Pretoria Avenue, since demolished, during the latter part of his life.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Pete Curran MP",
+        "inscription_or_summary": "Pete Curran MP 1860-1910 The pioneering socialist, trade union leader and first Labour MP for Jarrow lived at 1 Pretoria Avenue, since demolished, during the latter part of his life.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41379 (blue plaque, erected 2013). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41379",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2987"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41379",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2987",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/12770833147"
+    },
+    {
+      "id": "folklore-192",
+      "name": "Blue Plaque: Precision Film Studio",
+      "aliases": [
+        "Precision Film Studio",
+        "Precision Film Studio blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "film and television"
+      ],
+      "coordinates": {
+        "latitude": 51.58193,
+        "longitude": -0.00018,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Beuleigh Court, 280 Wood Street, Walthamstow",
+      "story": "The Precision Film Studio 1910-1915 On this site in early 1910 the Gobbett Brothers built for the Precision Film Company Limited the first of the Walthamstow film studios. This pioneering studio was the first of its type and its design would be much emulated throughout Britain.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Precision Film Studio",
+        "inscription_or_summary": "The Precision Film Studio 1910-1915 On this site in early 1910 the Gobbett Brothers built for the Precision Film Company Limited the first of the Walthamstow film studios. This pioneering studio was the first of its type and its design would be much emulated throughout Britain.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 42747 (blue plaque, erected 2017). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/42747"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/42747",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-193",
+      "name": "Blue Plaque: Cunard and Broadwest Film Studio",
+      "aliases": [
+        "Cunard and Broadwest Film Studio",
+        "Cunard and Broadwest Film Studio blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "film and television"
+      ],
+      "coordinates": {
+        "latitude": 51.5843,
+        "longitude": -0.00082,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "247-251 Wood Street, Walthamstow",
+      "story": "The Cunard / Broadwest Film Studio 1914-1921 On this site stood one of the pioneering film studios established in the early days of British film production.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Cunard and Broadwest Film Studio",
+        "inscription_or_summary": "The Cunard / Broadwest Film Studio 1914-1921 On this site stood one of the pioneering film studios established in the early days of British film production.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 42748 (blue plaque, erected 2017). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/42748"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/42748",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-194",
+      "name": "Blue Plaque: John Kemp Starley",
+      "aliases": [
+        "John Kemp Starley",
+        "John Kemp Starley blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "invention"
+      ],
+      "coordinates": {
+        "latitude": 51.58583,
+        "longitude": -0.01259,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Church Hill, Walthamstow",
+      "story": "John Kemp Starley (1855 - 1901) Widely considered as the inventor of the modern bicycle, lived on Church Hill, Walthamstow",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "John Kemp Starley",
+        "inscription_or_summary": "John Kemp Starley (1855 - 1901) Widely considered as the inventor of the modern bicycle, lived on Church Hill, Walthamstow",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 43866 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/43866",
+        "https://www.blueplaques.net/show_images.php?search_id=id!4705"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/43866",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!4705",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-195",
+      "name": "Blue Plaque: Winns Terrace",
+      "aliases": [
+        "Winns Terrace",
+        "Winns Terrace blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "architecture"
+      ],
+      "coordinates": {
+        "latitude": 51.59175,
+        "longitude": -0.02197,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "32-34 Winns Terrace, Walthamstow",
+      "story": "Winns Terrace Erected by Sir T C T Warner as part of the expanding Warner estate. The land was formerly part of the grounds of Water House, previously known as Winns, acquired in 1898 after the death of Edward Lloyd the publisher.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Winns Terrace",
+        "inscription_or_summary": "Winns Terrace Erected by Sir T C T Warner as part of the expanding Warner estate. The land was formerly part of the grounds of Water House, previously known as Winns, acquired in 1898 after the death of Edward Lloyd the publisher.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 43888 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/43888"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/43888",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-196",
+      "name": "Blue Plaque: William Morris Hall",
+      "aliases": [
+        "William Morris Hall",
+        "William Morris Hall blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "social history"
+      ],
+      "coordinates": {
+        "latitude": 51.58431,
+        "longitude": -0.02827,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "6 Somers Road, Walthamstow",
+      "story": "William Morris Hall Financed by local subscription and erected by voluntary labour in 1909 by members of the William Morris Co-Operative Society as a \"Home\" for the Socialist/Trades Union/Co-Operative movement in Walthamstow.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "William Morris Hall",
+        "inscription_or_summary": "William Morris Hall Financed by local subscription and erected by voluntary labour in 1909 by members of the William Morris Co-Operative Society as a \"Home\" for the Socialist/Trades Union/Co-Operative movement in Walthamstow.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 44031 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/44031"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/44031",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-197",
+      "name": "Blue Plaque: Madge Gill",
+      "aliases": [
+        "Madge Gill",
+        "Madge Gill blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "art"
+      ],
+      "coordinates": {
+        "latitude": 51.58204,
+        "longitude": -0.03092,
+        "accuracy": "approximate (OpenPlaques point)"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "71 High Street, Walthamstow",
+      "story": "Madge Gill, née Maud Eades artist (1882-1961) lived here between 1882-1890",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Madge Gill",
+        "inscription_or_summary": "Madge Gill, née Maud Eades artist (1882-1961) lived here between 1882-1890",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 48760 (blue plaque, erected 2018). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/48760",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2989"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/48760",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2989",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-198",
+      "name": "Blue Plaque: A. S. Jasper",
+      "aliases": [
+        "A. S. Jasper",
+        "A. S. Jasper blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "literature"
+      ],
+      "coordinates": {
+        "latitude": 51.582779,
+        "longitude": -0.016678,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "37 First Avenue, Walthamstow",
+      "story": "A. S. Jasper (1905-1970) Author of the classic East End autobiography \"A Hoxton Childhood\" Lived and wrote in this house for much of his life",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "A. S. Jasper",
+        "inscription_or_summary": "A. S. Jasper (1905-1970) Author of the classic East End autobiography \"A Hoxton Childhood\" Lived and wrote in this house for much of his life",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 50762 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/50762",
+        "https://www.blueplaques.net/show_images.php?search_id=id!9739"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/50762",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!9739",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/11135889690"
+    },
+    {
+      "id": "folklore-199",
+      "name": "Plaque: Ferry Lane bridge",
+      "aliases": [
+        "Ferry Lane bridge",
+        "Ferry Lane bridge plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "transport history"
+      ],
+      "coordinates": {
+        "latitude": 51.58691,
+        "longitude": -0.05309,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Ferry Lane, Walthamstow",
+      "story": "This bridge was opened on March 30th 1915 by Mr Andrew Johnston Chairman of the Essex County Council and Mrs Johnston It was built in the first year of the Great War and replaced the Old Ferry Bridge built in 1760 by Sir William Maynard Baronet",
+      "plaque": {
+        "scheme_or_authority": null,
+        "subject": "Ferry Lane bridge",
+        "inscription_or_summary": "This bridge was opened on March 30th 1915 by Mr Andrew Johnston Chairman of the Essex County Council and Mrs Johnston It was built in the first year of the Great War and replaced the Old Ferry Bridge built in 1760 by Sir William Maynard Baronet",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 50889 (plaque, erected 1915). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/50889",
+        "https://www.blueplaques.net/show_images.php?search_id=id!5707"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/50889",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!5707",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-200",
+      "name": "Blue Plaque: Beryl Swain",
+      "aliases": [
+        "Beryl Swain",
+        "Beryl Swain blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "sport"
+      ],
+      "coordinates": {
+        "latitude": 51.58054,
+        "longitude": -0.01339,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "18 Grosvenor Park Road, Walthamstow",
+      "story": "Beryl Swain 22 January 1936 - 15 May 2007 The first woman to ride solo in the Isle of Man TT motorcycle race lived here from 1962 to 1963.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Beryl Swain",
+        "inscription_or_summary": "Beryl Swain 22 January 1936 - 15 May 2007 The first woman to ride solo in the Isle of Man TT motorcycle race lived here from 1962 to 1963.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 51721 (blue plaque, erected 2019). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/51721",
+        "https://www.blueplaques.net/show_images.php?search_id=id!9741"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/51721",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!9741",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-201",
+      "name": "Plaque: Beacontree Avenue fire guards",
+      "aliases": [
+        "Beacontree Avenue fire guards",
+        "Beacontree Avenue fire guards plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "war history"
+      ],
+      "coordinates": {
+        "latitude": 51.59547,
+        "longitude": 0.00459,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Beacontree Avenue, Walthamstow",
+      "story": "Fire Guards In memory of our dear neighbours William Arthur Shadbolt Aged 34 Years of Beacontree Ave, Sydney John Lee Aged 50 Years of Beacontree Ave Edward Manning Aged 57 Years of Beacontree Ave who tragically lost their lives on 19th April 1941 whilst on duty protecting our community during WW2 To live in the hearts we leave behind is not to die",
+      "plaque": {
+        "scheme_or_authority": null,
+        "subject": "Beacontree Avenue fire guards",
+        "inscription_or_summary": "Fire Guards In memory of our dear neighbours William Arthur Shadbolt Aged 34 Years of Beacontree Ave, Sydney John Lee Aged 50 Years of Beacontree Ave Edward Manning Aged 57 Years of Beacontree Ave who tragically lost their lives on 19th April 1941 whilst on duty protecting our community during WW2 To live in the hearts we leave behind is not to die",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 53391 (plaque, erected 2018). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/53391"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/53391",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-202",
+      "name": "Blue Plaque: Dr George Alfred Busby",
+      "aliases": [
+        "Dr George Alfred Busby",
+        "Dr George Alfred Busby blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Nubian Jak Community Trust blue plaques",
+        "medicine"
+      ],
+      "coordinates": {
+        "latitude": 51.586,
+        "longitude": -0.0258,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "66 Erskine Road, Walthamstow",
+      "story": "Dr George Alfred Busby 1899-1980 Caribbean Pan-Africanist Walthamstow physician and surgeon, relocated to practise in Ghana lived here 1926-1929",
+      "plaque": {
+        "scheme_or_authority": "Nubian Jak Community Trust blue plaques",
+        "subject": "Dr George Alfred Busby",
+        "inscription_or_summary": "Dr George Alfred Busby 1899-1980 Caribbean Pan-Africanist Walthamstow physician and surgeon, relocated to practise in Ghana lived here 1926-1929",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 54409 (blue plaque, erected 2020). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/54409",
+        "https://www.blueplaques.net/show_images.php?search_id=id!5705"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/54409",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!5705",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-203",
+      "name": "Blue Plaque: St Peter's in the Forest",
+      "aliases": [
+        "St Peter's in the Forest",
+        "St Peter's in the Forest blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "church"
+      ],
+      "coordinates": {
+        "latitude": 51.5871,
+        "longitude": 0.00618,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "18 Woodford New Road, Walthamstow",
+      "story": "St Peter's In The Forest Locally Listed Building Designed in a Romanesque style by John Shaw (1803-1870) and erected in 1840 as a chapel of ease to St Mary's Walthamstow. The church has strong links to the Warner Family, and contains a memorial to Courtenay Warner (1857-1934), founder of the Warner Estates.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "St Peter's in the Forest",
+        "inscription_or_summary": "St Peter's In The Forest Locally Listed Building Designed in a Romanesque style by John Shaw (1803-1870) and erected in 1840 as a chapel of ease to St Mary's Walthamstow. The church has strong links to the Warner Family, and contains a memorial to Courtenay Warner (1857-1934), founder of the Warner Estates.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 54694 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/54694"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/54694",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-204",
+      "name": "Blue Plaque: Small Wonder Records",
+      "aliases": [
+        "Small Wonder Records",
+        "Small Wonder Records blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "music"
+      ],
+      "coordinates": {
+        "latitude": 51.58661,
+        "longitude": -0.02045,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "162 Hoe Street, Walthamstow",
+      "story": "Small Wonder Records 1975-1983 Released the debut records by Bauhaus, Crass, The Cure, Cockney Rejects, Poison Girls, Patrik Fitzgerald and many more",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Small Wonder Records",
+        "inscription_or_summary": "Small Wonder Records 1975-1983 Released the debut records by Bauhaus, Crass, The Cure, Cockney Rejects, Poison Girls, Patrik Fitzgerald and many more",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 56120 (blue plaque, erected 2021). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/56120",
+        "https://walthamforestecho.co.uk/2024/10/07/historian-says-council-not-interested-in-honouring-waltham-forests-industrial-heritage/"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/56120",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://walthamforestecho.co.uk/2024/10/07/historian-says-council-not-interested-in-honouring-waltham-forests-industrial-heritage/",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-205",
+      "name": "Blue Plaque: Lincoln Rahamut",
+      "aliases": [
+        "Lincoln Rahamut",
+        "Lincoln Rahamut blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "art"
+      ],
+      "coordinates": {
+        "latitude": 51.59098,
+        "longitude": -0.01638,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "story": "Lincoln 'Links' Rahamut 1946-2020 The undisputed 'King of Sequins' A great artisan, Artistic Director and carnival extraordinaire. Worked in the community to teach carnival arts",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Lincoln Rahamut",
+        "inscription_or_summary": "Lincoln 'Links' Rahamut 1946-2020 The undisputed 'King of Sequins' A great artisan, Artistic Director and carnival extraordinaire. Worked in the community to teach carnival arts",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 56633 (blue plaque). Wording as recorded by the sources. OpenPlaques gives 29 Kenilworth Road; the mapped street at the point is Kenilworth Avenue, so the address is left out.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/56633"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/56633",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-206",
+      "name": "Blue Plaque: Fatima Qasmi",
+      "aliases": [
+        "Fatima Qasmi",
+        "Fatima Qasmi blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.5791,
+        "longitude": -0.01123,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "107 Grove Road, Walthamstow",
+      "story": "Fatima Qasmi Community Chaplain Dedicated service to volunteering for unity and humanity",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Fatima Qasmi",
+        "inscription_or_summary": "Fatima Qasmi Community Chaplain Dedicated service to volunteering for unity and humanity",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 58381 (blue plaque, erected 2023). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/58381"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/58381",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-207",
+      "name": "Blue Plaque: The former Granada Cinema",
+      "aliases": [
+        "The former Granada Cinema",
+        "The former Granada Cinema blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "theatre"
+      ],
+      "coordinates": {
+        "latitude": 51.58607,
+        "longitude": -0.01987,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "186 Hoe Street, Walthamstow",
+      "story": "The Former Granada Cinema Grade II* Listed Building Built in 1930, designed by architect Cecil Aubrey Masey and theatre director and designer Theodore Komisarjevsky. A rare surviving example of elaborate and decorative cinema architecture from the industry's heyday. Acquired by Waltham Forest Council in 2019. Restored, renovated and reopened in 2025.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "The former Granada Cinema",
+        "inscription_or_summary": "The Former Granada Cinema Grade II* Listed Building Built in 1930, designed by architect Cecil Aubrey Masey and theatre director and designer Theodore Komisarjevsky. A rare surviving example of elaborate and decorative cinema architecture from the industry's heyday. Acquired by Waltham Forest Council in 2019. Restored, renovated and reopened in 2025.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 82537 (blue plaque, erected 2026). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/82537",
+        "https://www.blueplaques.net/show_images.php?search_id=id!9738"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/82537",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!9738",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-208",
+      "name": "Plaque: Squire's Almshouses",
+      "aliases": [
+        "Squire's Almshouses",
+        "Squire's Almshouses plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "philanthropy"
+      ],
+      "coordinates": {
+        "latitude": 51.58442,
+        "longitude": -0.01251,
+        "accuracy": "OSM building point"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Church End, Walthamstow E17",
+      "story": "These Houses are Erected and Endowed for Ever. By Mrs Mary Squires Widow for the Use of Six Decayed Tradesmens Widows of this Parish and no other. Ano Domi 1795.",
+      "plaque": {
+        "scheme_or_authority": null,
+        "subject": "Squire's Almshouses",
+        "inscription_or_summary": "These Houses are Erected and Endowed for Ever. By Mrs Mary Squires Widow for the Use of Six Decayed Tradesmens Widows of this Parish and no other. Ano Domi 1795.",
+        "public_location": true
+      },
+      "notes": "Wording transcribed from a dated photograph. Sources give different house numbers on Church End, so no number is shown.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://www.blueplaques.net/show_images.php?search_id=id!2994",
+        "https://historicengland.org.uk/listing/the-list/list-entry/1065608"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2994",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://historicengland.org.uk/listing/the-list/list-entry/1065608",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/196545804"
+    },
+    {
+      "id": "folklore-209",
+      "name": "Blue Plaque: A. V. Roe",
+      "aliases": [
+        "A. V. Roe",
+        "A. V. Roe blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Greater London Council blue plaques",
+        "aviation"
+      ],
+      "coordinates": {
+        "latitude": 51.568175,
+        "longitude": -0.050799,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "Walthamstow Marshes Railway Viaduct",
+      "story": "Under these arches Alliott Verdon Roe assembled his AVRO No. 1 triplane. In July 1909 he made the first all-British powered flight from Walthamstow Marsh.",
+      "plaque": {
+        "scheme_or_authority": "Greater London Council blue plaques",
+        "subject": "A. V. Roe",
+        "inscription_or_summary": "Under these arches Alliott Verdon Roe assembled his AVRO No. 1 triplane. In July 1909 he made the first all-British powered flight from Walthamstow Marsh.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41052 (blue plaque). Wording as recorded by the sources. Waltham Forest Council has a plaque on each side of the viaduct with the same wording headed 'A. V. Roe 1877-1958'.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41052",
+        "https://openplaques.org/plaques/508",
+        "https://openplaques.org/plaques/41051",
+        "https://www.blueplaques.net/show_images.php?search_id=id!1820"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41052",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/508",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41051",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!1820",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/4350058067"
+    },
+    {
+      "id": "folklore-210",
+      "name": "Blue Plaque: Sol Plaatje",
+      "aliases": [
+        "Sol Plaatje",
+        "Sol Plaatje blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "English Heritage blue plaques",
+        "literature"
+      ],
+      "coordinates": {
+        "latitude": 51.5785628,
+        "longitude": -0.0044604,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "25 Carnarvon Road, Leyton E10",
+      "story": "Solomon T. Plaatje 1876-1932 black South African writer and campaigner for African rights lived here",
+      "plaque": {
+        "scheme_or_authority": "English Heritage blue plaques",
+        "subject": "Sol Plaatje",
+        "inscription_or_summary": "Solomon T. Plaatje 1876-1932 black South African writer and campaigner for African rights lived here",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 163 (blue plaque, erected 1986). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address; coordinates from the mapped OSM point",
+      "sources": [
+        "https://openplaques.org/plaques/163",
+        "https://www.blueplaques.net/show_images.php?search_id=id!1823"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/163",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!1823",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "osm_id": "node/8063200495",
+      "coordinate_source": "https://www.openstreetmap.org/node/8063200495"
+    },
+    {
+      "id": "folklore-211",
+      "name": "Blue Plaque: Harry Beck",
+      "aliases": [
+        "Harry Beck",
+        "Harry Beck blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "English Heritage blue plaques",
+        "design"
+      ],
+      "coordinates": {
+        "latitude": 51.5699164,
+        "longitude": -0.006906,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "Wesley Road, Leyton",
+      "story": "Harry Beck designer of the London Underground map was born here",
+      "plaque": {
+        "scheme_or_authority": "English Heritage blue plaques",
+        "subject": "Harry Beck",
+        "inscription_or_summary": "Harry Beck designer of the London Underground map was born here",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 12256 (blue plaque, erected 2013). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address; coordinates from the mapped OSM point",
+      "sources": [
+        "https://openplaques.org/plaques/12256",
+        "https://www.blueplaques.net/show_images.php?search_id=id!1822"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/12256",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!1822",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "osm_id": "node/8063200491",
+      "coordinate_source": "https://www.openstreetmap.org/node/8063200491"
+    },
+    {
+      "id": "folklore-212",
+      "name": "Plaque: Cardinal Wiseman",
+      "aliases": [
+        "Cardinal Wiseman",
+        "Cardinal Wiseman plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "Leyton Urban District Ratepayers’ Association plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.56547,
+        "longitude": -0.02099,
+        "accuracy": "OSM building point"
+      },
+      "location_precision": "geocoded_address",
+      "address": "Etloe House, 180 Church Road, Leyton E10 7DF",
+      "story": "Cardinal Wiseman, first Roman Catholic Archbishop of Westminster lived here 1858 – 1864.",
+      "plaque": {
+        "scheme_or_authority": "Leyton Urban District Ratepayers’ Association plaques",
+        "subject": "Cardinal Wiseman",
+        "inscription_or_summary": "Cardinal Wiseman, first Roman Catholic Archbishop of Westminster lived here 1858 – 1864.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9117 (plaque, erected 1909). Wording as recorded by the sources. Placed on Etloe House as mapped by OpenStreetMap.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9117",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2968"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9117",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2968",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/695641270"
+    },
+    {
+      "id": "folklore-213",
+      "name": "Plaque: Leyton Great House",
+      "aliases": [
+        "Leyton Great House",
+        "Leyton Great House plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "Leyton Urban District Ratepayers’ Association plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.56706,
+        "longitude": -0.00969,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "536-542 High Road, Leyton E10",
+      "story": "The site of the Great House erected by Sir Fisher Tench, Bart.. circa 1700. Thomas Oliver lived there 1750-1803",
+      "plaque": {
+        "scheme_or_authority": "Leyton Urban District Ratepayers’ Association plaques",
+        "subject": "Leyton Great House",
+        "inscription_or_summary": "The site of the Great House erected by Sir Fisher Tench, Bart.. circa 1700. Thomas Oliver lived there 1750-1803",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9121 (plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9121",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2965"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9121",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2965",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-214",
+      "name": "Blue Plaque: Lea Bridge Road Carnegie Library",
+      "aliases": [
+        "Lea Bridge Road Carnegie Library",
+        "Lea Bridge Road Carnegie Library blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "education"
+      ],
+      "coordinates": {
+        "latitude": 51.57083,
+        "longitude": -0.02385,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Lea Bridge Road Library, Lea Bridge Road, Leyton E10",
+      "story": "Carnegie Library. Grade II Listed building. Designed by W Jacques and erected in 1905. Funded by Andrew Carnegie, the Scottish born philanthropist and steel magnate from Pittsburg, Pennsylvania",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Lea Bridge Road Carnegie Library",
+        "inscription_or_summary": "Carnegie Library. Grade II Listed building. Designed by W Jacques and erected in 1905. Funded by Andrew Carnegie, the Scottish born philanthropist and steel magnate from Pittsburg, Pennsylvania",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9641 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9641",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2979"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9641",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2979",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-215",
+      "name": "Blue Plaque: Jack Cornwell VC",
+      "aliases": [
+        "Jack Cornwell VC",
+        "Jack Cornwell VC blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "war history"
+      ],
+      "coordinates": {
+        "latitude": 51.57039,
+        "longitude": -0.01532,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Clyde Place, Leyton E10",
+      "story": "Jack Cornwell V.C. 1900-1916. Adjacent to this site stood Clyde Cottage birthplace of John Travers Cornwell the youngest recipient of the Victoria Cross posthumously awarded for bravery at the Battle of Jutland in World War I",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Jack Cornwell VC",
+        "inscription_or_summary": "Jack Cornwell V.C. 1900-1916. Adjacent to this site stood Clyde Cottage birthplace of John Travers Cornwell the youngest recipient of the Victoria Cross posthumously awarded for bravery at the Battle of Jutland in World War I",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9642 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9642",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2967"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9642",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2967",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-216",
+      "name": "Blue Plaque: Bakers' Almshouses",
+      "aliases": [
+        "Bakers' Almshouses",
+        "Bakers' Almshouses blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "philanthropy"
+      ],
+      "coordinates": {
+        "latitude": 51.57433,
+        "longitude": -0.01449,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Bakers Almshouses, Lea Bridge Road, Leyton E10",
+      "story": "Bakers Almshouses. Grade II Listed building. Designed by Thomas Edward Knightly FRIBA in an Italianate style, and built between 1857 and 1866 for the London Master Bakers Benevolent Institution",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Bakers' Almshouses",
+        "inscription_or_summary": "Bakers Almshouses. Grade II Listed building. Designed by Thomas Edward Knightly FRIBA in an Italianate style, and built between 1857 and 1866 for the London Master Bakers Benevolent Institution",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9644 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9644",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2980"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9644",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2980",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-217",
+      "name": "Blue Plaque: Leyton Library",
+      "aliases": [
+        "Leyton Library",
+        "Leyton Library blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "historic building"
+      ],
+      "coordinates": {
+        "latitude": 51.558523,
+        "longitude": -0.007333,
+        "accuracy": "OSM building point"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Leyton Library, High Road, Leyton E10",
+      "story": "Leyton Library. Grade II Listed building. Designed by John Knight in an Italianate style and opened in 1882 as Leyton Town Hall. Outgrown by 1892 and replaced by the new Town Hall alongside. Later adapted to serve as a public Library",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Leyton Library",
+        "inscription_or_summary": "Leyton Library. Grade II Listed building. Designed by John Knight in an Italianate style and opened in 1882 as Leyton Town Hall. Outgrown by 1892 and replaced by the new Town Hall alongside. Later adapted to serve as a public Library",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9645 (blue plaque). Wording as recorded by the sources. Placed on the library building so that it does not share a point with the Town Hall plaque.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9645",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2124"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9645",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2124",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/240678704"
+    },
+    {
+      "id": "folklore-218",
+      "name": "Blue Plaque: Leyton Town Hall",
+      "aliases": [
+        "Leyton Town Hall",
+        "Leyton Town Hall blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "historic building"
+      ],
+      "coordinates": {
+        "latitude": 51.55863,
+        "longitude": -0.00774,
+        "accuracy": "approximate point on the building"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Leyton Town Hall, High Road, Leyton E10",
+      "story": "Leyton Town Hall. Grade II Listed building. Designed by John Johnson in a rich eclectic style after a competition involving over 30 entries. Erected 1894-96 to replace the original public offices now Leyton Library",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Leyton Town Hall",
+        "inscription_or_summary": "Leyton Town Hall. Grade II Listed building. Designed by John Johnson in a rich eclectic style after a competition involving over 30 entries. Erected 1894-96 to replace the original public offices now Leyton Library",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9646 (blue plaque). Wording as recorded by the sources. Placed on the Town Hall building from its Historic England listing.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9646",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2964"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9646",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2964",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-219",
+      "name": "Blue Plaque: Essex Cricket Pavilion",
+      "aliases": [
+        "Essex Cricket Pavilion",
+        "Essex Cricket Pavilion blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "sport"
+      ],
+      "coordinates": {
+        "latitude": 51.56697,
+        "longitude": -0.01404,
+        "accuracy": "approximate (OpenPlaques point)"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Leyton Youth Centre, High Road, Leyton E10",
+      "story": "Essex Cricket Pavilion. Grade II Listed building. Designed by Richard Creed FRIBA and erected in 1886 for the Essex County Cricket Board. Official Club headquarters until 1934",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Essex Cricket Pavilion",
+        "inscription_or_summary": "Essex Cricket Pavilion. Grade II Listed building. Designed by Richard Creed FRIBA and erected in 1886 for the Essex County Cricket Board. Official Club headquarters until 1934",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9647 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9647"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9647",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-220",
+      "name": "Blue Plaque: Essex County Cricket Ground",
+      "aliases": [
+        "Essex County Cricket Ground",
+        "Essex County Cricket Ground blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "sport"
+      ],
+      "coordinates": {
+        "latitude": 51.56688,
+        "longitude": -0.01035,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Leyton Youth Centre sportsground, High Road, Leyton E10",
+      "story": "Essex County Cricket Club moved from Brentwood to Leyton in 1885 and remained here for nearly 50 years. The ground was the scene of the world record opening stand of 555 by Sutcliffe and Holmes in 1932",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Essex County Cricket Ground",
+        "inscription_or_summary": "Essex County Cricket Club moved from Brentwood to Leyton in 1885 and remained here for nearly 50 years. The ground was the scene of the world record opening stand of 555 by Sutcliffe and Holmes in 1932",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9648 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9648",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2966"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9648",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2966",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-221",
+      "name": "Blue Plaque: St Mary's Church, Leyton",
+      "aliases": [
+        "St Mary's Church, Leyton",
+        "St Mary's Church, Leyton blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "church"
+      ],
+      "coordinates": {
+        "latitude": 51.56374,
+        "longitude": -0.01488,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "St Mary's Church, Church Road, Leyton E10",
+      "story": "St Mary’s Church. Grade II* Listed building. Leyton parish church dating back in parts to the mid 17th century although much altered. Domesday book records two priests in 1086, so the current church probably occupies the site of a much earlier building",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "St Mary's Church, Leyton",
+        "inscription_or_summary": "St Mary’s Church. Grade II* Listed building. Leyton parish church dating back in parts to the mid 17th century although much altered. Domesday book records two priests in 1086, so the current church probably occupies the site of a much earlier building",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9649 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9649",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2977"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9649",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2977",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-222",
+      "name": "Blue Plaque: Leyton Orient Football Club",
+      "aliases": [
+        "Leyton Orient Football Club",
+        "Leyton Orient Football Club blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "sport"
+      ],
+      "coordinates": {
+        "latitude": 51.56018,
+        "longitude": -0.01374,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "Oliver Road, Leyton E10",
+      "story": "Leyton Orient Football Club - Established as Glyn Cricket Club in 1881 by former students of Homerton College and named Orient in 1888 after the shipping line. Renamed Clapton Orient in 1898, the O's moved to Brisbane Road in 1937 and the Club changed it's name to Leyton Orient after WWII",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Leyton Orient Football Club",
+        "inscription_or_summary": "Leyton Orient Football Club - Established as Glyn Cricket Club in 1881 by former students of Homerton College and named Orient in 1888 after the shipping line. Renamed Clapton Orient in 1898, the O's moved to Brisbane Road in 1937 and the Club changed it's name to Leyton Orient after WWII",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9674 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9674",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2976"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9674",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2976",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/12682377160"
+    },
+    {
+      "id": "folklore-223",
+      "name": "Blue Plaque: Lea Bridge Stadium",
+      "aliases": [
+        "Lea Bridge Stadium",
+        "Lea Bridge Stadium blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "sport"
+      ],
+      "coordinates": {
+        "latitude": 51.5673,
+        "longitude": -0.04017,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Rigg Approach, Leyton E10",
+      "story": "Lea Bridge Stadium - On this site stood Lea Bridge Stadium, the home of Lea Bridge Speedway team 1928-1938 and Clapton Orient football club. The O's moved to this site from nearby Millfields Road in 1930 before moving to Brisbane Road in 1937",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Lea Bridge Stadium",
+        "inscription_or_summary": "Lea Bridge Stadium - On this site stood Lea Bridge Stadium, the home of Lea Bridge Speedway team 1928-1938 and Clapton Orient football club. The O's moved to this site from nearby Millfields Road in 1930 before moving to Brisbane Road in 1937",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9675 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9675",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2969"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9675",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2969",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-224",
+      "name": "Blue Plaque: Stuart Freeborn",
+      "aliases": [
+        "Stuart Freeborn",
+        "Stuart Freeborn blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "film and television"
+      ],
+      "coordinates": {
+        "latitude": 51.56482,
+        "longitude": 0.00363,
+        "accuracy": "geocoded_address"
+      },
+      "location_precision": "geocoded_address",
+      "address": "351 Grove Green Road, Leyton E11 4AQ",
+      "story": "Stuart Freeborn 1914-2013 The acclaimed motion picture make-up artist, often referred to as the \"grandfather of modern make-up design\", was born in this house. Perhaps best known for his work on the original Star Wars trilogy, most notably in creating the characters of Yoda and Chewbacca.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Stuart Freeborn",
+        "inscription_or_summary": "Stuart Freeborn 1914-2013 The acclaimed motion picture make-up artist, often referred to as the \"grandfather of modern make-up design\", was born in this house. Perhaps best known for his work on the original Star Wars trilogy, most notably in creating the characters of Yoda and Chewbacca.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 40630 (blue plaque, erected 2015). Wording as recorded by the sources. OpenPlaques' point is about 170 m off; placed at 351 Grove Green Road as geocoded by Nominatim.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/40630",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2973"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/40630",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2973",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-225",
+      "name": "Blue Plaque: Laurie Cunningham at Kitchen Court",
+      "aliases": [
+        "Laurie Cunningham at Kitchen Court",
+        "Laurie Cunningham at Kitchen Court blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Nubian Jak Community Trust blue plaques",
+        "sport"
+      ],
+      "coordinates": {
+        "latitude": 51.560845,
+        "longitude": -0.012237,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "Kitchen Court, Leyton",
+      "story": "Laurie Cunningham 1956-1989 football legend, pioneering England International played for Leyton Orient FC 1974-1977",
+      "plaque": {
+        "scheme_or_authority": "Nubian Jak Community Trust blue plaques",
+        "subject": "Laurie Cunningham at Kitchen Court",
+        "inscription_or_summary": "Laurie Cunningham 1956-1989 football legend, pioneering England International played for Leyton Orient FC 1974-1977",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41151 (blue plaque, erected 2016). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41151",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2123"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41151",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2123",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/8279478586"
+    },
+    {
+      "id": "folklore-226",
+      "name": "Plaque: Laurie Cunningham statue",
+      "aliases": [
+        "Laurie Cunningham statue",
+        "Laurie Cunningham statue plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "sport"
+      ],
+      "coordinates": {
+        "latitude": 51.55959,
+        "longitude": -0.01101,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Coronation Gardens, Buckingham Road, Leyton E10 5NG",
+      "story": "Laurie Cunningham 8 March 1956 - 15 July 1989 The first black footballer to play for England at senior level and the first British player to transfer to Real Madrid. Started his career at Leyton Orient FC (1974-1977) \"If I can get through this maybe it will lead to others getting a fair chance.\" Unveiled on 30 November 2017 in the presence of his family, the Leader of Waltham Forest Council, Councillor Clare Coghill, and Councillor Chris Robbins who initiated the project. With thanks for the donations from members of the public.",
+      "plaque": {
+        "scheme_or_authority": null,
+        "subject": "Laurie Cunningham statue",
+        "inscription_or_summary": "Laurie Cunningham 8 March 1956 - 15 July 1989 The first black footballer to play for England at senior level and the first British player to transfer to Real Madrid. Started his career at Leyton Orient FC (1974-1977) \"If I can get through this maybe it will lead to others getting a fair chance.\" Unveiled on 30 November 2017 in the presence of his family, the Leader of Waltham Forest Council, Councillor Clare Coghill, and Councillor Chris Robbins who initiated the project. With thanks for the donations from members of the public.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 54586 (plaque, erected 2017). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/54586",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2975"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/54586",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2975",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-227",
+      "name": "Blue Plaque: Jackie Free",
+      "aliases": [
+        "Jackie Free",
+        "Jackie Free blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "music"
+      ],
+      "coordinates": {
+        "latitude": 51.56275,
+        "longitude": 0.00013,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "75 Pearcroft Road, Leyton E11 4DP",
+      "story": "Jackie Free British Jazz Trombonist Born in Leytonstone, lived here between 1932-1954 \"A fine trombone man\" (Louis Armstrong 1956)",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Jackie Free",
+        "inscription_or_summary": "Jackie Free British Jazz Trombonist Born in Leytonstone, lived here between 1932-1954 \"A fine trombone man\" (Louis Armstrong 1956)",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 43736 (blue plaque, erected 2014). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/43736",
+        "https://www.blueplaques.net/show_images.php?search_id=id!6454"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/43736",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!6454",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-228",
+      "name": "Blue Plaque: Stanislaw Gerula",
+      "aliases": [
+        "Stanislaw Gerula",
+        "Stanislaw Gerula blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "sport"
+      ],
+      "coordinates": {
+        "latitude": 51.56012,
+        "longitude": -0.013729,
+        "accuracy": "approximate point on the building"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Matchroom Stadium West Stand, Oliver Road, Leyton",
+      "story": "Stanislaw Gerula 1914-1979 Polish goalkeeper who played for Leyton Orient and Walthamstow Avenue. Member of the White Couriers (Biali Kurierzy) during the 2nd World War.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Stanislaw Gerula",
+        "inscription_or_summary": "Stanislaw Gerula 1914-1979 Polish goalkeeper who played for Leyton Orient and Walthamstow Avenue. Member of the White Couriers (Biali Kurierzy) during the 2nd World War.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 58495 (blue plaque). Wording as recorded by the sources. Set about 5 m south of the mapped plaque node so that it does not cover the club's plaque beside it.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/58495"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/58495",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/12682377159"
+    },
+    {
+      "id": "folklore-229",
+      "name": "Blue Plaque: Kenny Clare",
+      "aliases": [
+        "Kenny Clare",
+        "Kenny Clare blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "music"
+      ],
+      "coordinates": {
+        "latitude": 51.56388,
+        "longitude": -0.00104,
+        "accuracy": "approximate street point"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Richmond Road, Leyton E11 4BS",
+      "story": "Kenny Clare 1929-1984 acclaimed British jazz drummer born in Leytonstone, lived here between 1953-1957",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Kenny Clare",
+        "inscription_or_summary": "Kenny Clare 1929-1984 acclaimed British jazz drummer born in Leytonstone, lived here between 1953-1957",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 40506 (blue plaque). Wording as recorded by the sources. Sources give different house numbers on Richmond Road (105 and 108), so no number is shown and the point is approximate.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/40506",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2974"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/40506",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2974",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-230",
+      "name": "Plaque: Lammas Day 1892",
+      "aliases": [
+        "Lammas Day 1892",
+        "Lammas Day 1892 plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "Borough of Leyton Ratepayers Association plaques",
+        "social history"
+      ],
+      "coordinates": {
+        "latitude": 51.56461,
+        "longitude": -0.02392,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "Eton Manor AC, 1 Marsh Lane, Leyton E10 7BL",
+      "story": "In commemoration of Lammas Day 1892 when the people of Leyton led by C.C. Musgrave, H. Humphreys and E.C. Pittam asserted the commoners rights and successfully resisted the attempted encroachment upon these lands. This tablet was erected with the permission of the Corporation of Leyton by the Borough of Leyton Ratepayers Association and was unveiled by Mr E.C. Pittam on Lammas Day Aug. 1st 1929.",
+      "plaque": {
+        "scheme_or_authority": "Borough of Leyton Ratepayers Association plaques",
+        "subject": "Lammas Day 1892",
+        "inscription_or_summary": "In commemoration of Lammas Day 1892 when the people of Leyton led by C.C. Musgrave, H. Humphreys and E.C. Pittam asserted the commoners rights and successfully resisted the attempted encroachment upon these lands. This tablet was erected with the permission of the Corporation of Leyton by the Borough of Leyton Ratepayers Association and was unveiled by Mr E.C. Pittam on Lammas Day Aug. 1st 1929.",
+        "public_location": true
+      },
+      "notes": "Wording transcribed from a dated photograph.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://www.blueplaques.net/show_images.php?search_id=id!1821"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!1821",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/5853789155"
+    },
+    {
+      "id": "folklore-231",
+      "name": "Plaque: Leyton United Charity Almshouses",
+      "aliases": [
+        "Leyton United Charity Almshouses",
+        "Leyton United Charity Almshouses plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "philanthropy"
+      ],
+      "coordinates": {
+        "latitude": 51.56349,
+        "longitude": -0.01563,
+        "accuracy": "postcode centroid (approximate)"
+      },
+      "location_precision": "public_address_known_coordinates_approximate",
+      "address": "1-6 Church Road, Leyton E10 5JX",
+      "story": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish, who died in 1658, and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert.",
+      "plaque": {
+        "scheme_or_authority": null,
+        "subject": "Leyton United Charity Almshouses",
+        "inscription_or_summary": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish, who died in 1658, and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert.",
+        "public_location": true
+      },
+      "notes": "A summary: the exact wording is not quoted.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://www.blueplaques.net/show_images.php?search_id=id!2978"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2978",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-232",
+      "name": "Plaque: Clapton Orient footballers memorial",
+      "aliases": [
+        "Clapton Orient footballers memorial",
+        "Clapton Orient footballers memorial plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "war history"
+      ],
+      "coordinates": {
+        "latitude": 51.559247,
+        "longitude": -0.011393,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "Coronation Gardens, Leyton E10 5NG",
+      "story": "Remembering the forty one players and staff of Clapton Orient Football Club who served with the 17th Bn Middlesex Regiment (The Footballers’ Battalion) during the great war of whom three players gave their lives in the Battle of the Somme.",
+      "plaque": {
+        "scheme_or_authority": null,
+        "subject": "Clapton Orient footballers memorial",
+        "inscription_or_summary": "Remembering the forty one players and staff of Clapton Orient Football Club who served with the 17th Bn Middlesex Regiment (The Footballers’ Battalion) during the great war of whom three players gave their lives in the Battle of the Somme.",
+        "public_location": true
+      },
+      "notes": "Wording transcribed from a dated photograph. Other tablets in Coronation Gardens honour Leyton's war dead. Point of the war memorial in Coronation Gardens as mapped by OpenStreetMap.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://www.blueplaques.net/show_images.php?search_id=id!6453"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!6453",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/11887623697"
+    },
+    {
+      "id": "folklore-233",
+      "name": "Blue Plaque: Alfred Hitchcock birthplace",
+      "aliases": [
+        "Alfred Hitchcock birthplace",
+        "Alfred Hitchcock birthplace blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "film and television"
+      ],
+      "coordinates": {
+        "latitude": 51.5600495,
+        "longitude": 0.00739,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "527-529 High Road, Leytonstone",
+      "story": "Alfred Joseph Hitchcock The famous film director was born near this site at 517 High Road Leytonstone on August 13th 1899. Died April 24th 1980",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Alfred Hitchcock birthplace",
+        "inscription_or_summary": "Alfred Joseph Hitchcock The famous film director was born near this site at 517 High Road Leytonstone on August 13th 1899. Died April 24th 1980",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 4250 (blue plaque, erected 1993). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address; coordinates from the mapped OSM point",
+      "sources": [
+        "https://openplaques.org/plaques/4250",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2958"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/4250",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2958",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "osm_id": "node/10891203169",
+      "coordinate_source": "https://www.openstreetmap.org/node/10891203169"
+    },
+    {
+      "id": "folklore-234",
+      "name": "Plaque: Sir Morell Mackenzie",
+      "aliases": [
+        "Sir Morell Mackenzie",
+        "Sir Morell Mackenzie plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "Leyton Urban District Ratepayers’ Association plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.5702196,
+        "longitude": 0.0142946,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "742 High Road, Leytonstone E11",
+      "story": "Sir Morell Mackenzie was born here July 7th A.D. 1837",
+      "plaque": {
+        "scheme_or_authority": "Leyton Urban District Ratepayers’ Association plaques",
+        "subject": "Sir Morell Mackenzie",
+        "inscription_or_summary": "Sir Morell Mackenzie was born here July 7th A.D. 1837",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9637 (plaque, erected 1909). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address; coordinates from the mapped OSM point",
+      "sources": [
+        "https://openplaques.org/plaques/9637",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2959"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9637",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2959",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "osm_id": "node/5004018848",
+      "coordinate_source": "https://www.openstreetmap.org/node/5004018848"
+    },
+    {
+      "id": "folklore-235",
+      "name": "Blue Plaque: 694a-698a High Road",
+      "aliases": [
+        "694a-698a High Road",
+        "694a-698a High Road blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "historic building"
+      ],
+      "coordinates": {
+        "latitude": 51.569094,
+        "longitude": 0.0126683,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "694a-698a High Road, Leytonstone E11",
+      "story": "Late 18th century Georgian terrace erected for wealthy merchants and businessmen. Extensive grounds now largely developed in the 19th and early 20th century. 694a once the home of Benjamin Cotton",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "694a-698a High Road",
+        "inscription_or_summary": "Late 18th century Georgian terrace erected for wealthy merchants and businessmen. Extensive grounds now largely developed in the 19th and early 20th century. 694a once the home of Benjamin Cotton",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9639 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address; coordinates from the mapped OSM point",
+      "sources": [
+        "https://openplaques.org/plaques/9639"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9639",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "osm_id": "node/5008503002",
+      "coordinate_source": "https://www.openstreetmap.org/node/5008503002"
+    },
+    {
+      "id": "folklore-236",
+      "name": "Plaque: Mary Fletcher",
+      "aliases": [
+        "Mary Fletcher",
+        "Mary Fletcher plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "Leyton Urban District Ratepayers’ Association plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.5655459,
+        "longitude": 0.0107866,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "Beside Leytonstone High Road Methodist Church, Lister Road, Leytonstone",
+      "story": "On this site stood \"The Cedars\" wherein Mary Fletcher, Nee Bosanquet, resided 1763 - 1768. Erected by the L.U.D.R.A. 1909.",
+      "plaque": {
+        "scheme_or_authority": "Leyton Urban District Ratepayers’ Association plaques",
+        "subject": "Mary Fletcher",
+        "inscription_or_summary": "On this site stood \"The Cedars\" wherein Mary Fletcher, Nee Bosanquet, resided 1763 - 1768. Erected by the L.U.D.R.A. 1909.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41100 (plaque, erected 1909). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address; coordinates from the mapped OSM point",
+      "sources": [
+        "https://openplaques.org/plaques/41100",
+        "https://www.blueplaques.net/show_images.php?search_id=id!4726"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41100",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!4726",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "osm_id": "node/5015614102",
+      "coordinate_source": "https://www.openstreetmap.org/node/5015614102"
+    },
+    {
+      "id": "folklore-237",
+      "name": "Blue Plaque: Bearmans department store",
+      "aliases": [
+        "Bearmans department store",
+        "Bearmans department store blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.5689404,
+        "longitude": 0.0112917,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "829-837 High Road, Leytonstone",
+      "story": "Bearmans Department Store On this site stood 'Bearmans of Leytonstone' department store - \"The Store with the Personal Touch\". Opened by Frank Bearman, a draper by profession, in 1898 and family run until 1962. Closed in 1983",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Bearmans department store",
+        "inscription_or_summary": "Bearmans Department Store On this site stood 'Bearmans of Leytonstone' department store - \"The Store with the Personal Touch\". Opened by Frank Bearman, a draper by profession, in 1898 and family run until 1962. Closed in 1983",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 43807 (blue plaque, erected 2012). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address; coordinates from the mapped OSM point",
+      "sources": [
+        "https://openplaques.org/plaques/43807"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/43807",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "osm_id": "node/12227791430",
+      "coordinate_source": "https://www.openstreetmap.org/node/12227791430"
+    },
+    {
+      "id": "folklore-238",
+      "name": "Plaque: The Buxtons and Epping Forest",
+      "aliases": [
+        "The Buxtons and Epping Forest",
+        "The Buxtons and Epping Forest plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "Borough of Leyton Ratepayers Association plaques",
+        "Epping Forest history"
+      ],
+      "coordinates": {
+        "latitude": 51.571575,
+        "longitude": 0.015,
+        "accuracy": "approximate point on the building"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Leytonstone House, 3 Hanbury Drive, Leytonstone E11 1GA",
+      "story": "In this house 1840 - 1867 resided Sir Thomas Fowell Buxton and Edward North Buxton who took a prominent part in the preservation of Epping Forest for the use of the people The Women's section of the Borough of Leyton Ratepayers Association record their appreciation of that great service by this tablet. Erected August 19th 1930.",
+      "plaque": {
+        "scheme_or_authority": "Borough of Leyton Ratepayers Association plaques",
+        "subject": "The Buxtons and Epping Forest",
+        "inscription_or_summary": "In this house 1840 - 1867 resided Sir Thomas Fowell Buxton and Edward North Buxton who took a prominent part in the preservation of Epping Forest for the use of the people The Women's section of the Borough of Leyton Ratepayers Association record their appreciation of that great service by this tablet. Erected August 19th 1930.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 41101 (plaque, erected 1930). Wording as recorded by the sources. Placed on Leytonstone House; OpenPlaques' point is about 140 m away.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/41101"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/41101",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/679201139"
+    },
+    {
+      "id": "folklore-239",
+      "name": "Blue Plaque: Leytonstone House",
+      "aliases": [
+        "Leytonstone House",
+        "Leytonstone House blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "historic building"
+      ],
+      "coordinates": {
+        "latitude": 51.571445,
+        "longitude": 0.01502,
+        "accuracy": "approximate point on the building"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Leytonstone House, 3 Hanbury Drive, Leytonstone E11 1GA",
+      "story": "Leytonstone House. Grade II Listed building. 18th century house originally the home of Sir Edward North Buxton. From 1868-1936 Bethnal Green School for the juvenile poor",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Leytonstone House",
+        "inscription_or_summary": "Leytonstone House. Grade II Listed building. 18th century house originally the home of Sir Edward North Buxton. From 1868-1936 Bethnal Green School for the juvenile poor",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9655 (blue plaque). Wording as recorded by the sources. Placed on Leytonstone House.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9655",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2971",
+        "https://historicengland.org.uk/listing/the-list/list-entry/1065588"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9655",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2971",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://historicengland.org.uk/listing/the-list/list-entry/1065588",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/679201139"
+    },
+    {
+      "id": "folklore-240",
+      "name": "Blue Plaque: West Ham Union Workhouse",
+      "aliases": [
+        "West Ham Union Workhouse",
+        "West Ham Union Workhouse blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "medical history"
+      ],
+      "coordinates": {
+        "latitude": 51.55492,
+        "longitude": 0.00372,
+        "accuracy": "approximate (OpenPlaques point)"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Former Langthorne Hospital, Thorne Close, Leytonstone E11",
+      "story": "Langthorne Hospital. Grade II Listed building. Erected in 1840 as the West Ham Union Workhouse on land originally owned by Stratford-Langthorne Abbey. Renamed in 1948",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "West Ham Union Workhouse",
+        "inscription_or_summary": "Langthorne Hospital. Grade II Listed building. Erected in 1840 as the West Ham Union Workhouse on land originally owned by Stratford-Langthorne Abbey. Renamed in 1948",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9640 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9640"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9640",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-241",
+      "name": "Blue Plaque: Fetter Lane Congregational Chapel",
+      "aliases": [
+        "Fetter Lane Congregational Chapel",
+        "Fetter Lane Congregational Chapel blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "church"
+      ],
+      "coordinates": {
+        "latitude": 51.556522,
+        "longitude": -0.002672,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "New Testament Assembly church, Langthorne Road, Leytonstone E10",
+      "story": "Fetter Lane Congregational Chapel. Grade II Listed building. Designed by P Morley Horder in 1899 in an Arts & Crafts style. Named after Fetter Lane Church in the City of London (established in 1660) which moved to Leyton in 1894",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Fetter Lane Congregational Chapel",
+        "inscription_or_summary": "Fetter Lane Congregational Chapel. Grade II Listed building. Designed by P Morley Horder in 1899 in an Arts & Crafts style. Named after Fetter Lane Church in the City of London (established in 1660) which moved to Leyton in 1894",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9656 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9656"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9656",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/12095002085"
+    },
+    {
+      "id": "folklore-242",
+      "name": "Blue Plaque: Fanny Cradock",
+      "aliases": [
+        "Fanny Cradock",
+        "Fanny Cradock blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "film and television"
+      ],
+      "coordinates": {
+        "latitude": 51.570037,
+        "longitude": 0.001792,
+        "accuracy": "OSM building point"
+      },
+      "location_precision": "geocoded_address",
+      "address": "Fairwood Court, 33 Fairlop Road, Leytonstone E11 1BJ",
+      "story": "Fanny Craddock 1909 – 1994. On this site until 1930 stood a house called Apthorp, birthplace of the famous TV cookery expert Fanny Craddock; born Phyllis Pechey",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Fanny Cradock",
+        "inscription_or_summary": "Fanny Craddock 1909 – 1994. On this site until 1930 stood a house called Apthorp, birthplace of the famous TV cookery expert Fanny Craddock; born Phyllis Pechey",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9664 (blue plaque). Wording as recorded by the sources. Placed on Fairwood Court as mapped by OpenStreetMap; the OpenPlaques point is about 90 m off.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9664",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2963"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9664",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2963",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/298780787"
+    },
+    {
+      "id": "folklore-243",
+      "name": "Blue Plaque: Harrow Green ARP depot and Wellington crash",
+      "aliases": [
+        "Harrow Green ARP depot and Wellington crash",
+        "Harrow Green ARP depot and Wellington crash blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "war history"
+      ],
+      "coordinates": {
+        "latitude": 51.55819,
+        "longitude": 0.00347,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "31 Corn Way, Leytonstone E11",
+      "story": "ARP depot Harrow Green School - In memory of the five local Civil Defence volunteers and the six man crew of the Vickers Wellington bomber X9905 who perished when the aeroplane crashed on this site on the night of February 10th 1942",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Harrow Green ARP depot and Wellington crash",
+        "inscription_or_summary": "ARP depot Harrow Green School - In memory of the five local Civil Defence volunteers and the six man crew of the Vickers Wellington bomber X9905 who perished when the aeroplane crashed on this site on the night of February 10th 1942",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 9679 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/9679"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/9679",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-244",
+      "name": "Plaque: West Ham parish boundary stone",
+      "aliases": [
+        "West Ham parish boundary stone",
+        "West Ham parish boundary stone plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "London Borough of Newham and Waltham Forest Council",
+        "boundary marker"
+      ],
+      "coordinates": {
+        "latitude": 51.55175,
+        "longitude": 0.00582,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Near Leytonstone Road, Leyton",
+      "story": "West Ham Parish Boundary Stone. 31 W.H.P. WHP 1775 1864 1850. The dates on this stone show the years in which the boundary was confirmed. It was numbered 31 in 1864, but no longer marks any boundary. Parish boundary markers were beaten in an annual ceremony called The Beating of the Bounds. Parish boundaries were significant because welfare payments, burials and medical treatment for poor people used to be provided by the parish in which they were born.",
+      "plaque": {
+        "scheme_or_authority": "London Borough of Newham and Waltham Forest Council",
+        "subject": "West Ham parish boundary stone",
+        "inscription_or_summary": "West Ham Parish Boundary Stone. 31 W.H.P. WHP 1775 1864 1850. The dates on this stone show the years in which the boundary was confirmed. It was numbered 31 in 1864, but no longer marks any boundary. Parish boundary markers were beaten in an annual ceremony called The Beating of the Bounds. Parish boundaries were significant because welfare payments, burials and medical treatment for poor people used to be provided by the parish in which they were born.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 11180 (plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/11180"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/11180",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-245",
+      "name": "Blue Plaque: The Pastures",
+      "aliases": [
+        "The Pastures",
+        "The Pastures blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "local history"
+      ],
+      "coordinates": {
+        "latitude": 51.56436,
+        "longitude": 0.0114,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "Davies Lane, Leytonstone",
+      "story": "The Pastures Demolished 1966. Site of a substantial 17th Century house once the home of William Davis a local benefactor after whom the lane is named. Also the home of Agnes Cotton who named the house and founded the Home of the Good Shepherd in 1879",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "The Pastures",
+        "inscription_or_summary": "The Pastures Demolished 1966. Site of a substantial 17th Century house once the home of William Davis a local benefactor after whom the lane is named. Also the home of Agnes Cotton who named the house and founded the Home of the Good Shepherd in 1879",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 43738 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/43738"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/43738",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-246",
+      "name": "Blue Plaque: Damon Albarn",
+      "aliases": [
+        "Damon Albarn",
+        "Damon Albarn blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "music"
+      ],
+      "coordinates": {
+        "latitude": 51.567158,
+        "longitude": 0.004398,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "Fillebrook Road, Leytonstone E11",
+      "story": "Damon Albarn The British singer, songwriter, producer and composer, best known for Blur and Gorillaz, lived here in his early years.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Damon Albarn",
+        "inscription_or_summary": "Damon Albarn The British singer, songwriter, producer and composer, best known for Blur and Gorillaz, lived here in his early years.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 43800 (blue plaque, erected 2014). Wording as recorded by the sources. Sources give different house numbers on Fillebrook Road (19 and 21), so no number is shown.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/43800",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2972"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/43800",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2972",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/node/9590878748"
+    },
+    {
+      "id": "folklore-247",
+      "name": "Blue Plaque: David Bailey",
+      "aliases": [
+        "David Bailey",
+        "David Bailey blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "photography"
+      ],
+      "coordinates": {
+        "latitude": 51.57138,
+        "longitude": 0.00399,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "69 Wallwood Road, Leytonstone",
+      "story": "David Bailey CBE Born January 1938 The celebrated artist and photographer was born in this house and lived here until 1941 before bomb damage to the adjacent site caused the family to move to East Ham",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "David Bailey",
+        "inscription_or_summary": "David Bailey CBE Born January 1938 The celebrated artist and photographer was born in this house and lived here until 1941 before bomb damage to the adjacent site caused the family to move to East Ham",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 43801 (blue plaque, erected 2013). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/43801",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2962"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/43801",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2962",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-248",
+      "name": "Blue Plaque: Kenny Wheeler",
+      "aliases": [
+        "Kenny Wheeler",
+        "Kenny Wheeler blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "music"
+      ],
+      "coordinates": {
+        "latitude": 51.57144,
+        "longitude": 0.00744,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "141 Wallwood Road, Leytonstone",
+      "story": "Kenny Wheeler Jazz trumpeter and composer, lived here 1972-2014. One of the most influential jazz musicians of the late 20th Century.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Kenny Wheeler",
+        "inscription_or_summary": "Kenny Wheeler Jazz trumpeter and composer, lived here 1972-2014. One of the most influential jazz musicians of the late 20th Century.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 43802 (blue plaque, erected 2015). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/43802",
+        "https://www.blueplaques.net/show_images.php?search_id=id!2961"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/43802",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!2961",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-249",
+      "name": "Blue Plaque: Jammer",
+      "aliases": [
+        "Jammer",
+        "Jammer blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "music"
+      ],
+      "coordinates": {
+        "latitude": 51.56707,
+        "longitude": 0.01872,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "28 Bushwood, Leytonstone",
+      "story": "Jammer British Grime pioneer, MC, and Producer grew up here. Best known for being a member of Boy Better Know and a former member of Nasty Crew. Lord of the M.I.C.S. was founded in the basement of this house in 2003.",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Jammer",
+        "inscription_or_summary": "Jammer British Grime pioneer, MC, and Producer grew up here. Best known for being a member of Boy Better Know and a former member of Nasty Crew. Lord of the M.I.C.S. was founded in the basement of this house in 2003.",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 54399 (blue plaque, erected 2019). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/54399"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/54399",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-250",
+      "name": "Blue Plaque: Dawn Butler",
+      "aliases": [
+        "Dawn Butler",
+        "Dawn Butler blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Forest Council blue plaques",
+        "politics"
+      ],
+      "coordinates": {
+        "latitude": 51.55499,
+        "longitude": 0.00985,
+        "accuracy": "gps_precise"
+      },
+      "location_precision": "gps_precise",
+      "address": "102 Cann Hall Road, Leytonstone E11 3NJ",
+      "story": "Dawn Butler. Member of Parliament for Brent made history as the first ever female MP of Afro-Caribbean origin to serve as a UK Government Minister. Trade unionist and anti-racist campaigner. Daughter of Windrush. Was raised here at her father's bakery",
+      "plaque": {
+        "scheme_or_authority": "Waltham Forest Council blue plaques",
+        "subject": "Dawn Butler",
+        "inscription_or_summary": "Dawn Butler. Member of Parliament for Brent made history as the first ever female MP of Afro-Caribbean origin to serve as a UK Government Minister. Trade unionist and anti-racist campaigner. Daughter of Windrush. Was raised here at her father's bakery",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 55547 (blue plaque). Wording as recorded by the sources.",
+      "confidence": "high for plaque/address, high for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/55547",
+        "https://www.blueplaques.net/show_images.php?search_id=id!6197",
+        "https://walthamforestecho.co.uk/2021/08/23/dawns-blue-plaque/"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/55547",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.blueplaques.net/show_images.php?search_id=id!6197",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://walthamforestecho.co.uk/2021/08/23/dawns-blue-plaque/",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-251",
+      "name": "Blue Plaque: John Foxe",
+      "aliases": [
+        "John Foxe",
+        "John Foxe blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Waltham Abbey Town Council blue plaques",
+        "literature"
+      ],
+      "coordinates": {
+        "latitude": 51.68668,
+        "longitude": 0.00159,
+        "accuracy": "approximate street point"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Sewardstone Road, Waltham Abbey EN9",
+      "story": "Hereabouts stood the house of John Foxe 1516 - 1587 Renowned author of the Book Of Martyrs He baptised children here in 1564 and was father to Samuel Foxe of Warlies",
+      "plaque": {
+        "scheme_or_authority": "Waltham Abbey Town Council blue plaques",
+        "subject": "John Foxe",
+        "inscription_or_summary": "Hereabouts stood the house of John Foxe 1516 - 1587 Renowned author of the Book Of Martyrs He baptised children here in 1564 and was father to Samuel Foxe of Warlies",
+        "public_location": true
+      },
+      "notes": "OpenPlaques plaque 65874 (blue plaque). Wording as recorded by the sources. Sources give different house numbers on Sewardstone Road (2 and 7), so no number is shown and the point is approximate.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://openplaques.org/plaques/65874",
+        "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf",
+        "https://christianheritage.info/places/united-kingdom/essex/epping-forest/monument-outdoor/john-foxe-house"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://openplaques.org/plaques/65874",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://christianheritage.info/places/united-kingdom/essex/epping-forest/monument-outdoor/john-foxe-house",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "folklore-252",
+      "name": "Plaque: Margaret of York",
+      "aliases": [
+        "Margaret of York",
+        "Margaret of York plaque"
+      ],
+      "category": [
+        "plaque",
+        "heritage plaque",
+        "Richard III Society plaques",
+        "royal history"
+      ],
+      "coordinates": {
+        "latitude": 51.68734,
+        "longitude": -0.00448,
+        "accuracy": "OSM building point"
+      },
+      "location_precision": "approximate_at_building",
+      "address": "Town Hall, Highbridge Street, Waltham Abbey EN9 1BZ",
+      "story": "A plaque at the Town Hall marks the 500th anniversary of the death of Margaret of York.",
+      "plaque": {
+        "scheme_or_authority": "Richard III Society plaques",
+        "subject": "Margaret of York",
+        "inscription_or_summary": "A plaque at the Town Hall marks the 500th anniversary of the death of Margaret of York.",
+        "public_location": true
+      },
+      "notes": "A summary: the exact wording is not quoted.",
+      "confidence": "high for plaque/address, approximate for coordinate",
+      "sources": [
+        "https://www.waymarking.com/waymarks/WMP308_Margaret_of_York_Highbridge_Street_Waltham_Abbey_Essex_UK",
+        "https://en.wikipedia.org/wiki/Waltham_Abbey_Town_Hall"
+      ],
+      "external_links": [
+        {
+          "title": null,
+          "url": "https://www.waymarking.com/waymarks/WMP308_Margaret_of_York_Highbridge_Street_Waltham_Abbey_Essex_UK",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://en.wikipedia.org/wiki/Waltham_Abbey_Town_Hall",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/541373925"
     }
   ],
   "version": "v14_external_links",
@@ -7472,6 +11390,7 @@
   "link_titles": {
     "http://www.thejoyofshards.co.uk/london/hitch/": "Alfred Hitchcock mosaics, Leytonstone, London",
     "https://blog.rowleygallery.co.uk/tag/epping-forest-veteran-tree-trail/": "Epping Forest Veteran Tree Trail – Frames of Reference",
+    "https://christianheritage.info/places/united-kingdom/essex/epping-forest/monument-outdoor/john-foxe-house": "John Foxe House – Our Christian Heritage",
     "https://efht.org.uk/discover-epping-forest/about-the-forest/": "About the Forest - Epping Forest Heritage Trust",
     "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens/": "Into the Trees: Dominant Species and Notable Specimens",
     "https://efht.org.uk/discover-epping-forest/about-the-forest/retreats-lodges-and-shelters-recreation-in-epping-forest/": "Retreats, Lodges and Shelters: Recreation in Epping Forest",
@@ -7505,6 +11424,7 @@
     "https://en.wikipedia.org/wiki/Theydon_Bois": "Theydon Bois - Wikipedia",
     "https://en.wikipedia.org/wiki/Tom_King_%28highwayman%29": "Tom King (highwayman) - Wikipedia",
     "https://en.wikipedia.org/wiki/Turpin%27s_Cave": "Turpin's Cave - Wikipedia",
+    "https://en.wikipedia.org/wiki/Waltham_Abbey_Town_Hall": "Waltham Abbey Town Hall - Wikipedia",
     "https://en.wikipedia.org/wiki/Wanstead": "Wanstead - Wikipedia",
     "https://en.wikipedia.org/wiki/Wanstead_Flats": "Wanstead Flats - Wikipedia",
     "https://en.wikipedia.org/wiki/Wanstead_Park": "Wanstead Park - Wikipedia",
@@ -7518,6 +11438,10 @@
     "https://londonist.com/london/great-outdoors/epping-forest-walk": "14 Alternative Sites To Visit In Epping Forest | Londonist",
     "https://news.cityoflondon.gov.uk/kings-tree-planted-in-epping-forest-to-mark-coronation/": "King’s tree planted in Epping Forest to mark Coronation",
     "https://openplaques.org/people/25510": "Millican Dalton - OpenPlaques",
+    "https://openplaques.org/plaques/10440": "Alan King plaque - OpenPlaques",
+    "https://openplaques.org/plaques/11180": "West Ham parish boundary stone plaque - OpenPlaques",
+    "https://openplaques.org/plaques/12256": "Harry Beck blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/163": "Sol Plaatje blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1915": "José Collins blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1916": "William Wymark Jacobs blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1919": "William Addison blue plaque - OpenPlaques",
@@ -7539,19 +11463,58 @@
     "https://openplaques.org/plaques/1935": "Ron Greenwood blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1936": "Everard Calthrop blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1937": "Gladys Mills blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/30506": "Dave Shepherd blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/30585": "Grey plaque № 30585 - OpenPlaques",
     "https://openplaques.org/plaques/39116": "Essex Way green plaque - OpenPlaques",
+    "https://openplaques.org/plaques/39549": "Luigi Manze blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40276": "Ruth Rendell blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/40506": "Kenny Clare blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40608": "Freddy Randall blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/40630": "Stuart Freeborn blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40978": "Henry Doubleday blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40979": "Lucien Pissarro blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40980": "Winston Churchill blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41028": "The Ancient House restoration plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41030": "Jones's Butchers Shop plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41041": "National Spiritualist Church blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41051": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41052": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41100": "Mary Fletcher black plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41101": "Thomas Fowell Buxton and Edward Buxton black plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41102": "Lord Roberts of Macdonald plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41151": "Laurence Cunningham blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41296": "Walthamstow strawberry tree plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41334": "Hoe Street V1 flying bomb plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41379": "Pete Curran MP plaque - OpenPlaques",
+    "https://openplaques.org/plaques/4250": "Alfred Hitchcock blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/42747": "Precision Film Studio blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/42748": "Cunard and Broadwest Film Studio plaque - OpenPlaques",
     "https://openplaques.org/plaques/43722": "The Silley Family blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43736": "Jackie Free blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43738": "The Pastures plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43800": "Damon Albarn blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43801": "David Bailey blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43802": "Kenny Wheeler blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43807": "Bearmans and Frank Bearman blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43866": "John Kemp Starley blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43888": "Winns Terrace blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/44031": "William Morris Hall blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/48760": "Madge Gill blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/50762": "A. S. Jasper blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/508": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/50889": "William Maynard brass plaque - OpenPlaques",
+    "https://openplaques.org/plaques/51721": "Beryl Swain blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/53205": "William Dawson and The Loughton Club blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/53391": "William Arthur Shadbolt, Sydney John Lee, and Edward Manning marble plaque - OpenPlaques",
     "https://openplaques.org/plaques/53439": "Joseph Clegg and Water tower, Epping blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/54058": "Joan Littlewood and East 15 Acting School blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/54185": "Barbara Harmer blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/54186": "Oriolet Fruitarian Hospital and Josiah Oldfield black plaque - OpenPlaques",
+    "https://openplaques.org/plaques/54399": "Jammer blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/54409": "George Alfred Busby blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/54586": "Laurence Cunningham bronze plaque - OpenPlaques",
+    "https://openplaques.org/plaques/54694": "Courtenay Warner, John Shaw Jr., and St-Peter-In-The-Forest blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/55547": "Dawn Butler blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/55696": "Donald W Gillingham blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/55697": "Len Murray, Baron Murray of Epping Forest blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/55698": "Rowland Hill blue plaque - OpenPlaques",
@@ -7573,9 +11536,51 @@
     "https://openplaques.org/plaques/55894": "Thomas John Barnardo black plaque - OpenPlaques",
     "https://openplaques.org/plaques/55895": "Charles Herbert Bressey black plaque - OpenPlaques",
     "https://openplaques.org/plaques/55897": "Blue plaque № 55897 - OpenPlaques",
+    "https://openplaques.org/plaques/56120": "Small Wonder Records, Bauhaus (band), Crass, The Cure, and 3 others - OpenPlaques",
+    "https://openplaques.org/plaques/56633": "Lincoln Rahamut blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/58381": "Fatima Qasmi plaque - OpenPlaques",
+    "https://openplaques.org/plaques/58495": "Stanislaw Gerula blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/65874": "John Foxe blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/82537": "Cecil Masey, Theodore Komisarjevsky, and Soho Theatre Walthamstow blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/8299": "Fire Station, Chingford blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/8811": "Hugh Cairns blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9117": "Nicholas Wiseman black plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9118": "Robert Wigram blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9121": "Fisher Tench, Thomas Oliver, and The Great House black plaque - OpenPlaques",
     "https://openplaques.org/plaques/9464": "Royal Gunpowder Mills, Waltham Abbey red plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9559": "Frederick Bremer blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9620": "James Hilton blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9629": "Old Watch House blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9630": "William Morris blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9631": "William Morris and Edward Lloyd blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9632": "George Monoux and Moones blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9633": "Benjamin Disraeli, Essex Hall, Eliezer Cogan, and Cogan's Academy blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9635": "Church Common enclosure plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9637": "Morell Mackenzie black plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9639": "Benjamin Cotton blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9640": "West Ham Union Workhouse blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9641": "Andrew Carnegie, W. Jacques, and Carnegie Library blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9642": "John Travers Cornwell blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9644": "Thomas Edward Knightly and Bakers Almshouses, London blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9645": "Leyton Town Hall, Leyton Library, and John Knight blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9646": "Leyton Town Hall and John Johnson blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9647": "Essex Cricket Pavilion and Richard Creed blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9648": "Essex County Cricket Ground plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9649": "St Mary's Church, Leyton plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9650": "National Spiritualist Church plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9651": "Fire Engine House, Walthamstow blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9652": "Walthamstow Old Town Hall plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9653": "Nag's Head, Walthamstow and Francis Wragg blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9654": "Old Vicarage, Walthamstowe, William Gilbee Habershon, and James Follet Fawckner blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9655": "Leytonstone House, Bethnal Green School for the juvenile poor, and Edward North Buxton blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9656": "P Morley Horder and Fetter Lane Congregational Chapel, London blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9658": "Low Hall Pump House plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9664": "Fanny Cradock and Apthorp, London blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9668": "The Cock Tavern plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9674": "Leyton Orient Football Club blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9675": "Leyton Orient Football Club blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9679": "Harrow Green ARP depot and Wellington crash plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9819": "Ian Dury, Peter Greenaway, Ken Russell, and Peter Blake blue plaque - OpenPlaques",
     "https://prod.british-history.ac.uk/node/32947": "British History Online: Victoria County History of Essex, vol. 2",
     "https://redanianintelligence.com/2022/04/20/filming-of-the-witcher-season-3-continues-in-epping-forest/": "Filming of The Witcher Season 3 continues in Epping forest - Redanian Intelligence",
     "https://secretldn.com/the-witcher-filming-locations/": "The Witcher Filming Locations To Visit Just Outside Of London",
@@ -7594,6 +11599,68 @@
     "https://www.ancienttreeforum.co.uk/wp-content/uploads/2019/07/EFVTTtext_v1_July-2019.pdf": "Epping Forest Veteran Tree Trail",
     "https://www.ancienttreeforum.org.uk/ancient-trees/ancient-tree-sites-to-visit/veteran-tree-trails/epping-forest/": "Epping Forest | Ancient Tree Forum",
     "https://www.benjaminmurphy.uk/2026/05/12/epping-forest-historic-milestones-restored/": "Epping Forest: Historic Milestones Restored – Benjamin Murphy",
+    "https://www.blueplaques.net/show_images.php?search_id=id!1820": "A. V. Roe: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!1821": "Lammas Day 1892: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!1822": "Harry Beck: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!1823": "Sol Plaatje: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2123": "Laurie Cunningham at Kitchen Court: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2124": "Leyton Library: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2958": "Alfred Hitchcock birthplace: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2959": "Sir Morell Mackenzie: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2961": "Kenny Wheeler: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2962": "David Bailey: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2963": "Fanny Cradock: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2964": "Leyton Town Hall: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2965": "Leyton Great House: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2966": "Essex County Cricket Ground: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2967": "Jack Cornwell VC: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2968": "Cardinal Wiseman: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2969": "Lea Bridge Stadium: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2971": "Leytonstone House: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2972": "Damon Albarn: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2973": "Stuart Freeborn: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2974": "Kenny Clare: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2975": "Laurie Cunningham statue: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2976": "Leyton Orient Football Club: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2977": "St Mary's Church, Leyton: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2978": "Leyton United Charity Almshouses: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2979": "Lea Bridge Road Carnegie Library: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2980": "Bakers' Almshouses: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2981": "James Hilton: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2983": "St Stephen's Old Vicarage: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2984": "Frederick Bremer: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2987": "Pete Curran MP: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2988": "The Cock Tavern: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2989": "Madge Gill: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2990": "Manze's Pie and Mash Shop: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2991": "Hoe Street V1 flying bomb: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2992": "The Nag's Head: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2993": "Walthamstow Old Town Hall: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2994": "Squire's Almshouses: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2995": "Walthamstow Fire Engine House: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2996": "National Spiritualist Church: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2997": "Old Watch House or Cage: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2998": "Church Common enclosure: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!2999": "Sir Robert Wigram: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!3000": "Jones's Butchers Shop: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!3003": "Blake, Dury, Greenaway and Russell: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!3004": "Walthamstow strawberry tree: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!3005": "Dave Shepherd: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!3006": "William Morris birthplace site: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!3007": "Sergeant Alan King: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!3008": "Essex Hall and Benjamin Disraeli: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!3009": "George Monoux: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!4705": "John Kemp Starley: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!4726": "Mary Fletcher: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!5705": "Dr George Alfred Busby: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!5707": "Ferry Lane bridge: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!6197": "Dawn Butler: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!6453": "Clapton Orient footballers memorial: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!6454": "Jackie Free: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!769": "William Morris and Edward Lloyd: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!9738": "The former Granada Cinema: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!9739": "A. S. Jasper: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.blueplaques.net/show_images.php?search_id=id!9741": "Beryl Swain: photograph - Blue Plaques Places (blueplaques.net)",
     "https://www.buckhursthillpc.gov.uk/our-community/heritage-locations/": "Heritage Locations | Buckhurst Hill Parish Council",
     "https://www.buckhursthillsearch.com/buckhurst-hill-facts.php": "Buckhurst Hill Facts",
     "https://www.businesswire-essex.co.uk/essex-church-lands-starring-role-in-new-knives-out-film/": "Essex church lands starring role in new Knives Out film | Business Wire Essex",
@@ -7654,7 +11721,12 @@
     "https://www.visiteppingforest.org/town-and-villages/towns": "Towns - Visit Epping Forest",
     "https://www.visiteppingforest.org/visitor-information": "Welcome to Epping Forest - Visit Epping Forest",
     "https://www.visitessex.com/explore/famous-people": "Famous People - Visit Essex",
-    "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques": "Local heritage blue plaques | London Borough of Waltham Forest",
-    "https://www.wansteadwildlife.org.uk/index.php/en/general-articles-and-wildlife-news/437-balloon-tethers-or-fence-posts": "Balloon tethers...or fence posts?"
+    "https://www.wansteadwildlife.org.uk/index.php/en/general-articles-and-wildlife-news/437-balloon-tethers-or-fence-posts": "Balloon tethers...or fence posts?",
+    "https://www.waymarking.com/waymarks/WMP308_Margaret_of_York_Highbridge_Street_Waltham_Abbey_Essex_UK": "Margaret of York - Highbridge Street, Waltham Abbey, Essex, UK - Blue Plaques on Waymarking.com",
+    "https://walthamforestecho.co.uk/2021/08/23/dawns-blue-plaque/": "Dawn's blue plaque - Waltham Forest Echo",
+    "https://walthamforestecho.co.uk/2024/10/07/historian-says-council-not-interested-in-honouring-waltham-forests-industrial-heritage/": "Historian says council not interested in honouring Waltham Forest's industrial heritage - Waltham Forest Echo",
+    "https://historicengland.org.uk/listing/the-list/list-entry/1065588": "Leytonstone House, listing 1065588 - Historic England",
+    "https://historicengland.org.uk/listing/the-list/list-entry/1065608": "Squire's Almshouses, listing 1065608 - Historic England",
+    "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf": "Waltham Abbey character appraisal - Epping Forest District Council"
   }
 }

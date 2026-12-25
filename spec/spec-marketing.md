@@ -870,7 +870,7 @@ postcode, then an id fragment). Plaques have their own committed index,
 `data/business-slugs.json` (which holds no plaque, so nothing that links
 businesses to `/find/` can meet one); `test/business-slugs.test.js` fails when
 it goes stale. That file is slim because the app downloads it at boot: only
-`slug`, `id` and `name` per plaque. The page details (`blue`, `subject`,
+`slug`, `id` and `name` per plaque, one plaque per line. The page details (`blue`, `subject`,
 `scheme`, `inscription`, `town`, `sources`, `externalLinks`, address, coordinates,
 summary) are rebuilt at build time from the folklore data by
 `buildPlaqueIndex()` (`scripts/regenerate-business-slugs.js`), never shipped to

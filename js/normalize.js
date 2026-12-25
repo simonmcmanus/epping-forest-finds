@@ -492,7 +492,7 @@ function reconcileLinkedLandmarks(places) {
     if (seen.has(id)) return [];
     seen.add(id);
     const osm = byId.get(id);
-    const merged = { ...curated, ...(osm || {}), id, linkedOsmId: id };
+    const merged = { ...curated, ...(osm || {}), id, linkedOsmId: id, name: osm?.name || curated.name };
     if (isPlaqueCategory(curated)) delete merged.confidence;
     return [{
       ...merged,

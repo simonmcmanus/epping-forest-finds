@@ -52,7 +52,7 @@ test("cleanTitle keeps apostrophes inside words, handles accents and capitalises
 });
 
 test("a bot-check page never becomes a link's title", () => {
-  for (const bad of ["Checking your browser...", "Please Wait...", "Verify you are human", "Verifying your browser", "Robot Check", "Security Checkpoint", "Vercel Security Checkpoint", "PLEASE WAIT"]) {
+  for (const bad of ["Checking your browser...", "Please Wait...", "Verify you are human", "Verifying your browser", "Robot Check", "Security Checkpoint", "Vercel Security Checkpoint", "PLEASE WAIT", "One moment, please..."]) {
     assert.equal(cleanTitle(bad), null, bad);
     assert.equal(extractTitle(`<head><title>${bad}</title></head>`), null, bad);
   }

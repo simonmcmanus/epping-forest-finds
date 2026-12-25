@@ -598,8 +598,8 @@
         "osmType": "node",
         "osmId": 5004018848,
         "name": "Sir Morell Mackenzie",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -613,7 +613,11 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 464.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "memorial": "plaque",
+        "aliasIds": [
+          "folklore-234"
+        ]
       }
     },
     {
@@ -631,8 +635,8 @@
         "osmType": "node",
         "osmId": 5008503002,
         "name": null,
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -646,7 +650,11 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 463.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-235"
+        ]
       }
     },
     {
@@ -664,8 +672,8 @@
         "osmType": "node",
         "osmId": 5015614102,
         "name": "Mary Fletcher",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -679,7 +687,11 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 466.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "memorial": "plaque",
+        "aliasIds": [
+          "folklore-236"
+        ]
       }
     },
     {
@@ -1129,8 +1141,8 @@
         "osmType": "node",
         "osmId": 8063200491,
         "name": "Harry Beck",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1144,7 +1156,11 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 439.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-211"
+        ]
       }
     },
     {
@@ -1195,8 +1211,8 @@
         "osmType": "node",
         "osmId": 8063200495,
         "name": "Solomon T. Plaatje",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1210,7 +1226,11 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 286.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-210"
+        ]
       }
     },
     {
@@ -1525,8 +1545,8 @@
         "osmType": "node",
         "osmId": 10891203169,
         "name": null,
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1540,7 +1560,11 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 247.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-233"
+        ]
       }
     },
     {
@@ -1690,8 +1714,8 @@
         "osmType": "node",
         "osmId": 12227791430,
         "name": "Bearmans Department Store",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1705,7 +1729,11 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 463.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-237"
+        ]
       }
     },
     {

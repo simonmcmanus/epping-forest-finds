@@ -172,6 +172,83 @@
       "source": "https://www.openstreetmap.org/node/9968666772",
       "verifiedOn": "2026-12-25",
       "reason": "A stop on the Royal Gunpowder Mills visitor railway (operator Royal Gunpowder Mills, usage=tourism), not a passenger station."
+    },
+    "node/8063200495": {
+      "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-210"
+        ]
+      },
+      "source": "https://openplaques.org/plaques/163",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
+    },
+    "node/8063200491": {
+      "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-211"
+        ]
+      },
+      "source": "https://openplaques.org/plaques/12256",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
+    },
+    "node/10891203169": {
+      "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-233"
+        ]
+      },
+      "source": "https://openplaques.org/plaques/4250",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
+    },
+    "node/5004018848": {
+      "properties": {
+        "memorial": "plaque",
+        "aliasIds": [
+          "folklore-234"
+        ]
+      },
+      "source": "https://openplaques.org/plaques/9637",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
+    },
+    "node/5008503002": {
+      "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-235"
+        ]
+      },
+      "source": "https://openplaques.org/plaques/9639",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
+    },
+    "node/5015614102": {
+      "properties": {
+        "memorial": "plaque",
+        "aliasIds": [
+          "folklore-236"
+        ]
+      },
+      "source": "https://openplaques.org/plaques/41100",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
+    },
+    "node/12227791430": {
+      "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-237"
+        ]
+      },
+      "source": "https://openplaques.org/plaques/43807",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
     }
   },
   "mergedDuplicates": {
