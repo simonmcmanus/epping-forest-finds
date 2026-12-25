@@ -63,7 +63,7 @@ struct WalkWebView: UIViewRepresentable {
             self.onLoad = onLoad
         }
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
             if let url = requested { onLoad(url) }
         }
 
@@ -121,6 +121,15 @@ struct WalkWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+
+        // A load can still fail once the page has started to arrive.
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+
+        private func report(_ error: Error) {
             let failure = error as NSError
             // Cancelled by a newer load, or by the policy above (WebKit's "frame load interrupted", 102).
             if failure.code == NSURLErrorCancelled || (failure.domain == "WebKitErrorDomain" && failure.code == 102) { return }
