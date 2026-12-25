@@ -14,8 +14,8 @@ const UNDER = [FARMLAND, GRASS, PARK, SCHOOL, GOLF];
 const ROAD = ['#f2d79c', '#fffaf0', '#fdf5e4', '#fbf3e0', '#f1e8d2', '#dfd6bd'];
 const EDGE = ['#a5824a', '#a89668', '#a89668', '#aa9a70', '#a9a077', '#b3aa86'];
 const SAND = '#dfcb97';
-/* small streets among the roofs of a town seen from far off, and a main road where nobody lives beside it */
-const FAINT = ['', '', '', '', '#e3d6a4', '#d5d09a'];
+/* small streets among the roofs of a town seen from far off, thin and pale, and a main road where nobody lives beside it */
+const FAINT = ['', '', '', '', '#f1e8cd', '#e2dab2'];
 const QUIET = ['#f1e6c8', '#e2d3a6'];
 const STREAM = '#5fa6bd';
 
@@ -161,11 +161,11 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
       g.stroke();
     }
   };
-  /* 1 when the whole town is in view, and its small streets, gardens and shadows are to keep quiet; 0 from near */
+  /* 1 when the whole town is in view, and its small streets, gardens and shadows are to be quieter; 0 from near */
   const shown = Math.min(px, ppu * Math.min(2, globalThis.devicePixelRatio || 1));
   const calm = rows(houseGap(shown));
-  /* every garden, in greens of its own; from far off they are all one pale ground, which the shape of the town is read by */
-  const greens = ['#ccd79a', '#bdd083', '#d5d9a8', '#b4c97b'].map((c) => [mixed(c, '#dad8a2', calm * 0.88), []]);
+  /* every garden, in greens of its own; from far off they are all one soft green, for the pale streets to show against */
+  const greens = ['#ccd79a', '#bdd083', '#d5d9a8', '#b4c97b'].map((c) => [mixed(c, '#ccd094', calm * 0.88), []]);
   for (let i = 0; i < h.n; i++) if (on(h.y[i] - 0.4, h.y[i] + 0.4) && h.x[i] > sides[0] - 0.4 && h.x[i] < sides[1] + 0.4) greens[Math.floor(rnd(h.y[i], h.x[i]) * 4)][1].push(i);
   for (const o of areas)
     if (UNDER.includes(o.kind)) {
@@ -231,7 +231,9 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
   const tone = ROAD.map((c, k) => (FAINT[k] ? mixed(c, FAINT[k], calm) : c));
   g.globalAlpha = 1 - calm;
   if (calm < 1) await draw([5], EDGE, rim * 0.5);
-  if (calm < 1) await draw([4], EDGE, rim);
+  /* the edge of a small street, half as strong with the whole town in view */
+  g.globalAlpha = 1 - calm * 0.5;
+  await draw([4], EDGE, rim * (1 - calm * 0.3));
   g.globalAlpha = 1;
   await draw([5, 4], tone, 0);
   await draw([3, 2, 1, 0], EDGE, rim);
