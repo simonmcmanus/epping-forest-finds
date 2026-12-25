@@ -59,7 +59,7 @@ test("a protected tree always names its TPO record, and its order unless the sou
   }
 });
 
-test("every tree lies inside one of the four towns' borders", () => {
+test("every tree lies inside one of the six towns' borders", () => {
   for (const tree of records) assert.ok(townsOf(tree).length >= 1, tree.id);
 });
 

@@ -145,7 +145,8 @@ function normalizeTreeNumber(value) {
   return stripLeadingZeros(String(value).trim().toLowerCase().replace(/[^a-z0-9]/g, ""));
 }
 
-// Zeros in front of a digit, at the start of each word; a lone "0" stays.
+// Zeros in front of a digit, at the start of the text (the input is already reduced to [a-z0-9], so there are no other
+// word boundaries); a lone "0" stays.
 function stripLeadingZeros(text) {
   return text.replace(/\b0+(?=[0-9])/g, "");
 }

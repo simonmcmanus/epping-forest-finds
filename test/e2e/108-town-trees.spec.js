@@ -237,8 +237,8 @@ test("snapshot: foot of the public tree page with its technical data open and so
   await snapshot(page, "town-tree-public-foot.png");
 });
 
-test("a visitor outside the four towns downloads no town tree cells in the background", async ({ page }) => {
-  // Central London, outside the four towns: nothing the reader's position asks for can fetch a cell, and the background
+test("a visitor outside the six towns downloads no town tree cells in the background", async ({ page }) => {
+  // Central London, outside the six towns: nothing the reader's position asks for can fetch a cell, and the background
   // download does not fetch one either, so no cell file is requested once the app has loaded.
   await page.context().setGeolocation({ latitude: 51.5074, longitude: -0.1278, accuracy: 10 });
   await skipOnboarding(page);
