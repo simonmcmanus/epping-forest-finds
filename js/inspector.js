@@ -1498,11 +1498,24 @@ let overviewRefreshNow = false;
 function overviewListIsScrolling() {
   return typeof railScroll === "object" && railScroll.lastScrollAt > 0 && performance.now() - railScroll.lastScrollAt < OVERVIEW_SCROLL_REST_MS;
 }
-function deferOverviewRefreshUntilScrollRests() {
+// A press on a list row is a tap in progress. Rebuilding the list moves the row's node, which drops its pressed look and
+// loses the click, so a refresh waits for the release as it does for a scroll. The pointer says when the press ends (a
+// touch tap leaves :active on through its own click); :active drops a press whose release never arrived.
+let _overviewListPressed = false;
+function noteOverviewListPress(event) {
+  _overviewListPressed = event.type === "pointerdown" && Boolean(event.target.closest?.(".nearest-list"));
+}
+function overviewListIsHeld() {
+  return _overviewListPressed && Boolean(els.inspectorBody?.querySelector?.(".nearest-list :active"));
+}
+function overviewListIsBusy() {
+  return overviewListIsScrolling() || overviewListIsHeld();
+}
+function deferOverviewRefreshUntilListRests() {
   if (_overviewRefreshTimer != null) return;
   const wait = () => {
     _overviewRefreshTimer = null;
-    if (overviewListIsScrolling()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
+    if (overviewListIsBusy()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
     if (isOverviewScreenActive()) selectOverview();
   };
   _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS);
@@ -1533,9 +1546,10 @@ function selectOverview(animate = false) {
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
   // A refresh in place (a GPS fix, a heading or data update) rebuilds and patches the whole list. While the reader's finger or
   // fling is moving the list that work lands inside the scroll and reads as rows loading as they scroll, so it waits for the list to
-  // come to rest (one refresh, however many were asked for). A tap does not scroll, so a filter or radius tap is never delayed.
-  if (preserveScroll && overviewListIsScrolling() && !overviewRefreshNow) {
-    deferOverviewRefreshUntilScrollRests();
+  // come to rest, and for a held row to be let go (one refresh, however many were asked for). A tap does not scroll, so a filter
+  // or radius tap is never delayed.
+  if (preserveScroll && overviewListIsBusy() && !overviewRefreshNow) {
+    deferOverviewRefreshUntilListRests();
     return;
   }
   els.inspector.classList.add("nearby-overview");

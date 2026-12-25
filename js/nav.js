@@ -1762,6 +1762,8 @@ function handleNearestListArrowKey(event) {
 // covers the browsers that honour it; cancelling these two events covers the rest.
 function setupRailPressGuards() {
   const railControlSelector = ".filter-rail button";
+  // A held list row keeps the list still (overviewListIsHeld, js/inspector.js).
+  for (const type of ["pointerdown", "pointerup", "pointercancel"]) window.addEventListener(type, noteOverviewListPress, { capture: true, passive: true });
   // Hovering a walk card (mouse) fades the other walks' lines on the map so that walk stands out; leaving the card restores them.
   els.inspectorBody.addEventListener("pointerover", (event) => {
     if (event.pointerType !== "mouse" || typeof setWalkFocus !== "function") return;

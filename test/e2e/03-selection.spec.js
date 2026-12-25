@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames, openMapSetup } = require("./helpers");
+const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames, openMapSetup, waitForNearbyListStable } = require("./helpers");
 const fs = require("fs");
 const path = require("path");
 
@@ -406,5 +406,50 @@ test.describe("Selection and Inspector", () => {
       await page.mouse.click(box.x + box.width - 40, y);
       await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveCount(0);
     });
+  });
+});
+
+// A finger (or the mouse button) held on a Nearby row while the list is redrawn under it: late data, a location fix.
+test.describe("A Nearby row held while the list refreshes", () => {
+  async function pressRow(page) {
+    await setup(page, "/nearby");
+    await page.evaluate(({ latitude, longitude }) => {
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false };
+      state.overviewFilters = [];
+      selectOverview();
+    }, FIXTURE_TREE_LOCATION);
+    await waitForNearbyListStable(page);
+    const row = page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`);
+    await row.hover();
+    await page.mouse.down();
+    await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
+    return row;
+  }
+
+  // The walker steps about 20 m, so the row's distance changes and the list is due to be drawn again.
+  const stepAway = (page) => page.evaluate(() => {
+    state.userLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.0002 };
+    selectOverview();
+  });
+
+  test("a tap on a Nearby row still opens it when the list refreshes mid-press", async ({ page }) => {
+    const row = await pressRow(page);
+    await stepAway(page);
+    expect(await row.evaluate((el) => el.matches(":active")), "the row keeps its pressed look").toBe(true);
+    await page.mouse.up();
+    await expect(page).toHaveURL(new RegExp(`#tree=${FIXTURE_TREE.hashKey}$`));
+  });
+
+  test("the Nearby list refreshes once a held row is let go without a tap", async ({ page }) => {
+    const row = await pressRow(page);
+    const distance = row.locator(".nearest-walk-values");
+    const held = await distance.innerText();
+    await stepAway(page);
+    expect(await distance.innerText(), "the list holds still under the press").toBe(held);
+    // Dragged off the row and released: no tap.
+    await page.locator("#inspectorTitle").hover();
+    await page.mouse.up();
+    await expect(distance).not.toHaveText(held);
+    expect(await page.evaluate(() => Boolean(state.selected))).toBe(false);
   });
 });
