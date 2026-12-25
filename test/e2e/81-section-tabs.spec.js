@@ -140,7 +140,8 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
     await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     await strip(page).getByRole("link", { name: "Nearby" }).click();
-    await expect(page.locator("#inspectorBody .nearby-summary")).toBeVisible();
+    await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
   });
 
