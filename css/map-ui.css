@@ -1238,6 +1238,8 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   left: var(--space-4);
   bottom: calc(var(--space-5) + var(--safe-bottom));
   z-index: 1;
+  /* Also over the 2D map of a town that is still to come up in 3D, where nothing else of the stage is seen. */
+  visibility: visible;
   box-sizing: border-box;
   max-width: min(320px, calc(100% - 2 * var(--space-4)));
   padding: var(--space-2) var(--space-4);
@@ -1262,9 +1264,8 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 (max-width: 760px) {
   .map-wait-pill { --across: -50%; left: 50%; bottom: calc(var(--foot, 0px) + var(--space-4)); }
 }
-.map-wait-words { display: block; }
+.map-wait-bar[hidden] { display: none; }
 .map-wait-bar {
-  display: block;
   height: 3px;
   margin-top: var(--space-1);
   overflow: hidden;

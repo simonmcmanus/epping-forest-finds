@@ -143,13 +143,14 @@ function placesMapSync({ rising = false } = {}) {
   s.scheduled = false;
   const tap = s.tap;
   s.tap = null;
-  if (!map3dPreferenceOn()) { placesMapStillOff("forest"); placesMapRemove(); return; }
+  if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
   if (screen !== s.screen) { s.screen = screen; s.touched = false; }
   if (screen !== "forest") s.came = placesMapHere();
   placesMapKeep(screen !== "none");
   if (screen !== "none" && !s.map) placesMapLoad();
   placesMapStill(screen);
+  placesMapWakeTown(screen);
   // What comes after the still picture waits until it has gone.
   if (!s.map || (s.still && screen !== "forest" && s.mode === "hidden")) return;
   const slug = placesMapSlug(screen);
@@ -767,7 +768,7 @@ function placesMapLoad() {
   if (!s.still) Object.assign(new Image(), { fetchPriority: "low", src: placesMapStillLook("forest", placesMapStillBox("forest").kind).src });
   // Under the still picture nothing else is waited for.
   if (s.still) {
-    if (!s.waking) placesMapWake();
+    if (!s.waking || s.waking.town) placesMapWake();
     placesMapAsk();
     placesMapBuild();
     return;
@@ -923,7 +924,8 @@ function placesMapCloseSheet({ toTown }) {
 const PLACES_MAP_WAKE_MS = { life: 400, words: 700, slow: 8000, off: 240 };
 const PLACES_MAP_WAKE_WORDS = { growing: "Growing the forest", slow: "Slow signal, but it's growing. The list of places is ready" };
 
-function placesMapWake() {
+// `town`: the name of the one that a page of its own is waiting for, over its 2D map. There it is the first words alone.
+function placesMapWake(town) {
   const s = placesMap3d;
   placesMapAwake();
   // It is there before its words are, or they would not be read out.
@@ -934,13 +936,23 @@ function placesMapWake() {
   placesMapStage().append(pill);
   const say = (words) => { text.textContent = words; pill.classList.add("is-there"); };
   const { life, words, slow } = PLACES_MAP_WAKE_MS;
-  s.waking = { pill, bar, land: null, timers: [
+  bar.hidden = Boolean(town);
+  s.waking = { pill, bar, town, land: null, timers: town ? [setTimeout(() => say(`Growing ${town}`), words)] : [
     setTimeout(placesMapWakeLand, life),
     setTimeout(() => say(PLACES_MAP_WAKE_WORDS.growing), words),
     setTimeout(() => say(PLACES_MAP_WAKE_WORDS.slow), slow),
   ] };
   placesMapWakeShare();
   placesMapWakePlace();
+}
+// A town's page that was opened by itself shows the 2D map until the town can come up out of it, unless the reader uses that first.
+function placesMapWakeTown(screen) {
+  const s = placesMap3d;
+  const due = screen.startsWith("town:") && s.mode === "hidden" && !s.still && !s.touched && !s.failed && !(s.map && s.map.has(screen)) && placesMapSupported();
+  const town = due ? loadedTownBySlug(placesMapSlug(screen)) : null;
+  const was = s.waking && s.waking.town;
+  if (was && (!town || town.name !== was)) placesMapAwake();
+  if (town && !s.waking) placesMapWake(town.name);
 }
 // Clumps of trees where the towns will be, in the order in which those come up, and the light. Over the picture in which the
 // towns stand already there is only the light.
@@ -970,7 +982,7 @@ function placesMapWakeLand() {
 // for that, though not for ever.
 function placesMapWoken() {
   const s = placesMap3d;
-  if (!s.waking) return Promise.resolve();
+  if (!s.waking || s.waking.town) return Promise.resolve();
   return new Promise((go) => { s.woken.push(go); setTimeout(go, PLACES_MAP_WAKE_MS.slow); });
 }
 // How much of what is needed has arrived.

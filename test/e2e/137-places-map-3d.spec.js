@@ -1478,9 +1478,11 @@ test.describe("The 3D Places map's opening", () => {
       for (const [id, { pop }] of Object.entries(frames[come].marks)) expect(pop, id).toBeGreaterThan(0.8);
       expect(last.names).toBe(TOWNS);
     } else expect(Math.max(...frames.map((at) => at.names))).toBe(0);
-    // All of it takes a little over two seconds.
-    expect(seconds(frames.length)).toBeGreaterThan(1.9);
-    expect(seconds(frames.length)).toBeLessThan(2.6);
+    // All of it takes 2.3 seconds, and what still settles after that is at rest within another half.
+    const over = seconds(frames.findIndex((at) => at.t === null));
+    expect(over).toBeGreaterThan(2.1);
+    expect(over).toBeLessThan(2.45);
+    expect(seconds(frames.length)).toBeLessThan(over + 0.55);
     expect(last.dist).toBeCloseTo(last.rest, 1);
     await expect(pill(page)).toBeHidden();
     expect(errors).toEqual([]);

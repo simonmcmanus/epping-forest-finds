@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const SOURCE = fs.readFileSync(path.join(__dirname, "..", "js", "places-map.js"), "utf8");
 // Bounds on a flat land where the 2D map is one pixel a unit.
-const TOWNS = [{ slug: "loughton", bounds: [100, 200, 140, 240] }, { slug: "epping", bounds: [300, 60, 340, 100] }];
+const TOWNS = [{ slug: "loughton", name: "Loughton", bounds: [100, 200, 140, 240] }, { slug: "epping", name: "Epping", bounds: [300, 60, 340, 100] }];
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 function deferred() {
@@ -983,6 +983,21 @@ test("the words that the forest is growing come after a moment, change when it t
   await app.settle();
   assert.equal(app.stage.dataset.mode, "forest");
   assert.deepEqual(words(), []);
+});
+
+test("a town's own page says that the town is growing over its 2D map, until it comes up or the reader uses the map", async () => {
+  for (const touched of [false, true]) {
+    const app = harness({ town: "later" });
+    const words = () => app.stage.children.filter((el) => /map-wait-pill/.test(el.className) && !/is-going/.test(el.className)).map((el) => el.children[0].textContent || "");
+    await app.show("/places/loughton/");
+    await app.settle();
+    assert.deepEqual(words(), ["Growing Loughton"]);
+    if (touched) app.uses("wheel");
+    else app.arrive();
+    await app.settle();
+    assert.equal(app.stage.dataset.mode || "hidden", touched ? "hidden" : "town");
+    assert.deepEqual(words(), []);
+  }
 });
 
 test("a forest that is there at once says nothing about waiting", async () => {
