@@ -660,24 +660,28 @@ test("with a place selected in 3D, the heading returning mid-way through the eas
   expectStableOnceStill(frames, "heading back mid-exit");
 });
 
-/** One frame callback of the move busy-waits 200 ms, so those queued behind it run long after their timestamp. */
-function stallDuringMove(page, frame) {
-  return page.evaluate((nth) => {
-    let seen = 0;
+/** Once, this share of the way through the move, a frame callback busy-waits 200 ms, so those queued behind it run long after their timestamp. */
+function stallDuringMove(page, share) {
+  return page.evaluate((at) => {
+    window.__moveStalled = false;
     const stall = () => {
-      if ((state.headingUpEntryAnim || state.viewportAnimationTo) && (seen += 1) === nth) {
+      const [start, duration] = state.viewportAnimationTo
+        ? [state.viewportAnimationStartTime, state.viewportAnimationDuration]
+        : [state.headingUpEntryAnim?.startTime, state.headingUpEntryAnim?.duration];
+      if (start != null && performance.now() - start >= at * duration) {
         const until = performance.now() + 200;
         while (performance.now() < until);
+        window.__moveStalled = true;
         return;
       }
       requestAnimationFrame(stall);
     };
     requestAnimationFrame(stall);
-  }, frame);
+  }, share);
 }
 
-for (const [idleMs, firstHeading, stallFrame] of [[0, 130], [1500, 130], [0, 8], [0, 130, 16]]) {
-test(`with a place selected and the phone already tilted${idleMs ? ` and the map idle for ${idleMs} ms` : ""}${firstHeading < 20 ? ", and a short first turn" : ""}${stallFrame ? ", on a machine that stalls mid-move" : ""}, the first compass heading carries the camera basis in with no single-frame step`, async ({ page }) => {
+for (const [idleMs, firstHeading, stallShare] of [[0, 130], [1500, 130], [0, 8], [0, 130, 0.45]]) {
+test(`with a place selected and the phone already tilted${idleMs ? ` and the map idle for ${idleMs} ms` : ""}${firstHeading < 20 ? ", and a short first turn" : ""}${stallShare ? ", on a machine that stalls mid-move" : ""}, the first compass heading carries the camera basis in with no single-frame step`, async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page);
   await page.evaluate((b) => { state.tiltBetaTarget = b; state.tiltBetaSmoothed = b; requestDraw(); }, 25);
@@ -691,7 +695,7 @@ test(`with a place selected and the phone already tilted${idleMs ? ` and the map
     await page.evaluate((ms) => { window.__idleFrom = performance.now(); window.__idleMs = ms; }, idleMs);
     await page.waitForFunction(() => performance.now() - window.__idleFrom > window.__idleMs, null, { polling: "raf", timeout: 10000 });
   }
-  if (stallFrame) await stallDuringMove(page, stallFrame); // before the trace, so its sample runs after the stall
+  if (stallShare) await stallDuringMove(page, stallShare); // before the trace, so its sample runs after the stall
   await startBasisTrace(page);
   await page.evaluate(() => { window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50); });
   await trustHeading(page, firstHeading);
@@ -701,6 +705,7 @@ test(`with a place selected and the phone already tilted${idleMs ? ` and the map
   await waitForCameraStill(page);
   await sampleStillFor(page);
   const frames = await stopBasisTrace(page);
+  if (stallShare) expect(await page.evaluate(() => window.__moveStalled), "the machine stalled mid-move").toBe(true);
   expect(frames.filter((f) => f.easing).length, "the map eased in over several frames").toBeGreaterThan(5);
   expectNoBasisStep(frames);
   expectStableOnceStill(frames, "entry");
