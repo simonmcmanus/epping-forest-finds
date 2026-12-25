@@ -41,7 +41,7 @@ const OUT = 1e7;
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
 
-export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed, few }) {
+export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed, few, called = () => 1 }) {
   const hit = (a, b, p = 3) => a[0] < b[0] + b[2] + p && a[0] + a[2] + p > b[0] && a[1] < b[1] + b[3] + p && a[1] + a[3] + p > b[1];
   const spot = (t, c) => {
     const p = t.station ? t.station.p : t.c;
@@ -567,7 +567,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const half = (q.w * q.big) / 2 + 4;
     const mx = q.big > 1 ? clamp(q.x + q.w / 2, half, w - half) : q.x + q.w / 2;
     const my = q.y + q.h / 2;
-    const [wide, high] = [(q.w + EDGE * 2) * q.big, (q.h + EDGE * 2) * q.big];
+    const out = q.big * called(t);
+    const [wide, high] = [(q.w + EDGE * 2) * out, (q.h + EDGE * 2) * out];
     g.globalAlpha = smooth(0.35, 0.9, q.a);
     g.drawImage(sprite(q, side([q.x, q.y, q.w, q.h], q.at), hot, dpr), mx - wide / 2, my - high / 2, wide, high);
     /* never less than a finger wide or high */
@@ -663,13 +664,14 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     }
     where(framed, loose);
     for (const q of tags) {
-      const want = q.on && q.base && !q.next && (always() || on === q.t.slug) ? 1 : 0;
+      const want = q.on && q.base && !q.next && (always() || on === q.t.slug) && called(q.t) ? 1 : 0;
       q.shown = calm() ? want : lerp(q.shown, want, part(want ? 0.3 : 0.14));
       if (Math.abs(q.shown - want) < 0.01) q.shown = want;
       if (q.shown !== want || q.next || (want && on === q.t.slug) || (q.shown && q.big !== 1 && always())) lively ||= !calm() || !!q.next;
+      if (called(q.t) !== 1) lively = true;
       q.a = q.shown * labels;
     }
-    for (const q of tags) if (q.shown > 0.02) pointer(q, P);
+    for (const q of tags) if (q.shown > 0.02 && called(q.t) > 0.8) pointer(q, P);
     g.globalAlpha = labels;
     for (const t of clouds(cam)) {
       g.font = font(t.fs, 700);

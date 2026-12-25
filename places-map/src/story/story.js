@@ -10,6 +10,7 @@ import { gather, signs } from './signs.js';
 import { apart, stops } from './stops.js';
 import { NEVER } from './walk-lines.js';
 import { walks } from './walks.js';
+import { NAME, wave } from './wave.js';
 
 const BASE = '/assets/home/story/';
 /* the longest that a pointer from a town's name may be, against how far the towns are apart on the screen (names.js) */
@@ -143,7 +144,7 @@ function wild(W, all, R, phone) {
   return placed;
 }
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, night, changed, tilt, dive, point, ready, up, detail, reframe }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, night, changed, tilt, dive, point, hop, covers, ready, up, detail, reframe }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   const strolls = walks({ W, scene, base, night, changed, cam, size, phone });
@@ -161,6 +162,25 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* how much of the way in it is to the train, the cows and the tag */
   let part = { rail: 0, herd: 0, tag: 0 };
   const loose = () => !looking || !!host.free?.();
+
+  /* ---------- the forest comes up over a still picture of itself, exactly as it is there and as still. Once it covers that, `done` is
+     told, and a soft wave wakes it (wave.js). `t` is how long that has been on, in seconds ---------- */
+  let waking = null;
+  const calls = wave(W);
+  function awake(dt) {
+    if (!waking || !covers()) return;
+    if (waking.done) {
+      waking.done(true);
+      waking.done = null;
+      /* nothing of the opening waits for its painting, which is as large as all of the clouds and the cows */
+      if (!oak) plantOak().catch(host.onError);
+    }
+    if (!waking.on || calm()) return void (waking = null);
+    const was = waking.t;
+    waking.t += dt;
+    for (const { t, at } of calls.towns) if (at >= was && at < waking.t) hop(t, calls.trees, calls.hop[phone() ? 0 : 1], calls.kick);
+    if (waking.t > calls.length) waking = null;
+  }
 
   /* ---------- the tagged oak, and its tag, which beats while the tree is being read ---------- */
   let oak = null;
@@ -292,6 +312,22 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     get on() {
       return !!looking;
     },
+    /* resolves when the forest covers the picture that it came up over. `on`: it wakes up then */
+    wake(on) {
+      waking?.done?.(false);
+      return new Promise((done) => {
+        waking = { t: 0, on: on && !calm(), done };
+      });
+    },
+    get waking() {
+      return !!waking;
+    },
+    /* nothing moves yet, and no name is up */
+    get asleep() {
+      return !!waking?.on && !waking.t;
+    },
+    /* how far a town's name has come out: all of it, but while the forest wakes up only once its town has hopped, with a little spring */
+    called: (t) => (waking?.on ? NAME.at(waking.t - calls.towns.find((c) => c.t === t).at - calls.name) : 1),
     /* how much of the towns' names is wanted */
     get names() {
       return looking && !dive.on ? (looking.names ?? 1) : 1;
@@ -300,7 +336,6 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     ready(kit) {
       fleet = kit.fleet;
       lead = fleet.lead;
-      plantOak().catch(host.onError);
       if (lit) relight();
     },
     /* the page has moved: `o` is { mix, names } or null for the plain map. Gives the station the followed train comes to */
@@ -405,6 +440,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     /* true while something of its own is on its way. `there`: how much of it there is to be, `dist`: how far off the camera is */
     step(dt, there, dist) {
       now += dt;
+      awake(dt);
       if (looking && looking.mix.slice(0, 2).some(([o]) => o.tagged) && view.oakTall() !== aimedAt) {
         reframe();
         changed();
@@ -413,7 +449,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const flagged = flagging(dt, there);
       const walked = strolls.step(dt, there, dist, calm());
       trees();
-      return tagged || flagged || walked;
+      return tagged || flagged || walked || !!waking;
     },
     /* what only this draws goes back to the graphics card, and is sent again when it is next drawn */
     release() {

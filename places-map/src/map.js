@@ -400,6 +400,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       trainNear: fleet.near,
       pointed: () => (dive.on || up ? null : hover || press),
       few: tale.few,
+      called: tale.called,
     });
     /* onto the graphics card one a frame */
     for (const t of [...beyond.textures, grain, cliff, ...rails.textures, ...fleet.textures, ...you.textures]) {
@@ -1646,12 +1647,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       op.value = there * clouded * (!c.alone ? stands(c.town) * (up ? 1 : bridge.stand) : c.town === up ? smooth(0.4, 1, alone) : 0);
       show(c.mesh, op.value > 0);
     }
-    if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
+    if (!calm() && !tale.asleep && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
     const slim = tale.rails(slimOf(ppu));
     fleet.place(() => there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, tale.train(stature.train(ppu, far, framed)));
     rails.narrow(slim, stature.mapped(ppu, far, framed));
     rails.fade(there);
-    veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
+    veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
     opacity(over, tale.names * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
   }
   /* how far down something is that has this much of it left */
@@ -1768,6 +1769,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (a.out === goal && a.stand === goal) Object.assign(a, { rising: false, speed: 0 });
     };
     if (growth) staging = !growth.still;
+    else if (tale.waking) staging = true;
     else if (bridge.stand !== (up || !begun ? 0 : 1)) {
       staging = true;
       change(bridge, up || !begun ? 0 : 1);
@@ -2213,7 +2215,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (where !== movedAt || (dive.on && whole) || kit?.you.lively) host.onMoved();
       movedAt = where;
     }
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening && !tale.waking, loose: !!up || !!opening || tale.waking || (!!flight && !flight.home) });
     if (finished && shown && !flight && !staging && !dive.on && !growth && !after) arrived();
     return true;
   }
@@ -2588,6 +2590,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     everything: () => edges(),
     tilt: () => S.tilt + (phone() ? 0.08 : 0),
     point: (slug) => live() && point(townBy(slug)),
+    /* a town and all that stands on it, from its middle */
+    hop: (t, amount, jump, kick) => {
+      shove(t, undefined, 0, amount, jump, false);
+      for (const m of t.marks) m.speed += kick;
+    },
+    covers: () => shown === 1 && fade === 1,
     ready: () => all,
     up: () => !!up,
     detail: (slug) => detail(townBy(slug), false),
@@ -2712,8 +2720,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       checkHerds();
       return !!kit?.you.stale;
     },
-    /* the whole forest, from nothing: the first time (`animate`) its towns spring up out of the flat land. `still`: only how that begins */
-    open({ animate = false, still = false } = {}) {
+    /* the whole forest, from nothing: the first time (`animate`) its towns spring up out of the flat land. `still`: only how that begins.
+       On the homepage it takes the place of a picture of the standing forest, and wakes up there (`wakes`, story/story.js) */
+    open({ animate = false, still = false, wakes = false } = {}) {
       reset();
       dive.stop();
       stage(null, true);
@@ -2732,7 +2741,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       refine();
       veil = 1;
       Object.assign(view, to);
-      return Promise.resolve(true);
+      if (!tale.on) return Promise.resolve(true);
+      for (const m of W.marks) Object.assign(m, { pop: 1, speed: 0 });
+      return tale.wake(wakes);
     },
     /* One town raised by itself. From the forest, or from another town, it springs up where it was tapped as the camera
        moves in and the others drop away; from the app's map it comes up out of it, or (not `animate`) fades in */

@@ -3,7 +3,7 @@
 :root {
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
   --radius-control: 12px; --radius-cell: 14px; --radius-card: 22px; --radius-pill: 999px;
-  --motion-fast: 120ms; --motion-base: 200ms; --motion-slow: 280ms; --motion-leave: 450ms; --motion-entrance: 550ms; --motion-still: 800ms;
+  --motion-fast: 120ms; --motion-base: 200ms; --motion-slow: 280ms; --motion-leave: 450ms; --motion-entrance: 550ms;
   --ease-out: cubic-bezier(.2, .7, .2, 1); --ease-spring: cubic-bezier(.2, 1.5, .4, 1);
   /* the story has two layouts, and this says which one is on, for story.js too: `beside`, the card at the left and the forest
      next to it, or `stacked`, the card along the foot of a tall, narrow screen and the forest above it */
@@ -69,23 +69,24 @@ body > .site-head a { display: inline-flex; align-items: center; min-height: 44p
 .story { position: relative; overflow-x: clip; background: var(--story-sky); }
 .story-back { position: sticky; top: 0; height: var(--story-screen); overflow: hidden; }
 .story-forest { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
-/* The still picture stands where the 3D's first frame will have the forest. .story-still is the room that the opening leaves it
+/* The still picture is the whole forest, standing, and the 3D's first frame has it in just the same place. .story-still is the room that the opening leaves it
    (`clear`, story.js), and the forest is as tall in there as the 3D makes it (`share`, places-map/src/map.js): --tall, which is
    --takes of the picture's height, with its middle at --mid. The picture's edges are lost in the sky */
-.story-still { --takes: .921; --mid: -50% -50%; --edge: 4%; position: absolute; inset: 24px 18px calc(18px + var(--consent-space, 0px)) calc(var(--story-gutter) + var(--words-wide) + 32px); container-type: size; }
+.story-still { --takes: .921; --mid: -50% -50%; --edge: 4%; --foot: 96%; position: absolute; inset: 24px 18px calc(18px + var(--consent-space, 0px)) calc(var(--story-gutter) + var(--words-wide) + 32px); container-type: size; }
 .story-still img { --tall: min(88cqh, 130cqw); --across: linear-gradient(90deg, transparent, black 16%, black 84%, transparent); --down: linear-gradient(transparent, black var(--edge), black calc(100% - var(--edge)), transparent); position: absolute; top: 50%; left: 50%; width: auto; max-width: none; height: calc(var(--tall) / var(--takes)); translate: var(--mid); -webkit-mask: var(--across), var(--down); mask: var(--across), var(--down); -webkit-mask-composite: source-in; mask-composite: intersect; }
-.story-still img[src*="/still/land-"] { --tall: min(94cqh, 86cqw); }
+/* It grows up from its foot as it arrives, which its own onload says. Without JavaScript it does so as the page opens */
+.story-still img { transform-origin: 50% var(--foot); animation: story-grown var(--motion-entrance) ease-in-out both, story-shown var(--motion-base) var(--ease-out) both; }
+.js .story-still img:not(.here) { animation-play-state: paused; }
+@keyframes story-grown { from { transform: scale(.94, .68); animation-timing-function: var(--ease-out); } 52% { transform: scale(1.012, 1.035); } 78% { transform: scale(.998, .992); } }
+@keyframes story-shown { from { opacity: 0; } }
 /* the pictures for a narrower screen, which <picture> chooses by the same shapes. The tall one has the forest standing a little
    broader than the 3D here, so it is half way between as broad and as high */
-@media (max-aspect-ratio: 1/1) { .story-still { --takes: .55; --mid: -49.8% -50%; --edge: 12%; } .story-still img[src*="/still/land-"] { --takes: .53; --mid: -50.8% -50%; } }
-@media (max-aspect-ratio: 3/5) { .story-still { --takes: .579; --mid: -51.9% -46%; } .story-still img[src*="/still/land-"] { --takes: .557; --mid: -51.9% -46%; } }
+@media (max-aspect-ratio: 1/1) { .story-still { --takes: .55; --mid: -49.8% -50%; --edge: 12%; --foot: 77%; } }
+@media (max-aspect-ratio: 3/5) { .story-still { --takes: .579; --mid: -51.9% -46%; --foot: 75%; } }
 /* in a narrow room the 3D leaves the towns' names more of it, and has the land a little to the right */
-@container (max-width: 559px) {
-  .story-still img { left: calc(50% + 2cqw); }
-  .story-still img[src*="/still/land-"] { --tall: min(88cqh, max(320px, 100cqh - 144px), 121cqw, 363cqw - 926px); }
-}
+@container (max-width: 559px) { .story-still img { left: calc(50% + 2cqw); } }
 @supports not (height: 1cqh) { .story-still img { height: 100%; } }
-.story.is-live .story-still { opacity: 0; transition: opacity var(--motion-still) var(--ease-out); }
+.story.is-covered .story-still { visibility: hidden; }
 .story-stops { position: relative; z-index: 2; margin-top: calc(-1 * var(--story-screen)); pointer-events: none; }
 .story-stops :is(a, button, input, label, .stop-card, .turns-card, .ending, .hero-intro) { pointer-events: auto; }
 .story.is-leaving .story-stops { opacity: 0; transition: opacity var(--motion-leave) ease; }
@@ -147,7 +148,9 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .hero-intro { width: var(--words-wide); max-width: 100%; transition: opacity var(--motion-slow); }
 .hero-intro h1 { margin: 0; font-family: var(--display-font); font-size: clamp(2.3rem, 4.3vw, 4rem); font-weight: 600; line-height: 1; }
 .hero-sub { margin: var(--space-5) 0 0; font-size: 1.12rem; }
-.cue { position: absolute; bottom: 50px; left: var(--story-gutter); translate: 0 calc(-1 * var(--consent-space, 0px)); transition: translate var(--motion-slow) var(--ease-out), opacity var(--motion-slow); display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 700; white-space: nowrap; }
+.cue { position: absolute; bottom: 50px; left: var(--story-gutter); translate: 0 calc(-1 * var(--consent-space, 0px)); transition: translate var(--motion-slow) var(--ease-out), opacity var(--motion-slow); display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 700; color: inherit; text-decoration: none; white-space: nowrap; }
+/* as tall as a finger needs, and looks no larger for it */
+.cue::before { position: absolute; top: 50%; right: 0; left: 0; height: 44px; translate: 0 -50%; content: ""; }
 .cue svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; animation: story-nod 1.8s ease-in-out infinite; }
 @keyframes story-nod { 50% { transform: translateY(5px); } }
 /* it goes where the words need its place */
