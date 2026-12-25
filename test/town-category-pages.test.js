@@ -70,8 +70,6 @@ function cards(html) {
 }
 const decode = (value) => String(value || "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 
-const htmlName = (town) => town.name.replace(/&/g, "&amp;");
-
 test("a category page exists for exactly the (town, category) pairs that have places", () => {
   const expected = [];
   for (const town of TOWNS) for (const category of CATEGORIES) if (expectedPlaces(town, category).length > 0) expected.push(`${town.slug}/${category.slug}`);
@@ -148,7 +146,7 @@ test("the page's count equals the town page's button and the heading says it", (
     if (tile) assert.equal(Number(tile[1].replace(/,/g, "")), count, `${town.slug}/${category.slug}: the tile says ${count}`);
     const html = readPage(town, category);
     assert.equal(cards(html).length, count);
-    assert.match(html, new RegExp(`<h1 id="inspectorTitle">${category.label} in ${htmlName(town)}</h1>`));
+    assert.match(html, new RegExp(`<h1 id="inspectorTitle">${category.label} in ${town.name}</h1>`));
     assert.match(html, new RegExp(`<p id="inspectorType" class="type">${count} ${count === 1 ? category.singular : category.noun} in the (?:parish|area)</p>`));
   }
 });
@@ -156,7 +154,7 @@ test("the page's count equals the town page's button and the heading says it", (
 test("every category page has a visible link back to its town page, and no rewards", () => {
   for (const { town, category } of WRITTEN) {
     const html = readPage(town, category);
-    const crumb = new RegExp(`<a class="town-crumb-link" href="/places/${town.slug}/" aria-label="Back to ${htmlName(town)}"><span aria-hidden="true">‹ ${htmlName(town)}</span></a></div>`);
+    const crumb = new RegExp(`<a class="town-crumb-link" href="/places/${town.slug}/" aria-label="Back to ${town.name}"><span aria-hidden="true">‹ ${town.name}</span></a></div>`);
     assert.match(html, crumb, `${town.slug}/${category.slug}: breadcrumb to the town page`);
     // The breadcrumb comes before the filter rail and the list, at the top of the panel.
     assert.ok(html.indexOf("town-crumb") < html.indexOf('class="filter-rail'), "above the rail");
@@ -178,7 +176,7 @@ test("each page has its own title, description and canonical, is indexable and i
     const description = /<meta name="description" content="([^"]*)">/.exec(html)[1];
     const canonical = /<link rel="canonical" href="([^"]*)">/.exec(html)[1];
     assert.equal(canonical, `https://www.eppingforestfinds.uk/places/${town.slug}/${category.slug}/`);
-    assert.ok(title.includes(htmlName(town)) && title.startsWith(String(count)), `${title}: says what and where`);
+    assert.ok(title.includes(town.name) && title.startsWith(String(count)), `${title}: says what and where`);
     assert.ok(!/noindex/i.test(html), "indexable");
     assert.equal((html.match(/<link rel="canonical"/g) || []).length, 1);
     assert.match(html, new RegExp(`<meta property="og:url" content="${canonical.replace(/[.]/g, "\\.")}">`));
@@ -291,8 +289,8 @@ test("every town has a generated Nearby page: town heading, tab strip with Nearb
   const locs = collectUrls(SITE).map((url) => url.loc);
   for (const town of TOWNS) {
     const html = fs.readFileSync(path.join(SITE, "places", town.slug, "nearby", "index.html"), "utf8");
-    assert.match(html, new RegExp(`<h1 id="inspectorTitle">Places in ${htmlName(town)}</h1>`));
-    assert.match(html, new RegExp(`<title>Places in ${htmlName(town)}( \\||</title>)`));
+    assert.match(html, new RegExp(`<h1 id="inspectorTitle">Places in ${town.name}</h1>`));
+    assert.match(html, new RegExp(`<title>Places in ${town.name} \\| `));
     assert.ok(html.includes(`<link rel="canonical" href="https://www.eppingforestfinds.uk/places/${town.slug}/nearby/">`), "self canonical");
     assert.match(html, /<a class="town-tab is-on" href="[^"]*\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);
     assert.match(html, /<section class="nearby-category-results" aria-label="Places, nearest the centre first">/);

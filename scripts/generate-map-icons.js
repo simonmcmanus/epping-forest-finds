@@ -55,7 +55,7 @@ function quantise(png) {
 
 // A town's landmark picture (town-<slug>.png) is the About figure, not a map icon: its master is already the trimmed, non-square file that is served, and js/towns.js TOWN_FIGURE_SIZES gives its display size.
 function isTownLandmarkPicture(file) {
-  return /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|walthamstow|leyton|forest-gate|waltham-abbey|high-beach)\.png$/.test(file);
+  return /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|walthamstow|leyton|waltham-abbey|high-beach)\.png$/.test(file);
 }
 
 function contentBox(data, width, height) {

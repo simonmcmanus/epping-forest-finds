@@ -80,7 +80,7 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 72,115 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Forest Gate in the south.
+> A free, offline map of Epping Forest, open to everyone. Find 72,115 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
@@ -461,7 +461,7 @@ The homepage and the weekly ledger currently do not link to each other. They
 should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
-The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the thirteen
+The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the twelve
 `/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
 `assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
 

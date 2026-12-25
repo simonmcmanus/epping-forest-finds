@@ -25,7 +25,7 @@ const TOWNS_FILE = "data/towns.json";
 // out of the file (and out of the icon registry) until they launch.
 const V1_TOWN_SLUGS = [
   "loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford",
-  "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "waltham-abbey", "high-beach",
+  "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey", "high-beach",
 ];
 const LATER_TOWN_SLUGS = ["abridge"];
 const KNOWN_TOWN_SLUGS = new Set([...V1_TOWN_SLUGS, ...LATER_TOWN_SLUGS]);

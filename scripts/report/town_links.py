@@ -20,8 +20,6 @@ ALIASES = {
     "South Woodford": "woodford",
     "North Chingford": "chingford",
     "High Beech": "high-beach",
-    "Forest Gate": "forest-gate",
-    "Manor Park": "forest-gate",
 }
 
 # Comments, raw-text elements (whole), then any tag; quoted attribute values may hold ">".

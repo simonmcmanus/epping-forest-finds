@@ -170,7 +170,7 @@ test("data/towns.json holds the v1 towns in precedence order", () => {
   assert.deepEqual(towns.map((t) => t.slug), V1_TOWN_SLUGS);
   assert.deepEqual(V1_TOWN_SLUGS, [
     "loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford",
-    "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "waltham-abbey", "high-beach",
+    "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey", "high-beach",
   ]);
   const highBeach = towns.find((t) => t.slug === "high-beach");
   assert.equal(highBeach.parish, false);
@@ -178,7 +178,7 @@ test("data/towns.json holds the v1 towns in precedence order", () => {
   assert.deepEqual(highBeach.border[0], highBeach.border[highBeach.border.length - 1], "a closed ring");
   assert.ok(highBeach.border.length > 100, "a real ward outline, not a hand-built circle");
   assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "the centre point is in High Beach");
-  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "waltham-abbey", "high-beach"];
+  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey", "high-beach"];
   for (const town of towns) {
     // The ONS ward unions, High Beach included, are areas, not parishes.
     assert.equal(town.parish, !wardUnions.includes(town.slug), `${town.slug} parish flag`);
@@ -230,11 +230,11 @@ test("only a real polygon claims OpenStreetMap, and approximate shapes claim no 
   }
 });
 
-test("Chingford, Woodford, Wanstead, Leytonstone, Walthamstow, Leyton, Forest Gate, Waltham Abbey and High Beach have real ONS ward borders and no longer read as approximate", () => {
+test("Chingford, Woodford, Wanstead, Leytonstone, Walthamstow, Leyton, Waltham Abbey and High Beach have real ONS ward borders and no longer read as approximate", () => {
   const towns = loadTowns(ROOT);
   const { townAboutMarkup, townCategoryCountLine } = require("../js/towns.js");
   const escape = (value) => String(value);
-  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "waltham-abbey", "high-beach"]) {
+  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey", "high-beach"]) {
     const town = towns.find((t) => t.slug === slug);
     assert.equal(town.borderQuality, "ons_ward_union", `${slug} border quality`);
     assert.equal(town.parish, false, `${slug} is a ward union, not a parish`);
@@ -301,7 +301,7 @@ function sharedBorderMetres(town, other) {
 
 test("each southern town's About tab lists as neighbouring places exactly the towns it shares a border with", () => {
   const towns = loadTowns(ROOT);
-  for (const slug of ["woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "waltham-abbey"]) {
+  for (const slug of ["woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey"]) {
     const town = towns.find((t) => t.slug === slug);
     const touching = towns.filter((other) => other !== town && sharedBorderMetres(town, other) > 100).map((other) => other.slug);
     assert.deepEqual([...town.neighbours].sort(), touching.sort(), slug);
@@ -683,7 +683,7 @@ test("royalSourcesMarkup is one Sources section of safe new-tab links; the fact 
 test("each town's About picture is shown at its own proportions, so it never stretches or shifts", () => {
   const { townAboutMarkup } = require("../js/towns.js");
   const towns = loadTowns(ROOT);
-  for (const town of towns.filter((t) => t.icon)) {
+  for (const town of towns) {
     const file = fs.readFileSync(path.join(ROOT, RULES.ICON_PATHS[town.icon]));
     const ratio = file.readUInt32BE(16) / file.readUInt32BE(20);
     const iconHtml = (name, cls) => `<img class="${cls}" src="${name}.png" alt="" loading="eager" decoding="sync">`;

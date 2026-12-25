@@ -68,7 +68,7 @@ test("a walk card has its length, time, coins, badge, link and stops", () => {
 
 test("towns and forest come with borders, and every picture referenced is in the folder", () => {
   assert.equal(data.schema, 1);
-  assert.equal(data.towns.length, 13);
+  assert.equal(data.towns.length, 12);
   const loughton = data.towns.find((town) => town.slug === "loughton");
   assert.ok(loughton.polygons[0].length > 20);
   assert.ok(data.forest.polygons.length > 0 && data.forest.polygons[0][0].length === 2);

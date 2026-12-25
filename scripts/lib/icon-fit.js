@@ -40,7 +40,7 @@ const UI_ONLY_ICONS = new Set([
 
 /** The registry entries that are drawn inside the map pointer. */
 // A town's landmark picture (town-<slug>) is the About figure: trimmed, non-square page artwork, never a map pin.
-const TOWN_LANDMARK_PICTURE = /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|walthamstow|leyton|forest-gate|waltham-abbey|high-beach)$/;
+const TOWN_LANDMARK_PICTURE = /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|walthamstow|leyton|waltham-abbey|high-beach)$/;
 
 function mapIconEntries(iconPaths) {
   // town-*-badge and walk-badge-* are page/UI artwork, never map pins. monarch-* are the tree
