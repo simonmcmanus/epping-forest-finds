@@ -175,3 +175,16 @@ test("a claim the register has since adopted is still stale", () => {
   const register = new Map([["tree:42", { lat: north(40), lon: LISTED.lon }]]);
   assert.equal(compute(three(), ACCOUNTS, register).overlay["tree:42"], undefined);
 });
+
+// One later claim naming the old spot must not bring back the claims the register has adopted.
+for (const [name, extra, owners] of [
+  ["signed-in", {}, ACCOUNTS],
+  ["anonymous", {}, Object.fromEntries("abc".split("").map((l) => [device(l), `account-${l}`]))],
+  ["inaccurate", { accuracy: 90 }, ACCOUNTS],
+]) {
+  test(`a later ${name} claim naming the old spot does not revive adopted claims`, () => {
+    const register = new Map([["tree:42", { lat: north(40), lon: LISTED.lon }]]);
+    const later = moved("report-0009", "d", 0, 48, { targetLat: north(40), ...extra });
+    assert.equal(compute([...three(), later], owners, register).overlay["tree:42"], undefined);
+  });
+}

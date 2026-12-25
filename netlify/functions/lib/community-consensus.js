@@ -278,12 +278,14 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     return at && Number.isFinite(at.lat) && Number.isFinite(at.lon) ? at : null;
   };
   // A MOVED claim the register has since adopted: made against an older position, naming about where it is now.
-  // A claim made of the tree at a spot walkers claimed it moved to (the card draws it there once confirmed) is not
-  // one: it is a walker saying the tree is back at the listed position, and it counts against the move.
-  const claimedSpots = new Map(); // target -> the elsewhere spots its MOVED claims name
+  // Not one made of the tree where an earlier claim said it had moved to (the card draws it there once confirmed):
+  // that is a walker saying the tree is back at the listed position, and it counts against the move. Only an older,
+  // counted, signed-in claim names such a spot, so a later claim cannot bring back the ones the register adopted.
+  const signedIn = (r) => Boolean(owners && owners[r.deviceId]);
+  const claimedSpots = new Map(); // target -> the signed-in, counted claims naming a spot elsewhere
   for (const r of valid) {
     const listed = r.kind === "tree" && r.status === "MOVED" ? listedOf(r.target) : null;
-    if (!listed || distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= NEAR_METRES * 2) continue;
+    if (!listed || !signedIn(r) || !counts(r) || distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= NEAR_METRES * 2) continue;
     if (!claimedSpots.has(r.target)) claimedSpots.set(r.target, []);
     claimedSpots.get(r.target).push(r);
   }
@@ -291,11 +293,11 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     const listed = r.kind === "tree" && r.status === "MOVED" ? listedOf(r.target) : null;
     return !!listed && distanceMetres(listed.lat, listed.lon, r.targetLat, r.targetLon) > NEAR_METRES
       && distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= NEAR_METRES * 2
-      && !(claimedSpots.get(r.target) || []).some((c) => distanceMetres(c.newLat, c.newLon, r.targetLat, r.targetLon) <= NEAR_METRES);
+      && !(claimedSpots.get(r.target) || []).some((c) => (c.ts || 0) < (r.ts || 0)
+        && distanceMetres(c.newLat, c.newLon, r.targetLat, r.targetLon) <= NEAR_METRES);
   };
   // Confirmed moves, by tree. Only signed-in walkers can move a tree (device ids are free to mint; accounts are not),
   // so anonymous claims only ever question it. Without the register, only the move already published stands.
-  const signedIn = (r) => Boolean(owners && owners[r.deviceId]);
   const movedHistory = new Map();
   for (const r of valid) {
     if (r.kind !== "tree" || r.status !== "MOVED" || !signedIn(r) || isStale(r) || !counts(r)) continue;
