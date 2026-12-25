@@ -194,25 +194,24 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     const list = await lastList(page);
     expect(list.trees.length).toBeGreaterThan(0);
     const kinds = list.places.map((place) => place.kind);
-    expect(new Set(kinds)).toEqual(new Set(["pubs", "plaques", "ponds_streams"]));
+    // Cows are where the app last fetched them; events are listed when there are any about.
+    expect(new Set(kinds.filter((kind) => kind !== "events"))).toEqual(new Set(["pubs", "plaques", "ponds_streams", "cows"]));
     for (const kind of new Set(kinds)) expect(kinds.filter((k) => k === kind).length).toBeLessThanOrEqual(15);
     await page.evaluate(() => { setOverviewFilters(["cafes"]); });
     await expect.poll(async () => (await lastList(page)).places.map((place) => place.kind)[0]).toBe("cafes");
     expect((await lastList(page)).trees).toEqual([]);
   });
 
-  test("with only cows and events on it is not asked, and the card is told it has nothing to list", async ({ page }) => {
-    await openNearby(page, { filters: ["cows", "events"] });
-    await page.evaluate(() => selectOverview());
-    await waitForUiToSettle(page);
-    await expect(sheet(page)).toHaveCount(0);
-    // A set the card can list brings the question back.
-    await page.evaluate(() => setOverviewFilters(["pubs"]));
+  test("with only cows on it asks, and hands over the fetched cows and what to say when none is near", async ({ page }) => {
+    await openNearby(page, { filters: ["cows"] });
+    await page.waitForFunction(() => state.cows.length > 0);
     await accept(page);
-    expect(await lastList(page)).not.toHaveProperty("nothing");
-    await page.evaluate(() => setOverviewFilters(["cows"]));
-    await expect.poll(async () => (await lastList(page)).nothing).toBe(true);
-    expect(await lastList(page)).toMatchObject({ trees: [], places: [] });
+    await expect.poll(async () => (await lastList(page)).places?.[0]?.kind).toBe("cows");
+    const list = await lastList(page);
+    expect(list.empty.icons).toEqual(["cow"]);
+    expect(list.empty.text).toMatch(/^No cows within \d+ min$/);
+    await page.evaluate((path) => window.__lock.open(`eppingforestfinds://open${path}`), list.places[0].path);
+    await expect(page).toHaveURL(/#cow=/);
   });
 
   test("without the walks beta the card is given no walks", async ({ page }) => {

@@ -80,17 +80,19 @@ private struct Words {
     let near: [ForestWalkActivityAttributes.NearbyItem]
     let walk: ForestWalkActivityAttributes.NearbyItem?
     let linkTitle: String?
+    let empty: [String]?
 
     init(_ context: ActivityViewContext<ForestWalkActivityAttributes>) {
         let state = context.state
         var stale = false
-        if #available(iOS 16.2, *) { stale = context.isStale && state.distance != nil }
+        if #available(iOS 16.2, *) { stale = context.isStale && (state.distance != nil || state.empty != nil) }
         headline = stale ? "Looking for your location" : state.headline
         detail = stale ? state.position : state.detail
         distance = stale ? nil : state.distance
         near = stale ? [] : state.near ?? []
         walk = stale ? nil : state.walk
         linkTitle = stale && state.others != nil ? nil : state.linkTitle
+        empty = stale ? nil : state.empty
     }
 }
 
@@ -424,9 +426,10 @@ private struct EndWalk: View {
     }
 }
 
-/// The nearby lock screen card: the closest find large, then at most one more and the nearest walk on small rows. The
-/// system cuts a card off at 160 pt, so lines do not wrap (bar the waiting sentence), text stops growing early, soonest
-/// when there are rows, and the rows close up when the roomier spacing does not fit.
+/// The nearby lock screen card: the town's name, then the closest find large and one small row (the nearest walk, else
+/// one more find), or the filters' pictures when nothing is within reach. The system cuts a card off at 160 pt, so lines do
+/// not wrap (bar the waiting sentence), text stops growing early, soonest when there are rows, and the spacing closes up
+/// when the roomier one does not fit.
 private struct NearbyCard: View {
     let state: ForestWalkActivityAttributes.ContentState
     let words: Words
@@ -438,6 +441,7 @@ private struct NearbyCard: View {
 
     var body: some View {
         ViewThatFits(in: .vertical) {
+            layout(gap: Space.s3)
             layout(gap: Space.s2)
             layout(gap: Space.s1)
         }
@@ -446,16 +450,23 @@ private struct NearbyCard: View {
 
     private func layout(gap: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(state.title).lineLimit(1)
-                Spacer()
+            HStack(spacing: Space.s2) {
+                if let icon = state.townIcon { Picture(path: "icons/\(icon).png", points: 22).frame(width: 20, height: 22) }
+                Text(state.title).font(Fonts.heading(16)).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
                 if let trailing = state.trailing { Text(trailing).lineLimit(1) }
                 // No height of its own: the card must stay within 160 pt.
                 FiltersLink(font: Fonts.small)
             }
             .font(.caption)
             .foregroundStyle(Theme.muted)
-            hero.padding(.top, Space.s1)
+            if let icons = words.empty {
+                empty(icons).padding(.top, Space.s1)
+            } else {
+                hero.padding(.top, gap == Space.s1 ? Space.s1 : Space.s2)
+            }
             if let title = words.linkTitle, let url = state.linkURL {
                 verify(title, url)
             }
@@ -470,8 +481,23 @@ private struct NearbyCard: View {
             }
         }
         .padding(.horizontal, Space.s4)
-        .padding(.top, Space.s3)
+        .padding(.top, gap == Space.s1 ? Space.s2 : Space.s3)
         .padding(.bottom, rows.isEmpty ? Space.s3 : Space.s1)
+    }
+
+    /// Nothing within reach: the pictures of the filters that are on, over the line naming them.
+    private func empty(_ icons: [String]) -> some View {
+        VStack(spacing: Space.s1) {
+            HStack(spacing: Space.s4) {
+                ForEach(Array(icons.enumerated()), id: \.offset) { _, icon in
+                    Picture(path: "icons/\(icon).png", points: 28).frame(width: 28, height: 28)
+                }
+            }
+            Text(words.headline).font(Fonts.heading(18)).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     /// The closest find, or why there is none.

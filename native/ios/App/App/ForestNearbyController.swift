@@ -2,58 +2,6 @@ import ActivityKit
 import CoreLocation
 import UIKit
 
-/// The trees, places and walks js/nearby-lockscreen.js hands over to choose from, never the person's position.
-struct ForestNearbyList: Codable {
-    struct Tree: Codable {
-        var key: String
-        var name: String
-        var tag: String
-        var lat: Double
-        var lon: Double
-        /// What a verify of it pays; nil for nothing.
-        var coins: Int?
-        /// The name its reports are filed under ("tree:<record>").
-        var target: String?
-        /// The tree that pays the first-adventure reward.
-        var adventure: Bool?
-    }
-
-    struct Place: Codable {
-        /// The filter it is listed under.
-        var kind: String
-        var name: String
-        var lat: Double
-        var lon: Double
-        var icon: String
-        /// The website path the app opens for it.
-        var path: String
-        var station: Bool?
-    }
-
-    struct Walk: Codable {
-        var name: String
-        var lat: Double
-        var lon: Double
-        var path: String
-    }
-
-    var v: Int
-    /// Whether this person can earn coins: without it the card says nothing about them.
-    var coins: Bool
-    /// How close a tree or place has to be to count as nearby: the app's walking radius. Stations and walks go further.
-    var withinMetres: Double
-    /// Nil while the client does not know yet; empty when there is nothing to show.
-    var trees: [Tree]?
-    /// Nil and empty as for `trees`.
-    var places: [Place]?
-    /// Empty for someone who does not see walks.
-    var walks: [Walk]?
-    /// The filters that are on have nothing this card can list.
-    var nothing: Bool?
-    /// Where the Verify button sends a check; nil for no button.
-    var verify: ForestVerifyContext?
-}
-
 private struct ForestNearbyState: Codable {
     var session: Double
     var ended = false
@@ -189,6 +137,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         if merged.trees == nil { merged.trees = list?.trees }
         if merged.places == nil { merged.places = list?.places }
         if merged.walks == nil { merged.walks = list?.walks }
+        if merged.towns == nil { merged.towns = list?.towns }
         list = merged
         shareWithWatch()
     }
@@ -428,6 +377,12 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         content.symbol = "leaf.fill"
         content.others = []
         content.glance = ForestGlance(face: .message)
+        let location = fix.flatMap { abs($0.timestamp.timeIntervalSinceNow) <= ForestVerify.fixLifetime ? $0 : nil }
+        if let here = location {
+            let heading = ForestNearbyCard.heading(lat: here.coordinate.latitude, lon: here.coordinate.longitude, towns: list?.towns)
+            content.title = heading.title
+            content.townIcon = heading.icon
+        }
         if let notice = notice, notice.until > Date() {
             var link = URLComponents()
             link.scheme = "eppingforestfinds"
@@ -444,7 +399,6 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
             }
             return content
         }
-        let location = fix.flatMap { abs($0.timestamp.timeIntervalSinceNow) <= ForestVerify.fixLifetime ? $0 : nil }
         guard let here = location, let list = list else {
             trend = ForestTrend()
             return content
@@ -460,20 +414,22 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         // A tree to verify comes before anything that happens to be a step closer.
         guard let first = all.first(where: { $0.item.here }) ?? all.first else {
             trend = ForestTrend()
-            let never = list.nothing == true
-            content.headline = never ? "Nothing to show" : "Nothing close by"
-            content.detail = never ? "Your filters have nothing this card can list" : "We'll show something when you get near"
+            if let empty = list.empty {
+                content.headline = empty.text
+                content.empty = empty.icons
+            } else {
+                content.headline = "Nothing close by"
+                content.detail = "We'll show something when you get near"
+            }
             return content
         }
         content.url = first.url
         content.distance = ForestWalkController.distanceText(first.metres)
         content.symbol = Self.symbol(for: first.kind)
         let atTree = first.item.here
-        // What the lock screen card draws; the strings below are the Dynamic Island's. One more find, of another kind
-        // where there is one.
-        let others = all.filter { $0.url != first.url }
-        let second = others.first { $0.kind != first.kind } ?? others.first
-        content.near = [first.item] + (atTree ? [] : second.map { [$0.item] } ?? [])
+        // What the lock screen card draws; the strings below are the Dynamic Island's.
+        content.near = ForestNearbyCard.finds([first] + all.filter { $0.url != first.url }, atTree: atTree,
+                                              walk: content.walk != nil) { $0.kind }.map { $0.item }
         var glance = ForestWalkController.wayGlance(from: here, lat: first.lat, lon: first.lon, name: first.item.name,
                                                     key: first.url?.absoluteString ?? first.item.name, trend: &trend)
         // A place has its own picture on the Watch card; a tree has the app's.

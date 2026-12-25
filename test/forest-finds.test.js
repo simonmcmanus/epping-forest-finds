@@ -22053,6 +22053,77 @@ test("each tree on the lock screen carries the coins a verify of it pays", () =>
   setCommunityOverlay(0, {});
 });
 
+// The nearby card's inputs around one spot, with a place loaded so the app's place data counts as in.
+function nearbyCardInputs(filters, over = {}) {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  app.state.landmarks = [{ name: "Far Hall", category: "public_hall", categoryTags: ["public_hall"], ...makePoint(app, 51.7, 0.2) }];
+  app.state.cowLastUpdatedAt = 1000;
+  return { here, treesOn: filters.includes("trees"), placeFilters: filters.filter((key) => key !== "trees"), walksMember: false,
+    coins: false, withinMetres: Math.round(app.walkingDistanceToMetres(30)), verified: new Set(), ...over };
+}
+const nearbyCardEmpty = (list) => list.empty && { icons: Array.from(list.empty.icons), text: list.empty.text };
+
+test("the lock screen card lists the cows the app last fetched, nearest first", () => {
+  const inputs = nearbyCardInputs(["cows"]);
+  app.state.cows = [["7", 51.6630], ["3", 51.6614], ["9", 51.75]].map(([serialNo, latitude]) => ({ serialNo, type: "cow", ...makePoint(app, latitude, 0.0431) }));
+  const list = app.nearbyLockList(inputs);
+  assert.deepEqual(Array.from(list.places, (place) => [place.kind, place.name, place.icon, place.lat]),
+    [["cows", "Cow", "cow", 51.6614], ["cows", "Cow", "cow", 51.663]]);
+  assert.match(list.places[0].path, /^\/nearby#cow=.*3$/);
+});
+
+test("the lock screen card with nothing near names the filters and shows their icons", () => {
+  const empty = (filters, over) => nearbyCardEmpty(app.nearbyLockList(nearbyCardInputs(filters, over)));
+  assert.deepEqual(empty(["bus"]), { icons: ["bus"], text: "No bus stops within 30 min" });
+  assert.deepEqual(empty(["pubs", "cows"]), { icons: ["cow", "beer"], text: "No cows or pubs within 30 min" });
+  assert.deepEqual(empty(["trees"], { withinMetres: Math.round(app.walkingDistanceToMetres(10)) }), { icons: ["tree"], text: "No trees within 10 min" });
+  assert.deepEqual(empty(["events"]), { icons: ["event"], text: "No events within 30 min" });
+  assert.deepEqual(empty(["trees", "pubs", "cafes", "shops", "bus", "parking"]),
+    { icons: ["tree", "beer", "cafe", "shop"], text: "Nothing in your filters within 30 min" });
+  for (const filter of app.FILTER_SUBFILTERS.map((subfilter) => subfilter.key).filter((key) => key !== "walks")) {
+    const one = empty([filter]);
+    assert.equal(one.icons.length, 1, filter);
+    assert.ok(app.iconPath(one.icons[0]), `${filter} has a picture`);
+    assert.match(one.text, /^No .+ within 30 min$/, filter);
+  }
+});
+
+test("the lock screen card never says there are no cows before it knows where they are", () => {
+  const unknown = (filters) => {
+    const inputs = nearbyCardInputs(filters);
+    app.state.cowLastUpdatedAt = null;
+    return nearbyCardEmpty(app.nearbyLockList(inputs));
+  };
+  assert.deepEqual(unknown(["cows"]), { icons: ["cow"], text: "No cow positions yet" });
+  assert.deepEqual(unknown(["cows", "pubs"]), { icons: ["beer"], text: "No pubs within 30 min" });
+});
+
+test("the lock screen card does not say there are no trees when the ones near are already verified", () => {
+  const inputs = nearbyCardInputs(["trees"]);
+  app.state.trees = [{ id: 1, tagNumber: 1001, commonName: "Oak", ...makePoint(app, 51.6613, 0.0431) }];
+  inputs.verified = new Set([app.communityTreeTarget(app.state.trees[0])]);
+  assert.equal(app.nearbyLockList(inputs).empty.text, "No unverified trees within 30 min");
+});
+
+test("the lock screen card is told the borders of the towns around, to head itself with the one the reader is in", () => {
+  const before = app.loadedTowns();
+  try {
+    app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+    const inputs = nearbyCardInputs(["pubs"]);
+    const [town] = TOWN_FIXTURE_TOWNS();
+    inputs.here = makePoint(app, town.border[0][1], town.border[0][0]);
+    const sent = app.nearbyLockList(inputs).towns;
+    assert.ok(sent.some((entry) => entry.slug === town.slug && entry.name === town.name && entry.border.length === town.border.length));
+    inputs.here = makePoint(app, 52.9, -1.1);
+    assert.equal(app.nearbyLockList(inputs).towns.length, 0, "no town is sent from far away");
+    app.setLoadedTowns(null);
+    assert.equal(app.nearbyLockList(inputs).towns, undefined, "not known yet");
+  } finally {
+    app.setLoadedTowns(before ? { towns: before } : null);
+  }
+});
+
 test("a tree is high value only while checking it could still earn this walker something", () => {
   const base = { enabled: true, target: "tree:1", loaded: true, entry: undefined, reported: false };
   const kind = (over) => app.communityHighValueKind({ ...base, ...over });
