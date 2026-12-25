@@ -193,6 +193,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         t.grazed.box.value.set(...box);
         t.grazed.of = own.map((h) => h.id).join();
       }
+      t.keeps = own.length ? (x, y, high) => fits(own, x, y, high) : null;
       t.changing = !!t.trees;
     }
     land.stale = true;

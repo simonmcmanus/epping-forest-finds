@@ -22,7 +22,7 @@ export const close = (a, b, size) => Math.hypot((a[0] - b[0]) / ACROSS, (a[1] - 
 export const MORE = [0.8, 0.65, 0.5, 0.36];
 /* the grid the ground and the trees are told by, in map units: how large the trees are from far off and from near */
 const TEXEL = 0.2;
-const TREES = [3.1, 1];
+const TREES = [3.1, 0.4];
 
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
@@ -130,7 +130,7 @@ export function meadows(W) {
   const hides = (m, X, Y, high) => m.sight.some(([a, b]) => Math.abs(a - X) < high * 0.38 + 0.2 && b < Y + 0.35 && b > Y - high * 0.95);
   const stands = (list, x, y, high) => {
     const [X, Y] = view(x, y);
-    return !list.some((m) => hides(m, X, Y, high));
+    return !list.some((m) => Math.abs(x - m.q[0]) < 7 && Math.abs(y - m.q[1]) < 7 && hides(m, X, Y, high));
   };
 
   /* What the ground and the trees of a town are told of its herds: red is their pasture, green where no tree stands from far
