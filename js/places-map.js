@@ -28,8 +28,9 @@ const PLACES_MAP_SCROLLED_PX = 8;
 const PLACES_MAP_SETTLED_MS = 80;
 // How soon a town page asks again whether its map has come to rest.
 const PLACES_MAP_RETRY_MS = 200;
-// The filters that the 2D map answers with lines or areas on the ground, not only pins.
-const PLACES_MAP_LINES = new Set(["walks", "waymarked_trails", "ponds_streams"]);
+// What the 2D map shows better than a few pins can: walks, trails and water are lines and areas on the ground, and trees come
+// by the thousand, which would be five groups on the whole town.
+const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails", "ponds_streams", "trees"]);
 // The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
 const PLACES_MAP_DROP_PX = 26;
 const PLACES_MAP_DROP_LATER_MS = 180;
@@ -102,9 +103,9 @@ function placesMapScreen() {
   return placesMapPinnable() ? `town:${slug}` : "none";
 }
 // A category page, or a town's Nearby tab with only some filters on, is the raised town with the pins of what was chosen. Not
-// a group of pins that was opened on the 2D map, nor what is more than a pin there: walks and trails are lines.
+// what the 2D map shows better, nor a group of pins that was opened on it.
 function placesMapPinnable() {
-  return !state.nearbyAnchor && !state.clusterExpanded && !state.overviewFilters.some((key) => PLACES_MAP_LINES.has(key));
+  return !state.nearbyAnchor && !state.clusterExpanded && !state.overviewFilters.some((key) => PLACES_MAP_FLAT.has(key));
 }
 // Whether the raised town that is the screen has pins on it: any address of a town but its own page.
 function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.location.pathname); }
