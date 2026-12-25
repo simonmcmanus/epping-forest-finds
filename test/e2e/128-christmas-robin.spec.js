@@ -106,6 +106,17 @@ async function expectAtRest(page) {
   await expect.poll(() => page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
 }
 
+// Performances are short, so their starts are recorded in the page rather than looked for by a class still being there.
+const recordMoves = (page) => page.evaluate(() => {
+  window.__robinMoves = [];
+  document.addEventListener("animationstart", (event) => window.__robinMoves.push(event.animationName), true);
+});
+// Waits until `times` animations matching `pattern` have started since recordMoves.
+const moveStarted = (page, pattern, times = 1) => page.waitForFunction(
+  ([source, count]) => window.__robinMoves.filter((name) => new RegExp(source).test(name)).length >= count,
+  [pattern, times],
+);
+
 // Beside the side panel (the desktop layout), not on the bottom sheet.
 const sideLayout = (page) => page.viewportSize().width > 760;
 
@@ -399,7 +410,10 @@ test.describe("with motion", () => {
     await page.clock.fastForward(40_000);
     await expect(visiting(page)).toHaveCount(0);
 
+    // The panel shows the robin before the app has started its swoop back, so the start is waited for first.
+    await recordMoves(page);
     await page.evaluate(() => setInspectorMinimized(false));
+    await moveStarted(page, "^christmas-robin-(return|cross)$");
     await expectPerched(page);
     await expectAtRest(page);
     await waitForUiToSettle(page);
@@ -492,8 +506,13 @@ test.describe("with motion", () => {
     test.skip(!sideLayout(page), "starts beside the side panel");
     await openSettled(page);
     const { width, height } = page.viewportSize();
+    // Leaving the panel hides the robin before the app has started its take-off. Going back in that gap leaves no
+    // swoop to make, so the take-off is waited for, start and finish.
+    await recordMoves(page);
     await page.click("#settingsToggle");
+    await moveStarted(page, "^christmas-robin-leave$");
     await expect(page.locator(".christmas-robin")).toBeHidden();
+    await expectAtRest(page);
     // The swoop is held once, at its start, so the window is certainly narrowed part way through it.
     await page.evaluate(() => {
       document.addEventListener("animationstart", function hold(event) {
@@ -518,20 +537,13 @@ test.describe("with motion", () => {
 
   test("switching back and forth quickly leaves the robin perched, and it still visits the title", { tag: "@desktop" }, async ({ page }) => {
     await openSettled(page);
-    await page.evaluate(() => {
-      window.__robinMoves = [];
-      document.addEventListener("animationstart", (event) => window.__robinMoves.push(event.animationName), true);
-    });
-    // Both performances are short, so each switch waits for the start to be recorded, not for a class still to be there.
-    const started = (pattern, times) => page.waitForFunction(
-      ([source, count]) => window.__robinMoves.filter((name) => new RegExp(source).test(name)).length >= count,
-      [pattern, times],
-    );
+    await recordMoves(page);
+    // Each switch waits for its performance to start.
     for (let i = 1; i <= 2; i += 1) {
       await page.click("#settingsToggle");
-      await started("^christmas-robin-leave$", i);
+      await moveStarted(page, "^christmas-robin-leave$", i);
       await page.click("#nearbyToggle");
-      await started("^christmas-robin-(return|cross)$", i);
+      await moveStarted(page, "^christmas-robin-(return|cross)$", i);
     }
     await expectAtRest(page);
     await expectPerched(page);
@@ -646,10 +658,7 @@ test.describe("with motion", () => {
     });
     await expect(page.locator(".christmas-robin")).toBeHidden();
     await expectAtRest(page);
-    await page.evaluate(() => {
-      window.__robinMoves = [];
-      document.addEventListener("animationstart", (event) => window.__robinMoves.push(event.animationName), true);
-    });
+    await recordMoves(page);
     const frames = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
     await page.locator("#inspectorDragHandle").hover();
     await page.mouse.down();
