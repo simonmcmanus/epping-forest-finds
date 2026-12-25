@@ -122,6 +122,11 @@ enum ForestGuide {
                      pill: "Done", verify: true)
     }
 
+    /// What a check-in says while a picked place's card covers the walk's: the stop reached, never the place.
+    static func checkInWords(story: String?, stop: Int, of total: Int, finished: Bool) -> String {
+        story ?? (finished ? "All stops reached" : "Stop \(stop) of \(total)")
+    }
+
     /// The "also near" row: the first of `all` (nearest first) that is not where the card is already pointing, by name
     /// (`skip`) or by standing within `reach` metres of it.
     static func alsoNear<Find>(_ all: [Find], lat: Double, lon: Double, reach: Double, skip: (Find) -> Bool,

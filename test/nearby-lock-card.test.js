@@ -85,8 +85,13 @@ const guide = {
     none: near({ finds: [find("here", 0)] }),
   },
   destination,
+  checkIns: {
+    story: { story: "An old pollard.", stop: 2, total: 4, finished: false },
+    plain: { stop: 2, total: 4, finished: false },
+    last: { stop: 4, total: 4, finished: true },
+  },
 };
-const noGuide = { walk: [], words: {}, near: {}, destination: "" };
+const noGuide = { walk: [], words: {}, near: {}, destination: "", checkIns: {} };
 
 let out;
 if (!skip) {
@@ -166,4 +171,8 @@ check("the also-near row is the closest find that is not where the card already 
 
 check("a picked tree handed over by the app reads on the phone", () => {
   assert.equal(out.picked, "Pedunculate Oak|4021||/nearby#tree=1");
+});
+
+check("a check-in under a picked place's card still says the stop reached, not the distance to the place", () => {
+  assert.deepEqual(out.checkIns, { story: "An old pollard.", plain: "Stop 2 of 4", last: "All stops reached" });
 });

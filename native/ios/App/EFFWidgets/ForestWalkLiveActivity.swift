@@ -88,10 +88,14 @@ private struct Words {
         let state = context.state
         var stale = false
         if #available(iOS 16.2, *) { stale = context.isStale && (state.distance != nil || state.empty != nil) }
-        headline = stale ? "Looking for your location" : state.headline
-        detail = stale ? state.position : state.detail
+        // A picked place's card still says which place once stale.
+        var place = stale && state.pill != nil ? state.near?.first : nil
+        place?.here = false
+        headline = !stale ? state.headline : place.map { item in item.tag.map { "\(item.name), tag \($0)" } ?? item.name }
+            ?? "Looking for your location"
+        detail = !stale ? state.detail : place != nil ? "Looking for your location" : state.position
         distance = stale ? nil : state.distance
-        near = stale ? [] : state.near ?? []
+        near = !stale ? state.near ?? [] : place.map { [$0] } ?? []
         walk = stale ? nil : state.walk
         linkTitle = stale && state.others != nil ? nil : state.linkTitle
         empty = stale ? nil : state.empty
@@ -398,7 +402,7 @@ private struct WatchCard: View {
             title(words.headline, lines: 1)
             second(words.detail)
         case .message:
-            title(lostFix ? "Looking for your location" : words.headline, lines: 2)
+            title(lostFix && state.pill == nil ? "Looking for your location" : words.headline, lines: 2)
         }
     }
 

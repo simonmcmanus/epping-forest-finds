@@ -29,6 +29,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
 
     private static let storageKey = "ffNearbyActivity"
     private static let recordsKey = "ffNearbyVerified"
+    private static let takenKey = "ffNearbyTakenCard"
     private static let noticeSeconds = 60.0
     /// Stations and walks are shown this far off, past the walking radius.
     private static let farMetres = ForestWatchNearby.farMetres
@@ -62,9 +63,12 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
     private var notice: ForestVerifyNotice?
     private var sending = false
     private var watcher: Task<Void, Never>?
+    /// A finished walk's card that a picked place took over. It keeps the walk's id, so it is known by its own.
+    private var takenId: String?
 
     private override init() {
         super.init()
+        takenId = UserDefaults.standard.string(forKey: Self.takenKey)
         if let data = UserDefaults.standard.data(forKey: Self.storageKey) {
             state = try? JSONDecoder().decode(ForestNearbyState.self, from: data)
         }
@@ -144,6 +148,10 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
     /// A walk is about to take the lock screen: the nearby card's session ends, and the walk's start ends its card.
     func walkStarting() {
         endSession()
+        // The walk's start ends these cards: that is not a swipe.
+        watcher?.cancel()
+        watcher = nil
+        keepTaken(nil)
     }
 
     func walkStarted(session: Double) {
@@ -220,7 +228,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         var current: Activity<ForestWalkActivityAttributes>?
         // One card at a time: a walk's finished card goes too.
         for activity in Activity<ForestWalkActivityAttributes>.activities {
-            if current == nil, activity.attributes.walkId == ForestWalkActivityAttributes.nearbyId, activity.activityState == .active {
+            if current == nil, isCard(activity), activity.activityState == .active {
                 current = activity
             } else {
                 end(activity)
@@ -564,8 +572,41 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         if dismissed, let picked = destination {
             dismissedSince = picked.since
             destination = nil
+        } else if destination != nil, !walkHasCard, #available(iOS 16.1, *),
+                  !cards().contains(where: { $0.activityState == .active }) {
+            // The walk's card went with the picked place on it. Another can be made only while the app is open; else the
+            // place is dropped, so location never runs without a card. The app hands it over again when next opened.
+            do {
+                try ensureCard()
+            } catch {
+                destination = nil
+                destinationArrived = false
+                notice = nil
+            }
         }
         reconcile()
+    }
+
+    @available(iOS 16.1, *)
+    func takeOver(_ card: Activity<ForestWalkActivityAttributes>) -> Bool {
+        guard let picked = destination, Date().timeIntervalSince1970 * 1000 - picked.since < ForestGuide.lifetimeMs else { return false }
+        keepTaken(card.id)
+        shown = nil
+        watch(card)
+        return true
+    }
+
+    @available(iOS 16.1, *)
+    func holds(_ card: Activity<ForestWalkActivityAttributes>) -> Bool { card.id == takenId }
+
+    private func keepTaken(_ id: String?) {
+        takenId = id
+        UserDefaults.standard.set(id, forKey: Self.takenKey)
+    }
+
+    @available(iOS 16.1, *)
+    private func isCard(_ activity: Activity<ForestWalkActivityAttributes>) -> Bool {
+        activity.attributes.walkId == ForestWalkActivityAttributes.nearbyId || holds(activity)
     }
 
     private static func treeURL(_ key: String) -> URL? {
@@ -681,7 +722,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
 
     @available(iOS 16.1, *)
     private func cards() -> [Activity<ForestWalkActivityAttributes>] {
-        Activity<ForestWalkActivityAttributes>.activities.filter { $0.attributes.walkId == ForestWalkActivityAttributes.nearbyId }
+        Activity<ForestWalkActivityAttributes>.activities.filter { isCard($0) }
     }
 
     private func refresh() {
@@ -729,6 +770,10 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
 
     @available(iOS 16.1, *)
     private func end(_ activity: Activity<ForestWalkActivityAttributes>) {
+        // Ending it here must not read as the person swiping it away.
+        watcher?.cancel()
+        watcher = nil
+        if activity.id == takenId { keepTaken(nil) }
         enqueue {
             if #available(iOS 16.2, *) {
                 await activity.end(nil, dismissalPolicy: .immediate)
@@ -749,7 +794,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         watcher?.cancel()
         watcher = Task { [weak self] in
             for await change in activity.activityStateUpdates where change == .dismissed {
-                await MainActor.run { self?.dismissed() }
+                await MainActor.run { if !Task.isCancelled { self?.dismissed() } }
                 return
             }
         }

@@ -21,6 +21,8 @@ struct Input: Codable {
         struct Near: Codable { var lat: Double; var lon: Double; var reach: Double; var skip: String?; var finds: [Find] }
         var near: [String: Near]
         var destination: String
+        struct CheckIn: Codable { var story: String?; var stop: Int; var total: Int; var finished: Bool }
+        var checkIns: [String: CheckIn]
     }
     var guide: Guide
 }
@@ -36,6 +38,7 @@ struct Output: Codable {
     var words: [String: Words] = [:]
     var near: [String: String] = [:]
     var picked = ""
+    var checkIns: [String: String] = [:]
 }
 
 let input = try JSONDecoder().decode(Input.self, from: FileHandle.standardInput.readDataToEndOfFile())
@@ -67,6 +70,9 @@ for (name, asked) in input.guide.near {
     let found = ForestGuide.alsoNear(asked.finds, lat: asked.lat, lon: asked.lon, reach: asked.reach,
                                      skip: { $0.name == asked.skip }, position: { (lat: $0.lat, lon: $0.lon) })
     out.near[name] = found?.name ?? ""
+}
+for (name, asked) in input.guide.checkIns {
+    out.checkIns[name] = ForestGuide.checkInWords(story: asked.story, stop: asked.stop, of: asked.total, finished: asked.finished)
 }
 if !input.guide.destination.isEmpty {
     let picked = try JSONDecoder().decode(ForestDestination.self, from: Data(input.guide.destination.utf8))
