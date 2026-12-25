@@ -916,6 +916,8 @@ async function openMoving(page, path, { made = null } = {}) {
   await remember(page);
   return errors;
 }
+// A desktop window no larger than a long journey needs: every pixel of every frame is drawn by this machine's processor.
+const smallWindow = async (page) => { if (page.viewportSize().width > 920) await page.setViewportSize({ width: 920, height: 560 }); };
 async function tapTown(page, monument = "lopping-hall") {
   const at = await page.evaluate((id) => placesMap3d.map.spots().find((spot) => spot.id === id).at, monument);
   await page.mouse.click(at[0], at[1] - 8);
@@ -1694,9 +1696,11 @@ test.describe("The 3D Places map, moving", () => {
   });
 
   test("from forest to town to its map and all the way back, one 3D map carries every move @desktop", async ({ page }) => {
+    await smallWindow(page);
     const errors = await openMoving(page, "/places/");
     await tapTown(page);
-    await film(page, raised("loughton"));
+    // The way in has tests of its own, frame by frame.
+    await film(page, raised("loughton"), 90, 2 * FRAME);
     // It falls into the app's own map, which is there under it the whole way.
     await goTo(page, "/places/loughton/nearby/");
     const down = await film(page, onMap("loughton"));
