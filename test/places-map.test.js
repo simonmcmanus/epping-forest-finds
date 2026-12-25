@@ -191,7 +191,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   };
   context.window = context;
   context.location = { pathname: "/nearby" };
-  context.addEventListener = () => {};
+  context.addEventListener = (type, run) => listeners.push([type, run]);
   context.removeEventListener = () => {};
   context.__placesMap3dForce = forced;
   context.PlacesMap3d = {
@@ -1042,6 +1042,70 @@ for (const [why, options, set] of [
     await app.wait();
     for (let i = 0; i < 30; i += 1) await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(app.context.downloads, []);
+  });
+}
+
+// Five minutes with the app open and drawing its map, in steps of five seconds: how often the 3D map had the phone woken.
+const minutes = async (app, each = () => {}) => {
+  let woken = 0;
+  for (let i = 0; i < 60; i += 1) {
+    woken += app.timers.size;
+    await app.wait();
+    app.run("placesMapDrew()");
+    each(i);
+    await tick();
+  }
+  return woken + app.timers.size;
+};
+
+for (const [why, options, most] of [
+  ["on a device without WebGL", { webgl2: false }, 1],
+  ["on a device without real 3D", { renderer: "Google SwiftShader" }, 1],
+  ["with data saving on", { saveData: true }, 0],
+  ["with 3D view turned off", { setting: false }, 0],
+]) {
+  test(`${why} the 3D map never wakes the app again while it is open`, async () => {
+    const app = harness(options);
+    await app.show("/nearby");
+    const woken = await minutes(app, (i) => { if (i % 10 === 0) app.context.goTo(i % 20 ? "/nearby" : "/find/hall/"); });
+    assert.ok(woken <= most, `${woken} times in five minutes`);
+    assert.deepEqual(app.context.downloads, []);
+  });
+}
+
+test("once what Places begins on has been fetched ahead, the app is not woken for it again", async () => {
+  const app = harness();
+  app.context.PlacesMap3d = undefined;
+  await app.show("/nearby");
+  await app.wait();
+  for (let i = 0; i < 60; i += 1) await tick();
+  assert.ok(app.context.downloads.length > 4);
+  assert.equal(await minutes(app, (i) => app.context.goTo(i % 2 ? "/nearby" : "/find/hall/")), 0);
+  // Coming back to the page sets the one timer that has always taken away the still picture under the forest.
+  await app.comeBack();
+  app.uses("online");
+  assert.equal(app.timers.size, 1);
+});
+
+for (const [why, set, passes, others = 0] of [
+  ["the signal was gone, once it is back", (app) => { app.context.navigator.onLine = false; }, (app) => { app.context.navigator.onLine = true; app.uses("online"); }],
+  ["the page was in the background, once it is in view", (app) => { app.context.document.visibilityState = "hidden"; }, async (app) => { app.context.document.visibilityState = "visible"; await app.comeBack(); }, 1],
+  ["the connection was slow, once another screen has opened", (app) => { app.context.navigator.connection.effectiveType = "3g"; }, async (app) => { app.context.navigator.connection.effectiveType = "4g"; await app.show("/find/hall/"); }],
+  ["a finger was down, once it is up", (app) => { app.run("placesMap3d.fingers.add(1)"); }, (app) => { app.run("placesMap3d.fingers.clear()"); app.uses("pointerup"); }],
+  ["the map was moving, once it has come to rest", (app) => { app.context.state.viewportAnimationFrame = 7; }, (app) => { app.context.state.viewportAnimationFrame = null; app.run("placesMapDrew()"); }],
+]) {
+  test(`where ${why}, it is fetched ahead five seconds later, and until then nothing looks for it`, async () => {
+    const app = harness();
+    app.context.PlacesMap3d = undefined;
+    set(app);
+    await app.show("/nearby");
+    assert.ok(await minutes(app) <= 1);
+    assert.deepEqual(app.context.downloads, []);
+    await passes(app);
+    assert.deepEqual([...app.timers.values()].map(({ ms }) => ms), Array(1 + others).fill(5000));
+    await app.wait();
+    for (let i = 0; i < 60; i += 1) await tick();
+    assert.equal(app.context.downloads.length, 6);
   });
 }
 

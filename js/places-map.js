@@ -73,6 +73,8 @@ const placesMap3d = {
   // What has been asked for before the engine was there to do it (placesMapAsk): the script, the files of the pictures by their
   // address until the engine takes them, and how much of the wait is over. `ahead`: the idle fetching of a visit has had its turn.
   script: null, asked: new Map(), here: 0, ahead: false, coming: null,
+  // The one timer that looks whether to fetch ahead, and the address it last looked on ("" if a finger or a move was in the way).
+  looking: 0, looked: "",
   // What says that the forest is on its way (placesMapWake): { land, pill, timers }. `woken`: who waits for that to be over.
   waking: null, woken: [],
 };
@@ -510,6 +512,7 @@ function placesMapDrew() {
   const s = placesMap3d;
   if (s.map && !s.forced && !placesMapCovering()) { s.under = placesMapCamera(); s.map.mapDrawn(); }
   placesMapSchedule();
+  placesMapAheadAgain();
 }
 // Paints the 2D map now, for a move that starts from it (or lands on it), with its detail already in place.
 function placesMapPaint() {
@@ -721,13 +724,23 @@ async function placesMapFetchAhead() {
     document.removeEventListener("visibilitychange", quit);
   }
 }
-// Not while the reader's finger is down or the map moves, nor before the app's own data is in.
+// Not while the reader's finger is down or the map moves, nor before the app's own data is in. It looks once, five seconds on. If
+// that was not the time, it looks again only after something that can change the answer: another screen has been drawn, the finger
+// is up or the map at rest if that was in the way (placesMapAheadAgain), the page is back in view, or the signal is back.
 function placesMapAheadSoon() {
-  setTimeout(() => {
-    if (placesMap3d.ahead || placesMap3d.map) return;
-    if (!state.dataLoaded || placesMapBusy() || !placesMapAheadAllowed()) { placesMapAheadSoon(); return; }
-    placesMapFetchAhead();
+  const s = placesMap3d;
+  const { connection } = navigator;
+  // What does not change on a page is not asked about twice.
+  if (s.looking || s.ahead || s.map || s.failed || s.supported === false || (connection && connection.saveData) || !map3dPreferenceOn()) return;
+  s.looking = setTimeout(() => {
+    s.looking = 0;
+    const passing = !state.dataLoaded || placesMapBusy();
+    s.looked = passing ? "" : window.location.href;
+    if (!passing) placesMapFetchAhead();
   }, PLACES_MAP_AHEAD_MS);
+}
+function placesMapAheadAgain() {
+  if (placesMap3d.looked !== window.location.href && state.dataLoaded && !placesMapBusy()) placesMapAheadSoon();
 }
 // The engine asks for a picture: the file of it that is here or on its way, once. Nothing, and it fetches it itself.
 function placesMapTake(url) {
@@ -844,7 +857,7 @@ function wirePlacesMap3d() {
   if (scroller) scroller.addEventListener("scroll", () => { if (scroller.scrollTop > PLACES_MAP_SCROLLED_PX) touch(); }, { passive: true });
   const { fingers } = placesMap3d;
   document.addEventListener("pointerdown", (event) => fingers.add(event.pointerId), { capture: true, passive: true });
-  for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (event) => fingers.delete(event.pointerId), { capture: true, passive: true });
+  for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (event) => { fingers.delete(event.pointerId); placesMapAheadAgain(); }, { capture: true, passive: true });
   // The panel can change size with no map repaint of its own (a drag, a rotation). The picture follows once it has settled, as
   // the 2D map does; a new screen size is taken at once.
   if (typeof ResizeObserver === "function") {
@@ -861,6 +874,7 @@ function wirePlacesMap3d() {
     const s = placesMap3d;
     if (document.visibilityState === "visible") {
       s.backAt = performance.now();
+      placesMapAheadSoon();
       setTimeout(() => { if (s.map && s.map.covering) placesMapStillGone(); }, PLACES_MAP_BACK_MS);
       return;
     }
@@ -871,7 +885,7 @@ function wirePlacesMap3d() {
   });
   placesMapAheadSoon();
   // A download that failed for want of signal is worth one more go when it comes back.
-  window.addEventListener("online", () => { if (!placesMap3d.map && !placesMap3d.loading) { placesMap3d.failed = false; placesMapSchedule(); } });
+  window.addEventListener("online", () => { if (!placesMap3d.map && !placesMap3d.loading) { placesMap3d.failed = false; placesMapSchedule(); placesMapAheadSoon(); } });
 }
 
 // --- The sheet -------------------------------------------------------------------------------------------------------
