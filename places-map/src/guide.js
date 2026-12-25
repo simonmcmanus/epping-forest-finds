@@ -2,7 +2,7 @@
    place in the clear part of the screen, turned as the reader is, and calm while they turn and walk. Only sums, no three.js: lengths are in
    map units, angles in radians, times in seconds, and pixels are the page's, counted from the middle of the clear part. What it is told is
    where everything lies from the reader (or from the place, when they are not on this land), which stays in the middle across. */
-import { clamp, lerp } from './util.js';
+import { lerp } from './util.js';
 
 /* how far the reader can turn to either side before anything but the heading changes: a phone in the hand is never still */
 const SWAY = (32 * Math.PI) / 180;
@@ -215,4 +215,3 @@ export function guide() {
 
 /* degrees the reader is turned by, clockwise from north, as the camera's own turn nearest to the one it has */
 export const headed = (heading, yaw) => yaw + turnOf((-heading * Math.PI) / 180 - yaw);
-export const leaned = (lean, [low, high]) => lerp(high, low, clamp(lean, 0, 1));

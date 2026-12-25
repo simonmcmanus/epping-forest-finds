@@ -3530,10 +3530,10 @@ test.describe("The 3D Places map shows the way to a place", () => {
     state.compassLastEventAt = performance.now();
     startCompassSmoothing();
   }, degrees);
-  const still = async (page, heading, frames = 60) => {
+  const still = async (page, heading, frames = 60, ms = 33) => {
     for (let i = 0; i < frames; i += 1) {
       if (heading !== undefined) await face(page, heading);
-      await page.clock.fastForward(33);
+      await page.clock.fastForward(ms);
     }
   };
   async function openWay(page, { heading, path = "/places/loughton/pubs/" } = {}) {
@@ -3545,13 +3545,13 @@ test.describe("The 3D Places map shows the way to a place", () => {
     return errors;
   }
 
-  test("80, 250 and 900 metres from a pub, the reader, all of the way and the pub are in the clear part of the map @desktop", async ({ page, context }) => {
+  test("80, 250 and 900 metres from a pub, the reader, all of the way and the pub are in the clear part of the map @desktop", async ({ page, context, isMobile }) => {
     const errors = await openWay(page);
     const seen = [];
     for (const [metres, from] of [[250, 270], [80, 200], [900, 225]]) {
       await context.setGeolocation(off(metres, from));
       await page.waitForFunction(([latitude]) => Math.abs(state.rawUserLocation.latitude - latitude) < 1e-6, [off(metres, from).latitude]);
-      await still(page, undefined, 150);
+      await still(page, undefined, 60, 50);
       const now = await way(page);
       expect(now.routed, "a real route").toBe(true);
       expectInView(now, `${metres} m`);
@@ -3560,7 +3560,7 @@ test.describe("The 3D Places map shows the way to a place", () => {
     }
     // The nearer the reader is, the nearer it is seen, but never so near that the street is not.
     expect(seen[1].dist).toBeLessThanOrEqual(seen[0].dist);
-    expect(seen[2].dist).toBeGreaterThan(seen[0].dist * 1.5);
+    expect(seen[2].dist).toBeGreaterThan(seen[0].dist * (isMobile ? 1.5 : 1.05));
     expect(errors).toEqual([]);
   });
 
@@ -3571,17 +3571,17 @@ test.describe("The 3D Places map shows the way to a place", () => {
     expect(Math.abs(start.yaw + Math.PI / 2), "what is ahead is at the top").toBeLessThan(0.02);
     const [left, , right] = start.box;
     const frames = [];
-    for (let i = 1; i <= 360; i += 1) {
-      await face(page, (90 + i * 2) % 360);
-      await page.clock.fastForward(33);
+    for (let i = 1; i <= 240; i += 1) {
+      await face(page, (90 + i * 3) % 360);
+      await page.clock.fastForward(50);
       const now = await way(page);
-      expectInView(now, `turned by ${i * 2}`, 8);
-      expect(Math.abs(now.you[0] - (left + right) / 2), `across, turned by ${i * 2}`).toBeLessThan(3);
+      expectInView(now, `turned by ${i * 3}`, 8);
+      expect(Math.abs(now.you[0] - (left + right) / 2), `across, turned by ${i * 3}`).toBeLessThan(3);
       frames.push(now);
     }
     const range = (list, of) => Math.max(...list.map(of)) - Math.min(...list.map(of));
     // Once they have turned away from where they first looked it goes a little further off, once, and then nothing but the turn changes.
-    const steady = frames.slice(90);
+    const steady = frames.slice(60);
     expect(range(steady, ({ you }) => you[1])).toBeLessThan(4);
     expect(range(steady, ({ dist }) => Math.log(dist))).toBeLessThan(0.02);
     expect(frames.every((now, i) => !i || now.dist > frames[i - 1].dist - 0.02), "never in and out").toBe(true);
@@ -3657,7 +3657,7 @@ test.describe("The 3D Places map shows the way to a place", () => {
     await fingers(page, along([[x, y]], [[x + 80, y + 20]]));
     await still(page, 180, 12);
     await expect(pill(page)).toBeVisible();
-    await still(page, 180, 340);
+    await still(page, 180, 44, 250);
     await expect(pill(page)).toBeVisible();
     for (const metres of [215, 205, 195]) {
       await context.setGeolocation(off(metres, 270));

@@ -1180,7 +1180,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const { lean } = told;
     const bent = (d, k) => (k === null ? leans(d + S.lift / Math.sin(LEAN), 0) : lerp(HIGH, lerp(...LOW, nearness(d + S.lift / Math.sin(LEAN))), k));
     /* a phone that has only now said how it is held takes the view there softly */
-    if (before && (before.lean === null) !== (lean === null)) visit.bend += bent(visit.tall, before.lean) - bent(visit.tall, lean);
+    if (before && visit.tall && (before.lean === null) !== (lean === null)) visit.bend += bent(visit.tall, before.lean) - bent(visit.tall, lean);
     visit.bend = Math.abs(visit.bend) < 1e-4 || calm() ? 0 : visit.bend * Math.exp(-5 * dt);
     const pitch = (d) => bent(d, lean) + visit.bend;
     const lens = {
