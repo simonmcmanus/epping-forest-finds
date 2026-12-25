@@ -469,6 +469,36 @@ test.describe("The 3D Places map, real engine", () => {
     });
   }
 
+  test("where a line leaves the map nothing of it hangs out below its cloud, and no cloud is in front of a landmark @desktop", async ({ page }) => {
+    await openReal(page, "/places/");
+    const { ends, feet, ppu } = await page.evaluate(() => ({ ...placesMap3d.map.state, feet: placesMap3d.map.spots().filter((spot) => spot.seen).map((spot) => spot.at) }));
+    expect(ends).toHaveLength(4);
+    expect(feet.length).toBeGreaterThan(9);
+    // How many of the page's pixels in each box, in map units from a point, are brick, and how many are cloud.
+    const count = async (points, [x, y, width, height]) => {
+      const shot = await page.screenshot({ scale: "css" });
+      return page.evaluate(async ([png, boxes]) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+        context.drawImage(image, 0, 0);
+        return boxes.map((box) => {
+          const { data } = context.getImageData(...box);
+          const seen = { brick: 0, cloud: 0 };
+          for (let i = 0; i < data.length; i += 4) {
+            const [r, g, b] = data.slice(i, i + 3);
+            if (r > g + 25 && r > b + 35) seen.brick += 1;
+            if (Math.min(r, g, b) > 225 && Math.max(r, g, b) - Math.min(r, g, b) < 14) seen.cloud += 1;
+          }
+          return { brick: seen.brick, cloud: seen.cloud / (data.length / 4) };
+        });
+      }, [shot.toString("base64"), points.map((at) => [at[0] + x * ppu, at[1] + y * ppu, width * ppu, height * ppu].map(Math.round))]);
+    };
+    for (const { brick } of await count(ends, [-3, 0, 6, 5.5])) expect(brick).toBe(0);
+    for (const { cloud } of await count(feet, [-1, -1.5, 2, 1.5])) expect(cloud).toBeLessThan(0.1);
+  });
+
   // How tall a town's buildings are against its land.
   const height = (page, slug) => page.evaluate((town) => Math.max(...placesMap3d.map.spots().filter((spot) => spot.t === town).map(({ at, top }) => at[1] - top[1])) / placesMap3d.map.state.ppu, slug);
 

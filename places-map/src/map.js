@@ -2521,6 +2521,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],
+        /* where the lines go off into a cloud */
+        ends: ends.filter((e) => !e.small).map((e) => pr(e.p[0], 0, e.p[1])),
         moving: moving(),
         fade,
         dist: view.dist,

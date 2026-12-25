@@ -57,7 +57,7 @@ export function shapes() {
     { n: 'wanstead', k: 'central', p: [...[...raw.wanstead].reverse(), ...south], trains: 1, startOpen: 1 },
     { n: 'roding', k: 'central', p: raw.roding, trains: 0 },
     { n: 'chingford', k: 'over', p: [...[...raw.chingford].reverse(), ...lines.chingford.slice(1)], trains: 1, off: 3 },
-    { n: 'barking', k: 'over', p: lines.barking, trains: 1, startOpen: 2, off: 3, high: [[-0.0115, 51.5725], [0.0095, 51.5622]] },
+    { n: 'barking', k: 'over', p: lines.barking, trains: 1, startOpen: 2, off: 6, high: [[-0.0115, 51.5725], [0.0095, 51.5622]] },
   ];
   const routes = defs.map((r) => {
     let p = relax(

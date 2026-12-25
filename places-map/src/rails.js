@@ -5,6 +5,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
+/* where a line leaves the map a cloud hides its track, but not what hangs down below that, so the last of its arches stands
+   this far before the end */
+const HIDDEN = 6;
 /* a line that runs on arches through a town: how high, how wide each arch, and how long its way up is. From near it is as
    much lower as it is narrower */
 const HIGH = 1.7,
@@ -211,11 +214,13 @@ function plain(g, colour, mid, up = 0) {
   return g;
 }
 export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane, turn }) {
-  const tex = (c) => {
+  /* `down`: whether its picture is repeated up and down as well as along */
+  const tex = (c, down = true) => {
     const t = new T.CanvasTexture(c);
     t.colorSpace = T.SRGBColorSpace;
     t.anisotropy = aniso;
-    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.wrapS = T.RepeatWrapping;
+    if (down) t.wrapT = T.RepeatWrapping;
     return t;
   };
   const slim = { value: 1 };
@@ -244,17 +249,17 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }),
-    arch: L({ map: tex(arch(rnd)), alphaTest: 0.5 }),
-    shut: L({ map: tex(arch(rnd, true)), along: 'x' }),
+    arch: L({ map: tex(arch(rnd), false), alphaTest: 0.5 }),
+    shut: L({ map: tex(arch(rnd, true), false), along: 'x' }),
     plain: L({ vertexColors: true }),
   };
   await turn();
   const pieces = [];
   const done = new Set();
-  /* how high the line is at each point of one of its stretches */
-  const heights = (r, s) => {
+  /* how far along the line each point of one of its stretches is */
+  const along = (s) => {
     let d = s.a;
-    return s.p.map((q, i) => rise(r, i ? (d += Math.hypot(q[0] - s.p[i - 1][0], q[1] - s.p[i - 1][1])) : d));
+    return s.p.map((q, i) => (i ? (d += Math.hypot(q[0] - s.p[i - 1][0], q[1] - s.p[i - 1][1])) : d));
   };
   /* the stretches of line on this town, or with no town the ones that cross the country between them */
   async function lines(town, put) {
@@ -268,14 +273,15 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         if (done.has(key)) continue;
         done.add(key);
         const w = 1.5;
-        const up = r.high && heights(r, s);
+        const at = along(s);
+        const up = r.high && at.map((d) => rise(r, d));
         put('track', strip(s.p, WIDE, 0.09, s.a, PER, s.p, up));
         /* on arches through a town, for as far as it is over the ground: the brick of both its sides, a stone edge to each,
            and a dark floor under the track */
         const [first, last] = up ? [up.findIndex((v) => v > 0.02), up.findLastIndex((v) => v > 0.02)] : [-1, -1];
         if (last > first) {
           const cut = (list) => list.slice(Math.max(0, first - 1), last + 2);
-          const from = s.a + s.p.slice(0, Math.max(1, first)).reduce((d, q, i, l) => (i ? d + Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : d), 0);
+          const from = at[Math.max(0, first - 1)];
           const [mid, high] = [cut(s.p), cut(up)];
           for (const sd of [-w, w]) {
             const p = cut(shift(s.p, sd));
@@ -286,12 +292,17 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         }
         if (s.t || s.b - s.a <= 1.2) continue;
         put('plain', plain(strip(s.p, w * 2, 0.0, s.a, PER), '#a89d8b'));
+        /* its arches, from one pier to another */
+        const from = r.startOpen === 2 ? Math.ceil(HIDDEN / ARCH) * ARCH : 0;
+        const to = r.trains ? Math.floor((r.len - HIDDEN) / ARCH) * ARCH : r.len;
+        const shown = (list) => list.filter((_, i) => at[i] > from - 0.3 && at[i] < to + 0.3);
+        const mid = shown(s.p);
         for (const sd of [-w, w]) {
           const p = shift(s.p, sd);
-          put('arch', wall(p, 0.42, -depth, s.a, s.p));
+          if (mid.length > 1) put('arch', wall(shown(p), 0.42, -depth, shown(at)[0], mid));
           put('plain', plain(strip(p, 0.26, 0.43, s.a, PER, s.p), '#dccdae'));
         }
-        for (let d = Math.ceil(s.a / ARCH) * ARCH; d < s.b - (s.b > r.len - 1 ? 3.2 : 0); d += ARCH) {
+        for (let d = Math.ceil(Math.max(s.a, from) / ARCH) * ARCH; d < Math.min(s.b, to + 0.1); d += ARCH) {
           const a = W.where(r, d),
             b = W.where(r, d + 0.2);
           const g = new T.BoxGeometry(w * 2 - 0.06, depth - 0.2, 0.72);
