@@ -33,10 +33,12 @@ public final class NearbyList {
         /** A tree's report target ("tree:..."). */
         public final String target;
         private final boolean station;
+        /** When an event ends, in milliseconds since 1970; null for anything that does not. */
+        private final Long ends;
         private final double metres;
 
         private Find(String kind, String name, double lat, double lon, String icon, String url, String key, String tag,
-                int coins, String story, String target, boolean station, double metres) {
+                int coins, String story, String target, boolean station, Long ends, double metres) {
             this.kind = kind;
             this.name = name;
             this.lat = lat;
@@ -49,11 +51,12 @@ public final class NearbyList {
             this.story = story;
             this.target = target;
             this.station = station;
+            this.ends = ends;
             this.metres = metres;
         }
 
         private Find at(double away) {
-            return new Find(kind, name, lat, lon, icon, url, key, tag, coins, story, target, station, away);
+            return new Find(kind, name, lat, lon, icon, url, key, tag, coins, story, target, station, ends, away);
         }
 
         public double metres() {
@@ -66,12 +69,14 @@ public final class NearbyList {
     }
 
     private boolean coins;
-    private boolean nothing;
     private double withinMetres;
     /** Null while the app does not know yet; empty when there is nothing to show. */
     private List<Find> trees;
     private List<Find> places;
     private List<Find> walks;
+    /** The app's words and first picture for nothing within reach; null when the list says neither. */
+    private String emptyText;
+    private String emptyIcon;
 
     private NearbyList() {}
 
@@ -81,11 +86,17 @@ public final class NearbyList {
         if (from == null || Values.number(from.get("withinMetres")) == null) throw new IllegalArgumentException("Bad list");
         NearbyList list = new NearbyList();
         list.coins = Values.yes(from.get("coins"));
-        list.nothing = Values.yes(from.get("nothing"));
         list.withinMetres = Values.number(from.get("withinMetres"));
         list.trees = finds(from.get("trees"), "trees");
         list.places = finds(from.get("places"), null);
         list.walks = finds(from.get("walks"), "walk");
+        // Never carried over from the list before (after()): the app leaves it out once something is in reach.
+        if (from.get("empty") instanceof Map) {
+            Map<?, ?> empty = (Map<?, ?>) from.get("empty");
+            list.emptyText = Values.text(empty.get("text"));
+            List<?> icons = Values.list(empty.get("icons"));
+            if (icons != null && !icons.isEmpty()) list.emptyIcon = Values.text(icons.get(0));
+        }
         return list;
     }
 
@@ -110,7 +121,7 @@ public final class NearbyList {
             String icon = tree ? "tree" : "walk".equals(kind) ? "walk-start" : Values.text(entry.get("icon"));
             out.add(new Find(kind, name, lat, lon, icon, url, key, Values.text(entry.get("tag")),
                     Values.count(entry.get("coins"), 0), Values.text(entry.get("story")), Values.text(entry.get("target")),
-                    Values.yes(entry.get("station")), 0));
+                    Values.yes(entry.get("station")), Values.whole(entry.get("ends")), 0));
         }
         return out;
     }
@@ -129,8 +140,12 @@ public final class NearbyList {
         return coins;
     }
 
-    public boolean nothingListable() {
-        return nothing;
+    public String emptyText() {
+        return emptyText;
+    }
+
+    public String emptyIcon() {
+        return emptyIcon;
     }
 
     /** One half not loaded and nothing in the other: not known yet, rather than nothing there. */
@@ -138,18 +153,19 @@ public final class NearbyList {
         return (trees == null && (places == null || places.isEmpty())) || (places == null && (trees == null || trees.isEmpty()));
     }
 
-    /** The trees and places within reach, nearest first, with coins only for someone who can earn them. */
-    public List<Find> finds(Fix from) {
+    /** The trees and places within reach, nearest first, without events that have ended by {@code now}. */
+    public List<Find> finds(Fix from, long now) {
         List<Find> out = new ArrayList<>();
-        addWithinReach(trees, from, out);
-        addWithinReach(places, from, out);
+        addWithinReach(trees, from, now, out);
+        addWithinReach(places, from, now, out);
         sort(out);
         return out;
     }
 
-    private void addWithinReach(List<Find> half, Fix from, List<Find> out) {
+    private void addWithinReach(List<Find> half, Fix from, long now, List<Find> out) {
         if (half == null) return;
         for (Find find : half) {
+            if (find.ends != null && find.ends < now) continue;
             double metres = from.metresTo(find.lat, find.lon);
             if (metres <= (find.station ? Math.max(FAR_METRES, withinMetres) : withinMetres)) out.add(find.at(metres));
         }

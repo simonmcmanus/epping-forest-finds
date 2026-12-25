@@ -168,6 +168,21 @@ public class LockScreenTest {
     }
 
     @Test
+    public void anEventThatEndsLeavesTheCardWithNoNewList() {
+        long ends = System.currentTimeMillis() + 5_000;
+        controller.startNearby("{\"v\":2,\"coins\":false,\"withinMetres\":1000,\"trees\":[],\"places\":[{\"kind\":\"events\","
+                + "\"name\":\"Fair\",\"lat\":51.66,\"lon\":0.05,\"icon\":\"event\",\"path\":\"/nearby#place=e\",\"ends\":" + ends
+                + "}],\"walks\":[]}", controller.clock.getAsLong(), IGNORED);
+        runService();
+        fix(51.66);
+        assertEquals("Fair \u00b7 0 m", title(card()));
+        // The fix is still usable at the next tick; only the event's time has passed.
+        later = 10_000;
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(11, TimeUnit.SECONDS);
+        assertEquals("Nothing close by", title(card()));
+    }
+
+    @Test
     public void stoppingTheNearbyCardStopsLocationAndRemovesIt() {
         startNearby();
         assertTrue(followingLocation());

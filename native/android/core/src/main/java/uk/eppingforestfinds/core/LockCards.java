@@ -39,7 +39,7 @@ public final class LockCards {
                 card.shortText = LockText.distance(metres);
                 card.lines.add(card.shortText + " \u00b7 " + LockText.time(metres, metresPerMinute)
                         + (word == null ? "" : word == Trend.Word.WARMER ? " \u00b7 Warmer" : " \u00b7 Colder"));
-                String also = alsoNear(nearby, here, to.lat, to.lon);
+                String also = alsoNear(nearby, here, to.lat, to.lon, now);
                 if (also != null) card.lines.add(also);
             }
         }
@@ -72,9 +72,9 @@ public final class LockCards {
     }
 
     /** The closest other find: "Also near: Beech 9931 · 60 m · +2". */
-    private static String alsoNear(NearbyList nearby, Fix here, double targetLat, double targetLon) {
+    private static String alsoNear(NearbyList nearby, Fix here, double targetLat, double targetLon, long now) {
         if (nearby == null) return null;
-        for (NearbyList.Find find : nearby.finds(here)) {
+        for (NearbyList.Find find : nearby.finds(here, now)) {
             // The place being headed to is not "also".
             if (Geo.metres(find.lat, find.lon, targetLat, targetLon) <= Fix.AT_METRES) continue;
             return "Also near: " + find.name + (find.tag == null ? "" : " " + find.tag) + " \u00b7 "
@@ -143,7 +143,7 @@ public final class LockCards {
                 card.lines.add("Checked in at " + reached.name);
                 if (reached.story != null) card.lines.add(reached.story);
             } else if (next >= 0) {
-                String also = alsoNear(nearby, here, items.get(next).lat, items.get(next).lon);
+                String also = alsoNear(nearby, here, items.get(next).lat, items.get(next).lon, now);
                 if (also != null) card.lines.add(also);
             }
         }
@@ -171,7 +171,7 @@ public final class LockCards {
             card.lines.add("Shows once your phone knows where you are");
             return openAndStop(card);
         }
-        List<NearbyList.Find> all = list.finds(here);
+        List<NearbyList.Find> all = list.finds(here, now);
         NearbyList.Find walk = list.nearestWalk(here);
         NearbyList.Find first = null;
         // A tree to verify comes before anything that happens to be a step closer.
@@ -184,9 +184,13 @@ public final class LockCards {
         boolean atTree = first != null;
         if (first == null && !all.isEmpty()) first = all.get(0);
         if (first == null) {
-            boolean never = list.nothingListable();
-            card.title = never ? "Nothing to show" : "Nothing close by";
-            card.lines.add(never ? "Your filters have nothing this card can list" : "We'll show something when you get near");
+            if (list.emptyText() != null) {
+                card.title = list.emptyText();
+                if (list.emptyIcon() != null) card.icon = list.emptyIcon();
+            } else {
+                card.title = "Nothing close by";
+                card.lines.add("We'll show something when you get near");
+            }
             if (walk != null) card.lines.add(line(walk));
             return openAndStop(card);
         }

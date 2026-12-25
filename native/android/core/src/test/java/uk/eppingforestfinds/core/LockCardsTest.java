@@ -68,6 +68,46 @@ public class LockCardsTest {
         assertEquals("Near you", card.subText.split(" \u00b7 ")[0]);
     }
 
+    /** One event 40 m from 51.600, over a minute after START, and a pub beyond it. */
+    private static NearbyList listWithEvent() {
+        return NearbyList.parse("{\"v\":2,\"coins\":false,\"withinMetres\":1000,\"trees\":[],\"places\":["
+                + "{\"kind\":\"events\",\"name\":\"Fair\",\"lat\":51.60036,\"lon\":0,\"icon\":\"event\",\"path\":\"/nearby#place=e\",\"ends\":" + (START + 60_000) + "},"
+                + "{\"kind\":\"pubs\",\"name\":\"The Tavern\",\"lat\":51.6027,\"lon\":0,\"icon\":\"beer\",\"path\":\"/nearby#place=a\"}],\"walks\":[]}");
+    }
+
+    @Test
+    public void anEndedEventLeavesTheCards() {
+        NearbyList events = listWithEvent();
+        TimeZone utc = TimeZone.getTimeZone("UTC");
+        long over = START + 61_000;
+        assertEquals("Fair \u00b7 40 m", LockCards.nearby(events, START, at(51.600, START), null, utc, START).title);
+        LockCard card = LockCards.nearby(events, START, at(51.600, over), null, utc, over);
+        assertEquals("The Tavern \u00b7 300 m", card.title);
+        assertEquals(Collections.<String>emptyList(), card.lines);
+        GuideState.Destination to = new GuideState.Destination("Loughton Camp", 51.60378, 0, "historic", "/nearby#place=id%3A9", 1L);
+        LockCard heading = LockCards.destination(to, at(51.600, over), events, Collections.<String>emptyList(), PACE, new Trend(), over);
+        assertEquals("Also near: The Tavern \u00b7 300 m", heading.lines.get(1));
+    }
+
+    @Test
+    public void nearbyWithNothingInReachNamesTheFiltersThatAreOn() {
+        NearbyList none = NearbyList.parse("{\"v\":2,\"coins\":false,\"withinMetres\":1000,\"trees\":[],\"places\":[],"
+                + "\"walks\":[{\"name\":\"Oak walk\",\"lat\":51.6027,\"lon\":0,\"path\":\"/walks/oak\"}],"
+                + "\"empty\":{\"icons\":[\"bus\",\"beer\"],\"text\":\"No bus stops or pubs within 12 min\"}}");
+        LockCard card = LockCards.nearby(none, START, at(51.600, START), null, TimeZone.getTimeZone("UTC"), START);
+        assertEquals("No bus stops or pubs within 12 min", card.title);
+        assertEquals("bus", card.icon);
+        assertEquals(Collections.singletonList("Oak walk \u00b7 300 m"), card.lines);
+        assertEquals(Arrays.asList("Open map", "Stop"), labels(card));
+    }
+
+    @Test
+    public void nearbyOutOfReachOfEverythingSaysNothingIsClose() {
+        LockCard card = LockCards.nearby(list(), START, at(51.700, START), null, TimeZone.getTimeZone("UTC"), START);
+        assertEquals("Nothing close by", card.title);
+        assertEquals(Collections.singletonList("We'll show something when you get near"), card.lines);
+    }
+
     @Test
     public void aDestinationShowsDistanceTimeAndWhatElseIsNear() {
         GuideState.Destination to = new GuideState.Destination("Loughton Camp", 51.60378, 0, "historic", "/nearby#place=id%3A9", 1L);

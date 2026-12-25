@@ -399,7 +399,7 @@ The app reads the outcome when it opens or comes to the front (`getNearbyVerifie
 
 ## Lock screen on Android
 
-The Android app's version of the [walk](#walk-on-the-lock-screen) and [nearby](#nearby-on-the-lock-screen) cards: one ongoing notification from a foreground service, drawn by Android's own notification templates (no `RemoteViews`), so Android 16 can show it as a Live Update. The same web code asks, turns it on and off and merges check-ins, through a `ForestWalkActivity` plugin with the iPhone plugin's methods, arguments, `checkIn` event and error codes (`Native.walkActivity`). What differs there is said here; everything else is as on iPhone. Not yet on Android: the nearby list's `empty` words and pictures (the card reads "Nothing close by", also where the filters have nothing to list) and an event's `ends` (an ended event stays on the card until the app sends a new list).
+The Android app's version of the [walk](#walk-on-the-lock-screen) and [nearby](#nearby-on-the-lock-screen) cards: one ongoing notification from a foreground service, drawn by Android's own notification templates (no `RemoteViews`), so Android 16 can show it as a Live Update. The same web code asks, turns it on and off and merges check-ins, through a `ForestWalkActivity` plugin with the iPhone plugin's methods, arguments, `checkIn` event and error codes (`Native.walkActivity`). What differs there is said here; everything else is as on iPhone.
 
 **Asking.** The same two sheets, rows and switch, with the home screen widget said: the walk sheet reads "Your location is used only on your phone, only while a walk is running. It isn't sent. If you use the home screen widget, it keeps your last position.", and the nearby sheet adds "If you use the home screen widget, it keeps your last position." after its usual line. Turning a card on asks for location and, from Android 13, notifications. A refusal of precise location, or location switched off on the phone, is `denied`; notifications off (or the card's channel blocked) is `disabled`. A start that fails for any reason but location reads "Couldn't start. Check that notifications are on for Epping Forest Finds in your phone's Settings."
 
@@ -416,6 +416,9 @@ The card is silent, shows in full on the lock screen, and has a small tree icon 
 | Walk finished | "Walk complete", "All stops reached"; stays 15 minutes, with nothing running behind it | none |
 | Nearby | "<town> · near you · stops at HH:MM" (no town outside one), "<closest> · <distance>", up to two more lines (another find of a different kind, then the closest walk) | Open map, Stop |
 | Nearby, at a tree | "You're at an <species>", "Look for tag N · +2 coins", its arrival story | Verify tree (where it pays), Stop |
+| Nearby, nothing within reach | The list's `empty` words, such as "No bus stops within 30 min", with the first of its filter pictures (the notification has room for one), or "Nothing close by" / "We'll show something when you get near" where it has none; then the closest walk | Open map, Stop |
+
+An ended event leaves the nearby card and every "Also near" line at the next fix or ten-second check, with no new list from the app.
 
 For a minute after a walk check-in the title is "Next: <name>" with "Checked in at <name>" and the arrival story.
 
