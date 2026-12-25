@@ -61,7 +61,15 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let asked = self.stops
             ForestWalkLocation.shared.requestAuthorization { status in
-                if self.refuse(call, status) { return }
+                if status == .denied || status == .restricted {
+                    call.reject("Location is off", "denied")
+                    return
+                }
+                // Kilometres wide: nothing on a card could be measured from it.
+                if !ForestWalkLocation.shared.hasPreciseAccuracy {
+                    call.reject("Precise Location is off", "precise")
+                    return
+                }
                 if asked != self.stops {
                     call.resolve(["started": false])
                     return
@@ -119,7 +127,15 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let asked = self.nearbyStops
             ForestWalkLocation.shared.requestAuthorization { status in
-                if self.refuse(call, status) { return }
+                if status == .denied || status == .restricted {
+                    call.reject("Location is off", "denied")
+                    return
+                }
+                // Kilometres wide: nothing on a card could be measured from it.
+                if !ForestWalkLocation.shared.hasPreciseAccuracy {
+                    call.reject("Precise Location is off", "precise")
+                    return
+                }
                 if asked != self.nearbyStops {
                     call.resolve(["started": false])
                     return
@@ -176,7 +192,15 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let asked = self.destinationStops
             ForestWalkLocation.shared.requestAuthorization { status in
-                if self.refuse(call, status) { return }
+                if status == .denied || status == .restricted {
+                    call.reject("Location is off", "denied")
+                    return
+                }
+                // Kilometres wide: nothing on a card could be measured from it.
+                if !ForestWalkLocation.shared.hasPreciseAccuracy {
+                    call.reject("Precise Location is off", "precise")
+                    return
+                }
                 if asked != self.destinationStops {
                     call.resolve(["started": false])
                     return
@@ -226,19 +250,6 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             call.resolve()
         }
-    }
-
-    // A card cannot be followed without location, or with only an approximate one.
-    private func refuse(_ call: CAPPluginCall, _ status: CLAuthorizationStatus) -> Bool {
-        if status == .denied || status == .restricted {
-            call.reject("Location is off", "denied")
-            return true
-        }
-        if !ForestWalkLocation.shared.hasPreciseAccuracy {
-            call.reject("Precise Location is off", "precise")
-            return true
-        }
-        return false
     }
 
     private func decodeSnapshot(_ call: CAPPluginCall) -> ForestWalkSnapshot? {

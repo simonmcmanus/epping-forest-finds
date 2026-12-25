@@ -6,7 +6,7 @@ import Foundation
 public struct AroundYouModel: Codable, Equatable {
     public enum Kind: String, Codable {
         case inTownCheckedIn, inTown, forestAtTree, forestBetween, onWalk, nothingMatches
-        case away, farAway, locationOff, noFix, locationOld, headingTo
+        case away, farAway, locationOff, noFix, locationOld, headingTo, approximateLocation
     }
     /// The visit stamp: "3" over "VISITS".
     public struct Stamp: Codable, Equatable {

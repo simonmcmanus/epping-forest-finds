@@ -346,6 +346,17 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect(settings).toBeHidden();
   });
 
+  test("with Precise Location off the switch goes off and says what to turn on", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await openSettings(page);
+    await toggle(page).click();
+    await page.evaluate(() => window.__lock.refuse("precise"));
+    await toggle(page).click();
+    await expect(row(page)).toContainText("Precise Location is off for Epping Forest Finds.");
+    await expect(toggle(page)).not.toBeChecked();
+  });
+
   test("the switch goes off in an open Settings when the session ends behind its back", async ({ page }) => {
     await openNearby(page);
     await accept(page);
@@ -656,6 +667,7 @@ test.describe("what a picked place may do on the iPhone lock screen", () => {
     await expect.poll(async () => (await calls(page, "setDestination")).length, { timeout: 15_000 }).toBeGreaterThan(tries);
     await openSettings(page);
     await expect(row(page)).toContainText("Check that Live Activities are on");
+    await expect(toggle(page)).not.toBeChecked();
     await page.evaluate(() => window.__lock.refuseDestination(""));
     const refused = (await calls(page, "setDestination")).length;
     // Settings closed again, back on the tree.
@@ -664,6 +676,7 @@ test.describe("what a picked place may do on the iPhone lock screen", () => {
     await expect.poll(async () => (await calls(page, "setDestination")).length).toBeGreaterThan(refused);
     await openSettings(page);
     await expect(row(page)).not.toContainText("Check that Live Activities are on");
+    await expect(toggle(page)).toBeChecked();
   });
 
   test("an app reloaded with nothing picked tells the phone so, once", async ({ page }) => {
@@ -676,8 +689,8 @@ test.describe("what a picked place may do on the iPhone lock screen", () => {
 });
 
 const PROBLEMS = {
-  precise: "Precise Location is off for Epping Forest Finds. Turn it on in your phone's Settings.",
   denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
+  precise: "Precise Location is off for Epping Forest Finds. Turn it on in your phone's Settings.",
   disabled: "Couldn't start. Check that Live Activities are on for Epping Forest Finds in your phone's Settings.",
 };
 
@@ -721,7 +734,7 @@ test.describe("lock-screen nearby trees snapshots", () => {
     await shoot(page, "nearby-lock-row-on.png");
   });
 
-  for (const [code, name] of [["denied", "location off"], ["precise", "precise location off"], ["disabled", "could not start"]]) {
+  for (const [code, name] of [["denied", "location off"], ["precise", "Precise Location off"], ["disabled", "could not start"]]) {
     test(`snapshot: nearby lock screen switch, ${name}`, async ({ page }) => {
       await openNearby(page);
       await notNow(page);

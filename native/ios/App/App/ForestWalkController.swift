@@ -421,7 +421,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         let activities = Activity<ForestWalkActivityAttributes>.activities.filter { $0.attributes.walkId == state.snapshot.walkId }
         guard !activities.isEmpty else { return }
         remember(content)
-        send(content, to: activities, alerting: alerting, staleAfter: ForestGuide.staleSeconds(notice: content.verified != nil))
+        send(content, to: activities, alerting: alerting, staleAfter: ForestGuide.staleSeconds(verified: content.verified))
     }
 
     @available(iOS 16.1, *)
@@ -471,7 +471,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
     private func request(walkId: String, content: ForestWalkActivityAttributes.ContentState) throws -> Activity<ForestWalkActivityAttributes> {
         let attributes = ForestWalkActivityAttributes(walkId: walkId)
         if #available(iOS 16.2, *) {
-            return try Activity.request(attributes: attributes, content: ActivityContent(state: content, staleDate: Date().addingTimeInterval(120)), pushType: nil)
+            return try Activity.request(attributes: attributes, content: ActivityContent(state: content, staleDate: Date().addingTimeInterval(ForestGuide.staleSeconds(verified: content.verified))), pushType: nil)
         }
         return try Activity.request(attributes: attributes, contentState: content, pushType: nil)
     }
@@ -524,7 +524,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
             let content = finished || taken ? makeContent() : nil
             // The last check-in alerts too, before the card is ended: ending cannot.
             if alerting, let content = content {
-                send(content, to: cards, alerting: true, staleAfter: taken ? 120 : nil)
+                send(content, to: cards, alerting: true, staleAfter: taken ? ForestGuide.staleSeconds(verified: content.verified) : nil)
             }
             for activity in walkActivities() {
                 end(activity, after: finished ? Self.lingerAfterFinish : nil, content: content)

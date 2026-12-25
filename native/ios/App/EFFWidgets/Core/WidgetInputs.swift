@@ -119,9 +119,9 @@ public struct LocationFix: Codable {
 }
 
 public enum LocationAuthorisation: String, Codable {
-    case allowed, denied, notDetermined
-    /// Allowed, with Precise Location off: a position could be kilometres out.
+    /// Allowed, but with Precise Location off: a position only good to a few kilometres.
     case approximate
+    case allowed, denied, notDetermined
 }
 
 /// The Edit Widget screen. The filters are the app's (`AppState.filters`).

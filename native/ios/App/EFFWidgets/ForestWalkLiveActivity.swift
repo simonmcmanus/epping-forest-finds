@@ -87,8 +87,8 @@ private struct Words {
     init(_ context: ActivityViewContext<ForestWalkActivityAttributes>) {
         let state = context.state
         var stale = false
-        // A verify message (`verified` set) is for a minute only.
-        if #available(iOS 16.2, *) { stale = context.isStale && (state.distance != nil || state.empty != nil || state.verified != nil) }
+        // So is a verification still "under way" or "not verified" (`verified` false).
+        if #available(iOS 16.2, *) { stale = context.isStale && (state.distance != nil || state.empty != nil || state.verified == false) }
         // A picked place's card still says which place once stale.
         var place = stale && state.pill != nil ? state.near?.first : nil
         place?.here = false
@@ -161,13 +161,13 @@ private struct WalkCard: View {
 
     private var state: ForestWalkActivityAttributes.ContentState { context.state }
 
-    /// Large text stops growing where the card would be cut off.
     var body: some View {
-        fitted.dynamicTypeSize(...DynamicTypeSize.large)
+        // As the nearby card: text stops growing early, so the card stays within the system's height.
+        content.dynamicTypeSize(...DynamicTypeSize.large)
     }
 
-    /// The "Also near" row is the first thing to give way.
-    @ViewBuilder private var fitted: some View {
+    /// The "Also near" row is the first thing to give way; then the rows close up and the headline takes one line.
+    @ViewBuilder private var content: some View {
         if let story = words.story {
             ViewThatFits(in: .vertical) {
                 layout(story: story, lines: 2, also: words.also)
@@ -207,7 +207,8 @@ private struct WalkCard: View {
                     EndWalk(walkId: context.attributes.walkId)
                 }
             }
-            Text(words.headline).font(.headline).foregroundColor(Palette.ink).lineLimit(story == nil ? 2 : 1)
+            Text(words.headline).font(.headline).foregroundColor(Palette.ink).lineLimit(story == nil && !tight ? 2 : 1)
+                .minimumScaleFactor(tight ? 0.8 : 1)
             if !words.detail.isEmpty {
                 Text(words.detail).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
             }

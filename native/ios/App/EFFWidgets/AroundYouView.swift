@@ -51,12 +51,17 @@ struct LargeView: View {
                     guided(guide, gap: Space.s1, rows: 0)
                 }
             } else if large.compact {
+                // Rows go first; the walk is the last thing to give way.
                 ViewThatFits(in: .vertical) {
                     layout(gap: Space.s2, rows: 6, extras: true, card: true)
                     layout(gap: Space.s1, rows: 6, extras: true, card: true)
                     layout(gap: Space.s1, rows: 5, extras: true, card: true)
                     layout(gap: Space.s1, rows: 4, extras: true, card: true)
                     layout(gap: Space.s1, rows: 3, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 2, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 1, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 1, badges: false, extras: true, card: false)
+                    layout(gap: Space.s1, rows: 0, badges: false, extras: true, card: false)
                     layout(gap: Space.s1, rows: 3, extras: false, card: false)
                 }
             } else {
@@ -64,8 +69,11 @@ struct LargeView: View {
                     layout(gap: Space.s3, stops: true, extras: true, card: true)
                     layout(gap: Space.s2, stops: true, extras: true, card: true)
                     layout(gap: Space.s2, stops: false, extras: true, card: true)
-                    layout(gap: Space.s2, stops: false, extras: false, card: true)
-                    layout(gap: Space.s1, stops: false, extras: false, card: false)
+                    layout(gap: Space.s2, badges: false, extras: true, card: true)
+                    layout(gap: Space.s2, rows: 1, badges: false, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 1, badges: false, extras: true, card: false)
+                    layout(gap: Space.s1, rows: 0, badges: false, extras: true, card: false)
+                    layout(gap: Space.s1, extras: false, card: false)
                 }
             }
         }
@@ -91,26 +99,26 @@ struct LargeView: View {
     }
 
     /// Header, card (when first), rows, card, walk, badges. One-line rows put the walk at the foot.
-    private func layout(gap: CGFloat, stops: Bool = false, rows: Int = 6, extras: Bool, card: Bool) -> some View {
+    private func layout(gap: CGFloat, stops: Bool = false, rows: Int = 6, badges: Bool = true, extras: Bool, card: Bool) -> some View {
         VStack(spacing: gap) {
             HStack(spacing: Space.s1) {
                 HeaderView(header: large.header, compact: large.compact)
                 FiltersLink(height: 44)
             }
             if large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
-            if !large.rows.isEmpty {
+            if !large.rows.isEmpty && rows > 0 {
                 Hairline()
                 if large.compact {
                     LineRows(rows: Array(large.rows.prefix(rows)), gap: gap)
                 } else {
-                    ForEach(Array(large.rows.enumerated()), id: \.offset) { _, row in RowView(row: row) }
+                    ForEach(Array(large.rows.prefix(rows).enumerated()), id: \.offset) { _, row in RowView(row: row) }
                 }
             }
             if !large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
             if extras {
                 if large.compact { Spacer(minLength: 0) }
                 if let walk = large.walk { WalkCardView(walk: walk, showStops: stops) }
-                if let badges = large.badges { BadgesView(badges: badges) }
+                if badges, let towns = large.badges { BadgesView(badges: towns) }
             }
         }
     }

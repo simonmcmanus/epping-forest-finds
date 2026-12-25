@@ -422,7 +422,7 @@ test.describe("lock-screen walk snapshots", () => {
     await expect(page).toHaveScreenshot("walk-lock-row-off.png", { fullPage: false });
   });
 
-  for (const [code, name] of [["denied", "location off"], ["precise", "precise location off"], ["disabled", "could not start"]]) {
+  for (const [code, name] of [["denied", "location off"], ["precise", "Precise Location off"], ["disabled", "could not start"]]) {
     test(`snapshot: walk lock screen row, ${name}`, async ({ page }) => {
       await openWalkPage(page);
       await turnOnRefused(page, code);

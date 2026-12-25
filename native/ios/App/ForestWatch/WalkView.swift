@@ -15,6 +15,9 @@ struct WalkView: View {
     @ObservedObject var model: WalkModel
     /// True with the wrist down (always-on display).
     @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The distance, which follows the text size setting as the rest of the text does.
+    @ScaledMetric(relativeTo: .largeTitle) private var distanceSize: CGFloat = 38
 
     var body: some View {
         VStack(spacing: 4) {
@@ -24,7 +27,7 @@ struct WalkView: View {
         }
         .padding(.horizontal, 8)
         .foregroundStyle(Palette.ink)
-        .opacity(dimmed ? 0.55 : 1)
+        .opacity(dimmed ? 0.75 : 1)
         .background(Color.black)
         .overlay {
             if let reward = model.reward {
@@ -41,23 +44,32 @@ struct WalkView: View {
         } else if case .destination = model.screen {
             heading("Heading to")
         } else if model.screen != .noWalk, let title = model.walk.snapshot?.title {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.muted)
                     .lineLimit(1)
                     .padding(.trailing, 48)
-                HStack(spacing: 3) {
+                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 4) {
                     ForEach(model.walk.stops.indices, id: \.self) { position in
-                        Capsule()
-                            .fill(model.walk.isReached(position) ? Palette.verified
-                                  : position == model.walk.nextStop ? Palette.cta : Palette.line)
-                            .frame(height: 4)
+                        progressBar(position)
                     }
                 }
                 .accessibilityElement()
                 .accessibilityLabel("\(model.walk.reachedCount) of \(model.walk.stops.count) stops reached")
             }
+        }
+    }
+
+    /// Told apart by shape as well as colour: reached is solid, next is taller, to come is an outline.
+    @ViewBuilder private func progressBar(_ position: Int) -> some View {
+        if model.walk.isReached(position) {
+            Capsule().fill(Palette.verified).frame(height: 4)
+        } else if position == model.walk.nextStop {
+            Capsule().fill(Palette.cta).frame(height: 8)
+        } else {
+            Capsule().strokeBorder(Palette.muted, lineWidth: 1).frame(height: 4)
         }
     }
 
@@ -67,12 +79,13 @@ struct WalkView: View {
             .foregroundStyle(Palette.muted)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private var content: some View {
         switch model.screen {
         case .noWalk:
-            ScrollView {
+            scrolling {
                 message(title: "No walk yet",
                         text: "Open a walk on your iPhone, or turn on Nearby on your lock screen") {
                     Image("Walking").resizable().scaledToFit().frame(width: 48, height: 48).accessibilityHidden(true)
@@ -87,51 +100,36 @@ struct WalkView: View {
         case let .destination(place, screen):
             destination(place, screen)
         case .healthOff:
-            ScrollView {
-                VStack(spacing: 6) {
+            scrolling {
+                VStack(spacing: 8) {
                     name("Health access is off")
                     subtitle("The arrow will stop when your wrist is down. To change this, open Settings on your Watch, then Health, then Apps, and allow Epping Forest Finds.")
                     primaryButton("Continue") { model.dismissHealthNotice() }
                 }
             }
         case let .finished(title, stops, story):
-            let summary = message(title: "Walk finished", text: stops == 1 ? title : "\(title)\nAll \(stops) stops reached") {
-                tick
-            }
-            if let story = story {
-                ScrollView {
-                    VStack(spacing: 2) {
-                        summary
-                        storyText(story)
+            scrolling {
+                VStack(spacing: 4) {
+                    message(title: "Walk finished", text: stops == 1 ? title : "\(title)\nAll \(stops) stops reached") {
+                        tick
                     }
-                    .frame(maxWidth: .infinity)
+                    if let story = story { storyText(story) }
                 }
-            } else {
-                summary
             }
         case let .checkedIn(number, total, next, story):
-            VStack(spacing: 2) {
-                if let story = story {
-                    // The story scrolls; "Next stop" stays put below it.
-                    ScrollView {
-                        VStack(spacing: 2) {
-                            tick
-                            subtitle("Stop \(number) of \(total) reached")
-                            storyText(story)
-                            subtitle("Next")
-                            name(next)
-                        }
-                        .frame(maxWidth: .infinity)
+            VStack(spacing: 4) {
+                // The text scrolls; "Next stop" stays put below it.
+                scrolling(alignment: .top) {
+                    VStack(spacing: 4) {
+                        tick
+                        subtitle("Stop \(number) of \(total) reached")
+                        if let story = story { storyText(story) }
+                        subtitle("Next")
+                        name(next)
                     }
-                    // A new stop starts at the top.
-                    .id(number)
-                } else {
-                    tick
-                    subtitle("Stop \(number) of \(total) reached")
-                    subtitle("Next")
-                    name(next)
-                    Spacer(minLength: 2)
                 }
+                // A new stop starts at the top.
+                .id(number)
                 primaryButton("Next stop") { model.showNextStop() }
             }
         case let .weakSignal(stop):
@@ -141,24 +139,36 @@ struct WalkView: View {
                 }
             }
         case let .arrived(number, stop):
-            endable { _ in VStack(spacing: 2) {
+            endable { _ in VStack(spacing: 4) {
                 Text("\(number)")
                     .font(.system(size: 22, weight: .bold, design: .serif))
                     .frame(width: 42, height: 42)
                     .background(Circle().fill(Palette.treeFill))
+                    .accessibilityLabel("Stop \(number)")
                 name(stop)
                 subtitle("You’ve arrived")
-                Spacer(minLength: 2)
+                if model.further { furtherLine }
                 primaryButton("I’m here") { model.checkIn() }
             } }
         case let .following(metres, arrow, stop):
-            endable { alsoNear in VStack(spacing: 2) {
-                pointer(arrow, height: alsoNear ? WalkView.compactArrow : nil)
-                distance(metres)
-                name(stop)
+            endable { alsoNear in VStack(spacing: 4) {
+                VStack(spacing: 4) {
+                    pointer(arrow, height: alsoNear ? WalkView.compactArrow : WalkView.fullArrow)
+                    distance(metres)
+                    name(stop)
+                    if model.further { furtherLine }
+                }
+                .modifier(OneSentence(label: Spoken.target(stop, icon: nil, metres: metres, arrow: arrow,
+                                                           coins: nil, away: model.further)))
                 Spacer(minLength: 0)
             } }
         }
+    }
+
+    private var furtherLine: some View {
+        Text("Further away")
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(Palette.cta)
     }
 
     private var locationOffNotice: some View {
@@ -175,12 +185,16 @@ struct WalkView: View {
     @ViewBuilder private func nearby(_ screen: NearbyScreen) -> some View {
         switch screen {
         case .nothing:
-            message(title: "Nothing close by", text: "We’ll show something when you get near") {
-                Image("Walking").resizable().scaledToFit().frame(width: 48, height: 48).accessibilityHidden(true)
+            scrolling {
+                message(title: "Nothing close by", text: "We’ll show something when you get near") {
+                    Image("Walking").resizable().scaledToFit().frame(width: 48, height: 48).accessibilityHidden(true)
+                }
             }
         case .locating:
-            message(title: "Looking for your location", text: "Shows once your Watch knows where you are") {
-                ProgressView().tint(Palette.cta)
+            scrolling {
+                message(title: "Looking for your location", text: "Shows once your Watch knows where you are") {
+                    ProgressView().tint(Palette.cta)
+                }
             }
         case .locationOff:
             locationOffNotice
@@ -188,16 +202,20 @@ struct WalkView: View {
             preciseLocationOffNotice
         case let .find(item, metres, arrow):
             listed("Then") { more in
-                VStack(spacing: 2) {
-                    pointer(arrow, height: more ? WalkView.compactArrow : nil)
-                    distance(metres)
-                    findName(item)
-                    if let coins = item.coins { coinLine(coins) }
+                VStack(spacing: 4) {
+                    VStack(spacing: 4) {
+                        pointer(arrow, height: more ? WalkView.compactArrow : WalkView.fullArrow)
+                        distance(metres)
+                        findName(item)
+                        if let coins = item.coins { coinLine(coins) }
+                    }
+                    .modifier(OneSentence(label: Spoken.target(item.name, icon: pictureName(item), metres: metres, arrow: arrow,
+                                                               coins: item.coins.map(NearbyGuide.coinsText), away: false)))
                     Spacer(minLength: 0)
                 }
             }
         case let .arrived(item):
-            ScrollView {
+            scrolling(alignment: .top) {
                 VStack(spacing: 4) {
                     tick
                     findName(item)
@@ -213,8 +231,12 @@ struct WalkView: View {
     @ViewBuilder private func destination(_ place: WatchDestination, _ screen: DestinationScreen) -> some View {
         switch screen {
         case .locating:
-            message(title: place.name, text: "Looking for your location") {
-                picture(place.icon, size: 40)
+            scrolling {
+                message(title: place.name, text: "Looking for your location") {
+                    picture(place.icon, size: 40)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(Spoken.place(place.name, icon: place.icon)). Looking for your location")
             }
         case .locationOff:
             locationOffNotice
@@ -222,15 +244,19 @@ struct WalkView: View {
             preciseLocationOffNotice
         case let .away(metres, arrow):
             listed("Also near") { more in
-                VStack(spacing: 2) {
-                    pointer(arrow, height: more ? WalkView.compactArrow : nil)
-                    distance(metres)
-                    pictured(place.icon, place.name)
+                VStack(spacing: 4) {
+                    VStack(spacing: 4) {
+                        pointer(arrow, height: more ? WalkView.compactArrow : WalkView.fullArrow)
+                        distance(metres)
+                        pictured(place.icon, place.name)
+                    }
+                    .modifier(OneSentence(label: Spoken.target(place.name, icon: place.icon, metres: metres, arrow: arrow,
+                                                               coins: nil, away: false)))
                     Spacer(minLength: 0)
                 }
             }
         case .arrived:
-            ScrollView {
+            scrolling(alignment: .top) {
                 VStack(spacing: 4) {
                     tick
                     pictured(place.icon, place.name)
@@ -241,18 +267,29 @@ struct WalkView: View {
         }
     }
 
-    /// The target's screen, with the other finds under it when there are any: then the target takes its own height, so
-    /// that the list starts on screen, and the whole scrolls. `content` is told which, to size the arrow.
-    @ViewBuilder private func listed<Content: View>(_ title: String, @ViewBuilder _ content: @escaping (Bool) -> Content) -> some View {
-        if model.others.isEmpty {
-            content(false)
-        } else {
-            ScrollView {
-                VStack(spacing: 6) {
+    /// The target's screen, with the other finds under it when there are any, scrolling when they do not fit. `content`
+    /// is told whether there are, to size the arrow.
+    private func listed<Content: View>(_ title: String, @ViewBuilder _ content: @escaping (Bool) -> Content) -> some View {
+        scrolling(alignment: .top) {
+            if model.others.isEmpty {
+                content(false)
+            } else {
+                VStack(spacing: 8) {
                     content(true)
                     otherRows(title)
                 }
-                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// Fills the space, and scrolls when the content (large text, a small Watch) is taller than it.
+    private func scrolling<Content: View>(alignment: Alignment = .center,
+                                          @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        GeometryReader { space in
+            ScrollView {
+                content()
+                    .frame(width: space.size.width)
+                    .frame(minHeight: space.size.height, alignment: alignment)
             }
         }
     }
@@ -279,28 +316,39 @@ struct WalkView: View {
     private func row(_ other: NearbyOther) -> some View {
         HStack(spacing: 4) {
             picture(pictureName(other.item), size: 18)
-            Text(other.item.name)
-                .font(.footnote.weight(.semibold))
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let coins = other.item.coins { coinBadge(coins) }
-            Text(Geo.format(other.metres))
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(Palette.muted)
-                .fixedSize()
+            // At the largest text sizes the coin and distance go under the name, which would otherwise be squeezed out.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    rowName(other)
+                    HStack(spacing: 4) { rowFigures(other) }
+                }
+            } else {
+                rowName(other)
+                rowFigures(other)
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken(other))
+        .accessibilityLabel(Spoken.row(other.item.name, icon: pictureName(other.item), metres: other.metres,
+                                       coins: other.item.coins.map(NearbyGuide.coinsText)))
     }
 
-    private func spoken(_ other: NearbyOther) -> String {
-        let coins = other.item.coins.map { ", " + NearbyGuide.coinsText($0) } ?? ""
-        return "\(other.item.name), \(Geo.format(other.metres))\(coins)"
+    private func rowName(_ other: NearbyOther) -> some View {
+        Text(other.item.name)
+            .font(.footnote.weight(.semibold))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func rowFigures(_ other: NearbyOther) -> some View {
+        if let coins = other.item.coins { coinBadge(coins) }
+        Text(Geo.format(other.metres))
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(Palette.muted)
+            .fixedSize()
     }
 
     private func coinBadge(_ coins: Int) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             Image("CoinFront").resizable().scaledToFit().frame(width: 12, height: 12)
             Text("+\(coins)")
                 .font(.caption2.weight(.bold))
@@ -325,6 +373,9 @@ struct WalkView: View {
             picture(icon, size: 24)
             name(text)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Spoken.place(text, icon: icon))
+        .accessibilityAddTraits(.isHeader)
     }
 
     /// The app's picture for a place, from the asset catalog.
@@ -338,9 +389,11 @@ struct WalkView: View {
 
     /// The arrow's height above a list of other finds. In a scrolling screen it has to be given: nothing else sizes it.
     private static let compactArrow: CGFloat = 60
+    private static let fullArrow: CGFloat = 72
 
-    /// The arrow, turning with the wearer; empty space when there is nothing to point from. `height` fixes its size.
-    @ViewBuilder private func pointer(_ arrow: Double?, height: CGFloat? = nil) -> some View {
+    /// The arrow, turning with the wearer; empty space when there is nothing to point from. In a scrolling screen its
+    /// height has to be given: nothing else sizes it.
+    @ViewBuilder private func pointer(_ arrow: Double?, height: CGFloat) -> some View {
         if let arrow = arrow {
             Arrow()
                 .fill(dimmed ? Palette.muted : Palette.cta)
@@ -348,18 +401,14 @@ struct WalkView: View {
                 .rotationEffect(.degrees(arrow))
                 .animation(dimmed ? nil : .easeOut(duration: 0.2), value: arrow)
                 .frame(height: height)
-                .frame(maxHeight: height ?? 76)
-                .accessibilityLabel(direction(arrow))
-        } else if let height = height {
-            Color.clear.frame(height: height)
         } else {
-            Spacer(minLength: 0)
+            Color.clear.frame(height: height)
         }
     }
 
     private func distance(_ metres: Double) -> some View {
         Text(Geo.format(metres))
-            .font(.system(size: 38, weight: .bold).monospacedDigit())
+            .font(.system(size: distanceSize, weight: .bold).monospacedDigit())
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
@@ -373,29 +422,32 @@ struct WalkView: View {
         }
     }
 
-    /// The content at full height, with "End walk" below it, reached by scrolling. With an "also near" row the content
-    /// takes its own height and the row follows it, still filling the screen so that "End walk" stays below. `content`
-    /// is told which, to size the arrow.
+    /// The content filling the screen, with "End walk" below it, reached by scrolling. With an "also near" row the row
+    /// follows the content, which still fills the screen so that "End walk" stays below. `content` is told which, to size
+    /// the arrow.
     private func endable<Content: View>(@ViewBuilder _ content: @escaping (Bool) -> Content) -> some View {
         GeometryReader { space in
             ScrollView {
                 VStack(spacing: 12) {
-                    if model.others.isEmpty {
-                        content(false)
-                            .frame(width: space.size.width, height: space.size.height)
-                    } else {
-                        VStack(spacing: 6) {
-                            content(true)
-                            otherRows("Also near")
+                    Group {
+                        if model.others.isEmpty {
+                            content(false)
+                                .frame(width: space.size.width)
+                                .frame(minHeight: space.size.height)
+                        } else {
+                            VStack(spacing: 8) {
+                                content(true)
+                                otherRows("Also near")
+                            }
+                            .frame(width: space.size.width)
+                            .frame(minHeight: space.size.height, alignment: .top)
                         }
-                        .frame(width: space.size.width)
-                        .frame(minHeight: space.size.height, alignment: .top)
                     }
                     Button(action: model.endWalk) {
                         Text("End walk")
                             .font(.footnote)
                             .foregroundStyle(Palette.muted)
-                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Capsule().stroke(Palette.line))
                             .contentShape(Capsule())
                     }
@@ -419,8 +471,8 @@ struct WalkView: View {
         Text(text)
             .font(.system(.headline, design: .serif).weight(.bold))
             .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .minimumScaleFactor(0.7)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func storyText(_ text: String) -> some View {
@@ -436,10 +488,11 @@ struct WalkView: View {
             .font(.footnote)
             .foregroundStyle(Palette.muted)
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func message<Icon: View>(title: String, text: String, @ViewBuilder icon: () -> Icon) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             icon()
             name(title)
             subtitle(text)
@@ -447,8 +500,8 @@ struct WalkView: View {
     }
 
     private func notice(title: String, text: String) -> some View {
-        ScrollView {
-            VStack(spacing: 6) {
+        scrolling {
+            VStack(spacing: 8) {
                 name(title)
                 subtitle(text)
             }
@@ -460,16 +513,22 @@ struct WalkView: View {
             Text(label)
                 .font(.headline)
                 .foregroundStyle(.black)
-                .frame(maxWidth: .infinity, minHeight: 40)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Capsule().fill(Palette.cta))
         }
         .buttonStyle(.plain)
     }
+}
 
-    private func direction(_ degrees: Double) -> String {
-        let turn = (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-        let names = ["Ahead", "Ahead and right", "Right", "Behind and right", "Behind", "Behind and left", "Left", "Ahead and left"]
-        return names[Int((turn + 22.5) / 45) % 8]
+/// Reads a group as one element whose value changes often.
+private struct OneSentence: ViewModifier {
+    let label: String
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.updatesFrequently)
     }
 }
 

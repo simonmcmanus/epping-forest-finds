@@ -20,7 +20,7 @@ final class WidgetLocation: NSObject, CLLocationManagerDelegate {
             return .notDetermined
         case .authorizedAlways, .authorizedWhenInUse:
             guard manager.isAuthorizedForWidgetUpdates else { return .denied }
-            return manager.accuracyAuthorization == .reducedAccuracy ? .approximate : .allowed
+            return manager.accuracyAuthorization == .fullAccuracy ? .allowed : .approximate
         default:
             return .denied
         }

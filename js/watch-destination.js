@@ -43,10 +43,12 @@ function lockFollowsWalk(walk) {
   return typeof walkLockFollowing === "function" && walkLockFollowing(walk);
 }
 
-// Started and not finished: its next stop is the walk itself, followed or not. A trail walk is never one.
+// The widget's walk under way (widgetActiveWalk, js/widget-state.js, and its one day limit, AroundYou.walkLifetime): its
+// next stop is the walk itself, followed or not. A trail walk is never one.
+const WALK_UNDER_WAY_MS = 24 * 60 * 60 * 1000;
 function walkUnderWay(walk) {
-  const progress = !walk.routeKind && walkProgressOf(walk);
-  return Boolean(progress) && progress.reached.length > 0 && !progress.completedAt;
+  const active = !walk.routeKind && typeof widgetActiveWalk === "function" ? widgetActiveWalk() : null;
+  return Boolean(active) && active.id === walk.id && Date.now() - active.startedAt <= WALK_UNDER_WAY_MS;
 }
 
 // The stop being navigated to on a walk screen, unless it is the next stop of a walk that `follows` says is followed

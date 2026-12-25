@@ -50,6 +50,7 @@ public enum AroundYou {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let builder = Builder(data: data, state: state, settings: settings, now: (now.timeIntervalSince1970 * 1000).rounded(), calendar: calendar)
+        if authorisation == .approximate { return builder.approximateLocation() }
         guard authorisation == .allowed else { return builder.noLocation(authorisation) }
         guard let fix = fix else { return builder.noLocation(.allowed) }
         return builder.located(fix)

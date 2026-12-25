@@ -23,6 +23,8 @@ struct Input: Codable {
         var destination: String
         struct CheckIn: Codable { var story: String?; var stop: Int; var total: Int; var finished: Bool }
         var checkIns: [String: CheckIn]
+        /// What a card says of a verification: nil for no notice.
+        var notices: [String: Bool?]
     }
     var guide: Guide
     struct Card: Codable {
@@ -48,10 +50,10 @@ struct Output: Codable {
     var words: [String: Words] = [:]
     var near: [String: String] = [:]
     var picked = ""
+    var stale: [String: Double] = [:]
     var checkIns: [String: String] = [:]
     var atTree: [Bool] = []
     var trouble: [String: String] = [:]
-    var stale: [Double] = []
     var gone: [String: Bool] = [:]
     var distances: [String] = []
     var earned: [String] = []
@@ -102,12 +104,14 @@ for metres in input.card.tree {
 for (name, asked) in input.card.access {
     out.trouble[name] = ForestGuide.locationTrouble(allowed: asked.allowed, precise: asked.precise) ?? ""
 }
-out.stale = [ForestGuide.staleSeconds(notice: true), ForestGuide.staleSeconds(notice: false)]
 for (name, asked) in input.card.gone {
     out.gone[name] = ForestGuide.swipedWhileAway(running: asked.running, closedByApp: asked.closedByApp, hasCard: asked.hasCard)
 }
 out.distances = input.card.distances.map { ForestGuide.distance(metres: $0) }
 out.earned = [ForestVerify.earned(1), ForestVerify.earned(2), ForestVerify.earned(nil)]
+for (name, verified) in input.guide.notices {
+    out.stale[name] = ForestGuide.staleSeconds(verified: verified)
+}
 out.decoded.sort()
 let encoder = JSONEncoder()
 encoder.outputFormatting = [.sortedKeys]

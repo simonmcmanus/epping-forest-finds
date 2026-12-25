@@ -36,13 +36,13 @@ const cases = {};
 const add = (name, point, extra = {}) => {
   cases[name] = { name, authorisation: "allowed", now: NOW, state: member(), fix: point && fix(point, extra.fix), ...extra, ...(point ? { fix: fix(point, extra.fix) } : { fix: null }) };
 };
-const atHall = member({ visits: { "id:hall": visit(3) } });
+// A check-in shows only for a place in the app's filters: the hall is a plaque, the camp a historic site.
+const usual = ["trees", "pubs", "ponds_streams", "cafes"];
+const atHall = member({ filters: [...usual, "plaques"], visits: { "id:hall": visit(3) } });
+const atCamp = member({ filters: [...usual, "historic"], visits: { "id:camp": visit(1) } });
 add("checkedIn", HALL, { state: atHall });
-// The member's filters and plaques, so the hall is something they have asked to see.
-const withPlaques = () => member({ filters: ["trees", "pubs", "ponds_streams", "cafes", "plaques"] });
-add("inTown", north(HALL, 90), { state: withPlaques() });
-add("inTownPlaquesOff", north(HALL, 90));
-add("atTree", CAMP, { state: member({ visits: { "id:camp": visit(1) } }) });
+add("inTown", north(HALL, 90));
+add("atTree", CAMP, { state: atCamp });
 add("forest", north(CAMP, 300));
 add("onWalk", HALL, { state: member({ activeWalk: { id: "save-the-forest", reached: [0] } }) });
 add("nothing", { lat: 51.668, lon: 0.03 }, { state: member({ filters: ["pubs", "cafes"] }) });
@@ -51,9 +51,15 @@ add("far", { lat: 52.95, lon: -1.15 }, { state: member({ filters: ["trees", "pub
 add("off", null, { authorisation: "denied" });
 add("notAsked", null, { authorisation: "notDetermined" });
 add("noFix", null);
-add("old", HALL, { state: member({ filters: ["trees", "plaques"], visits: { "id:hall": visit(3) } }), fix: { timestamp: NOW - 125 * MINUTE } });
+// Precise Location off: the phone's position is only good to a few kilometres.
+add("approximate", null, { authorisation: "approximate" });
+// The header and the lock screen follow the app's filters, as the rows do (Lopping Hall is filed under plaques).
+add("headerFiltered", north(HALL, 90), { state: member({ filters: ["pubs"] }) });
+add("checkInFiltered", HALL, { state: member({ filters: ["pubs"], visits: { "id:hall": visit(3) } }) });
+add("oldFiltered", HALL, { state: member({ filters: ["pubs"], visits: { "id:hall": visit(3) } }), fix: { timestamp: NOW - 125 * MINUTE } });
+add("old", HALL, { state: atHall, fix: { timestamp: NOW - 125 * MINUTE } });
 add("noState", HALL, { state: null });
-add("notMember", HALL, { state: member({ walksMember: false, visits: { "id:hall": visit(3) } }) });
+add("notMember", HALL, { state: member({ filters: [...usual, "plaques"], walksMember: false, visits: { "id:hall": visit(3) } }) });
 add("notMemberAtTree", CAMP, { state: member({ walksMember: false }) });
 add("offNotMember", null, { authorisation: "denied", state: null });
 
@@ -62,12 +68,12 @@ add("tree10", north(CAMP, -9.5));
 add("tree11", north(CAMP, -10.8));
 add("verifyFix5", CAMP, { fix: { timestamp: NOW - 5 * MINUTE } });
 add("verifyFix6", CAMP, { fix: { timestamp: NOW - 6 * MINUTE } });
-add("accuracy25", CAMP, { fix: { accuracy: 25 }, state: member({ visits: { "id:camp": visit(1) } }) });
-add("accuracy26", CAMP, { fix: { accuracy: 26 }, state: member({ visits: { "id:camp": visit(1) } }) });
+add("accuracy25", CAMP, { fix: { accuracy: 25 }, state: atCamp });
+add("accuracy26", CAMP, { fix: { accuracy: 26 }, state: atCamp });
 add("leave29", north(HALL, -29), { state: atHall });
 add("leave31", north(HALL, -31), { state: atHall });
-add("nearButNeverRecorded", HALL, { state: member({ filters: ["trees", "plaques"] }) });
-add("visitLongAgo", HALL, { state: member({ visits: { "id:hall": visit(3, NOW - 7 * 60 * MINUTE) } }) });
+add("nearButNeverRecorded", HALL);
+add("visitLongAgo", HALL, { state: member({ filters: [...usual, "plaques"], visits: { "id:hall": visit(3, NOW - 7 * 60 * MINUTE) } }) });
 add("age30", HALL, { fix: { timestamp: NOW - 30 * MINUTE } });
 add("age31", HALL, { fix: { timestamp: NOW - 31 * MINUTE } });
 add("forest450", { lat: 51.655 - 450 * METRE, lon: 0.022 });
@@ -132,11 +138,10 @@ add("headingNoFix", null, { state: heading() });
 add("headingArrivedRough", CAMP, { fix: { accuracy: 26 }, state: heading() });
 
 // What the widget may read of the reader's position, and what it is measuring from.
-add("approximate", null, { authorisation: "approximate" });
+const withPlaques = () => member({ filters: [...usual, "plaques"] });
 add("hallRough", north(HALL, 3), { fix: { accuracy: 60 }, state: withPlaques() });
 add("hallPrecise", north(HALL, 3), { state: withPlaques() });
 add("oldYesterday", HALL, { state: atHall, fix: { timestamp: NOW - 20 * 60 * MINUTE } });
-add("oldFiltered", HALL, { state: member({ filters: ["pubs"] }), fix: { timestamp: NOW - 40 * MINUTE } });
 add("farNoStories", { lat: 52.95, lon: -1.15 }, { state: member({ filters: ["pubs"] }) });
 
 // Folders of their own, written before the driver runs.
@@ -145,6 +150,9 @@ const variant = (name, point, change, extra = {}) => {
   add(name, point, extra);
   variants[name] = change;
 };
+// A nearer plaque takes the list's row, which leaves the hall to be named in the header.
+variant("secondPlaque", north(HALL, 90), (d) => d.items.push({ key: "id:plaque2", kind: "place", name: "Old Forge", lat: north(HALL, 80).lat, lon: HALL.lon,
+  filter: "plaques", icon: "icons/blue-plaques.png", path: "/nearby#place=id:plaque2" }), { state: member({ filters: [...usual, "plaques"] }) });
 const SOUTH = { lat: 51.655 - 8000 * METRE, lon: 0.05 };
 const rail = { key: "id:rail", kind: "place", name: "Roding Valley", lat: 51.64, lon: 0.0534, filter: "national_rail", icon: "icons/national-rail.png", path: "/nearby#place=id:rail", station: true };
 variant("centralPreferred", SOUTH, (d) => d.items.push(rail));
@@ -232,15 +240,11 @@ check("a small widget showing a tree to verify, or a check-in, opens that tree o
 });
 
 check("in town, not at a place: names the place and its distance", () => {
-  const m = models.inTown;
+  const m = models.secondPlaque;
   assert.equal(m.kind, "inTown");
-  assert.deepEqual([m.large.header.title, m.large.header.chevron], ["You're in Loughton", true]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.chevron], ["You're in Loughton", "Lopping Hall is 90 m away", true]);
   assert.equal(m.large.header.stamp ?? null, null);
-  // The hall is in the list, so the header does not repeat it; the sizes with no list name it.
-  assert.ok(m.large.rows.some((r) => r.title === "Lopping Hall"));
-  assert.equal(m.large.header.subtitle ?? null, null);
-  assert.equal(m.small.subtitle, "Lopping Hall is 90 m away");
-  assert.deepEqual(m.lockScreen, { caption: "Loughton", headline: "Lopping Hall", detail: "90 m away" });
+  assert.equal(m.large.header.url, open("/nearby#place=id:hall"));
 });
 
 check("at a tree: Verify, a coin with no number and 'Verify this beech' on every size", () => {
@@ -388,22 +392,13 @@ check("location not allowed: what to do about it, in iPhone Settings or the app"
   assert.deepEqual(models.offNotMember.large.rows.map((r) => r.title), ["Stories"]);
 });
 
-check("with Precise Location off the widget asks for it and gives no distances", () => {
-  const m = models.approximate;
-  assert.equal(m.kind, "locationOff");
-  assert.deepEqual([m.large.header.subtitle, m.large.card.title, m.small.subtitle], ["Your location is approximate", "Precise Location is off", "Turn on Precise Location"]);
-  assert.doesNotMatch(JSON.stringify(m), /\d (m|km)\b/);
-});
-
 check("a rough fix never says a place is here", () => {
   assert.equal(models.hallPrecise.small.subtitle, "Lopping Hall is here");
   assert.equal(models.hallRough.small.subtitle, "Lopping Hall is 3 m away");
   assert.equal(models.hallRough.lockScreen.detail, "3 m away");
 });
 
-check("the header, old position and stories follow the app's filters", () => {
-  assert.doesNotMatch(models.inTownPlaquesOff.large.header.subtitle ?? "", /Lopping Hall/);
-  assert.equal(models.oldFiltered.large.header.subtitle, "The Hobo Club");
+check("a story from far away follows the app's filters", () => {
   assert.deepEqual(models.farNoStories.large.rows.map((r) => r.title), ["Plan a visit"]);
 });
 
@@ -414,6 +409,26 @@ check("a story is shown whole or not at all", () => {
   // Two lines are all the medium size has, so a long story gives way.
   assert.equal(models.farLongStory.medium.row.title, "Plan a visit");
   assert.equal(models.farShortStory.medium.row.title, "A story from the Forest");
+});
+
+check("with Precise Location off the widget says so and gives no distance", () => {
+  const m = models.approximate;
+  assert.equal(m.kind, "approximateLocation");
+  assert.equal(m.large.header.subtitle, "Precise Location is off");
+  assert.deepEqual([m.small.subtitle, m.lockScreen.headline], ["Precise Location is off", "Precise Location is off"]);
+  assert.match(m.large.card.text, /iPhone Settings/);
+  assert.ok(!JSON.stringify(m).match(/\d+ (m|km)\b/));
+});
+
+check("the header and the lock screen never name a place the app's filters leave out", () => {
+  for (const name of ["headerFiltered", "checkInFiltered", "oldFiltered"]) {
+    const m = models[name];
+    const said = JSON.stringify([m.large.header, m.medium.header, m.small, m.lockScreen]);
+    assert.ok(!said.includes("Lopping Hall"), `${name}: ${said}`);
+    assert.equal(m.large.header.stamp ?? null, null, name);
+  }
+  // With nothing else to name, the lock screen says the closest thing the filters do list.
+  assert.equal(models.headerFiltered.lockScreen.headline, "The Hobo Club");
 });
 
 check("an old location says so, and offers no Verify or walk", () => {
@@ -453,7 +468,7 @@ check("Verify is offered within 10 m and not beyond", () => {
 check("a check-in needs an accurate fix, a recorded visit and being within 30 m", () => {
   const checked = (name) => Boolean(models[name].large.header.stamp);
   assert.deepEqual(["accuracy25", "accuracy26", "leave29", "leave31", "nearButNeverRecorded", "visitLongAgo"].map(checked), [true, false, true, false, false, false]);
-  assert.equal(models.nearButNeverRecorded.small.subtitle, "Lopping Hall is here");
+  assert.doesNotMatch(models.nearButNeverRecorded.lockScreen.headline, /Checked in/);
 });
 
 check("old after 30 minutes, away beyond 500 m, far beyond 50 km", () => {

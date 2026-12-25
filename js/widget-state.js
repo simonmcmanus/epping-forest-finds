@@ -9,15 +9,14 @@ let widgetPublishQueued = false;
 function widgetActiveWalk() {
   let active = null;
   let startedAt = 0;
-  // Ended from its lock screen card (js/walk-lockscreen.js), and no stop reached since.
-  const ended = typeof walkLockStored === "function" ? walkLockStored().ended : null;
   for (const [id, entry] of Object.entries(readWalkProgress())) {
     if (entry.completedAt || !entry.reached.length || entry.startedAt < startedAt) continue;
-    if (ended && ended.walkId === id && entry.reached.length <= ended.reached) continue;
     startedAt = entry.startedAt;
     active = { id, reached: entry.reached, startedAt };
   }
-  return active;
+  // "End walk" on the lock-screen card (js/walk-lockscreen.js). An older walk does not take its place.
+  const ended = typeof walkLockStored === "function" ? walkLockStored().ended : {};
+  return active && ended[active.id] === active.reached.length ? null : active;
 }
 
 // The trees whose check card already shows this reader's answer rather than a Verify button (js/community.js keys them

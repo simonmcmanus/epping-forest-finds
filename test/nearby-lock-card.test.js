@@ -85,13 +85,14 @@ const guide = {
     none: near({ finds: [find("here", 0)] }),
   },
   destination,
+  notices: { unverified: false, verified: true, none: null },
   checkIns: {
     story: { story: "An old pollard.", stop: 2, total: 4, finished: false },
     plain: { stop: 2, total: 4, finished: false },
     last: { stop: 4, total: 4, finished: true },
   },
 };
-const noGuide = { walk: [], words: {}, near: {}, destination: "", checkIns: {} };
+const noGuide = { walk: [], words: {}, near: {}, destination: "", checkIns: {}, notices: {} };
 
 const card = {
   tree: [20, 9, 18, 25, 26, 20],
@@ -198,10 +199,6 @@ check("a card says when location or Precise Location is turned off under it", ()
   assert.deepEqual(out.trouble, { fine: "", rough: "Precise Location is off", off: "Location is off" });
 });
 
-check("a verify message goes out of date after a minute, other words after two", () => {
-  assert.deepEqual(out.stale, [60, 120]);
-});
-
 check("a card swiped away while the app was not running does not come back; one the app closed does", () => {
   assert.deepEqual(out.gone, { swiped: true, quit: false, there: false, running: false });
 });
@@ -212,4 +209,9 @@ check("the walk card writes distances as the other cards do", () => {
 
 check("a verify whose pay the app could not tell says a coin was earned, with no number", () => {
   assert.deepEqual(out.earned, ["1 coin earned", "2 coins earned", "You earned a coin"]);
+});
+
+check("a card still saying a tree is being checked goes stale soon after that message should have gone", () => {
+  // The message lasts a minute; the other cards keep the two minutes the app re-sends them within.
+  assert.deepEqual(out.stale, { unverified: 70, verified: 120, none: 120 });
 });

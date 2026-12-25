@@ -109,11 +109,6 @@ enum ForestGuide {
 
     static let locationRemedy = "Turn it on in iPhone Settings."
 
-    /// How long iOS may show a card's words before calling them out of date. A verify message lasts a minute.
-    static func staleSeconds(notice: Bool) -> Double {
-        notice ? 60 : 120
-    }
-
     /// A card that was up, with no app running to see it go, and not closed by the app as it quit: the person swiped it away.
     static func swipedWhileAway(running: Bool, closedByApp: Bool, hasCard: Bool) -> Bool {
         !running && !closedByApp && !hasCard
@@ -126,6 +121,12 @@ enum ForestGuide {
         var text = String(format: km < 10 ? "%.1f" : "%.0f", km)
         if text.hasSuffix(".0") { text.removeLast(2) }
         return "\(text) km"
+    }
+
+    /// How long after it is sent iOS may call a card stale. The app re-sends one within a minute or so; a card saying a
+    /// verification is under way or failed (`verified` false) must not stand much past the minute that message lasts.
+    static func staleSeconds(verified: Bool?) -> Double {
+        verified == false ? 70 : 120
     }
 
     static func arrived(metres: Double, was: Bool) -> Bool {
