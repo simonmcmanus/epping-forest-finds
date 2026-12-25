@@ -965,7 +965,7 @@ a.nearest-item {
 .map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin:not(.is-crowded, .is-blocked) { visibility: visible; }
 /* Whenever it is off its perch it is on a layer of its own over the panel, the nav bar and the map's controls, so no part
    of the bird is ever behind them; dialogs and notices stay on top. */
-.map-stage > .christmas-robin:is(.is-arriving, .is-visiting, .is-hopping) { z-index: 11; transform: translateZ(0); }
+.map-stage > .christmas-robin:is(.is-arriving, .is-visiting, .is-hopping, .is-leaving, .is-returning, .is-crossing) { z-index: 11; transform: translateZ(0); }
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
   .map-stage > .christmas-robin {
@@ -973,10 +973,14 @@ a.nearest-item {
     z-index: 1;
   }
 }
-/* Arrival: fly in, then peck twice. Only while on screen, so it waits for the Nearby list. */
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-flight { animation: christmas-robin-fly var(--motion-robin-flight) var(--ease-out) both; }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-flight) / 8) var(--ease-in-out) 8 alternate; }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-peck) var(--ease-in-out) var(--motion-robin-flight) 2; }
+/* Arrival: fly in, then peck twice. Only starts on screen, so it waits for the Nearby list; once under way (is-underway) its
+   panel going does not cut it off, so it can take off from where it has got to. */
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-flight,
+.map-stage > .christmas-robin.is-arriving.is-underway .christmas-robin-flight { animation: christmas-robin-fly var(--motion-robin-flight) var(--ease-out) both; }
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-wing,
+.map-stage > .christmas-robin.is-arriving.is-underway .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-flight) / 8) var(--ease-in-out) 8 alternate; }
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-body,
+.map-stage > .christmas-robin.is-arriving.is-underway .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-peck) var(--ease-in-out) var(--motion-robin-flight) 2; }
 /* The arrival waits while a blocking card (Map setup, the beta welcome, any dialog) is up, so it is not used up unseen. */
 body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving { visibility: hidden !important; }
 body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving span,
@@ -994,6 +998,50 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
     christmas-robin-flap calc(var(--motion-robin-hop) / 4) var(--ease-in-out) calc(var(--motion-robin-hop) + var(--motion-robin-visit-peck) * 3) 4 alternate;
 }
 .christmas-robin.is-visiting .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-visit-peck) var(--ease-in-out) var(--motion-robin-hop) 3; }
+/* Its panel has gone: a crouch, then up and off the screen from where it stood, out of the way of taps. */
+.map-stage > .christmas-robin.is-leaving { visibility: visible; pointer-events: none; }
+.christmas-robin.is-leaving .christmas-robin-flight { animation: christmas-robin-leave var(--motion-robin-leave) linear both; }
+.christmas-robin.is-leaving .christmas-robin-body { animation: christmas-robin-crouch var(--motion-robin-leave) var(--ease-in-out) both; }
+.christmas-robin.is-leaving .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-leave) / 14) var(--ease-in-out) calc(var(--motion-robin-leave) / 5) 10 alternate; }
+/* The panel is back: swoop in from off the left edge on a curve across the map, land with a bounce and flick the wing. */
+.christmas-robin.is-returning .christmas-robin-flight { animation: christmas-robin-return var(--motion-robin-return) linear both; }
+.christmas-robin.is-returning .christmas-robin-face { animation: christmas-robin-turn-in var(--motion-robin-return) var(--ease-in-out); }
+.christmas-robin.is-returning .christmas-robin-body { animation: christmas-robin-land var(--motion-robin-return) var(--ease-in-out); }
+.christmas-robin.is-returning .christmas-robin-wing {
+  animation: christmas-robin-flap calc(var(--motion-robin-return) / 12) var(--ease-in-out) 9 alternate,
+    christmas-robin-flap calc(var(--motion-robin-return) / 14) var(--ease-in-out) calc(var(--motion-robin-return) * 0.84) 2 alternate;
+}
+/* Called back before it had gone: an arc home from where it is, instead of the swoop in from the left. */
+.christmas-robin.is-returning.is-recalled .christmas-robin-flight { animation: christmas-robin-cross var(--motion-robin-hop) var(--ease-in-out) both; }
+.christmas-robin.is-returning.is-recalled .christmas-robin-face { animation: none; }
+.christmas-robin.is-returning.is-recalled.is-rightward .christmas-robin-face { animation: christmas-robin-turn-in var(--motion-robin-hop) var(--ease-in-out); }
+.christmas-robin.is-returning.is-recalled .christmas-robin-body { animation: christmas-robin-land var(--motion-robin-hop) var(--ease-in-out); }
+.christmas-robin.is-returning.is-recalled .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-hop) / 4) var(--ease-in-out) 4 alternate; }
+/* Something is in its way: a hop along the edge to the next clear spot. */
+.christmas-robin.is-crossing .christmas-robin-flight { animation: christmas-robin-cross var(--motion-robin-hop) var(--ease-in-out) both; }
+.christmas-robin.is-crossing .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-hop) / 4) var(--ease-in-out) 4 alternate; }
+@keyframes christmas-robin-leave {
+  0%, 22% { transform: translate(var(--robin-from-x, 0px), var(--robin-from-y, 0px)); animation-timing-function: var(--ease-in-out); }
+  50% { transform: translate(calc(var(--robin-from-x, 0px) - var(--space-5)), calc(var(--robin-from-y, 0px) - var(--space-5) * 3)); animation-timing-function: var(--ease-in-out); }
+  100% { transform: translate(-45vw, -100vh); }
+}
+@keyframes christmas-robin-crouch { 18% { transform: scale(1.12, 0.74); } 32% { transform: scale(0.94, 1.08); } }
+@keyframes christmas-robin-return {
+  0% { transform: translate(-100vw, -18vh); }
+  30% { transform: translate(-55vw, var(--space-5)); animation-timing-function: var(--ease-out); }
+  60% { transform: translate(-18vw, calc(-1 * var(--space-5) * 3)); animation-timing-function: var(--ease-in-out); }
+  80% { transform: none; animation-timing-function: var(--ease-out); }
+  90% { transform: translateY(calc(-1 * var(--space-2))); animation-timing-function: var(--ease-in-out); }
+  100% { transform: none; }
+}
+/* In from the left he faces the way he flies, and turns back as he lands. */
+@keyframes christmas-robin-turn-in { 0%, 74% { transform: scaleX(-1); } 90%, 100% { transform: none; } }
+@keyframes christmas-robin-land { 0%, 78% { transform: none; } 84% { transform: scale(1.14, 0.78); } 94% { transform: scale(0.96, 1.05); } }
+@keyframes christmas-robin-cross {
+  0% { transform: translate(var(--robin-from-x, 0px), var(--robin-from-y, 0px)); }
+  50% { transform: translate(calc(var(--robin-from-x, 0px) / 2), calc(var(--robin-from-y, 0px) / 2 - var(--space-5))); }
+  100% { transform: none; }
+}
 @keyframes christmas-robin-visit-out {
   0% { transform: none; animation-timing-function: var(--ease-out); }
   50% { transform: translate(calc(var(--robin-visit-x) / 2), calc(var(--robin-visit-y) / 2 - var(--space-5))); animation-timing-function: var(--ease-in-out); }
