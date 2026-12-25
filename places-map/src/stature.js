@@ -13,7 +13,7 @@ function share(ppu, far, town, at, by, least) {
 /* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
 export const landmark = (ppu, far, town) => share(ppu, far, town, 0.34, 0.66, 0.03);
 /* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
-export const cow = (ppu, far, town) => share(ppu, far, town, 0.6, 0.98, 0.05);
+export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
 /* the railway and its trains, down to their real width */
 export const line = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058);
 /* how much of a town's own streets, houses and trees is there */
