@@ -3906,7 +3906,8 @@ function cloneMarkersForReuse(markers) {
 // Instead the last build is reused while nothing it depends on has changed, and while the camera keeps
 // changing (a compass sweep, a tilt) it is regrouped at most every MARKER_REBUILD_MIN_MS: between rebuilds every
 // marker is re-projected from its world point, so each still paints and taps where its ground is, and a trailing
-// redraw regroups once the camera settles. A zoom or anything that feeds the grouping rebuilds at once.
+// redraw regroups once the camera settles. A change of zoom or of anything that feeds the grouping rebuilds at once,
+// except that a zoom ease (mapZoomEasing) is regrouped at the same throttled rate.
 const MARKER_REBUILD_MIN_MS = 150;
 const MARKER_PROBE_COUNT = 4;
 const MARKER_REBUILD_COST_FACTOR = 4;
