@@ -393,6 +393,8 @@ test.describe("Community sign-in: history, account switching, storage", () => {
       return [deviceId];
     };
     await page.route(ME_URL, (route) => route.fulfill(json(me)));
+    // Unstubbed, the local server's 401 asks who is signed in again, and that redraw drops the one-time note.
+    await page.route("**/api/community/leaderboard", (route) => route.fulfill(json({ rows: [] })));
     await page.route(LINK_URL, (route) => {
       const { deviceId } = route.request().postDataJSON();
       if (owners[deviceId] && owners[deviceId] !== me.account) return route.fulfill(json({ error: "This device is already linked to another account." }, 409));
