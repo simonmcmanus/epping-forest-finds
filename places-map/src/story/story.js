@@ -212,7 +212,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     if (waking.done) {
       waking.done(true);
       waking.done = null;
-      /* nothing of the opening waits for its painting, which is as large as all of the clouds and the cows */
+      /* nothing of the opening waits for its painting, which is larger than that of all the cows */
       if (!oak) plantOak().catch(host.onError);
     }
     if (!waking.on || calm()) return void (waking = null);

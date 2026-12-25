@@ -270,7 +270,7 @@ pictures in the same folder are the app's, and this page never shows them.
 makes room for the camera before the first paint, and asks for `forest-3d.js` at
 once, at low priority. `story.js` starts it as soon as the page has been painted,
 without waiting for the page to finish loading, and asks for the painted ground,
-the trees, the clouds and the cows meanwhile. The forest is shown once all that
+the trees and the cows meanwhile. The forest is shown once all that
 stands in the still is there. The lists of the later stops (`grid.json`,
 `towns.json`, `walks.json`) and the tagged oak's painting come after that, and
 nothing waits for them: a stop has its signs or figures as soon as its list is

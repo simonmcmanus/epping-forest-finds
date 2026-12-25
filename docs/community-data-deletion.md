@@ -3,7 +3,7 @@
 The privacy page (`/terms.html`, section 13) says a person can ask us to delete their Community reports, score and account link. This is the procedure. The code is `netlify/functions/community-delete.js` and `lib/community-delete.js`; it is covered by unit tests.
 
 ## In-app deletion
-A signed-in person can delete their own account in Settings → Your account → Delete account, with no action from us (`netlify/functions/auth-delete-account.js`; behaviour in `spec/spec-community.md`, "Data deletion"). It covers everything section 3 lists, plus beta membership. The rest of this page is for requests by email. Two things can still need a person:
+A signed-in person can delete their own account in Settings → Your account → Delete account, with no action from us, or in the iOS App Clip with its Account button (`netlify/functions/auth-delete-account.js`; behaviour in `spec/spec-community.md`, "Data deletion"). It covers everything section 3 lists, plus beta membership. The rest of this page is for requests by email. Two things can still need a person:
 - **Auth0:** with the management key set (below), the live site deletes the login records itself. Delete a record by hand in the Auth0 dashboard if they ask and it is still there (no key yet, or a sign-in merged before its identifier was kept).
 - **Function log line `[account-delete] Auth0 logins to check by hand: <n>`:** that many merged sign-ins had no stored identifier, so their Auth0 records remain. The line names nobody; find them only if the person asks.
 - **Function log lines `[account-delete] check by hand`:** issue numbers that could not be tied to them, or that linked a photo with no stored id. Handle them as in section 4. Netlify keeps function logs only briefly.

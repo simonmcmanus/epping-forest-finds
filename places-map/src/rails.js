@@ -2,12 +2,10 @@
    of a town. */
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { thin } from './clouds.js';
+import { lineOf, thin } from './ends.js';
 import { smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
-/* the last arch of a line that leaves the map stands this far before its end, where its cloud begins */
-const HIDDEN = 4.5;
 /* a line that runs on arches through a town: how high, how wide each arch, and how long its way up is. From near it is as
    much lower as it is narrower */
 const HIGH = 1.7,
@@ -21,31 +19,10 @@ const cnv = (w, h) => {
   c.height = h;
   return c;
 };
-/* On a town that stands raised by itself, seen from close to, a line does not stop dead where the land is cut: it thins out over its last bit
-   (`near` in the shader below). That is this far, in map units, and `ROOM` is what a point has that is nowhere near such an end */
-const MELT = 0.7;
-const ROOM = 9;
-/* the points of this stretch of line with one more where that begins, and how far each is from the end of the land. A line that begins or ends
-   on the land, at its last station, does not do this there */
-function melting(s, r) {
-  const at = [s.a];
-  s.p.forEach((q, i) => i && at.push(at[i - 1] + Math.hypot(q[0] - s.p[i - 1][0], q[1] - s.p[i - 1][1])));
-  const p = s.p.slice();
-  const [from, to] = [at[0], at[at.length - 1]];
-  const [first, last] = [s.a > 0.01, s.b < r.len - 0.01];
-  for (const d of [...(first ? [from + MELT] : []), ...(last ? [to - MELT] : [])]) {
-    const i = at.findIndex((v) => v > d);
-    if (i < 1 || d - at[i - 1] < 0.01 || at[i] - d < 0.01) continue;
-    const u = (d - at[i - 1]) / (at[i] - at[i - 1]);
-    p.splice(i, 0, [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * u, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * u]);
-    at.splice(i, 0, d);
-  }
-  return { p, at, off: at.map((d) => Math.min(first ? d - from : ROOM, last ? to - d : ROOM)) };
-}
 /* a strip along the line: u runs across, v along it by distance, so sleepers keep their spacing. `mid` is the middle of
    the line beside each of its points: from near all of it draws in towards that (`slim`), to the width it really has. `up`:
    how high the line is at each */
-function strip(p, w, y, from, per, mid = p, up, off) {
+function strip(p, w, y, from, per, mid = p, up) {
   const v = [],
     uv = [],
     m = [],
@@ -66,9 +43,9 @@ function strip(p, w, y, from, per, mid = p, up, off) {
       ix.push(k - 2, k, k - 1, k - 1, k, k + 1);
     }
   });
-  return geo(v, uv, ix, m, off);
+  return geo(v, uv, ix, m);
 }
-function wall(p, top, bottom, from, mid, up, span = ARCH, off = undefined) {
+function wall(p, top, bottom, from, mid, up, span = ARCH) {
   const v = [],
     uv = [],
     m = [],
@@ -86,14 +63,12 @@ function wall(p, top, bottom, from, mid, up, span = ARCH, off = undefined) {
       ix.push(k - 2, k - 1, k, k - 1, k + 1, k);
     }
   });
-  const g = geo(v, uv, ix, m, off);
+  const g = geo(v, uv, ix, m);
   if (up) for (let i = 0; i < p.length; i++) g.attributes.position.setY(i * 2, top);
   return g;
 }
-/* `off`: how far each point of the line is from where the land is cut, two points of the shape for each */
-function geo(v, uv, ix, mid, off) {
+function geo(v, uv, ix, mid) {
   const g = new T.BufferGeometry();
-  g.setAttribute('off', new T.Float32BufferAttribute(Array.from({ length: v.length / 3 }, (_, i) => off?.[i >> 1] ?? ROOM), 1));
   g.setAttribute('mid', new T.Float32BufferAttribute(mid, 3));
   g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
@@ -226,7 +201,6 @@ function plain(g, colour, mid, up = 0) {
   if (mid) {
     const { position } = g.attributes;
     g.setAttribute('mid', new T.Float32BufferAttribute(Array.from({ length: position.count }, (_, i) => [mid[0], mid[1], position.getY(i) > 0 ? up : 0]).flat(), 3));
-    g.setAttribute('off', new T.Float32BufferAttribute(new Float32Array(position.count).fill(ROOM), 1));
   }
   g = g.index ? g.toNonIndexed() : g;
   g.deleteAttribute('uv');
@@ -250,25 +224,19 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   const slim = { value: 1 };
   /* how much of it is drawn as on a map, from far off (stature.js) */
   const mapped = { value: 0 };
-  /* how near a town is that is raised by itself, 0 to 1 */
-  const near = { value: 0 };
   /* `along`: which way its picture is repeated along the line */
-  const L = ({ along, ebbs, ...o }) => {
+  const L = ({ along, ...o }) => {
     const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o });
-    /* `ebbs`: it goes out of sight on its way into the cloud at the end of its line */
     const before = (s) => {
-      Object.assign(s.uniforms, { slim, mapped, near });
+      Object.assign(s.uniforms, { slim, mapped });
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 mid;attribute float off;uniform float slim,near;varying float melt;')
-        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim;melt=mix(1.,smoothstep(.06,${MELT},off),near);`)
+        .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim;')
+        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim;`)
         /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
       /* From far off a sleeper is less than a pixel. There it is drawn as a map would: one calm line of warm grey with a darker edge, a hint of
          sleepers across it, fewer and larger than they are, and a pale line for each track. The same line up to the edge, so that it is a
          railway and no road */
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float melt;')
-        .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\nif(melt<.02)discard;diffuseColor.a*=melt;');
       if (along === 'y')
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', '#include <common>\nuniform float slim,mapped;')
@@ -280,49 +248,40 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               c=mix(c,vec3(.6,.58,.52),.42*smoothstep(.1+fw.x*.6,.1-fw.x*.6,abs(u-${lane.toFixed(2)})));
               diffuseColor.rgb=mix(diffuseColor.rgb,c,.94*mapped);}`);
     };
-    m.customProgramCacheKey = () => `line,${along},${!!ebbs},${!!o.vertexColors}`;
-    if (ebbs) return thin(m, W, 'mid.xy', before);
-    m.onBeforeCompile = before;
-    return m;
+    m.customProgramCacheKey = () => `line,${along},${!!o.vertexColors}`;
+    return thin(m, W, 'mid.xy', before);
   };
   const ties = track(rnd, lane);
   await turn();
   const [bed, brick, dim] = [tex(ties), tex(arch(rnd), false), tex(arch(rnd, true), false)];
-  const kindsOf = (ebbs) => ({
+  const M = {
     track: L({
-      ebbs,
       map: bed,
       along: 'y',
-      transparent: true,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }),
-    arch: L({ ebbs, map: brick, alphaTest: 0.5 }),
-    shut: L({ ebbs, map: dim, along: 'x', transparent: true }),
-    plain: L({ ebbs, vertexColors: true, transparent: true }),
-  });
-  /* on the towns, and between and beyond them, where a line can go into a cloud */
-  const M = kindsOf(false);
-  const beyond = kindsOf(true);
+    arch: L({ map: brick, alphaTest: 0.5 }),
+    shut: L({ map: dim, along: 'x' }),
+    plain: L({ vertexColors: true }),
+  };
   await turn();
   const pieces = [];
-  /* those where a line goes on past the last of the land, into its cloud */
-  const ends = [];
   const done = new Set();
   /* how far along the line each point of one of its stretches is */
   const along = (s) => {
     let d = s.a;
     return s.p.map((q, i) => (i ? (d += Math.hypot(q[0] - s.p[i - 1][0], q[1] - s.p[i - 1][1])) : d));
   };
-  /* the stretches of line on this town, or with no town the ones that cross the country between them */
+  /* the stretches of line on this town, or with no town the ones that cross the country between them. Past the last of the land there is none */
   async function lines(town, all) {
     for (const r of W.routes)
       for (const s of r.runs) {
-        const end = !s.t && ((r.startOpen && s.a <= 0.01) || (r.trains && s.b >= r.len - 0.01));
-        const put = (kind, g) => all(kind, g, end);
-        if (s.t !== town || s.p.length < 2 || (!r.trains && s.t && s.b - s.a < 3.5)) continue;
+        const put = (kind, g) => all(kind, g, r);
+        const past = !s.t && ((r.startOpen && s.a <= 0.01) || (r.trains && s.b >= r.len - 0.01));
+        if (past || s.t !== town || s.p.length < 2 || (!r.trains && s.t && s.b - s.a < 3.5)) continue;
         const key = [s.p[0], s.p[s.p.length - 1]]
           .flat()
           .map((v) => v.toFixed(0))
@@ -330,36 +289,32 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         if (done.has(key)) continue;
         done.add(key);
         const w = 1.5;
-        const { p: line, at, off } = town ? melting(s, r) : { p: s.p, at: along(s) };
+        const [line, at] = [s.p, along(s)];
         const up = r.high && at.map((d) => rise(r, d));
-        put('track', strip(line, WIDE, 0.09, s.a, PER, line, up, off));
+        put('track', strip(line, WIDE, 0.09, s.a, PER, line, up));
         /* on arches through a town, for as far as it is over the ground: the brick of both its sides, a stone edge to each,
            and a dark floor under the track */
         const [first, last] = up ? [up.findIndex((v) => v > 0.02), up.findLastIndex((v) => v > 0.02)] : [-1, -1];
         if (last > first) {
           const cut = (list) => list.slice(Math.max(0, first - 1), last + 2);
           const from = at[Math.max(0, first - 1)];
-          const [mid, high, thin1] = [cut(line), cut(up), off && cut(off)];
+          const [mid, high] = [cut(line), cut(up)];
           for (const sd of [-w, w]) {
             const p = cut(shift(line, sd));
-            put('shut', wall(p, 0, 0, from, mid, high.map((v) => v + 0.24), SPAN, thin1));
-            put('plain', plain(strip(p, 0.26, 0.25, from, PER, mid, high, thin1), '#dccdae'));
+            put('shut', wall(p, 0, 0, from, mid, high.map((v) => v + 0.24), SPAN));
+            put('plain', plain(strip(p, 0.26, 0.25, from, PER, mid, high), '#dccdae'));
           }
-          put('plain', plain(strip(mid, w * 2, 0.02, from, PER, mid, high, thin1), '#a89d8b'));
+          put('plain', plain(strip(mid, w * 2, 0.02, from, PER, mid, high), '#a89d8b'));
         }
         if (s.t || s.b - s.a <= 1.2) continue;
         put('plain', plain(strip(s.p, w * 2, 0.0, s.a, PER), '#a89d8b'));
         /* its arches, from one pier to another */
-        const from = r.startOpen ? Math.ceil(HIDDEN / ARCH) * ARCH : 0;
-        const to = r.trains ? Math.floor((r.len - HIDDEN) / ARCH) * ARCH : r.len;
-        const shown = (list) => list.filter((_, i) => at[i] > from - 0.3 && at[i] < to + 0.3);
-        const mid = shown(s.p);
         for (const sd of [-w, w]) {
           const p = shift(s.p, sd);
-          if (mid.length > 1) put('arch', wall(shown(p), 0.42, -depth, shown(at)[0], mid));
+          put('arch', wall(p, 0.42, -depth, s.a, s.p));
           put('plain', plain(strip(p, 0.26, 0.43, s.a, PER, s.p), '#dccdae'));
         }
-        for (let d = Math.ceil(Math.max(s.a, from) / ARCH) * ARCH; d < Math.min(s.b, to + 0.1); d += ARCH) {
+        for (let d = Math.ceil(s.a / ARCH) * ARCH; d < s.b; d += ARCH) {
           const a = W.where(r, d),
             b = W.where(r, d + 0.2);
           const g = new T.BoxGeometry(w * 2 - 0.06, depth - 0.2, 0.72);
@@ -398,7 +353,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               const g = new T.BoxGeometry(w, h, 0.68);
               g.rotateY(yaw);
               g.translate((a[0] + b[0]) / 2 + nx * o, h / 2 + (up && w !== 0.5 ? 0.02 : 0), (a[1] + b[1]) / 2 + ny * o);
-              put('plain', plain(g, col, c, up));
+              put('plain', plain(g, col, c, up), r);
             }
           }
       }
@@ -408,14 +363,15 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     /* one town's railway, or with no town the viaducts between them */
     async lay(town) {
       const kinds = {};
-      const put = (kind, g, end) => (kinds[`${kind}${end ? ' end' : ''}`] ||= []).push(g);
+      const put = (kind, g, r) => {
+        g.setAttribute('line', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(lineOf(W, r)), 1));
+        (kinds[kind] ||= []).push(g);
+      };
       await lines(town, put);
       if (town) platforms(town, put);
       await turn();
-      for (const [name, list] of Object.entries(kinds)) {
-        const [kind, end] = name.split(' ');
-        const q = new T.Mesh(mergeGeometries(list), (town ? M : beyond)[kind]);
-        if (end) ends.push(q);
+      for (const [kind, list] of Object.entries(kinds)) {
+        const q = new T.Mesh(mergeGeometries(list), M[kind]);
         for (const g of list) g.dispose();
         q.receiveShadow = true;
         q.castShadow = kind !== 'track';
@@ -427,20 +383,12 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       }
     },
     fade(v) {
-      M.track.opacity = beyond.track.opacity = v;
-    },
-    /* how high the ends of the lines are against the rest */
-    tips(y) {
-      for (const q of ends) q.position.y = y;
+      M.track.opacity = v;
     },
     /* the share of its full width that it has, seen from here, and how much of it is drawn as on a map */
     narrow(v, afar) {
       slim.value = v;
       mapped.value = afar;
-    },
-    /* how near a raised town is seen from: its lines thin out where the land is cut */
-    melt(v) {
-      near.value = v;
     },
     show(on) {
       for (const q of pieces) q.visible = on;

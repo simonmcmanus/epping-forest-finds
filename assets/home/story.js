@@ -1033,11 +1033,11 @@
   const wantGrid = () => want("grid.json", (list) => { grid = list; signs(); });
   const wantTowns = () => want("towns.json", (list) => { towns = list.towns; words(); });
   /* What the forest begins on is asked for while its script is still on its way, and the engine takes it from here: the painted ground, the
-     trees, the clouds and the cows */
+     trees and the cows */
   const PAINTINGS = "/data/places-map/";
   const early = new Map();
   function askEarly() {
-    for (const name of [`ground/${back.clientWidth < 800 ? "phone" : "wide"}`, "trees", "clouds", "cows"]) {
+    for (const name of [`ground/${back.clientWidth < 800 ? "phone" : "wide"}`, "trees", "cows"]) {
       const file = fetch(`${PAINTINGS}${name}.webp`, { priority: "low" }).then((answer) => (answer.ok ? answer.blob() : null));
       early.set(`${PAINTINGS}${name}.webp`, file.catch(() => null));
     }

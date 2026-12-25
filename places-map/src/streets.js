@@ -2,7 +2,7 @@
    the page a map unit takes in the view it is for: from far off streets are drawn wider than they are, so that their pattern
    can be read. The same hand paints it from its own file and from the little that the whole forest has of it (sketch.js). */
 import { box, chaikin, cnv, rnd, trace } from './util.js';
-import { PICTURE, drawn, houseGap, rows, treeGap, treeSize, wide } from './stature.js';
+import { PICTURE, drawn, houseGap, rowGap, rows, treeGap, treeSize, wide } from './stature.js';
 import { SLOPE } from './constants.js';
 import { rivers } from './rivers.js';
 
@@ -387,18 +387,19 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   g.fill();
   await turn();
   const apart = spaced?.trees || treeGap(shown, ppu);
+  const lined = rowGap(spaced?.roads || ppu);
   /* from close to it is soft at its edge: three of them, one in the other */
   for (const [large, dark] of strew ? [[1.3, 0.1], [1, 0.12], [0.66, 0.14]] : [[1, 0.3 - 0.08 * calm]]) {
-    const r = treeSize(apart) * 0.27 * large;
     g.fillStyle = `rgba(22,40,20,${dark})`;
     g.beginPath();
     for (let i = 0; i < w.n; i++) {
       if (i % 400 === 399) await some();
-      if (w.gap[i] < apart || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
+      const gap = w.row[i] ? lined : apart;
+      if (w.gap[i] < gap || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
       /* none for a tree that a herd has had cleared away */
-      if (t.keeps && !t.keeps(w.x[i], w.y[i], treeSize(apart))) continue;
+      if (t.keeps && !t.keeps(w.x[i], w.y[i], treeSize(gap))) continue;
       /* `shade`: how large it is against the others, 0 for one that has made way (story/) */
-      const wide1 = r * (t.shade ? t.shade(w.x[i], w.y[i]) : 1);
+      const wide1 = treeSize(gap) * 0.27 * large * (t.shade ? t.shade(w.x[i], w.y[i]) : 1);
       if (!wide1) continue;
       const [x, y] = [w.x[i] + wide1 * 0.42, w.y[i]];
       g.moveTo(x + wide1, y);

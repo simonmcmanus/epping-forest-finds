@@ -109,3 +109,36 @@ test("every town with a station has its name point to its own, and the trains go
   });
   assert.deepEqual(along, [...along].sort((a, b) => a - b));
 });
+
+test("a line is gone where all of its width is still on the land, at every edge of the map and of a town raised by itself, and whole a few units before", async () => {
+  const [{ shapes }, { fades, leaving, mapEnds }, { inPoly }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
+  const W = shapes();
+  assert.equal(mapEnds(W).length, 5);
+  assert.equal(mapEnds(W).filter(({ sign }) => sign).length, 2);
+  // Each town's lines, and how often they leave its own land: not where one begins, at Epping and at Chingford.
+  const away = ([x, y], [[a, b], [c, d]]) => Math.hypot(x - (a + c) / 2, y - (b + d) / 2);
+  const cuts = { epping: 1, chingford: 1, "waltham-abbey": 0, "high-beach": 0 };
+  for (const up of [null, ...W.towns]) {
+    for (const [close, half, long] of [[0, 1.7, 4.4], [1, 0.5, 1.1]]) {
+      fades(W, up, up ? 1 : 0, close);
+      const ends = leaving(W);
+      const where = `${up ? up.slug : "the map"}, ${close ? "near" : "far"}`;
+      if (!up) assert.equal(ends.length, 6, where);
+      else if (up.slug in cuts) assert.equal(ends.length, cuts[up.slug], where);
+      const land = (p) => (up ? [up] : W.towns).some((t) => inPoly(...p, t.poly));
+      for (const [gone, whole] of ends) {
+        const far = Math.hypot(gone[0] - whole[0], gone[1] - whole[1]);
+        assert.ok(far > long * 0.8 && far <= long + 0.01, `${where}: whole ${far} before`);
+        // The way the line goes there, off the land.
+        const [a, b] = W.routes.flatMap(({ p }) => p.slice(1).map((q, i) => [p[i], q])).sort((one, two) => away(gone, one) - away(gone, two))[0];
+        const way = Math.sign((b[0] - a[0]) * (gone[0] - whole[0]) + (b[1] - a[1]) * (gone[1] - whole[1])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const [x, y] = [(b[0] - a[0]) * way, (b[1] - a[1]) * way];
+        // The border of Leytonstone runs along the Central line, which has only its middle on that town's own land.
+        for (const side of up && up.slug === "leytonstone" ? [0] : [-half * 0.7, 0, half * 0.7]) assert.ok(land([gone[0] - y * side, gone[1] + x * side]), `${where}: over the edge at ${gone}`);
+        // And it goes as far as it can: a little further on some of its width is off the land.
+        const off = (on) => [-1, -0.7, -0.4, 0, 0.4, 0.7, 1].some((side) => !land([gone[0] + x * on - y * side * half, gone[1] + y * on + x * side * half]));
+        assert.ok([0.2, 0.5, 1, 1.5, 2].some(off), `${where}: stops short at ${gone}`);
+      }
+    }
+  }
+});

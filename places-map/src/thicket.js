@@ -50,7 +50,7 @@ export async function thicken(plan, poly, turn, wet = () => false) {
     return [best, off];
   };
   const seen = new Set();
-  const more = { x: [], y: [], gap: [], kind: [], wood: [] };
+  const more = { x: [], y: [], gap: [], kind: [], wood: [], row: [] };
   for (let i = 0; i < w.n; i++) {
     if (i % 50 === 49) await turn();
     if (!w.wood[i]) continue;
@@ -69,6 +69,7 @@ export async function thicken(plan, poly, turn, wet = () => false) {
         more.gap.push(lerp(...GAPS, rnd(x, y)));
         more.kind.push(w.kind[by]);
         more.wood.push(1);
+        more.row.push(0);
       }
   }
   const both = Object.fromEntries(Object.entries(more).map(([name, list]) => {

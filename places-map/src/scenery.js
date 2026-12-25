@@ -4,7 +4,7 @@ import { DEPTH, GW, GH, LIT, PAD, SUN } from './constants.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
-import { ENDS, LOW, cut, placed, shades } from './clouds.js';
+import { MARKS } from './monuments.js';
 import { S } from './settings.js';
 import { cnv, lerp, noise, rnd, soft, texture, trace } from './util.js';
 
@@ -151,7 +151,7 @@ export async function country(scene, aniso, turn) {
 export const nowhere = new T.DataTexture(new Uint8Array(4), 1, 1);
 nowhere.needsUpdate = true;
 /* most buildings of a town: each has a shadow at its foot */
-const FEET = 4;
+const FEET = Math.max(...MARKS.map((m) => MARKS.filter((o) => o.t === m.t).length));
 /* the painted roofs are lit at night in places this far apart, in map units */
 const ROOM = 0.34;
 
@@ -315,68 +315,4 @@ export function pasture(h, { art, group, night }) {
   h.mesh.renderOrder = 4;
   h.mesh.visible = h.shade.visible = false;
   group.add(h.shade, h.mesh);
-}
-
-/* The clouds where the lines leave the map, and small ones at the edges of a town that stands alone (clouds.js). `ends` is given
-   where each line ends, its clouds, and where the sign under them goes. `drift`: how far a cloud moves to either side */
-const DRIFT = 0.55;
-export function banks({ scene, W, groups, ends, art, night }) {
-  const puffs = [];
-  function put(items, order, town, before) {
-    const alone = !!town;
-    items.sort((a, b) => a.y - b.y);
-    const mesh = cutouts(art.texture('clouds'), items, { cloud: true, solid: true, sway: DRIFT * (alone ? 0.4 : 1), before, night });
-    mesh.renderOrder = order;
-    mesh.visible = false;
-    (town ? groups[town.i] : scene).add(mesh);
-    puffs.push({ mesh, town, alone });
-    return mesh.material.uniforms.time;
-  }
-  return {
-    puffs,
-    /* all of them are two drawings: what is behind the lines, with the shade under them, and what is in front. The moving
-       clock of each is the answer */
-    forest() {
-      const [under, behind, front] = [[], [], []];
-      for (const r of W.routes) {
-        if (!r.trains) continue;
-        const at = [];
-        /* the branch has its south end with the main line's */
-        if (r.n !== 'wanstead') at.push([r.len, r.n]);
-        if (r.startOpen) at.push([0, r.n === 'wanstead' ? r.n : 'west']);
-        for (const [d, name] of at) {
-          const p = W.where(r, d);
-          const e = ENDS[name];
-          const clouds = [...placed(p, e.behind, LOW), ...placed(p, e.front, LOW)];
-          under.push(...shades(p, [...e.behind, ...e.front]));
-          behind.push(...clouds.slice(0, e.behind.length));
-          front.push(...clouds.slice(e.behind.length));
-          ends.push({ p, clouds, sign: e.sign && placed(p, [['shade', ...e.sign, 1, 1]], LOW)[0] });
-        }
-      }
-      under.sort((a, b) => a.y - b.y);
-      behind.sort((a, b) => a.y - b.y);
-      return [put([...under, ...behind], -0.5, null, 0), put(front, 5, null, 5)];
-    },
-    /* only there while the town is by itself */
-    edges(t) {
-      const seen = [];
-      const items = [];
-      for (const r of W.routes) {
-        if (!r.trains) continue;
-        for (const s of r.runs) {
-          if (s.t !== t) continue;
-          for (const [d, on] of [[s.a, -1], [s.b, 1]]) {
-            const p = W.where(r, d);
-            if (d < 1 || seen.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) continue;
-            seen.push(p);
-            const q = W.where(r, d - on * 0.8);
-            const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
-            items.push(...cut(p, [(p[0] - q[0]) / l, (p[1] - q[1]) / l], seen.length));
-          }
-        }
-      }
-      return items.length ? [put(items, 5, t, 2)] : [];
-    },
-  };
 }
