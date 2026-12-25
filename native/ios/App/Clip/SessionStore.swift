@@ -16,6 +16,15 @@ enum SessionStore {
         kSecAttrAccount as String: "native",
     ]
 
+    private static let freshSignInKey = "ff-clip-fresh-sign-in"
+
+    /// Set by signing out or deleting the account: the next sign-in must not use what Safari remembers, which
+    /// would sign them straight back in (or make the deleted account again). Cleared by that sign-in.
+    static var needsFreshSignIn: Bool {
+        get { UserDefaults.standard.bool(forKey: freshSignInKey) }
+        set { UserDefaults.standard.set(newValue, forKey: freshSignInKey) }
+    }
+
     static func load() -> ClipSession? {
         var search = query
         search[kSecReturnData as String] = true
