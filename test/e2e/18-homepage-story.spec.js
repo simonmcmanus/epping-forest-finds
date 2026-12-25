@@ -315,6 +315,18 @@ test.describe("the homepage story", () => {
     });
   }
 
+  test("without 3D too, the still forest stands beside the words and the cards, and never under them", async ({ page }) => {
+    await page.goto("/");
+    for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [844, 390], [640, 360]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+      const still = await box(page.locator(".story-still"));
+      for (const words of [await box(card(page, "start")), await box(card(page, "nature")), await box(page.locator(".cue"))]) {
+        expect(words.right, `${width}x${height}`).toBeLessThanOrEqual(still.left + (still.right - still.left) * 0.15);
+      }
+    }
+  });
+
   test("a card too tall for the screen scrolls past whole, its heading first and its button last", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     await withForest(page);
@@ -352,6 +364,17 @@ test.describe("the homepage story", () => {
     await firstVisit(page);
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    /* each word and figure is inside its own cell, and on the screen */
+    const cut = await page.locator(".story, .site-head").evaluateAll((parts) => parts.flatMap((part) => [...part.querySelectorAll(".fact strong, .fact span, dt, dd, .site-head a, h1, h2, .cta-btn, .rail-line li")])
+      .filter((el) => el.getClientRects().length && !el.closest(".visually-hidden"))
+      .filter((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const words = range.getBoundingClientRect();
+        const cell = (el.closest("li, dl > div, .stop-card") || document.body).getBoundingClientRect();
+        return words.left < cell.left - 1 || words.right > Math.min(cell.right, innerWidth) + 1;
+      }).map((el) => el.textContent.trim()));
+    expect(cut).toEqual([]);
     for (const name of STOPS) {
       await stop(page, name).locator(".cta-btn").first().focus();
       await expect.poll(() => reach(page, name), { message: name, timeout: 5000 }).toBe(true);
