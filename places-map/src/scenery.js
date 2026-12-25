@@ -175,7 +175,10 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear;uniform vec4 ownBox,nearBox,grazedBox,lamp[${LAMPS}],foot[${LAMPS}];`,
+          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear;uniform vec4 ownBox,nearBox,grazedBox,lamp[${LAMPS}],foot[${LAMPS}];
+          /* The painting of all the land is made smaller as it is, and only then turned into light, as the live houses and trees are. Of two sizes of
+             it the larger is taken for longer, or its roofs would run into the streets */
+          vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
         )
         .replace(
           '#include <emissivemap_fragment>',
@@ -188,8 +191,8 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
           '#include <map_fragment>',
           `vec4 turf=vec4(0.);
           if(ownShare<1.){
-            if(share<1.)turf=texture2D(map,vMapUv);
-            if(share>0.)turf=mix(turf,texture2D(sharp,vMapUv),share);}
+            if(share<1.)turf=painted(map,vMapUv);
+            if(share>0.)turf=mix(turf,painted(sharp,vMapUv),share);}
           if(ownShare>0.)turf=mix(turf,texture2D(own,(vMapUv-ownBox.xy)*ownBox.zw),ownShare);
           if(nearShare>0.){vec2 q=(vMapUv-nearBox.xy)*nearBox.zw,e=smoothstep(vec2(0.),vec2(.03),q)*smoothstep(vec2(0.),vec2(.03),1.-q);
             turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);}

@@ -7,8 +7,8 @@ import { details } from './detail.js';
 import { brushes, ground } from './ground.js';
 import { pictures } from './pictures.js';
 import { lights, nowhere } from './scenery.js';
-import { PAINTED, RAILS } from './stature.js';
-import { cnv, trace } from './util.js';
+import { PAINTED, RAILS, wide } from './stature.js';
+import { cnv, distLine, trace } from './util.js';
 import { buildWorld } from './world.js';
 
 /* What stands on the ground is slid down the way the resting camera looks until it is on it: on the screen, seen from there, it is
@@ -70,9 +70,21 @@ export async function painting({ index, base, tile = 660, over = 2 }) {
       const [w, up] = [high * 0.36, high * 0.96];
       return [[-w, up * 0.6], [w, up * 0.6], [0, up], [-w * 0.7, up * 0.9], [w * 0.7, up * 0.9]].every(([a, b]) => W.townOf([x + a - b * kx, y - b * kz]) === t);
     };
+    /* nor a large building that would stand on a main road, which is wider here than it is */
+    const main = t.plan.ways.filter((v) => v.kind < 4);
+    const on = (o, v) => o.box[0] < v.box[2] + 1 && o.box[2] > v.box[0] - 1 && o.box[1] < v.box[3] + 1 && o.box[3] > v.box[1] - 1 && o.p.some(([x, y]) => distLine(x, y, v.p) < wide(v.kind, roads) / 2);
+    t.plan.shapes = t.plan.shapes.filter((o) => !main.some((v) => on(o, v)));
     await close.build(t, turn);
     close.show(t, { there: 1, ppu: roads, dpr: 1, lean: 0.55, tall: 1, breeze: false, clump: 1, slim: RAILS, like });
     for (const o of Object.values(t.fine)) if (o.isObject3D) o.frustumCulled = false;
+    /* a file that small keeps the colour of a roof only half as finely as its shape, so the street and the garden beside it take some of it
+       away. It is given that much more here */
+    const roof = t.fine.homes.material;
+    const usual = roof.onBeforeCompile;
+    roof.onBeforeCompile = (s) => {
+      usual(s);
+      s.fragmentShader = s.fragmentShader.replace('diffuseColor.rgb*=tint;', 'diffuseColor.rgb*=tint;if(roofed>.2)diffuseColor.rgb=max(vec3(0.),mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,1.6));');
+    };
     const { material: m, geometry: g } = t.fine.trees;
     m.fragmentShader = m.fragmentShader.replace('gl_FragColor=vec4(k,c.a);', `gl_FragColor=vec4(k/vec3(${E.map((v) => v.toFixed(5)).join()}),c.a);`);
     const [at, gap] = [g.attributes.at, g.attributes.gap];

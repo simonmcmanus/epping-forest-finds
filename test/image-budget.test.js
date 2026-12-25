@@ -80,6 +80,24 @@ for (const [which, budget, count] of [["", "places3d", 28], [" large", "places3d
   });
 }
 
+test("the 3D Places map's painted land is as fine as it is seen, one picture for a phone and one for a wider map, within their budgets", () => {
+  const { root, maxHeight, maxFileBytes, maxTotalBytes } = BUDGETS.places3dGround;
+  const names = fs.readdirSync(path.join(ROOT, root)).sort();
+  assert.deepEqual(names, Object.keys(maxFileBytes).map((name) => `${name}.webp`).sort());
+  let total = 0;
+  for (const name of names) {
+    const bytes = fs.readFileSync(path.join(ROOT, root, name));
+    const { width, height } = webpSize(bytes);
+    total += bytes.length;
+    assert.ok(bytes.length <= maxFileBytes[path.basename(name, ".webp")], `${name} is ${bytes.length} bytes`);
+    assert.ok(height <= maxHeight, `${name} is ${height} pixels tall`);
+    // The land is 183 map units from north to south, and the live town takes over at 2.7 times the size it has with all of it in view.
+    assert.ok(height / 183.12 > (name === "phone.webp" ? 13 : 19), `${name} has ${(height / 183.12).toFixed(1)} pixels to a map unit`);
+    assert.ok(Math.abs(width / height - 132.45 / 183.12) < 0.001, `${name} covers the land`);
+  }
+  assert.ok(total <= maxTotalBytes, `${total} bytes together, over ${maxTotalBytes}`);
+});
+
 test("every served image with a kept original is the file the optimiser wrote from it", () => {
   const stale = files.filter((file) => fs.existsSync(path.join(ROOT, "image-originals", file))
     && MANIFEST[file] !== crypto.createHash("sha256").update(fs.readFileSync(path.join(ROOT, file))).digest("hex"));

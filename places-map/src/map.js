@@ -159,7 +159,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const paints = [];
   /* `stale`: some of the land has moved, so its shadows have to be drawn again */
   const blank = new T.DataTexture(new Uint8Array([180, 199, 119, 255]), 1, 1);
-  Object.assign(blank, { colorSpace: T.SRGBColorSpace, needsUpdate: true });
+  Object.assign(blank, { colorSpace: T.NoColorSpace, needsUpdate: true });
   paints.push(blank);
   const land = { stale: true, full: null, small: null, wanted: false, painting: false, sharp: { map: { value: blank }, share: { value: 0 } } };
   /* a finer painting still of the ground in view, seen close to: `at` is what it covers, at `scale` */
@@ -255,6 +255,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function plant(t) {
     /* there already if a picture did not arrive the last time */
     if (t.trees) return;
+    /* no tree beside the railway or a building stands over a main road, seen from where the forest rests */
+    const main = t.sketch.ways.filter((v) => v.kind < 4);
+    const [ax, ay] = [Math.sin(YAW) / Math.tan(like().pitch), Math.cos(YAW) / Math.tan(like().pitch)];
+    const over = (q, v) => q.x > v.box[0] - 4 && q.x < v.box[2] + 4 && q.y > v.box[1] - 1 && q.y < v.box[3] + 5 && [0.3, 0.6, 0.9].some((k) => distLine(q.x - ax * q.h * k, q.y - ay * q.h * k, v.p) < q.w * 0.42);
+    t.wood = t.wood.filter((q) => q.flat || !main.some((v) => over(q, v)));
     standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight });
     windy.push(t.uniforms[0].time);
     t.changing = true;
@@ -569,7 +574,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
     return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, sketch, slim: stature.line(ppu, far, framed) }, put));
   };
-  async function laid(work) {
+  async function laid(work, colorSpace = T.SRGBColorSpace) {
     let t = null;
     const at = new T.Vector2();
     const put = (strip, top, width, height) => {
@@ -577,7 +582,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         t = new T.DataTexture(null, width, height);
         t.source.dataReady = false;
         Object.assign(t, {
-          colorSpace: T.SRGBColorSpace,
+          colorSpace,
           anisotropy: aniso,
           flipY: true,
           minFilter: T.LinearMipmapLinearFilter,
@@ -589,7 +594,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       /* the smaller copies of it are made once, when it is whole */
       t.generateMipmaps = top + strip.height >= height;
-      R.copyTextureToTexture(new T.CanvasTexture(strip), t, null, at.set(0, height - top - strip.height));
+      const part = new T.CanvasTexture(strip);
+      part.colorSpace = colorSpace;
+      R.copyTextureToTexture(part, t, null, at.set(0, height - top - strip.height));
     };
     try {
       await work(put);
@@ -628,7 +635,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         c.width = c.height = 0;
         await turn();
       }
-    });
+    }, T.NoColorSpace);
   }
   /* the part of the whole painting that a finer one covers, for the turf's shader */
   const cover = (box, [a, b, c, d]) => box.set((a - PAD[0]) / GW, 1 - (d - PAD[1]) / GH, GW / (c - a), GH / (d - b));

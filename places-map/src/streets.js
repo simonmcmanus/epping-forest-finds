@@ -266,16 +266,17 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   g.globalAlpha = 0.75;
   await draw([6], SAND, 0);
   g.globalAlpha = 1;
-  const rim = Math.max(0.018, 1.1 / fine);
+  /* on the painting of all the land a main road has a stronger edge, to be one unbroken line from as far off as that */
+  const rim = Math.max(0.018, (spaced ? 1.9 : 1.1) / fine);
   const tone = ROAD.map((c, k) => (FAINT[k] ? mixed(c, FAINT[k], calm) : c));
   g.globalAlpha = 1 - calm;
   if (calm < 1) await draw([5], EDGE, rim * 0.5);
   /* the edge of a small street, half as strong with the whole town in view */
   g.globalAlpha = 1 - calm * 0.5;
-  await draw([4], EDGE, rim * (1 - calm * 0.3));
+  await draw([4], EDGE, Math.max(0.018, 1.1 / fine) * (1 - calm * 0.3));
   g.globalAlpha = 1;
   await draw([5, 4], tone, 0);
-  await draw([3, 2, 1, 0], EDGE, rim);
+  await draw([3, 2, 1, 0], spaced ? '#8f7f50' : EDGE, rim);
   await draw([3, 2, 1, 0], ROAD, 0);
   /* through the forest and the fields a main road is no brighter than the ground: at night it is not lit there */
   for (const [k, list] of quiet(plan).entries()) {
