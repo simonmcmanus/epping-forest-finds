@@ -889,16 +889,31 @@ test.describe("The 3D Places map in the reader's hands", () => {
     };
     await tapTown(page);
     const inward = await frames(300, (now) => now.all);
-    expect(inward[0].houses).toBeGreaterThan(150);
-    expect(inward.at(-1).houses).toBeGreaterThan(inward[0].houses * 2.5);
+    // From far off they are painted on the land. The live ones come in just as far apart as those are, and stay.
+    expect(inward[0].painted).toBe(true);
+    const painted = inward[0].apart;
+    const first = inward.findIndex((now) => !now.painted);
+    expect(first).toBeGreaterThan(0);
+    expect(inward[first].houses).toBeGreaterThan(400);
+    expect(inward[first].apart / painted).toBeGreaterThan(0.95);
     inward.slice(1).forEach((now, i) => {
-      expect(now.houses, `frame ${i + 1}`).toBeGreaterThanOrEqual(inward[i].houses);
+      if (i + 1 > first) expect(now.houses, `frame ${i + 1}`).toBeGreaterThanOrEqual(inward[i].houses);
+      expect(now.apart, `frame ${i + 1}`).toBeLessThanOrEqual(inward[i].apart);
       expect(now.apart / inward[i].apart, `frame ${i + 1}: from ${inward[i].apart} to ${now.apart}`).toBeGreaterThan(0.85);
     });
+    // From nearer still, once the camera has landed, there are more of them between.
+    await frames(300, (now) => !now.moving);
+    await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 8);
+    const nearer = await frames(300, (now) => !now.moving && now.houses > inward.at(-1).houses);
+    expect(nearer.at(-1).houses).toBeGreaterThan(inward.at(-1).houses * 1.5);
+    nearer.slice(1).forEach((now, i) => expect(now.houses, `frame ${i + 1} nearer`).toBeGreaterThanOrEqual(nearer[i].houses));
     await page.evaluate(() => history.back());
     const outward = await frames(300, (now) => !now.moving);
-    expect(outward.at(-1).houses).toBe(inward[0].houses);
-    outward.slice(1).forEach((now, i) => expect(now.houses, `frame ${i + 1} back`).toBeGreaterThanOrEqual(inward[0].houses));
+    expect(outward.at(-1)).toMatchObject({ painted: true, apart: painted });
+    outward.forEach((now, i) => {
+      expect(now.apart, `frame ${i + 1} back`).toBeLessThanOrEqual(painted);
+      expect(now.painted || now.houses >= inward[first].houses, `frame ${i + 1} back`).toBe(true);
+    });
     expect(errors).toEqual([]);
   });
 

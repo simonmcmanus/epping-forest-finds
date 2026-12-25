@@ -87,7 +87,14 @@ async function bundle() {
   return result.outputFiles[0].text;
 }
 
-module.exports = { bundle, engine, layout, OUTPUT };
+// One of the engine's own files as a script for a page, for what is drawn on a computer (scripts/render-places-map-ground.js).
+async function inBrowser(file, globalName) {
+  const { build } = require("esbuild");
+  const result = await build({ entryPoints: [path.join(ROOT, "places-map/src", file)], absWorkingDir: ROOT, bundle: true, write: false, format: "iife", globalName, plugins: [mapPlugin] });
+  return result.outputFiles[0].text;
+}
+
+module.exports = { bundle, engine, inBrowser, layout, OUTPUT };
 
 if (require.main === module) {
   bundle().then((text) => {

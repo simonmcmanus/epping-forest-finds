@@ -5,6 +5,9 @@ import { PAD, YAW, KINDS } from './constants.js';
 import { rnd, lerp, inPoly, distLine, box } from './util.js';
 const tree = (kind, x, y, h, o = {}) => ({ x, y, h, kind, flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(y, x) * 0.22, ...o });
 
+/* The trees beside the railways and round the buildings are only so much taller than the small ones that the land is painted with */
+const LOW = 2 / 3;
+
 /* ---------- planting ---------- */
 export function plan(W) {
   const co = Math.cos(YAW),
@@ -164,7 +167,7 @@ export function plan(W) {
           t = W.townOf([x, y]);
         if (!t || distLine(x, y, t.poly, true) < 0.7 || inWater(x, y, 0.6) || W.onGreen(x, y, 0.35)) continue;
         /* where it goes through streets and not woods they are taller if they can be, so that it lies among trees there too */
-        const least = 1.8 + rnd(d, sd * 3) * 1.1,
+        const least = LOW * (1.8 + rnd(d, sd * 3) * 1.1),
           [X, Y] = view(x, y);
         if (trees.some((q) => Math.hypot(q.x - x, q.y - y) < 0.85)) continue;
         const h = (inForest(x, y, 2.5) ? [least] : [least * 1.45, least * 1.2, least]).find((v) => !hides(X, Y, v));
@@ -176,7 +179,8 @@ export function plan(W) {
   for (const m of W.marks) {
     if (m.k === 'statue') continue;
     const o = m.v,
-      q = (dx, dy, h, k, ex) => {
+      q = (dx, dy, high, k, ex) => {
+        const h = high * LOW;
         const [x, y] = unview(o.X + dx, o.Y + dy);
         if (
           W.onGreen(x, y, 0.3) ||

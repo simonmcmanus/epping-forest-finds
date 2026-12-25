@@ -60,9 +60,6 @@ export function unpack(buffer) {
   return { homes: h, trees: w, shapes: s, ways: v, areas: a };
 }
 
-/* the nearest together that the first houses and trees of a town are: SKETCH in scripts/build-places-towns.js */
-export const FIRST = { homes: 0.78, trees: 0.8 };
-
 /* storeys, where the map does not say: house, shop, works, hall */
 const STOREYS = [2, 3, 2.4, 2.6];
 const STOREY = 3 * METRE * 1.25;
@@ -553,13 +550,13 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       groups[t.i].add(o);
     }
   }
-  /* the town as it is from far off */
+  /* The town as it is from far off is painted on its ground. The largest trees of its woods stand on that live, each just where it is
+     painted and as large, so that a wood stirs in the wind */
   async function far(t) {
     if (t.far) return;
-    const { homes: h, trees: w } = t.sketch;
-    const [homes, trees] = [await houses(h, t, turn), await wooded(w, t, turn)];
-    add(t, [homes, trees]);
-    t.far = { homes, trees, gaps: h.gap };
+    const trees = await wooded(t.sketch.trees, t, turn);
+    add(t, [trees]);
+    t.far = { trees };
   }
   /* everything that stands on it, not yet to be seen. Resolves once it is in the scene. `turn`: the pace it is made at */
   async function build(t, turn) {
@@ -599,44 +596,42 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       await build(t, turn);
       return ['homes', 'large', 'trees', 'lit'].map((k) => t.fine[k]);
     },
-    /* `there`, 0 to 1: how far the first of its houses and trees, which are all it has from far off, have given way to all of
-       them. As the one becomes the other each shrinks towards its own size, and its neighbours come up between. `ppu`: pixels
-       of the page to a map unit, `dpr` pixels of the scene to one of those, `tall` how much of the town has come up */
-    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim }) {
-      const [f, first] = [t.fine, t.far];
-      if (!f && !first) return;
+    /* `there`, 0 to 1: how far the painting of it from far off has given way to the live town. It begins as what is painted, every house and tree of
+       it as large and in the same place (`like`, one of PAINTED), and from nearer than that view each shrinks towards its own size, and its
+       neighbours come up between. `ppu`: pixels of the page to a map unit, `dpr` pixels of the scene to one of those, `tall`
+       how much of the town has come up */
+    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like }) {
+      const [f, wood] = [t.fine, t.far];
+      if (!f && !wood) return;
       const on = tall > 0.01 && clump > 0;
       const fine = !!f && there > 0.004;
       const px = ppu * dpr;
       if (on && fine) comeCloser(px, breeze);
       for (const k of ['homes', 'large', 'trees']) if (f) f[k].visible = on && fine;
       if (f) f.lit.visible = on && fine && dusk.value > 0.01;
-      if (first) first.homes.visible = first.trees.visible = on && !fine;
-      t.drawn = null;
+      if (wood) wood.trees.visible = on && !fine;
+      t.drawn = on && !fine ? { painted: true, apart: like.homes } : null;
       if (!on) return;
-      const from = (gap, least) => {
-        const few = Math.max(gap, least);
-        return fine ? few * Math.pow(gap / few, there) : few;
-      };
-      const gap = from(houseGap(px, ppu), first ? FIRST.homes : 0);
-      const apart = from(treeGap(px, ppu), first ? FIRST.trees : 0);
-      const { shared } = t;
-      shared.gap.value = gap;
-      shared.bed.value = BED * slim + gap * 0.25;
-      shared.row.value.set(...least(gap), rows(gap));
-      shared.edge.value.set(kerb(ppu, 1), kerb(ppu, 2), kerb(ppu, 3), kerb(ppu, 4));
-      const now = fine ? f : first;
-      now.homes.geometry.instanceCount = many(now.gaps, gap);
-      now.homes.scale.y = tall;
-      const u = now.trees.material.uniforms;
+      const from = (first, now) => first * Math.pow(Math.min(1, now / first), fine ? there : 0);
+      const gap = from(like.homes, houseGap(px, ppu));
+      const apart = from(like.trees, treeGap(px, ppu));
+      const u = (fine ? f : wood).trees.material.uniforms;
       u.grow.value = tall * clump;
       u.apart.value = apart;
       u.bulk.value = treeSize(apart);
       u.lean.value = lean;
-      u.sway.value = breeze ? S.sway * (fine ? 0.6 : 1) : 0;
-      t.drawn = { houses: now.homes.geometry.instanceCount, apart: gap };
+      u.sway.value = breeze ? S.sway * 0.8 : 0;
       if (!fine) return;
-      f.large.scale.y = Math.max(0.001, tall * smooth(0.1, 0.7, there) * (1.1 + Math.min(1.1, 7 / ppu)));
+      const near = like.roads * Math.pow(Math.max(1, ppu / like.roads), there);
+      const { shared } = t;
+      shared.gap.value = gap;
+      shared.bed.value = BED * slim + gap * 0.25;
+      shared.row.value.set(...least(gap), rows(gap));
+      shared.edge.value.set(kerb(near, 1), kerb(near, 2), kerb(near, 3), kerb(near, 4));
+      f.homes.geometry.instanceCount = many(f.gaps, gap);
+      f.homes.scale.y = tall;
+      t.drawn = { houses: f.homes.geometry.instanceCount, apart: gap };
+      f.large.scale.y = Math.max(0.001, tall * (1.1 + Math.min(1.1, 7 / near)));
       f.lit.material.uniforms.come.value = smooth(0.5, 1, there);
       f.lit.material.uniforms.size.value = Math.max(5, Math.min(90, ppu * 0.42)) * dpr;
     },

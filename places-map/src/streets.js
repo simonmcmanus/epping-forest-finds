@@ -109,7 +109,7 @@ function settled({ across, down, at }, colour) {
 }
 
 /* `g` is in map units already. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
-export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
+export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced }) {
   const { homes: h, trees: w, shapes, ways, areas } = plan;
   const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
   const ring = (p) => {
@@ -193,7 +193,8 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
     }
   };
   /* 1 when the whole town is in view, and its small streets, gardens and shadows are to be quieter; 0 from near */
-  const calm = rows(houseGap(shown, ppu));
+  const gap = spaced?.homes || houseGap(shown, ppu);
+  const calm = rows(gap);
   /* every garden, in greens of its own; from far off they are all one soft green, for the pale streets to show against */
   const greens = ['#ccd79a', '#bdd083', '#d5d9a8', '#b4c97b'].map((c) => [mixed(c, '#ccd094', calm * 0.88), []]);
   for (let i = 0; i < h.n && !plan.built; i++) if (on(h.y[i] - 0.4, h.y[i] + 0.4) && h.x[i] > sides[0] - 0.4 && h.x[i] < sides[1] + 0.4) greens[Math.floor(rnd(h.y[i], h.x[i]) * 4)][1].push(i);
@@ -265,16 +266,17 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
   g.globalAlpha = 0.75;
   await draw([6], SAND, 0);
   g.globalAlpha = 1;
-  const rim = Math.max(0.018, 1.1 / fine);
+  /* on the painting of all the land a main road has a stronger edge, to be one unbroken line from as far off as that */
+  const rim = Math.max(0.018, (spaced ? 1.9 : 1.1) / fine);
   const tone = ROAD.map((c, k) => (FAINT[k] ? mixed(c, FAINT[k], calm) : c));
   g.globalAlpha = 1 - calm;
   if (calm < 1) await draw([5], EDGE, rim * 0.5);
   /* the edge of a small street, half as strong with the whole town in view */
   g.globalAlpha = 1 - calm * 0.5;
-  await draw([4], EDGE, rim * (1 - calm * 0.3));
+  await draw([4], EDGE, Math.max(0.018, 1.1 / fine) * (1 - calm * 0.3));
   g.globalAlpha = 1;
   await draw([5, 4], tone, 0);
-  await draw([3, 2, 1, 0], EDGE, rim);
+  await draw([3, 2, 1, 0], spaced ? '#8f7f50' : EDGE, rim);
   await draw([3, 2, 1, 0], ROAD, 0);
   /* through the forest and the fields a main road is no brighter than the ground: at night it is not lit there */
   for (const [k, list] of quiet(plan).entries()) {
@@ -302,7 +304,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
 
   /* ---------- the station: a platform down each side of the line, with its white edge ---------- */
   g.lineCap = 'butt';
-  for (const r of W.routes)
+  if (slim) for (const r of W.routes)
     for (const at of r.stops) {
       const c = W.where(r, at);
       if (W.townOf(c) !== t || !on(c[1] - 2, c[1] + 2)) continue;
@@ -326,7 +328,6 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
     }
 
   /* ---------- what falls on it: the shadows of the houses and the trees as they are drawn from this far off ---------- */
-  const gap = houseGap(shown, ppu);
   const out = [0, 0, 0, 0];
   /* a few hundred at a time */
   const some = async () => {
@@ -355,7 +356,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
   }
   g.fill();
   await turn();
-  const apart = treeGap(shown, ppu);
+  const apart = spaced?.trees || treeGap(shown, ppu);
   const r = treeSize(apart) * 0.27;
   g.fillStyle = `rgba(22,40,20,${0.3 - 0.08 * calm})`;
   g.beginPath();

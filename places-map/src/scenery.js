@@ -149,13 +149,14 @@ const LAMPS = 4;
 /* Each town's block of land: only wanted in the 3D view. The ground's painting is one picture of all of it
    (`map` small, `sharp` a finer one that comes up through it by `share`), and one finer still of a town on its own
    (t.own, where `box` is the part of the whole it covers). `near` is like that again, of the ground in view from close to. */
-export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
+export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) {
   const sides = new T.MeshLambertMaterial({ map: cliff });
   async function make(t) {
     const turf = new T.MeshLambertMaterial({ map: blank });
     t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: { value: 0 }, of: '' };
     t.lamps = Array.from({ length: LAMPS }, () => new T.Vector4());
     t.feet = Array.from({ length: LAMPS }, () => new T.Vector4());
+    t.close = { value: 0 };
     t.own = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 } };
     turf.onBeforeCompile = (s) => {
       s.uniforms.grain = { value: grain };
@@ -164,6 +165,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
       s.uniforms.grazedNear = t.grazed.near;
       s.uniforms.lamp = { value: t.lamps };
       s.uniforms.foot = { value: t.feet };
+      s.uniforms.dusk = dusk;
       s.uniforms.sharp = sharp.map;
       s.uniforms.share = sharp.share;
       s.uniforms.own = t.own.map;
@@ -171,15 +173,19 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
       s.uniforms.ownShare = t.own.share;
       s.uniforms.near = near.map;
       s.uniforms.nearBox = near.box;
-      s.uniforms.nearShare = near.share;
+      s.uniforms.nearShare = t.close;
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear;uniform vec4 ownBox,nearBox,grazedBox,lamp[${LAMPS}],foot[${LAMPS}];`,
+          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,grazedBox,lamp[${LAMPS}],foot[${LAMPS}];
+          /* The painting of all the land is made smaller as it is, and only then turned into light, as the live houses and trees are. Of two sizes of
+             it the larger is taken for longer, or its roofs would run into the streets */
+          vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
         )
         .replace(
           '#include <emissivemap_fragment>',
-          `for(int i=0;i<${LAMPS};i++){vec4 m=lamp[i];if(m.w<=0.)continue;
+          `totalEmissiveRadiance+=lamps*vec3(.26,.125,.03);
+          for(int i=0;i<${LAMPS};i++){vec4 m=lamp[i];if(m.w<=0.)continue;
             vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.75;
             float t=1.-clamp(length(d)/m.z,0.,1.);
             totalEmissiveRadiance+=(diffuseColor.rgb*vec3(2.1,1.1,.42)+vec3(.15,.075,.02))*m.w*t*t*(3.-2.*t);}`,
@@ -188,8 +194,10 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
           '#include <map_fragment>',
           `vec4 turf=vec4(0.);
           if(ownShare<1.){
-            if(share<1.)turf=texture2D(map,vMapUv);
-            if(share>0.)turf=mix(turf,texture2D(sharp,vMapUv),share);}
+            if(share<1.)turf=painted(map,vMapUv);
+            if(share>0.)turf=mix(turf,painted(sharp,vMapUv),share);}
+          /* at night there is light among the painted roofs, as in the windows of the live ones: a roof is redder than it is green */
+          vec2 seen=sqrt(turf.rg);lamps=dusk*(1.-ownShare)*(1.-nearShare)*smoothstep(.02,.17,seen.x-seen.y);
           if(ownShare>0.)turf=mix(turf,texture2D(own,(vMapUv-ownBox.xy)*ownBox.zw),ownShare);
           if(nearShare>0.){vec2 q=(vMapUv-nearBox.xy)*nearBox.zw,e=smoothstep(vec2(0.),vec2(.03),q)*smoothstep(vec2(0.),vec2(.03),1.-q);
             turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);}

@@ -51,18 +51,12 @@ test("what is packed comes back out as it was", async () => {
 // The piece of the bundle that all the towns are drawn from while the whole forest is in view.
 const fromFar = async () => (await import("../places-map/src/sketch.js")).read(new Uint8Array(forest(slugs))).map((plan) => plan());
 
-test("from far off a town is the first houses and forest trees of its own file, each just as it is there", async () => {
-  const { FIRST } = await import("../places-map/src/detail.js");
+test("the trees that stand live on the painting of the land are the first of each town's woods, each just as it is in the town's own file", async () => {
   const plans = await fromFar();
   assert.equal(plans.length, slugs.length);
   for (const [i, slug] of slugs.entries()) {
     const [far, near] = [plans[i], await read(served(slug))];
-    const { n } = far.homes;
-    assert.ok(n > 60 && n < near.homes.n, `${slug}: ${n} houses`);
-    for (const key of ["x", "y", "long", "short", "an", "gap", "from", "off", "kind", "levels", "road"]) assert.deepEqual(Array.from(far.homes[key]), Array.from(near.homes[key].slice(0, n)), `${slug}: ${key}`);
-    // None that would be drawn from further off than the last of them has been left out.
-    assert.ok(near.homes.gap[n] < FIRST.homes);
-    const wood = Array.from(near.trees.x, (_, k) => k).filter((k) => near.trees.wood[k] && near.trees.gap[k] >= FIRST.trees);
+    const wood = Array.from(near.trees.x, (_, k) => k).filter((k) => near.trees.wood[k] && near.trees.gap[k] >= 0.8);
     for (const key of ["x", "y", "gap", "kind"]) assert.deepEqual(Array.from(far.trees[key]), wood.map((k) => near.trees[key][k]), `${slug}: trees' ${key}`);
   }
 });
@@ -89,7 +83,7 @@ test("from far off a town's streets, woods and built-up ground lie where they do
 
 test("all the towns from far off are one small piece", () => {
   const size = forest(slugs).length / slugs.length;
-  assert.ok(size < 11 * 1024, `${Math.round(size / 1024)} KB a town`);
+  assert.ok(size < 8 * 1024, `${Math.round(size / 1024)} KB a town`);
 });
 
 test("a wifi sign-in page, an empty answer or half a file is no town", async () => {
