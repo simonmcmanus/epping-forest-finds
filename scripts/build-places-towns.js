@@ -442,6 +442,12 @@ async function town(slug) {
   // the nearest that the page ever comes asks for .25 between them, and for twice that outside the woods (treeGap, stature.js)
   const all = spread([...known.sort((a, b) => rnd(a.x, a.y) - rnd(b.x, b.y)), ...planted], 1.6).filter((q) => q.gap > (q.wood ? 0.25 : 0.5));
 
+  // the main roads are to be seen from far off, so a tree that would stand over one then is not there until there is room
+  for (const q of all) {
+    const s = street(q.x, q.y, 1.6, WAYS.tertiary);
+    if (s && s.kind > 0) q.gap = Math.min(q.gap, Math.max(q.wood ? 0.3 : 0.6, (s.d * (q.wood ? 1 : 2)) / (q.y > s.q[1] ? 1.9 : 1.1)));
+  }
+  all.sort((a, b) => b.gap * (b.wood ? 2 : 1) - a.gap * (a.wood ? 2 : 1));
   return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, real: known.length };
 }
 

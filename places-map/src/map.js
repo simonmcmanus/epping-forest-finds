@@ -559,7 +559,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       R.copyTextureToTexture(new T.CanvasTexture(strip), t, null, at.set(0, height - top - strip.height));
     };
     try {
-      await ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, ...(ppu && { giant: stature.landmark(ppu, far), slim: stature.line(ppu, far) }) }, put);
+      await ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, ...(ppu && { giant: stature.landmark(ppu, far, framed), slim: stature.line(ppu, far, framed) }) }, put);
     } catch (error) {
       t?.dispose();
       throw error;
@@ -708,7 +708,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       .slice(0, LARGE)
       .map((m) => m.id);
     const want = [...seen];
-    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : TREE_TALL, COW_TALL * stature.cow(ppuNow(), far)];
+    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : TREE_TALL, COW_TALL * stature.cow(ppuNow(), far, framed)];
     if (trees * k > (SIZES.trees[1] / 2) * 1.2) want.push('trees');
     if (W.herds.length && cows * k > (SIZES.cows[1] / 3) * 1.2) want.push('cows');
     large = [...seen, ...large.filter((id) => !seen.includes(id))];
@@ -889,6 +889,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      size goes by (stature.js) */
   let farOff = 300;
   let far = 4;
+  /* and with one town in view, which is about this many units wide */
+  const TOWN_WIDE = 48;
+  let framed = 8;
   const ppuAt = (dist) => size().h / (2 * TAN * dist);
   const ppuNow = () => ppuAt(Math.max(4, view.dist - (alone * S.lift) / Math.sin(Math.max(0.3, view.pitch))));
   /* the opening is among the giants; when the reader takes over from it they come down to size */
@@ -897,6 +900,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function sizing(dt) {
     const f = calm() || !shown || far === 0 ? 1 : 1 - Math.exp(-7 * dt);
     far = lerp(far, ppuAt(farOff), f);
+    framed = lerp(framed, area().w / TOWN_WIDE, f);
     sober = opening ? 0 : lerp(sober, 1, calm() ? 1 : 1 - Math.exp(-5 * dt));
     ppu = ppuNow();
   }
@@ -1232,7 +1236,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(c.mesh, op.value > 0);
     }
     if (!calm()) fleet.drive(dt);
-    const slim = lerp(1, stature.line(ppu, far), sober);
+    const slim = lerp(1, stature.line(ppu, far, framed), sober);
     fleet.place(() => there, stands, slim);
     rails.narrow(slim);
     rails.fade(there);
@@ -1255,7 +1259,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       done ||= h.going && !h.there;
       const own = present(h.town);
       const e = own ? dive.settled : 0;
-      const real = lerp(1, stature.cow(ppu, far), sober);
+      const real = lerp(1, stature.cow(ppu, far, framed), sober);
       const scale = (own ? lerp(real, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : real * things3d(h.town)) * h.there;
       const on = scale > 0.01;
       show(h.mesh, on);
@@ -1465,7 +1469,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(lerp(1, stature.landmark(ppu, far), sober), 1, e);
+      m.size = lerp(lerp(1, stature.landmark(ppu, far, framed), sober), 1, e);
       const home = Math.max(e, sober * smooth(1.15, 1.9, ppu / far), up === m.town ? smooth(0, 1, alone) : 0);
       m.q[0] = lerp(m.stand[0], m.p[0], home);
       m.q[1] = lerp(m.stand[1], m.p[1], home);

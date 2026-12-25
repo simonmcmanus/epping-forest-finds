@@ -1,14 +1,20 @@
 /* How big things are drawn. From far off a church stands as tall as a hill, so that it can be seen; the nearer the camera
    comes the closer everything is to its real size, so a town looks like the town. It all follows from one number: how
-   many pixels a map unit (about 111 m) takes on the screen, `ppu`, against what it is with the whole forest in view, `far`. */
+   many pixels a map unit (about 111 m) takes on the screen, `ppu`, against what it is with the whole forest in view, `far`,
+   and with one town in view, `town`. */
 import { clamp, smooth } from './util.js';
 
-const share = (ppu, far, by, least) => Math.max(least, Math.pow(Math.max(1, ppu / far), -by));
+/* all of its size with the forest in view, `at` of it with a town, and less from nearer still: `by` 1 would keep it as large
+   on the screen as it is, and 0 as large on the land */
+function share(ppu, far, town, at, by, least) {
+  if (ppu >= town) return Math.max(least, at * Math.pow(town / ppu, by));
+  return Math.pow(at, Math.max(0, Math.log(ppu / far)) / Math.log(Math.max(1.5, town / far)));
+}
 /* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
-export const landmark = (ppu, far) => share(ppu, far, 0.66, 0.03);
-export const cow = (ppu, far) => share(ppu, far, 0.6, 0.05);
+export const landmark = (ppu, far, town) => share(ppu, far, town, 0.34, 0.66, 0.03);
+export const cow = (ppu, far, town) => share(ppu, far, town, 0.32, 0.6, 0.05);
 /* the railway and its trains, down to their real width */
-export const line = (ppu, far) => share(ppu, far, 0.82, 0.058);
+export const line = (ppu, far, town) => share(ppu, far, town, 0.21, 0.82, 0.058);
 /* how much of a town's own streets, houses and trees is there */
 export const fineness = (ppu, far) => smooth(1.3, 2, ppu / far);
 
