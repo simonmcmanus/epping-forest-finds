@@ -4,6 +4,7 @@ const { openStore, putIfNew, updateKey, MINE_LOG_MAX, readLatest } = require("./
 const { validateReport } = require("./lib/community-consensus");
 const { checkRateLimit, configuredCommunityLimits, configuredCommunityDailyLimits, clientIp, dailyKeyHash } = require("./lib/report-rate-limit");
 const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS, deletePhoto } = require("./lib/report-photo");
+const { deviceDeleted, deletedDeviceBody, DELETED_DEVICE_STATUS } = require("./lib/deleted-devices");
 
 // Large enough for one tag photo (base64 of REPORT_PHOTO_MAX_BYTES plus its JSON wrapper); a report
 // without a photo is a few hundred bytes.
@@ -31,7 +32,7 @@ const given = (v) => (v == null || v === "" ? undefined : Number(v));
 // update repairs the log without adding a second entry. Only the report's own device is ever written.
 async function ensureMine(store, stored, deviceId) {
   if (!stored || stored.deviceId !== deviceId) return;
-  const movedFields = stored.status === "MOVED" || stored.status === "MOVED_CONFIRMED" ? { newLat: stored.newLat, newLon: stored.newLon, accuracy: stored.accuracy } : {};
+  const movedFields = ["MOVED", "MOVED_CONFIRMED", "VERIFIED_OFFSET"].includes(stored.status) ? { newLat: stored.newLat, newLon: stored.newLon, accuracy: stored.accuracy } : {};
   const entry = { id: stored.id, kind: stored.kind, target: stored.target, status: stored.status, ts: stored.ts, lat: stored.lat, lon: stored.lon, targetLat: stored.targetLat, targetLon: stored.targetLon, tagNumber: stored.tagNumber, ...movedFields };
   await updateKey(store, `mine/${deviceId}`, (current) => {
     const mine = Array.isArray(current) ? current : [];
@@ -107,6 +108,11 @@ exports.handler = async (event) => {
 
   const store = storeOverride || openStore(event);
   const key = `reports/${report.id}`;
+  const unsaved = () => respond(503, { error: "Could not save the report. Please try again." });
+  const refuseDeleted = () => respond(DELETED_DEVICE_STATUS, deletedDeviceBody());
+  try {
+    if (await deviceDeleted(store, report.deviceId)) return refuseDeleted();
+  } catch { return unsaved(); }
   const existing = await store.get(key);
   if (existing) {
     return (await logForDevice(store, existing, report.deviceId)) || respond(200, { ok: true, duplicate: true, ts: existing.ts });
@@ -170,6 +176,14 @@ exports.handler = async (event) => {
     if (report.photoId && found && found.photoId !== report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
     const stored = found || report;
     return (await logForDevice(store, stored, report.deviceId)) || respond(200, { ok: true, duplicate: true, ts: stored.ts });
+  }
+  // A deletion that began while this request ran may have listed the reports before this one was there.
+  let goneMeanwhile;
+  try { goneMeanwhile = await deviceDeleted(store, report.deviceId); } catch { goneMeanwhile = false; }
+  if (goneMeanwhile) {
+    if (report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
+    await store.delete(key);
+    return refuseDeleted();
   }
   // The report is saved from here on. A daily count that cannot be updated is logged and the answer stays 200.
   // A missing log entry can only be restored by the same id arriving again (the duplicate paths above), and a

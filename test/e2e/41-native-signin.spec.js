@@ -518,6 +518,24 @@ test.describe("signing in from the native app", () => {
   });
 });
 
+test.describe("deleting your account from the native app", () => {
+  test("the signed-in app sends its token, then is signed out", async ({ page }) => {
+    await open(page, "/settings", { stored: ACCOUNT });
+    const sent = [];
+    await page.route("**/api/auth/delete-account", (route) => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+      sent.push(route.request().headers().authorization || "");
+      return route.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ deleted: true }) });
+    });
+    await page.locator("#settingsAccount").getByRole("button", { name: "Delete account" }).click();
+    await page.getByRole("button", { name: "Yes, delete it" }).click();
+    await expect(page.locator("#settingsAccount")).toContainText("Your account has been deleted and you have been signed out.");
+    await expect(page.locator("#settingsSignIn")).toBeVisible();
+    expect(sent).toEqual([`Bearer ${ACCOUNT.token}`]);
+    await expect.poll(() => page.evaluate(() => "ff-native-session-v1" in window.__native.secure)).toBe(false);
+  });
+});
+
 test.describe("signing in from the iOS app through the system sign-in sheet", () => {
   test("tapping sign in opens the system sheet, not the browser, and its callback signs the person in", async ({ page }) => {
     const seen = await open(page, "/community", { authSession: true });

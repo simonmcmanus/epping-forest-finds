@@ -34,13 +34,17 @@ async function openFacing(page, path, { pitch = 0, motion = "no-preference", com
   // A walk page is flat however the phone is held (laysFlat).
   if (pitch && !laysFlat) await expect.poll(() => page.evaluate(() => tiltRotateXDeg()), { timeout: 20000 }).toBeGreaterThan(40);
   // A walking route arrives seconds after the place opens and reframes it: wait for it, so each test sees only its own change.
-  if (await page.evaluate(() => Boolean(selectedCompassTarget()))) {
-    await page.waitForFunction(() => state.routingGraphReady, null, { timeout: 30000 });
-    // The follow may not have run since the route arrived, and "not easing" would then pass before its zoom to the
-    // route's fit has begun, leaving that ease to be recorded as the test's own change: run it now, so settle waits it out.
-    if (compass) await page.evaluate(() => { alignHeadingUpNavigationViewport({ follow: true }); });
-  }
+  if (await page.evaluate(() => Boolean(selectedCompassTarget()))) await routeFramed(page, compass);
   await settle(page);
+}
+
+/** The open place's route is its last one (the buildings, loaded when idle, can bend it) and the compass has framed it. */
+async function routeFramed(page, compass) {
+  await page.waitForFunction(() => state.routingGraphReady && state.buildingsLoaded && state.selectedRouteCache?.buildingsLoaded, null, { timeout: 30000 });
+  if (!compass) return;
+  // A still map looks settled until the compass next frames it: wait for a framing made after the route was in.
+  const from = await page.evaluate(() => performance.now());
+  await page.waitForFunction((since) => state.compassViewportAlignmentAt > since, from, { timeout: 20000 });
 }
 
 async function settle(page) {

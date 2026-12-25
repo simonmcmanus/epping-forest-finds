@@ -8,8 +8,8 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 const vm = require("node:vm");
 const { spawnSync } = require("node:child_process");
 
@@ -74,7 +74,7 @@ test("generated events load cleanly through the app's own event loader", () => {
 });
 
 test("the CLI writes the events file only when run, not when imported", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "genmap-"));
+  const dir = makeTempDir("genmap-");
   const input = path.join(dir, "forest-events.json");
   const output = path.join(dir, "events.json");
   fs.writeFileSync(input, JSON.stringify({ entries: [entry({ date: "2099-01-01" })] }, null, 2) + "\n");

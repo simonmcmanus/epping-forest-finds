@@ -182,7 +182,7 @@ function ensureWalkCheckpointsLoaded() {
     if (!response.ok) throw new Error("walk checkpoints unavailable");
     return response.json();
   }).then((data) => {
-    walkCheckpointsData = data;
+    walkCheckpointsData = typeof communityCheckpointsAtMovedPositions === "function" ? communityCheckpointsAtMovedPositions(data, state.trees) : data;
     walkCheckpointsFailures = 0;
     // A shared #checkpoint-<n> the walk has no such tree for is the walk itself.
     const open = walkScreen();
@@ -226,6 +226,13 @@ function wireWalkCheckpointRetry() {
 function walkCheckpointEarnedIds(walk) {
   if (!walkCheckpointsData || typeof communityReadLocal !== "function") return [];
   return checkpointEarnedIds(checkpointsFor(walk.id, walkCheckpointsData), communityReadLocal());
+}
+// How many of those coins rest on a verify brought over from another device: the Watch does not celebrate them.
+function walkCheckpointBroughtCoins(walk) {
+  if (!walkCheckpointsData || typeof communityReadLocal !== "function") return 0;
+  const brought = Object.fromEntries(Object.entries(communityReadLocal()).filter(([, entry]) => entry && (entry.counted || entry.remote)));
+  const checkpoints = checkpointsFor(walk.id, walkCheckpointsData);
+  return checkpointCoinsEarned(checkpoints, checkpointEarnedIds(checkpoints, brought), walk.id);
 }
 // Called when a tree is verified (js/community.js): an open walk screen redraws so that checkpoint's coin shows as earned.
 function walkCheckpointVerified(key) {
@@ -755,7 +762,7 @@ function walkRecordStop(walk, stopIndex) {
 // --- The Apple Watch (spec/spec-native.md "Apple Watch"; Native.watch is null everywhere but the iPhone app) -----------------
 
 function walkLiveSnapshot(walk) {
-  const coins = { earned: walkCheckpointCoinsNow(walk), total: walkCheckpointCoinTotalFor(walk) };
+  const coins = { earned: walkCheckpointCoinsNow(walk), total: walkCheckpointCoinTotalFor(walk), brought: walkCheckpointBroughtCoins(walk) };
   return walkSnapshotOf(walk, walkProgressOf(walk), {
     journey: walkJourneyFor(walk),
     checkpoints: walkCheckpointsData ? checkpointsFor(walk.id, walkCheckpointsData) : [],

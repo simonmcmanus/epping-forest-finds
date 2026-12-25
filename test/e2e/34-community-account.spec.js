@@ -1,10 +1,20 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForFrames } = require("./helpers");
+const { setup, skipOnboarding, FIXTURE_TREE, waitForFrames } = require("./helpers");
 
 const OVERLAY_URL = "**/api/community/overlay**";
 const ME_URL = "**/api/auth/me";
 const LINK_URL = "**/api/auth/link";
+
+/**
+ * Opens Community without waiting for the map, for tests that hold the server's totals back. The app gives up on
+ * them after 6 s, so the hold has to start and end within that: setup()'s wait for the map's data (nothing this
+ * screen needs) can use it all up on a busy machine, and the screen then settles on 0 before the answer is let go.
+ */
+async function openCommunityHeld(page) {
+  await skipOnboarding(page);
+  await page.goto("/community", { waitUntil: "domcontentloaded" });
+}
 
 test.describe("Community sign-in", () => {
   test.beforeEach(async ({ page }) => {
@@ -100,7 +110,7 @@ test.describe("Community sign-in", () => {
         : { points: 7, reports: 1, verified: 1, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     });
-    await setup(page, "/community");
+    await openCommunityHeld(page);
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect.poll(() => held).toBe(2);
     const hero = page.locator("#communityContributions");
@@ -181,7 +191,7 @@ test.describe("Community sign-in", () => {
         : { points: 7, reports: 1, verified: 1, confirmed: 1, validated: 0, fixed: 0, generatedAt: 1 };
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     });
-    await setup(page, "/community");
+    await openCommunityHeld(page);
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect.poll(() => held).toBe(2);
     // Open the screen a second time while the first open is still waiting on the server.
