@@ -84,6 +84,30 @@ async function readyToVerify(page) {
 /** A device that has celebrated nothing yet but has one verified tree: the first-check card shows on its own. */
 const FIRST_BADGE = { points: 1, record: { badges: [], rank: 0 } };
 
+const centreOf = async (/** @type {import("@playwright/test").Locator} */ locator) => {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("not on screen");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+// A double tap is decided by time: the page's timers are held, so a slow runner cannot turn the second tap into a later, deliberate one.
+// Needs page.clock.install() before the app is opened.
+const holdTimers = (/** @type {import("@playwright/test").Page} */ page) => page.clock.pauseAt(new Date(FROZEN_NOW.getTime() + 3_600_000));
+
+/** Notes the tap events that arrive at anything on the page outside `layer`. */
+const watchUnderneath = (/** @type {import("@playwright/test").Page} */ page, /** @type {string} */ layer) => page.evaluate((layer) => {
+  const seen = /** @type {any} */ (window).seenTaps = [];
+  for (const type of ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup", "click", "dblclick"]) {
+    document.addEventListener(type, (event) => { if (!(/** @type {Element} */ (event.target)).closest(layer)) seen.push(type); });
+  }
+}, layer);
+const reachedUnderneath = (/** @type {import("@playwright/test").Page} */ page) => page.evaluate(() => /** @type {any} */ (window).seenTaps);
+const secondTap = async (/** @type {import("@playwright/test").Page} */ page, /** @type {{ x: number, y: number }} */ at) => {
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+};
+
 test.describe("New badge moment", () => {
   test("making the check that earns the first badge shows the card with the badge's name, and closing it returns focus", async ({ page }) => {
     await openApp(page, { path: TREE_PATH, points: 0 });
@@ -145,6 +169,26 @@ test.describe("New badge moment", () => {
     await page.getByRole("button", { name: "Keep exploring" }).click();
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
+
+  for (const [where, locate] of /** @type {const} */ ([
+    ["Keep exploring", (/** @type {import("@playwright/test").Page} */ page) => centreOf(page.getByRole("button", { name: "Keep exploring" }))],
+    ["the backdrop", async () => ({ x: 3, y: 3 })],
+  ])) {
+    test(`the second tap of a double tap on ${where} does not close the next card unseen`, async ({ page }) => {
+      await page.clock.install({ time: FROZEN_NOW });
+      await openApp(page, { ...FIRST_BADGE, points: 25, record: { badges: ["ten-checks"], rank: 0 } });
+      const dialog = page.locator(DIALOG);
+      await expect(dialog).toHaveAttribute("data-moment", "badge");
+      await waitForUiToSettle(page);
+      const at = await locate(page);
+      await holdTimers(page);
+      await page.mouse.click(at.x, at.y);
+      await expect(dialog).toHaveAttribute("data-moment", "rank");
+      await secondTap(page, at);
+      await expect(dialog).toHaveAttribute("data-moment", "rank");
+      await expect(dialog.getByRole("button", { name: "Keep exploring" })).toBeFocused();
+    });
+  }
 
   test("Escape closes the card and focus is not left inside it", async ({ page }) => {
     await openApp(page, FIRST_BADGE);
@@ -602,6 +646,28 @@ test.describe("Badge artwork and the close look", () => {
       await expect.poll(() => position(page)).toEqual({ index: markerIndex, marker: "under", look: false });
       expect(page.url()).toBe(url);
       await expect(page.locator(CHIP).first()).toBeFocused();
+    });
+  }
+
+  // The two taps of a double tap, with the look already gone by the second: what it lands on must not get it.
+  for (const [where, spot] of /** @type {const} */ ([["Close", "button"], ["the backdrop", "backdrop"]])) {
+    test(`the second tap of a double tap on ${where} does nothing to the screen underneath`, async ({ page }) => {
+      await page.clock.install({ time: FROZEN_NOW });
+      await openApp(page, COMMUNITY_PATH);
+      await page.locator(CHIP).first().click();
+      await expect(page.locator(LOOK)).toBeVisible();
+      const at = spot === "button" ? await centreOf(closeButton(page)) : { x: 3, y: 3 };
+      await watchUnderneath(page, LOOK);
+      await holdTimers(page);
+      await page.mouse.click(at.x, at.y);
+      await expect(page.locator(LOOK)).toHaveCount(0);
+      await secondTap(page, at);
+      expect(await reachedUnderneath(page)).toEqual([]);
+      await expect(page.locator(CHIP).first()).toBeFocused();
+      // Once the double tap is over, the same spot answers again.
+      await page.clock.runFor(1000);
+      await page.mouse.click(at.x, at.y);
+      expect(await reachedUnderneath(page)).toContain("click");
     });
   }
 
