@@ -11,7 +11,7 @@ import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
-import { fades, mapEnds } from './ends.js';
+import { fades, leaving, mapEnds } from './ends.js';
 import { railway } from './rails.js';
 import { trains } from './trains.js';
 import { youMarker } from './you.js';
@@ -3126,8 +3126,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],
-        /* where the lines leave the map */
-        ends: ends.map((e) => pr(e.p[0], 0, e.p[1])),
+        /* where the lines leave the land, of the map or of a raised town: where each is gone, and where it is still whole */
+        ends: leaving(W).map((e) => e.map((p) => pr(p[0], up ? heightOf(up) : 0, p[1]))),
         moving: moving(),
         fade,
         dist: view.dist,
