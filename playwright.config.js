@@ -172,6 +172,7 @@ const mobileTestMatch = [
   "**/121-tree-alerts.spec.js",
   "**/129-walk-sign-arrival.spec.js",
   "**/136-walk-coin-chips-fit.spec.js",
+  "**/125-tree-photos.spec.js",
   "**/133-walk-sheet-resize.spec.js",
   "**/134-map-reframes-with-panel.spec.js",
 ];

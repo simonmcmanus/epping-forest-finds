@@ -3292,7 +3292,8 @@
         "js/inspector.js",
         "js/map-search.js",
         "js/renderer.js",
-        "js/towns.js"
+        "js/towns.js",
+        "js/tree-photos.js"
       ]
     },
     {
