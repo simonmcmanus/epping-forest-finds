@@ -19,6 +19,7 @@ import { hands } from './hands.js';
 import { guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
+import { clear, lines, turned } from './beside.js';
 import { details } from './detail.js';
 import * as stature from './stature.js';
 import { clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
@@ -1812,6 +1813,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* the size a monument keeps over the app's map */
   const kept = (m, k) => (MONUMENT[phone() ? 0 : 1] * Math.sqrt(m.H / 10.4)) / (m.H * k);
+  /* Where a building has its foot, and which way that lies: near its real place or on it (`home`), and clear of the railway for how
+     large it is (beside.js). Most of them face us, `yaw` being which way we look */
+  for (const m of W.marks) m.line = (m.along && lines(W, m.p).find((l) => l.n === m.along)) || null;
+  function stood(m, home, big, yaw, px) {
+    const q = [lerp(m.stand[0], m.p[0], home), lerp(m.stand[1], m.p[1], home)];
+    if (!m.line) return { q, turn: 0, foot: null };
+    const turn = turned(m.line.heading, yaw);
+    const foot = [Math.cos(yaw + turn), -Math.sin(yaw + turn)];
+    return { q: clear(m.line, q, foot, (m.W * big) / 2, slimOf(px), stature.train(px, far, framed)), turn, foot };
+  }
   /* how big a building is to be */
   function wanted(m, small) {
     if (!art.ready(m.id)) return 0;
@@ -1888,13 +1899,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       /* from near it is at its real size, or not far off that, in its real place */
       m.size = lerp(stature.landmark(ppu, far, framed), 1, e);
       const home = Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
-      m.q[0] = lerp(m.stand[0], m.p[0], home);
-      m.q[1] = lerp(m.stand[1], m.p[1], home);
+      /* over the app's map all of them face us on their real places */
+      const { q, turn, foot } = stood(m, home, m.size * Math.max(m.pop, 0), view.yaw, ppu);
+      m.q[0] = lerp(q[0], m.p[0], e);
+      m.q[1] = lerp(q[1], m.p[1], e);
+      m.turn = turn * (1 - e);
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
       m.mesh.position.y = Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e);
       const u = m.mesh.material.uniforms;
       u.pop.value = Math.max(0, m.pop) * m.size;
+      u.heading.value.set(Math.cos(m.turn), Math.sin(m.turn));
+      if (foot) m.town.lies?.[m.order].set(...foot);
       u.give.value = clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       u.lean.value = lean();
       u.away.value = e;
@@ -2258,6 +2274,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     shoot(x, y);
     return ray.intersectObject(t.mesh)[0]?.point || null;
   };
+  /* is a point of the screen on a building's picture, `w` wide and `h` tall over its foot at `a`? The foot of one that is turned is not
+     level, and its picture is that much narrower */
+  const onto = (m, x, y, a, w, h) => {
+    const k = Math.cos(m.turn || 0);
+    return inside(x, y + Math.tan(m.turn || 0) * Math.sin(view.pitch) * (x - a[0]), [a[0] - (w * k) / 2, a[1] - h, w * k, h]);
+  };
   /* In the forest the building in front wins. Over the app's map each has a finger-sized area, which can overlap
      another's, so there the nearest wins */
   const nearest = [...W.marks].sort((a, b) => b.v.Y - a.v.Y);
@@ -2276,9 +2298,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const least = on || up || close() ? (phone() ? 44 : 32) : 0;
       const hh = Math.max(raw, least);
       const ww = Math.max((hh * m.W) / m.H, least * 0.9);
-      if (!inside(x, y, [a[0] - ww / 2, a[1] - hh, ww, hh])) continue;
+      if (!onto(m, x, y, a, ww, hh)) continue;
       /* on a raised town the front one wins where its own picture is; where only the room a finger is given reaches, the nearest */
-      if (!on && inside(x, y, [a[0] - (raw * m.W) / m.H / 2, a[1] - raw, (raw * m.W) / m.H, raw])) return m;
+      if (!on && onto(m, x, y, a, (raw * m.W) / m.H, raw)) return m;
       const d = Math.hypot(x - a[0], y - a[1] + raw / 2);
       if (d < near) {
         near = d;
@@ -2349,7 +2371,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         if (m.t !== t.slug) continue;
         const a = pr(m.q[0], yy, m.q[1]);
         const hh = a[1] - crown(m.q, yy, m.H * m.size * 1.08)[1];
-        if (y <= a[1] && y >= a[1] - hh && Math.abs(x - a[0]) <= (hh * m.W) / m.H / 2) return true;
+        if (onto(m, x, y, a, (hh * m.W) / m.H, hh)) return true;
       }
     }
     return false;
