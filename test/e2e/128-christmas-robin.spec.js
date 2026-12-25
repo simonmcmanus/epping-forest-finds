@@ -448,6 +448,144 @@ test("snapshot: Nearby with the Christmas robin", async ({ page }) => {
   await expect(page).toHaveScreenshot("nearby-christmas-robin.png", { fullPage: false });
 });
 
+// Places on a phone: the panel is down to one line, its sign and "Epping Forest Finds", under the 3D map (js/places-map.js).
+test.describe("Places with its panel down to one line", () => {
+  test.skip(({ isMobile }) => !isMobile, "only a phone's Places has the line; a desktop's panel is always open");
+
+  // The map itself never arrives, unless a test wants the real one: the line and the robin do not wait for it.
+  async function openPlaces(page, { map = false, ...options } = {}) {
+    await page.addInitScript(() => { window.__placesMap3dForce = true; });
+    if (!map) await page.route(/\/js\/places-map-3d\.js/, () => {});
+    await open(page, { path: "/places/", ...options });
+    await expect(page.getByRole("button", { name: "Show the list of places" })).toBeVisible();
+  }
+  const settledLine = async (page) => { await waitForUiToSettle(page); await expectPerched(page); };
+  const handle = async (page) => {
+    const box = await page.locator("#inspectorDragHandle").boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + 8 };
+  };
+  // What of the robin is on top where it is drawn: its button and artwork, down the middle and to both sides.
+  const inSight = (page) => page.evaluate(() => {
+    const bird = document.querySelector(".christmas-robin");
+    const { left, top, width, height } = bird.getBoundingClientRect();
+    return [0.2, 0.5, 0.8].flatMap((x) => [0.1, 0.5, 0.9].map((y) => bird.contains(document.elementFromPoint(left + width * x, top + height * y)))).every(Boolean);
+  });
+
+  test("the line is the title alone, and the robin stands on it in plain sight", async ({ page }) => {
+    await openPlaces(page);
+    await settledLine(page);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
+    await expect(page.locator("#inspectorTitle")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#inspectorType .town-sheet-tagline")).toBeHidden();
+    expect(await inSight(page)).toBe(true);
+    // The title has the middle of the line, level with its sign.
+    const [title, sign] = await Promise.all(["#inspectorTitle", "#inspectorTitleEmoji"].map((part) => page.locator(part).boundingBox()));
+    expect(Math.abs(title.y + title.height / 2 - (sign.y + sign.height / 2))).toBeLessThanOrEqual(2);
+    // Pulled up, the panel has its line about the forest back.
+    await page.locator("#inspectorDragHandle").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#inspectorType .town-sheet-tagline")).toBeVisible();
+    await settledLine(page);
+    expect(await inSight(page)).toBe(true);
+  });
+
+  test("he rides the panel as it is pulled up to the top and down again", async ({ page }) => {
+    await openPlaces(page);
+    await settledLine(page);
+    const from = await handle(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    const seen = [];
+    for (let i = 0; i <= 40; i += 1) {
+      const up = 1 - Math.abs(i - 20) / 20;
+      await page.mouse.move(from.x, from.y - up * (from.y - 40));
+      seen.push(await page.evaluate(() => new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const bird = document.querySelector(".christmas-robin");
+          const box = bird.getBoundingClientRect();
+          const panel = document.getElementById("inspector").getBoundingClientRect();
+          done({ shown: bird.checkVisibility({ visibilityProperty: true }), top: box.top, gap: panel.top - box.bottom, room: panel.top - box.height, panel: panel.top });
+        }));
+      })));
+    }
+    await page.mouse.up();
+    expect(Math.min(...seen.map((at) => at.panel)), "the panel went right up").toBeLessThan(60);
+    expect(seen.filter((at) => !at.shown)).toEqual([]);
+    // On its edge, and under the top of the screen where there is no more room over it.
+    for (const at of seen) {
+      expect(at.top).toBeGreaterThanOrEqual(0);
+      if (at.room >= 0) expect(Math.abs(at.gap)).toBeLessThanOrEqual(2);
+    }
+    await expect(page.getByRole("button", { name: "Show the list of places" })).toBeVisible();
+    await settledLine(page);
+  });
+
+  test("the names on the 3D map keep clear of him", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openPlaces(page, { map: true });
+    const named = () => page.waitForFunction(() => {
+      const { mode, map } = placesMap3d;
+      return mode === "forest" && !map.state.moving && map.state.names.some((name) => name.shown > 0.98);
+    });
+    await named();
+    // Close to, where the names of what is in view go to the edges.
+    for (const [x, y] of [[170, 200], [200, 260]]) {
+      await page.mouse.move(x, y);
+      for (let i = 0; i < 2; i += 1) await page.mouse.wheel(0, -240);
+      await named();
+      await settledLine(page);
+      const over = await page.evaluate(() => {
+        const bird = document.querySelector(".christmas-robin").getBoundingClientRect();
+        return placesMap3d.map.state.names.filter(({ shown, box: [x, y, w, h] }) => shown > 0.02 && x < bird.right && x + w > bird.left && y < bird.bottom && y + h > bird.top).map(({ slug }) => slug);
+      });
+      expect(over).toEqual([]);
+    }
+  });
+
+  test("outside those days the line is the title alone", async ({ page }) => {
+    await openPlaces(page, { date: OUT_OF_SEASON });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorTitle")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#inspectorType .town-sheet-tagline")).toBeHidden();
+    await expect(page.locator(".christmas-robin, .christmas-snow")).toHaveCount(0);
+  });
+
+  test.describe("with motion", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+    test("he flies in to the line, and later pecks its title", async ({ page }) => {
+      await openPlaces(page, { timers: true });
+      await expect.poll(() => page.evaluate(() => sessionStorage.getItem("ff-christmas-robin-seen"))).toBe("1");
+      await expect(robin(page)).not.toHaveClass(/is-arriving/, { timeout: 15_000 });
+      await settledLine(page);
+      await page.clock.fastForward(9_000);
+      await page.waitForFunction(beakOnTitle);
+      await expect(visiting(page)).toHaveCount(0);
+      await settledLine(page);
+    });
+  });
+
+  test("snapshot: Places down to one line with the Christmas robin", async ({ page }) => {
+    await openPlaces(page);
+    await settledLine(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("places-line-christmas-robin.png", { fullPage: false });
+  });
+});
+
+test("the robin is on the open Places panel as on Nearby, and not on a town's", { tag: "@desktop" }, async ({ page }) => {
+  await open(page, { path: "/places/" });
+  await expect(page.locator("[data-forest-panel]")).toBeVisible();
+  await expect(robin(page)).toBeVisible();
+  await expectPerched(page);
+  await page.locator('[data-forest-town="loughton"]').click();
+  await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+  await expect(page.locator(".christmas-robin")).toBeHidden();
+  await page.goBack();
+  await expect(robin(page)).toBeVisible();
+  await expectPerched(page);
+});
+
 // Everything pressable or readable that the robin's box touches (text by its own extent, not its block's).
 const underRobin = () => {
   const bird = document.querySelector(".christmas-robin");

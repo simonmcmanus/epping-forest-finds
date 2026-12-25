@@ -954,6 +954,17 @@ test.describe("The 3D Places map in the reader's hands", () => {
     }
   });
 
+  test("a panel that opens over the whole forest takes it along, and offers no way back to it", async ({ page }) => {
+    const errors = await openMoving(page, "/places/");
+    const whole = await look(page);
+    const line = await page.locator("#inspectorTitle").boundingBox();
+    await page.mouse.click(line.x + line.width / 2, line.y + line.height / 2);
+    const frames = await film(page, (at) => !at.moving && at.dist > whole.dist * 1.2, 200);
+    expect(frames.filter((at) => at.away)).toEqual([]);
+    await expect(pill(page)).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test("the ground is drawn finer once it rests close to, and not while it is moving @desktop", async ({ page }) => {
     await openMoving(page, "/places/");
     await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 8);
@@ -1621,6 +1632,15 @@ for (const theme of ["light", "dark"]) {
     test(`snapshot: the whole forest in 3D, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/");
       await expect(page).toHaveScreenshot(`places-3d-forest${suffix}.png`);
+    });
+
+    // Held still a second in, low over Woodford Green with the rest of the forest still to come into view.
+    test(`snapshot: the 3D forest as it opens, ${theme}`, async ({ page }) => {
+      await openMoving(page, "/places/");
+      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      await page.evaluate(() => { placesMap3d.map.open({ animate: true }); });
+      await film(page, (at) => at.opening > 1);
+      await expect(page).toHaveScreenshot(`places-3d-forest-opening${suffix}.png`);
     });
 
     test(`snapshot: the 3D forest above the list pulled up, ${theme}`, async ({ page, isMobile }) => {

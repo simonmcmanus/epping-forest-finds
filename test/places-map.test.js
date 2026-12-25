@@ -106,6 +106,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     // As the app's own: what the panel covers is held until it is dropped.
     bestVisibleCanvasRect: () => ({ x: 0, y: 0, width: 800, height: 2 * (800 - (context.held = context.held ?? context.panel)) }),
     dropFrameOverlapRect: () => { context.held = undefined; },
+    christmasRobinPerch: () => null,
     panel: 400,
     pixelRatio: () => 2,
     mapEmojiScale: () => 1,

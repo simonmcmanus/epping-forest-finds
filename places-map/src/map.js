@@ -320,6 +320,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       size,
       free: area,
       taken: () => (strayed ? host.pill?.() || null : null),
+      perch: () => host.robin?.() || null,
       sees: (t) => !strayed || insight(t),
       phone,
       always,
@@ -923,7 +924,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* the reader has moved the camera from where it rests: the app has a way back on the screen for as long */
   let strayed = false;
   function stray() {
-    const v = flight?.home ? rests : view;
+    /* where it is going, when it is on its way there by itself: a panel that opens takes the whole forest with it */
+    const v = flight?.home ? rests : to;
     const now =
       shown === 1 && !dive.on && !opening && !(flight && !flight.home) &&
       (v.dist < room * 0.94 || (!grip.busy && (Math.hypot(v.x - rests.x, v.z - rests.z) > room * 0.02 || Math.abs(v.yaw - rests.yaw) > 0.08 || Math.abs(v.pitch - rests.pitch) > 0.08)));

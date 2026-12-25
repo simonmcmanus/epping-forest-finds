@@ -1,5 +1,5 @@
-// The Christmas robin: from 24 December to 5 January a small robin flies in to the top edge of the Nearby panel while
-// light snow falls once over the map. It only perches where nothing on screen is under or near it: it moves left along
+// The Christmas robin: from 24 December to 5 January a small robin flies in to the top edge of the forest's own panel (Nearby,
+// and Places, also down at its one line on a phone) while light snow falls once over the map. It only perches where nothing on screen is under or near it: it moves left along
 // the same edge, or stays hidden until a spot is clear. Every now and then it hops from its perch to the panel title, pecks the lettering
 // and hops back (never with reduced motion). All movement is CSS (css/map-ui.css); only the visits' timing and the
 // title's measured position are here. Outside those days nothing is added to the page. Loaded before app.js, which starts it.
@@ -9,9 +9,12 @@ const CHRISTMAS_ROBIN_FLAKES = 28;
 const CHRISTMAS_ROBIN_FIRST_VISIT_MS = 8000; // after it has settled
 const CHRISTMAS_ROBIN_VISIT_GAPS_MS = [31000, 26000, 38000]; // then in turn, from the end of the last one
 const CHRISTMAS_ROBIN_NOISE_MS = 250; // the least time between looks prompted by restyling away from the panel
+// The panel while it is one to perch on.
+const CHRISTMAS_ROBIN_GROUND = ".nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet)";
 // What the robin must not sit on or beside, besides text: things to press or read into, pictures, and framed boxes.
 const CHRISTMAS_ROBIN_CONTROLS = 'button, a[href], input, select, textarea, summary, label, img, svg, video, [role="button"], [role="link"], [role="slider"], [role="switch"], [role="checkbox"], [role="tab"]';
-const CHRISTMAS_ROBIN_IGNORED = ".christmas-robin, .christmas-snow, canvas, script, style, noscript, template";
+// The panel's own grip is the edge he stands on, as wide as the panel (and a button while it is down to one line).
+const CHRISTMAS_ROBIN_IGNORED = ".christmas-robin, .christmas-snow, .inspector-drag-handle, canvas, script, style, noscript, template";
 // Where the artwork's beak tip is, from its top left corner, when the head is fully down (the peck keyframes).
 const CHRISTMAS_ROBIN_PECK_TIP = { x: -7, y: 24 };
 // The same blocking cards css/map-ui.css holds the arrival for.
@@ -74,7 +77,7 @@ function christmasSnowFall(stage) {
   Promise.allSettled(falls.map((fall) => fall.finished)).then(() => layer.remove());
 }
 
-let christmasRobin = null; // { button, panel, shift, unwatch, hidden, timer, visits, visit: { frame } | null }
+let christmasRobin = null; // { button, panel, shift, perch, unwatch, hidden, timer, visits, visit: { frame } | null }
 
 // The part of an element's box that its scrolling or clipping ancestors leave showing.
 function christmasRobinShown(el, rect) {
@@ -146,8 +149,12 @@ function christmasRobinFollow() {
   const { button, panel, shift } = christmasRobin;
   button.style.setProperty("--robin-top", `${panel.offsetTop}px`);
   button.style.setProperty("--robin-right", `${panel.offsetLeft + panel.offsetWidth - shift}px`);
-  button.classList.toggle("is-crowded", panel.offsetTop < button.offsetHeight); // no room above a full-height sheet
+  // Under a full-height sheet's edge, where there is no room over it (the CSS keeps him below the top of the screen).
+  button.classList.toggle("is-over", button.offsetTop + button.offsetHeight > panel.offsetTop);
 }
+
+// Where he stands on the map, in its CSS pixels, as he was last placed: { x, y, w, h }, or null while he is not out.
+function christmasRobinPerch() { return christmasRobin && christmasRobin.perch; }
 
 // Puts the robin on the edge: its usual place on the right, else the first clear spot to the left of it, else hidden
 // (is-blocked). A dragged sheet is only followed; it is looked at again when it is let go.
@@ -158,7 +165,8 @@ function christmasRobinPlace() {
   christmasRobin.shift = 0;
   christmasRobinFollow();
   let blocked = false;
-  if (panel.matches(".nearby-overview.is-forest-nearby:not(.minimized)") && !button.classList.contains("is-crowded")) {
+  const out = panel.matches(CHRISTMAS_ROBIN_GROUND);
+  if (out) {
     const clearance = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2")) || 0;
     const ground = panel.getBoundingClientRect(); // where the panel is drawn, so its entrance rise is allowed for
     const width = button.offsetWidth;
@@ -181,6 +189,7 @@ function christmasRobinPlace() {
   }
   if (blocked && document.activeElement === button) document.getElementById("mapCanvas")?.focus({ preventScroll: true });
   button.classList.toggle("is-blocked", blocked);
+  christmasRobin.perch = out && !blocked ? { x: button.offsetLeft, y: button.offsetTop, w: button.offsetWidth, h: button.offsetHeight } : null;
 }
 
 // Looks again whenever the layout can have changed, at most once a frame. Restyling and transitions away from the panel
@@ -206,7 +215,8 @@ function christmasRobinWatchLayout(panel) {
     else wait = setTimeout(() => { wait = 0; check(); }, left);
   };
   const elementOf = (node) => (node instanceof Element ? node : node.parentElement);
-  const elsewhere = (node) => !elementOf(node)?.closest(".christmas-robin, .christmas-snow");
+  // The 3D Places map restyles its own canvases as it moves, and they are never in the way.
+  const elsewhere = (node) => !elementOf(node)?.closest(".christmas-robin, .christmas-snow, .places-map-stage");
   // The panel itself or what holds it: its own box may have changed.
   const holdsPanel = (node) => node instanceof Node && node.contains(panel);
   const listeners = new AbortController();
@@ -280,7 +290,8 @@ function christmasRobinVisit() {
   const { button, panel } = robin;
   const title = panel.querySelector("#inspectorTitle");
   const end = title && christmasRobinMayVisit(christmasRobin) ? christmasRobinTitleEnd(title) : null;
-  const under = end && document.elementFromPoint(end.right - 3, end.y);
+  // The grip's grab area reaches over the title of a panel down to one line.
+  const under = end && document.elementsFromPoint(end.right - 3, end.y).find((node) => !node.matches(".inspector-drag-handle"));
   // The bird lands to the right of the last letter, so it needs that much of the panel there.
   const flight = button.querySelector(".christmas-robin-flight").getBoundingClientRect();
   const left = end && end.right - CHRISTMAS_ROBIN_PECK_TIP.x - 3;
@@ -384,7 +395,7 @@ function syncChristmasRobin(panel, now = new Date()) {
   stage.append(button);
   const hidden = () => { if (document.visibilityState !== "visible") christmasRobinEndVisit(); };
   document.addEventListener("visibilitychange", hidden);
-  christmasRobin = { button, panel, shift: 0, unwatch: () => {}, hidden, timer: 0, visits: 0, visit: null };
+  christmasRobin = { button, panel, shift: 0, perch: null, unwatch: () => {}, hidden, timer: 0, visits: 0, visit: null };
   christmasRobinPlace(); // before its first frame, so a flight never starts from a spot that is taken
   christmasRobin.unwatch = christmasRobinWatchLayout(panel);
   if (!button.classList.contains("is-arriving")) settled();

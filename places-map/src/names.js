@@ -38,7 +38,7 @@ const ORDERS = 24;
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
 
-export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, size, free, taken, sees, phone, always, calm, dark, heightOf, trainNear, pointed }) {
+export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed }) {
   const hit = (a, b, p = 3) => a[0] < b[0] + b[2] + p && a[0] + a[2] + p > b[0] && a[1] < b[1] + b[3] + p && a[1] + a[3] + p > b[1];
   const spot = (t, c) => {
     const p = t.station ? t.station.p : t.c;
@@ -98,12 +98,13 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
   function arrange(ms) {
     const { w, h } = size();
     const area = free();
-    const key = `${w},${h},${area.x},${area.y},${area.w},${area.h},${Math.round(to.dist)},${Math.round(to.yaw * 10)},${Math.round(to.pitch * 20)},${Math.round(to.x)},${Math.round(to.z)}`;
+    const bird = perch();
+    const key = `${w},${h},${area.x},${area.y},${area.w},${area.h},${bird?.x},${bird?.y},${Math.round(to.dist)},${Math.round(to.yaw * 10)},${Math.round(to.pitch * 20)},${Math.round(to.x)},${Math.round(to.z)}`;
     if (key === laid) return true;
     if (!known.has(key)) {
       if (key !== working) {
         working = key;
-        work = places(w, h, area);
+        work = places(w, h, area, bird);
       }
       const until = performance.now() + ms;
       let step = work.next();
@@ -127,7 +128,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     }
     return true;
   }
-  function* places(w, h, area) {
+  function* places(w, h, area, bird) {
     aim(probe, to);
     /* what the land, the lines and the buildings cover, on a quarter-size grid with running totals */
     const Q = 4;
@@ -188,6 +189,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
 
     const fs = phone() ? 12 : area.w < 560 ? 13 : 15;
     const fixed = clouds(probe).map((t) => t.box);
+    if (bird) fixed.push([bird.x, bird.y, bird.w, bird.h]);
     const all = W.towns.map((t) => {
       g.font = font(fs);
       const lines = phone() && t.name.length > 11 ? t.name.split(' ') : [t.name];
@@ -288,6 +290,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const px = h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
     const [mx, my] = [area.x + area.w / 2, area.y + area.h / 2];
     const held = taken();
+    const bird = perch();
     /* All of the forest is in view, but from further off or nearer than the names have their places for, as when the panel is
        pulled up: there, or pushed in by an edge, one could be over the land. It goes until it has its new place */
     const moved = Math.abs(Math.log(view.dist / from)) > 0.04;
@@ -313,10 +316,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     for (let n = 0; n < 4; n++)
       for (const a of tags) {
         if (!a.on || !a.base) continue;
-        if (held) {
-          const much = press(a, held.x, held.y, held.w, held.h);
-          if (much > 0) a.y = held.y + held.h + GAP;
-        }
+        if (held && press(a, held.x, held.y, held.w, held.h) > 0) a.y = held.y + held.h + GAP;
+        if (bird && press(a, bird.x, bird.y, bird.w, bird.h) > 0) a.y = bird.y - a.h - GAP;
         for (const b of tags) {
           if (b === a || !b.on || !b.base) continue;
           const much = press(a, b.x, b.y, b.w, b.h);
@@ -330,7 +331,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     byNear.forEach((a, i) => {
       if (!a.on || !a.base) return;
       for (let j = 0; j < i && a.on; j++) if (byNear[j].on && byNear[j].base && press(a, byNear[j].x, byNear[j].y, byNear[j].w, byNear[j].h) > 1) a.on = false;
-      if (held && press(a, held.x, held.y, held.w, held.h) > 1) a.on = false;
+      if ((held && press(a, held.x, held.y, held.w, held.h) > 1) || (bird && press(a, bird.x, bird.y, bird.w, bird.h) > 1)) a.on = false;
     });
   }
 
@@ -527,7 +528,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const on = labels ? pointed() : null;
     const ready = labels > 0 && !moving && framed && arrange(on ? 10 : 3);
     const held = taken();
-    const key = `${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w}`;
+    const bird = perch();
+    const key = `${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y}`;
     const waiting = labels > 0 && framed && (!!on || always()) && !moving && !ready;
     if (key === drawn && !lively && !leaves.length) {
       lively = waiting;

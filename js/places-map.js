@@ -419,6 +419,8 @@ function placesMapHost() {
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,
     pill: () => placesMap3d.pill,
+    // The Christmas robin stands over the map, on the edge of a phone's sheet.
+    robin: christmasRobinPerch,
     busy: placesMapBusy,
     onError: (error) => {
       const s = placesMap3d;

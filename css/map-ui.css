@@ -463,6 +463,13 @@ a.nearest-item {
       min-height var(--motion-screen) var(--ease-out), padding var(--motion-screen) var(--ease-out);
   }
   .inspector.places-sheet .inspector-body { transition: visibility 0s; }
+  .inspector.places-sheet .panel-header .type.forest-sheet-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr;
+    transition: grid-template-rows var(--motion-screen) var(--ease-out), margin var(--motion-screen) var(--ease-out),
+      opacity var(--motion-screen) var(--ease-out), visibility 0s;
+  }
   .inspector.places-sheet.minimized {
     bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px);
     height: calc(var(--space-5) + var(--tap-target) + var(--space-3));
@@ -472,6 +479,14 @@ a.nearest-item {
     --panel-icon: var(--tap-target);
     padding-top: 0;
     min-height: 0;
+  }
+  /* The name alone: the line about the forest folds away as the sheet comes down. */
+  .inspector.places-sheet.minimized .panel-header .type.forest-sheet-line {
+    grid-template-rows: 0fr;
+    margin: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, 0s, 0s, var(--motion-screen);
   }
   .inspector.places-sheet.minimized .inspector-body {
     display: block;
@@ -484,6 +499,7 @@ a.nearest-item {
   .inspector.places-sheet,
   .inspector.places-sheet .panel-header,
   .inspector.places-sheet .panel-header > .inspector-title-emoji,
+  .inspector.places-sheet .panel-header .type.forest-sheet-line,
   .inspector.places-sheet .inspector-body { transition: none; }
 }
 
@@ -968,9 +984,10 @@ a.nearest-item {
   height: 1.4rem;
 }
 
-/* The Christmas robin (js/christmas-robin.js): a 44px button perched on the Nearby panel, outside it because the panel
-   clips. --robin-top and --robin-right are the panel's top and right edges. Beside the side panel the nav bar sits just
-   above, so there the robin sits in the panel's top corner; on the bottom sheet it stands on the top edge. */
+/* The Christmas robin (js/christmas-robin.js): a 44px button perched on the Nearby or Places panel, outside it because the
+   panel clips. --robin-top and --robin-right are the panel's top and right edges. Beside the side panel the nav bar sits just
+   above, so there the robin sits in the panel's top corner; on the bottom sheet it stands on the top edge, and stays under the
+   top of the screen, in that corner, when the sheet is pulled up as far. */
 .christmas-robin {
   display: grid;
   place-items: end center;
@@ -995,21 +1012,21 @@ a.nearest-item {
   z-index: 2;
   visibility: hidden;
 }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin:not(.is-crowded, .is-blocked) { visibility: visible; }
+.map-stage > .inspector.nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet) ~ .christmas-robin:not(.is-blocked) { visibility: visible; }
 /* Whenever it is off its perch it is on a layer of its own over the panel, the nav bar and the map's controls, so no part
    of the bird is ever behind them; dialogs and notices stay on top. */
 .map-stage > .christmas-robin:is(.is-arriving, .is-visiting, .is-hopping) { z-index: 11; transform: translateZ(0); }
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
   .map-stage > .christmas-robin {
-    top: calc(var(--robin-top, 0px) - var(--tap-target));
-    z-index: 1;
+    top: max(var(--safe-top), calc(var(--robin-top, 0px) - var(--tap-target)));
   }
+  .map-stage > .christmas-robin:not(.is-over, .is-arriving, .is-visiting, .is-hopping) { z-index: 1; }
 }
 /* Arrival: fly in, then peck twice. Only while on screen, so it waits for the Nearby list. */
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-flight { animation: christmas-robin-fly var(--motion-robin-flight) var(--ease-out) both; }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-flight) / 8) var(--ease-in-out) 8 alternate; }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-peck) var(--ease-in-out) var(--motion-robin-flight) 2; }
+.map-stage > .inspector.nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet) ~ .christmas-robin.is-arriving:not(.is-blocked) .christmas-robin-flight { animation: christmas-robin-fly var(--motion-robin-flight) var(--ease-out) both; }
+.map-stage > .inspector.nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet) ~ .christmas-robin.is-arriving:not(.is-blocked) .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-flight) / 8) var(--ease-in-out) 8 alternate; }
+.map-stage > .inspector.nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet) ~ .christmas-robin.is-arriving:not(.is-blocked) .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-peck) var(--ease-in-out) var(--motion-robin-flight) 2; }
 /* The arrival waits while a blocking card (Map setup, the beta welcome, any dialog) is up, so it is not used up unseen. */
 body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving { visibility: hidden !important; }
 body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving span,
