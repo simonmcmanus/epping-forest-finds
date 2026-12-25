@@ -116,8 +116,9 @@ async function settle(page, name, far) {
 const shot = async (page) => (await page.locator(".places-map-3d-scene").screenshot({ type: "png" })).toString("base64");
 // What is on the screen now, or the `crop` of it (shares), with the country round it running into one tone. `lower`: what is seen `by` so
 // much of the height further down, and the first picture that much further up.
-async function picture(page, { edge, crop, most, png, lower = null, by = 0 }) {
-  return page.evaluate(async ({ png, lower, by, edge, crop, seed, quality, most }) => {
+// `soft`: towards all four sides at once, with no corners to it.
+async function picture(page, { edge, crop, most, png, lower = null, by = 0, soft = false }) {
+  return page.evaluate(async ({ png, lower, by, soft, edge, crop, seed, quality, most }) => {
     const load = async (of) => { const image = Object.assign(new Image(), { src: `data:image/png;base64,${of}` }); await image.decode(); return image; };
     const image = await load(png);
     const [left, top, right, bottom] = crop.map((v, i) => Math.round(v * (i % 2 ? image.height : image.width)));
@@ -138,7 +139,17 @@ async function picture(page, { edge, crop, most, png, lower = null, by = 0 }) {
       sum[3] += 1;
     }
     const tone = `#${sum.slice(0, 3).map((v) => Math.round(v / sum[3]).toString(16).padStart(2, "0")).join("")}`;
-    for (const [x0, y0, x1, y1] of [[0, 0, edge * W, 0], [W, 0, W - edge * W, 0], [0, 0, 0, edge * W], [0, H, 0, H - edge * W]]) {
+    if (soft) {
+      const all = g.getImageData(0, 0, W, H);
+      const flat = [1, 3, 5].map((i) => parseInt(tone.slice(i, i + 2), 16));
+      for (let y = 0, i = 0; y < H; y += 1) for (let x = 0; x < W; x += 1, i += 4) {
+        const [across, down] = [Math.abs((2 * x + 1) / W - 1), Math.abs((2 * y + 1) / H - 1)];
+        const t = Math.min(1, Math.max(0, (Math.pow(across ** 5 + down ** 5, 0.2) - 1 + 2 * edge) / (2 * edge)));
+        const a = t * t * (3 - 2 * t);
+        for (let c = 0; c < 3; c += 1) all.data[i + c] += (flat[c] - all.data[i + c]) * a;
+      }
+      g.putImageData(all, 0, 0);
+    } else for (const [x0, y0, x1, y1] of [[0, 0, edge * W, 0], [W, 0, W - edge * W, 0], [0, 0, 0, edge * W], [0, H, 0, H - edge * W]]) {
       const fade = g.createLinearGradient(x0, y0, x1, y1);
       for (let i = 0; i <= 8; i += 1) fade.addColorStop(i / 8, tone + Math.round(255 * (1 - (i / 8) ** 2 * (3 - i / 4))).toString(16).padStart(2, "0"));
       g.fillStyle = fade;
@@ -152,7 +163,7 @@ async function picture(page, { edge, crop, most, png, lower = null, by = 0 }) {
     let picture = canvas.toDataURL("image/webp", quality);
     for (let q = quality - 0.04; q > 0.1 && atob(picture.split(",")[1]).length > most; q -= 0.04) picture = canvas.toDataURL("image/webp", q);
     return { tone, width: W, height: H, seed: small.toDataURL("image/webp", seed.quality), picture };
-  }, { png, lower, by, edge, crop, seed: SEED, quality: QUALITY, most });
+  }, { png, lower, by, soft, edge, crop, seed: SEED, quality: QUALITY, most });
 }
 function write(file, made) {
   fs.mkdirSync(OUT, { recursive: true });
@@ -232,7 +243,7 @@ async function towns(browser, shape, slugs) {
       await move(by);
       const png = await shot(page);
       if (by) await move(-2 * by);
-      const drawn = await picture(page, { edge: m / (box[2] - box[0]), crop: box.map((v, i) => v / (i % 2 ? size.height : size.width)), most: TOWN_MOST, png, lower: by ? await shot(page) : null, by });
+      const drawn = await picture(page, { edge: m / (box[2] - box[0]), crop: box.map((v, i) => v / (i % 2 ? size.height : size.width)), most: TOWN_MOST, png, lower: by ? await shot(page) : null, by, soft: true });
       await move(by);
       write(`town-${slug}-${shape}-${theme}.webp`, drawn);
       made[slug] ||= [box[2] - box[0], box[3] - box[1], ...[x0 - box[0], top - box[1], x1 - box[0], y1 - box[1], land - box[1]].map((v) => Math.round(v * 10) / 10)];
@@ -248,9 +259,8 @@ async function main() {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
   try {
     await new Promise((done) => setTimeout(done, 1500));
-    const text = fs.readFileSync(APP, "utf8");
     const table = /(\/\/ stills:start.*\n)([\s\S]*?)(\/\/ stills:end)/;
-    const all = new Function(`${table.exec(text)[2]}; return PLACES_MAP_STILLS;`)();
+    const all = new Function(`${table.exec(fs.readFileSync(APP, "utf8"))[2]}; return PLACES_MAP_STILLS;`)();
     for (const name of Object.keys(SHOTS)) {
       if (!wanted(name).length) continue;
       const [light, dark] = await Promise.all(["light", "dark"].map((theme) => shoot(browser, name, theme)));
@@ -273,7 +283,7 @@ async function main() {
       `      dark: ${JSON.stringify(dark)},`,
       "    },",
     ].join("\n"));
-    fs.writeFileSync(APP, text.replace(table, (_, a, was, b) => `${a}const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night
+    fs.writeFileSync(APP, fs.readFileSync(APP, "utf8").replace(table, (_, a, was, b) => `${a}const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night
   town: {\n${slugs.filter((slug) => all.town?.[slug]).map((slug) => `    ${JSON.stringify(slug)}: ${JSON.stringify(all.town[slug])},\n`).join("")}  },\n};\n${b}`));
   } finally {
     await browser.close();

@@ -119,6 +119,10 @@ const COME = 0.75;
 const LINGER = 1.3;
 /* a town that a mouse has rested on this long is probably about to be opened, in milliseconds */
 const DWELL = 140;
+/* A town that comes up out of the app's map leaps up this long after the camera has set off, in milliseconds, so that it is seen from the side by
+   then, with this much of a kick to its land: well past its height, and back */
+const LEAP = 150;
+const LEAP_KICK = 150;
 /* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
 const TOWN_POP = 1.12;
 const TOWN_KICK = 7;
@@ -1506,7 +1510,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* Out of the app's map: the land is there under it, and everything on it is still to spring up, the nearest to `hub` first */
   function buried(hub) {
     for (const t of up ? [up] : W.towns) {
-      Object.assign(anim[t.i], { out: 0, speed: 0, rising: false, wait: up ? 0 : later(t, hub) });
+      Object.assign(anim[t.i], { out: 0, speed: 0, rising: false, wait: up ? LEAP : later(t, hub), kick: up ? LEAP_KICK : S.outKick });
       for (const m of t.marks || []) if (!dive.stay || t.slug !== dive.slug) Object.assign(m, { pop: 0, speed: 0 });
     }
     staging = true;
@@ -1740,7 +1744,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!change(a, goal)) return;
       if (calm()) a.out = goal;
       else if (goal) {
-        if (!a.rising) Object.assign(a, { rising: true, v: a.v + S.outKick });
+        if (!a.rising) Object.assign(a, { rising: true, v: a.v + (a.kick ?? S.outKick), kick: S.outKick });
         for (let n = 0; n < 4; n++) {
           a.speed += (((1 - a.out) * S.outStiff - a.speed * outDamp) * dt) / 4;
           a.out = Math.max(0, a.out + (a.speed * dt) / 4);
@@ -1766,7 +1770,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       else if (!awaited(t)) spring(a, !up || mine ? 1 : 0);
       /* into the app's map it goes with the move; coming back it springs up once the map is off it */
       const falls = dive.on && t.slug === dive.slug && !dive.back;
-      const goal = mine ? (dive.on && !dive.bare && dive.out === null ? 0 : S.lift) : (!up && !dive.on && hover === t.slug ? S.hoverLift : 0) * much - (press === t.slug ? S.press : 0) * Math.max(0.3, much);
+      const goal = mine ? ((dive.on && !dive.bare && dive.out === null) || a.wait > 0 ? 0 : S.lift) : (!up && !dive.on && hover === t.slug ? S.hoverLift : 0) * much - (press === t.slug ? S.press : 0) * Math.max(0.3, much);
       if (!falls) a.top = null;
       if (growth) {
         a.y = FLAT * (1 - LAND.at(age));
@@ -2742,7 +2746,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       fade = 1;
       if (dive.clear) buried(t.c);
-      dive.home();
+      dive.home(true);
       return landing();
     },
     /* Into the app's map: the raised town falls, or from the forest `slug` does. `stay`: its trees, buildings and cows
