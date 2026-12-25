@@ -98,7 +98,7 @@ public class ForestWalkActivityPlugin extends Plugin {
             return;
         }
         main.post(() -> {
-            controller().shareNearby(list.toString(), session);
+            controller().shareNearby(list.toString());
             call.resolve();
         });
     }

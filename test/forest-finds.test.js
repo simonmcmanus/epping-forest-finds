@@ -10814,9 +10814,9 @@ test("the privacy policy tells Android app users when the lock screen uses their
   const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assertShowsText(html, "Location in the Android app", "the policy should cover Android");
   assertShowsText(html, "a walk on your lock screen (up to 4 hours)", "the walk's limit");
-  assertShowsText(html, "what is near you on your lock screen (up to 3 hours)", "the nearby limit");
+  assertShowsText(html, "what is near you or a place you picked on your lock screen (up to 3 hours)", "the nearby and picked place limit");
   assertShowsText(html, "A notification stays up while it does", "the policy should say the phone shows it");
-  assertShowsText(html, "and in the Android app (a walk or what is near you on your lock screen)", "section 2 should not say only the iPhone app");
+  assertShowsText(html, "and in the Android app (a walk, a place you picked or what is near you on your lock screen)", "section 2 should not say only the iPhone app");
 });
 
 test("the privacy policy says up front that a recorded walk stays on the iPhone unless saved to Apple Health", () => {

@@ -386,7 +386,7 @@ public class LockScreenTest {
     @Test
     public void aListHandedOverForAWalkFillsAlsoNear() {
         startWalk();
-        controller.shareNearby(TREE_LIST, controller.clock.getAsLong());
+        controller.shareNearby(TREE_LIST);
         fix(51.6607);
         assertTrue(text(), text().contains("Also near: Cow"));
     }
@@ -405,6 +405,61 @@ public class LockScreenTest {
         assertEquals("You're at Oak", title(card()));
         fix(51.6602); // about 22 m
         assertEquals("Oak", title(card()));
+    }
+
+    private static String pickedCow(double lat, long since) {
+        return "{\"name\":\"Cow\",\"lat\":" + lat + ",\"lon\":0.05,\"path\":\"/nearby#cow=1\",\"since\":" + since + "}";
+    }
+
+    @Test
+    public void aStoppedCowStaysGoneAfterItMoves() {
+        long since = controller.clock.getAsLong();
+        controller.setDestination(pickedCow(51.66, since), LIST, IGNORED);
+        runService();
+        press("Stop", 2);
+        controller.setDestination(pickedCow(51.661, since), LIST, IGNORED);
+        assertTrue(!controller.active());
+        assertNull(card());
+    }
+
+    @Test
+    public void aCowThatStepsAwayIsStillArrivedAt() {
+        long since = controller.clock.getAsLong();
+        controller.setDestination(pickedCow(51.66, since), LIST, IGNORED);
+        runService();
+        fix(51.66);
+        controller.setDestination(pickedCow(51.66012, since), LIST, IGNORED); // about 13 m
+        assertEquals("You're at Cow", title(card()));
+    }
+
+    @Test
+    public void aHandedOverListLeavesAlsoNearAfterThreeHours() {
+        startWalk();
+        long handed = controller.clock.getAsLong();
+        controller.shareNearby(TREE_LIST);
+        controller.clock = () -> handed + 3 * 3_600_000L + 60_000;
+        fix(51.6607);
+        assertTrue(text(), !text().contains("Also near"));
+    }
+
+    @Test
+    public void aListHandedOverForAWalkEndsWithIt() {
+        startWalk();
+        controller.shareNearby(TREE_LIST);
+        controller.stopWalk();
+        startWalk();
+        fix(51.6607);
+        assertTrue(text(), !text().contains("Also near"));
+    }
+
+    @Test
+    public void aListHandedOverForAPickEndsWithIt() {
+        controller.setDestination(picked(controller.clock.getAsLong()), TREE_LIST, IGNORED);
+        runService();
+        controller.clearDestination();
+        startWalk();
+        fix(51.6607);
+        assertTrue(text(), !text().contains("Also near"));
     }
 
     @Test

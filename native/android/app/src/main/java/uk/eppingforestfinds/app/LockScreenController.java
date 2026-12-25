@@ -94,11 +94,10 @@ final class LockScreenController {
     private WalkSession walk;
     private long nearbySession;
     private boolean nearbyEnded;
-    /** The last list the app sent. Kept after the nearby card goes, for a walk's "Also near". */
+    /** The last list the app sent. Kept after the nearby card goes, for a walk's "Also near", for up to 3 hours. */
     private NearbyList list;
-    private long listSession;
-    /** The list was handed over for a walk or a picked place, so it lasts as long as they do. */
-    private boolean listHandedOver;
+    /** The nearby card's session, or when the list was handed over for a walk or a picked place. */
+    private long listSince;
     /** The place the app handed over, or null. Not kept: closing the app ends it. */
     private Picked picked;
     private boolean arrived;
@@ -222,10 +221,12 @@ final class LockScreenController {
     }
 
     void stopWalk() {
+        boolean was = walk != null && !walk.ended();
         walkRunning = false;
         walk = null;
         lingering = false;
         saveWalk();
+        if (was) dropList();
         refresh(false);
     }
 
@@ -237,10 +238,9 @@ final class LockScreenController {
             result.failed();
             return;
         }
-        if (session != listSession) list = null;
+        if (session != listSince) list = null;
         list = next.after(list);
-        listSession = session;
-        listHandedOver = false;
+        listSince = session;
         nearbySession = session;
         nearbyEnded = false;
         // One card at a time.
@@ -278,8 +278,7 @@ final class LockScreenController {
         } catch (IllegalArgumentException unreadable) {
             return;
         }
-        listSession = session;
-        listHandedOver = false;
+        listSince = session;
         expire();
         refresh(false);
     }
@@ -293,14 +292,13 @@ final class LockScreenController {
     }
 
     /** The list without a card, for a followed walk's "Also near". */
-    void shareNearby(String json, long session) {
+    void shareNearby(String json) {
         try {
             list = NearbyList.parse(json).after(list);
         } catch (IllegalArgumentException unreadable) {
             return;
         }
-        listSession = session;
-        listHandedOver = true;
+        listSince = clock.getAsLong();
         refresh(false);
     }
 
@@ -324,8 +322,7 @@ final class LockScreenController {
         if (picked == null || !identity(picked.to).equals(identity(next.to))) arrived = false;
         picked = next;
         list = handed.after(list);
-        listHandedOver = true;
-        listSession = clock.getAsLong();
+        listSince = clock.getAsLong();
         expire();
         if (!active()) {
             refresh(false);
@@ -348,9 +345,16 @@ final class LockScreenController {
 
     void clearDestination() {
         prefs.edit().putBoolean(KEY_APP_PICKS, true).apply();
+        boolean was = picked != null;
         picked = null;
         arrived = false;
+        if (was) dropList();
         refresh(false);
+    }
+
+    /** A walk or picked place has ended: with nothing left to show it under, its list goes. */
+    private void dropList() {
+        if (!active()) list = null;
     }
 
     WalkSession walk() {
@@ -406,12 +410,14 @@ final class LockScreenController {
             nearbyEnded = true;
             saveNearby();
         }
+        dropList();
         refresh(false);
     }
 
     /** "Stop" or "Done" on the way to a picked place: that place is left, and the card goes back to what it was. */
     void leaveDestination() {
         leavePick();
+        dropList();
         refresh(false);
     }
 
@@ -597,19 +603,20 @@ final class LockScreenController {
         if (picked != null && now - picked.to.at >= Picked.MAX_MS) {
             picked = null;
             arrived = false;
+            dropList();
             refresh(false);
         }
     }
 
-    // Not the name: the app's state and its hand-over can word one place differently.
+    // Only when it was picked, as on iPhone: a picked cow moves, and the state and the hand-over can word one place differently.
     private static String identity(GuideState.Destination to) {
-        return to.lat + "|" + to.lon + "|" + to.at;
+        return String.valueOf(to.at);
     }
 
     private LockCard card() {
         cardsBuilt++;
         long now = clock.getAsLong();
-        NearbyList recent = list != null && (listHandedOver || now - listSession < NearbyList.MAX_MS) ? list : null;
+        NearbyList recent = list != null && now - listSince < NearbyList.MAX_MS ? list : null;
         GuideState state = GuideState.parse(StateStore.load(app));
         GuideState.Destination to = picked != null ? picked.to : statePick(state);
         if (to != null) return destinationCard(to, state, recent, now);
@@ -693,6 +700,7 @@ final class LockScreenController {
         walk.end();
         walkRunning = false;
         saveWalk();
+        dropList();
         // A picked place stays on screen, on this service, and the finish still alerts.
         if (finished && service != null && !active()) {
             // Left on screen without the service, so nothing runs behind it.
