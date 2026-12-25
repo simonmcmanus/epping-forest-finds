@@ -59,6 +59,7 @@
   },
   "places3dStill": {
     "root": "data/places-map/still",
+    "match": "^(forest|land)-",
     "maxHeight": 1800,
     "maxFileBytes": 90000,
     "maxTotalBytes": 860000,
@@ -66,6 +67,7 @@
   },
   "places3dStillTown": {
     "root": "data/places-map/still",
+    "match": "^town-",
     "maxHeight": 1800,
     "maxFileBytes": 61440,
     "maxTotalBytes": 2949120,

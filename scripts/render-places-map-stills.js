@@ -30,10 +30,11 @@ const only = process.argv.slice(2);
 const wanted = (name) => KINDS.filter((of) => only.every((word) => word === of || word === name));
 // The towns by themselves: `like` is the screen as above. They are drawn on one so many times as large, for the country round them, and
 // what is kept of that is the town with so much of its own width on each side of it (`round`), all of which runs into the flat tone. On a
-// wide one a town fills the height, so there its upper and its lower part are drawn by themselves, moved by so much of that (`by`).
+// wide one a town fills the height, so there its upper and its lower part are drawn by themselves, moved by so much of that (`by`), and
+// on a phone it fills the width, so that is so many times as wide again (`wider`).
 const TOWNS = {
-  phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, fine: 1.7, round: 0.12, by: 0 },
-  wide: { like: { width: 1280, height: 800 }, touch: false, larger: 1.3, fine: 0.9, round: 0.12, by: 0.2 },
+  phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, wider: 1.3, fine: 1.7, round: 0.12, by: 0 },
+  wide: { like: { width: 1280, height: 800 }, touch: false, larger: 1.3, wider: 1, fine: 0.9, round: 0.12, by: 0.2 },
 };
 const townWanted = (slug, shape) => only.every((word) => word === "town" || word === slug || word === shape);
 // `like`: the screen whose view of the forest this is, seen from as far off. `size`: the screen it is drawn on, `centre` where
@@ -192,7 +193,7 @@ async function draw(page, of, name, theme) {
 
 // Every town that is wanted in this shape, by day and at night, one after another on one page.
 async function towns(browser, shape, slugs) {
-  const { like, touch, larger, fine, round, by } = TOWNS[shape];
+  const { like, touch, larger, wider, fine, round, by } = TOWNS[shape];
   const from = `/places/${slugs[0]}/`;
   const enter = (page, slug) => page.evaluate(async (slug) => { await placesMap3d.map.prepare(`town:${slug}`); placesMap3d.map.enter({ slug, animate: false }); }, slug);
   const model = await open(browser, { viewport: like, touch, theme: "light", path: from });
@@ -202,7 +203,7 @@ async function towns(browser, shape, slugs) {
     far[slug] = await model.evaluate(() => ({ dist: placesMap3d.map.lies([]).rests, insets: placesMap3d.insets }));
   }
   await model.context().close();
-  const size = { width: Math.round(like.width * larger), height: Math.round(like.height * larger) };
+  const size = { width: Math.round(like.width * larger * wider), height: Math.round(like.height * larger) };
   const page = await open(browser, { viewport: size, touch, theme: "light", fine, path: from });
   await page.evaluate(() => placesMap3d.map.plain());
   const made = {};
@@ -240,6 +241,7 @@ async function towns(browser, shape, slugs) {
       const { town: [x0, top, x1, y1, land] } = await page.evaluate(() => placesMap3d.map.lies([]));
       const m = (x1 - x0) * round;
       const box = [x0 - m, top - m, x1 + m, y1 + m].map(Math.round);
+      if (box[0] < 0 || box[2] > size.width || box[1] < -by * size.height || box[3] > (1 + by) * size.height) throw new Error(`${slug} is cut off on ${shape}: ${box}`);
       await move(by);
       const png = await shot(page);
       if (by) await move(-2 * by);
