@@ -284,6 +284,55 @@ test.describe("installing", () => {
     assert.ok(!(await dataCache.match("./data/trees/chunk-lat5163_lon0.json")), "a chunk that failed to download is simply absent, not an install failure");
   });
 
+  test("a release keeps the 3D Places map for a device that had it, and does not download it for one that never opened it", async () => {
+    const file = "/js/places-map-3d.js";
+    const offered = (changed) => (url, init) => {
+      if (!url.includes(file)) return new Response("ok");
+      const known = init.headers && init.headers.get("If-None-Match") === '"v1"';
+      return known && !changed ? new Response(null, { status: 304 }) : new Response("the new engine");
+    };
+    const updated = async (network, had = true) => {
+      const sw = loadServiceWorker({ update: true, network });
+      const old = await sw.cacheStorage.open("forest-finds-app-0");
+      if (had) await old.put(`.${file}?v=0`, new Response("the old engine", { headers: { ETag: '"v1"' } }));
+      await sw.dispatchLifecycle("install");
+      await sw.settle();
+      const asked = sw.requested.filter((request) => request.url.includes(file)).length;
+      const url = `${file}${sw.constant("RELEASE_QUERY")}`;
+      const saved = async () => {
+        const hit = await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).match(`.${url}`);
+        return hit ? body(hit) : null;
+      };
+      return { sw, asked, saved };
+    };
+    const same = await updated(offered(false));
+    assert.equal(await same.saved(), "the old engine", "unchanged: the copy this device has, under the new release's address");
+    const changed = await updated(offered(true));
+    assert.equal(await changed.saved(), "the new engine");
+    const never = await updated(offered(true), false);
+    assert.equal(never.asked, 0, "never opened: not downloaded");
+    const portal = await updated((url) => new Response(url.includes(file) ? "<p>Sign in</p>" : "ok", { headers: { "content-type": url.includes(file) ? "text/html" : "" } }));
+    assert.equal(await portal.saved(), null, "a sign-in page is not kept as the engine");
+  });
+
+  test("the 3D Places map missed while installing with no signal is fetched when the release takes over", async () => {
+    let signal = false;
+    const sw = loadServiceWorker({
+      update: true,
+      network: (url) => { if (url.includes("places-map-3d") && !signal) throw new TypeError("offline"); return new Response("the new engine"); },
+    });
+    const old = await sw.cacheStorage.open("forest-finds-app-0");
+    await old.put("./js/places-map-3d.js?v=0", new Response("the old engine"));
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    signal = true;
+    await sw.dispatchLifecycle("activate");
+    await sw.settle();
+    const cache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    assert.equal(await body(await cache.match(`./js/places-map-3d.js${sw.constant("RELEASE_QUERY")}`)), "the new engine");
+    assert.ok(!(await sw.cacheStorage.keys()).includes("forest-finds-app-0"), "the old release's cache still goes");
+  });
+
   test("the app and data caches are named from their independent version markers", () => {
     const sw = loadServiceWorker();
     const read = (file, name) => vm.runInNewContext(`${fs.readFileSync(path.join(root, file), "utf8")}\n${name}`, {});

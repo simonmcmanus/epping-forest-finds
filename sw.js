@@ -122,6 +122,10 @@ const APP_SHELL = [
   "./js/app.js",
 ].map(withRelease);
 
+// Code the page downloads only when a screen wants it, so it is not part of the shell. A device that has it keeps it
+// through a release (keepOptionalCode); one that never opened that screen is not made to download it.
+const OPTIONAL_CODE = ["./js/places-map-3d.js"];
+
 // DATA_SHELL: Essential data that loads with the app (install blocks until all succeed)
 const DATA_SHELL = [
   "./data/trees/index.json",
@@ -809,6 +813,33 @@ async function missingFromCache(cache, urls) {
   return missing;
 }
 
+// This release's copy of each optional file that an earlier release on this device had saved, so its screen still works
+// offline after the update. An unchanged file costs one conditional request. Nothing waits for this: with no signal the
+// file is simply absent, and is downloaded when its screen next opens.
+async function keepOptionalCode() {
+  const cache = await caches.open(APP_CACHE_NAME);
+  const earlier = (await caches.keys()).filter((name) => name !== APP_CACHE_NAME && /^forest-finds-app-/.test(name));
+  const downloads = [];
+  for (const file of OPTIONAL_CODE) {
+    const url = withRelease(file);
+    if (await cache.match(url)) continue;
+    const { pathname } = new URL(file, self.location.href);
+    for (const name of earlier) {
+      const old = await caches.open(name);
+      const request = (await old.keys()).find((key) => new URL(key.url).pathname === pathname);
+      const saved = request && (await old.match(request));
+      if (!saved) continue;
+      downloads.push(fetch(url, { headers: conditionalHeaders(saved) }).then(async (response) => {
+        if (response.status === 304) await cache.put(url, saved);
+        // Not a captive portal's sign-in page, which answers 200 for any address.
+        else if (response.ok && !/^text\/html/i.test(response.headers.get("content-type") || "")) await cache.put(url, response);
+      }).catch(() => {}));
+      break;
+    }
+  }
+  return downloads;
+}
+
 async function readDataSyncState(cache) {
   try {
     const stored = await cache.match(DATA_SYNC_STATE_URL);
@@ -912,12 +943,13 @@ self.addEventListener("install", (event) => {
       });
     });
 
-  event.waitUntil(Promise.all([appReady, dataReady]));
+  event.waitUntil(Promise.all([appReady, dataReady]).then(() => { keepOptionalCode().catch(() => {}); }));
 });
 
 self.addEventListener("activate", (event) => {
+  // Once more for anything install could not fetch, before the cache that says it was wanted is deleted.
   event.waitUntil(
-    caches.keys().then((keys) =>
+    keepOptionalCode().catch(() => {}).then(() => caches.keys()).then((keys) =>
       Promise.all(
         keys
           .filter((key) => key !== APP_CACHE_NAME && key !== DATA_CACHE_NAME && key !== COMMUNITY_CACHE_NAME && key !== PAGES_CACHE_NAME)
