@@ -92,8 +92,11 @@ private struct AccountBar: View {
 private struct PrivacyLink: View {
     var body: some View {
         // A Link leaves for Safari.
-        Link("Privacy", destination: BetaAPI.base.appendingPathComponent("terms.html"))
-            .frame(minHeight: 44)
+        Link(destination: BetaAPI.base.appendingPathComponent("terms.html")) {
+            Text("Privacy")
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
     }
 }
 
@@ -157,7 +160,7 @@ private struct AccountScreen: View {
                 Button("Keep it", role: .cancel) {}
                 Button("Yes, delete it", role: .destructive) { model.deleteAccount() }
             } message: {
-                Text("This removes your sign-in, coins, reports and photos from our servers, and clears what this App Clip saved on this iPhone, including your progress and any reports not yet sent. It can't be undone.")
+                Text("This removes your sign-in, and the coins, reports and photos on your account, from our servers, and clears what this App Clip saved on this iPhone, including your progress and any reports not yet sent. Reports already sent from this App Clip's page aren't linked to your account and are not removed. It can't be undone.")
             }
         }
         .interactiveDismissDisabled(busy)

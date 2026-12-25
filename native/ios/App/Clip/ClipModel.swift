@@ -37,13 +37,15 @@ final class ClipModel: ObservableObject {
     @Published private(set) var signedIn = SessionStore.load() != nil
     @Published private(set) var account: AccountStep = .ready
     @Published private(set) var signingIn = false
-    /// The token has been forgotten and the web view's data is still being removed.
+    /// Signed out or deleted, and the web view's data is still being removed.
     @Published private(set) var wiping = false
     @Published var showingAccount = false
 
     private var invocation: WalkInvocation?
     private let signInSheet = SignIn()
     private var attempt = 0
+    /// Why the last session was lost, until the next sign-in: the sign-in screen keeps saying so.
+    private var lostSession: SignInNote?
     var hasSign: Bool { invocation != nil }
     private var accountBusy: Bool { wiping || account == .signingOut || account == .deleting }
 
@@ -70,6 +72,11 @@ final class ClipModel: ObservableObject {
             return
         }
         signedIn = stored != nil
+        // Set again even if unchanged: a sign scanned meanwhile brings "Not now" with it.
+        if stored == nil, let note = lostSession {
+            screen = .signIn(note)
+            return
+        }
         guard let sign = invocation else {
             screen = .noSign
             return
@@ -117,6 +124,7 @@ final class ClipModel: ObservableObject {
                 let session = try await signInSheet.run(freshAccount: freshAccount)
                 SessionStore.save(session)
                 SessionStore.needsFreshSignIn = false
+                lostSession = nil
                 showingAccount = false
                 account = .ready
                 // A sign scanned while the sheet was up is checked now that there is a session.
@@ -189,20 +197,24 @@ final class ClipModel: ObservableObject {
         Task { await discardSession(note) }
     }
 
-    /// Forgets the token and everything the web view stored, leaves any web page, and has the next sign-in ask
-    /// who is signing in. `note` says why, when the person did not ask to sign out.
+    /// Forgets the token, leaves any web page, and has the next sign-in ask who is signing in. `note` says why,
+    /// when the person did not ask to sign out. Signing out and deletion also remove everything the web view
+    /// stored; a session that only ended keeps it (walk progress, reports not yet sent).
     private func discardSession(_ note: SignInNote?) async {
         guard !wiping else { return }
-        wiping = true
         attempt += 1 // a membership answer still on its way is stale
         SessionStore.clear()
         SessionStore.needsFreshSignIn = true
         signedIn = false
-        // The page goes before its data does.
-        screen = .working("Signing out…")
-        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
-                                                      modifiedSince: .distantPast)
-        wiping = false
+        lostSession = note
+        if note != .ended {
+            wiping = true
+            // The page goes before its data does.
+            screen = .working("Signing out…")
+            await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                                                          modifiedSince: .distantPast)
+            wiping = false
+        }
         if let note = note {
             // Offers Sign in, sign or no sign.
             screen = .signIn(note)
