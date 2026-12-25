@@ -52,10 +52,11 @@ export function cutouts(tex, items, o = {}) {
       lean: { value: 0.55 },
       pop: { value: 1 },
       give: { value: 0 },
-      /* a town's own trees (detail.js): one stands for those less than `apart` from it, and is `bulk` large. From far off some are larger
+      /* a town's own trees (detail.js): one stands for those less than `apart` from it, and is `bulk` large. Those of a row have a gap below
+         nothing, and `rowed` is both of these for them. From far off some are larger
          than life (`gap.y`, woods.js): `giant` is how large the tallest of them is, and how much of that is left. None stand
          in front of a herd (`grazed`, from meadows.js) */
-      ...(o.grazed ? { apart: { value: 1 }, bulk: { value: 1 }, giant: { value: new T.Vector2() }, grazed: o.grazed.map, grazedBox: o.grazed.box, grazedNear: o.grazed.near } : {}),
+      ...(o.grazed ? { apart: { value: 1 }, bulk: { value: 1 }, rowed: { value: new T.Vector2(1, 1) }, giant: { value: new T.Vector2() }, grazed: o.grazed.map, grazedBox: o.grazed.box, grazedNear: o.grazed.near } : {}),
       night: o.night || { value: 0 },
       ...(o.sprouts ? { sprouts: o.sprouts } : {}),
       ...(o.panes ? { panes: { value: panesOf(o.panes) }, heading: { value: new T.Vector2(1, 0) } } : {}),
@@ -68,9 +69,9 @@ export function cutouts(tex, items, o = {}) {
     blendDst: T.ZeroFactor,
     blendSrcAlpha: T.OneFactor,
     blendDstAlpha: T.OneFactor,
-    vertexShader: `${o.panes ? 'uniform vec2 heading;' : ''}attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute vec2 gap;uniform vec2 giant;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;${o.sprouts ? `uniform vec3 sprouts;float sprung(float t){return ${STANDS.glsl};}` : ''}
+    vertexShader: `${o.panes ? 'uniform vec2 heading;' : ''}attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute vec2 gap;uniform vec2 giant;uniform vec2 rowed;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;${o.sprouts ? `uniform vec3 sprouts;float sprung(float t){return ${STANDS.glsl};}` : ''}
       void main(){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-      ${o.panes ? 'r=r*heading.x+vec3(r.z,0.,-r.x)*heading.y;' : ''}u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? ';float own=bulk*max(smoothstep(apart,apart*1.18,gap.x),step(.001,gap.y));gr*=mix(own,max(own,gap.y*giant.x),giant.y);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};${o.sprouts ? `gr*=sprung(sprouts.z-distance(at.xz,sprouts.xy)*${OPENING.ripple}-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.1);` : ''}float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;${o.grazed ? 'kb*=1.+.4*giant.y;' : ''}float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
+      ${o.panes ? 'r=r*heading.x+vec3(r.z,0.,-r.x)*heading.y;' : ''}u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? ';vec2 as=gap.x<0.?rowed:vec2(apart,bulk);float own=as.y*max(smoothstep(as.x,as.x*1.18,abs(gap.x)),step(.001,gap.y));gr*=mix(own,max(own,gap.y*giant.x),giant.y);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};${o.sprouts ? `gr*=sprung(sprouts.z-distance(at.xz,sprouts.xy)*${OPENING.ripple}-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.1);` : ''}float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;${o.grazed ? 'kb*=1.+.4*giant.y;' : ''}float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
       vec3 a=at.xyz${o.grazed ? '*vec3(1.,gr,1.)' : ''}+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
       vec3 p=a+r*(position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*position.y*at.w*gr*pop*(1.+give+kb);vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform sampler2D map;uniform float dim,night;${o.grazed ? 'uniform vec2 giant;' : ''}varying vec2 vUv;varying float tone,hh;
@@ -91,7 +92,8 @@ export function cutouts(tex, items, o = {}) {
 export function high(mesh, i) {
   const { at, gap } = mesh.geometry.attributes;
   const u = mesh.material.uniforms;
-  const own = u.bulk.value * (gap.getY(i) > 0 ? 1 : smooth(u.apart.value, u.apart.value * 1.18, gap.getX(i)));
+  const [apart, bulk] = gap.getX(i) < 0 ? u.rowed.value.toArray() : [u.apart.value, u.bulk.value];
+  const own = bulk * (gap.getY(i) > 0 ? 1 : smooth(apart, apart * 1.18, Math.abs(gap.getX(i))));
   const size = u.grow.value * lerp(own, Math.max(own, gap.getY(i) * u.giant.value.x), u.giant.value.y);
   const since = u.kick.value - Math.hypot(at.getX(i) - u.from.value.x, at.getZ(i) - u.from.value.y) * u.rip.value.x;
   const kick = since > 0 ? u.amp.value * Math.exp(-since * u.rip.value.y) * Math.sin(since * u.rip.value.z) * (1 + 0.4 * u.giant.value.y) : 0;

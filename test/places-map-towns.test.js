@@ -273,3 +273,58 @@ test("a footpath is painted as sand and a stream as water", async () => {
   assert.ok(path[0] > path[2] + 40, `the footpath is warm: ${path}`);
   assert.ok(stream[2] > stream[0] + 40, `the stream is blue: ${stream}`);
 });
+
+// ---- the rows of trees that people know ----
+const lineOf = (name, file = "local-roads.geojson") => JSON.parse(fs.readFileSync(path.join(ROOT, "data", file), "utf8")).features
+  .filter((f) => f.properties.name === name && f.geometry.type === "LineString").map((f) => f.geometry.coordinates.map((q) => xy(...q)));
+const inside = ([x, y], ring) => ring.reduce((odd, [a, b], i) => { const [c, d] = ring[(i || ring.length) - 1]; return b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a ? !odd : odd; }, false);
+const rowTrees = ({ trees: t }) => Array.from({ length: t.n }, (_, i) => i).filter((i) => t.row[i]).map((i) => ({ x: t.x[i], y: t.y[i], gap: t.gap[i], kind: t.kind[i] }));
+
+test("a double row of oaks lines the road across Theydon Bois' green, evenly spaced from the whole town down to the street", async () => {
+  const { KINDS } = await import("../places-map/src/constants.js");
+  const { PAINTED, rowGap } = await import("../places-map/src/stature.js");
+  const plan = await read(served("theydon-bois"));
+  const road = lineOf("The Green").find((p) => Math.hypot(p[0][0] - 37.884, p[0][1] + 31.084) < 0.01);
+  const [a, b] = [road[0], road.at(-1)];
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const on = ({ x, y }) => ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / long;
+  const side = ({ x, y }) => Math.sign((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0]));
+  const oaks = rowTrees(plan);
+  assert.ok(oaks.every((q) => KINDS[q.kind] === "oak"), "all of them oaks");
+  assert.ok(oaks.every((q) => toLine([q.x, q.y], road) > 0.09 && toLine([q.x, q.y], road) < 0.16), "beside the road, 10 to 18 metres from its middle");
+  const views = [...[8, 20, 45, 90, 210].map((ppu) => [`${ppu} pixels to a unit`, rowGap(ppu)]), ...PAINTED.map((like) => [`painted, ${like.name}`, rowGap(like.roads)])];
+  for (const way of [-1, 1]) {
+    const row = oaks.filter((q) => side(q) === way).sort((p, q) => on(p) - on(q));
+    assert.ok(row.length >= 8, `${row.length} on one side`);
+    assert.ok(on(row.at(-1)) - on(row[0]) > long * 0.75, "along most of the green");
+    for (const [view, apart] of views) {
+      const seen = row.filter((q) => q.gap >= apart);
+      assert.ok(seen.length >= 4, `${view}: ${seen.length} on one side`);
+      const steps = seen.slice(1).map((q, k) => on(q) - on(seen[k]));
+      assert.ok(Math.max(...steps) < Math.min(...steps) * 1.25, `${view}: evenly spaced, ${steps.map((v) => v.toFixed(2))}`);
+    }
+    assert.equal(row.filter((q) => q.gap >= rowGap(210) * 1.18).length, row.length, "all of them full grown from the nearest");
+  }
+  const others = Array.from({ length: plan.trees.n }, (_, i) => i).filter((i) => !plan.trees.row[i]);
+  assert.ok(others.every((i) => oaks.every((q) => Math.hypot(q.x - plan.trees.x[i], q.y - plan.trees.y[i]) > 0.4)), "and no other tree against them");
+});
+
+test("Woodford Green has its avenue and the rows along its High Road, and Buckhurst Hill those of its two main roads, none in the road or in a pond", async () => {
+  const water = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8")).map((v) => v.o);
+  const beside = async (slug, names) => {
+    const plan = await read(served(slug));
+    const trees = rowTrees(plan);
+    for (const q of trees) {
+      for (const w of plan.ways) if (w.kind < 5) assert.ok(toLine([q.x, q.y], w.p) > 0.05, `${slug}: ${q.x.toFixed(2)}, ${q.y.toFixed(2)} stands in a road`);
+      for (const o of water) assert.ok(toLine([q.x, q.y], [...o, o[0]]) > 0.1 && !inside([q.x, q.y], o), `${slug}: ${q.x.toFixed(2)}, ${q.y.toFixed(2)} stands in a pond`);
+    }
+    return { trees, by: names.map((name) => { const roads = lineOf(name); return trees.filter((q) => roads.some((p) => toLine([q.x, q.y], p) < 0.24)).length; }) };
+  };
+  const woodford = await beside("woodford", ["High Road Woodford Green"]);
+  assert.ok(woodford.by[0] >= 15, `${woodford.by[0]} along the High Road`);
+  const [from, to] = [xy(0.02248, 51.60805), xy(0.01935, 51.60424)];
+  assert.ok(woodford.trees.filter((q) => toLine([q.x, q.y], [from, to]) < 0.3).length >= 30, "the avenue across the green");
+  const hill = await beside("buckhurst-hill", ["Epping New Road", "High Road"]);
+  assert.ok(hill.by[0] >= 10, `${hill.by[0]} along Epping New Road`);
+  assert.ok(hill.by[1] >= 3, `${hill.by[1]} along the High Road`);
+});

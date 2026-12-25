@@ -10876,6 +10876,15 @@ test("Settings > About credits OpenStreetMap for the map data and links to its c
   assertElementShowsText(about, 'p.settings-description a[href="https://www.openstreetmap.org/copyright"][target="_blank"]', "OpenStreetMap");
 });
 
+test("Settings > About and the terms credit the Environment Agency for the rows of trees, as its licence asks", () => {
+  const credit = "Contains Environment Agency information © Environment Agency and database right";
+  const html = app.settingsFormHtml();
+  const about = html.slice(html.indexOf(">About</h3>"));
+  assertShowsText(about, credit, "About should credit the Environment Agency");
+  assertElementShowsText(about, 'p.settings-description a[href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"][target="_blank"]', "Open Government Licence");
+  assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit.replace("Contains", "contain"), "the terms should credit it too");
+});
+
 test("the privacy policy tells iPhone app users what Apple Health, locked-phone location, alerts, widgets and the Watch do", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assertElementShowsText(html, "h2#iphone-app", "The iPhone app");

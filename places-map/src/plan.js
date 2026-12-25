@@ -23,11 +23,14 @@ export function treesOf(w, [is, gap]) {
   w.gap = new Float32Array(w.n);
   w.kind = new Uint8Array(w.n);
   w.wood = new Uint8Array(w.n);
+  /* one of a row along a road (scripts/build-tree-rows.js), which has a size and a distance of its own (rowGap, stature.js) */
+  w.row = new Uint8Array(w.n);
   for (let j = 0; j < w.n; j++) {
     w.kind[j] = is(j) & 7;
-    w.wood[j] = is(j) >> 3;
+    w.wood[j] = (is(j) >> 3) & 1;
+    w.row[j] = is(j) >> 4;
     /* a garden's or a street's tree waits until it is seen from nearer than one of the forest's: few of them with the whole
        town in view, and more than of those from close to */
-    w.gap[j] = w.wood[j] ? gapOf(gap(j)) : 0.25 * Math.pow(gapOf(gap(j)) / 0.42, 0.5);
+    w.gap[j] = w.wood[j] || w.row[j] ? gapOf(gap(j)) : 0.25 * Math.pow(gapOf(gap(j)) / 0.42, 0.5);
   }
 }

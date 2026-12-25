@@ -4525,3 +4525,48 @@ test.describe("The 3D Places map, a town pointed at in the list", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("The 3D Places map, rows of trees", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("a double row of trees stands along the road across Theydon Bois' green, with the whole town in view and from close to", async ({ page }) => {
+    await openReal(page, "/places/theydon-bois/");
+    // The two ends of the road, in degrees and in the map's own units.
+    const ends = [[0.09612, 51.67108], [0.09965, 51.67175]];
+    const rows = () => page.evaluate((road) => {
+      const [a, b] = road.map(([lon, lat]) => [(lon - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - lat) * 1000]);
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const at = ([x, y]) => [((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / long, ((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / long];
+      const near = placesMap3d.map.woods("theydon-bois").map(({ from, high, tall }) => ({ along: at(from)[0], off: at(from)[1], high, tall })).filter((q) => q.along > 0 && q.along < long);
+      const beside = near.filter((q) => Math.abs(q.off) < 0.2).sort((p, q) => p.along - q.along);
+      return { long, onRoad: beside.filter((q) => Math.abs(q.off) < 0.06).length, against: near.filter((q) => Math.abs(q.off) >= 0.2 && Math.abs(q.off) < 0.45).length, sides: [-1, 1].map((side) => beside.filter((q) => Math.sign(q.off) === side)) };
+    }, ends);
+    const ppu = () => page.evaluate(() => placesMap3d.map.state.ppu);
+    const expectRows = async (least) => {
+      const { long, onRoad, against, sides } = await rows();
+      expect(onRoad).toBe(0);
+      expect(against).toBe(0);
+      for (const side of sides) {
+        expect(side.length).toBeGreaterThanOrEqual(least);
+        const steps = side.slice(1).map((q, i) => q.along - side[i].along);
+        expect(Math.max(...steps)).toBeLessThan(Math.min(...steps) * 1.25);
+        expect(side.at(-1).along - side[0].along).toBeGreaterThan(long / 2);
+        const tall = side.map((q) => q.high);
+        expect(Math.max(...tall)).toBeLessThan(Math.min(...tall) * 1.2);
+        // A crown is three quarters as wide as its tree is tall: there is a gap between each and the next.
+        expect(Math.max(...tall) * 0.75).toBeLessThan(Math.min(...steps));
+      }
+      return Math.min(...sides.map((side) => side.length));
+    };
+    const whole = await expectRows(4);
+    const from = await ppu();
+    for (let i = 0; i < 40 && (await ppu()) < Math.max(150, from * 4); i += 1) {
+      const [x, y] = await page.evaluate((spot) => placesMap3d.map.lies([spot]).at[0], [0.0979, 51.6714]);
+      await page.mouse.move(x, y);
+      await page.mouse.wheel(0, -120);
+      await settled(page, "/places/theydon-bois/");
+    }
+    expect(await ppu()).toBeGreaterThan(from * 3);
+    expect(await expectRows(8)).toBeGreaterThan(whole);
+  });
+});
