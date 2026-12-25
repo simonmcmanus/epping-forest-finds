@@ -627,7 +627,9 @@ function settingsFollowAccountFocus(body) {
   body.focusDue = false;
   const account = Native.auth && Native.auth.account;
   const status = document.getElementById("settingsAccountStatus");
-  if (status) status.textContent = control.id !== "settingsSignOut" ? (!account && body.wasSignedIn ? "Signed out" : "") : `Signed in as ${account ? account.name : ""}`;
+  // The web has no Native.auth, so its name is the remembered account's; with no name there is nothing to announce.
+  const name = (Native.auth ? account : communityReadAccount())?.name;
+  if (status) status.textContent = control.id !== "settingsSignOut" ? (!account && body.wasSignedIn ? "Signed out" : "") : name ? `Signed in as ${name}` : "";
 }
 
 function settingsClearOfflineNote() {

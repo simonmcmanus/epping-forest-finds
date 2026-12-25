@@ -949,7 +949,7 @@ function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
 }
 
 // A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
-// tappable), the numbered badge and title with the town shield at the right, "All checkpoints" on a line of its own (a checkpoint has no step arrows, so no progress row to hold it), then a fact box only when there is a real fact.
+// tappable), the numbered badge and title with the town shield at the right, "All checkpoints" on a line of its own (a curated walk instead has "All stops" in the step-arrow row), then a fact box only when there is a real fact.
 function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], earnedIds = [], placesHtml = "", justReachedIds = [], treeDetailsHtml = "", verifyHtml = "", journey = null, progress = null, recordingHtml = "" } = {}) {
   const coinState = checkpointCoinState(cp, earnedIds.includes(`${walk.id}#${cp.order}`));
   const list = checkpoints.length ? checkpoints : [cp];

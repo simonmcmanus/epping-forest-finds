@@ -32753,6 +32753,25 @@ test("the too-far notice is still shown when the towns arrive or fail and the vi
   }
 });
 
+test("sign-in status on the web announces the remembered name, or nothing without one", () => {
+  const app = loadAppForTests();
+  const announced = app.runWithTimeout(`(() => {
+    const status = document.getElementById("settingsAccountStatus");
+    const control = { id: "settingsSignOut", focus() {}, classList: { contains: () => false } };
+    const body = { contains: () => true, querySelector: () => control };
+    const read = communityReadAccount;
+    communityReadAccount = () => ({ signedIn: true, name: "Sam" });
+    settingsFollowAccountFocus(body);
+    const named = status.textContent;
+    communityReadAccount = () => null;
+    settingsFollowAccountFocus(body);
+    const unnamed = status.textContent;
+    communityReadAccount = read;
+    return [named, unnamed].join("|");
+  })()`, 1000);
+  assert.equal(announced, "Signed in as Sam|");
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;

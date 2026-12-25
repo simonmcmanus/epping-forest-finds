@@ -812,14 +812,6 @@ async function nearbyMissingPreparePhoto(wrapper) {
   }
 }
 
-function nearbyMissingClearPhoto(wrapper) {
-  const input = wrapper.querySelector(".report-photo-input");
-  if (!input) return;
-  input.value = "";
-  const status = input.closest(".report-photo-field")?.querySelector(".report-photo-status");
-  if (status) status.textContent = "";
-}
-
 // The Details text as the walker's own note. From Search the query pre-fills Details and is already sent
 // as the details sentence and locationContext.name, so text equal to it (or cleared) is no note.
 function nearbyMissingNote(wrapper, textarea) {
