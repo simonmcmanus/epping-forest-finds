@@ -515,10 +515,11 @@ test.describe("The 3D Places map, real engine", () => {
     // The very end of each line is under cloud, all round, once the names and their pointers over it are out of the way.
     await page.addStyleTag({ content: ".places-map-3d-names { visibility: hidden }" });
     for (const { cloud } of await count(ends, [-1.5, -0.8, 3, 1.6])) expect(cloud).toBeGreaterThan(0.85);
-    // Under the one beyond Wanstead is the land itself, with its trees and houses.
-    const open = ends.filter(([x, y]) => !land.some((ring) => within([x, y + 5.5 * ppu], ring)));
-    expect(open).toHaveLength(4);
-    for (const { brick } of await count(open, [-3, 0, 6, 5.5])) expect(brick).toBe(0);
+    // The land itself, with its trees and houses, comes up to the one beyond Wanstead.
+    const [wide, high] = [3 * ppu, 5.5 * ppu];
+    const clear = ends.filter(([x, y]) => !land.some((ring) => allAlong(ring).some(([a, b]) => Math.abs(a - x) < wide && b > y && b < y + high)));
+    expect(clear).toHaveLength(4);
+    for (const { brick } of await count(clear, [-3, 0, 6, 5.5])) expect(brick).toBe(0);
   });
 
   // How tall a town's buildings are against its land.
