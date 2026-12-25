@@ -28,8 +28,8 @@ const HEIGHTS = [[0, 0xffffff], [1, 0xfdff7d], [5, 0x30c922], [10, 0x1d9142], [6
 const GUIDES = [
   { town: "theydon-bois", in: "th", kind: "oak", at: [[250, 885], [345, 860], [476, 818]] },
   { town: "theydon-bois", in: "th", kind: "oak", at: [[262, 896], [360, 868], [492, 826]], half: true },
-  // the avenue across Woodford Green, two rows, and the third beside it
-  { town: "woodford", in: "wg", kind: "lime", at: [[242, 1246], [139, 1462], [36, 1678]] },
+  // the avenue across Woodford Green, two rows, and the third beside it. The first is moved four metres aside, so that there is a way between them
+  { town: "woodford", in: "wg", kind: "lime", at: [[242, 1246], [139, 1462], [36, 1678]], aside: 4 },
   { town: "woodford", in: "wg", kind: "lime", at: [[256, 1252], [153, 1467], [50, 1682]] },
   { town: "woodford", in: "wg", kind: "lime", at: [[238, 1336], [198, 1415], [180, 1440], [138, 1531], [127, 1562]] },
   // the High Road beside that green, west and east of it, and Broadmead Road
@@ -48,6 +48,7 @@ const BAND = 7;
 const LEAST = 4;
 const HOLE = 34;
 const APART = 21;
+const AWAY = 0.5;
 
 // ---- the National Grid (Helmert, good to a few metres) ----
 const rad = (d) => (d * Math.PI) / 180;
@@ -177,10 +178,16 @@ function rowsOf(high, guide) {
   // the first and the last tree stand half a crown in from the ends of the row
   return parts.map((part) => {
     const p = part.filter((_, i) => i % 5 === 0 || i === part.length - 1).map((q) => [q.x, q.y]), l = long(p) - 8;
-    const n = Math.max(2, Math.floor(l / APART) + 1);
+    // one that runs away from us has its trees further apart, or on the screen they would close up into a hedge
+    const [a, b] = [p[0], p.at(-1)];
+    const away = Math.abs(b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = Math.max(2, Math.floor(l / (APART * (1 + AWAY * away))) + 1);
     // seen from the south, trees that stand opposite those of the other side of a road are one above the other: `half` moves them half a step on
     const step = l / (n - 1);
-    return Array.from({ length: guide.half ? n - 1 : n }, (_, i) => along(p, 4 + step * (i + (guide.half ? 0.5 : 0))).slice(0, 2));
+    return Array.from({ length: guide.half ? n - 1 : n }, (_, i) => {
+      const [x, y, dx, dy] = along(p, 4 + step * (i + (guide.half ? 0.5 : 0)));
+      return [x - dy * (guide.aside || 0), y + dx * (guide.aside || 0)];
+    });
   });
 }
 
@@ -197,7 +204,7 @@ async function pictures(from) {
   return out;
 }
 
-module.exports = { grid, lonlat, heights, rowsOf, GUIDES, PICTURES };
+module.exports = { AWAY, grid, lonlat, heights, rowsOf, GUIDES, PICTURES };
 
 if (require.main === module) {
   (async () => {

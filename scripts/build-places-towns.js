@@ -20,6 +20,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const { engine, layout } = require("./build-places-map.js");
+const { AWAY } = require("./build-tree-rows.js");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "data/places-map/towns");
@@ -425,15 +426,22 @@ async function town(slug) {
   // The rows that people know come first, and nothing takes their place. Each tree stands clear of the road beside it, as wide as that is drawn
   // with the town in view, and is there from as far off as its place in the row says: every eighth, every fourth, every second, then
   // the rest, so that a row is evenly spaced at every distance
+  const built = new Mask(reach);
+  for (const v of map.water) { built.fill(v); built.line([...v, v[0]], 0.14); }
+  for (const b of shapes) built.fill(b.p);
+  for (const h of spaced) built.line([[-0.5, 0], [0.5, 0]].map(([u]) => [h.x + Math.cos(h.an) * h.long * u, h.y + Math.sin(h.an) * h.long * u]), h.short / 2 + 0.03);
   const rowed = rows.filter((r) => r.town === slug).flatMap(({ p, kind }) => {
     const placed = p.map(([x, y]) => {
       const s = street(x, y, 0.3, WAYS.service);
       const clear = s ? CLEAR[s.kind] : 0;
       return s && s.d < clear ? [s.q[0] + ((x - s.q[0]) * clear) / s.d, s.q[1] + ((y - s.q[1]) * clear) / s.d] : [x, y];
     });
-    const apart = placed.slice(1).reduce((s, q, k) => s + Math.hypot(q[0] - placed[k][0], q[1] - placed[k][1]), 0) / (placed.length - 1);
+    const [a, b] = [placed[0], placed.at(-1)];
+    const far = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    /* those of a row that runs away from us stand further apart (scripts/build-tree-rows.js), and are no larger for it */
+    const apart = far / (placed.length - 1) / (1 + (AWAY * Math.abs(b[1] - a[1])) / far);
     const middle = placed.length >> 1;
-    return placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ([4, 2, 1].map((n) => n * 2).find((n) => (k - middle) % n === 0) || 1) }));
+    return placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ([4, 2, 1].map((n) => n * 2).find((n) => (k - middle) % n === 0) || 1) })).filter((q) => !street(q.x, q.y, 0.06, WAYS.service) && !built.at(q.x, q.y));
   });
   // no other tree stands in a row or against it, and on a green with rows there are none but those that are known
   const beside = new Near(0.5);
