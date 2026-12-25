@@ -1,0 +1,104 @@
+"use strict";
+// Whether the 3D Places map says a device cannot keep up (places-map/src/quality.js), from the times of its frames alone.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+// A device: how often its display can show a frame, how long one of ours takes it, and stalls (ms) at some frames of a move.
+async function device({ display, takes, stalls = {} }) {
+  const { keeper } = await import("../places-map/src/quality.js");
+  const frame = keeper();
+  let now = 1000;
+  let follows = false;
+  // The time the next frame comes, after one that had this much work in it.
+  const wait = (work) => Math.max(1, Math.ceil((work - 0.5) / display)) * display;
+  const move = (ms) => {
+    const end = now + ms;
+    for (let i = 0; now < end; i += 1) {
+      assert.equal(frame(now, true, follows), "", "nothing is ever said during a move");
+      now += wait(takes + (stalls[i] || 0));
+      follows = true;
+    }
+  };
+  // At rest, drawing about 30 times a second: the first thing said, if anything, and how many frames went by empty.
+  const rest = (ms = 1000) => {
+    const end = now + ms;
+    let empty = 0;
+    let drawn = -Infinity;
+    while (now < end) {
+      const said = frame(now, false, follows);
+      if (said === "slow") return { slow: true, empty };
+      follows = true;
+      if (said === "empty") { empty += 1; now += display; continue; }
+      const due = now - drawn >= 29;
+      if (due) drawn = now;
+      now += wait(due ? takes : 0);
+    }
+    return { slow: false, empty };
+  };
+  return { move, rest };
+}
+
+const HERTZ = { 30: 1000 / 30, 60: 1000 / 60, 120: 1000 / 120 };
+
+test("a device that shows every frame its display can keeps its quality, at 30, 60 and 120 frames a second", async () => {
+  for (const display of Object.values(HERTZ)) {
+    const phone = await device({ display, takes: 5 });
+    for (let i = 0; i < 4; i += 1) {
+      phone.move(1000);
+      assert.equal(phone.rest().slow, false, `${display} ms, move ${i + 1}`);
+    }
+  }
+});
+
+test("Low Power Mode is looked into once, not after every move", async () => {
+  const phone = await device({ display: HERTZ[30], takes: 5 });
+  phone.move(1000);
+  assert.ok(phone.rest().empty > 0);
+  phone.move(1000);
+  assert.equal(phone.rest().empty, 0);
+});
+
+test("a device that shows only every other frame is found out after one move", async () => {
+  const phone = await device({ display: HERTZ[60], takes: 24 });
+  phone.move(1000);
+  assert.equal(phone.rest().slow, true);
+});
+
+test("a fast display that draws 60 frames a second is quick enough", async () => {
+  const phone = await device({ display: HERTZ[120], takes: 14 });
+  phone.move(1000);
+  assert.equal(phone.rest().slow, false);
+});
+
+test("very slow devices are found out too, though they draw few frames in a move", async () => {
+  for (const takes of [50, 100, 150]) {
+    const phone = await device({ display: HERTZ[60], takes });
+    // In, and back out.
+    phone.move(1000);
+    const first = phone.rest().slow;
+    phone.move(800);
+    assert.equal(first || phone.rest().slow, true, `${takes} ms a frame`);
+  }
+});
+
+test("a stall or two in a move that is otherwise smooth is not a slow device", async () => {
+  for (const stalls of [{ 0: 220 }, { 1: 120, 2: 90 }, { 20: 200 }, { 12: 60, 30: 60, 40: 90 }]) {
+    const phone = await device({ display: HERTZ[60], takes: 5, stalls });
+    phone.move(1000);
+    assert.equal(phone.rest().slow, false, JSON.stringify(stalls));
+  }
+});
+
+test("a device that has left Low Power Mode is judged by its own display again", async () => {
+  const { keeper } = await import("../places-map/src/quality.js");
+  const frame = keeper();
+  let now = 0;
+  const run = (busy, ms, count) => { let said = ""; for (let i = 0; i < count && said !== "slow"; i += 1) { now += ms; said = frame(now, busy, true); } return said; };
+  run(true, HERTZ[30], 40);
+  assert.notEqual(run(false, HERTZ[30], 20), "slow");
+  // Power is back: one smooth move, then the phone gets too hot to keep it up.
+  run(true, HERTZ[60], 60);
+  assert.notEqual(run(false, HERTZ[60], 20), "slow");
+  run(true, HERTZ[30], 40);
+  assert.equal(run(false, HERTZ[60], 20), "slow");
+});

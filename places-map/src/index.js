@@ -8,6 +8,7 @@ import { start } from './map.js';
 import { font } from './names.js';
 import { pacer, GONE } from './pace.js';
 import { pictures } from './pictures.js';
+import { keeper } from './quality.js';
 
 /* the pictures, all in data/places-map/ */
 export const PICTURES = ['trees', 'cows', ...MARKS.map((m) => m.id)].map((id) => `${id}.webp`);
@@ -18,7 +19,6 @@ export const landed = () => LAYOUT.towns.map((t) => t.slug);
 /* how finely to draw, from best to plainest: the most pixels to a CSS pixel, and at the end no shadows drawn while
    something moves. A phone that cannot keep up steps down one, between moves, and stays there while the page is open */
 const FINE = [{ dpr: 2 }, { dpr: 1.5 }, { dpr: 1.25 }, { dpr: 1.25, plain: true }];
-const SLOW = 20;
 let fine = 0;
 
 const screen = (cls) => {
@@ -45,18 +45,24 @@ export async function create(host) {
   const turn = pacer({ busy: () => !!host.busy?.() || !!map?.moving, gone: () => dead });
   const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn });
 
-  /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has */
+  /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.
+     True when the scene's canvas has changed: it is empty then, so it has to be drawn before the page is next shown */
   const box = { w: 0, h: 0, dpr: 1, sharp: 1, plain: false };
   function measure() {
     const r = host.stage.getBoundingClientRect();
     const sharp = Math.min(2, window.devicePixelRatio || 1);
     const dpr = Math.min(FINE[fine].dpr, sharp);
-    if (!r.width || !r.height || (r.width === box.w && r.height === box.h && dpr === box.dpr && sharp === box.sharp)) return false;
+    if (!r.width || !r.height) return false;
+    const resized = r.width !== box.w || r.height !== box.h || sharp !== box.sharp;
+    if (!resized && dpr === box.dpr) return false;
     Object.assign(box, { w: r.width, h: r.height, dpr, sharp });
     R.setPixelRatio(dpr);
     R.setSize(box.w, box.h, false);
-    over.width = box.w * sharp;
-    over.height = box.h * sharp;
+    /* a canvas is wiped by being given a size, even its own */
+    if (resized) {
+      over.width = box.w * sharp;
+      over.height = box.h * sharp;
+    }
     return true;
   }
   host.stage.append(canvas, over);
@@ -66,27 +72,9 @@ export async function create(host) {
   let frame = 0;
   let timer = 0;
   let last = 0;
-  /* the display's own time between frames, seen while nothing much is drawn, and how long the last move's took */
-  const pace = { was: 0, display: 16.7, sum: 0, n: 0 };
-  function timing(t, busy) {
-    const ms = t - pace.was;
-    pace.was = t;
-    if (ms <= 0 || ms > 250) return;
-    if (!busy) pace.display += (Math.min(ms, 34) - pace.display) * 0.1;
-    else {
-      pace.sum += ms;
-      pace.n++;
-    }
-  }
-  /* never during a move: the change of size would be a stutter of its own */
-  function judge() {
-    const { sum, n } = pace;
-    pace.sum = pace.n = 0;
-    if (n < 24 || sum / n < Math.max(SLOW, pace.display * 1.3) || fine === FINE.length - 1) return;
-    fine++;
-    box.plain = !!FINE[fine].plain;
-    measure();
-  }
+  /* the next frame is asked for by the one before it */
+  let chained = false;
+  const quality = keeper();
   box.plain = !!FINE[fine].plain;
 
   function draw(t) {
@@ -107,17 +95,27 @@ export async function create(host) {
   }
   function tick(t) {
     frame = 0;
+    const follows = chained;
+    chained = false;
     if (dead) return;
     const gap = map.gap();
-    timing(t, gap === 0);
-    if (gap !== 0 && pace.n) judge();
-    if (gap === null) {
+    const found = fine < FINE.length - 1 ? quality(t, gap === 0, follows) : '';
+    if (found === 'empty') return next(0);
+    /* never during a move: the change of size would be a stutter of its own */
+    if (found === 'slow') {
+      fine++;
+      box.plain = !!FINE[fine].plain;
+      measure();
+    } else if (gap === null) {
       last = 0;
       return;
-    }
-    if (last && t - last < gap - 4) return again(gap - (t - last));
-    if (draw(t)) again(map.gap());
+    } else if (last && t - last < gap - 4) return next(gap - (t - last));
+    if (draw(t)) next(map.gap() ?? 0);
   }
+  const next = (wait) => {
+    again(wait);
+    chained = !timer;
+  };
   function again(wait) {
     if (frame || timer) return;
     /* a long wait is slept through, not counted out in frames */
@@ -131,7 +129,7 @@ export async function create(host) {
   function rest() {
     cancelAnimationFrame(frame);
     clearTimeout(timer);
-    frame = timer = last = pace.was = 0;
+    frame = timer = last = 0;
   }
   function run() {
     if (dead || !map.visible) return;
@@ -148,7 +146,7 @@ export async function create(host) {
   }
   const lost = (e) => {
     e.preventDefault();
-    fail(new Error('The 3D map lost its graphics context'));
+    fail(Object.assign(new Error('The 3D map lost its graphics context'), { lost: true }));
   };
   canvas.addEventListener('webglcontextlost', lost);
   /* drawn at once, in the same frame as whatever changed: a first picture, or the app's own map moving under this one */
@@ -191,8 +189,8 @@ export async function create(host) {
     /* can this screen be shown now? A town's slug, or nothing for the whole forest */
     has,
     /* make what it needs, in short pieces while nothing is moving. Resolves true when it is there */
-    prepare(slug = null, { shown = true } = {}) {
-      if (!slug && shown) map.want();
+    prepare(slug = null) {
+      if (!slug) map.want();
       if (has(slug)) return Promise.resolve(true);
       if (!making.has(slug)) {
         making.set(
@@ -226,9 +224,10 @@ export async function create(host) {
       return done;
     },
     companion(slug) {
-      measure();
+      const wiped = measure();
       map.companion(slug);
       touched();
+      if (wiped) now();
     },
     /* resolves once it has faded off the screen */
     hide(options) {
