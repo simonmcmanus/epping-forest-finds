@@ -1143,7 +1143,7 @@ function drawOverlay() {
 // over that map then and holds nothing else: what the 2D map has besides them is not part of the 3D town.
 function drawRaisedTownPins() {
   const canvas = els.overlayCanvas;
-  if (!canvas || !state.bounds) return;
+  if (!canvas || !state.bounds || placesMapPinsBehind()) return;
   if (state.canvasMotion.scale !== 1) syncCanvasMotionResolution();
   const pinScale = updateAnimatedEmojiScale();
   const ctx = canvas.getContext("2d");
