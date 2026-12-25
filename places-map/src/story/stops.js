@@ -72,8 +72,8 @@ export function overHerd(W, h, wanted) {
   return { x: at[0] - Math.sin(yaw) * over, z: at[1] - Math.cos(yaw) * over, yaw };
 }
 
-/* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.4 km */
-const ROUND = 12.6;
+/* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
+const ROUND = 9.45;
 
 export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, walk, arrived }) {
   const at = xy(TAGGED.lon, TAGGED.lat);

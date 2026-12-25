@@ -176,6 +176,7 @@ test("the camera has all of a walk in the clear part of the screen with its pins
   for (const screen of SCREENS) {
     const { W, list, clear, pr, look, seen, stroll, after, drawn, go } = await strolling(t, screen);
     const whole = seen({});
+    const rounds = [];
     for (const i of [0, 1, 2]) {
       const name = `${FEATURED[i]} at ${screen[0]}px`;
       go(i);
@@ -192,11 +193,13 @@ test("the camera has all of a walk in the clear part of the screen with its pins
       const { dist } = seen(look(i));
       assert.ok(dist < whole.dist / 2.5, `${name}: seen from ${dist}, and all of the forest from ${whole.dist}`);
       const across = (((Math.min(clear[2] - clear[0], clear[3] - clear[1]) + 16) * 2 * dist * Math.tan((12 * Math.PI) / 180)) / screen[1]) * 111.2;
-      assert.ok(across > 1350, `${name}: only ${across} m of the land round it is in view`);
+      assert.ok(across > 1000, `${name}: only ${across} m of the land round it is in view`);
+      rounds.push(across);
       /* from one walk to the next the camera goes up a little and down again */
       const next = seen(look((i + 1) % 3)).dist;
       assert.ok(seen(look(i), look((i + 1) % 3), 0.5).dist > Math.sqrt(dist * next) * 1.02, `${name}: the flight to the next one is level`);
     }
+    assert.ok(Math.min(...rounds) < 1100, `at ${screen[0]}px a short walk is seen from as near as houses can be made out: ${rounds} m across`);
     assert.deepEqual(seen(look(list.length - 1)), whole, "a walk that is off the land is seen with all of the forest");
   }
 });
