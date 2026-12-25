@@ -253,6 +253,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       ...(every ? Array.from({ length: ORDERS }, (_, n) => (i) => rnd(n + 3, i.t.i * 7 + 1)) : []),
     ];
     const reach = (d) => (every ? d + (d * d) / 70 : d);
+    /* the most a place may cost where a name with none better is left out: a pointer as long as this share of how far the towns are apart */
+    const most = few && reach(few * (Math.max(...all.map((i) => i.at[1])) - Math.min(...all.map((i) => i.at[1])))) + 60;
     const step = phone() ? 6 : 12;
     /* every place each name could have by itself, the best first */
     for (const it of all) {
@@ -286,7 +288,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         }
         if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost };
       }
-      return every && pick?.cost >= (few || 1e6) ? null : pick;
+      return every && pick?.cost >= (most || 1e6) ? null : pick;
     };
     const lay = (list, done = []) => {
       for (const it of list) {
@@ -296,9 +298,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       }
       return done;
     };
-    /* What a whole set costs. One left out is worse than anything, unless only so many are wanted as have a place at no more than this cost (`few`) */
+    /* What a whole set costs. One left out is worse than anything, unless only those with a good one are wanted (`few`) */
     const worth = (done) => {
-      let total = (all.length - done.length) * (few || OUT);
+      let total = (all.length - done.length) * (most || OUT);
       for (const a of done) {
         const c = a.could.find((o) => o.box === a.box);
         total += c ? c.cost + c.over : 1e7;

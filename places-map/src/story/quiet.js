@@ -7,6 +7,7 @@ export const story = () => ({
   names: 1,
   ready: () => {},
   unrest: () => {},
+  dress: () => {},
   apart: (h) => h,
   cows: (real) => real,
   loose: (real) => real,

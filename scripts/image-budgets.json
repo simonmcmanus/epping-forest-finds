@@ -71,6 +71,13 @@
     "maxTotalBytes": 972800,
     "why": "all the land of the 3D Places map as it is seen from far off, one picture for a phone and one for a wider map: sharp until the live town takes over, about 14 and 20 pixels to a map unit"
   },
+  "homeStory": {
+    "root": "assets/home/story",
+    "maxHeight": 1100,
+    "maxFileBytes": 215000,
+    "maxTotalBytes": 800000,
+    "why": "the pictures of the homepage's story: the tagged oak, the largest, is about 370 CSS pixels tall at its nearest on a phone, so 1100 at three pixels to one"
+  },
   "responsive": [
     {
       "source": "assets/home/tree-tag-example.jpg",

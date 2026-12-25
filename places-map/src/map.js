@@ -267,6 +267,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const over = (q, v) => q.x > v.box[0] - 4 && q.x < v.box[2] + 4 && q.y > v.box[1] - 1 && q.y < v.box[3] + 5 && [0.3, 0.6, 0.9].some((k) => distLine(q.x - ax * q.h * k, q.y - ay * q.h * k, v.p) < q.w * 0.42);
     t.wood = t.wood.filter((q) => q.flat || !main.some((v) => over(q, v)));
     standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight });
+    tale.dress(t.trees);
     windy.push(t.uniforms[0].time);
     t.changing = true;
   }
@@ -1756,9 +1757,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let eye = '';
   let gliding = false;
   const eyeNow = () => `${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y}`;
+  /* how far it still has to go, in map units */
+  let left = 0;
   function follow(dt) {
     const f = calm() ? 1 : 1 - Math.exp(-(host.follow?.() ?? S.follow) * dt);
-    let left = Math.abs(to.dist - view.dist);
+    left = Math.abs(to.dist - view.dist);
     for (const k of PARTS) left = Math.max(left, Math.abs(to[k] - view[k]) * (k === 'yaw' || k === 'pitch' ? 60 : 1));
     if (left < 0.02) Object.assign(view, to);
     else {
@@ -1875,7 +1878,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     stray();
     if (grip.busy || gliding) for (const t of nearby().slice(0, 1)) close1.load(t).catch(ignore);
     if (hover && dwelt !== hover && !up && live() && now - hoverAt > DWELL) hasten(townBy((dwelt = hover)));
-    attend(moving());
+    /* the page's own moves are long in settling, so what they come to is made finer over the last of them */
+    attend(moving() && !(tale.on && !growth && left < 0.5));
     if (whole) {
       const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
       const here = youOn ? stands(youOn) : 1 - alone;

@@ -90,6 +90,92 @@ test("the camera sees a herd with its land behind it, not the cut edge of the fo
   }
 });
 
+// A canvas that only remembers where it has been painted, a cell to a pixel, which is all that the search for the names' places asks of one.
+function paper() {
+  let [scale, path, cells] = [1, [], null];
+  const canvas = { width: 1, height: 1 };
+  const put = (inside, box) => {
+    cells ||= new Uint8ClampedArray(canvas.width * canvas.height * 4);
+    const [l, t, r, b] = box.map((v) => v * scale);
+    for (let y = Math.max(0, Math.floor(t)); y < Math.min(canvas.height, Math.ceil(b)); y++)
+      for (let x = Math.max(0, Math.floor(l)); x < Math.min(canvas.width, Math.ceil(r)); x++) if (inside((x + 0.5) / scale, (y + 0.5) / scale)) cells[(y * canvas.width + x) * 4 + 3] = 255;
+  };
+  const box = (points, pad = 0) => [Math.min(...points.map((p) => p[0])) - pad, Math.min(...points.map((p) => p[1])) - pad, Math.max(...points.map((p) => p[0])) + pad, Math.max(...points.map((p) => p[1])) + pad];
+  const own = {
+    canvas,
+    setTransform: (a) => { scale = a; },
+    beginPath: () => { path = []; },
+    moveTo: (x, y) => path.push([x, y]),
+    lineTo: (x, y) => path.push([x, y]),
+    quadraticCurveTo: (a, b, x, y) => path.push([a, b], [x, y]),
+    fill: () => path.length && put((x, y) => within(x, y, path), box(path)),
+    stroke: () => path.slice(1).forEach((q, i) => put((x, y) => beside(x, y, path[i], q) < 8, box([path[i], q], 8))),
+    fillRect: (x, y, w, h) => put(() => true, [x, y, x + w, y + h]),
+    getImageData: () => ({ data: cells }),
+    measureText: (text) => ({ width: text.length * 7 }),
+  };
+  canvas.getContext = () => new Proxy(own, { get: (o, name) => (name in o ? o[name] : () => ({ addColorStop() {} })), set: () => true });
+  return canvas;
+}
+const within = (x, y, ring) => ring.reduce((is, [a, b], i) => { const [c, d] = ring.at(i - 1); return b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a ? !is : is; }, false);
+const beside = (x, y, a, b) => { const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1; const u = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / l)); return Math.hypot(x - a[0] - u * (b[0] - a[0]), y - a[1] - u * (b[1] - a[1])); };
+
+test("under the homepage's words on a phone only the towns whose names fit are named: none on the land, and no pointer over another", async () => {
+  const W = await forest();
+  const [{ names }, { story }, { view }] = await Promise.all(["names.js", "story/story.js", "field.js"].map(engine));
+  const { few } = story({ W, host: { within: (insets, work) => work() }, canvas: { style: {} } });
+  const TILT = 0.9876;
+  globalThis.document = { createElement: paper };
+  try {
+    for (const [w, h, top] of [[390, 844, 411], [412, 915, 390], [375, 812, 411]]) {
+      /* the camera from a very long way off, with the land in the space under the words */
+      const free = { x: 8, y: top, w: w - 16, h: h - top - 66 };
+      const all = W.towns.flatMap((t) => t.poly.map((p) => view(...p)));
+      const ends = (k) => [Math.min(...all.map((p) => p[k])), Math.max(...all.map((p) => p[k]))];
+      const [[l, r], [t, b]] = [ends(0), ends(1)];
+      const scale = (free.h * 0.9) / ((b - t) * Math.sin(TILT));
+      const pr = (x, y, z) => { const [X, Y] = view(x, z); return [w / 2 + (X - (l + r) / 2) * scale, free.y + free.h / 2 + (Y - (t + b) / 2) * scale * Math.sin(TILT) - y * scale * Math.cos(TILT)]; };
+      const ground = (px, py) => { const [X, Y] = [(px - w / 2) / scale + (l + r) / 2, (py - free.y - free.h / 2) / (scale * Math.sin(TILT)) + (t + b) / 2]; return [X * Math.cos(-0.3) + Y * Math.sin(-0.3), Y * Math.cos(-0.3) - X * Math.sin(-0.3)]; };
+      const camera = { fov: 20, matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
+      const seen = { x: 0, z: 0, dist: 845, yaw: -0.3, pitch: TILT, free: 1 };
+      const no = () => null;
+      const label = names({
+        g: paper().getContext("2d"), W: { ...W, marks: W.marks.map((m) => ({ ...m, q: m.stand })) }, ends: [], cam: camera, probe: camera, aim: no, pr, ground, to: seen, view: seen, off: { x: 0, y: 0 },
+        size: () => ({ w, h }), free: () => free, taken: no, perch: no, sees: () => true, phone: () => true, always: () => true, calm: () => true, dark: () => false, heightOf: () => 0, trainNear: () => false, pointed: no, few,
+      });
+      const shown = (o) => { label.forget(); label.draw(performance.now(), { dpr: 1, labels: 1, moving: false, ...o }); return label.placed; };
+      await label.prepare(async () => {});
+      const placed = shown({ framed: true, loose: false });
+      assert.ok(placed.length >= 5 && placed.length < W.towns.length, `${w}px: ${placed.length} names`);
+      const lands = W.towns.map((town) => town.poly.map((p) => pr(p[0], 0, p[1])));
+      const side = (p, q, o) => Math.sign((q[0] - p[0]) * (o[1] - p[1]) - (q[1] - p[1]) * (o[0] - p[0]));
+      placed.forEach(({ slug, box: [x, y, wide, tall], line: [a, c] }, i) => {
+        assert.ok(x >= 0 && x + wide <= w && y >= top && y + tall <= h, `${w}px: ${slug} is in the picture`);
+        for (const u of [0, 0.5, 1]) for (const v of [0, 0.5, 1]) assert.ok(!lands.some((ring) => within(x + wide * u, y + tall * v, ring)), `${w}px: ${slug} lies on the land`);
+        assert.ok(Math.hypot(a[0] - c[0], a[1] - c[1]) < free.h * 0.5, `${w}px: ${slug} has a long pointer`);
+        for (const { slug: other, line: [d, e] } of placed.slice(0, i)) assert.ok(side(a, c, d) === side(a, c, e) || side(d, e, a) === side(d, e, c), `${w}px: the pointers of ${slug} and ${other} cross`);
+      });
+      /* and the others do not show while the opening is still on its way there either */
+      assert.deepEqual(shown({ framed: false, loose: true }).map((n) => n.slug), placed.map((n) => n.slug));
+    }
+  } finally {
+    delete globalThis.document;
+  }
+});
+
+test("the pictures of the homepage's story are no taller than they are drawn, and download within their budget together", () => {
+  const { root, maxHeight, maxFileBytes, maxTotalBytes } = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts/image-budgets.json"), "utf8")).homeStory;
+  const webpSize = require("../scripts/lib/webp-size.js");
+  const pictures = fs.readdirSync(path.join(ROOT, root)).filter((name) => name.endsWith(".webp")).map((name) => {
+    const bytes = fs.readFileSync(path.join(ROOT, root, name));
+    return { name, bytes: bytes.length, height: webpSize(bytes).height };
+  });
+  for (const name of ["oak-tagged.webp", "tag-ring.webp", "tag-6664.webp", "walk-badges.webp"]) assert.ok(pictures.some((picture) => picture.name === name), `${name} is there`);
+  assert.deepEqual(pictures.filter(({ bytes, height }) => height > maxHeight || bytes > maxFileBytes), []);
+  const total = pictures.reduce((sum, { bytes }) => sum + bytes, 0);
+  assert.ok(total <= maxTotalBytes, `${total} bytes together, over ${maxTotalBytes}`);
+});
+
 test("the app's stand-in for the story answers everything that the story does for the map", async () => {
   const W = await forest();
   const quiet = (await engine("story/quiet.js")).story();

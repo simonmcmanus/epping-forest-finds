@@ -11,8 +11,8 @@ import { apart, stops } from './stops.js';
 import { walks } from './walks.js';
 
 const BASE = '/assets/home/story/';
-/* the longest way that a pointer goes from a town's name, by what it costs (names.js): about 130 pixels */
-const FEW = 420;
+/* the longest that a pointer from a town's name may be, against how far the towns are apart on the screen (names.js) */
+const FEW = 0.4;
 /* the tagged oak's picture, and the tag that beats on it */
 const OAK = { w: 460, h: 597, tag: 250 };
 
@@ -328,7 +328,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       lead?.hold(riding, calm());
     },
     /* a town's name with no place that is clean and near enough for this is left out */
-    few: globalThis.__few || FEW,
+    few: FEW,
+    /* the trees of a town make way from the first frame, and need no other shader for it later */
+    dress: (mesh) => dress(mesh, false, trod),
     apart: (h) => apart(h),
     /* a herd that the story has come to see is large enough to be looked at: `real` is its share of its full size, `px`
        what the whole of that takes on the screen. It does not draw in as it is come near to, and all of its cows are there */
