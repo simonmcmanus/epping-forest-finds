@@ -3928,6 +3928,12 @@ function armProjectedRegroup(delayMs) {
   }, Math.max(1, delayMs));
 }
 
+// The ease into or out of the ahead view writes a new zoom every frame, so like a compass sweep it re-projects and
+// regroups at the throttled rate. The ease is cleared before its landing frame builds, which regroups at the final zoom.
+function aheadZoomEasing() {
+  return Boolean(state.aheadTransition && !state.aheadTransition.anchorOnly);
+}
+
 function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
   const view = state.viewport;
   const dpr = pixelRatio();
@@ -3936,7 +3942,8 @@ function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
   const now = performance.now();
   const cache = _projectedMarkerCache;
   if (cache && cache.toScreen === toScreen && cache.tilted === tilted && cache.lookup === lookup
-      && cache.memoryKey === memoryKey && cache.epoch === _markerMemoryEpoch && cache.scale === view.scale
+      && cache.memoryKey === memoryKey && cache.epoch === _markerMemoryEpoch
+      && (cache.scale === view.scale || aheadZoomEasing())
       && cache.dpr === dpr && cache.emojiScale === emojiScale
       && cache.width === state.canvasLogicalWidth && cache.height === state.canvasLogicalHeight
       && cache.rect.x === rect.x && cache.rect.y === rect.y
@@ -4012,7 +4019,8 @@ function buildActiveMapMarkers(toScreen, tilted = false) {
   // The pins are sized for the set being drawn, so a set held on the map during a change keeps its size.
   easeAheadPinScale(lookup);
   const view = state.viewport;
-  const translatable = toScreen === worldToScreen && !tilted && !tiltActive() && !flatProjectionFrame().rotating;
+  const translatable = toScreen === worldToScreen && !tilted && !tiltActive() && !flatProjectionFrame().rotating
+    && !aheadZoomEasing();
   if (!translatable) {
     _panMarkerCache = null;
     return (_lastMarkerBuild = buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted));

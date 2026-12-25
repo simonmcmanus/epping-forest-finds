@@ -1992,6 +1992,48 @@ function withRotatedMarkerFixture(run) {
   }
 }
 
+test("lowering a raised phone re-places the map pins each frame but only regroups them now and then, and settles them at the final zoom", () => {
+  const before = app.state.aheadTransition;
+  try {
+    withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
+      for (const [name, toScreen] of [["rotated", rotated], ["flat", app.worldToScreen]]) {
+        app.dropProjectedMarkerCache();
+        app.state.aheadTransition = null;
+        app.state.viewport.scale = 2;
+        const start = counts.buildMapMarkers;
+        let ms = name === "flat" ? 20000 : 0;
+        at(ms);
+        app.buildActiveMapMarkers(toScreen, false);
+        app.state.aheadTransition = { anchorOnly: false };
+        for (let frame = 1; frame <= 66; frame += 1) {
+          at(ms + frame * 16);
+          app.state.viewport.scale = 2 - frame / 100;
+          const shown = app.buildActiveMapMarkers(toScreen, false);
+          for (const marker of shown) assert.deepEqual({ ...marker.screenPt }, { ...toScreen(marker.worldPt) }, `${name}: each pin stays on its ground`);
+        }
+        const during = counts.buildMapMarkers - start - 1;
+        assert.ok(during > 0 && during <= 8, `${name}: ${during} regroups over 66 frames of the ease`);
+        // The landing frame: the ease is over before it draws.
+        app.state.aheadTransition = null;
+        app.state.viewport.scale = 1.2;
+        at(ms + 67 * 16);
+        app.buildActiveMapMarkers(toScreen, false);
+        app.buildActiveMapMarkers(toScreen, false);
+        assert.equal(counts.buildMapMarkers - start - 1, during + 1, `${name}: regrouped once at the final zoom`);
+        // An ease cut short (a drag takes the camera) goes back to regrouping on any change of zoom.
+        app.state.aheadTransition = { anchorOnly: true };
+        app.state.viewport.scale = 1.1;
+        at(ms + 68 * 16);
+        app.buildActiveMapMarkers(toScreen, false);
+        assert.equal(counts.buildMapMarkers - start - 1, during + 2, `${name}: an interrupted ease regroups for the zoom it stopped at`);
+      }
+    });
+  } finally {
+    app.state.aheadTransition = before;
+    app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  }
+});
+
 test("a rotated redraw after a slow build waits four times the build cost before regrouping again, not just 150 ms", () => {
   withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
     let clock = 0;
