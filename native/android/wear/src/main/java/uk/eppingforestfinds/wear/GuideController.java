@@ -36,7 +36,6 @@ import com.google.android.gms.wearable.PutDataRequest;
 import com.google.android.gms.wearable.Wearable;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -44,6 +43,7 @@ import uk.eppingforestfinds.core.WatchPaths;
 import uk.eppingforestfinds.wear.logic.Destination;
 import uk.eppingforestfinds.wear.logic.Fix;
 import uk.eppingforestfinds.wear.logic.GuideEngine;
+import uk.eppingforestfinds.wear.logic.LocationProviders;
 import uk.eppingforestfinds.wear.logic.NearbySource;
 import uk.eppingforestfinds.wear.logic.PendingCheckIn;
 import uk.eppingforestfinds.wear.logic.TileInfo;
@@ -293,10 +293,7 @@ final class GuideController implements LocationListener, SensorEventListener {
 
     /** The watch's own GPS where it has one. */
     private String provider() {
-        List<String> all = locations.getAllProviders();
-        if (all.contains(LocationManager.GPS_PROVIDER)) return LocationManager.GPS_PROVIDER;
-        if (Build.VERSION.SDK_INT >= 31 && all.contains(LocationManager.FUSED_PROVIDER)) return LocationManager.FUSED_PROVIDER;
-        return LocationManager.NETWORK_PROVIDER;
+        return LocationProviders.choose(locations.getAllProviders(), Build.VERSION.SDK_INT);
     }
 
     private static Fix toFix(Location location) {

@@ -43,6 +43,8 @@ public final class WidgetData {
         public final double lat;
         public final double lon;
         public final String filter;
+        /** Other filters the place is also listed under; usually none. */
+        public final List<String> also = new ArrayList<>();
         public final String icon;
         public final String path;
         public final String story;
@@ -58,12 +60,22 @@ public final class WidgetData {
             lat = number(json.get("lat"));
             lon = number(json.get("lon"));
             filter = text(json.get("filter"));
+            for (Object other : list(json.get("also"))) also.add((String) other);
             icon = text(json.get("icon"));
             path = text(json.get("path"));
             story = text(json.get("story"));
             tag = (int) number(json.get("tag"));
             station = Boolean.TRUE.equals(json.get("station"));
             line = text(json.get("line"));
+        }
+
+        /** The filter it is listed under for a reader with these on, its own before its others; null when none is. */
+        public String on(Set<String> filters) {
+            if (filters.contains(filter)) return filter;
+            for (String other : also) {
+                if (filters.contains(other)) return other;
+            }
+            return null;
         }
 
         public boolean isTree() {

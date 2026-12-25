@@ -440,4 +440,14 @@ public class AroundYouTest {
         assertEquals(row(m, "Beech, tag 9931").path, m.small.path);
         assertNotEquals("/nearby", m.small.path);
     }
+
+    @Test
+    public void theNearestMatchIsNamedByTheFilterThatIsOn() throws IOException {
+        double[] inn = north(EMPTY, 900);
+        String data = "{\"forest\":{\"polygons\":[[[0,51.6],[0.1,51.6],[0.1,51.7],[0,51.7]]]},\"items\":[{\"key\":\"place:inn\",\"kind\":\"place\",\"name\":\"The Inn\",\"filter\":\"pubs\","
+                + "\"also\":[\"historic\"],\"lat\":" + inn[0] + ",\"lon\":" + inn[1] + "}]}";
+        WidgetModel m = AroundYou.model(path -> path.equals("widget-data.json") ? data : null,
+                input(state("\"historic\"", false, ""), EMPTY));
+        assertEquals("Nearest historic site: The Inn", m.rows.get(0).title);
+    }
 }

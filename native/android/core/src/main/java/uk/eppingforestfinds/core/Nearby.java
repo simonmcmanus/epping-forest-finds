@@ -57,17 +57,30 @@ public final class Nearby {
             Set<String> excluding, int limit) {
         Map<String, Near> firsts = new HashMap<>();
         for (WidgetData.Item item : items) {
-            if (!filters.contains(item.filter) || excluding.contains(item.key)) continue;
+            if (item.on(filters) == null || excluding.contains(item.key)) continue;
             double metres = Geo.metres(lat, lon, item.lat, item.lon);
             if (metres > STATION_RADIUS || !(item.station || metres <= LIST_RADIUS)) continue;
-            Near held = firsts.get(item.filter);
-            if (held != null && metres > held.metres) continue;
             Near near = new Near(item, metres);
-            if (held == null || ORDER.compare(near, held) < 0) firsts.put(item.filter, near);
+            keepNearest(firsts, item.filter, near, filters);
+            for (String other : item.also) keepNearest(firsts, other, near, filters);
         }
-        List<Near> near = new ArrayList<>(firsts.values());
+        // A place can be the nearest of several filters, and is listed once.
+        List<Near> near = new ArrayList<>(new LinkedHashSet<>(firsts.values()));
         Collections.sort(near, ORDER);
         return listed(near, filters, excluding, limit);
+    }
+
+    private static void keepNearest(Map<String, Near> firsts, String filter, Near near, Set<String> filters) {
+        if (!filters.contains(filter)) return;
+        Near held = firsts.get(filter);
+        if (held == null || ORDER.compare(near, held) < 0) firsts.put(filter, near);
+    }
+
+    /** Whether it is the first of any of its filters that are on; all of them then count as listed. */
+    private static boolean firstOfAFilter(WidgetData.Item item, Set<String> filters, Set<String> seen) {
+        boolean first = filters.contains(item.filter) && seen.add(item.filter);
+        for (String other : item.also) first |= filters.contains(other) && seen.add(other);
+        return first;
     }
 
     private static final Comparator<Near> ORDER =
@@ -83,8 +96,8 @@ public final class Nearby {
         Near tree = null;
         for (Near entry : near) {
             if (entry.metres > STATION_RADIUS || (tree != null && picks.size() >= limit)) break;
-            if (!(entry.item.station || entry.metres <= LIST_RADIUS) || !filters.contains(entry.item.filter)
-                    || excluding.contains(entry.item.key) || !seen.add(entry.item.filter)) continue;
+            if (!(entry.item.station || entry.metres <= LIST_RADIUS) || excluding.contains(entry.item.key)
+                    || !firstOfAFilter(entry.item, filters, seen)) continue;
             if (entry.item.isTree()) tree = entry;
             else picks.add(entry);
             if (!filters.contains("trees") && picks.size() >= limit) break;
