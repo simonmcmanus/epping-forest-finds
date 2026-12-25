@@ -379,7 +379,7 @@ public final class AroundYou {
         boolean nothing = checked == null && (filters.isEmpty() || !known.isEmpty());
         for (Nearby.Near entry : near) {
             if (!nothing || entry.metres > Nearby.STATION_RADIUS) break;
-            if (filters.contains(entry.item.filter) && !excluding.contains(entry.item.key)
+            if (entry.item.on(filters) != null && !excluding.contains(entry.item.key)
                     && (entry.item.station || entry.metres <= NOTHING_RADIUS)) nothing = false;
         }
         if (nothing) {
@@ -419,7 +419,7 @@ public final class AroundYou {
         model.shortCaptionEnd = model.captionEnd;
         Nearby.Near nearest = null;
         for (Nearby.Near entry : near) {
-            if (filters.contains(entry.item.filter) && entry.metres <= FAR_AWAY) {
+            if (entry.item.on(filters) != null && entry.metres <= FAR_AWAY) {
                 nearest = entry;
                 break;
             }
@@ -430,7 +430,7 @@ public final class AroundYou {
             if (nearest.item.station) noun = "station";
             else {
                 for (String[] entry : NOUNS) {
-                    if (entry[0].equals(nearest.item.filter)) noun = entry[1];
+                    if (entry[0].equals(nearest.item.on(filters))) noun = entry[1];
                 }
             }
             WidgetModel.Row row = row(nearest, fix);

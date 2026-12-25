@@ -503,7 +503,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await openNearby(page, { platform: "android" });
     await waitForUiToSettle(page);
     await expect(sheet(page)).toBeVisible();
-    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. The card sends it only when you verify a tree. If you use the home screen widget, it keeps your last position.");
+    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. The card doesn't send it. If you use the home screen widget, it keeps your last position.");
   });
 });
 

@@ -115,7 +115,11 @@ function nearbyLockMaybeAsk() {
     id: NEARBY_LOCK_SHEET_ID,
     title: "Show what is near you on your lock screen?",
     body: "See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.",
-    small: lockScreenPrivacyText("Location stays on for up to 3 hours. The card sends it only when you verify a tree."),
+    // Android's card has no Verify of its own that sends a position (spec-native.md "Lock screen on Android").
+    small: lockScreenPrivacyText(
+      "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
+      "Location stays on for up to 3 hours. The card doesn't send it.",
+    ),
   }, (accepted) => {
     if (accepted) nearbyLockStart();
     else nearbyLockStore({ choice: "off" });
