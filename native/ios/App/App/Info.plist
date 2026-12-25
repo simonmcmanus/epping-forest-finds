@@ -80,7 +80,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Shows where you are on the forest map, points you toward trees and places nearby, records or follows a walk when you ask it to and, if you turn on tree alerts, tells you when you are near a tree or a plaque.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk or nearby trees on your lock screen, or have tree alerts on.</string>
+	<string>Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk or what is near you on your lock screen, or have tree alerts on.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Epping Forest Finds does not read your Health data. It only saves walks you record.</string>
 	<key>NSHealthUpdateUsageDescription</key>
@@ -88,7 +88,7 @@
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report.</string>
+	<string>Lets you take photos of trees, which stay on your phone, and add a photo of a tree tag, sign or place to your report. A report photo is only sent if you send the report.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

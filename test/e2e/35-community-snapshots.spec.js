@@ -5,7 +5,7 @@
 // on the network.
 const { test, expect } = require("@playwright/test");
 
-const { expectDimmedPinHeads, setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
+const { expectDimmedPinHeads, setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -875,7 +875,8 @@ test.describe("Nearby row clue snapshots", () => {
   async function holdDown(page, row, motion = "no-preference") {
     await page.emulateMedia({ reducedMotion: motion });
     await expect(row).toBeVisible();
-    await waitForUiToSettle(page);
+    // Data still arriving redraws the list, which would move the row from under the pointer before it is pressed.
+    await waitForNearbyListStable(page);
     await row.hover();
     await page.mouse.down();
     await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
@@ -1402,6 +1403,16 @@ test.describe("Your Finds points snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-first-check.png");
   });
 
+  test("snapshot: community screen, Your Finds row expanded for a pin-off check", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-pin-off", kind: "tree", status: "VERIFIED_OFFSET" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { firstPaid: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak")).toContainText("Verified here, pin a bit off");
+    await expect(page.locator("#communityLog")).toContainText("Verified a tree within 30m of its pin");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-pin-off.png");
+  });
+
   test("snapshot: community screen, Your Finds adventure row expanded with first-check coin", async ({ page }) => {
     const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-adventure", kind: "tree", status: "VERIFIED", adventure: true } }];
     await seedFinds(page, finds, [paidReport(finds[0], { adventurePaid: true, firstPaid: true })]);
@@ -1713,6 +1724,12 @@ test.describe("Recovery code restore result snapshots", () => {
     await openBackup(page);
     await mockRestored(page, [{ id: "r-old-1", kind: "tree", target: "tree:77", status: "VERIFIED", ts: FROZEN_NOW.getTime() - 86_400_000, outcome: "confirmed" }]);
     await restore(page, CODE, "Restored. 1 report found.", "community-restore-success.png");
+  });
+
+  test("snapshot: community screen, recovery code with no reports, nothing changed", async ({ page }) => {
+    await openBackup(page);
+    await mockRestored(page, []);
+    await restore(page, CODE, "No reports found for that code. Check it and try again. Nothing on this device has changed.", "community-restore-no-reports.png");
   });
 
   test("snapshot: community screen, recovery code not recognised", async ({ page }) => {

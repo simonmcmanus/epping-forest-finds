@@ -6,11 +6,11 @@
 // ledger is read through a cache (community-ledger.js), so a rebuild fetches only new reports. Scores
 // are written as small shards so "my score" reads one tiny blob, not the whole snapshot, and the
 // admin dashboard's usage figures and leaderboard are stored alongside so an admin view never reads the ledger.
-const { computeCommunityState, communityAdminStats, distanceMetres } = require("./community-consensus");
+const { computeCommunityState, communityAdminStats, distanceMetres, statusClass } = require("./community-consensus");
 const { loadDeviceOwners } = require("./community-links");
-const { buildLeaderboard, LEADERBOARD_KEY } = require("./community-leaderboard");
+const { buildLeaderboard, buildMemberTotals, LEADERBOARD_KEY, MEMBER_KEY } = require("./community-leaderboard");
 const { loadLedger } = require("./community-ledger");
-const { readStrict } = require("./community-store");
+const { readStrict, readLatest } = require("./community-store");
 const { loadPaidCoins, mergePaidCoins, pointsByDevice, legacyByDevice, updateLedger, loadIgnoredDevices } = require("./community-coins");
 const { mapLimit } = require("./map-limit");
 const { MOVED_TO_REPORTED_METRES } = require("./community-points");
@@ -112,9 +112,16 @@ function carriedMovedReports(previous, reports) {
   return carried;
 }
 
+// The overlay without the positions worked out from people's own fixes. After a data deletion they must not be carried
+// over from the last snapshot (the register may be unreadable): they can still hold the deleted person's position.
+function withoutReportedPositions(overlay) {
+  return Object.fromEntries(Object.entries(overlay || {}).map(([target, { off, moved, lat, lon, ...entry }]) =>
+    [target, target.startsWith("tree:") ? entry : { off, moved, lat, lon, ...entry }]));
+}
+
 // `strict` (used when rebuilding after a data deletion) makes a failed read abort the rebuild, so a snapshot is
 // never published from a partial ledger. The routine hourly rebuild keeps skipping records it cannot read.
-// The register is fetched only when the ledger holds adventure claims. If it is missing or unavailable, the rebuild
+// The register is fetched only when the ledger holds adventure claims or a tree position is to be published. If it is missing or unavailable, the rebuild
 // does not fail: adventure report ids already awarded in the stored snapshot are kept, new claims earn only the
 // normal point until a rebuild can reach the register, and the rest of the snapshot is still published.
 async function rebuildComputed(store, { strict = false, fetchJson = null } = {}) {
@@ -134,10 +141,13 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const owners = await loadDeviceOwners(store, { strict: true });
   const adventureClaims = reports.some((report) => report && report.adventure === true);
   const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");
+  // Every questioned or conflicting tree is published at the register's position, and a pin-off is measured from it.
+  const positionClaims = reports.some((report) => report && report.kind === "tree"
+    && (report.status === "VERIFIED_OFFSET" || statusClass(report.kind, report.status) === "question"));
   let adventureTargets = null;
   let adventureReportIds = null;
   let registerTargets = null; // the register's own tree positions, for the MOVED reach check
-  if (adventureClaims || movedClaims) {
+  if (adventureClaims || positionClaims) {
     adventureTargets = await loadAdventureTargets(fetchJson);
     registerTargets = adventureTargets;
     if (adventureClaims && adventureTargets === null) {
@@ -148,7 +158,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   // With the register unavailable, MOVED reports the previous snapshot agreed on keep counting: its recorded ids,
   // plus (for a snapshot without them) the reports that sit in a MOVED overlay entry it published.
   const carriedMovedAgreed = movedClaims && registerTargets === null ? carriedMovedReports(previous, reports) : null;
-  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed });
+  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed, previousOverlay: strict ? withoutReportedPositions(previous?.overlay) : previous?.overlay });
   const { payouts, overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, adminPlaces, adminMoved } = state;
   // Coins already paid stay paid: a device's points are what the ledger credits to it, and the ledger is written
   // before the scores so a failed write leaves the old scores in place.
@@ -178,6 +188,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
   await store.put(ADMIN_REPORTS_KEY, adminReportsBlob(adminPlaces, generatedAt, adminMoved));
   await store.put(LEADERBOARD_KEY, await buildLeaderboard(store, scores, owners, { generatedAt }));
+  await store.put(MEMBER_KEY, buildMemberTotals(scores, owners, { generatedAt }));
   const computed = { generatedAt, overlay, payouts, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
@@ -224,6 +235,15 @@ async function loadAdminLeaderboard(store, { fetchJson = null } = {}) {
   return store.get(LEADERBOARD_KEY);
 }
 
+// The coins behind the beta testers' board, as of the last rebuild. Read from the latest, so a rebuild made by a
+// data deletion is seen at once.
+async function loadMemberTotals(store, { fetchJson = null } = {}) {
+  const stored = await readLatest(store, MEMBER_KEY);
+  if (stored) return stored;
+  await rebuildComputed(store, { fetchJson });
+  return readLatest(store, MEMBER_KEY);
+}
+
 async function loadScore(store, deviceId) {
   const shard = await store.get(`scores/${scoreShard(deviceId)}`);
   const stored = (shard && shard.scores && shard.scores[deviceId]) || {};
@@ -231,4 +251,4 @@ async function loadScore(store, deviceId) {
   return { ...EMPTY_SCORE, legacy: stored.points || 0, ...stored, generatedAt: shard ? shard.generatedAt : 0 };
 }
 
-module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, movedRowsOf, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
+module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, movedRowsOf, loadAdminLeaderboard, loadMemberTotals, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };

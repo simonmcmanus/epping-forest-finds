@@ -49,6 +49,7 @@ const APP_SHELL = [
   "./css/filter.css",
   "./css/loading.css",
   "./css/inspector.css",
+  "./css/tree-photos.css",
   "./css/map-ui.css",
   "./css/onboarding.css",
   "./css/tracking.css",
@@ -76,6 +77,7 @@ const APP_SHELL = [
   "./js/icon-motion.js",
   "./js/renderer.js",
   "./js/tree-guide.js",
+  "./js/tree-photos.js",
   "./js/town-trees.js",
   "./js/inspector.js",
   "./js/map-gestures.js",
@@ -100,6 +102,7 @@ const APP_SHELL = [
   "./js/walk-confetti.js",
   "./js/walk-recording.js",
   "./js/walk-screen.js",
+  "./js/watch-destination.js",
   "./js/widget-state.js",
   "./js/walk-share.js",
   "./js/native-index.js",
@@ -111,6 +114,7 @@ const APP_SHELL = [
   "./js/points-currency.js",
   "./js/haptics.js",
   "./js/community.js",
+  "./js/community-leaderboard.js",
   "./js/points-hud.js",
   "./js/collections.js",
   "./js/badge-moment.js",
@@ -199,7 +203,7 @@ const WALK_STOP_BADGE_URLS = [
 ];
 
 // Town and walk badges are shown at 28–88 CSS pixels and come in three generated sizes. The town badges are saved
-// ahead of use at every size this device renders (~1 MB for all nine at 384 px). The walk badges (beta, ~18 MB) and
+// ahead of use at every size this device renders (~1.4 MB at 384 px, 12 towns). The walk badges (beta, ~18 MB) and
 // the 384 px achievement badges made a first visit much heavier: each is saved the first time it is shown (the
 // runtime handler below), and offline a copy never seen is answered by a saved size or a plain walk picture.
 const WALK_BADGE_SIZES = [96, 192, 384];
@@ -207,7 +211,7 @@ const WALK_BADGE_SIZES = [96, 192, 384];
 const INSTALL_DEFAULT_BADGE_SIZES = [96, 192];
 const TOWN_BADGE_IDS = [
   "buckhurst-hill", "chingford", "epping", "high-beach", "leytonstone",
-  "loughton", "theydon-bois", "wanstead", "woodford",
+  "leyton", "loughton", "theydon-bois", "waltham-abbey", "walthamstow", "wanstead", "woodford",
 ];
 // Smallest size first: the install fetch and the data sync work through this list in order.
 const RESPONSIVE_BADGE_URLS = WALK_BADGE_SIZES.flatMap((size) =>
@@ -506,10 +510,22 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/town-high-beach-sign-no-post.png",
   "./data/icons/town-high-beach-badge.png",
   "./data/icons/town-high-beach.png",
+  "./data/icons/town-waltham-abbey-sign.png",
+  "./data/icons/town-waltham-abbey-sign-no-post.png",
+  "./data/icons/town-waltham-abbey-badge.png",
+  "./data/icons/town-walthamstow-sign.png",
+  "./data/icons/town-walthamstow-sign-no-post.png",
+  "./data/icons/town-walthamstow-badge.png",
+  "./data/icons/town-walthamstow.png",
+  "./data/icons/town-waltham-abbey.png",
   "./data/icons/town-leytonstone-sign.png",
   "./data/icons/town-leytonstone-sign-no-post.png",
   "./data/icons/town-leytonstone-badge.png",
   "./data/icons/town-leytonstone.png",
+  "./data/icons/town-leyton-sign.png",
+  "./data/icons/town-leyton-sign-no-post.png",
+  "./data/icons/town-leyton-badge.png",
+  "./data/icons/town-leyton.png",
   "./data/icons/epping-forest-sign.png",
   "./data/icons/ui-search.png",
   "./data/icons/ui-community.png",

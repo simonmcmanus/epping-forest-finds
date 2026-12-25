@@ -365,6 +365,12 @@ function aheadChangeLeftToQueuedRefit() {
 // The zoom for the held choice, eased and never snapped. The hold band is in the choice's own scale (makeAheadChoice), so
 // the camera always goes all the way there and a forced fit finds it already in place.
 function resolveAheadTargetScale(maxScale, previousScale, { force = false, animate = false } = {}) {
+  // A strip of map too short for its own margins (the sheet pulled right up) fits nothing: the zoom stays as it is. A scale
+  // below zero would turn the next ease into NaN, and no frame could be drawn after that.
+  if (!(maxScale > 0)) {
+    state.headingUpScaleEasing = false;
+    return previousScale;
+  }
   if (!force && (animate || prefersReducedMotion()) && previousScale > 0) {
     // One move (or, with reduced motion, one step) rather than a glide.
     return maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);

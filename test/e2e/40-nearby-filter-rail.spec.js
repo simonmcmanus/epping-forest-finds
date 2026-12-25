@@ -20,19 +20,6 @@ async function showAll(page) {
   await expect(rail(page)).toBeVisible();
 }
 
-/** Taps each chosen chip off (so the view is Everything again) and closes the card: `picks` is [group, chip] pairs. */
-async function backToEverything(page, picks) {
-  for (const [group, key] of picks) {
-    if ((await icon(page, group).getAttribute("aria-expanded")) !== "true") await icon(page, group).click();
-    await chip(page, key).click();
-    await expect(chip(page, key)).toHaveAttribute("aria-pressed", "false");
-  }
-  await expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
-  const open = picks[picks.length - 1][0];
-  await icon(page, open).click();
-  await expect(icon(page, open)).toHaveAttribute("aria-expanded", "false");
-}
-
 /** Counts every outgoing-screen ghost the panel slide would create from now on. */
 async function watchForPanelSlide(page) {
   await page.evaluate(() => {
@@ -87,50 +74,21 @@ test.describe("Nearby filter rail", () => {
     expect(m.gap, "gap between rail and list").toBeLessThanOrEqual(16); // --space-4, as the spec says
   });
 
-  test("the plain Nearby rail matches its server-rendered size, lists its groups and narrows from its icons", async ({ page, browser }) => {
-    await test.step("the server-rendered Nearby header and rail are as tall before the app boots as after", async () => {
-      const booted = await page.evaluate(() => ({
-        title: document.querySelector(".inspector-title-section").getBoundingClientRect().height,
-        rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().height,
-      }));
-      // JavaScript off: this is exactly what the visitor sees before the app boots.
-      const context = await browser.newContext({ viewport: page.viewportSize(), javaScriptEnabled: false });
-      const bare = await context.newPage();
-      await bare.goto("/nearby");
-      await expect(bare.locator("#inspectorBody .filter-rail")).toBeVisible();
-      const title = await bare.locator(".inspector-title-section").boundingBox();
-      const rail = await bare.locator("#inspectorBody .filter-rail").boundingBox();
-      await context.close();
-      expect(title.height).toBeCloseTo(booted.title, 0);
-      expect(rail.height).toBeCloseTo(booted.rail, 0);
-    });
-    await test.step("a press that starts on a rail control cannot start a text selection", async () => {
-      const started = await icon(page, "food").evaluate((el) =>
-        !el.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))
-      );
-      expect(started).toBe(true);
-    });
-    await test.step("the rail's controls are the seven group icons (Events, with no walks entry) and the fold chevron, in that order", async () => {
-      const keys = await rail(page).getByRole("button").evaluateAll((els) => els.map((el) => el.dataset.railKey || el.dataset.railAct));
-      expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "fold"]);
-      await icon(page, "events").click();
-      await expect(rail(page)).not.toContainText(/walks/i);
-      await expect(page.locator("[data-rail-key='walks'], [data-key='walks']")).toHaveCount(0);
-    });
-    await test.step("rapidly toggling a chip off and on keeps the returning rows visible", async () => {
-      await icon(page, "nature").click();
-      await chip(page, "trees").click();
-      await chip(page, "trees").click();
-      await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
-      await expect(page.locator(".nearest-list .nearest-item")).not.toHaveCount(0);
-    });
-    await test.step("adding Transport does not widen the walking radius to an invisible fallback", async () => {
-      const before = await page.evaluate(() => state.walkingDistanceMinutes);
-      await icon(page, "transport").click();
-      await chip(page, "bus").click();
-      await expect(chip(page, "bus")).toHaveAttribute("aria-pressed", "true");
-      await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBe(before);
-    });
+  test("the server-rendered Nearby header and rail are as tall before the app boots as after", async ({ page, browser }) => {
+    const booted = await page.evaluate(() => ({
+      title: document.querySelector(".inspector-title-section").getBoundingClientRect().height,
+      rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().height,
+    }));
+    // JavaScript off: this is exactly what the visitor sees before the app boots.
+    const context = await browser.newContext({ viewport: page.viewportSize(), javaScriptEnabled: false });
+    const bare = await context.newPage();
+    await bare.goto("/nearby");
+    await expect(bare.locator("#inspectorBody .filter-rail")).toBeVisible();
+    const title = await bare.locator(".inspector-title-section").boundingBox();
+    const rail = await bare.locator("#inspectorBody .filter-rail").boundingBox();
+    await context.close();
+    expect(title.height).toBeCloseTo(booted.title, 0);
+    expect(rail.height).toBeCloseTo(booted.rail, 0);
   });
 
   for (const path of ["/nearby/food/", "/nearby/pubs/"]) {
@@ -199,84 +157,99 @@ test.describe("Nearby filter rail", () => {
     });
   }
 
-  test("with JavaScript off the rail placeholders are inert and a chip that is on says so in its name", async ({ browser, baseURL }) => {
-    for (const path of ["/nearby", "/nearby/food/"]) {
-      await test.step(`with JavaScript off every rail placeholder on ${path} is hidden from assistive technology, inert and not tabbable`, async () => {
-        const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
-        const page = await context.newPage();
-        await page.goto(path);
-        const info = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-ph"), (el) => ({
-          ariaHidden: el.getAttribute("aria-hidden"),
-          inert: el.hasAttribute("inert"),
-          tabbable: el.tabIndex >= 0 && ["A", "BUTTON", "INPUT"].includes(el.tagName),
-          focusable: el.matches("a[href], button, input, [tabindex]"),
-        })));
-        expect(info.length, "the chevron placeholder at least").toBeGreaterThanOrEqual(1);
-        for (const item of info) expect(item).toEqual({ ariaHidden: "true", inert: true, tabbable: false, focusable: false });
-        await context.close();
-      });
-    }
-    await test.step("with JavaScript off a chip that is on says so in its accessible name, and one that is off does not", async () => {
+  for (const path of ["/nearby", "/nearby/food/"]) {
+    test(`with JavaScript off every rail placeholder on ${path} is hidden from assistive technology, inert and not tabbable`, async ({ browser, baseURL }) => {
       const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
       const page = await context.newPage();
-      await page.goto("/nearby/pubs/");
-      const on = page.locator("#inspectorBody .rail-chip.is-on");
-      await expect(on).toHaveCount(1);
-      await expect(on).toHaveAccessibleName(/^Pubs.* \(shown\)$/);
-      const off = page.locator("#inspectorBody .rail-chip:not(.is-on)").first();
-      await expect(off).not.toHaveAccessibleName(/shown/);
+      await page.goto(path);
+      const info = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .rail-ph"), (el) => ({
+        ariaHidden: el.getAttribute("aria-hidden"),
+        inert: el.hasAttribute("inert"),
+        tabbable: el.tabIndex >= 0 && ["A", "BUTTON", "INPUT"].includes(el.tagName),
+        focusable: el.matches("a[href], button, input, [tabindex]"),
+      })));
+      expect(info.length, "the chevron placeholder at least").toBeGreaterThanOrEqual(1);
+      for (const item of info) expect(item).toEqual({ ariaHidden: "true", inert: true, tabbable: false, focusable: false });
       await context.close();
     });
+  }
+
+  test("with JavaScript off a chip that is on says so in its accessible name, and one that is off does not", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const page = await context.newPage();
+    await page.goto("/nearby/pubs/");
+    const on = page.locator("#inspectorBody .rail-chip.is-on");
+    await expect(on).toHaveCount(1);
+    await expect(on).toHaveAccessibleName(/^Pubs.* \(shown\)$/);
+    const off = page.locator("#inspectorBody .rail-chip:not(.is-on)").first();
+    await expect(off).not.toHaveAccessibleName(/shown/);
+    await context.close();
   });
 
-  test("narrowing from the show-everything view works in place, announces itself and keeps the place-data note above", async ({ page }) => {
+  test("the rail's controls are the seven group icons (Events, with no walks entry) and the fold chevron, in that order", async ({ page }) => {
+    const keys = await rail(page).getByRole("button").evaluateAll((els) => els.map((el) => el.dataset.railKey || el.dataset.railAct));
+    expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "fold"]);
+    await icon(page, "events").click();
+    await expect(rail(page)).not.toContainText(/walks/i);
+    await expect(page.locator("[data-rail-key='walks'], [data-key='walks']")).toHaveCount(0);
+  });
+
+  test("a chip narrows in place without a panel slide and keeps the URL on plain Nearby", async ({ page }) => {
     await showAll(page);
-    await test.step("a category change is announced through the screen-reader status with its result count", async () => {
-      await icon(page, "nature").click();
-      await chip(page, "trees").click();
-      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-      await expect(page.locator("#inspectorStatus")).toHaveText(/nearby: \d+ results?$/i, { timeout: 5000 });
-    });
-    await backToEverything(page, [["nature", "trees"]]);
-    await test.step("a chip narrows in place without a panel slide and keeps the URL on plain Nearby", async () => {
-      await watchForPanelSlide(page);
-      await icon(page, "nature").click();
-      await chip(page, "trees").click();
-      await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
-      await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
-      await expect(icon(page, "nature")).toHaveClass(/is-on/);
-      await expect(page.locator("#inspectorBody .nearest-item")).not.toHaveCount(0);
-      expect(await page.evaluate(() => window.__slides)).toBe(0);
-      expect(await page.evaluate(() => state.overviewFilters.join())).toBe("trees");
-    });
-    await backToEverything(page, [["nature", "trees"]]);
-    await test.step("a second group can be added without closing the first group's progress", async () => {
-      await icon(page, "nature").click();
-      await chip(page, "trees").click();
-      await icon(page, "food").click();
-      await chip(page, "pubs").click();
-      await expect(icon(page, "nature")).toHaveClass(/is-on/);
-      await expect(icon(page, "food")).toHaveClass(/is-on/);
-      expect(await page.evaluate(() => state.overviewFilters.slice().sort().join())).toBe("pubs,trees");
-    });
-    await backToEverything(page, [["food", "pubs"], ["nature", "trees"]]);
-    await test.step("the place-data note stays above the filter rail after a rail tap on ordinary Nearby", async () => {
-      // The note is what Nearby shows in place of a remembered place whose data file failed to load.
-      await page.evaluate(() => { keepLastPlaceKey = true; selectOverview(); });
-      const note = page.locator("#placeDataNote");
+    await watchForPanelSlide(page);
+    await icon(page, "nature").click();
+    await chip(page, "trees").click();
+    await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+    await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
+    await expect(icon(page, "nature")).toHaveClass(/is-on/);
+    await expect(page.locator("#inspectorBody .nearest-item")).not.toHaveCount(0);
+    expect(await page.evaluate(() => window.__slides)).toBe(0);
+    expect(await page.evaluate(() => state.overviewFilters.join())).toBe("trees");
+  });
+
+  test("the place-data note stays above the filter rail after a rail tap on ordinary Nearby", async ({ page }) => {
+    await showAll(page);
+    // The note is what Nearby shows in place of a remembered place whose data file failed to load.
+    await page.evaluate(() => { keepLastPlaceKey = true; selectOverview(); });
+    const note = page.locator("#placeDataNote");
+    await expect(note).toBeVisible();
+    // A later list refresh redraws the note with a new element, so both boxes are read in one go from the page as it
+    // is drawn: two locator.boundingBox() calls can straddle that redraw and answer null.
+    const above = async () => {
       await expect(note).toBeVisible();
-      const above = async () => {
-        const [noteBox, railBox] = await Promise.all([note.boundingBox(), rail(page).boundingBox()]);
-        expect(noteBox.y + noteBox.height, "the note sits above the rail").toBeLessThanOrEqual(railBox.y + 0.5);
-      };
-      await above();
-      await icon(page, "nature").click();
-      await expect(chip(page, "trees")).toBeVisible();
-      await chip(page, "trees").click();
-      await expect(page.locator("#inspectorBody #placeDataNote")).toHaveCount(1);
-      await expect(note).toBeVisible();
-      await above();
-    });
+      await expect(rail(page)).toBeVisible();
+      const { noteBottom, railTop } = await page.evaluate(() => ({
+        noteBottom: document.querySelector("#inspectorBody #placeDataNote").getBoundingClientRect().bottom,
+        railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top,
+      }));
+      expect(noteBottom, "the note sits above the rail").toBeLessThanOrEqual(railTop + 0.5);
+    };
+    await above();
+    await icon(page, "nature").click();
+    await expect(chip(page, "trees")).toBeVisible();
+    await chip(page, "trees").click();
+    await expect(page.locator("#inspectorBody #placeDataNote")).toHaveCount(1);
+    await expect(note).toBeVisible();
+    await above();
+  });
+
+  test("a category change is announced through the screen-reader status with its result count", async ({ page }) => {
+    await showAll(page);
+    await icon(page, "nature").click();
+    await chip(page, "trees").click();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorStatus")).toHaveText(/nearby: \d+ results?$/i, { timeout: 5000 });
+  });
+
+  test("a second group can be added without closing the first group's progress", async ({ page }) => {
+    await showAll(page);
+    await icon(page, "nature").click();
+    await chip(page, "trees").click();
+    await icon(page, "food").click();
+    await chip(page, "pubs").click();
+    await expect(icon(page, "nature")).toHaveClass(/is-on/);
+    await expect(icon(page, "food")).toHaveClass(/is-on/);
+    expect(await page.evaluate(() => state.overviewFilters.slice().sort().join())).toBe("pubs,trees");
   });
 
   test("a category page opens its card and toggling a chip changes only that subcategory", async ({ page }) => {
@@ -328,6 +301,29 @@ test.describe("Nearby filter rail", () => {
     await expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
     expect(await page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => everythingFilterKeys().length));
     expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(await page.evaluate(() => everythingFilterKeys().length));
+  });
+
+  test("adding Transport does not widen the walking radius to an invisible fallback", async ({ page }) => {
+    const before = await page.evaluate(() => state.walkingDistanceMinutes);
+    await icon(page, "transport").click();
+    await chip(page, "bus").click();
+    await expect(chip(page, "bus")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBe(before);
+  });
+
+  test("rapidly toggling a chip off and on keeps the returning rows visible", async ({ page }) => {
+    await icon(page, "nature").click();
+    await chip(page, "trees").click();
+    await chip(page, "trees").click();
+    await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".nearest-list .nearest-item")).not.toHaveCount(0);
+  });
+
+  test("a press that starts on a rail control cannot start a text selection", async ({ page }) => {
+    const started = await icon(page, "food").evaluate((el) =>
+      !el.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))
+    );
+    expect(started).toBe(true);
   });
 
   test("the Nearby title icon links back to plain Nearby", async ({ page }) => {

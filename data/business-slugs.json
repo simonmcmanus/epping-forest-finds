@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23",
+  "generatedAt": "2026-12-25",
   "entries": [
     {
       "slug": "042",
@@ -160,6 +160,22 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/aavo-chai-coffee"
+    },
+    {
+      "slug": "abbey-cafe",
+      "key": "cafes",
+      "groupKey": "food",
+      "name": "Abbey Cafe",
+      "address": "22 Market Square, Waltham Abbey, EN9 1DU",
+      "phone": null,
+      "website": null,
+      "lat": 51.6868151,
+      "lon": -0.0029054,
+      "distanceToForestBoundaryMetres": 1287.1,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/abbey-cafe"
     },
     {
       "slug": "adana",
@@ -576,6 +592,22 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/anns-news-off-licence"
+    },
+    {
+      "slug": "apollo-cafe",
+      "key": "cafes",
+      "groupKey": "food",
+      "name": "Apollo Cafe",
+      "address": "42 Sun Street, Waltham Abbey, EN9 1EJ",
+      "phone": null,
+      "website": null,
+      "lat": 51.6868272,
+      "lon": 0.000232,
+      "distanceToForestBoundaryMetres": 1083.2,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/apollo-cafe"
     },
     {
       "slug": "ar-convenience-store",
@@ -1376,6 +1408,22 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "node/13159514908"
+    },
+    {
+      "slug": "belini-restaurant-and-bar",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Belini Restaurant & Bar",
+      "address": "58 Sun Street, Waltham Abbey, EN9 1EJ",
+      "phone": null,
+      "website": null,
+      "lat": 51.686883,
+      "lon": 0.000157,
+      "distanceToForestBoundaryMetres": 1085.8,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/belini-restaurant-bar"
     },
     {
       "slug": "bellevue",
@@ -2770,22 +2818,6 @@
       "id": "way/679216824"
     },
     {
-      "slug": "capital-fruit-market",
-      "key": "shops",
-      "groupKey": "food",
-      "name": "Capital Fruit Market",
-      "address": "500 Hoe Street, London",
-      "phone": null,
-      "website": null,
-      "lat": 51.5754985,
-      "lon": -0.0133038,
-      "distanceToForestBoundaryMetres": 412.3,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "node/13717333242"
-    },
-    {
       "slug": "caramelize-catering",
       "key": "restaurants",
       "groupKey": "food",
@@ -3280,6 +3312,22 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/chilli-flames"
+    },
+    {
+      "slug": "chilli-pickle",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Chilli Pickle",
+      "address": "40 Highbridge Street, Waltham Abbey, EN9 1BS",
+      "phone": null,
+      "website": null,
+      "lat": 51.687566,
+      "lon": -0.006135,
+      "distanceToForestBoundaryMetres": 1473,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/chilli-pickle"
     },
     {
       "slug": "china-house",
@@ -4384,6 +4432,22 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/927800088"
+    },
+    {
+      "slug": "costa-en9",
+      "key": "cafes",
+      "groupKey": "food",
+      "name": "Costa",
+      "address": "Highbridge Retail Park, Highbridge Street, Waltham Abbey, EN9 1BY",
+      "phone": null,
+      "website": null,
+      "lat": 51.6862773,
+      "lon": -0.0095534,
+      "distanceToForestBoundaryMetres": 1689.8,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/costa"
     },
     {
       "slug": "costa-ig10",
@@ -7045,22 +7109,6 @@
       "id": "manual/gina-s-patisserie"
     },
     {
-      "slug": "gjana-bakery",
-      "key": "cafes",
-      "groupKey": "food",
-      "name": "Gjana Bakery",
-      "address": "645 High Road Leyton, London",
-      "phone": null,
-      "website": null,
-      "lat": 51.5700613,
-      "lon": -0.0084509,
-      "distanceToForestBoundaryMetres": 399.3,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "node/12847089792"
-    },
-    {
       "slug": "glade-food-and-wine-ltd",
       "key": "shops",
       "groupKey": "food",
@@ -9363,6 +9411,22 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/463210604"
+    },
+    {
+      "slug": "kalik-cafe",
+      "key": "cafes",
+      "groupKey": "food",
+      "name": "Kalik Cafe",
+      "address": "33 Sun Street, Waltham Abbey, EN9 1EJ",
+      "phone": null,
+      "website": null,
+      "lat": 51.686883,
+      "lon": 0.000157,
+      "distanceToForestBoundaryMetres": 1085.8,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/kalik-cafe"
     },
     {
       "slug": "kam-s",
@@ -12577,6 +12641,22 @@
       "id": "way/163413572"
     },
     {
+      "slug": "naira-indian-and-bangladeshi-cuisine",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Naira Indian & Bangladeshi Cuisine",
+      "address": "1 Greenyard, Waltham Abbey, EN9 1RD",
+      "phone": null,
+      "website": null,
+      "lat": 51.68668,
+      "lon": -0.0048,
+      "distanceToForestBoundaryMetres": 1416.1,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/naira-indian-bangladeshi-cuisine"
+    },
+    {
       "slug": "namak",
       "key": "restaurants",
       "groupKey": "food",
@@ -12591,22 +12671,6 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/namak"
-    },
-    {
-      "slug": "nan-thai",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Nan Thai",
-      "address": "764 Lea Bridge Road, London E17 9DN",
-      "phone": null,
-      "website": null,
-      "lat": 51.5782569,
-      "lon": -0.0066076,
-      "distanceToForestBoundaryMetres": 143.7,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "way/460135884"
     },
     {
       "slug": "nando-s-974302",
@@ -14095,6 +14159,22 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/468229908"
+    },
+    {
+      "slug": "pearlys",
+      "key": "cafes",
+      "groupKey": "food",
+      "name": "Pearlys",
+      "address": "4 Sun Street, Waltham Abbey, EN9 1EE",
+      "phone": null,
+      "website": null,
+      "lat": 51.686947,
+      "lon": -0.001475,
+      "distanceToForestBoundaryMetres": 1189,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/pearlys"
     },
     {
       "slug": "peggottys",
@@ -16541,6 +16621,22 @@
       "id": "way/955328131"
     },
     {
+      "slug": "shuhag",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Shuhag",
+      "address": "16 Highbridge Street, Waltham Abbey, EN9 1DG",
+      "phone": null,
+      "website": null,
+      "lat": 51.687637,
+      "lon": -0.004512,
+      "distanceToForestBoundaryMetres": 1368.7,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/shuhag"
+    },
+    {
       "slug": "side-street",
       "key": "restaurants",
       "groupKey": "food",
@@ -18605,6 +18701,22 @@
       "id": "manual/the-800-club"
     },
     {
+      "slug": "the-angel",
+      "key": "pubs",
+      "groupKey": "food",
+      "name": "The Angel",
+      "address": "48 Sun Street, Waltham Abbey, EN9 1EJ",
+      "phone": null,
+      "website": null,
+      "lat": 51.6868204,
+      "lon": 0.000543,
+      "distanceToForestBoundaryMetres": 1063.6,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/the-angel"
+    },
+    {
       "slug": "the-auctioneer",
       "key": "pubs",
       "groupKey": "food",
@@ -19134,6 +19246,22 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/228113389"
+    },
+    {
+      "slug": "the-crown",
+      "key": "pubs",
+      "groupKey": "food",
+      "name": "The Crown",
+      "address": "Romeland, Waltham Abbey, EN9 1QZ",
+      "phone": null,
+      "website": null,
+      "lat": 51.6876959,
+      "lon": -0.004629,
+      "distanceToForestBoundaryMetres": 1375.1,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/the-crown"
     },
     {
       "slug": "the-cuckfield",
@@ -19876,6 +20004,22 @@
       "id": "manual/the-loughton-club"
     },
     {
+      "slug": "the-maze-restobar",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "The Maze Restobar",
+      "address": "21 Market Square, Waltham Abbey, EN9 1DU",
+      "phone": null,
+      "website": null,
+      "lat": 51.6867343,
+      "lon": -0.0028825,
+      "distanceToForestBoundaryMetres": 1288.5,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/the-maze-restobar"
+    },
+    {
       "slug": "the-mohabir",
       "key": "restaurants",
       "groupKey": "food",
@@ -20064,6 +20208,22 @@
       "id": "way/369932190"
     },
     {
+      "slug": "the-phoenix-restaurant",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "The Phoenix Restaurant",
+      "address": "46 Sun Street, Waltham Abbey, EN9 1EJ",
+      "phone": null,
+      "website": null,
+      "lat": 51.686883,
+      "lon": 0.000157,
+      "distanceToForestBoundaryMetres": 1085.8,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/the-phoenix-restaurant"
+    },
+    {
       "slug": "the-plough-223443",
       "key": "pubs",
       "groupKey": "food",
@@ -20170,6 +20330,22 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "node/12002975268"
+    },
+    {
+      "slug": "the-queens-arms",
+      "key": "pubs",
+      "groupKey": "food",
+      "name": "The Queens Arms",
+      "address": "13 Market Square, Waltham Abbey, EN9 1DP",
+      "phone": null,
+      "website": null,
+      "lat": 51.686531,
+      "lon": -0.002235,
+      "distanceToForestBoundaryMetres": 1254,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/the-queens-arms"
     },
     {
       "slug": "the-quick",
@@ -20448,6 +20624,22 @@
       "id": "way/421929650"
     },
     {
+      "slug": "the-sultan-waltham-abbey",
+      "key": "pubs",
+      "groupKey": "food",
+      "name": "The Sultan",
+      "address": "Sewardstone Road, Waltham Abbey, EN9 1PD",
+      "phone": null,
+      "website": null,
+      "lat": 51.6845843,
+      "lon": 0.0014395,
+      "distanceToForestBoundaryMetres": 1127.9,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/the-sultan"
+    },
+    {
       "slug": "the-summer-cafe",
       "key": "cafes",
       "groupKey": "food",
@@ -20462,6 +20654,22 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/the-summer-cafe"
+    },
+    {
+      "slug": "the-sun-inn",
+      "key": "pubs",
+      "groupKey": "food",
+      "name": "The Sun Inn",
+      "address": "21 Sun Street, Waltham Abbey, EN9 1ER",
+      "phone": null,
+      "website": null,
+      "lat": 51.6867109,
+      "lon": -0.0011711,
+      "distanceToForestBoundaryMetres": 1178.3,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/the-sun-inn"
     },
     {
       "slug": "the-sunflower-cafe-and-creperie",
@@ -21054,6 +21262,22 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "node/12640344500"
+    },
+    {
+      "slug": "tony-s-pie-and-mash",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Tony's Pie & Mash",
+      "address": "10 Market Square, Waltham Abbey, EN9 1DP",
+      "phone": null,
+      "website": null,
+      "lat": 51.6867383,
+      "lon": -0.0026232,
+      "distanceToForestBoundaryMetres": 1271.4,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/tony-s-pie-mash"
     },
     {
       "slug": "tooty-fruity",
@@ -22190,6 +22414,22 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/well-pharmacy"
+    },
+    {
+      "slug": "welsh-harp",
+      "key": "pubs",
+      "groupKey": "food",
+      "name": "Welsh Harp",
+      "address": "Market Square, Waltham Abbey, EN9 1DL",
+      "phone": null,
+      "website": null,
+      "lat": 51.6870887,
+      "lon": -0.0028618,
+      "distanceToForestBoundaryMetres": 1274.9,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/welsh-harp"
     },
     {
       "slug": "wenzels-the-bakers",

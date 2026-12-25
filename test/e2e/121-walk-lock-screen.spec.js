@@ -53,6 +53,10 @@ async function runInApp(page, { platform = "ios" } = {}) {
           update: async (options) => log("update", options),
           stop: async () => log("stop", null, (value) => { value.state = { active: false, running: false, checkIns: [] }; }),
           getState: async () => read().state,
+          startNearby: async (options) => log("startNearby", options),
+          updateNearby: async (options) => log("updateNearby", options),
+          stopNearby: async () => log("stopNearby"),
+          getNearbyState: async () => ({ active: true, running: true, session: read().calls.filter((call) => call.name === "startNearby").at(-1)?.session }),
           addListener: (event, handler) => { listeners[event] = handler; },
         },
       },
@@ -146,6 +150,21 @@ test.describe("a walk on the iPhone lock screen", () => {
       await expect(row(page).getByRole("button", { name: label })).toBeFocused();
     });
   }
+
+  test("the lock screen is handed the story told on arriving at each stop and tree checkpoint", async ({ page }) => {
+    await openWalkPage(page);
+    await startFollowing(page);
+    const [{ snapshot }] = await calls(page, "start");
+    const facts = await page.evaluate((id) => loadedWalkById(id).stops.map((stop) => stop.fact || ""), FOREST);
+    const stops = snapshot.items.filter((item) => item.kind === "stop" && item.story);
+    expect(stops.length).toBeGreaterThan(0);
+    for (const item of stops) expect(facts[item.stopIndex].replace(/\s+/g, " ")).toContain(item.story.replace(/[.…]$/, ""));
+    // A tree tells what the register says of it.
+    const trees = snapshot.items.filter((item) => item.kind === "checkpoint" && item.coin);
+    expect(trees.length).toBeGreaterThan(0);
+    for (const item of trees) expect(item.story).toMatch(/\d(\.\d)? m round\./);
+    for (const item of snapshot.items) expect((item.story || "").length).toBeLessThanOrEqual(140);
+  });
 
   test("Turn on and Turn off keep keyboard focus on the row's button", async ({ page }) => {
     await openWalkPage(page);
@@ -250,6 +269,50 @@ test.describe("a walk on the iPhone lock screen", () => {
     const tree = await page.evaluate((id) => checkpointsFor(id, walkCheckpointsData)[1].order, FOREST);
     await page.evaluate(([id, order]) => window.__walk.open(`eppingforestfinds://walk/${id}?checkpoint=${order}`), [FOREST, tree]);
     await expect(page).toHaveURL(new RegExp(`/walks/${FOREST}#checkpoint-${tree}$`));
+  });
+
+  const endWalk = (page, id = FOREST) => page.evaluate((walkId) => window.__walk.open(`eppingforestfinds://end-walk/${walkId}`), id);
+  const chooseNearby = (page, choice) => page.evaluate((c) => localStorage.setItem("ff-nearby-lockscreen-v1", JSON.stringify({ choice: c, since: null })), choice);
+
+  test("End walk on the card keeps the check-ins, stops following, shows Nearby and brings back the nearby trees", async ({ page }) => {
+    await openWalkPage(page);
+    await chooseNearby(page, "on");
+    await startFollowing(page);
+    await page.evaluate(() => window.__walk.checkIn("stop", 0));
+    await endWalk(page);
+    await expect(page).toHaveURL(/\/nearby$/);
+    await page.locator("#settingsToggle").click();
+    await expect(page.getByRole("checkbox", { name: /^Nearby on your lock screen/ })).toBeChecked();
+    expect((await progressOf(page)).reached).toEqual([0]);
+    const names = (await calls(page)).map((call) => call.name).filter((name) => ["start", "stop", "startNearby"].includes(name));
+    expect(names).toEqual(["start", "stop", "startNearby"]);
+    // Coming back to the app does not follow the walk again.
+    await resume(page);
+    await page.evaluate(() => walkLockMerge());
+    expect((await calls(page, "start")).length).toBe(1);
+  });
+
+  for (const choice of ["off", null]) {
+    test(`End walk leaves the nearby trees off the lock screen when the answer is ${choice || "not given"}`, async ({ page }) => {
+      await openWalkPage(page);
+      if (choice) await chooseNearby(page, choice);
+      await startFollowing(page);
+      await endWalk(page);
+      await expect(page).toHaveURL(/\/nearby$/);
+      await expect.poll(async () => (await calls(page, "stop")).length).toBe(1);
+      expect(await calls(page, "startNearby")).toEqual([]);
+    });
+  }
+
+  test("End walk from an old card for another walk shows Nearby and leaves the followed walk alone", async ({ page }) => {
+    await openWalkPage(page);
+    await chooseNearby(page, "on");
+    await startFollowing(page);
+    await endWalk(page, "another-walk");
+    await expect(page).toHaveURL(/\/nearby$/);
+    await page.evaluate(() => walkLockMerge());
+    expect(await calls(page, "stop")).toEqual([]);
+    expect(await calls(page, "startNearby")).toEqual([]);
   });
 
   for (const [code, reason] of [["denied", "location is off"], ["disabled", "Live Activities are off"]]) {

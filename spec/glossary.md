@@ -85,7 +85,7 @@ A point of interest from OpenStreetMap or the folklore dataset. Includes pubs, c
 A live animal position from the Nofence open data API. Refreshed every 5 minutes.
 
 **Town**
-One of the nine v1 places in `data/towns.json` (a border, a centre, an icon). The app's town context is the path `/places/<slug>/walks/`; a place belongs to the first town whose border holds it. See "Town sheet and Walks" in spec-data-rendering.md.
+One of the v1 places in `data/towns.json` (a border, a centre, an icon). The app's town context is the path `/places/<slug>/walks/`; a place belongs to the first town whose border holds it. See "Town sheet and Walks" in spec-data-rendering.md.
 
 **Walk**
 A hand-edited route of stops in `data/walks.json`, starting in one town. A walk and a quest are one thing: it earns coins and a badge when completed. Listed behind the Walks chip of the "Events & walks" rail group.
@@ -109,7 +109,7 @@ What the plain Nearby map shows in the forest while the compass is live and the 
 The small pill over the ahead view (the Nearby map while the phone is held up with a live compass) that says something within 20 m is not on the map: "Common Beech 15m behind you", "to your left" or "to your right", with an arrow that turns to it (`#aheadHint`, `js/ahead-hint.js`). Tapping it opens that place.
 
 **Filter nudge**
-The first row of the Nearby list when the filters hide something a lot closer than anything they list: "Your filters are hiding something 20m away." with Show everything (`filterNudgeRowHtml`, `js/ahead-hint.js`). It stands in for the excluded line at the foot.
+The row below the first two results of the Nearby list when the filters hide something a lot closer than anything they list: "Your filters are hiding something 20m away." with Show everything (`filterNudgeRowHtml`, `js/ahead-hint.js`). It stands in for the excluded line at the foot.
 
 **Out of radius / radius fallback**
 When no items of a given type exist within the walking radius, the nearest item of that type is shown in the list with an out-of-radius style, under a label that names the walking radius ("Outside the 10 min walk") so the greyed rows read as deliberate. When every row is a fallback, a notice also explains no results were found within the selected walking time.
@@ -143,10 +143,10 @@ The directional indicator around the user location puck. Points in the direction
 One of eight coarse groups of places (tree, food, shop, transport, history, nature, community, other) a cluster is made of: each cell has one cluster per kind, and a cluster reads as a kind when at least 90% of it is that kind (its tap opens all of its members, up to 10% of other kinds), otherwise it is "mixed" (see "Clustering", spec-data-rendering.md).
 
 **Footprint layer**
-The single offscreen layer all cluster footprints are painted on at one capped alpha, so overlapping kinds are never darker than one footprint; each footprint is a very faint kind-tinted fill with a hairline outline on its own hull only (never along a cut edge), stronger for the opened cluster and fill-thinned (outline only) when the footprints on screen blanket the map.
+The single offscreen layer all cluster footprints are painted on at one capped alpha, so overlapping kinds are never darker than one footprint; each footprint is a very faint kind-tinted fill with no outline; the opened cluster alone has a stronger fill and a hairline outline on its own hull only (never along a cut edge).
 
 **Cluster**
-Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A dense patch is shown as a grid of clusters each about one pin wide, sized by the zoom (zoomed out few and large, zooming in subdivides them down to lone pins); no cluster face or lone pin is ever under another, and there is no member-count limit. A cluster wholly outside the walking ring is drawn quieter (60%); one straddling it is not. Tapping expands to exactly that group's members.
+Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A dense patch is shown as a grid of clusters each about one pin wide, sized by the zoom (zoomed out few and large, zooming in subdivides them down to lone pins); no cluster face or lone pin is ever under another, and there is no member-count limit. A cluster wholly outside the walking ring is drawn at full strength, like one straddling it. Tapping expands to exactly that group's members.
 
 **Plaque collection**
 A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by Community-verifying each one; completing one earns a badge card. See "Plaque collections and cleared patches" in `spec-community.md`.

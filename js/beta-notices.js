@@ -83,7 +83,7 @@ function showSigninFailedNotice() {
 function betaWelcomeName() {
   try {
     const name = String(localStorage.getItem(BETA_NAME_KEY) || "").trim();
-    if ([...name].length > BETA_NAME_MAX || !/^[\p{L}\p{M} '’.\-\u2010\u2011]+$/u.test(name) || !/\p{L}/u.test(name) || /\.\p{L}\p{M}*\p{L}/u.test(name) || /[\u115F\u1160\u3164\uFFA0]/.test(name)) return "";
+    if ([...name].length > BETA_NAME_MAX || !/^[\p{L}\p{M} '’.\-\u2010\u2011]+$/u.test(name) || !/\p{L}/u.test(name) || /\.\p{L}\p{M}*\p{L}/u.test(name) || /\p{Default_Ignorable_Code_Point}/u.test(name)) return "";
     return name;
   } catch { return ""; }
 }
@@ -218,11 +218,12 @@ function betaTreeWishLeft(wish) {
 
 // A real fix as Nearby measures it: High Beach when it is far from the forest, else the fix, or null until that
 // is known. "Far" is certain at once for a distant fix; a nearer one needs the forest outline, unless a tree is
-// close enough to settle it. The outline layer always lands (empty if its download failed).
+// close enough to settle it. The outline layer always lands, empty if its download failed, and then there is
+// nothing more to wait for. A far verdict the towns could still overturn waits for them.
 function betaTreeWishFromFix() {
   const { latitude, longitude } = state.userLocation;
-  if (isFarFromForestFix(latitude, longitude)) return DEFAULT_LOCATION;
-  if (distanceToForestMetres(latitude, longitude) !== null) return state.userLocation;
+  if (isFarFromForestFix(latitude, longitude)) return farVerdictAwaitsTowns() ? null : DEFAULT_LOCATION;
+  if (state.layers.some((layer) => layer.key === "forest")) return state.userLocation;
   const nearest = nearestTreeTo(latitude, longitude);
   return nearest && nearest.metres <= FAR_FROM_FOREST_METRES ? state.userLocation : null;
 }

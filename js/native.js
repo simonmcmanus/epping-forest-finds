@@ -5,6 +5,15 @@
 // request goes out.
 
 (function () {
+  // Safari before 16 (the iPhone app runs from 15.0) has no AbortSignal.timeout, and every request that uses it would throw.
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout !== "function") {
+    AbortSignal.timeout = (ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("signal timed out", "TimeoutError")), ms);
+      return controller.signal;
+    };
+  }
+
   const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
   // Relative request paths that live on the Netlify site rather than in the app bundle. On the
   // web they resolve against the page's own origin; inside the shell the page origin is the
@@ -287,23 +296,43 @@
   // --- Apple Watch (native/ios/App/App/ForestWatchPlugin.swift, spec/spec-native.md "Apple Watch") ---
   // The walk last sent, kept across launches: a late check-in for an older walk must not move the Watch back to it.
   const WATCH_WALK_KEY = "ff-watch-walk-v1";
+  // When a walk was last sent for its own sake (not just for a coin): the Watch follows it for 12 hours from then.
+  const WATCH_ACTIVE_KEY = "ff-watch-walk-at-v1";
   function watchLink(ForestWatch) {
     let sent = null;
+    // The destination last sent ("" for none); null until the first, which clears what an earlier launch left there.
+    let sentDestination = null;
     // When the walk screen was last opened or started again: the Watch stays ended until this is newer (0: not since launch).
     let openedAt = 0;
     return {
       get walkId() {
         try { return localStorage.getItem(WATCH_WALK_KEY); } catch { return null; }
       },
-      // A walk snapshot (walkSnapshotOf, js/walks.js). One that differs only in its timestamp is not sent again.
-      send(snapshot) {
-        const stamped = { ...snapshot, openedAt };
-        const { updatedAt, ...content } = stamped;
+      // 0 when not known.
+      get activeAt() {
+        try { return Number(localStorage.getItem(WATCH_ACTIVE_KEY)) || 0; } catch { return 0; }
+      },
+      // A walk snapshot (walkSnapshotOf, js/walks.js). One that differs only in its timestamps is not sent again.
+      // coinOnly: news of a coin, not of the walker on the walk, so it carries the old activeAt and does not renew it.
+      send(snapshot, { coinOnly = false } = {}) {
+        const stamped = { ...snapshot, openedAt, ...(coinOnly ? { activeAt: this.activeAt } : {}) };
+        const { updatedAt, activeAt, ...content } = stamped;
         const key = JSON.stringify(content);
         if (key === sent) return;
         sent = key;
-        try { localStorage.setItem(WATCH_WALK_KEY, snapshot.walkId); } catch {}
+        try {
+          localStorage.setItem(WATCH_WALK_KEY, snapshot.walkId);
+          if (!coinOnly) localStorage.setItem(WATCH_ACTIVE_KEY, String(updatedAt));
+        } catch {}
         Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(stamped) })).catch(() => { if (sent === key) sent = null; });
+      },
+      // { name, latitude, longitude, icon, at } for the place being navigated to (js/watch-destination.js), or null.
+      destination(place) {
+        const json = place ? JSON.stringify(place) : "";
+        // An app build whose plugin has no such call goes without.
+        if (json === sentDestination || typeof ForestWatch.destination !== "function") return;
+        sentDestination = json;
+        Promise.resolve(ForestWatch.destination({ destination: json })).catch(() => { if (sentDestination === json) sentDestination = null; });
       },
       // The walker opened the walk screen or started again: the next send goes even if unchanged.
       opened() { openedAt = Date.now(); sent = null; },
@@ -412,10 +441,19 @@
   // --- A walk on the lock screen (native/ios/App/App/ForestWalkActivityPlugin.swift) ---
   // The plugin's calls as they are, plus its check-in event and the card's eppingforestfinds://walk/<id>?stop=N|checkpoint=N
   // link, both from a running app and as the address that launched it.
+  // "End walk" on that card: this exact shape and nothing else.
+  const END_WALK_LINK = /^eppingforestfinds:\/\/end-walk\/([A-Za-z0-9_-]+)$/;
+
   function walkLink(raw) {
+    const end = END_WALK_LINK.exec(String(raw));
+    if (end) return { walkId: end[1], endWalk: true };
     let url;
-    try { url = new URL(String(raw)); } catch { return null; }
-    const id = decodeURIComponent(url.pathname.replace(/^\//, ""));
+    let id;
+    // A malformed percent-escape (e.g. %E0%A4%A) is a bad link: ignore it rather than throw.
+    try {
+      url = new URL(String(raw));
+      id = decodeURIComponent(url.pathname.replace(/^\//, ""));
+    } catch { return null; }
     if (url.protocol !== "eppingforestfinds:" || !id) return null;
     // The nearby-trees card's link: one tree, by its #tree= key.
     if (url.hostname === "tree") return { treeKey: id };
@@ -441,6 +479,9 @@
       updateNearby: (options) => Activity.updateNearby(options),
       stopNearby: () => Activity.stopNearby(),
       getNearbyState: () => Activity.getNearbyState(),
+      // Verifications the nearby card's own button made (spec/spec-native.md "Verify on the card").
+      getNearbyVerified: () => Activity.getNearbyVerified(),
+      ackNearbyVerified: (options) => Activity.ackNearbyVerified(options),
       onCheckIn: (handler) => listen(Activity, "checkIn", handler),
       onOpen(handler) {
         if (!App) return;
@@ -507,6 +548,39 @@
     }
   }
 
+  // --- Sharing a file (spec/spec-native.md "Sharing a photo") ---
+  // The shell's WebView has no file share of its own: the file is written to the cache directory and its URI handed to
+  // the Share plugin. The copy is kept until the next share or clearSharedFiles(), because Android's chooser answers
+  // before the receiving app has necessarily read it.
+  const SHARED_FILES_DIR = "shared-files";
+  const canShareFile = Boolean(isNative && plugins.Share && plugins.Filesystem);
+
+  async function clearSharedFiles() {
+    if (!canShareFile) return;
+    try { await plugins.Filesystem.rmdir({ path: SHARED_FILES_DIR, directory: "CACHE", recursive: true }); } catch {}
+  }
+
+  const base64Of = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+  // Resolves to "shared", "cancelled" or "failed".
+  async function shareFile({ name, blob }) {
+    if (!canShareFile) return "failed";
+    await clearSharedFiles();
+    try {
+      const written = await plugins.Filesystem.writeFile({ path: `${SHARED_FILES_DIR}/${name}`, data: await base64Of(blob), directory: "CACHE", recursive: true });
+      await plugins.Share.share({ files: [written.uri] });
+      return "shared";
+    } catch (error) {
+      await clearSharedFiles();
+      return error && /cancel|abort/i.test(`${error.name} ${error.message}`) ? "cancelled" : "failed";
+    }
+  }
+
   // --- Locked-phone tree alerts (native/ios/App/App/ForestAlertsPlugin.swift; iPhone only) ---
   // status() and requestPermission() answer { notifications, location: "granted" | "denied" | "prompt", precise }.
   function treeAlertsControl(ForestAlerts) {
@@ -560,9 +634,13 @@
   // header and that read the session (netlify/edge-functions/native-cors.js). native-token, which makes the
   // token, needs none.
   const BEARER_PATHS = [
-    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout",
+    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout", "/api/auth/delete-account",
     "/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track",
+    "/api/community/leaderboard", "/api/community/name",
   ];
+  // Optional reads whose 401 does not drop the token: /api/auth/me decides, and can only say the account was deleted
+  // while it is still sent the token.
+  const AUTH_ME_DECIDES_PATHS = ["/api/community/leaderboard", "/api/community/name"];
   // Reading the stored token must not hold the app up if the keystore is slow: that launch starts signed out.
   const AUTH_RESTORE_TIMEOUT_MS = 4000;
   // After the browser reports it closed, a link that is already on its way (Android reports the tab
@@ -890,7 +968,7 @@
         const response = await send(url, sent ? { ...(init || {}), headers: withHeader(init && init.headers, "Authorization", `Bearer ${sent}`) } : init);
         // The server no longer knows this token (revoked, expired, or its store says signed out): drop it.
         if (sent && session && session.token === sent) {
-          if (response.status === 401) await discard(true);
+          if (response.status === 401 && !AUTH_ME_DECIDES_PATHS.includes(pathOf(url))) await discard(true);
           else if (pathOf(url) === "/api/auth/me" && response.ok && typeof response.clone === "function") {
             const body = await response.clone().json().catch(() => null);
             if (body && body.signedIn === false) await discard(true);
@@ -1058,6 +1136,9 @@
     walkActivity: isNative && platform === "ios" && plugins.ForestWalkActivity ? walkActivityControl(plugins.ForestWalkActivity, plugins.App) : null,
     share,
     canShare,
+    canShareFile,
+    shareFile,
+    clearSharedFiles,
     websiteUrl,
     // The public site, whatever origin this build runs on (a preview or localhost included): what a share points at.
     productionOrigin: PRODUCTION_ORIGIN,

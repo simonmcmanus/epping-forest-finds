@@ -36,7 +36,8 @@ test.describe("places map town names", () => {
     return page.evaluate(() => {
       const dpr = window.devicePixelRatio || 1;
       const tier = TOWN_LABEL_TIERS[townLabelTierFor(visibleCanvasRect().width / dpr)];
-      const sprite = [..._townLabelSprites.values()].filter((c) => c.width > (tier.badge + 60) * dpr).sort((a, b) => b.width - a.width)[0];
+      // Badge-on-the-left labels only: the samples below are measured from the badge end.
+      const sprite = [..._townLabelSprites.entries()].filter(([key, c]) => key.split("|")[2] === "right" && c.width > (tier.badge + 60) * dpr).map(([, c]) => c).sort((a, b) => b.width - a.width)[0];
       const probe = document.createElement("canvas").getContext("2d");
       probe.fillStyle = MP.townLabelInk; probe.fillRect(0, 0, 1, 1);
       const [ir, ig, ib] = probe.getImageData(0, 0, 1, 1).data;

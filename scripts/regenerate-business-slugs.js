@@ -204,6 +204,8 @@ function buildIndex(root = APP_ROOT) {
           key,
           groupKey: groupKeyOf.get(key) || null,
           name: String(place.name).trim(),
+          // Set on a newer namesake so a place already published keeps its bare /find/ address.
+          slugName: place.slugName || null,
           address: place.address || null,
           phone: place.phone || null,
           website: place.website || null,
@@ -300,10 +302,15 @@ function buildPlaqueSlugIndex(root = APP_ROOT) {
   return { generatedAt, entries: entries.map(({ slug, id, name }) => ({ slug, id, name })) };
 }
 
+// One entry per line: the app downloads this file at boot, and pretty-printing added a third to its size.
+function plaqueIndexText({ entries, ...head }) {
+  return `${JSON.stringify(head).slice(0, -1)},"entries":[\n${entries.map((entry) => JSON.stringify(entry)).join(",\n")}\n]}\n`;
+}
+
 function write(root = APP_ROOT) {
   const index = buildIndex(root);
   fs.writeFileSync(OUTPUT_PATH, JSON.stringify(index, null, 2) + "\n", "utf8");
-  fs.writeFileSync(PLAQUE_OUTPUT_PATH, JSON.stringify(buildPlaqueSlugIndex(root), null, 2) + "\n", "utf8");
+  fs.writeFileSync(PLAQUE_OUTPUT_PATH, plaqueIndexText(buildPlaqueSlugIndex(root)), "utf8");
   return index;
 }
 

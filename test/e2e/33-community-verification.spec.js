@@ -46,7 +46,7 @@ test.describe("Community tree verification", () => {
     await test.step("it offers the community checks", async () => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       await expect(page.locator(".community-check")).toContainText("Help check this tree");
-      await expect(page.locator("[data-action='community-report']")).toHaveCount(6);
+      await expect(page.locator("[data-action='community-report']")).toHaveCount(7);
     });
     await test.step("the check block is one box above the Nearest section, with the alternatives folded", async () => {
       const box = page.locator(".community-check");
@@ -300,7 +300,7 @@ test.describe("Community tree verification", () => {
     await expect(page.locator("[data-action='community-report']")).toHaveCount(0);
     await expect(page.locator(".detail-top-row .community-status-problem-chip")).toContainText("1");
     await page.click("[data-action='community-change']");
-    await expect(page.locator("[data-action='community-report']")).toHaveCount(6);
+    await expect(page.locator("[data-action='community-report']")).toHaveCount(7);
     await expect(page.locator("[data-action='community-report'][data-status='NOT_HERE']")).toHaveClass(/is-chosen/);
     // Changing an answer opens the alternatives so the current one is in view.
     await expect(page.locator(".community-choices")).toBeVisible();
@@ -3121,7 +3121,8 @@ test.describe("Your Finds tile layout", () => {
     const placeholders = await boxes(page.locator(".community-skel-rows span"));
     expect(placeholders).toHaveLength(2);
     // Another screen's walk figures would ask for the checkpoints; ask here so the request is certainly in flight.
-    await page.evaluate(() => ensureWalkCheckpointsLoaded());
+    // Braces: it returns the request, which evaluate would otherwise wait for while this test still holds it.
+    await page.evaluate(() => { ensureWalkCheckpointsLoaded(); });
     release();
     // The loader redraws the screen in the same task that stores the data, so once it is stored the redraw has happened.
     await page.waitForFunction(() => walkCheckpointsData !== null);

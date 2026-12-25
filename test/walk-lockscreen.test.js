@@ -39,8 +39,19 @@ test("a walk with no tree checkpoints is its stops", () => {
   assert.equal(snapshot.completedAt, 9);
 });
 
+test("the walk snapshot carries the story each stop and tree tells on arrival, and none where there is nothing to say", () => {
+  const told = { ...walk, stops: [{ ...walk.stops[0], fact: "The gate was built in 1890" }, { ...walk.stops[1], fact: "Maybe", confidence: "low" }] };
+  const corner = { walk: "w", order: 2, lat: 51.606, lon: 0.016, feature: { type: "corner" } };
+  const snapshot = buildWalkSnapshot(told, {
+    journey: [...journey, { kind: "checkpoint", cp: corner }], progress: { reached: [] },
+    treeStory: (cp) => (cp.order === 1 ? "A pollard, 3.7 m round." : ""),
+  });
+  assert.deepEqual(snapshot.items.map((item) => item.story), ["The gate was built in 1890.", "A pollard, 3.7 m round.", undefined, undefined]);
+  assert.ok(!("story" in snapshot.items[2]) && !("story" in snapshot.items[3]));
+});
+
 // js/native.js in a page-like context: what the client can reach of the plugin, per platform.
-function nativeFor({ platform = "ios", plugin = true, launchUrl = null, clock = { now: 0 } } = {}) {
+function nativeFor({ platform = "ios", plugin = true, launchUrl = null, clock = { now: 0 }, sessionStorage } = {}) {
   const listeners = {};
   const App = {
     addListener: (event, handler) => { listeners[event] = handler; },
@@ -48,6 +59,7 @@ function nativeFor({ platform = "ios", plugin = true, launchUrl = null, clock = 
   };
   const window = {
     location: new URL("capacitor://localhost/"),
+    sessionStorage,
     addEventListener() {},
     Capacitor: platform === "web" ? undefined : {
       isNativePlatform: () => true, getPlatform: () => platform,
@@ -115,4 +127,36 @@ test("tapping the nearby-trees card opens the app at that tree", async () => {
   listeners.appUrlOpen({ url: "eppingforestfinds://tree/r123" });
   listeners.appUrlOpen({ url: "eppingforestfinds://tree/" });
   assert.deepEqual(opened, [{ treeKey: "r123" }]);
+});
+
+const END = "eppingforestfinds://end-walk/save-the-forest";
+
+test("End walk on the card is read only in the app's own link shape", async () => {
+  const { Native, listeners } = nativeFor();
+  const opened = [];
+  Native.walkActivity.onOpen((link) => opened.push({ ...link }));
+  await settled();
+  for (const url of [
+    "https://end-walk/save-the-forest",
+    "eppingforestfinds://end-walk/",
+    "eppingforestfinds://end-walk/a/b",
+    `${END}?x=1`,
+    `${END}#x`,
+    "eppingforestfinds://user@end-walk/save-the-forest",
+    "eppingforestfinds://end-walk/%E0%A4%A",
+    END,
+  ]) listeners.appUrlOpen({ url });
+  assert.deepEqual(opened, [{ walkId: "save-the-forest", endWalk: true }]);
+});
+
+test("a page reload does not replay the End walk link that launched the app", async () => {
+  const store = new Map();
+  const sessionStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
+  let opened = 0;
+  for (let load = 0; load < 2; load += 1) {
+    const { Native } = nativeFor({ launchUrl: END, sessionStorage });
+    Native.walkActivity.onOpen(() => { opened += 1; });
+    await settled();
+  }
+  assert.equal(opened, 1);
 });

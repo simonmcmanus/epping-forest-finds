@@ -89,7 +89,7 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
           await record(page);
           await strip(page).getByRole("link", { name: toLabel }).click();
           await expect(strip(page).locator("[aria-current='page']")).toHaveText(toLabel);
-          await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody [data-tab-slide-layer]") === null && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity)), "the content slide has settled").toBe(true);
+          await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody [data-tab-slide-layer]") === null && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity && !a.animationName?.startsWith("walk-"))), "the content slide has settled").toBe(true);
           const rec = await page.evaluate(() => window.__tabRec);
           expect(rec.ghosts, "no whole-screen ghost ever appears").toBe(0);
           expect(rec.targets.filter((t) => t.strip), "the strip is never animated").toHaveLength(0);
@@ -153,7 +153,8 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
     await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     await strip(page).getByRole("link", { name: "Nearby" }).click();
-    await expect(page.locator("#inspectorBody .nearby-summary")).toBeVisible();
+    await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
   });
 

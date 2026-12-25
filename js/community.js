@@ -4,6 +4,8 @@
 // server update (/api/community/overlay). Reports travel through the offline outbox (js/outbox.js).
 const COMMUNITY_DEVICE_KEY = "ff-community-device-v1";
 const COMMUNITY_LOCAL_KEY = "ff-community-local-v1";
+// Not under `ff-community-`: the sweep of a deleted id's records must not take it.
+const COMMUNITY_SPARE_DEVICE_KEY = "ff-spare-device-v1";
 const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
 const COMMUNITY_ADVENTURE_PAID_KEY = "ff-community-adventure-paid-v1";
@@ -33,6 +35,7 @@ const COMMUNITY_ICONS = {
   upload: '<path d="M17.5 18a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.4 9.04 4.5 4.5 0 0 0 7 18"/><path d="M12 12v7m0-7-2.5 2.5M12 12l2.5 2.5"/>',
   sprout: '<path d="M12 21v-9"/><path d="M12 12C12 8 9 6 4 6c0 4 3 6 8 6Z"/><path d="M12 14c0-3 2.5-5 8-5 0 3.5-3 5-8 5Z"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  pinOff: '<path d="M10 20s-5-4.6-5-8.5a5 5 0 0 1 10 0C15 15.4 10 20 10 20Z"/><circle cx="10" cy="11.5" r="1.6"/><circle cx="19" cy="19" r="2" stroke-dasharray="2 2"/>',
   arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
   leaf: '<path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z"/><path d="M5 19c2-5 5-8 9-10"/>',
@@ -85,6 +88,7 @@ function communityEarnInlineHtml(n, { upTo = false, prefix = false } = {}) {
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
 const COMMUNITY_TREE_CHOICES = [
   { status: "VERIFIED", label: "Verify", hint: "The tree and tag match", icon: "check" },
+  { status: "VERIFIED_OFFSET", label: "Pin a bit off", hint: "Tree is here, within 30m (logs your position)", icon: "pinOff", needsPosition: true },
   { status: "NO_TAG_LIKELY_SAME", label: "No tag", hint: "Looks right", icon: "tag" },
   { status: "NO_TAG_UNSURE", label: "No tag", hint: "Looks wrong", icon: "help" },
   { status: "DIFFERENT_TREE", label: "Different tree", hint: "Not the one shown", icon: "swap" },
@@ -95,6 +99,7 @@ const COMMUNITY_TREE_CHOICES = [
 const COMMUNITY_MOVED_CHOICE = { status: "MOVED", label: "I'm standing next to this tree (log my position)", hint: "Use this if the map has it in the wrong place", icon: "locate", needsPosition: true };
 const COMMUNITY_STATUS_TEXT = {
   VERIFIED: "Verified here",
+  VERIFIED_OFFSET: "Verified here, pin a bit off",
   NO_TAG_LIKELY_SAME: "No tag found (looks right)",
   NO_TAG_UNSURE: "No tag found (doubtful)",
   DIFFERENT_TREE: "A different tree is here",
@@ -112,6 +117,7 @@ const COMMUNITY_STATUS_TEXT = {
 };
 const COMMUNITY_STATUS_ICON = {
   VERIFIED: "check",
+  VERIFIED_OFFSET: "pinOff",
   NO_TAG_LIKELY_SAME: "tag",
   NO_TAG_UNSURE: "help",
   DIFFERENT_TREE: "swap",
@@ -127,6 +133,11 @@ const COMMUNITY_STATUS_ICON = {
   WRONG_CATEGORY: "swap",
   NEW_PLACE: "plus",
 };
+
+// A verify: the tree is there, whether or not its pin is a little off.
+function communityIsVerifyStatus(status) {
+  return status === "VERIFIED" || status === "VERIFIED_OFFSET";
+}
 
 const COMMUNITY_RANKS = [
   { min: 0, name: "Seedling", coin: "seedling" },
@@ -234,10 +245,23 @@ function communitySaveAccountDevice(account, deviceId) {
   communityMarksInvalidate();
 }
 
+// The id this browser uses when no account has its own: the first one it made, or the spare it took when a deletion
+// left that one to another account (communityForgetDevices).
+// Held in the page only when it could not be stored: a stored spare that another tab removes (a restored code) is gone.
+let communitySpareDeviceMemory = "";
+
+function communityBrowserDeviceId() {
+  try {
+    const spare = localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY);
+    if (spare) return spare;
+  } catch {}
+  return communitySpareDeviceMemory || communityPrimaryDeviceId();
+}
+
 // The id reports and score requests use right now: the signed-in account's own device id on this browser,
-// otherwise the browser's primary one.
+// otherwise the browser's own.
 function communityDeviceId() {
-  const primary = communityPrimaryDeviceId();
+  const primary = communityBrowserDeviceId();
   const account = communityReadAccount();
   if (account && account.signedIn && account.account) {
     const own = communityAccountDevices()[account.account];
@@ -384,7 +408,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     const key = event && event.key;
     // key is null when another tab cleared storage.
     if (key != null && !String(key).startsWith(COMMUNITY_LOCAL_KEY)
-      && key !== COMMUNITY_DEVICE_KEY && key !== COMMUNITY_ACCOUNT_KEY && key !== COMMUNITY_ACCOUNT_DEVICES_KEY) return;
+      && key !== COMMUNITY_DEVICE_KEY && key !== COMMUNITY_SPARE_DEVICE_KEY && key !== COMMUNITY_ACCOUNT_KEY && key !== COMMUNITY_ACCOUNT_DEVICES_KEY) return;
     communityMarksInvalidate();
     if (typeof communityMarksChanged === "function") communityMarksChanged();
   });
@@ -437,7 +461,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
     // says whether a snapshot already includes it. Until then (unsent, or an older record) the phone's times are used.
     const madeAt = Number(entry.serverTs) > 0 ? Number(entry.serverTs) : Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0);
     if (!(madeAt > generatedAt || waitingIds.has(entry.id))) continue;
-    if (entry.status === "VERIFIED") {
+    if (communityIsVerifyStatus(entry.status)) {
       // Only the server knows whether an adventure check was an eligible report (+10) or a plain verify (+1),
       // so the provisional figure counts the verify point and never overstates.
       pending.points += COMMUNITY_POINTS.verify;
@@ -777,6 +801,8 @@ function communityOpenBadgeLook(button) {
   window.addEventListener("popstate", onPop);
   cross.addEventListener("click", dismiss);
   close.addEventListener("click", dismiss);
+  // A pointer press on either button or the backdrop closes it: a double tap there must not reach the screen underneath.
+  overlay.addEventListener("click", (event) => { if (event.target === overlay || event.target.closest("button")) uiSwallowSecondTap(event); });
   modal.open();
   close.focus();
 }
@@ -801,10 +827,16 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   await communityWhenDeviceDecided(); // never stamp or file a report under an undecided device id
   const pointsBefore = typeof pointsHudBegin === "function" ? pointsHudBegin() : null;
   const real = typeof hasRealLocation === "function" && hasRealLocation();
+  // The iPhone lock screen card may already have sent this check without an answer: the same id, so it counts once.
+  const sentFromCard = kind === "tree" && target && typeof nearbyLockUseReportId === "function" ? nearbyLockUseReportId(target, communityDeviceId(), status) : "";
   // A confirmation at a moved tree's reported spot is judged on where the walker truly is (the same fix whose
   // accuracy is sent), not on the You marker, which is still gliding toward it.
-  const here = real ? (kind === "tree" && status === "MOVED_CONFIRMED" ? communityFixLatLon() : state.userLocation) : null;
-  const id = communityRandomId();
+  // A pin-off report's position and reported spot must be one fix (the server checks), so it too takes the raw one.
+  const here = real ? (kind === "tree" && (status === "MOVED_CONFIRMED" || status === "VERIFIED_OFFSET") ? communityFixLatLon() : state.userLocation) : null;
+  // The server pays the adventure reward only within COMMUNITY_NEAR_METRES of the listed position (a pin-off check
+  // may be made from further), so only such a check carries the flag and promises the reward.
+  adventure = adventure && Boolean(here) && distanceMetres(here.latitude, here.longitude, Number(targetLat), Number(targetLon)) <= COMMUNITY_NEAR_METRES;
+  const id = sentFromCard || communityRandomId();
   const payload = {
     id,
     deviceId: communityDeviceId(),
@@ -825,7 +857,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   };
   const local = communityReadLocal();
   const movedConfirm = kind === "tree" && status === "MOVED_CONFIRMED" && Boolean(target);
-  const key = movedConfirm ? communityMovedConfirmKey(target) : target || `new:${tagNumber || `${payload.lat},${payload.lon}`}`;
+  const key = movedConfirm ? communityMovedConfirmKey(target) : target || (tagNumber ? communityNewTreeKey(local, tagNumber) : `new:${payload.lat},${payload.lon}`);
   // A confirmation at a moved tree's reported spot is marked where the walker stood (the reported spot), not at the
   // listed position the payload carries as its target.
   const markAtFix = kind === "tree" && status === "MOVED_CONFIRMED" && payload.lat !== undefined;
@@ -840,21 +872,22 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
     ? !(Number.isFinite(Number(accuracy)) && Number(accuracy) <= COMMUNITY_MAX_ACCURACY_METRES && payload.lat !== undefined && payload.lon !== undefined
         && Number.isFinite(Number(newLat)) && Number.isFinite(Number(newLon))
         && distanceMetres(payload.lat, payload.lon, Number(newLat), Number(newLon)) <= COMMUNITY_MOVED_REACH_METRES)
-    : Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
+    : status !== "VERIFIED_OFFSET" && Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
   // A verify of a tree the shared overlay already shows as verified by someone else, or as disputed (someone confirmed it), pays the confirmation point
   // straight away on the server (a different person's near verify exists), so remember that for the optimistic
   // score. Not for a repeat report on a tree this device already reported (it earns nothing more).
   const priorEntry = communityOverlay.entries && communityOverlay.entries[target || key];
-  const others = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0
+  const others = kind === "tree" && communityIsVerifyStatus(status) && !far && !local[key] && communityOverlay.generatedAt > 0
     && (communityIsConflicted(target) || (Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed")));
   // A confirmation at a reported spot whose paid places are taken is saved but promises no coins.
   const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysCoins(priorEntry);
+  const replaced = local[key];
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
-  if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[key]);
+  if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[key], replaced);
   communityRefreshStatusSlots();
   // A verified checkpoint tree turns its walk coin from available to earned on the open walk screen.
-  if (kind === "tree" && status === "VERIFIED" && !far && typeof walkCheckpointVerified === "function") walkCheckpointVerified();
+  if (kind === "tree" && communityIsVerifyStatus(status) && !far && typeof walkCheckpointVerified === "function") walkCheckpointVerified(key);
   if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
   // The local record above is what the screen shows; queueing (an IndexedDB write) can be slow, so it
   // never holds the optimistic state back.
@@ -863,6 +896,45 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
     .catch(() => {});
   if (typeof requestDraw === "function") requestDraw();
   return local[key];
+}
+
+// A verify the iPhone lock screen card sent and the server accepted (js/nearby-lockscreen.js): recorded here as the app's
+// own verify is, under the device id it was sent with, and not queued, since the server has it. `lat`/`lon` are the
+// tree's. True once it is on record.
+function communityNoteLockScreenVerify({ id, target, deviceId, lat, lon, ts, serverTs, adventure }) {
+  if (!id || !target || !deviceId) return false;
+  const scope = deviceId === communityPrimaryDeviceId() ? COMMUNITY_LOCAL_KEY : `${COMMUNITY_LOCAL_KEY}:${deviceId}`;
+  const read = () => { try { return JSON.parse(localStorage.getItem(scope)) || {}; } catch { return {}; } };
+  const local = read();
+  const prior = local[target];
+  // Already recorded, or the reader has said something newer about this tree since.
+  if (prior && !prior.failed && (prior.id === id || Number(prior.ts) >= ts)) return true;
+  const mine = deviceId === communityDeviceId();
+  const shared = mine && communityOverlay.entries && communityOverlay.entries[target];
+  const others = mine && !prior && communityOverlay.generatedAt > 0 && (communityIsConflicted(target) || Boolean(shared && (shared.s === "verified" || shared.s === "confirmed")));
+  local[target] = { id, status: "VERIFIED", ts, lat, lon, sentAt: serverTs || Date.now(), ...(serverTs ? { serverTs } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}) };
+  if (mine) {
+    communityWriteLocal(local);
+    if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[target], prior);
+    if (typeof walkCheckpointVerified === "function") walkCheckpointVerified(target);
+    communityRefreshSections();
+    communityRefreshStatusSlots();
+    communityPointsHudSync();
+    communityRefreshScore();
+  } else {
+    // Sent before the account on this browser changed: it belongs to that account's history.
+    try { localStorage.setItem(scope, JSON.stringify(local)); } catch {}
+    communityMarksInvalidate();
+  }
+  return Boolean(read()[target] && read()[target].id === id);
+}
+
+// The server holds the card's report but could not add it to this device's list: the same id sent again does that. It
+// carries no position, as the server keeps the report it has.
+async function communityResendLockScreenVerify({ id, target, deviceId, lat, lon, adventure }) {
+  const payload = { id, deviceId, kind: "tree", target, status: "VERIFIED", targetLat: lat, targetLon: lon, ...(adventure ? { adventure: true } : {}) };
+  await outboxAdd({ id, url: COMMUNITY_REPORT_URL, payload });
+  if (navigator.onLine) outboxFlush();
 }
 
 // A place report is also posted to the community ledger (the admin map's Reports layer reads it; nothing
@@ -906,6 +978,11 @@ function communityBadgeHtml(entry) {
 // --- A tree others say has moved: the reported spot, shown beside the official record, never instead of it ---
 // Everything a walker reads about it is here, so the wording is easy to change.
 const COMMUNITY_MOVED_COPY = {
+  confirmed: (n) => `Moved, confirmed by ${n} people`,
+  confirmedWhere: (metres, direction) => `The map shows it where they found it, about ${formatDistance(metres)} ${direction} of the listed position.`,
+  listedPosition: (lat, lon) => `Listed position: ${lat.toFixed(5)}, ${lon.toFixed(5)}`,
+  record: (number) => `Register record ${number}. The official record is unchanged.`,
+  openListed: "Open the listed position in Maps",
   title: "Questioned by the community",
   explain: "People say this tree is at a different place from where the register has it.",
   unchanged: "The official record is unchanged.",
@@ -972,7 +1049,9 @@ function communityMovedMine(local, target) {
 function communityMovedConfirmPays(entry, target, overlay = communityOverlay) {
   if (!entry || entry.unpaid) return false;
   if (!target || !(overlay && overlay.generatedAt > 0 && overlay.entries)) return true;
-  return communityMovedPaysCoins(overlay.entries[target]);
+  const shown = overlay.entries[target];
+  // A confirmed move still counts confirmations at its spot.
+  return communityMovedPaysCoins(shown && shown.s === "moved" ? { ...shown, s: "questioned" } : shown);
 }
 
 // The tree for a register record number, from the same record map the Community screen's marks use.
@@ -1196,7 +1275,40 @@ function communityMovedSignature(moved) {
   return [moved.n, moved.mv, moved.lat, moved.lon, moved.tlat, moved.tlon, mine ? mine.status : "", communityEnabled()].join("|");
 }
 
+// This tree's confirmed move, or null.
+function communityConfirmedMove(target) {
+  const entry = communityOverlay.entries && communityOverlay.entries[target];
+  return entry && entry.s === "moved" && communityEnabled() ? entry : null;
+}
+
+// The detail view of a tree drawn at its new position: who confirmed it, and the register's number and position.
+function communityConfirmedMoveHtml(target, move) {
+  const record = target.slice(5);
+  const tree = communityTreeForRecord(record);
+  const listed = tree && tree.listed;
+  const tlat = Number.isFinite(move.tlat) ? move.tlat : listed ? listed.latitude : NaN;
+  const tlon = Number.isFinite(move.tlon) ? move.tlon : listed ? listed.longitude : NaN;
+  const known = Number.isFinite(tlat) && Number.isFinite(tlon);
+  const title = COMMUNITY_MOVED_COPY.confirmed(move.n);
+  return `<section class="community-badge community-badge-questioned community-moved-confirmed" aria-label="${escapeHtml(title)}">
+      ${communityIcon("locate")}
+      <div class="community-moved-body">
+        <p><strong>${escapeHtml(title)}</strong>${known ? `<span>${escapeHtml(COMMUNITY_MOVED_COPY.confirmedWhere(distanceMetres(tlat, tlon, move.lat, move.lon), communityMovedDirection(tlat, tlon, move.lat, move.lon)))}</span><span>${escapeHtml(COMMUNITY_MOVED_COPY.listedPosition(tlat, tlon))}</span>` : ""}<span>${escapeHtml(COMMUNITY_MOVED_COPY.record(record))}</span></p>
+        ${known ? `<div class="community-moved-links">${externalLinkHtml(`https://maps.google.com/?q=${tlat.toFixed(6)},${tlon.toFixed(6)}`, COMMUNITY_MOVED_COPY.openListed, { className: "community-link community-moved-maps" })}</div>` : ""}
+      </div>
+    </section>`;
+}
+
+function communityMovedSlotSignature(target) {
+  const move = communityConfirmedMove(target);
+  if (move) return ["confirmed", move.n, move.lat, move.lon, move.tlat, move.tlon].join("|");
+  const moved = communityMovedReports().find((m) => m.target === target);
+  return moved && communityEnabled() ? communityMovedSignature(moved) : "";
+}
+
 function communityMovedBlockHtml(target) {
+  const move = communityConfirmedMove(target);
+  if (move) return communityConfirmedMoveHtml(target, move);
   const moved = communityMovedReports().find((m) => m.target === target);
   if (!moved || !communityEnabled()) return "";
   const people = `${moved.n} ${moved.n === 1 ? "person has" : "people have"} reported it`;
@@ -1219,8 +1331,7 @@ function communityMovedBlockHtml(target) {
 }
 
 function communityMovedSlotHtml(target) {
-  const moved = communityMovedReports().find((m) => m.target === target);
-  const signature = moved ? communityMovedSignature(moved) : "";
+  const signature = communityMovedSlotSignature(target);
   return `<div class="community-moved-slot" data-moved-target="${escapeHtml(target)}" data-moved-signature="${escapeHtml(signature)}">${communityMovedBlockHtml(target)}</div>`;
 }
 
@@ -1228,8 +1339,7 @@ function communityMovedSlotHtml(target) {
 function communityRefreshMovedBlocks() {
   communityLiveAll(".community-moved-slot").forEach((slot) => {
     const target = slot.dataset.movedTarget;
-    const moved = communityMovedReports().find((m) => m.target === target);
-    const signature = moved && communityEnabled() ? communityMovedSignature(moved) : "";
+    const signature = communityMovedSlotSignature(target);
     if ((slot.dataset.movedSignature || "") === signature) return;
     slot.dataset.movedSignature = signature;
     slot.innerHTML = communityMovedBlockHtml(target);
@@ -1313,7 +1423,7 @@ function communityVerifiedEntry(target) {
   // A recognised questioned entry is rendered by communityProblemEntry() first. For any other
   // stale or unfamiliar entry, keep the reporter's own optimistic confirmation visible.
   if (entry && !shared && entry.s === "questioned") return null;
-  if (!mine || mine.status !== "VERIFIED") return shared;
+  if (!mine || !communityIsVerifyStatus(mine.status)) return shared;
   if (!shared) return { s: "verified", n: 1, optimistic: true };
   const pending = mine.ts > (communityOverlay.generatedAt || 0);
   return pending ? { ...shared, n: shared.n + 1, optimistic: true } : shared;
@@ -1328,7 +1438,9 @@ function communityProblemEntry(target) {
   // A recognised verified entry is rendered by communityVerifiedEntry() after this check. For
   // any other stale or unfamiliar entry, keep the reporter's own optimistic problem visible.
   if (entry && !shared && (entry.s === "verified" || entry.s === "confirmed")) return null;
-  if (!shared && mine && mine.status && mine.status !== "VERIFIED") {
+  // On a moved tree the walker's own problem report still shows, except the "moved" claim the move already answers.
+  if (entry && entry.s === "moved" && mine && mine.status === "MOVED" && !(mine.ts > (communityOverlay.generatedAt || 0))) return null;
+  if (!shared && mine && mine.status && !communityIsVerifyStatus(mine.status)) {
     return { s: "questioned", st: mine.status, n: 1, optimistic: true };
   }
   return shared;
@@ -1678,10 +1790,11 @@ function communityStatusRowState(status) {
 
 // A report that says "yes, this is right": a verify, a place confirmation, or a confirmation at a moved tree's reported spot.
 function communityStatusIsPositive(status) {
-  return status === "VERIFIED" || status === "OPEN_CONFIRMED" || status === "MOVED_CONFIRMED";
+  return communityIsVerifyStatus(status) || status === "OPEN_CONFIRMED" || status === "MOVED_CONFIRMED";
 }
 
 function communityRefreshStatusSlots() {
+  communitySyncMovedPositions();
   // Whatever just changed (the overlay, a report, the gate, the account), the high-value answers are redone.
   communityHighValueChanged();
   const slotLocal = communityReadLocal();
@@ -1799,6 +1912,7 @@ function communityToggleMore(button) {
 // reporting from anywhere is allowed.
 const COMMUNITY_NEAR_METRES = 10;
 const COMMUNITY_MOVED_REACH_METRES = 30; // the server's MOVED_TO_REPORTED_METRES: the fix must be this close to the claimed spot
+const COMMUNITY_OFFSET_TOO_FAR = `You're more than ${COMMUNITY_MOVED_REACH_METRES}m from the pin. Use “I'm standing next to this tree” instead.`;
 
 function communityRange(lat, lon) {
   if (!(typeof hasRealLocation === "function" && hasRealLocation()) || !Number.isFinite(lat) || !Number.isFinite(lon)) return { state: "none" };
@@ -1875,8 +1989,8 @@ function communityCardNoteKind(target, adventure, local, highValue) {
 // `payout` is what communityPayoutKind says the verify earns; it defaults to the high-value kind, which agrees with it
 // except for a tree others have already confirmed (it pays two but carries no cue).
 function communityPointsText(status, rangeState, adventure = false, highValue = "", payout = highValue) {
-  const paysAdventure = adventure && (!status || status === "VERIFIED");
-  const paysVerify = !status || status === "VERIFIED";
+  const paysAdventure = adventure && (!status || communityIsVerifyStatus(status));
+  const paysVerify = !status || communityIsVerifyStatus(status);
   if (rangeState !== "near") {
     // Out of range a check earns nothing yet, which reads as a put-down; say what arriving is worth instead.
     const worth = paysAdventure ? communityPointsPhrase(COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0))
@@ -1892,13 +2006,13 @@ function communityPointsText(status, rangeState, adventure = false, highValue = 
 // The "+N" chip that goes with communityPointsText: what the check earns right now.
 function communityPointsChipFor(status, rangeState, highValue = "", payout = highValue) {
   if (rangeState !== "near") return communityPointsChipHtml(0);
-  return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(payout)) : communityPointsChipHtml(COMMUNITY_POINTS.correction, { upTo: true });
+  return !status || communityIsVerifyStatus(status) ? communityPointsChipHtml(communityVerifyPoints(payout)) : communityPointsChipHtml(COMMUNITY_POINTS.correction, { upTo: true });
 }
 
 // On a high-value tree the card's own sentence carries the points, so a near verify's note only says where the
 // walker is; everything else (far, a problem report, the adventure) keeps its points line.
 function communityRangeNoteText(status, rangeState, adventure, highValue, payout = highValue) {
-  if (highValue && !adventure && (!status || status === "VERIFIED")) {
+  if (highValue && !adventure && (!status || communityIsVerifyStatus(status))) {
     if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES}m of this tree`;
     if (rangeState === "far") return ""; // the distance and the walking instruction carry it (communityDistanceHtml)
     if (rangeState === "none") return `Turn on location. Walk within ${COMMUNITY_NEAR_METRES}m to earn ${POINTS_CURRENCY.plural}.`;
@@ -1909,7 +2023,9 @@ function communityRangeNoteText(status, rangeState, adventure, highValue, payout
 // A MOVED correction counts from wherever the walker stands (their accurate fix is the evidence), so it
 // is never "outside the zone".
 function communityRangeFor(lat, lon, status) {
-  return status === "MOVED" ? { state: "near" } : communityRange(lat, lon);
+  if (status === "MOVED") return { state: "near" };
+  const range = communityRange(lat, lon);
+  return status === "VERIFIED_OFFSET" && range.metres <= COMMUNITY_MOVED_REACH_METRES ? { ...range, state: "near" } : range;
 }
 
 // True while the selected tree's arrival line (js/arrival.js) is on screen and the walker is within range.
@@ -1917,12 +2033,18 @@ function communityArrivalLineShowing(rangeState) {
   return rangeState === "near" && typeof arrivalLineShowingForTree === "function" && arrivalLineShowingForTree();
 }
 
-function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue = "", payout = highValue) {
+// A pin-off check from beyond the near zone verifies the tree but earns no adventure reward (server rule).
+function communityAdventurePays(adventure, lat, lon, status) {
+  return adventure && !(status === "VERIFIED_OFFSET" && communityRange(lat, lon).state !== "near");
+}
+
+function communityRangeNoteHtml(lat, lon, status, adventureTree = false, highValue = "", payout = highValue) {
+  const adventure = communityAdventurePays(adventureTree, lat, lon, status);
   const range = communityRangeFor(lat, lon, status);
   const arrived = communityArrivalLineShowing(range.state);
-  const key = `${range.state}|${status || ""}|${highValue}|${payout}|${arrived ? "arrived" : ""}`;
+  const key = `${range.state}|${status || ""}|${highValue}|${payout}|${arrived ? "arrived" : ""}${adventureTree && !adventure ? "|beyond" : ""}`;
   // The arrival line already says "You've arrived": the card does not repeat "you're within 10m" under it.
-  const text = arrived && highValue && !adventure && (!status || status === "VERIFIED") && range.state === "near" ? "" : communityRangeNoteText(status, range.state, adventure, highValue, payout);
+  const text = arrived && highValue && !adventure && (!status || communityIsVerifyStatus(status)) && range.state === "near" ? "" : communityRangeNoteText(status, range.state, adventure, highValue, payout);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
   const showsDistance = range.state === "far" || (range.state === "near" && !highValue && !arrived && Number.isFinite(range.metres));
@@ -1950,7 +2072,8 @@ function communityUpdateRangeNotes() {
     const highValue = communityCardSentenceKind(section.dataset.adventure === "1", communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local));
     const payout = communityPayoutKind(section.dataset.communityTarget);
     const rangeState = communityRangeFor(lat, lon, status).state;
-    const key = `${rangeState}|${status || ""}|${highValue}|${payout}|${communityArrivalLineShowing(rangeState) ? "arrived" : ""}`;
+    const beyond = section.dataset.adventure === "1" && !communityAdventurePays(true, lat, lon, status);
+    const key = `${rangeState}|${status || ""}|${highValue}|${payout}|${communityArrivalLineShowing(rangeState) ? "arrived" : ""}${beyond ? "|beyond" : ""}`;
     if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue, payout);
   });
 }
@@ -3114,26 +3237,38 @@ async function communityHandleChoiceNow(button, event) {
   if (button.dataset.needsPosition) {
     const fix = communityCurrentFix();
     if (!fix.ok) {
-      if (statusEl) statusEl.textContent = communityCorrectionHint();
+      communityShowRefusal(statusEl, communityCorrectionHint());
       return;
     }
     const here = communityFixLatLon();
+    // A pin that is only a little off: further than this it is the "I'm standing next to this tree" correction.
+    if (status === "VERIFIED_OFFSET" && distanceMetres(here.latitude, here.longitude, targetLat, targetLon) > COMMUNITY_MOVED_REACH_METRES) {
+      communityShowRefusal(statusEl, COMMUNITY_OFFSET_TOO_FAR);
+      return;
+    }
     newLat = Number(here.latitude.toFixed(6));
     newLon = Number(here.longitude.toFixed(6));
     accuracy = fix.accuracy;
   }
   // Felt at the tap itself, ahead of the save.
-  if (status === "VERIFIED") appHaptic("verify");
-  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && status === "VERIFIED", sourceEl: button });
+  if (communityIsVerifyStatus(status)) appHaptic("verify");
+  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && communityIsVerifyStatus(status), sourceEl: button });
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshStatusSlots();
   // The first-location adventure keeps its own +10 card on this screen, so that check stays put.
   if (section.dataset.adventure !== "1" && communityTreeDetailIsOpen(target)) {
-    communityReturnToNearbyWithReward(target, status === "VERIFIED", keyboard);
+    communityReturnToNearbyWithReward(target, communityIsVerifyStatus(status), keyboard);
     return;
   }
   communityAnswered(section, hadFocus);
+}
+
+// Why a tap sent nothing, scrolled into view: on a small phone the line sits below the choice that was tapped.
+function communityShowRefusal(statusEl, text) {
+  if (!statusEl) return;
+  statusEl.textContent = text;
+  if (typeof statusEl.scrollIntoView === "function") statusEl.scrollIntoView({ block: "nearest" });
 }
 
 function communityHandleChange(button) {
@@ -3148,9 +3283,100 @@ function communityHandleChange(button) {
 let communityOverlayInflight = null;
 let communityOverlayRefreshBound = false;
 
+// A confirmed move arrives as a questioned entry flagged `moved` (so older apps still show it); here it is its own
+// state, "moved", so nothing treats the tree as questioned.
+function communityOverlayEntries(entries) {
+  const out = {};
+  for (const [target, entry] of Object.entries(entries)) {
+    out[target] = entry && entry.moved === true && entry.s === "questioned" && Number.isFinite(entry.lat) && Number.isFinite(entry.lon)
+      ? { ...entry, s: "moved" } : entry;
+  }
+  return out;
+}
+
+// The trees with a confirmed move are drawn where people found them: their position is replaced everywhere the app
+// reads one (map, Nearby, search, routes), with the register's kept on `listed`. A moved tree is a new object in a new
+// array, so everything cached by array identity is rebuilt. Returns the same array when nothing changes.
+function communityTreesAtMovedPositions(trees, entries, enabled) {
+  let changed = false;
+  const next = trees.map((tree) => {
+    const entry = enabled ? entries[communityTreeTarget(tree)] : null;
+    const move = entry && entry.s === "moved" ? entry : null;
+    if (!move && !tree.listed) return tree;
+    const at = move ? { latitude: move.lat, longitude: move.lon } : tree.listed;
+    const people = move ? move.n : 0;
+    if (move && tree.latitude === at.latitude && tree.longitude === at.longitude && tree.movedPeople === people) return tree;
+    changed = true;
+    const { listed, movedPeople, ...rest } = tree;
+    const moved = { ...rest, latitude: at.latitude, longitude: at.longitude, point: move ? projectLonLat(at.longitude, at.latitude) : at.point };
+    if (move) Object.assign(moved, { listed: listed || { latitude: tree.latitude, longitude: tree.longitude, point: tree.point }, movedPeople: people });
+    return moved;
+  });
+  return changed ? next : trees;
+}
+
+// The moved trees on the map, with their label, for the draw pass (no allocation per frame).
+let communityConfirmedMoves = [];
+
+// Walk checkpoints beside a moved tree move with it, so the walk's pin and tick agree with the tree's check card.
+// Returns the same data when nothing changes.
+function communityCheckpointsAtMovedPositions(data, trees) {
+  if (!data || !Array.isArray(data.checkpoints) || !Array.isArray(trees)) return data;
+  const moved = new Map(trees.filter((tree) => tree.listed).map((tree) => [String(tree.recordNumber), tree]));
+  let changed = false;
+  const checkpoints = data.checkpoints.map((cp) => {
+    const tree = cp.feature && cp.feature.type === "veteran-tree" ? moved.get(String(cp.feature.recordNumber)) : null;
+    if (!tree && !cp.listed) return cp;
+    const at = tree ? { lat: tree.latitude, lon: tree.longitude } : cp.listed;
+    if (tree && cp.lat === at.lat && cp.lon === at.lon) return cp;
+    changed = true;
+    const { listed, ...rest } = cp;
+    return tree ? { ...rest, ...at, listed: listed || { lat: cp.lat, lon: cp.lon } } : { ...rest, ...at };
+  });
+  return changed ? { ...data, checkpoints } : data;
+}
+
+function communitySyncCheckpoints() {
+  if (typeof walkCheckpointsData === "undefined") return;
+  const next = communityCheckpointsAtMovedPositions(walkCheckpointsData, state.trees);
+  if (next === walkCheckpointsData) return;
+  walkCheckpointsData = next;
+  if (typeof walkScreen === "function" && walkScreen()) renderWalkScreen({ inPlace: true });
+}
+
+// Brings state.trees in step with the overlay (and the gate). Cheap when no tree has moved.
+function communitySyncMovedPositions() {
+  if (typeof state === "undefined" || !Array.isArray(state.trees)) return;
+  const entries = (communityOverlay && communityOverlay.entries) || {};
+  if (!communityConfirmedMoves.length && !Object.values(entries).some((e) => e && e.s === "moved")) return;
+  const before = state.trees;
+  const after = communityTreesAtMovedPositions(before, entries, communityEnabled());
+  if (after === before && communityConfirmedMoves.every((m) => after.includes(m.tree))) return;
+  state.trees = after;
+  communityConfirmedMoves = after.filter((tree) => tree.listed)
+    .map((tree) => ({ tree, listedPoint: tree.listed.point, point: tree.point, label: COMMUNITY_MOVED_COPY.confirmed(tree.movedPeople) }));
+  communityMovedInvalidate();
+  communitySyncCheckpoints();
+  // The adventure's reward is measured from the register, so it is not offered (or kept on offer) for a moved tree.
+  if (after !== before && typeof treeAdventureActiveTarget === "function") {
+    const active = treeAdventureActiveTarget();
+    if (active && communityConfirmedMove(active.target)) treeAdventureDismiss();
+  }
+  if (after === before) return;
+  // An open tree that moved is drawn again, so its distance, Maps link and check use the new position.
+  const open = state.selected && state.selected.type === "tree" ? state.selected.item : null;
+  const index = open ? before.indexOf(open) : -1;
+  if (index >= 0 && after[index] !== open) {
+    state.selected.item = after[index];
+    if (typeof showTreeDetails === "function") showTreeDetails(after[index], typeof distanceFromUser === "function" ? distanceFromUser(after[index]) : null);
+  }
+  if (typeof scheduleInteractiveDataChange === "function") scheduleInteractiveDataChange();
+  if (typeof requestDraw === "function") requestDraw();
+}
+
 function communityApplyOverlay(data) {
   if (!data || typeof data.entries !== "object") return;
-  communityOverlay = { generatedAt: data.generatedAt || 0, entries: data.entries, payouts: data.payouts && typeof data.payouts === "object" ? data.payouts : {}, conflicts: new Set(Array.isArray(data.conflicts) ? data.conflicts : []) };
+  communityOverlay = { generatedAt: data.generatedAt || 0, entries: communityOverlayEntries(data.entries), payouts: data.payouts && typeof data.payouts === "object" ? data.payouts : {}, conflicts: new Set(Array.isArray(data.conflicts) ? data.conflicts : []) };
   communityMarksInvalidate(); // the Community screen's "Reported here" marks come from the overlay
   communityHighValueChanged(); // the cards below read the high-value answers
   communityRefreshSections({ keepOpenForms: true });
@@ -3214,8 +3440,10 @@ async function communityRefreshScore(force = true) {
       localStorage.removeItem(atKey); // and that scope was never refreshed, so it is not fresh
       return;
     }
+    const previous = communityReadScore();
     // Always stored with `keptRank`, so it is never mistaken for a score stored before the targets were raised.
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify({ ...score, keptRank: Number(score.keptRank) || 0 }));
+    if (typeof badgeMomentScoreSynced === "function") badgeMomentScoreSynced(previous);
     communityHighValueChanged();
     communityPointsHudSync();
   } catch {}
@@ -3277,13 +3505,15 @@ async function communityAdoptServerReports(deviceId) {
   const local = {};
   for (const r of data.reports) {
     // The same slot rule as the log merge, so a confirmation never takes the place of a verify of the same tree.
-    const key = r.target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(r.target) : r.target || (r.tagNumber ? `new:${r.tagNumber}` : null);
+    const key = r.target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(r.target) : r.target || (r.tagNumber ? communityNewTreeKey({ ...communityReadLocal(), ...local }, r.tagNumber) : null);
     if (!key || local[key]) continue;
     local[key] = { id: r.id, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, counted: true, ...(r.kind === "place" ? { kind: "place" } : {}), ...(r.tagNumber ? { name: `Tree ${r.tagNumber}` } : {}) };
   }
   await communityWhenDeviceDecided();
   if (communityRequestScope() !== scope) return null; // the scope changed while the reports were being fetched
-  communityWriteLocal({ ...local, ...communityReadLocal() });
+  const adopt = () => communityWriteLocal({ ...local, ...communityReadLocal() });
+  if (typeof badgeMomentSyncLog === "function") badgeMomentSyncLog(adopt);
+  else adopt();
   communityRefreshStatusSlots();
   return Object.keys(local).length;
 }
@@ -3304,6 +3534,8 @@ async function communityRestore() {
     // A code nothing was ever reported under is most likely mistyped: switching to it would leave the coins behind.
     if (!adopted) return say("No reports found for that code. Check it and try again. Nothing on this device has changed.");
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
+    localStorage.removeItem(COMMUNITY_SPARE_DEVICE_KEY);
+    communitySpareDeviceMemory = "";
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
@@ -3535,6 +3767,8 @@ if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("outbox:change", () => {
     if (document.getElementById("communityContributions") && typeof communityRenderContributions === "function") communityRenderContributions();
   });
+  window.addEventListener("outbox:device-deleted", (event) => { communityForgetDeletedDevice(event.detail.deviceId); });
+  window.addEventListener("outbox:confirm-hold", () => { communityRefreshAccount().catch(() => {}); });
   window.addEventListener("outbox:sent", (event) => {
     const detail = event.detail;
     if (!detail || !detail.item) return;
@@ -3594,6 +3828,14 @@ function communityTagUnusable(tag) {
 }
 function communityKnownTreeForTag(tag) {
   return (state.trees || []).find((tree) => tree.tagNumber != null && normalizeTreeNumber(tree.tagNumber) === normalizeTreeNumber(tag));
+}
+// The device's record key for a new tree: the one it already holds for that tag, however many zeros were typed.
+function communityNewTreeKey(local, tag) {
+  // A device can hold both spellings, so the record under this exact one comes first.
+  if (Object.prototype.hasOwnProperty.call(local, `new:${tag}`)) return `new:${tag}`;
+  const wanted = normalizeTreeNumber(tag);
+  const held = Object.keys(local).find((key) => key.startsWith("new:") && !key.includes(",") && normalizeTreeNumber(key.slice(4)) === wanted);
+  return held || `new:${tag}`;
 }
 function communityTagKnownText(tag, known) {
   return `Tag ${tag} is already on the map (${treeDisplayName(known)}). Open that tree and check it instead.`;
@@ -4370,7 +4612,7 @@ function communityRelativeDay(ts, now = Date.now()) {
 // What one Your Finds row earned, worked out from the local record and its outcome with the same rules as the
 // server (COMMUNITY_POINTS). `earned` lines add up to `total`; `later` lines are points that can still arrive and
 // are never counted. A rule the device cannot know is listed in `unknown`, never guessed.
-const COMMUNITY_REGISTER_STATUSES = ["NEW_TREE", "NOT_HERE", "MOVED"];
+const COMMUNITY_REGISTER_STATUSES = ["NEW_TREE", "NOT_HERE", "MOVED", "VERIFIED_OFFSET"];
 const COMMUNITY_CORRECTION_NAMES = { NOT_HERE: "not here", MOVED: "moved", DIFFERENT_TREE: "different tree", NO_TAG_UNSURE: "no tag", NO_TAG_LIKELY_SAME: "no tag" };
 // `known` is false when no outcome has come from the server for this find (outcome is then only a default).
 // `final` marks a find that can never earn (the panel says "+0 points", not "so far"); `atLeast` marks a total that
@@ -4429,14 +4671,18 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
       final = true;
     } else if (outcome === "confirmed") earned.push(["Confirmed a moved tree at its reported spot", P.movedConfirm]);
     else { none = `Confirming at the reported spot earns ${communityPointsPhrase(P.movedConfirm)} once it is checked.`; later.push(["Confirmed at the reported spot", P.movedConfirm]); }
-  } else if (entry.status === "VERIFIED" && entry.adventure && !known && !adventurePaid) {
+  } else if (communityIsVerifyStatus(entry.status) && entry.adventure && !known && !adventurePaid) {
     // The server pays +10 for an eligible adventure check and +1 otherwise, and has not listed this report yet: the
     // device cannot tell which, so no number is shown until it answers.
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`);
-  } else if (entry.status === "VERIFIED") {
+  } else if (communityIsVerifyStatus(entry.status)) {
     // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
     const paid = Boolean(entry.adventure && adventurePaid);
-    earned.push([paid ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES}m`, paid ? P.adventure : P.verify]);
+    // A pin-off check can be made from further out than an ordinary verify.
+    const verified = entry.status === "VERIFIED_OFFSET"
+      ? `Verified a tree within ${COMMUNITY_MOVED_REACH_METRES}m of its pin`
+      : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES}m`;
+    earned.push([paid ? "First nearby-tree adventure" : verified, paid ? P.adventure : P.verify]);
     if (firstPaid) earned.push(firstLine);
     if (serverSaid ? confirmPaid : outcome === "confirmed" || outcome === "validated") earned.push(["Another person confirmed the same tree", P.verifyConfirmed]);
     else later.push(["Another person confirms the same tree", P.verifyConfirmed]);
@@ -4697,7 +4943,7 @@ function communityMergeRemoteReports(local, remote, waitingIds = new Set()) {
     const kind = r.kind === "place" || r.kind === "feedback" ? r.kind : "tree";
     const target = typeof r.target === "string" && /^(tree|place):\S{1,74}$/.test(r.target) ? r.target : null;
     const tag = typeof r.tagNumber === "string" || typeof r.tagNumber === "number" ? String(r.tagNumber).trim().slice(0, 20) : "";
-    const key = target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(target) : target || (kind === "feedback" ? `feedback:${r.id}` : tag ? `new:${tag}` : null);
+    const key = target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(target) : target || (kind === "feedback" ? `feedback:${r.id}` : tag ? communityNewTreeKey(merged, tag) : null);
     const ts = Number(r.ts);
     if (!key || !Number.isFinite(ts)) continue;
     const existing = merged[key];
@@ -4732,7 +4978,7 @@ function communityStoreOlderPaid(local, remote) {
     if (!(paidCoin ? Object.prototype.hasOwnProperty.call(COMMUNITY_STATUS_TEXT, r.status) : r.outcome === "validated" && COMMUNITY_REGISTER_STATUSES.includes(r.status))) continue;
     const target = typeof r.target === "string" && /^tree:\S{1,74}$/.test(r.target) ? r.target : null;
     const tag = typeof r.tagNumber === "string" || typeof r.tagNumber === "number" ? String(r.tagNumber).trim().slice(0, 20) : "";
-    const key = target || (!r.target && tag ? `new:${tag}` : null);
+    const key = target || (!r.target && tag ? communityNewTreeKey(local, tag) : null);
     const ts = Number(r.ts);
     // Only when a newer report holds the tree's record; otherwise the record itself is this report.
     if (!key || !Number.isFinite(ts) || !local[key]) continue;
@@ -4750,6 +4996,7 @@ function communityStoreOlderPaid(local, remote) {
 // Entries that came from the server rather than from this device. Dropped when the signed-in account
 // changes, so one person's history is never shown to the next person to use the same browser.
 function communityClearRemoteEntries() {
+  if (typeof communityLeaderboardClear === "function") communityLeaderboardClear();
   const local = communityReadLocal();
   let changed = false;
   for (const [key, entry] of Object.entries(local)) {
@@ -4797,7 +5044,8 @@ async function communityRefreshLog() {
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
     const olderChanged = communityStoreOlderPaid(merged.local, data.reports);
     if (merged.changed || olderChanged) {
-      if (merged.changed) communityWriteLocal(merged.local);
+      if (merged.changed && typeof badgeMomentSyncLog === "function") badgeMomentSyncLog(() => communityWriteLocal(merged.local));
+      else if (merged.changed) communityWriteLocal(merged.local);
       communityRefreshStatusSlots();
       communityPointsHudSync();
       communityMarksChanged();
@@ -5163,10 +5411,171 @@ async function communityPostLink(deviceId) {
     throw error;
   });
   if (!response) return { ok: false, status: 0, error: "" };
-  return { ok: response.ok, status: response.status, error: response.ok ? "" : (await response.json().catch(() => ({}))).error || "" };
+  const body = response.ok ? {} : await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, error: body.error || "", deviceDeleted: response.status === 410 && Boolean(body.deviceDeleted) };
 }
 
 const COMMUNITY_NATIVE_ACCOUNT_NOTE = `Your ${POINTS_CURRENCY.plural} stay on this device. Signing in isn't available in the app yet.`;
+
+// --- Deleting the account (Settings > Your account; spec-community.md "Data deletion") ---
+const COMMUNITY_DELETE_URL = "/api/auth/delete-account";
+// A request that ran out of time answers "not finished"; the same request carries on where it stopped.
+const COMMUNITY_DELETE_ATTEMPTS = 3;
+
+// How often this page has been told the account was deleted (communityRefreshAccountOnce).
+let communityDeletionsSeen = 0;
+
+// The hash the server names a deleted device id by (lib/deleted-devices.js), or "" where the browser cannot hash.
+async function communityDeviceHash(id) {
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`ff-device:${id}`));
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  } catch { return ""; }
+}
+
+// Everything this browser holds under deleted device ids is forgotten, so nothing of it is sent again or shown:
+// their reports, score, history and queued uploads, and the ids themselves (a new one is made when next needed).
+async function communityForgetDevices(gone) {
+  await outboxPurge((item) => Boolean(item.payload) && gone.has(item.payload.deviceId));
+  const devices = communityAccountDevices();
+  for (const [key, id] of Object.entries(devices)) {
+    if (gone.has(id)) { delete devices[key]; delete communityAccountDevicesMemory[key]; }
+  }
+  try {
+    const primary = communityPrimaryDeviceId();
+    // Whether a scoped key (communityScoped) belongs to a deleted id.
+    const isGone = (key) => { const colon = key.indexOf(":"); return gone.has(colon < 0 ? primary : key.slice(colon + 1)); };
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith("ff-community-") || [COMMUNITY_NUDGE_OFF_KEY, COMMUNITY_ACCOUNT_DEVICES_KEY, COMMUNITY_ACCOUNT_KEY, COMMUNITY_LINKED_KEY].includes(key)) continue;
+      if (isGone(key)) localStorage.removeItem(key);
+    }
+    if (typeof badgeMomentForget === "function") badgeMomentForget(isGone);
+    if (typeof collectionsForgetPending === "function") collectionsForgetPending(isGone);
+    if (gone.has(String(localStorage.getItem(COMMUNITY_LINKED_KEY)).split("|")[0])) localStorage.removeItem(COMMUNITY_LINKED_KEY);
+    localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices));
+  } catch {}
+  if (gone.has(communityVolatileDeviceId)) communityVolatileDeviceId = null;
+  if (gone.has(communitySpareDeviceMemory)) communitySpareDeviceMemory = "";
+  try { if (gone.has(localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY))) localStorage.removeItem(COMMUNITY_SPARE_DEVICE_KEY); } catch {}
+  // Someone else's account holds the id this browser would fall back to: nothing more is sent under it.
+  if (Object.values(communityAccountDevices()).includes(communityBrowserDeviceId())) {
+    const spare = communityRandomId();
+    let kept = false;
+    try {
+      localStorage.setItem(COMMUNITY_SPARE_DEVICE_KEY, spare);
+      kept = localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY) === spare;
+    } catch {}
+    communitySpareDeviceMemory = kept ? "" : spare;
+  }
+  communityPreviousVisits.clear();
+  communityOutboxIds = new Set();
+  communityMarksInvalidate();
+  communityHighValueChanged();
+  communityPointsHudSync();
+}
+
+// The server refused this id as deleted. Only an id this browser still uses needs forgetting.
+async function communityForgetDeletedDevice(deviceId) {
+  if (![communityPrimaryDeviceId(), communityBrowserDeviceId(), ...Object.values(communityAccountDevices())].includes(deviceId)) return;
+  await communityForgetDevices(new Set([deviceId]));
+  communityRefreshStatusSlots();
+  // Signed in: the account may be what was deleted. Not awaited (the account check itself calls this), but a report
+  // sent next waits for it (communityWhenDeviceDecided).
+  const account = communityReadAccount();
+  if (account && account.signedIn) communityRefreshAccount().catch(() => {});
+}
+
+// The account is gone. `answer` names the sign-ins (`accounts`, merged ones included) and device-id hashes (`devices`)
+// that went. Another account's records on a shared browser are left alone, as are preferences and what was never tied
+// to an account (walk progress, visit history).
+async function communityForgetDeletedAccount(account, answer = {}) {
+  const accounts = new Set(answer.accounts && answer.accounts.length ? answer.accounts : [account]);
+  const hashes = new Set(answer.devices || []);
+  const devices = communityAccountDevices();
+  const primary = communityPrimaryDeviceId();
+  const others = new Set(Object.entries(devices).filter(([key]) => !accounts.has(key)).map(([, id]) => id));
+  const gone = new Set([...accounts].map((key) => devices[key]).filter(Boolean));
+  // An account with no device record here acts as the browser's own id. Where the server names the devices that went
+  // (none included) and this browser can hash, only those names say whether that id goes.
+  const named = Array.isArray(answer.devices) && Boolean(await communityDeviceHash(primary));
+  if (!named && account && accounts.has(account) && !devices[account] && !others.has(primary)) gone.add(primary);
+  for (const id of new Set([primary, communityBrowserDeviceId(), ...Object.values(devices)])) {
+    if (hashes.has(await communityDeviceHash(id))) gone.add(id);
+  }
+  // The server named the devices that went, so the browser's first id stays unless it is one of them.
+  const primaryHash = hashes.size ? await communityDeviceHash(primary) : "";
+  if (primaryHash && !hashes.has(primaryHash)) gone.delete(primary);
+  for (const key of accounts) { delete devices[key]; delete communityAccountDevicesMemory[key]; }
+  try { localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices)); } catch {}
+  await communityForgetDevices(gone);
+  communityAccountMemory = { signedIn: false };
+  // The testers' board and the chosen name held in the page were that account's.
+  if (typeof communityLeaderboardClear === "function") communityLeaderboardClear();
+  communityFeaturesMemory = { community: false, at: Date.now(), v: 2 };
+  try {
+    for (const key of [COMMUNITY_ACCOUNT_KEY, COMMUNITY_LINKED_KEY, "ff-beta-name-v1", "ff-beta-welcome-v1"]) localStorage.removeItem(key);
+    localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory));
+  } catch {}
+  if (typeof applyFeatureGates === "function") applyFeatureGates();
+  communityPointsHudSync();
+}
+
+// Whether the server is known to count this device as the account's, linking it now if need be.
+async function communityDeviceLinked(account) {
+  const deviceId = communityDeviceId();
+  try {
+    if (localStorage.getItem(COMMUNITY_LINKED_KEY) === `${deviceId}|${account}`) return true;
+  } catch {}
+  return (await communityPostLink(deviceId).catch(() => ({ ok: false }))).ok;
+}
+
+// "deleted", "failed" (try again) or "signedOut" (the sign-in had already ended).
+async function communityDeleteAccount() {
+  const seen = communityDeletionsSeen;
+  // Not waited for: the token is forgotten at once, and the server has already revoked it.
+  const deleted = () => { if (Native.auth) Native.auth.signOut(); return "deleted"; };
+  await communityRefreshAccount().catch(() => {});
+  // An earlier attempt whose answer was lost had worked.
+  if (communityDeletionsSeen !== seen) return deleted();
+  const known = Native.auth ? Native.auth.account : communityReadAccount();
+  if (!known || !known.signedIn) return "signedOut";
+  // Its reports go with the account only once it is linked; wiping it otherwise would leave them on the server.
+  if (!(await communityDeviceLinked(known.account))) return "failed";
+  await outboxHold();
+  let outcome = "unknown";
+  let status = 0;
+  try {
+    for (let attempt = 0; attempt < COMMUNITY_DELETE_ATTEMPTS; attempt += 1) {
+      outcome = "unknown";
+      const response = await fetch(COMMUNITY_DELETE_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: "delete" }),
+        signal: AbortSignal.timeout(30000),
+      });
+      status = response.status;
+      if (!response.ok) break;
+      const body = await response.json();
+      if (body && body.deleted === true) {
+        await communityForgetDeletedAccount(known.account, body);
+        outcome = "deleted";
+        break;
+      }
+      outcome = "unfinished";
+    }
+  } catch {
+    outcome = "unknown";
+  }
+  if (outcome !== "unknown") {
+    outboxRelease();
+    return outcome === "deleted" ? deleted() : "failed";
+  }
+  // No usable answer: the account check says which it was, and the queue waits for it.
+  outboxAwaitConfirm();
+  await communityRefreshAccount().catch(() => {});
+  if (communityDeletionsSeen !== seen) return deleted();
+  return status === 401 ? "signedOut" : "failed";
+}
 
 // Resolves "ok" once /api/auth/me has answered (and the device is linked), "offline" when there is no network
 // (the last known account stands), or "failed" when the network is there but who is signed in could not be found out.
@@ -5177,6 +5586,7 @@ async function communityRefreshAccountOnce() {
     communityAccountMemory = { signedIn: false };
     communityMarksInvalidate();
     communityRenderAccount(communityAccountMemory, COMMUNITY_NATIVE_ACCOUNT_NOTE);
+    outboxConfirmHold();
     return "ok";
   }
   // The app with no token has no one to ask about: signed out, with no request (and none while offline).
@@ -5206,7 +5616,18 @@ async function communityRefreshAccountOnce() {
       }
       if (response.ok) account = await response.json();
     }
-    const previous = communityReadAccount();
+    let previous = communityReadAccount();
+    // The account has been deleted (from another device, or by a request whose answer was lost): what this browser
+    // holds for it goes. Anything of it already being sent is refused by the server.
+    if (account.accountDeleted) {
+      const gone = previous && previous.signedIn ? previous.account : (account.accounts || [])[0];
+      if (gone) await communityForgetDeletedAccount(gone, account);
+      communityDeletionsSeen += 1;
+      account = { signedIn: false };
+      previous = null;
+    }
+    // Whether a deletion whose outcome was unknown happened is now settled: the queue can go.
+    outboxConfirmHold();
     // Signed out, or a different account on this browser: nothing of the last account's server history or
     // link stays behind. Cleared while the stored account still names the previous one, so it is that
     // account's own device scope that is cleaned.
@@ -5233,9 +5654,14 @@ async function communityRefreshAccountOnce() {
       // An account that already has a device record here acts as its own device, so it never raises the flag.
       const takesOver = Boolean(switched && previous.account && previous.account !== account.account && !devices[account.account]);
       if (takesOver) communityScopeForeign = true;
-      let deviceId = devices[account.account] || communityPrimaryDeviceId();
+      let deviceId = devices[account.account] || communityBrowserDeviceId();
       if (localStorage.getItem(COMMUNITY_LINKED_KEY) !== `${deviceId}|${account.account}`) {
         let linked = await communityPostLink(deviceId);
+        if (linked.deviceDeleted) {
+          await communityForgetDeletedDevice(deviceId);
+          deviceId = communityAccountDevices()[account.account] || communityBrowserDeviceId();
+          linked = await communityPostLink(deviceId);
+        }
         if (!linked.ok && linked.status === 409 && !devices[account.account]) {
           // This browser's own id already belongs to another account. Rather than show that account's
           // history and score to this one (or file this one's reports under it), this account gets a new
@@ -5306,8 +5732,10 @@ async function communityOpenContributions() {
   if (identity === "offline") communityRenderAccount(known);
   if (identity === "failed" && known && known.signedIn) {
     communityShowIdentityFailed();
+    if (typeof communityLeaderboardHide === "function") communityLeaderboardHide();
     return;
   }
+  if (typeof communityLeaderboardLoad === "function") communityLeaderboardLoad();
   // A signed-in account's totals and reports live on the server: keep the skeleton until that has been tried
   // (answered, failed or timed out), unless the cached view is already on screen. Anonymous and offline browsers
   // draw from the device straight away.

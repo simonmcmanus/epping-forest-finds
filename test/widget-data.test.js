@@ -68,7 +68,7 @@ test("a walk card has its length, time, coins, badge, link and stops", () => {
 
 test("towns and forest come with borders, and every picture referenced is in the folder", () => {
   assert.equal(data.schema, 1);
-  assert.equal(data.towns.length, 9);
+  assert.equal(data.towns.length, 12);
   const loughton = data.towns.find((town) => town.slug === "loughton");
   assert.ok(loughton.polygons[0].length > 20);
   assert.ok(data.forest.polygons.length > 0 && data.forest.polygons[0][0].length === 2);
@@ -121,10 +121,31 @@ test("a walk lists the veteran-tree checkpoints that pay a coin", () => {
 });
 
 test("Central line stations say so, and other stations claim no line", () => {
-  for (const name of ["Epping", "Theydon Bois", "Debden", "Loughton", "Buckhurst Hill", "Roding Valley", "South Woodford", "Snaresbrook", "Woodford", "Wanstead", "Leytonstone"]) {
+  for (const name of ["Epping", "Theydon Bois", "Debden", "Loughton", "Buckhurst Hill", "Roding Valley", "South Woodford", "Snaresbrook", "Woodford", "Wanstead", "Leytonstone", "Leyton"]) {
     assert.equal(data.items.find((entry) => entry.station && entry.name === name).line, "Central line", name);
   }
   for (const name of ["Chingford", "Wanstead Park", "Leytonstone High Road"]) {
     assert.equal(data.items.find((entry) => entry.station && entry.name === name).line, undefined, name);
   }
+});
+
+// The lock screen's nearby card draws a find with icons/<slug>.png from this folder, whichever place it is (spec-native.md "Nearby on the lock screen").
+test("every picture the lock screen card can name for a place is in the folder", () => {
+  const vm = require("vm");
+  const context = { console, window: { addEventListener() {} }, document: { addEventListener() {} } };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "js", "categories.js"), "utf8"), context);
+  const app = vm.runInContext("({ FILTER_SUBFILTERS, placeIconSlug, filterKindIconSlug, placeLabelFilterKey })", context);
+  // The filters the card lists places under, and the tags a place can be pinned by.
+  const chips = app.FILTER_SUBFILTERS.map((filter) => filter.key).filter((key) => !["trees", "walks", "cows", "events"].includes(key));
+  const tags = ["gate", "bench", "toilets", "drinking_water", "information", "bicycle_parking", "memorial", "monument", "picnic_site", "viewpoint",
+    "telephone", "archaeological_site", "museum", "camp_site", "dry_cleaning", "taxi", "alcohol", "chemist", "theatre", "cinema", "arts_centre",
+    "library", "community_centre"];
+  const slugs = new Set(chips.map((key) => app.filterKindIconSlug(key)));
+  for (const tag of tags) slugs.add(app.placeIconSlug({ name: "x", tags: [tag], category: tag }));
+  for (const key of ["blue_plaques", "royal", "celebrity_association", "science", "politics", "theatre", "social_history"]) slugs.add(app.filterKindIconSlug(key));
+  slugs.delete(null);
+  const missing = [...slugs].filter((slug) => !fs.existsSync(path.join(out, "icons", `${slug}.png`)));
+  assert.deepEqual(missing, []);
+  assert.ok(chips.every((key) => app.filterKindIconSlug(key)), "a find always names a picture");
 });

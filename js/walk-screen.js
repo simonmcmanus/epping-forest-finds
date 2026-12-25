@@ -168,18 +168,21 @@ function walkPartOfHtml(walk, heading = true) {
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
 let walkCheckpointsData = null;
 let walkCheckpointsRequested = false;
+let walkCheckpointsRequest = null;
 let walkCheckpointsRetryAt = 0;
 let walkCheckpointsFailures = 0;
+// Returns the request under way, for a caller that must wait for it (it never rejects); otherwise nothing.
 function ensureWalkCheckpointsLoaded() {
-  if (walkCheckpointsData || walkCheckpointsRequested || typeof fetch !== "function") return;
+  if (walkCheckpointsData || typeof fetch !== "function") return;
+  if (walkCheckpointsRequested) return walkCheckpointsRequest;
   // After a failure wait before asking again (10 s, doubling to 5 min), so an offline walk screen does not refetch on every render.
   if (Date.now() < walkCheckpointsRetryAt) return;
   walkCheckpointsRequested = true;
-  fetchMapData(WALK_CHECKPOINTS_URL, undefined, 15000).then((response) => {
+  walkCheckpointsRequest = fetchMapData(WALK_CHECKPOINTS_URL, undefined, 15000).then((response) => {
     if (!response.ok) throw new Error("walk checkpoints unavailable");
     return response.json();
   }).then((data) => {
-    walkCheckpointsData = data;
+    walkCheckpointsData = typeof communityCheckpointsAtMovedPositions === "function" ? communityCheckpointsAtMovedPositions(data, state.trees) : data;
     walkCheckpointsFailures = 0;
     // A shared #checkpoint-<n> the walk has no such tree for is the walk itself.
     const open = walkScreen();
@@ -204,6 +207,7 @@ function ensureWalkCheckpointsLoaded() {
     walkCheckpointsFailures += 1;
     walkCheckpointsRetryAt = Date.now() + walkCheckpointRetryDelay(walkCheckpointsFailures);
   });
+  return walkCheckpointsRequest;
 }
 
 // Signal is back: forget the backoff and, if a walk screen is open, ask for the checkpoints again straight away.
@@ -223,10 +227,33 @@ function walkCheckpointEarnedIds(walk) {
   if (!walkCheckpointsData || typeof communityReadLocal !== "function") return [];
   return checkpointEarnedIds(checkpointsFor(walk.id, walkCheckpointsData), communityReadLocal());
 }
+// How many of those coins rest on a verify brought over from another device: the Watch does not celebrate them.
+function walkCheckpointBroughtCoins(walk) {
+  if (!walkCheckpointsData || typeof communityReadLocal !== "function") return 0;
+  const brought = Object.fromEntries(Object.entries(communityReadLocal()).filter(([, entry]) => entry && (entry.counted || entry.remote)));
+  const checkpoints = checkpointsFor(walk.id, walkCheckpointsData);
+  return checkpointCoinsEarned(checkpoints, checkpointEarnedIds(checkpoints, brought), walk.id);
+}
 // Called when a tree is verified (js/community.js): an open walk screen redraws so that checkpoint's coin shows as earned.
-function walkCheckpointVerified() {
-  if (walkScreen() && walkCheckpointsData) renderWalkScreen({ inPlace: true });
-  else if (typeof walkLockSync === "function") walkLockSync();
+function walkCheckpointVerified(key) {
+  if (walkScreen() && walkCheckpointsData) return renderWalkScreen({ inPlace: true });
+  if (typeof walkLockSync === "function") walkLockSync();
+  publishWatchedCoin(key);
+}
+// The Watch stops following a walk this long after it was last sent (WalkState.staleAfterMs, ForestWatch/WalkLogic.swift).
+const WATCH_STALE_MS = 12 * 60 * 60 * 1000;
+// A tree verified away from the walk screen: if it pays a coin on the walk the Watch still follows, the Watch hears of it now.
+function publishWatchedCoin(key) {
+  if (typeof Native === "undefined" || !Native.watch || !(Date.now() - Native.watch.activeAt <= WATCH_STALE_MS)) return;
+  const publish = () => {
+    if (!walkCheckpointsData) return;
+    const walk = loadedWalkById(Native.watch.walkId);
+    const pays = (cp) => checkpointEarnsCoin(cp) && `tree:${cp.feature.recordNumber}` === key;
+    if (walk && checkpointsFor(walk.id, walkCheckpointsData).some(pays)) publishWalkSnapshot(walk, { coinOnly: true });
+  };
+  // Just relaunched, the walk's trees may not have been asked for yet.
+  if (walkCheckpointsData) publish();
+  else Promise.resolve(ensureWalkCheckpointsLoaded()).then(publish);
 }
 // Coins from this walk's checkpoints the server has paid (or will pay) for verified trees, for the summary.
 function walkCheckpointCoinsNow(walk) {
@@ -664,6 +691,8 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
   if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex, { fit: !navigates });
   if (navigates) walkNavigateToStop();
+  // Leaving a stop redraws no arrow, so the Watch is told here that it is no longer the destination.
+  else if (typeof watchDestinationSync === "function") watchDestinationSync();
   requestDraw();
 }
 
@@ -733,7 +762,7 @@ function walkRecordStop(walk, stopIndex) {
 // --- The Apple Watch (spec/spec-native.md "Apple Watch"; Native.watch is null everywhere but the iPhone app) -----------------
 
 function walkLiveSnapshot(walk) {
-  const coins = { earned: walkCheckpointCoinsNow(walk), total: walkCheckpointCoinTotalFor(walk) };
+  const coins = { earned: walkCheckpointCoinsNow(walk), total: walkCheckpointCoinTotalFor(walk), brought: walkCheckpointBroughtCoins(walk) };
   return walkSnapshotOf(walk, walkProgressOf(walk), {
     journey: walkJourneyFor(walk),
     checkpoints: walkCheckpointsData ? checkpointsFor(walk.id, walkCheckpointsData) : [],
@@ -742,9 +771,9 @@ function walkLiveSnapshot(walk) {
   });
 }
 
-function publishWalkSnapshot(walk) {
+function publishWalkSnapshot(walk, options) {
   // A trail walk's one stop is its start, which the Watch would check in by itself and so finish the walk unwalked.
-  if (typeof Native !== "undefined" && Native.watch && !walk.routeKind) Native.watch.send(walkLiveSnapshot(walk));
+  if (typeof Native !== "undefined" && Native.watch && !walk.routeKind) Native.watch.send(walkLiveSnapshot(walk), options);
 }
 
 // When each walk was last started again: a Watch check-in made before that is out of date.

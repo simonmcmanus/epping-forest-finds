@@ -7,13 +7,28 @@ func link(_ url: String) -> URL {
     URL(string: url) ?? URL(string: AroundYou.url("/nearby"))!
 }
 
-/// A picture from the bundled data folder, by the model's relative path. Decorative.
+/// A picture from the bundled data folder, by the model's relative path, or from the asset catalog by name. Decorative.
 struct Picture: View {
-    let path: String
+    var path = ""
+    /// The lock screen card draws from the catalog: iOS can refuse to start a Live Activity with oversized images.
+    var asset: String? = nil
+    /// Redraws a data picture no larger than this, for the same reason.
+    var points: CGFloat? = nil
     var grey = false
 
+    private var uiImage: UIImage? {
+        if let asset = asset { return UIImage(named: asset) }
+        let image = UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent(path).path)
+        guard let points = points, let full = image else { return image }
+        let scale = min(1, points / max(full.size.width, full.size.height))
+        let size = CGSize(width: full.size.width * scale, height: full.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in full.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+
     var body: some View {
-        if let image = UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent(path).path) {
+        if let image = uiImage {
             fullColour(Image(uiImage: image).resizable())
                 .aspectRatio(contentMode: .fit)
                 .grayscale(grey ? 1 : 0)
@@ -36,9 +51,15 @@ struct Picture: View {
 struct Walker: View {
     @Environment(\.colorScheme) var scheme
     @ScaledMetric(relativeTo: .footnote) var size: CGFloat = 16
+    var asset: String? = nil
+
+    private var uiImage: UIImage? {
+        if let asset = asset { return UIImage(named: asset) }
+        return UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent("icons/walking-large.png").path)
+    }
 
     var body: some View {
-        if let image = UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent("icons/walking-large.png").path) {
+        if let image = uiImage {
             Image(uiImage: image)
                 .renderingMode(scheme == .dark ? .template : .original)
                 .resizable()
@@ -59,6 +80,26 @@ struct Chevron: View {
     }
 }
 
+/// Opens the app's filters screen, from a header row: a glyph no taller than the text beside it, in a wider frame to tap.
+/// The tap area reaches above and below the row into the spacing around it, so the row is no taller.
+struct FiltersLink: View {
+    var font = Fonts.rowTitle
+    var height: CGFloat? = nil
+
+    var body: some View {
+        Link(destination: link(AroundYou.filtersURL)) {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(font)
+                .foregroundStyle(Theme.forestInk)
+                .frame(width: 32, height: height)
+                .padding(.vertical, Space.s3)
+                .contentShape(Rectangle())
+        }
+        .padding(.vertical, -Space.s3)
+        .accessibilityLabel("Filters")
+    }
+}
+
 struct Hairline: View {
     var body: some View {
         Rectangle().fill(Theme.line).frame(height: 1).accessibilityHidden(true)
@@ -70,10 +111,11 @@ struct CoinChip: View {
     @Environment(\.widgetRenderingMode) var mode
     @ScaledMetric(relativeTo: .footnote) var size: CGFloat = 14
     let coins: Int
+    var asset: String? = nil
 
     var body: some View {
         HStack(spacing: Space.s1) {
-            Picture(path: "icons/coin.png").frame(width: size, height: size)
+            Picture(path: "icons/coin.png", asset: asset).frame(width: size, height: size)
             Text("+\(coins)").font(Fonts.strong).foregroundStyle(Theme.rewardInk)
         }
         .padding(.horizontal, Space.s2)
@@ -200,6 +242,40 @@ struct RowView: View {
                     }
                     Spacer(minLength: 0)
                     if row.button == nil { Chevron() }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let button = row.button { PillLink(button: button, style: .verify) }
+        }
+    }
+}
+
+/// A row on one line: picture, name, walking time, then its coin chip or Verify.
+struct LineRow: View {
+    @ScaledMetric(relativeTo: .subheadline) var iconSize: CGFloat = 24
+    let row: AroundYouModel.Row
+
+    var body: some View {
+        HStack(spacing: Space.s2) {
+            Link(destination: link(row.url)) {
+                HStack(spacing: Space.s2) {
+                    Picture(path: row.icon).frame(width: iconSize, height: iconSize)
+                    Text(row.title)
+                        .font(Fonts.rowTitle)
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
+                    HStack(spacing: Space.s1) {
+                        Text(row.detail)
+                            .font(Fonts.detail)
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(1)
+                            .accessibilityLabel(row.walker ? "\(row.detail) walk" : row.detail)
+                        if row.walker { Walker() }
+                    }
+                    .fixedSize()
+                    if let coins = row.coins, row.button == nil { CoinChip(coins: coins) }
                 }
                 .accessibilityElement(children: .combine)
             }

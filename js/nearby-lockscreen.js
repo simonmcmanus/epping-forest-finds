@@ -1,5 +1,5 @@
-// Nearby trees on the iPhone's lock screen, when not on a walk (spec/spec-native.md "Nearby trees on the lock screen"): the
-// sheet that asks, the row on Nearby and the list of trees the native side chooses from while the phone is locked. Everything
+// What is near you on the iPhone's lock screen, when not on a walk (spec/spec-native.md "Nearby on the lock screen"): the
+// sheet that asks, the switch in Settings and the trees, places and walks the native side chooses from while the phone is locked. Everything
 // here does nothing unless Native.walkActivity exists and the phone supports Live Activities, so the website and Android are
 // unchanged. Loaded after walk-lockscreen.js; wired by app.js (wireNearbyLockScreen).
 //
@@ -9,8 +9,13 @@ const NEARBY_LOCK_KEY = "ff-nearby-lockscreen-v1";
 // The native side ends the card after this long too (ForestNearbyController.swift).
 const NEARBY_LOCK_MAX_MS = 3 * 60 * 60 * 1000;
 const NEARBY_LOCK_SHEET_ID = "nearbyLockSheet";
-// How much of the register the native side is handed: enough to walk a few kilometres with the app locked.
+// How much the native side is handed: enough to walk a few kilometres with the app locked.
 const NEARBY_LOCK_TREES = 300;
+const NEARBY_LOCK_PLACES_PER_FILTER = 15;
+const NEARBY_LOCK_WALKS = 10;
+// Live data: where it will be later is not known, so the card does not list it.
+const NEARBY_LOCK_LIVE_FILTERS = new Set(["cows", "events"]);
+const NEARBY_LOCK_STATION_FILTERS = new Set(["underground", "national_rail"]);
 const NEARBY_LOCK_REACH_METRES = 5000;
 const NEARBY_LOCK_REFRESH_MS = 5000;
 
@@ -19,6 +24,11 @@ let nearbyLockProblem = ""; // why the last "turn on" did not take
 let nearbyLockSentKey = "";
 let nearbyLockTimer = 0;
 let nearbyLockQueue = Promise.resolve();
+let nearbyLockTakeQueue = Promise.resolve();
+// Card checks that got no answer ("<device id>|<tree target>" -> record), so a repeat in the app is not a second report.
+const nearbyLockUnanswered = new Map();
+// The native side forgets one after this long too (ForestVerify.swift).
+const NEARBY_LOCK_UNANSWERED_MS = 24 * 60 * 60 * 1000;
 
 // { choice: "on" | "off" | null, since: the running session's start, or null }. No position is ever stored.
 function nearbyLockStored() {
@@ -56,27 +66,32 @@ function nearbyLockScreenShowing() {
   return isOverviewScreenActive() && !state.townChoosing && !state.walksPage && !state.overviewFiltersEphemeral && overviewScreenKey() === "nearby";
 }
 
-/** The row on Nearby, once the question has been answered; "" on the website, where the feature does not exist. */
+const NEARBY_LOCK_ROW_ID = "settingsNearbyLockRow"; // its place in Settings (js/settings.js)
+const NEARBY_LOCK_DESCRIPTION = "Location stays on for up to 3 hours";
+
+/** The Settings switch, once the question has been answered; "" on the website, where the feature does not exist. */
 function nearbyLockRowHtml() {
-  if (!nearbyLockAvailable() || !nearbyLockScreenShowing() || nearbyLockWalkFollowed()) return "";
-  if (nearbyLockStored().choice === null) return "";
+  if (!nearbyLockAvailable() || nearbyLockWalkFollowed() || nearbyLockStored().choice === null) return "";
   const on = nearbyLockOn();
-  const problem = on ? "" : nearbyLockProblem;
-  return `<div class="settings-switch walk-lock-row nearby-lock-row"><span><strong>Trees on your lock screen</strong>` +
-    `<span class="settings-description">${escapeHtml(problem || "Location stays on for up to 3 hours")}</span></span>` +
-    `<button class="button button-ghost" type="button" data-nearby-lock-toggle>${on ? "Turn off" : "Turn on"}</button></div>`;
+  return `<label class="settings-switch nearby-lock-setting"><span><strong>Nearby on your lock screen</strong>` +
+    `<span class="settings-description" aria-live="polite">${escapeHtml((!on && nearbyLockProblem) || NEARBY_LOCK_DESCRIPTION)}</span></span>` +
+    `<input type="checkbox" id="settingsNearbyLockToggle"${on ? " checked" : ""}></label>`;
 }
 
-// The redraw replaces the row, so keyboard and VoiceOver focus goes back to its new button: always after that button
-// was used (`pressed`), otherwise only if it had it.
-function nearbyLockRedraw(pressed = false) {
-  if (!nearbyLockScreenShowing()) return;
-  const refocus = pressed || Boolean(document.activeElement && document.activeElement.closest("[data-nearby-lock-toggle]"));
-  // A deliberate tap redraws now, even straight after a scroll.
-  if (pressed) overviewRefreshNow = true;
-  try { selectOverview(); } finally { if (pressed) overviewRefreshNow = false; }
-  const button = refocus && els.inspectorBody.querySelector("[data-nearby-lock-toggle]");
-  if (button) button.focus({ preventScroll: true });
+// An open Settings follows what happened: the switch already there is updated, not replaced, so it keeps focus.
+function nearbyLockRedraw() {
+  const place = document.getElementById(NEARBY_LOCK_ROW_ID);
+  if (!place) return;
+  const html = nearbyLockRowHtml();
+  const input = html && place.querySelector("input");
+  if (input) {
+    const on = nearbyLockOn();
+    input.checked = on;
+    place.querySelector(".settings-description").textContent = (!on && nearbyLockProblem) || NEARBY_LOCK_DESCRIPTION;
+  } else {
+    place.innerHTML = html;
+  }
+  place.hidden = !html;
 }
 
 /** After Nearby is drawn: a changed filter or position goes to the card at once, and the question is asked if it is due. */
@@ -85,18 +100,21 @@ function nearbyLockAfterRender() {
   nearbyLockMaybeAsk();
 }
 
-/** Asks once, the first time Nearby is showing trees around a real position with nothing else in the way. */
+/** Asks once, the first time Nearby is showing around a real position with nothing else in the way. */
 function nearbyLockMaybeAsk() {
   if (!nearbyLockAvailable() || nearbyLockStored().choice !== null || !nearbyLockScreenShowing()) return;
   if (!state.dataLoaded || !hasRealLocation() || !hasCompletedOnboarding() || nearbyLockWalkFollowed()) return;
-  if (!loadStoredOverviewFilters().includes("trees") || document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible") return;
   // badgeMomentCovering() leaves out the badge or rank card itself.
   if (badgeMomentCovering() || document.getElementById(BADGE_MOMENT_ID)) return;
+  // Not for filters the card can do nothing with (the walk row counts where walks are asked for).
+  const inputs = nearbyLockInputs();
+  if (nearbyLockNothingListable(inputs) && !(inputs.walksOn && inputs.walksMember)) return;
   openLockScreenSheet({
     id: NEARBY_LOCK_SHEET_ID,
-    title: "Show nearby trees on your lock screen?",
-    body: "See the closest trees that match your filters, and get asked to verify one when you are within 10 m.",
-    small: "Location stays on for up to 3 hours and is used only on your phone.",
+    title: "Show what is near you on your lock screen?",
+    body: "See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.",
+    small: "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
   }, (accepted) => {
     if (accepted) nearbyLockStart();
     else nearbyLockStore({ choice: "off" });
@@ -107,41 +125,183 @@ function nearbyLockMaybeAsk() {
 // The trees this person has already verified, as far as this device knows.
 function nearbyLockVerified() {
   if (typeof communityReadLocal !== "function") return new Set();
-  return new Set(Object.entries(communityReadLocal()).filter(([, entry]) => entry && entry.status === "VERIFIED" && !entry.failed).map(([target]) => target));
+  return new Set(Object.entries(communityReadLocal()).filter(([, entry]) => entry && communityIsVerifyStatus(entry.status) && !entry.failed).map(([target]) => target));
+}
+
+// The coins a verify of this tree pays now, by the check card's own rule (js/community.js); 0 for a tree this device has
+// already reported on, where a repeat earns nothing.
+function nearbyLockCoins(target, local, adventure) {
+  if (local[target] && !local[target].failed) return 0;
+  const payout = communityPayoutKind(target);
+  if (target !== adventure) return communityVerifyPoints(payout);
+  return COMMUNITY_POINTS.adventure + (payout === "first" ? COMMUNITY_POINTS.firstCheck : 0);
+}
+
+// The first-location adventure's tree, which pays the adventure reward.
+function nearbyLockAdventureTarget() {
+  const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
+  return (active && active.target) || "";
+}
+
+// A place as the card names it: a plaque without its prefix, a station saying so.
+function nearbyLockPlaceName(name, filter) {
+  if (NEARBY_LOCK_STATION_FILTERS.has(filter) && !/station$/i.test(name)) return `${name} station`;
+  return name.replace(/^Blue Plaque: /, "");
+}
+
+// The nearest places and water of each filter that is on, once each, nearest first. `path` is where the app shows it.
+function nearbyLockPlaces(here, filters) {
+  const found = new Map();
+  for (const filter of filters) {
+    const entries = inRadiusEntriesForFilterKey(filter, here.latitude, here.longitude, NEARBY_LOCK_REACH_METRES);
+    for (const { type, item, metres } of entries.slice(0, NEARBY_LOCK_PLACES_PER_FILTER)) {
+      const water = type === "water";
+      const path = `/nearby#${routeParam(water ? "water" : "place", water ? waterHashKey(item) : placeHashKey(item))}`;
+      if (found.has(path)) continue;
+      // The filter the app names it under, when that one is on.
+      const label = water ? filter : placeLabelFilterKey(item);
+      const kind = filters.includes(label) ? label : filter;
+      found.set(path, {
+        metres,
+        place: {
+          kind, path, lat: item.latitude, lon: item.longitude,
+          name: nearbyLockPlaceName(water ? item.name : placeTitle(item), kind),
+          icon: (!water && placeIconSlug(item)) || filterKindIconSlug(kind),
+          ...(NEARBY_LOCK_STATION_FILTERS.has(kind) ? { station: true } : {}),
+        },
+      });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.metres - b.metres).map(({ place }) => place);
+}
+
+// The walks that start nearest, for someone who sees walks. A start with no stops after it is not offered, as on the widget.
+function nearbyLockWalks(here) {
+  return walksByStartDistance(loadedWalks().filter((walk) => walk.stops.length > 1), here, distanceMetres)
+    .filter(({ metres }) => metres <= NEARBY_LOCK_REACH_METRES)
+    .slice(0, NEARBY_LOCK_WALKS)
+    .map(({ walk }) => ({
+      name: /walk|trail|stroll|crawl/i.test(walk.title) ? walk.title : `${walk.title} walk`,
+      lat: walk.start.lat, lon: walk.start.lon, path: `/walks/${encodeURIComponent(walk.id)}`,
+    }));
 }
 
 // What the list depends on. A position to three places (about 100 m) is enough to choose again.
 function nearbyLockInputs() {
   const here = hasRealLocation() ? state.userLocation : null;
+  const filters = loadStoredOverviewFilters();
   return {
     here,
-    treesOn: loadStoredOverviewFilters().includes("trees"),
+    treesOn: filters.includes("trees"),
+    placeFilters: filters.filter((key) => key !== "trees" && !NEARBY_LOCK_LIVE_FILTERS.has(key) && !WALK_FILTER_KEYS.has(key)),
+    walksOn: filters.some((key) => WALK_FILTER_KEYS.has(key)),
+    walksMember: widgetMember(),
     coins: typeof communityEnabled === "function" && communityEnabled(),
     withinMetres: Math.round(walkingDistanceToMetres(state.walkingDistanceMinutes)),
     verified: nearbyLockVerified(),
   };
 }
 
+// Where the card's Verify button sends a check, and as whom: what an in-app verify sends (js/community.js). Null, so no
+// button, unless the reader can earn coins and whose device this is has been settled.
+function nearbyLockVerifyContext(coins) {
+  if (!coins || communityHudIdentityHeld() || communityHudAccountPending() || !communityDeviceIdIsDurable()) return null;
+  return { url: `${Native.apiBase}${COMMUNITY_REPORT_URL}`, deviceId: communityDeviceId() };
+}
+
 /**
- * { v, coins, withinMetres, trees: [{ key, name, tag, lat, lon }] | null }. null: not known yet (no position or no trees loaded),
- * so the native side keeps what it has. [] : nothing to show (trees are filtered off).
+ * The id to send a report under when the card already sent this check and got no answer, or "". Any report on the tree
+ * uses the card's check up: what is said after it is a new report.
  */
-function nearbyLockList({ here, treesOn, coins, withinMetres, verified } = nearbyLockInputs()) {
-  const list = { v: 1, coins, withinMetres, trees: null };
-  if (!treesOn) return { ...list, trees: [] };
-  if (!here || !state.trees.length) return list;
-  list.trees = state.trees
-    .filter((tree) => treeIsTagged(tree) && !verified.has(communityTreeTarget(tree)))
-    .map((tree) => ({ tree, metres: distanceMetres(here.latitude, here.longitude, tree.latitude, tree.longitude) }))
-    .filter(({ metres }) => metres <= NEARBY_LOCK_REACH_METRES)
-    .sort((a, b) => a.metres - b.metres)
-    .slice(0, NEARBY_LOCK_TREES)
-    .map(({ tree }) => ({ key: treeHashKey(tree), name: tree.commonName || "Veteran tree", tag: treeTagLabel(tree), lat: tree.latitude, lon: tree.longitude }));
+function nearbyLockUseReportId(target, deviceId, status) {
+  const key = `${deviceId}|${target}`;
+  const record = nearbyLockUnanswered.get(key);
+  if (!record) return "";
+  nearbyLockUnanswered.delete(key);
+  nearbyLockForget([record.id]);
+  const prior = communityReadLocal()[target];
+  const answeredSince = Boolean(prior && !prior.failed && Number(prior.ts) >= record.ts);
+  return status === "VERIFIED" && !answeredSince && Date.now() - record.ts < NEARBY_LOCK_UNANSWERED_MS ? record.id : "";
+}
+
+// The app has no more use for these: the phone need not keep them.
+function nearbyLockForget(ids) {
+  const plugin = walkLockPlugin();
+  if (plugin) Promise.resolve(plugin.ackNearbyVerified({ ids })).catch(() => {});
+}
+
+/**
+ * Reads what the card's button did while the app was not looking. A check the server accepted is recorded as the app's
+ * own would be (and sent again if the server could not list it for this device); one with no answer only keeps its id.
+ */
+function nearbyLockTakeVerified() {
+  const plugin = walkLockPlugin();
+  if (!plugin || typeof communityNoteLockScreenVerify !== "function") return nearbyLockTakeQueue;
+  nearbyLockTakeQueue = nearbyLockTakeQueue.then(async () => {
+    const { records = [] } = (await plugin.getNearbyVerified()) || {};
+    const done = [];
+    nearbyLockUnanswered.clear();
+    for (const record of records) {
+      if (!record.confirmed) {
+        if (Date.now() - record.ts < NEARBY_LOCK_UNANSWERED_MS) nearbyLockUnanswered.set(`${record.deviceId}|${record.target}`, record);
+      } else if (communityNoteLockScreenVerify(record)) {
+        if (record.unlisted) await communityResendLockScreenVerify(record);
+        done.push(record.id);
+      }
+    }
+    if (done.length) await plugin.ackNearbyVerified({ ids: done });
+  }).catch(() => {});
+  return nearbyLockTakeQueue;
+}
+
+// Filters such as cows and events only: nothing the card can list, however far the reader walks.
+function nearbyLockNothingListable({ treesOn, placeFilters }) {
+  return !treesOn && !placeFilters.length;
+}
+
+/**
+ * { v, coins, withinMetres, trees, places, walks }. A tree's coins are what a verify of it pays, left out when that is
+ * nothing or this person cannot earn coins. `nothing` is set when the filters give it no tree or place to list. A list that is null is not known yet (no position, or nothing loaded), so the
+ * native side keeps what it has; [] is nothing to show (filtered off, or no walks for this person).
+ */
+function nearbyLockList(inputs = nearbyLockInputs()) {
+  const { here, treesOn, placeFilters, walksMember, coins, withinMetres, verified } = inputs;
+  const list = { v: 2, coins, withinMetres, trees: null, places: null, walks: null };
+  if (nearbyLockNothingListable(inputs)) list.nothing = true;
+  const verify = nearbyLockVerifyContext(coins);
+  if (verify) list.verify = verify;
+  if (!treesOn) list.trees = [];
+  else if (here && state.trees.length) {
+    const local = coins ? communityReadLocal() : {};
+    const adventure = coins ? nearbyLockAdventureTarget() : "";
+    list.trees = state.trees
+      .filter((tree) => treeIsTagged(tree) && !verified.has(communityTreeTarget(tree)))
+      .map((tree) => ({ tree, metres: distanceMetres(here.latitude, here.longitude, tree.latitude, tree.longitude) }))
+      .filter(({ metres }) => metres <= NEARBY_LOCK_REACH_METRES)
+      .sort((a, b) => a.metres - b.metres)
+      .slice(0, NEARBY_LOCK_TREES)
+      .map(({ tree }) => {
+        const target = communityTreeTarget(tree);
+        const pays = coins ? nearbyLockCoins(target, local, adventure) : 0;
+        // Told when standing at it.
+        const story = treeAlertsTreeStory(tree);
+        return { key: treeHashKey(tree), target, name: tree.commonName || "Veteran tree", tag: treeTagLabel(tree), lat: tree.latitude, lon: tree.longitude,
+          ...(pays ? { coins: pays } : {}), ...(pays && target === adventure ? { adventure: true } : {}),
+          ...(story ? { story } : {}) };
+      });
+  }
+  if (!placeFilters.length) list.places = [];
+  else if (here && state.landmarks.length) list.places = nearbyLockPlaces(here, placeFilters);
+  if (!walksMember) list.walks = [];
+  else if (here && loadedWalks()) list.walks = nearbyLockWalks(here);
   return list;
 }
 
-function nearbyLockKeyOf({ here, treesOn, coins, withinMetres, verified }) {
-  return JSON.stringify([here && here.latitude.toFixed(3), here && here.longitude.toFixed(3), state.trees.length, treesOn, coins, withinMetres, [...verified].sort()]);
+function nearbyLockKeyOf({ here, treesOn, placeFilters, walksMember, coins, withinMetres, verified }) {
+  // What a tree pays moves with the shared overlay, this device's reports and the adventure.
+  const pays = coins && [communityOverlay.generatedAt, Object.entries(communityReadLocal()).filter(([, entry]) => entry && !entry.failed).map(([target]) => target).sort(), nearbyLockAdventureTarget()];
+  const loaded = [state.trees.length, state.landmarks.length, state.waterFeatures.length, (walksMember && loadedWalks() || []).length];
+  return JSON.stringify([here && here.latitude.toFixed(3), here && here.longitude.toFixed(3), loaded, treesOn, placeFilters, walksMember, coins, withinMetres, [...verified].sort(), pays, nearbyLockVerifyContext(coins)]);
 }
 
 /** Hands the native side a new list when something it depends on changed. Cheap to call often. */
@@ -156,7 +316,10 @@ function nearbyLockSync() {
 }
 
 function nearbyLockWatch() {
-  if (!nearbyLockTimer) nearbyLockTimer = setInterval(() => { if (nearbyLockOn()) nearbyLockSync(); else nearbyLockMerge(); }, NEARBY_LOCK_REFRESH_MS);
+  if (!nearbyLockTimer) nearbyLockTimer = setInterval(() => {
+    nearbyLockTakeVerified();
+    if (nearbyLockOn()) nearbyLockSync(); else nearbyLockMerge();
+  }, NEARBY_LOCK_REFRESH_MS);
 }
 
 function nearbyLockUnwatch() {
@@ -198,22 +361,31 @@ function nearbyLockStop() {
   return plugin ? Promise.resolve(plugin.stopNearby()).catch(() => {}) : Promise.resolve();
 }
 
+/** The walk was ended from its card: this one comes back, only if it was turned on. */
+function nearbyLockResume() {
+  if (nearbyLockStored().choice !== "on") return;
+  // The walk's card was tapped, so the phone supports these, whether or not this module has heard yet.
+  nearbyLockSupported = true;
+  nearbyLockStart();
+  nearbyLockRedraw();
+}
+
 /** A walk took the lock screen. */
 function nearbyLockReplaced() {
   nearbyLockProblem = "";
   if (nearbyLockStored().since !== null) nearbyLockStop();
 }
 
-/** The row's button. */
-function nearbyLockToggle() {
+/** The Settings switch. */
+function nearbyLockSet(on) {
   if (!nearbyLockAvailable()) return;
-  if (nearbyLockOn()) {
+  if (on) {
+    nearbyLockStart();
+  } else {
     nearbyLockStore({ choice: "off" });
     nearbyLockStop();
-  } else {
-    nearbyLockStart();
   }
-  nearbyLockRedraw(true);
+  nearbyLockRedraw();
 }
 
 // Matches what the app believes with what the phone did while it was away: ended (3 hours, swiped away) or stopped by closing.
@@ -255,11 +427,13 @@ function wireNearbyLockScreen() {
     // Not before boot has drawn the screen: a redraw then would replace it.
     const ready = (attempts) => {
       if (typeof routerBooting !== "undefined" && !routerBooting && state.dataLoaded) {
-        nearbyLockRedraw();
-        nearbyLockMerge();
+        nearbyLockTakeVerified().then(() => {
+          nearbyLockRedraw();
+          nearbyLockMerge();
+        });
       } else if (attempts > 0) setTimeout(() => ready(attempts - 1), 250);
     };
     ready(240);
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") nearbyLockMerge().then(nearbyLockRedraw); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") nearbyLockTakeVerified().then(nearbyLockMerge).then(nearbyLockRedraw); });
   }).catch(() => {});
 }

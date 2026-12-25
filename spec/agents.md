@@ -65,7 +65,7 @@ long-lived work needs direct coordination. Use Sonnet for judgment and Haiku for
 agent frontmatter sets the normal model and turn budget. Escalate for a concrete unresolved problem.
 
 - `implementer`: a scoped code/test/spec part of the batch; commits locally, never pushes.
-- `data-curator`: place-fact correction in the authoritative data source and regenerated outputs.
+- `data-curator`: place-fact correction in the authoritative data source and regenerated outputs, including each place's sourced `era` (`plaque.era` and top-level `era` in the folklore dataset, `data/landmark-corrections.json` and `data/local-landmarks-historic.geojson` for OSM historic features). An implementer changes how the era is shown (`spec/spec-data-rendering.md`, "Place era badge"), never its facts; `test/era-data.test.js` guards the data's shape.
 - `reviewer`: independent correctness, state-transition regression and test-contract review.
 - Conditional reviewers: `security-reviewer` for auth, endpoints, uploads, private data and privileged
   workflows; `offline-reviewer` for caching, fetch/failure paths, outbox and native parity;
@@ -84,6 +84,10 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   text in `data/**`, or history stated in copy), read-only, checking claims against cited and public
   sources and leaving unconfirmed ones `needs-verification` (locally it can search the web; the
   on-demand CI run has no web tools, so it checks source support and consistency only);
+  `apple-reviewer` for App Store rules on native, permission, account, data, reward and
+  community changes, and as a whole-app readiness audit before a submission, with proposals for Apple
+  features worth adding (the on-demand CI run has no web tools, so it marks guideline claims it cannot
+  read `needs-verification`);
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and
@@ -147,6 +151,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/ui.js` — shared UI builders: the element helper (`uiEl`), the banner card (`uiBannerCard`), the modal card and its keyboard behaviour (`uiModalCard`, `uiModalBehaviour`), the Nearby loading skeleton (`uiNearbySkeletonHtml`, `uiNearbySkelListHtml`), the empty screen (`uiEmptyStateHtml`) and confetti (`confettiPieceEl`, `confettiColours`, `walkConfettiBurst`). Loaded after `shared.js`
 - `js/permission-asks.js` — the consent and permission prompts (location, analytics, motion, the first-visit card). Loaded before `app.js`
 - `js/tree-guide.js` — the tree "How to identify" card: the `TREE_GUIDES` species data (names, cues, photos and credits, links), the photo viewer, the open/close and scroll-hold animation, and the species lens helpers (`treeGuideFor`, `treeGuideSpeciesTrees`). Loaded before `app.js`
+- `js/tree-photos.js` — "Your photos" on a veteran tree's page: the section, the camera and photo dialog and the device-only photo store (spec.md "Tree photos"); shares in the app through `Native.shareFile`. Loaded before `app.js`
 - `js/map-search.js` — map search: the search index, ranking and results. Loaded before `app.js`
 - `js/router.js` — URL routing: screen routes, hash and history entries, query-string arrivals. Loaded before `app.js`
 - `js/native-index.js` — the walk list and Spotlight entries the iPhone app hands to Siri (spec/spec-native.md "Siri, Shortcuts and Spotlight"); no-op outside the iPhone app. Loaded before `app.js`
@@ -158,15 +163,16 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/ahead-hint.js` — what the ahead view leaves out: the pill beside the dot (`#aheadHint`) and the Nearby list's line about filters hiding something closer. Loaded after `nearby-ahead.js`
 - `js/section-tabs.js` — the one shared tab strip (forest Nearby | Places | Walks, town About | Nearby | Walks) (`sectionTabsMarkup`, and the one tab-switch slide `installSectionTabSlide`), called by `townTabsMarkup`, the forest panel, the forest-wide Nearby screen and `/walks`; the homepage mirrors it in `assets/home/home.css`. Pure; loaded before `towns.js`
 - `js/towns.js` — the pure town rules shared by the app and the build (`require`d by `scripts/lib/towns.js`, `scripts/lib/town-categories.js` and the generators): point-in-border (`townForPoint`), the town category definitions, paths, wording, markup builders (breadcrumb, tab strip, About, explore and neighbour links, sheet line), the place index (`townPlaceIndex`), the Places list's nearest-first order (`townsNearestFirst`, `nextTownAnchor`), and the registry of towns the app has loaded (`setLoadedTowns`). No DOM, no network. Loaded before `app.js`
-- `js/walks.js` — the walks the app has loaded (`data/walks.json`), their ordering by start distance, stop and place matching, and the walk card, thumbnail and progress-ring markup; pure. A walk's drawn line is `walkRoutePieces` (the route split at `routeGaps`): a leg with no walkable route is a gap, never a straight line, and a walk with no route draws no line. `scripts/compute-walk-routes.js` writes `route`, `routeGaps` and `km` and refuses connectors across buildings (`makeConnectorBlocked`). Loaded after `towns.js`
+- `js/walks.js` — the walks the app has loaded (`data/walks.json`), their ordering by start distance, stop and place matching, and the walk card, thumbnail and progress-ring markup, and what the card entrance adds to a route (`prepareWalkRoute`); otherwise pure. A walk's drawn line is `walkRoutePieces` (the route split at `routeGaps`): a leg with no walkable route is a gap, never a straight line, and a walk with no route draws no line. `scripts/compute-walk-routes.js` writes `route`, `routeGaps` and `km` and refuses connectors across buildings (`makeConnectorBlocked`). Loaded after `towns.js`
 - `js/walk-progress.js` — the device-only walk progress store (`ff-walk-progress-v1`): `markStopReached`, `markWalkComplete`, `progressFor`, `resetWalk`; pure over an injectable storage. Loaded after `walks.js`
 - `js/town-sheet.js` — the town sheet's context and header markup (`townSheetContext`, the `townSheet*Html` helpers) and the town picker, the towns map (`openTownPicker`, `dismissTownPicker`, `closeTownPicker`, `chooseTown`); its document and history listeners are registered by `app.js` (`wireTownPickerEvents`). Loaded before `app.js`
 - `js/town-entrance.js` — the once-per-session town entrances: the towns map boundary and swinging crests, the town header crest swing and the About count-up; any input finishes them. Pure pose maths, unit-tested by `test/town-entrance.test.js`. Loaded before `app.js`
 - `js/walk-screen.js` — the walk screen (`walkScreen`, `walkScreenHtml`, `renderWalkScreen`, `openWalk`): stop and checkpoint actions, checkpoint loading, walk map framing and its click handling. Loaded before `app.js`
 - `js/walk-recording.js` — recording a walk for Apple Health on the walk screen (the record button, the Recording row, the "Walk recorded" card and their actions), empty without `Native.walkRecorder`. Loaded before `walk-screen.js`; `app.js` calls `wireWalkRecording()`
 - `js/walk-snapshot.js` — the description of a walk in progress for its lock-screen card (`walkSnapshotFor`; `buildWalkSnapshot` is pure): stops and tree checkpoints in journey order, which are reached or verified, and coins; never the reader's position. Loaded after `walk-screen.js`, before `walk-lockscreen.js`
-- `js/walk-lockscreen.js` — walk on the iPhone lock screen: the consent sheet (`openLockScreenSheet`, shared with nearby trees), the walk screen row, starting and stopping, and merging the native check-ins. Does nothing without `Native.walkActivity`. Loaded after `walk-snapshot.js`, before `app.js`
-- `js/nearby-lockscreen.js` — nearby trees on the iPhone lock screen when not on a walk: when to ask, the Nearby row, the tree list handed to the native side, and start/stop/resume. Loaded after `walk-lockscreen.js`, before `app.js`
+- `js/watch-destination.js` — the place being navigated to, sent to the Apple Watch with its name, position and icon key; inert without `Native.watch`. Loaded before `app.js`
+- `js/walk-lockscreen.js` — walk on the iPhone lock screen: the consent sheet (`openLockScreenSheet`, shared with the nearby card), the walk screen row, starting and stopping, and merging the native check-ins. Does nothing without `Native.walkActivity`. Loaded after `walk-snapshot.js`, before `app.js`
+- `js/nearby-lockscreen.js` — what is near you on the iPhone lock screen when not on a walk: when to ask, the Settings switch, the trees, places and walks handed to the native side, and start/stop/resume. Loaded after `walk-lockscreen.js`, before `app.js`
 - `js/walk-share.js` — the walk share dialog (`openWalkShare`) and the inert lock on the page behind it. Loaded before `app.js`
 - `js/walk-confetti.js` — the tap point the walk check-in confetti (`walkConfettiBurst` in `js/ui.js`) bursts from (`wireWalkConfettiPoint`). Loaded before `app.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
@@ -176,9 +182,10 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/points-currency.js` — the one place for the name ("coin") and icon of the points currency; loaded before `community.js`
 - `js/haptics.js` — the one shared haptic helper (`appHaptic`); loaded before `community.js`
 - `js/arrival.js` — arrival moment rules, the arrival line and the one-shot celebration (pin hop, ripple, leaves). Loaded after `points-hud.js`, before `app.js`
-- `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (chip, count-up, confetti); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
+- `js/community-leaderboard.js` — the beta testers' leaderboard section on the Community screen (fetch, states, redraw of that section only). Loaded after `community.js`
+- `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (the leaf pop and the treasure coin, then the count-up); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
 - `js/sunset.js` — the Nearby sunset line: `sunsetTime` (standard solar calculation for the Forest centre) and `sunsetLineText`; pure. Loaded after `arrival.js`, before `adventure.js`
-- `js/badge-moment.js` — the new-badge and rank-up card: the pure `badgeMomentStep` decision, the per-account record of what was celebrated, the modal card, share and confetti (reusing the points HUD burst plan). Loaded after `points-hud.js`, before `app.js`
+- `js/badge-moment.js` — the new-badge and rank-up card: the pure `badgeMomentStep` decision, the per-account record of what was celebrated, the modal card, share and confetti (its own burst plan, in the points HUD's piece look). Loaded after `points-hud.js`, before `app.js`
 - `js/christmas-robin.js` — the Christmas robin on the Nearby panel: the 24 December to 5 January season, the button and artwork, the one-off snow (`syncChristmasRobin`). Loaded before `app.js`
 - `js/loader.js` — data fetching, parallel fetch, normalisation triggers
 - `js/routing.js` — walkable road/path graph builder and pathfinding for the selected-route line (pure, no state/DOM access)

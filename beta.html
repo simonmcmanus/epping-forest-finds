@@ -193,6 +193,7 @@ h1 {
     <div class="about" id="about" hidden>
       <p id="inApp" hidden></p>
       <p>Sign in to check trees and earn coins.</p>
+      <p>Other beta testers will see your name and coins on a leaderboard. You can change the name in Settings.</p>
       <p id="getBack">To get back in on another phone or browser, open this link again and sign in with the same account.</p>
       <p><a href="/terms.html">Privacy details</a></p>
     </div>
@@ -218,7 +219,7 @@ h1 {
       var allowed = new RegExp("^[\\p{L}\\p{M} '\u2019.\\-\u2010\u2011]+$", "u");
       var letter = new RegExp("\\p{L}", "u");
       var address = new RegExp("\\.\\p{L}\\p{M}*\\p{L}", "u"); // reads as a web address
-      var invisible = /[\u115F\u1160\u3164\uFFA0]/; // Hangul fillers count as letters but draw nothing
+      var invisible = new RegExp("\\p{Default_Ignorable_Code_Point}", "u"); // draws nothing, and could hide an address
       return Array.from(name).length <= 30 && allowed.test(name) && letter.test(name) && !address.test(name) && !invisible.test(name) ? name : "";
     } catch (e) { return ""; }
   }

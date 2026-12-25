@@ -6,6 +6,7 @@
 //                                                  which marks it spent: nothing is ever granted from it again)
 //   beta-revoked/<code> = { at }   (its own record, so a claim writing the code record can never erase a revoke)
 //   beta-user/<account key> = { code, at }   (its existence is the access)
+//   beta-name/<account key> = { name, at }   (the leaderboard name a tester chose; removed with their account data)
 //   accounts/beta-try-<hash>-<hour>-<n>-<day>, ips/beta-try-… = { at }   (one hourly try; see takeTry)
 // Codes revoked before beta-revoked existed carry revokedAt on the code record; that still counts as revoked.
 // Beta membership is what shows Community (features.js).
@@ -30,10 +31,13 @@ const GREETING_MAX = 30;
 // repeat this rule.
 const GREETING_RE = /^[\p{L}\p{M} '’.\-\u2010\u2011]+$/u;
 const WEB_ADDRESS_RE = /\.\p{L}\p{M}*\p{L}/u;
-// Hangul fillers count as letters but draw nothing, so a name made of them would greet nobody.
-const INVISIBLE_RE = /[\u115F\u1160\u3164\uFFA0]/;
+// Characters that draw nothing (Hangul fillers, the grapheme joiner, variation selectors) pass as letters or marks:
+// they could make a blank name, or hide a web address from the rule above.
+const INVISIBLE_RE = /\p{Default_Ignorable_Code_Point}/u;
 // What the admin's private note becomes when the person it names has their account data deleted.
 const ERASED_NOTE = "Deleted account";
+// The holder of a code whose account was deleted. Not an account key (those are hex), so nothing is ever granted to it.
+const DELETED_HOLDER = "deleted";
 
 // The name an invite greets its tester by: tidied, "" when blank, or null when it is not a plain name. The note is
 // private to the admin, so this is the only text about a tester that may reach them.
@@ -233,18 +237,42 @@ async function betaMember(store, session, { strict = false } = {}) {
   }
 }
 
-// Takes the tester's name off every code held by one of these accounts, revoked and merge-dropped codes included: the
+const testerNameKey = (account) => `beta-name/${account}`;
+
+// A merge takes the chosen name to the surviving account, whose own name wins. Safe to repeat.
+async function moveTesterName(store, from, into) {
+  if (!from || from === into) return;
+  const chosen = await readLatest(store, testerNameKey(from));
+  if (!chosen) return;
+  if (!(await readLatest(store, testerNameKey(into)))) await store.put(testerNameKey(into), chosen);
+  await store.delete(testerNameKey(from));
+}
+
+// Removes these accounts' chosen names, and takes the tester's name off every code held by one of these accounts, revoked and merge-dropped codes included: the
 // greeting goes and the private note, which names the same person, is replaced. The claim and the grant are left as
 // they are, so a used code stays used. Reads are strict and it is safe to repeat. Returns how many codes it changed.
-async function eraseBetaNames(store, accounts) {
+// With `release` (the person deleted their account) the code also forgets who held it: the claim is re-pointed to
+// nobody and marked spent, so the code stays used and no account hash is left on it.
+async function eraseBetaNames(store, accounts, { release = false } = {}) {
+  for (const account of accounts) await store.delete(testerNameKey(account));
   let erased = 0;
   for (const key of await store.list(CODE_PREFIX)) {
     const code = normalizeCode(String(key).slice(CODE_PREFIX.length));
     const record = code && (await store.getStrict(`${CODE_PREFIX}${code}`));
-    if (!record || (record.erasedAt && !record.greeting)) continue;
-    if (!accounts.has((await claimOf(store, code, record)).account)) continue;
+    if (!record || (record.erasedAt && !record.greeting && !release)) continue;
+    const claim = await claimOf(store, code, record);
+    // A release that stopped part-way has re-pointed the claim to nobody and left the account on the code.
+    const halfReleased = release && claim.account === DELETED_HOLDER && accounts.has(record.claimedBy);
+    if (!accounts.has(claim.account) && !halfReleased) continue;
     const { greeting, ...rest } = record;
-    await store.put(`${CODE_PREFIX}${code}`, { ...rest, note: ERASED_NOTE, erasedAt: Date.now() });
+    const next = { ...rest, note: ERASED_NOTE, erasedAt: Date.now() };
+    // Each step leaves the record findable by a retry: the claim is re-pointed before the claimant is dropped.
+    await store.put(`${CODE_PREFIX}${code}`, next);
+    if (release) {
+      await store.put(`${CLAIM_PREFIX}${code}`, { account: DELETED_HOLDER, at: claim.at || record.claimedAt || Date.now(), spent: true });
+      const { claimedBy, ...unclaimed } = next;
+      await store.put(`${CODE_PREFIX}${code}`, unclaimed);
+    }
     erased += 1;
   }
   return erased;
@@ -273,4 +301,4 @@ async function loadBetaNotes(store) {
   return notes;
 }
 
-module.exports = { takeTry, cleanGreeting, eraseBetaNames, loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, holderOf, revokedAtOf };
+module.exports = { takeTry, cleanGreeting, eraseBetaNames, loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, holdsGrant, holderOf, revokedAtOf, testerNameKey, moveTesterName };

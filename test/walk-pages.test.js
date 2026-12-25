@@ -4,8 +4,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 
 const generator = require("../scripts/generate-find-pages.js");
 const { collectUrls } = require("../scripts/generate-sitemap.js");
@@ -13,7 +13,7 @@ const { collectUrls } = require("../scripts/generate-sitemap.js");
 const ROOT = path.join(__dirname, "..");
 
 function tmpSite() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "walk-pages-"));
+  return makeTempDir("walk-pages-");
 }
 
 test("the generator no longer offers a way to write a walk page", () => {

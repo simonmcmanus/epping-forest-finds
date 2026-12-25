@@ -381,6 +381,8 @@ function handleRequest(req, res) {
   const COMMUNITY_FUNCTION_ROUTES = {
     "/api/community/report": "community-report",
     "/api/community/overlay": "community-overlay",
+    "/api/community/leaderboard": "community-leaderboard",
+    "/api/community/name": "community-name",
     "/api/community/validate": "community-validate",
     "/api/community/rebuild": "community-rebuild",
     "/api/community/delete": "community-delete",
@@ -390,6 +392,7 @@ function handleRequest(req, res) {
     "/api/auth/callback": "auth-callback",
     "/api/auth/me": "auth-me",
     "/api/auth/link": "auth-link",
+    "/api/auth/delete-account": "auth-delete-account",
     "/api/auth/logout": "auth-logout",
     "/api/features": "features",
     "/api/beta/codes": "beta-codes",

@@ -69,6 +69,10 @@
 
 [[edge_functions]]
   function = "native-cors"
+  path = "/api/auth/delete-account"
+
+[[edge_functions]]
+  function = "native-cors"
   path = "/.netlify/functions/report-missing-data"
 
 # /app is retired to a permanent redirect to /nearby, the app's new
@@ -403,6 +407,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/auth/delete-account"
+  to = "/.netlify/functions/auth-delete-account"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/auth/logout"
   to = "/.netlify/functions/auth-logout"
   status = 200
@@ -427,10 +437,31 @@
   force = true
 
 [[redirects]]
+  from = "/api/community/leaderboard"
+  to = "/.netlify/functions/community-leaderboard"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/community/name"
+  to = "/.netlify/functions/community-name"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/community/overlay"
   to = "/.netlify/functions/community-overlay"
   status = 200
   force = true
+
+# Sent with every path, alongside the path-specific blocks below. SAMEORIGIN: the site frames only itself (the design
+# system guide's stage, the palette lab), and no other site may frame it.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
 
 # The service worker and the version files it imports must always be revalidated: a stale copy
 # means installed apps never see a release. See spec/spec-data-fetching.md "Service Worker Caching".
@@ -508,6 +539,24 @@
 # was manual/onest at 51.655204,0.065731
 [[redirects]]
   from = "/find/onest/"
+  to = "/nearby/"
+  status = 301
+
+# was node/12847089792 at 51.5700613,-0.0084509
+[[redirects]]
+  from = "/find/gjana-bakery/"
+  to = "/nearby/"
+  status = 301
+
+# was node/13717333242 at 51.5754985,-0.0133038
+[[redirects]]
+  from = "/find/capital-fruit-market/"
+  to = "/nearby/"
+  status = 301
+
+# was way/460135884 at 51.5782569,-0.0066076
+[[redirects]]
+  from = "/find/nan-thai/"
   to = "/nearby/"
   status = 301
 

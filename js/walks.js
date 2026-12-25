@@ -191,7 +191,7 @@ function walkSnapshotOf(walk, progress, { journey = null, checkpoints = [], reac
     }
     return { kind: "checkpoint", name: checkpointTitleText(entry.cp), lat: entry.cp.lat, lon: entry.cp.lon, reached: reachedIds.includes(`${walk.id}#${entry.cp.order}`) };
   });
-  return { v: 1, walkId: walk.id, title: walk.title, coins: { earned: coins.earned, total: coins.total }, items, completedAt: progress.completedAt || null, updatedAt: now };
+  return { v: 1, walkId: walk.id, title: walk.title, coins: { earned: coins.earned, total: coins.total, ...(coins.brought ? { brought: coins.brought } : {}) }, items, completedAt: progress.completedAt || null, updatedAt: now };
 }
 
 // --- The journey: a curated walk's stops and its tree checkpoints as ONE numbered list ----------------------------------------
@@ -510,6 +510,53 @@ function walkMapPreviewSvg(walk, backdrop, project) {
     `<rect width="${WALK_PREVIEW_W}" height="${WALK_PREVIEW_H}" class="walk-map-ground"/><g class="walk-map-back">${back}</g>` +
     `${pieces.length ? `<path d="${routeD}" class="walk-map-route-casing" fill="none"/><path d="${routeD}" class="walk-map-route" fill="none"/>` : ""}` +
     `<circle cx="${endX}" cy="${endY}" r="4" class="walk-map-end"/><circle cx="${startX}" cy="${startY}" r="4" class="walk-map-start"/></svg>`;
+}
+
+// What a card's entrance (css .walk-list > li.is-waiting / .is-entering) adds to its map, and takes off again.
+let walkEntranceMasks = 0;
+
+// The route is revealed through a mask (its own strokes are non-scaling, so dashes on them would measure in screen pixels), and a
+// dot rides the head of the draw. Each drawn piece of the route is its own path, with its share of the whole drawn length, so both
+// run start to end piece by piece and the dot jumps a gap (css walk-route-draw / walk-walker).
+function prepareWalkRoute(card) {
+  const lines = card.querySelectorAll(".walk-map-route-casing, .walk-map-route");
+  if (!lines.length) return;
+  const svg = lines[0].ownerSVGElement;
+  const make = (tag, attrs) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    return el;
+  };
+  const id = `walk-draw-${++walkEntranceMasks}`;
+  const box = svg.viewBox.baseVal;
+  const pieces = lines[0].getAttribute("d").split("M").filter(Boolean).map((piece) => {
+    const points = piece.split("L").map((pair) => pair.trim().split(" ").map(Number));
+    const length = points.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - points[i][0], y - points[i][1]), 0);
+    return { d: `M${piece}`, length };
+  }).filter((piece) => piece.length > 0);
+  const total = pieces.reduce((sum, piece) => sum + piece.length, 0);
+  // One path per piece, all of one class.
+  const along = (attrs) => {
+    let from = 0;
+    return pieces.map(({ d, length }) => {
+      const path = make("path", { d, pathLength: length / total, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", ...attrs });
+      path.style.setProperty("--walk-from", from / total);
+      from += length;
+      return path;
+    });
+  };
+  const mask = make("mask", { id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: box.width, height: box.height });
+  mask.append(...along({ class: "walk-map-draw", stroke: "white", "stroke-width": 14 }));
+  const walker = make("g", { class: "walk-walker" });
+  walker.append(...["walk-walker-halo", "walk-walker-rim", "walk-walker-core"].flatMap((name) => along({ class: name })));
+  svg.append(mask, walker);
+  for (const line of lines) line.setAttribute("mask", `url(#${id})`);
+}
+
+function unholdWalkCard(card) {
+  card.classList.remove("is-waiting", "is-entering");
+  card.querySelectorAll(".walk-map-svg mask, .walk-walker").forEach((el) => el.remove());
+  card.querySelectorAll("[mask]").forEach((line) => line.removeAttribute("mask"));
 }
 
 /**
@@ -866,7 +913,7 @@ function checkpointEarnedIds(checkpoints, local) {
   return checkpoints.filter((cp) => {
     if (!checkpointEarnsCoin(cp)) return false;
     const entry = local[`tree:${cp.feature.recordNumber}`];
-    return !!entry && entry.status === "VERIFIED" && !entry.far && !entry.failed;
+    return !!entry && (entry.status === "VERIFIED" || entry.status === "VERIFIED_OFFSET") && !entry.far && !entry.failed;
   }).map((cp) => `${cp.walk}#${cp.order}`);
 }
 
@@ -1290,6 +1337,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkThumbnailSvg,
     walkProgressMarkup,
     walkCardMarkup,
+    prepareWalkRoute,
+    unholdWalkCard,
     walkPlacesMarkup,
     walksCrumbMarkup,
     walkCardMarkupMemoised,

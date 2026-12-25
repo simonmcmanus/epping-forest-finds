@@ -1,4 +1,5 @@
 // Executed only from the trusted workflow checkout.
+const { isDesignSystem } = require('./render-visual-section.cjs');
 const DIFFS = ['<!-- visual-diffs:start -->', '<!-- visual-diffs:end -->'];
 const FAILURES = ['<!-- visual-failures:start -->', '<!-- visual-failures:end -->'];
 
@@ -24,7 +25,8 @@ async function writeVisualSections({ github, context, prNumber, expectedSha, log
   const prefix = 'test/e2e/__screenshots__/';
   const files = await github.paginate(github.rest.pulls.listFiles, { ...request, per_page: 100 });
   const snapshots = files.filter((file) =>
-    file.filename.startsWith(prefix) && file.filename.endsWith('.png'));
+    file.filename.startsWith(prefix) && file.filename.endsWith('.png')
+      && !isDesignSystem(file.filename.slice(prefix.length)));
   const headRepository = pr.head.repo.full_name;
 
   const visualSection = snapshots.length

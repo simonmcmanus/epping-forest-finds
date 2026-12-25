@@ -101,7 +101,7 @@ function patchClearedDecision({ tree, trees, local, celebrated = [], radius = PA
     const rn = recordOf(other);
     if (rn === null) continue;
     const entry = local && local[`tree:${rn}`];
-    if (!entry || entry.status !== "VERIFIED" || entry.far) return none;
+    if (!entry || (entry.status !== "VERIFIED" && entry.status !== "VERIFIED_OFFSET") || entry.far) return none;
     records.push(rn);
   }
   if (!records.includes(here)) return none;
@@ -172,16 +172,24 @@ function collectionsSeed() {
 // tagged with the account scope it was decided for, so another account of the same page load never shows or records it.
 const collectionsPatchPending = [];
 
-// Called after a report is saved on the device. When it is a tree verified from nearby that clears its patch, queues the card.
-function collectionsNoteReport(target, entry) {
+// Drops the pending patch cards of deleted ids (badge-moment.js, badgeMomentForget).
+function collectionsForgetPending(isGone) {
+  for (let i = collectionsPatchPending.length - 1; i >= 0; i -= 1) if (isGone(collectionsPatchPending[i].scope)) collectionsPatchPending.splice(i, 1);
+}
+
+// Called after a report is saved on the device. When it is a tree verified from nearby that clears its patch, queues the
+// card. `replaced` is the log entry it took the place of: a verify brought over from another device means the patch was
+// cleared there already, so it is only recorded.
+function collectionsNoteReport(target, entry, replaced = null) {
   try {
-    if (!entry || entry.status !== "VERIFIED" || entry.far || !/^tree:/.test(String(target))) return;
+    if (!entry || (entry.status !== "VERIFIED" && entry.status !== "VERIFIED_OFFSET") || entry.far || !/^tree:/.test(String(target))) return;
     if (typeof badgeMomentAllowed === "function" && !badgeMomentAllowed()) return;
     const trees = typeof state !== "undefined" && Array.isArray(state.trees) ? state.trees : [];
     const rn = String(target).slice(5);
     const tree = trees.find((t) => String(t.recordNumber ?? t.id) === rn);
     const decision = patchClearedDecision({ tree, trees, local: communityReadLocal(), celebrated: collectionPatchesRead() });
     if (!decision.cleared) return;
+    if (replaced && (replaced.counted || replaced.remote) && (replaced.status === "VERIFIED" || replaced.status === "VERIFIED_OFFSET") && !replaced.far) { collectionPatchesAdd(decision.records); return; }
     const scope = communityScoped(COLLECTIONS_PATCH_KEY);
     if (!collectionsPatchPending.some((p) => p.tree === rn && p.scope === scope)) collectionsPatchPending.push({ kind: "patch", tree: rn, records: decision.records, scope });
     if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();

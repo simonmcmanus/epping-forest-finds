@@ -2524,7 +2524,7 @@ test.describe("Nearby rail selected and unselected states", () => {
   });
 });
 
-// There is no walking-radius chip: the Nearby body goes from the filter rail straight to the heading sentence and the list.
+// There is no walking-radius chip: the Nearby body goes from the filter rail straight to the list.
 test.describe("Nearby has no walking-radius chip", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
@@ -2533,17 +2533,15 @@ test.describe("Nearby has no walking-radius chip", () => {
     await waitForUiToSettle(page);
   });
 
-  test("there is no radius chip here or on other screens; the heading sentence sits between the rail and the list", async ({ page }) => {
+  test("there is no radius chip here or on other screens, and the list starts under the rail with no sentence repeating it", async ({ page }) => {
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
-    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/around/);
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveCount(0);
     const rows = await page.evaluate(() => ({
       rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().bottom,
-      heading: document.querySelector("#inspectorBody .nearby-summary").getBoundingClientRect(),
       list: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top,
     }));
-    expect(rows.heading.top).toBeGreaterThanOrEqual(rows.rail - 1);
-    expect(rows.heading.bottom).toBeLessThanOrEqual(rows.list + 1);
+    expect(rows.list).toBeGreaterThanOrEqual(rows.rail - 1);
     await page.locator("#settingsToggle").click();
     await expect(page.locator("#inspectorTitle")).toHaveText(/Settings/);
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
