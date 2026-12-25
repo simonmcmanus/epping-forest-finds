@@ -315,7 +315,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     paints.push(grain, cliff);
     await turn();
     brush = await brushes(W, turn);
-    const blocks = lands({ groups, blank, sharp: land.sharp, near, cliff, grain, turn });
+    const blocks = lands({ groups, blank, sharp: land.sharp, near, cliff, grain, dusk: night, turn });
     const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn });
     const sky = banks({ scene, W, groups, ends, art, night: cutNight });
     await turn();
