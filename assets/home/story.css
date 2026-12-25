@@ -97,8 +97,11 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .story-3d .turns-card .stop-card { position: static; display: grid; grid-template-rows: auto auto 1fr; width: auto; height: 100%; margin: 0; padding-top: var(--space-4); background: none; box-shadow: none; }
 .story-3d .turns-card .go { justify-self: start; }
 /* the line under the one that is on fills as its time runs (--done), and is full where nothing runs */
-.turn-tabs { display: flex; border-radius: var(--radius-card) var(--radius-card) 0 0; overflow: hidden; box-shadow: inset 0 -1px var(--line); }
+.turn-tabs { display: flex; box-shadow: inset 0 -1px var(--line); }
 .turn-tabs button { position: relative; flex: 1; min-height: 44px; border: 0; padding: var(--space-2) var(--space-1); background: none; color: var(--muted); font: 700 .95rem/1.3 "Public Sans", system-ui, sans-serif; cursor: pointer; transition: color var(--motion-base), background-color var(--motion-base); }
+/* the card's own corners, so that the ring of the keyboard's focus follows them */
+.turn-tabs button:first-child { border-top-left-radius: var(--radius-card); }
+.turn-tabs button:last-child { border-top-right-radius: var(--radius-card); }
 .turn-tabs button:hover { background: var(--story-cell-hover); }
 .turn-tabs button[aria-pressed="true"] { color: var(--tree-deep); }
 .turn-tabs button::after { transform: scaleX(var(--done, 1)); transform-origin: 0 50%; opacity: 0; transition: opacity var(--motion-base); }
