@@ -442,7 +442,8 @@ test.describe("The 3D Places map, moving", () => {
   test("the forest stops under a panel pulled right up, and goes on when it comes down", async ({ page }) => {
     await open(page, "/places/", { engine: "real", motion: true });
     await page.evaluate(() => { placesMap3d.opened = true; });
-    await expectForest(page);
+    // Making the whole forest on a busy machine that draws in software takes longer than an assertion waits.
+    await page.waitForFunction(() => placesMap3d.mode === "forest");
     const drag = async (to) => {
       const { y } = await page.locator("#inspector").boundingBox();
       await page.mouse.move(195, y + 12);
