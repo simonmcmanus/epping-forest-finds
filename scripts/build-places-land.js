@@ -34,6 +34,8 @@ const NAMED = 0.6;
 const LEAST = 0.03;
 const WOOD = 2.5;
 // not lakes: the rivers are lines, and nobody goes to see a sewage works
+// the round pond in front of Waltham Forest Town Hall, longitude and latitude: the building's own painting has it, with its fountain
+const PAINTED_POND = [-0.0135, 51.59081];
 const NOT_LAKES = /^(river|canal|wastewater|basin|lock|stream|drain|ditch|moat|stream_pool)$/;
 // how wide a river is drawn, in map units, by name
 const WIDTH = [[/navigation/i, 0.2], [/river le|horsemill/i, 0.24]];
@@ -151,6 +153,7 @@ async function main(only) {
       const r = Math.sqrt(size / Math.PI);
       const k = Math.max(1, (name ? NAMED : POND) / r);
       const c = middle(p);
+      if (Math.hypot(c[0] - xy(PAINTED_POND)[0], c[1] - xy(PAINTED_POND)[1]) < 0.3) continue;
       const drawn = (q) => ring(simplerRing(q.slice(0, -1).map(([x, y]) => [c[0] + (x - c[0]) * k, c[1] + (y - c[1]) * k]), 0.012)).concat([]);
       const shut = (q) => [...q, q[0]];
       lakes.push({ n: name, o: shut(drawn(p)), h: h.map((q) => q.map(xy)).filter((q) => Math.abs(area(q)) > 0.004).map((q) => shut(drawn(q))), r: cut(r * k, 2) });

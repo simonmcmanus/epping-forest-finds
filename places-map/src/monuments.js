@@ -133,7 +133,8 @@ export const LANDMARKS = [
     y: 51.58448,
     k: 'pub',
     /* a house beside a church: less tall than a pub is drawn */
-    high: 5,
+    high: 4.4,
+    life: 1.14,
     link: '/nearby#place=id:manual/the-ancient-house',
   },
   /* the council's own building, wide and low, with its fountain in front. It was built as Walthamstow Town Hall */
@@ -166,6 +167,9 @@ export const LANDMARKS = [
     x: -0.0118,
     y: 51.58507,
     k: 'church',
+    /* smaller than other churches from far off, or it would stand before the town hall; from near as they are */
+    high: 8.2,
+    life: 1.27,
     link: '/find/parish-church-of-st-mary-s/',
   },
   {
@@ -175,6 +179,9 @@ export const LANDMARKS = [
     x: -0.02038,
     y: 51.59126,
     k: 'hall',
+    /* and this one beside the town hall and not before it */
+    high: 5.8,
+    life: 1.36,
     link: '/nearby#place=id:manual/the-water-house-william-morris-gallery',
   },
   {

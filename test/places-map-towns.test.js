@@ -340,3 +340,15 @@ test("Woodford Green has its avenue and the rows along its High Road, and Buckhu
   const there = hill.trees.filter((q) => q.y > north[1] && q.y < south[1] && toLine([q.x, q.y], [north, south]) < 0.5);
   for (const way of [-1, 1]) assert.ok(there.filter((q) => Math.sign(across(q)) === way).length >= 10, `both sides of the High Road through the forest: ${there.length} in all`);
 });
+
+test("Waltham Forest Town Hall has no tree in front of it, and one fountain: the pond that its painting has is not on the land too", async () => {
+  const { YAW } = await import("../places-map/src/constants.js");
+  const plan = await read(served("walthamstow"));
+  const hall = xy(-0.01352, 51.5912);
+  const seen = (x, y) => [x - hall[0], y - hall[1]].map((_, i, [u, v]) => (i ? u * Math.sin(YAW) + v * Math.cos(YAW) : u * Math.cos(YAW) - v * Math.sin(YAW)));
+  const trees = Array.from({ length: plan.trees.n }, (_, i) => seen(plan.trees.x[i], plan.trees.y[i]));
+  assert.ok(trees.some(([x, y]) => Math.abs(x) < 2.4 && y < -0.1 && y > -2), "there are trees behind it");
+  assert.equal(trees.filter(([x, y]) => Math.abs(x) < 2.3 && y > 0 && y < 1.4).length, 0, "and none before it");
+  const water = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8"));
+  assert.ok(water.every((v) => v.o.every((q) => { const [x, y] = seen(...q); return Math.abs(x) > 1.2 || y < 0 || y > 1.4; })), "no pond before it");
+});

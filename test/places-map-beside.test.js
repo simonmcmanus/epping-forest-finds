@@ -131,3 +131,24 @@ test("the wide town hall of Walthamstow has nothing in front of it with the whol
   assert.equal(town.slug, "walthamstow");
   assert.ok(wide(hall, one * 5) > wide(gallery, one * 5) * 1.8, "it is a much larger building than the gallery");
 });
+
+test("with Walthamstow at rest its town hall is seen whole, from its clock tower to both wings, on a phone and on a laptop", async () => {
+  const { W, stature } = await map();
+  const { S } = await engine("settings.js");
+  for (const [screen, view] of Object.entries(SCREENS)) {
+    const [far, town] = view;
+    // Each as it is seen: to the right, how far down the picture its foot is, and how far up from there it reaches.
+    const seen = async (mark) => {
+      const { q, half } = await stood(mark, view, 1);
+      const [co, si] = [Math.cos(REST), Math.sin(REST)];
+      return { x: q[0] * co - q[1] * si, y: (q[0] * si + q[1] * co) * Math.sin(S.tilt), half, up: mark.H * stature.landmark(town, far, town, mark.life) * 1.12 * Math.cos(S.tilt) };
+    };
+    const hall = await seen(W.marks.find((mark) => mark.id === "walthamstow-town-hall"));
+    for (const mark of W.marks.filter((other) => other.town.slug === "walthamstow" && other.id !== "walthamstow-town-hall")) {
+      const it = await seen(mark);
+      // The bushes at the hall's two ends are the outer twentieth of its painting.
+      const beside = Math.abs(it.x - hall.x) > it.half + hall.half * 0.93;
+      assert.ok(beside || it.y < hall.y || it.y - it.up > hall.y, `${mark.id} stands in front of the hall on a ${screen}: ${[Math.abs(it.x - hall.x) - it.half - hall.half * 0.93, it.y - it.up - hall.y].map((v) => v.toFixed(2))}`);
+    }
+  }
+});
