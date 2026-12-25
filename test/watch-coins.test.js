@@ -18,9 +18,9 @@ const missing = !process.env.SWIFTC && spawnSync(SWIFTC, ["--version"]).error;
 const skip = missing && !process.env.CI ? "no Swift compiler: set SWIFTC or put swiftc on PATH" : false;
 
 const NOW = 1_800_000_000_000;
-const snap = (earned, { walkId = "royal", total = 3, at = NOW, openedAt = 0 } = {}) => ({
+const snap = (earned, { walkId = "royal", total = 3, at = NOW, openedAt = 0, brought = 0 } = {}) => ({
   ...walkSnapshotOf({ id: walkId, title: "Royal forest", stops: [{ name: "The Lodge", lat: 51.634, lon: 0.016 }] },
-    { reached: [], completedAt: null }, { coins: { earned, total }, now: at }),
+    { reached: [], completedAt: null }, { coins: { earned, total, brought }, now: at }),
   openedAt,
 });
 const got = (earned, options) => ({ snapshot: snap(earned, options) });
@@ -37,6 +37,8 @@ const walks = {
   oldNews: [got(0), { snapshot: snap(1), nowMs: NOW + 121_000 }, got(1)],
   lateButRecent: [got(0), { snapshot: snap(1), nowMs: NOW + 120_000 }],
   ended: [got(0), { end: true, ...got(1) }],
+  // Another device's verifies arrive (a sign-in or restore), then one is made here, then one of theirs is checked again.
+  broughtOver: [got(0), got(2, { brought: 2 }), got(3, { brought: 2 }), got(3, { brought: 1 })],
 };
 
 const reward = (extra = {}) => ({ coins: 1, walkId: "royal", shownWalkId: "royal", earnedAt: NOW, shownAt: NOW, ...extra });
@@ -103,6 +105,10 @@ check("a moment missed with the screen off is shown within two minutes, for the 
   assert.equal(out.rewards.twoWaiting.coins, 2);
   assert.equal(out.rewards.staleWaiting.coins, 1);
   assert.equal(out.rewards.otherWalkWaiting.coins, 1);
+});
+
+check("coins brought over from another device are not celebrated, and one earned here after them is", () => {
+  assert.deepEqual(out.walks.broughtOver, [0, 0, 1, 0]);
 });
 
 check("VoiceOver says how many coins were earned", () => {

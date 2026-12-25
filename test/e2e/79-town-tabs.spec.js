@@ -1038,7 +1038,7 @@ test.describe("town page tabs", () => {
     expect(await animationOf(".town-tabs")).toBe("none");
     // The first card's entrance starts once it is seen. Read from what has played, not from the card: a busy machine can
     // take longer between two reads than the entrance lasts.
-    const entrance = ["walk-icon-pop", "walk-map-in", "walk-text-in"];
+    const entrance = ["walk-stamp", "walk-text-in", "walk-unfold"];
     const played = () => page.evaluate((names) => names.filter((name) => window.__played.includes(name)), entrance);
     await expect.poll(played).toEqual(entrance);
     await waitForUiToSettle(page);

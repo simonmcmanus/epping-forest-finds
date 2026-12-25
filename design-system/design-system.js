@@ -138,7 +138,7 @@
 
   function tokenGroup(name) {
     if (/status|^--ok-|warn|surface-warning|reported-amber|tint-ok|amber-line|moved-line|error-ink|recover-ink/.test(name)) return "Status";
-    if (/^--walk-(map|route)/.test(name)) return "Walk map";
+    if (/^--walk-(map|route|crease)/.test(name)) return "Walk map";
     if (/^--tile-/.test(name) || /verified-green/.test(name)) return "Tile";
     if (/surface|^--(panel|paper|hover-surface|divider-soft|rail-on-bg|tint-disc|disc-idle|card-hover-bg|action-hover-bg|disabled-bg)|tree-guide-frame|tree-guide-photo-rule|current-soft/.test(name)) return "Surface";
     if (/^--(ink|muted|line|chip-outline|chip-ink|on-fill|disabled-line|tint-hairline|tint-border|edge-|border-|nav-active-ink|cta-ink|c-hairline)|chip-outline/.test(name)) return "Ink and lines";
@@ -220,7 +220,7 @@
   function christmasRobinDemo() {
     const figure = demo("christmas-robin", {
       title: "Perched robin (tap to hop and turn round)", html: "",
-      classes: [".christmas-robin", ".christmas-snow", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-snow-fall", "--snow-flake"],
+      classes: [".christmas-robin", ".christmas-snow", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-robin-leave", "--motion-robin-return", "--motion-snow-fall", "--snow-flake"],
       source: "js/christmas-robin.js; css/map-ui.css",
       note: "In the app it flies in once a session to the Nearby panel while snow falls for about four seconds. Every now and then it hops to the panel title, pecks it and hops back. With reduced motion it is already perched and there is no snow.",
     });
@@ -241,8 +241,10 @@
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"],
       ["--motion-robin-flight", "the Christmas robin flying in to the Nearby panel", "--ease-out"],
       ["--motion-robin-peck", "one of the robin's two pecks on landing", "--ease-in-out"],
-      ["--motion-robin-hop", "the robin hopping to the panel title, and back", "--ease-out"],
+      ["--motion-robin-hop", "the robin hopping to the panel title and back, or along the panel edge", "--ease-out"],
       ["--motion-robin-visit-peck", "one of the robin's three pecks at the title", "--ease-in-out"],
+      ["--motion-robin-leave", "the robin crouching and flying off as its panel goes", "--ease-in-out"],
+      ["--motion-robin-return", "the robin swooping back in and landing", "--ease-out"],
       ["--motion-snow-fall", "one snowflake falling over the map at Christmas", "linear"],
       ["--motion-entrance", "the first-load map spreading out from the reader, with the walking ring growing", "--ease-in-out"],
       ["--motion-stagger", "the gap between pieces or list rows that arrive one after another on first load", "--ease-out"]];
@@ -415,12 +417,24 @@
     const cards = chosen.map((walk, i) => walkCardMarkup(walk, WALK_PROGRESS[i], walkSummaryText(walk, undefined, 80), esc, {
       colour: walkColourFor(walk, walks), iconHtml: icon(walk.icon, "app-icon"), coinTotal: i === 1 ? 3 : 0, coinIconHtml: coinIcon(),
     })).join("");
-    demo("walk-tile", {
+    const figure = demo("walk-tile", {
       title: "Not started, in progress, complete",
       html: `<ul class="walk-list" style="max-width:420px;margin:0 auto">${cards}</ul>`,
       classes: [".walk-card", ".walk-card-map", ".walk-card-foot", ".walk-card-title", ".walk-card-meta", ".walk-card-chips", ".walk-progress-ring", ".walk-card-icon"],
       source: "js/walks.js walkCardMarkup(), walkMapPreviewSvg(), walkProgressMarkup()",
-      note: "Real walks from data/walks.json. The map preview is the route alone (no backdrop), as on first paint in the app.",
+      note: "Real walks from data/walks.json. The map preview is the route alone (no backdrop), as on first paint in the app. The entrance (\"unfold the map\", li.is-entering) plays once as a card is first seen; reduced motion keeps every card still.",
+    });
+    if (!figure) return;
+    figure.querySelector(".ds-stage").insertAdjacentHTML("beforeend", '<button type="button" class="button button-ghost button-small" data-ds-walk-replay>Play the entrance</button>');
+    figure.querySelector("[data-ds-walk-replay]").addEventListener("click", () => {
+      figure.querySelectorAll(".walk-list > li").forEach((card, order) => {
+        unholdWalkCard(card);
+        void card.offsetWidth; // so the animations start again
+        prepareWalkRoute(card);
+        card.style.setProperty("--walk-order", order);
+        card.style.setProperty("--walk-hinge", `-${card.querySelector(".walk-card-map").offsetHeight}px`);
+        card.classList.add("is-entering");
+      });
     });
   }
 
@@ -856,6 +870,12 @@
       html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
       classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
       note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom left (mirrored so the monarch faces the words), the text wrapping around it.`,
+    });
+    demo("monarch", {
+      title: "Place era badge",
+      html: frame(`<div class="tree-history place-era"><p>From 1933, in George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div>`),
+      classes: [".tree-history", ".place-era", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
+      note: "On a place card whose connection to a year is sourced, in the tree history card's badge. Before 1066 the badge gives way to the history scroll at the same size.",
     });
   }
 

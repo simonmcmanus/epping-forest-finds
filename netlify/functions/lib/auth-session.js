@@ -63,6 +63,17 @@ const NATIVE_KIND = "native";
 const NATIVE_CODE_KIND = "native-code";
 const revokedKey = (jti) => `native-revoked/${jti}`;
 const usedCodeKey = (jti) => `native-code-used/${jti}`;
+// Left behind by account deletion (auth-delete-account.js): every sign-in made before `at` stops working, on every
+// device. The key is the account key of the login (community-account.js, accountKey).
+const deletedAccountKey = (sub) => `account-deleted/${crypto.createHash("sha256").update(String(sub)).digest("hex").slice(0, 32)}`;
+
+// The marker when the account was deleted after this session was made, else null. A session's start is its expiry less
+// its lifetime.
+async function sessionDeleted(store, session) {
+  const key = deletedAccountKey(session.sub);
+  const marker = await (store.getLatest ? store.getLatest(key) : store.getStrict ? store.getStrict(key) : store.get(key));
+  return marker && session.exp - SESSION_MS <= marker.at ? marker : null;
+}
 
 function sessionFrom(event, now = Date.now()) {
   const config = authConfig();
@@ -76,17 +87,30 @@ function sessionFrom(event, now = Date.now()) {
   return hasSub(token) && token.kind === NATIVE_KIND && typeof token.jti === "string" && token.jti ? token : null;
 }
 
-// sessionFrom plus the revocation check for native tokens. Fails closed: if the store cannot be read, a native
-// token reads as signed out. Cookie sessions never touch the store. `store` may be a store or a function that opens one.
-// With `{ strict: true }` a store that cannot be read throws instead, for callers (auth/me) that must tell "signed out" from "cannot tell".
-async function sessionFromStore(event, store, now = Date.now(), { strict = false } = {}) {
+// sessionFrom plus the checks only the store can answer: a revoked native token, and a deleted account (which ends
+// cookie sessions too; `onDeleted` is called so the caller can tell that person's other devices). `store` may be a
+// store or a function that opens one. A store that cannot be read makes a native token read as signed out (fail
+// closed) and leaves a cookie session as it was. With `{ strict: true }` it throws for a native token instead, for
+// callers (auth/me) that must tell "signed out" from "cannot tell".
+async function sessionFromStore(event, store, now = Date.now(), { strict = false, onDeleted = null } = {}) {
   const session = sessionFrom(event, now);
-  if (!session || session.kind !== NATIVE_KIND) return session;
+  if (!session) return null;
+  const native = session.kind === NATIVE_KIND;
   try {
     const s = typeof store === "function" ? store() : store;
-    const revoked = await (s.getStrict ? s.getStrict(revokedKey(session.jti)) : s.get(revokedKey(session.jti)));
-    return revoked ? null : session;
+    // Asked first, so the app that deleted the account and lost the answer (its token now revoked) is still told.
+    const deleted = await sessionDeleted(s, session);
+    if (deleted) {
+      if (onDeleted) onDeleted(deleted);
+      return null;
+    }
+    if (native) {
+      const revoked = await (s.getStrict ? s.getStrict(revokedKey(session.jti)) : s.get(revokedKey(session.jti)));
+      if (revoked) return null;
+    }
+    return session;
   } catch (error) {
+    if (!native) return session;
     if (strict) throw error;
     return null;
   }
@@ -157,6 +181,8 @@ module.exports = {
   parseCookies,
   sessionFrom,
   sessionFromStore,
+  sessionDeleted,
+  deletedAccountKey,
   NATIVE_KIND,
   NATIVE_CODE_KIND,
   revokedKey,

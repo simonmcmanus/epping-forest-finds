@@ -6,8 +6,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 const vm = require("vm");
 
 const ROOT = path.join(__dirname, "..");
@@ -16,7 +16,7 @@ const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
 
 // Runs js/native.js in a page-like context. `capacitor` stands in for what the shell injects;
 // `routes` answers fetch() by URL (anything else is a plain { ok: true }).
-function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, session = new Map(), routes = {}, location = "capacitor://localhost/nearby#tree=r1", document } = {}) {
+function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, session = new Map(), routes = {}, location = "capacitor://localhost/nearby#tree=r1", document, abortSignal = AbortSignal } = {}) {
   const requested = [];
   const inits = [];
   const timers = [];
@@ -52,7 +52,9 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
     ...(document ? { document } : {}),
     setTimeout: (fn, ms) => { const timer = { fn, ms, live: true }; timers.push(timer); return timer; },
     clearTimeout: (timer) => { if (timer) timer.live = false; },
-    AbortSignal,
+    AbortSignal: abortSignal,
+    AbortController,
+    DOMException,
     navigator: {
       onLine: true,
       geolocation: browserGeolocation,
@@ -78,7 +80,7 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
   vm.runInContext(NATIVE_SOURCE, context);
   const fire = (type) => (listeners.get(type) || []).slice().forEach((fn) => fn({ type }));
   const runTimers = () => { for (const timer of timers.splice(0)) if (timer.live) { timer.live = false; timer.fn(); } };
-  return { Native: context.Native, window, requested, inits, runTimers, browserGeolocation, fire, store, opened, context };
+  return { Native: context.Native, window, requested, inits, timers, runTimers, browserGeolocation, fire, store, opened, context };
 }
 
 function fakeCapacitor({ platform = "ios", permission = "granted", position, failWith, plugins = {} } = {}) {
@@ -115,6 +117,17 @@ test("on the web nothing changes: same-origin API calls and the browser's own ge
   assert.equal(Native.geolocation, browserGeolocation);
   assert.equal(Native.compassNeedsPrompt, true, "iOS Safari still needs its in-app compass ask");
   assert.equal(await Native.locationPermissionState(), "prompt");
+});
+
+test("without AbortSignal.timeout (Safari before 16), a request's time limit still fires", () => {
+  const abortSignal = {};
+  const { runTimers, timers } = loadNative({ abortSignal });
+  const signal = abortSignal.timeout(5000);
+  assert.equal(signal.aborted, false);
+  assert.deepEqual(timers.map((timer) => timer.ms), [5000]);
+  runTimers();
+  assert.equal(signal.aborted, true);
+  assert.equal(signal.reason.name, "TimeoutError");
 });
 
 test("in the app, API calls go to the website and bundled files stay local", async () => {
@@ -460,7 +473,7 @@ const { sync, compactJson, FORBIDDEN } = require("../native/scripts/sync-www.js"
 let built;
 function builtWww() {
   if (!built) {
-    const out = fs.mkdtempSync(path.join(os.tmpdir(), "ff-www-"));
+    const out = makeTempDir("ff-www-");
     built = { out, result: sync({ root: ROOT, out, apiBase: "" }) };
   }
   return built;
@@ -536,7 +549,7 @@ test("bundled GeoJSON keeps its properties and rounds only geometry, to six deci
 });
 
 test("a build for another deployment names it before any app script runs", () => {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), "ff-www-"));
+  const out = makeTempDir("ff-www-");
   sync({ root: ROOT, out, apiBase: "https://deploy-preview-1--example.netlify.app" });
   const html = fs.readFileSync(path.join(out, "index.html"), "utf8");
   const firstScript = html.indexOf("<script");

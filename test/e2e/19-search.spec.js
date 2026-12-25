@@ -361,6 +361,34 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveURL(new RegExp(`tree=${FIXTURE_TREE.hashKey}`));
   });
 
+  test("picking a live cow with no serial number opens that cow, titled 'Cow'", async ({ page }) => {
+    // The live feed gives collars a position and a type only; registered last, so it replaces the fixture feed.
+    await page.route("**/api/cows**", (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ collars: [
+        { type: "cattle", position: { type: "Point", coordinates: [0.0450, 51.6650] } },
+        { type: "cattle", position: { type: "Point", coordinates: [0.0480, 51.6670] } },
+      ], pastures: [] }),
+    }));
+    await page.evaluate(() => refreshCowData({ force: true }));
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "cow");
+    const rows = page.locator('#mapSearchResults [data-search-type="cow"]');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).not.toContainText("Not recorded");
+
+    await rows.nth(1).click();
+
+    await expect(page.locator("#inspectorTitle")).toHaveText("Cow");
+    await expect(page.locator("#inspectorBody .place-detail--cow")).not.toContainText("Not recorded");
+    const picked = await page.evaluate(() => state.cows.indexOf(state.selected.item));
+    expect(picked).toBeGreaterThanOrEqual(0);
+    const key = await page.evaluate(() => cowKey(state.selected.item));
+    await page.reload();
+    await page.waitForFunction((expected) => state.selected && state.selected.type === "cow" && cowKey(state.selected.item) === expected, key);
+  });
+
   test("a species and generic tree type can be searched together", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "oak tree");

@@ -108,6 +108,15 @@ test("native login with a valid challenge and state goes to the provider with th
   });
 });
 
+test("signing in from the app always shows the sign-in screen again; web sign-in is left as it was", async () => {
+  await withEnv(async () => {
+    const { result } = await startNative();
+    assert.strictEqual(new URL(result.headers.Location).searchParams.get("prompt"), "login");
+    const web = await login.handler({ queryStringParameters: { return: "/community" }, headers: HOST });
+    assert.strictEqual(new URL(web.headers.Location).searchParams.has("prompt"), false);
+  });
+});
+
 test("native login refuses a malformed challenge or state with a 400", async () => {
   await withEnv(async () => {
     const bad = [
@@ -334,7 +343,7 @@ const preflight = (handler, pathname, origin = "https://localhost") => handler(n
   headers: { Origin: origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type, authorization, x-admin-key" },
 }), ctx());
 
-const NATIVE_AUTH_PATHS = ["/api/auth/native-token", "/api/auth/native-logout", "/api/auth/me", "/api/auth/link"];
+const NATIVE_AUTH_PATHS = ["/api/auth/native-token", "/api/auth/native-logout", "/api/auth/me", "/api/auth/link", "/api/auth/delete-account"];
 
 const SESSION_READING_PATHS = ["/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track", "/api/community/leaderboard", "/api/community/name"];
 

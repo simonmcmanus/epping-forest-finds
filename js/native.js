@@ -5,6 +5,15 @@
 // request goes out.
 
 (function () {
+  // Safari before 16 (the iPhone app runs from 15.0) has no AbortSignal.timeout, and every request that uses it would throw.
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout !== "function") {
+    AbortSignal.timeout = (ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("signal timed out", "TimeoutError")), ms);
+      return controller.signal;
+    };
+  }
+
   const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
   // Relative request paths that live on the Netlify site rather than in the app bundle. On the
   // web they resolve against the page's own origin; inside the shell the page origin is the
@@ -592,7 +601,7 @@
   // header and that read the session (netlify/edge-functions/native-cors.js). native-token, which makes the
   // token, needs none.
   const BEARER_PATHS = [
-    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout",
+    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout", "/api/auth/delete-account",
     "/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track",
     "/api/community/leaderboard", "/api/community/name",
   ];

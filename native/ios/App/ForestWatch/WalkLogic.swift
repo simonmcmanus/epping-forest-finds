@@ -20,6 +20,8 @@ struct WalkSnapshot: Codable, Equatable {
     struct Coins: Codable, Equatable {
         var earned: Int
         var total: Int
+        /// Of those earned, how many came from another device's verifies; absent when none.
+        var brought: Int?
     }
 
     var v: Int

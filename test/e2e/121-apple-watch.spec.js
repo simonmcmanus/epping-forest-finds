@@ -73,6 +73,21 @@ test("a Watch check-in saved before the app was closed is shown once the walks l
   await expect(page.locator("#inspectorBody .walk-stop-row.is-reached[data-walk-stop='1']")).toBeVisible();
 });
 
+test("the Watch is told which of a walk's coins came from another device", async ({ page }) => {
+  await openAsIPhoneApp(page, "/walks/save-the-forest");
+  await expect.poll(async () => (await latest(page))?.coins.total).toBeGreaterThan(0);
+  expect((await latest(page)).coins.brought).toBeUndefined();
+
+  // A verify brought over by a sync, then the walk screen redrawn.
+  await page.evaluate(() => {
+    const cp = checkpointsFor("save-the-forest", walkCheckpointsData).find(checkpointEarnsCoin);
+    communityWriteLocal({ [`tree:${cp.feature.recordNumber}`]: { id: "theirs", status: "VERIFIED", ts: 1, counted: true, remote: true } });
+    openWalk("save-the-forest");
+  });
+  await expect.poll(async () => (await latest(page)).coins.earned).toBe(1);
+  expect((await latest(page)).coins.brought).toBe(1);
+});
+
 test("a place picked on the iPhone becomes the Watch's destination until it is closed", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 51.6553, longitude: 0.0406, accuracy: 8 });

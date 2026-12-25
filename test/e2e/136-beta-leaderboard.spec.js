@@ -330,6 +330,23 @@ test.describe("Choosing your leaderboard name in Settings", () => {
   });
 });
 
+test("deleting your account in Settings takes the name setting away, under Your account until then", async ({ page }) => {
+  let gone = false;
+  await page.route("**/api/auth/delete-account", (route) => { gone = true; return route.fulfill(json({ deleted: true, accounts: [SIGNED_IN.account] })); });
+  await openName(page);
+  await expect(nameField(page)).toHaveValue("Priya");
+  const remove = page.locator("#settingsAccount").getByRole("button", { name: "Delete account" });
+  const [removeBox, nameBox] = [await remove.boundingBox(), await nameSection(page).boundingBox()];
+  expect(removeBox.y + removeBox.height).toBeLessThanOrEqual(nameBox.y);
+  await page.route("**/api/auth/me", (route) => route.fulfill(json(gone ? { signedIn: false } : SIGNED_IN)));
+  await remove.click();
+  await page.getByRole("button", { name: "Yes, delete it" }).click();
+  await expect(page.locator("#settingsDeleteNote")).toHaveText("Your account has been deleted and you have been signed out.");
+  await expect(nameSection(page)).toBeHidden();
+  await page.click("#reportToggle");
+  await expect(section(page)).toHaveCount(0);
+});
+
 test("Change your name still arrives at the name setting after the screen has slid in", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await openName(page, { path: "/community" });

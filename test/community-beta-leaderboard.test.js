@@ -22,6 +22,7 @@ const { revokeCode } = require("../netlify/functions/lib/beta-access");
 const { writeTombstones } = require("../netlify/functions/lib/community-coins");
 const { dailyKeyHash } = require("../netlify/functions/lib/report-rate-limit");
 const board = require("../netlify/functions/community-leaderboard");
+const deleteAccount = require("../netlify/functions/auth-delete-account");
 
 function memoryStore() {
   const data = new Map();
@@ -290,6 +291,39 @@ test("deleting account data removes the chosen name", async () => {
   await deleteCommunityData(store, { deviceId: ann.device, includeAccount: true });
   assert.deepEqual(stored(store), [`beta-name/${accountKey("auth0|bob")}`]);
   assert.ok(![...store.data.keys()].some((key) => key.startsWith("accounts/beta-name-") && key.includes(dailyKeyHash(ann.account))));
+});
+
+test("deleting your own account in the app takes your chosen name and your row off the board at once", async () => {
+  const store = memoryStore();
+  store.putIfNew = async function (key, value) { if (this.data.has(key)) return false; await this.put(key, value); return true; };
+  await person(store, "ann");
+  const bob = await person(store, "bob");
+  const old = accountKey("auth0|bob-old");
+  await mergeAccounts(store, old, bob.account);
+  await save(store, "bob", "Bobby");
+  // Left under the merged-away login by a merge that stopped part-way, with that login's name changes counted.
+  await store.put(`beta-name/${old}`, { name: "Robert", at: 1 });
+  await store.put(`accounts/beta-name-${dailyKeyHash(old)}-1-0-2026-12-25`, { at: 1 });
+  await rebuildComputed(store);
+  assert.deepEqual((await namesOnBoard(store, "ann")).includes("Bobby"), true);
+
+  deleteAccount.setStore(store);
+  let response;
+  try {
+    response = await deleteAccount.handler({ httpMethod: "POST", headers: { host: "example.test", "content-type": "application/json", cookie: cookieFor("bob") }, body: JSON.stringify({ confirm: "delete" }) });
+  } finally { deleteAccount.setStore(null); }
+  assert.equal(JSON.parse(response.body).deleted, true);
+
+  const board = await ask(store, "ann");
+  assert.equal(board.body.total, 1);
+  assert.ok(!board.text.includes("Bobby"));
+  assert.deepEqual(stored(store), []);
+  assert.deepEqual([...store.data.keys()].filter((key) => key.includes("beta-name-")), []);
+  // The sign-in that was deleted reads neither.
+  assert.equal((await ask(store, "bob")).status, 401);
+  assert.equal((await call(store, "bob")).status, 401);
+  assert.equal((await save(store, "bob", "Bobby")).status, 401);
+  assert.deepEqual(stored(store), []);
 });
 
 test("a revoked tester's chosen name is never shown", async () => {
