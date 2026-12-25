@@ -3536,16 +3536,24 @@ function nearbyCardFilterKeys() {
 // if the reader browsed from this spot.
 function countNearbyEntries(filterKeys, latitude, longitude) {
   const limit = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  const seen = new Set();
-  let within = 0;
+  // Only what is within the radius is looked at. Every place and tree of the forest was sorted by its distance for each
+  // category before, which held a slow phone up for a third of a second as a place opened.
+  const box = scanBoundingBox(latitude, longitude, limit);
+  const near = (item) => pointInScanBox(box, item.latitude, item.longitude)
+    && distanceMetres(latitude, longitude, item.latitude, item.longitude) <= limit;
+  const within = new Set();
+  let places = null;
   for (const key of filterKeys) {
-    for (const entry of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity, { townTrees: false })) {
-      if (seen.has(entry.item)) continue;
-      seen.add(entry.item);
-      if (entry.metres <= limit) within += 1;
+    if (key === "trees" || key === "cows") {
+      for (const item of state[key]) if (near(item)) within.add(item);
+    } else if (key === "waymarked_trails" || key === "ponds_streams") {
+      for (const { item, metres } of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity)) if (metres <= limit) within.add(item);
+    } else {
+      places ||= state.landmarks.filter(near);
+      for (const place of places) if (matchesPlaceFilter(place, key)) within.add(place);
     }
   }
-  return { within };
+  return { within: within.size };
 }
 
 // One plain sentence for a category: "43 trees within 30 min walk of The Foresters." The words are

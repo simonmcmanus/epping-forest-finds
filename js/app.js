@@ -7716,7 +7716,9 @@ function startCompassSmoothing() {
     // to follow meaningful movement. Beta-only tilt needs a solve when the baked perspective
     // has moved enough to warrant repainting. This keeps the expensive fit math out of the
     // tight sensor loop without delaying a real camera correction.
-    const shouldAlignViewport = navigationAnchorActive()
+    // Under the 3D Places map none of the 2D one shows: that map asks for the heading itself, once a frame (placesMapGuide, js/places-map.js).
+    const covered = typeof placesMapCovering === "function" && placesMapCovering();
+    const shouldAlignViewport = !covered && navigationAnchorActive()
       && ((hasHeading && (alignmentDue || (previousHeading != null
         && Math.abs(shortestCompassDelta(previousHeading, state.compassHeading)) > 1)))
         || (!hasHeading && tiltNeedsFullRedraw));
@@ -7725,14 +7727,16 @@ function startCompassSmoothing() {
       viewportChanged = alignHeadingUpNavigationViewport({ follow: true });
       state.compassViewportAlignmentAt = timestamp;
     }
-    if (headingUpActive()) {
+    if (!covered && headingUpActive()) {
       updateHeadingUpCanvasRotationTransform();
     }
     // In flat heading-up mode the map canvas is already rotated with CSS and the moving
     // pins/compass live on the overlay. In beta-only tilt mode the same overlay path applies
     // until the baked terrain projection has moved enough to need a repaint. Repainting the
     // entire terrain for every heading sample was the main source of the visible step/jitter.
-    if (viewportChanged || tiltNeedsFullRedraw) requestDraw();
+    if (covered) state.compassCovered = true;
+    // The 2D map is there again: it has not been painted at this heading.
+    else if (state.compassCovered || viewportChanged || tiltNeedsFullRedraw) { state.compassCovered = false; requestDraw(); }
     // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
     // drawOverlay, so painting it here too would double the per-frame overlay work.
     else if (moved && state.headingUpEntryAnim == null) drawOverlayForCompass();
@@ -7978,6 +7982,7 @@ function ensureLocationWatch() {
         requestDraw();
       }
       recentreIfWalkedOn(position.coords);
+      if (typeof placesMapWalkedOn === "function") placesMapWalkedOn(position.coords);
     },
     (error) => {
       if (error && error.code === 1) {
@@ -11408,11 +11413,15 @@ function updateCompassOverlay({ snap = false } = {}) {
     return;
   }
 
-  const tilted = typeof tiltActive === "function" && tiltActive();
+  // On a 3D town they go by its camera (placesMapArrowAngle, js/places-map.js), which is eased already.
+  const on3d = typeof placesMapArrowAngle === "function" ? placesMapArrowAngle(target) : null;
+  const tilted = on3d == null && typeof tiltActive === "function" && tiltActive();
+  const eased = tilted || on3d != null;
+  const transformOf = (angle) => (on3d == null ? directionArrowTransform(angle) : `rotate(${angle}deg)`);
   const bearingToTarget = bearingDegrees(state.userLocation.latitude, state.userLocation.longitude, target.latitude, target.longitude);
   const heading = chromeHeading();
   const relative = heading != null ? shortestCompassDelta(heading, bearingToTarget) : bearingToTarget;
-  const projected = directionArrowAngleForWorldPoint(target.point, relative, state.compassArrowAngle);
+  const projected = on3d ?? directionArrowAngleForWorldPoint(target.point, relative, state.compassArrowAngle);
   const unwrapped = unwrapAngle(state.compassArrowAngle, projected);
   state.compassArrowAngle = tilted && !snap
     ? smoothDirectionArrowAngle(state.compassArrowAngle, unwrapped)
@@ -11435,10 +11444,10 @@ function updateCompassOverlay({ snap = false } = {}) {
     arrow.style.transformStyle = tilted ? "preserve-3d" : "";
     if (settlingIn) {
       arrow.style.transition = "none";
-      arrow.style.transform = directionArrowTransform(tilted
+      arrow.style.transform = transformOf(eased
         ? state.compassArrowAngle
         : state.compassArrowAngle + 720);
-      if (!tilted) {
+      if (!eased) {
         void arrow.offsetWidth;
         arrow.style.transition = "transform 1.6s cubic-bezier(0.2, 0.7, 0.2, 1)";
         arrow.addEventListener("transitionend", () => { arrow.style.transition = ""; }, { once: true });
@@ -11446,9 +11455,9 @@ function updateCompassOverlay({ snap = false } = {}) {
     }
     // The tilt projection is already smoothed in the compass loop. A second, long CSS
     // interpolation makes the DOM arrow chase each new 3D angle and reads as stutter.
-    if (tilted) arrow.style.transition = "none";
+    if (eased) arrow.style.transition = "none";
     else if (!settlingIn) arrow.style.transition = "";
-    arrow.style.transform = directionArrowTransform(state.compassArrowAngle);
+    arrow.style.transform = transformOf(state.compassArrowAngle);
     arrow.setAttribute("aria-label", `Direction to ${title}, ${detailTypeLabel(distanceFromUser(target))}`);
   }
 }
@@ -11469,18 +11478,19 @@ function updateOverviewDirectionArrows({ snap = false } = {}) {
     const bearing = bearingDegrees(latitude, longitude, itemLat, itemLon);
     const relative = heading != null ? shortestCompassDelta(heading, bearing) : bearing;
     const previousAngle = Number(arrow.dataset.currentAngle);
-    const projected = directionArrowAngleForWorldPoint(
+    const on3d = typeof placesMapArrowAngle === "function" ? placesMapArrowAngle({ latitude: itemLat, longitude: itemLon }) : null;
+    const projected = on3d ?? directionArrowAngleForWorldPoint(
       projectLonLat(itemLon, itemLat),
       relative,
       previousAngle,
     );
     const unwrapped = unwrapAngle(previousAngle, projected);
-    const nextAngle = tilted && !snap
+    const nextAngle = tilted && on3d == null && !snap
       ? smoothDirectionArrowAngle(previousAngle, unwrapped)
       : unwrapped;
     arrow.dataset.currentAngle = String(nextAngle);
-    if (arrow.classList?.toggle) arrow.classList.toggle("nearest-arrow--tilted", tilted);
-    arrow.style.transform = directionArrowTransform(nextAngle);
+    if (arrow.classList?.toggle) arrow.classList.toggle("nearest-arrow--tilted", tilted && on3d == null);
+    arrow.style.transform = on3d == null ? directionArrowTransform(nextAngle) : `rotate(${nextAngle}deg)`;
   }
 }
 

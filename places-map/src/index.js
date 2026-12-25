@@ -268,11 +268,17 @@ export async function create(host) {
     /* where a [lon, lat] is on the screen now, [x, y] in the page's pixels, on the land as high as it stands. The app draws its
        pins there, after each `host.onMoved()` */
     place: (lon, lat) => map.place(lon, lat),
+    /* where "You" is on it: { foot, bubble }, for what the app draws over that */
+    you: () => map.you(),
     /* the same for thousands of places at once: where they are on the land, and that on the screen; and how the town is seen now */
     flat: (places) => map.flat(places),
     spread: (at, out) => map.spread(at, out),
     get lens() {
       return map.lens;
+    },
+    /* the same for the view that a move of the app's own is going to end in, with how many ms are `left` of it; null when there is none */
+    get ahead() {
+      return dead ? null : map.ahead;
     },
     /* how much of the app's map has come up through the paint on the way into it, 0 to 1: its pins come after that */
     get melted() {
@@ -308,7 +314,9 @@ export async function create(host) {
       if (map.painted()) now();
     },
     /* the app has drawn something, whether or not its map could be seen */
-    fresh: () => map.fresh(),
+    fresh() {
+      if (map.fresh()) run();
+    },
     resize() {
       const { w, h } = box;
       measure();

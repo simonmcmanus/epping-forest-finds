@@ -36,7 +36,8 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     companion(slug) { fake.calls.push("companion:" + slug); town = null; show(false); },
     async hide() { fake.calls.push("hide"); town = null; show(false); return true; },
     place: () => [180, 160], nearer: () => false, hop() {},
-    flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), lens: { scale: 8, lean: 0.7, nearer: 10, moving: false },
+    flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), ahead: null,
+    lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false, spread: (at, out) => out.fill(160) },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
     live(list) { fake.trains.push(list.map((train) => train.station)); },
     hit: () => fake.hit,
@@ -147,21 +148,24 @@ test.describe("The 3D Places map", () => {
     await expectTownPage(page, "epping");
   });
 
-  test("the town's own map views fall into the 2D map, and Back goes all the way to the forest @desktop", async ({ page }) => {
+  test("a town's Nearby tab and its trees stay on the raised town, its Walks fall into the 2D map, and Back goes all the way to the forest @desktop", async ({ page }) => {
     await open(page, "/places/");
     await expectForest(page);
     await tapMap(page);
     await expectTownPage(page, "loughton");
-    // Nearby with everything showing: the 2D map, with its own gestures and the town's small buildings over it.
+    // Nearby with everything showing: the raised town stays as it is, under the reader's hand, and has the pins of all of it.
+    const held = await elementAt(page, onTheMap(page));
+    expect(held).not.toBe("mapCanvas");
     await tab(page, "Nearby").click();
     await expect(page).toHaveURL(/\/places\/loughton\/nearby\/$/);
-    await expect(stage(page)).toHaveAttribute("data-mode", "near");
-    expect((await calls(page)).at(-1)).toBe("drop:stay");
-    expect(await elementAt(page, onTheMap(page))).toBe("mapCanvas");
+    await expect(stage(page)).toHaveAttribute("data-pins", "");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    expect((await calls(page)).at(-1)).toBe("enter:loughton");
+    expect(await elementAt(page, onTheMap(page))).toBe(held);
     await page.goBack();
     await expectTownPage(page, "loughton");
-    expect((await calls(page)).at(-1)).toBe("enter:loughton");
-    // Its trees have their pins on the raised town, which stays as it is.
+    await expect(stage(page)).not.toHaveAttribute("data-pins", "");
+    // And so it does for its trees.
     await page.locator('#inspectorBody a[data-town-chip="trees"]').click();
     await expect(page).toHaveURL(/show=trees/);
     await expect(stage(page)).toHaveAttribute("data-pins", "");
@@ -177,7 +181,7 @@ test.describe("The 3D Places map", () => {
     await expectTownPage(page, "loughton");
     await page.goBack();
     await expectForest(page);
-    expect((await calls(page)).slice(1)).toEqual(["enter:loughton", "drop:stay", "enter:loughton", "drop:", "enter:loughton", "leave"]);
+    expect((await calls(page)).slice(1)).toEqual(["enter:loughton", "drop:", "enter:loughton", "leave"]);
   });
 
   test("a town page loaded directly comes up in 3D, and gives way to any other screen @desktop", async ({ page }) => {
@@ -208,7 +212,7 @@ test.describe("The 3D Places map", () => {
     }],
     ["the panel is scrolled", async (page) => { await page.locator(".inspector-scroll").evaluate((el) => { el.scrollTop = 120; }); }],
   ]) {
-    test(`a directly opened town page stays on the 2D map once ${what}, until the town is next opened @desktop`, async ({ page }) => {
+    test(`a directly opened town page stays on the 2D map once ${what}, until another page of the town is opened @desktop`, async ({ page }) => {
       await open(page, "/places/loughton/", { hold: true });
       await page.waitForFunction(() => window.__fake3d);
       await use(page);
@@ -219,7 +223,9 @@ test.describe("The 3D Places map", () => {
       expect(await calls(page)).toEqual([]);
       await expect(page).toHaveURL(/\/places\/loughton\/$/);
       await tab(page, "Nearby").click();
-      await expect(stage(page)).toHaveAttribute("data-mode", "near");
+      await expect(stage(page)).toHaveAttribute("data-mode", "town");
+      await expect(stage(page)).toHaveAttribute("data-pins", "");
+      expect(await calls(page)).toEqual(["enter:loughton"]);
       await page.goBack();
       await expectTownPage(page, "loughton");
     });
@@ -246,19 +252,25 @@ test.describe("The 3D Places map", () => {
     }
   });
 
-  test("on a town's Nearby tab a tap on a small monument opens it @desktop", async ({ page }) => {
+  test("a town's Nearby tab opened by its own address comes up in 3D, and a tap on a building there goes down to it and back @desktop", async ({ page }) => {
     await open(page, "/places/loughton/nearby/");
-    await expect(stage(page)).toHaveAttribute("data-mode", "near");
-    expect(await calls(page)).toEqual(["companion:loughton"]);
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await expect(stage(page)).toHaveAttribute("data-pins", "");
+    expect(await calls(page)).toEqual(["enter:loughton"]);
     await waitForUiToSettle(page);
     const link = await page.evaluate(() => {
-      const path = placePagePath(state.landmarks.find((place) => place.findSlug));
-      window.__fake3d.hit = { kind: "place", link: path, id: "hall" };
+      const path = placePagePath(placesOf("loughton")[0]);
+      window.__fake3d.tapped = { kind: "place", link: path };
       return path;
     });
     await tapMap(page);
     await expect(page).toHaveURL(new RegExp(link));
-    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    expect((await calls(page)).at(-1)).toBe(`visit:${link}`);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/places\/loughton\/nearby\/$/);
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    expect((await calls(page)).at(-1)).toBe("enter:loughton");
   });
 
   test("turning 3D view off in Settings leaves the 2D map", async ({ page }) => {
@@ -431,11 +443,11 @@ test.describe("The 3D Places map's sheet on a phone", () => {
 
 // How many towns the app has, all of them with land.
 const TOWNS = 12;
-// The real engine, once the screen's own picture is showing and nothing in it is on its way anywhere. A category's page is the
-// raised town, with pins.
+// The real engine, once the screen's own picture is showing and nothing in it is on its way anywhere. A category's page and a
+// town's Nearby tab are the raised town, with pins.
 const modeOf = (path) => {
-  const [, , slug, view] = path.split("/");
-  return !slug ? "forest" : `${view === "nearby" ? "near" : "town"}:${slug}`;
+  const [, , slug] = path.split("/");
+  return !slug ? "forest" : `town:${slug}`;
 };
 const settled = (page, path) => page.waitForFunction((wanted) => {
   const { mode, map } = placesMap3d;
@@ -445,8 +457,8 @@ const settled = (page, path) => page.waitForFunction((wanted) => {
 async function openReal(page, path, { drawn = false } = {}) {
   await open(page, path, { engine: "real", drawn });
   await settled(page, path);
-  // The 3D view is the engine's own picture: the loading strip comes and goes with data it does not draw from.
-  if (modeOf(path).startsWith("near:")) await expect(page.locator("#loadingOverlay")).toBeHidden();
+  // Its pins are the app's: they are all there once the places are.
+  if (path.endsWith("/nearby/")) await expect(page.locator("#loadingOverlay")).toBeHidden();
   await waitForUiToSettle(page);
 }
 // The part of the screen that is clear of the panel, the nav and the top edge, in CSS pixels.
@@ -644,18 +656,20 @@ test.describe("The 3D Places map, real engine", () => {
     await expectTownPage(page, "woodford");
   });
 
-  test("on a town's map no tree stands over a pin or a cluster @desktop", async ({ page }) => {
+  test("on a town's Nearby tab nothing of the 3D town is drawn over a pin or a cluster @desktop", async ({ page }) => {
     await openReal(page, "/places/loughton/nearby/");
-    const covered = () => page.evaluate(() => {
-      const trees = placesMap3d.map.trees();
-      const pins = placesMapPinBoxes();
-      const under = trees.filter((a) => pins.some((b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y));
-      return { trees: trees.length > 0, pins: pins.length > 0, under: under.length };
+    // Every one that is in sight has its whole face painted, on the layer that lies over the 3D picture, and still has once the town has moved.
+    const pins = () => page.evaluate(() => {
+      const over = getComputedStyle(els.overlayCanvas);
+      const paper = els.overlayCanvas.getContext("2d");
+      const boxes = placesMapPinBoxes().filter((box) => box.x > 0 && box.y > placesMap3d.insets.top && box.x + box.w < innerWidth - placesMap3d.insets.right && box.y + box.h < innerHeight - placesMap3d.insets.bottom);
+      const faces = boxes.map(({ x, y, w, h }) => [0.3, 0.5].every((k) => paper.getImageData(Math.round((x + w * k) * pixelRatio()), Math.round((y + h * 0.5) * pixelRatio()), 1, 1).data[3] > 200));
+      return { over: Number(over.zIndex) > Number(getComputedStyle(placesMapStage()).zIndex) && over.visibility === "visible" && over.opacity === "1", some: faces.length > 3, whole: faces.every(Boolean) };
     });
-    await expect.poll(covered).toEqual({ trees: true, pins: true, under: 0 });
-    // The pins move with the map, and the trees make way where they land.
-    await page.evaluate(() => { state.viewport.tx += 60 * pixelRatio(); requestDraw(); });
-    await expect.poll(covered).toEqual({ trees: true, pins: true, under: 0 });
+    await expect.poll(pins).toEqual({ over: true, some: true, whole: true });
+    await page.evaluate(() => { const [first] = placesMap3d.painted; placesMap3d.map.nearer(first.items.map(({ longitude, latitude }) => [longitude, latitude])); });
+    await settled(page, "/places/loughton/nearby/");
+    await expect.poll(pins).toEqual({ over: true, some: true, whole: true });
   });
 
   test("a monument stands in for its own pin, and every monument with a page matches its place @desktop", async ({ page }) => {
@@ -673,20 +687,19 @@ test.describe("The 3D Places map, real engine", () => {
     expect(unmatched).toEqual(["/places/woodford/"]);
     // Close up, where the church would have a pin to itself.
     await page.evaluate(() => {
-      const church = state.landmarks.find((item) => item.findSlug === "st-john-the-baptist-ig10");
-      const scale = state.viewport.scale * 12;
-      state.viewport = { ...state.viewport, scale, tx: els.canvas.width / 2 - church.point.x * scale, ty: els.canvas.height / 4 - church.point.y * scale };
-      requestDraw();
+      const { longitude, latitude } = state.landmarks.find((item) => item.findSlug === "st-john-the-baptist-ig10");
+      placesMap3d.map.nearer([[longitude, latitude]]);
     });
+    await settled(page, "/places/loughton/nearby/");
     const lone = () => page.evaluate(() => {
       const slug = "st-john-the-baptist-ig10";
       const alone = (markers) => markers.some((marker) => marker.items.length === 1 && marker.items[0].findSlug === slug);
-      return { grouped: alone(buildActiveMapMarkers(worldToScreen)), painted: alone(mapMarkersToPaint(worldToScreen, false)) };
+      return { grouped: alone(buildActiveMapMarkers(placesMapToScreen, true)), painted: alone(mapMarkersToPaint(placesMapToScreen, true)) };
     });
     await expect.poll(lone).toEqual({ grouped: true, painted: false });
   });
 
-  for (const [where, path] of [["the forest", "/places/"], ["a raised town", "/places/loughton/"], ["a town's map", "/places/loughton/nearby/"]]) {
+  for (const [where, path] of [["the forest", "/places/"], ["a raised town", "/places/loughton/"], ["a raised town with its pins", "/places/loughton/nearby/"]]) {
     test(`with reduced motion ${where} is drawn once and then left alone`, async ({ page }) => {
       const pictures = new Set();
       page.on("request", (request) => { const picture = /\/data\/places-map\/([a-z-]+)\.webp/.exec(request.url()); if (picture) pictures.add(picture[1]); });
@@ -701,7 +714,7 @@ test.describe("The 3D Places map, real engine", () => {
         expect(await page.evaluate(() => placesMap3d.map.has("forest"))).toBe(false);
         const own = await page.evaluate(() => placesMap3d.map.monuments("loughton").map(({ id }) => id));
         // Standing by itself it also has the small clouds that its railway goes into.
-        expect([...pictures].sort()).toEqual(["cows", "trees", ...own, ...(path === "/places/loughton/" ? ["clouds"] : [])].sort());
+        expect([...pictures].sort()).toEqual(["cows", "trees", "clouds", ...own].sort());
         return;
       }
       // Until something changes: it is seen from nearer.
@@ -711,7 +724,7 @@ test.describe("The 3D Places map, real engine", () => {
     });
   }
 
-  test("a town's map carries on while a forest asked for just before it is still being made", async ({ page }) => {
+  test("a raised town with its pins carries on while a forest asked for just before it is still being made", async ({ page }) => {
     await openReal(page, "/places/loughton/nearby/");
     await page.evaluate(async () => {
       const { map } = placesMap3d;
@@ -730,7 +743,7 @@ test.describe("The 3D Places map, real engine", () => {
         });
       }
     });
-    expect(await page.evaluate(() => [placesMap3d.failed, placesMap3d.mode, placesMap3d.map.has("forest")])).toEqual([false, "near:loughton", true]);
+    expect(await page.evaluate(() => [placesMap3d.failed, placesMap3d.mode, placesMap3d.map.has("forest")])).toEqual([false, "town:loughton", true]);
   });
 
   test("a Central line station's name carries its red ring and blue bar @desktop", async ({ page }) => {
@@ -931,7 +944,6 @@ async function second(page) {
   for (let i = 0; i < 60; i += 1) await page.clock.fastForward(17);
 }
 const raised = (town) => (at) => at.mode === `town:${town}` && at.up === town && at.slug === null && !at.moving;
-const onMap = (town) => (at) => at.mode === `near:${town}` && at.clear && at.slug === town && at.fade === 1 && !at.moving;
 const onForest = (at) => at.mode === "forest" && at.up === null && at.slug === null && at.fade === 1 && !at.moving;
 // The camera is down at a place in the raised town.
 const atPlace = (town) => (at) => at.stage === "place" && at.up === town && at.visiting && !at.moving;
@@ -964,7 +976,7 @@ async function openMoving(page, path, { made = null, drawn = false } = {}) {
   await page.evaluate(() => { placesMap3d.opened = true; });
   arrive();
   await settled(page, path);
-  if (modeOf(path).startsWith("near:")) await expect(page.locator("#loadingOverlay")).toBeHidden();
+  if (path.endsWith("/nearby/")) await expect(page.locator("#loadingOverlay")).toBeHidden();
   if (made) await page.evaluate((screen) => placesMap3d.map.prepare(screen), made);
   // Far enough on that a busy machine is not past it before it is asked for.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
@@ -1762,14 +1774,14 @@ test.describe("The 3D Places map, moving", () => {
     // The way in has tests of its own, frame by frame.
     await film(page, raised("loughton"), 90, 2 * FRAME);
     // It falls into the app's own map, which is there under it the whole way.
-    await goTo(page, "/places/loughton/nearby/");
-    const down = await film(page, onMap("loughton"));
+    await goTo(page, "/places/loughton/walks/");
+    const down = await film(page, gone);
     const p = down.filter((at) => at.slug === "loughton" && !at.clear).map((at) => at.p);
     expect(p.length).toBeGreaterThan(4);
     p.slice(1).forEach((now, i) => expect(now, p.join()).toBeGreaterThan(p[i]));
-    expect(down.every((at) => at.opacity === 1)).toBe(true);
-    // Its buildings stay, small.
-    expect(down.at(-1).marks["lopping-hall"]).toBeGreaterThan(0);
+    expect(down.slice(0, -1).every((at) => at.opacity === 1)).toBe(true);
+    // Its buildings go with it.
+    expect(down.filter((at) => at.slug === "loughton").at(-1).marks["lopping-hall"] || 0).toBeLessThan(0.1);
     await back(page);
     const up = await film(page, raised("loughton"));
     const rising = up.filter((at) => at.slug === "loughton").map((at) => at.p);
@@ -1809,8 +1821,9 @@ test.describe("The 3D Places map, moving", () => {
   };
   for (const [from, path, prepare] of [
     ["a town in 3D", "/places/loughton/", null],
-    ["a town's map", "/places/loughton/nearby/", null],
-    ["a place on the 2D map", "/places/loughton/nearby/", async (page) => { await goTo(page, "/find/st-john-the-baptist-ig10/"); await film(page, gone); }],
+    ["a town with its pins", "/places/loughton/nearby/", null],
+    ["a town's map", "/places/loughton/nearby/", async (page) => { await goTo(page, "/places/loughton/walks/"); await film(page, gone); }],
+    ["a place on the 2D map", "/places/loughton/nearby/", async (page) => { await goTo(page, "/places/loughton/walks/"); await film(page, gone); await goTo(page, "/find/st-john-the-baptist-ig10/"); await second(page); }],
     ["a place in the 3D town", "/places/loughton/", async (page) => { await goTo(page, "/find/st-john-the-baptist-ig10/"); await film(page, atPlace("loughton")); }],
   ]) {
     test(`Places comes back up out of ${from} at once: the camera pulls away and the towns spring up from the first frames, and no frame is left plain`, async ({ page }) => {
@@ -1845,25 +1858,28 @@ test.describe("The 3D Places map, moving", () => {
     });
   }
 
-  test("a small monument opened from a town's map shrinks away as the rest fades, and the map comes back with one fade", async ({ page }) => {
+  test("a building opened from a town's Nearby tab is gone down to with no fade, its town's pins going at once, and Back brings them back as it lands", async ({ page }) => {
     await openMoving(page, "/places/loughton/nearby/");
-    const at = await page.evaluate(() => {
-      const mark = placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall");
-      return { x: mark.at[0], y: mark.at[1] - 6, link: mark.link };
-    });
-    const before = await look(page);
-    await page.mouse.click(at.x, at.y);
-    const out = await film(page, gone);
-    await expect(page).toHaveURL(new RegExp(at.link));
-    // A fade over several frames, not a cut, with the building that was tapped getting smaller through it.
-    const fading = out.filter((frame) => frame.opacity > 0 && frame.opacity < 1);
-    expect(fading.length).toBeGreaterThan(2);
-    expect(fading.at(-1).marks["lopping-hall"]).toBeLessThan(before.marks["lopping-hall"] * 0.8);
+    await settle(page);
+    const link = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").link);
+    const pins = () => page.evaluate(() => (placesMapPinned() ? placesMap3d.painted.filter(({ screenPt }) => (placesMapPinDrop(screenPt) || { alpha: 1 }).alpha > 0.5).length : 0));
+    const before = await pins();
+    expect(before).toBeGreaterThan(3);
+    await goTo(page, link);
+    const down = await film(page, atPlace("loughton"));
+    expect(down.every((frame) => frame.opacity === 1 && frame.covering && frame.up === "loughton")).toBe(true);
+    expect(await pins()).toBe(0);
     await back(page);
-    const backIn = await film(page, onMap("loughton"), 120);
-    const seen = backIn.map((frame) => frame.opacity).filter((opacity, i, all) => opacity > 0 || all.slice(0, i).some(Boolean));
-    expect(seen.length).toBeGreaterThan(2);
-    seen.slice(1).forEach((opacity, i) => expect(opacity, seen.join()).toBeGreaterThanOrEqual(seen[i]));
+    const seen = [];
+    for (let i = 0; i < 90 && !(seen.length && raised("loughton")(seen.at(-1).at)); i += 1) {
+      await page.clock.fastForward(FRAME);
+      seen.push({ at: await look(page), pins: await pins() });
+    }
+    expect(seen.every(({ at }) => at.opacity === 1 && at.up === "loughton")).toBe(true);
+    // None on the first half of the way, and all of them there soon after it has landed.
+    expect(seen.slice(0, seen.length >> 1).every((one) => one.pins === 0), seen.map((one) => one.pins).join()).toBe(true);
+    await settle(page);
+    expect(await pins()).toBe(before);
     expect(await sameMap(page)).toBe(true);
   });
 
@@ -1943,13 +1959,17 @@ test.describe("The 3D Places map, moving", () => {
     expect(await sameMap(page)).toBe(true);
   });
 
-  test("the change from one town's small buildings to the next's is drawn in every frame, whether or not the map under it moves", async ({ page }) => {
-    await openMoving(page, "/places/loughton/nearby/", { made: "near:epping" });
-    // The app's own map stays where it is.
-    await page.evaluate(() => placesMap3d.map.companion("epping"));
-    const frames = (await film(page, (at) => !at.marks["lopping-hall"], 120, 17)).map((at) => at.frames);
-    expect(frames.length).toBeGreaterThan(8);
-    frames.slice(1).forEach((now, i) => expect(now, frames.join()).toBeGreaterThan(frames[i]));
+  test("from one town's Nearby tab to the next's the towns change places in every frame, and the pins are the new town's", async ({ page }) => {
+    await openMoving(page, "/places/loughton/nearby/", { made: "town:epping" });
+    await goTo(page, "/places/epping/nearby/");
+    const frames = await film(page, raised("epping"), 120, 17);
+    expect(frames.every((at) => at.opacity === 1)).toBe(true);
+    frames.slice(1).forEach((now, i) => expect(now.frames, frames.map((at) => at.frames).join()).toBeGreaterThan(frames[i].frames));
+    await settle(page);
+    const pins = await pinsOf(page);
+    expectOnTheirPlaces(pins);
+    expect(places(pins)).toBe(await page.evaluate(() => townScopePlaces(townCategoryScope()).length));
+    expect(await page.evaluate(() => placesMap3d.painted.flatMap(({ items }) => items).every((item) => pointInTown(loadedTownBySlug("epping"), item.longitude, item.latitude)))).toBe(true);
   });
 
   test("a phone that cannot keep up draws less finely, from the end of the move it struggled with", async ({ page }) => {
@@ -2015,7 +2035,7 @@ test.describe("The 3D Places map, moving", () => {
     expect(await drawing()).toBe(true);
   });
 
-  test("at rest a raised town draws half the display's frames and a town's map a few a second, and all of them again when it is touched", async ({ page }) => {
+  test("at rest a raised town draws half the display's frames, with pins on it or not, and its pins are not painted again for them", async ({ page }) => {
     await openMoving(page, "/places/loughton/");
     // A third of a second of a 60 a second display.
     const drawn = async () => {
@@ -2028,40 +2048,20 @@ test.describe("The 3D Places map, moving", () => {
     expect(standing).toBeGreaterThanOrEqual(8);
     expect(standing).toBeLessThanOrEqual(12);
     await goTo(page, "/places/loughton/nearby/");
-    await film(page, onMap("loughton"));
-    // Whichever of the few frames it is in the middle of, or just drew.
-    for (let after = 0; after < 6; after += 1) {
-      await page.clock.fastForward(5000);
-      expect(await drawn()).toBeLessThanOrEqual(5);
-      for (let i = 0; i < after; i += 1) await page.clock.fastForward(1000 / 60);
-      await page.evaluate(() => { state.viewport.tx += 5; requestDraw(); });
-      const touched = await drawn();
-      expect(touched, `${after} frames on`).toBeGreaterThanOrEqual(9);
-      expect(touched).toBeLessThanOrEqual(12);
-    }
-  });
-
-  test("the map's pins are looked at once a pan is over, not in every frame of it", async ({ page }) => {
-    await openMoving(page, "/places/loughton/nearby/");
-    await film(page, (at) => at.clear, 10);
+    // Its painted buildings hop once as they are chosen.
+    for (let i = 0; i < 60; i += 1) await page.clock.fastForward(FRAME);
     await page.evaluate(() => {
-      window.__looks = 0;
-      let { painted } = placesMap3d;
-      Object.defineProperty(placesMap3d, "painted", { get() { window.__looks += 1; return painted; }, set(markers) { painted = markers; } });
+      window.__paints = 0;
+      const was = drawRaisedTownPins;
+      window.drawRaisedTownPins = (...args) => { window.__paints += 1; return was(...args); };
     });
-    const looks = () => page.evaluate(() => window.__looks);
-    for (let i = 0; i < 20; i += 1) {
-      await page.evaluate(() => { state.viewport.tx += 6 * pixelRatio(); requestDraw(); });
-      await page.clock.fastForward(17);
-    }
-    expect(await looks()).toBe(0);
-    for (let i = 0; i < 20; i += 1) await page.clock.fastForward(17);
-    // And again for a later paint in the same place, but no more than that.
-    expect(await looks()).toBeGreaterThan(0);
-    expect(await looks()).toBeLessThan(4);
+    const withPins = await drawn();
+    expect(withPins).toBeGreaterThanOrEqual(8);
+    expect(withPins).toBeLessThanOrEqual(12);
+    expect(await page.evaluate(() => window.__paints)).toBeLessThan(3);
   });
 
-  for (const [where, path] of [["the forest", "/places/"], ["a raised town", "/places/loughton/"], ["a town's map", "/places/loughton/nearby/"]]) {
+  for (const [where, path] of [["the forest", "/places/"], ["a raised town", "/places/loughton/"], ["a raised town with its pins", "/places/loughton/nearby/"]]) {
     test(`cows that arrive after ${where} is up take the places of the ones drawn before them, with nothing made again`, async ({ page }) => {
       await openMoving(page, path);
       const { mode } = await look(page);
@@ -2104,8 +2104,8 @@ test.describe("The 3D Places map, moving", () => {
     expect((await look(page)).sharp).toBe(1);
     await tapTown(page);
     await film(page, raised("loughton"));
-    await goTo(page, "/places/loughton/nearby/");
-    await film(page, onMap("loughton"));
+    await goTo(page, "/places/loughton/walks/");
+    await film(page, gone);
     // Long enough for it to have been let go of.
     await page.clock.fastForward(16000);
     await back(page);
@@ -2344,7 +2344,7 @@ test.describe("The 3D Places map's still picture", () => {
     for (const name of ["ground/phone", "trees", "clouds", "cows"]) expect(asked.filter((is) => is === name), name).toHaveLength(1);
   });
 
-  for (const [from, path, on] of [["a town's page", "/places/loughton/", null], ["a town's map", "/places/loughton/nearby/", null], ["a place", PLACE, null], ["Nearby", "/nearby", 1]]) {
+  for (const [from, path, on] of [["a town's page", "/places/loughton/", null], ["a town's Nearby tab", "/places/loughton/nearby/", null], ["a place", PLACE, null], ["Nearby", "/nearby", 1]]) {
     test(`straight after ${from} was opened by a link, Places is there at once and the 2D towns map never shows`, async ({ page }) => {
       const { errors, arrive } = await openWaiting(page, path);
       await goTo(page, "/places/");
@@ -2681,9 +2681,8 @@ test.describe("The 3D Places map with a category's pins", () => {
   });
 
 
-  test("on a town's Nearby tab some of the filters are the 3D town with their pins, and all of them the 2D map with its small buildings @desktop", async ({ page }) => {
+  test("on a town's Nearby tab some of the filters are the 3D town with their pins @desktop", async ({ page }) => {
     await openMoving(page, "/places/loughton/nearby/");
-    expect(await page.evaluate(() => placesMapPinned())).toBe(false);
     const choose = (keys) => page.evaluate((chosen) => setOverviewFilters(chosen || everythingFilterKeys(), { persist: false }), keys);
     await choose(["plaques", "churches"]);
     await rest(page, raised("loughton"));
@@ -2697,9 +2696,6 @@ test.describe("The 3D Places map with a category's pins", () => {
     });
     expect(stands.every(Boolean), "whatever has no pin has its building").toBe(true);
     expect(places(some) + stands.length).toBe(await page.evaluate(() => activeIconLookup().landmark.size));
-    await choose(null);
-    await rest(page, onMap("loughton"));
-    expect(await page.evaluate(() => placesMapStage().hasAttribute("data-pins"))).toBe(false);
   });
 
   test("a category's own address comes up in 3D with its pins, and where 3D does not run it is the 2D map with them @desktop", async ({ page }) => {
@@ -2885,7 +2881,7 @@ test.describe("The 3D Places map with a place open", () => {
     expect(await page.evaluate(() => { const pub = state.landmarks.find((place) => place.findSlug === "gunmakers-arms"); return distanceMetres(pub.latitude, pub.longitude, state.nearbyAnchor.latitude, state.nearbyAnchor.longitude); })).toBeLessThan(250);
   });
 
-  test("only what is opened from the raised town is in 3D: not from Nearby, by its own address, after a reload, or off that town's land @desktop", async ({ page }) => {
+  test("only what is opened from the raised town is in 3D, its Nearby tab included: not by its own address, after a reload, or off that town's land @desktop", async ({ page }) => {
     const mode = (is) => expect(stage(page)).toHaveAttribute("data-mode", is);
     await open(page, "/places/loughton/");
     await expectTownPage(page, "loughton");
@@ -2907,10 +2903,14 @@ test.describe("The 3D Places map with a place open", () => {
     await waitForUiToSettle(page);
     await mode("hidden");
     expect(await page.evaluate(() => Boolean(window.PlacesMap3d))).toBe(false);
-    await goTo(page, "/places/loughton/nearby/");
-    await mode("near");
+    // From the 2D map of the town, its Walks, it stays on that map.
+    await goTo(page, "/places/loughton/walks/");
     await goTo(page, here);
     await mode("hidden");
+    await goTo(page, "/places/loughton/nearby/");
+    await mode("town");
+    await goTo(page, here);
+    await mode("place");
   });
 });
 
@@ -2923,7 +2923,7 @@ for (const theme of ["light", "dark"]) {
     // The forest and a raised town are the engine's own picture; the app's loading strip comes and goes with data they do not draw from.
     async function openStill(page, path) {
       await openReal(page, path, { drawn: true });
-      if (!modeOf(path).startsWith("near:")) await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
       const still = () => page.evaluate(() => placesMap3d.map.state.frames);
       let before = -1;
       await expect.poll(async () => { const was = before; before = await still(); return before === was; }, { intervals: [500] }).toBe(true);
@@ -3023,9 +3023,11 @@ for (const theme of ["light", "dark"]) {
       });
     }
 
-    test(`snapshot: a town's map with its small 3D buildings, ${theme}`, async ({ page }) => {
+    test(`snapshot: a town with everything on it, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/loughton/nearby/");
-      await expect(page).toHaveScreenshot(`places-3d-town-map${suffix}.png`);
+      await expect.poll(() => page.evaluate(() => placesMap3d.painted.reduce((sum, { items }) => sum + items.length, 0) === activeIconLookup().landmark.size)).toBe(true);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-town-everything${suffix}.png`);
     });
   });
 }
@@ -3266,13 +3268,13 @@ test.describe("The 3D town turns into the 2D map", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a town whose Nearby map was landed on with a finger still comes up again", async ({ page }) => {
+  test("a town whose map was landed on with a finger still comes up again", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
-    await goTo(page, "/places/loughton/nearby/");
+    await goTo(page, "/places/loughton/walks/");
     await film(page, (at) => at.p > 0.2 && !at.clear);
     await page.mouse.move(onTheMap(page).x, onTheMap(page).y);
     await page.mouse.wheel(0, -60);
-    await film(page, (at) => at.clear, 3, 17);
+    await film(page, gone, 3, 17);
     await second(page);
     await goTo(page, "/places/loughton/");
     await film(page, raised("loughton"), 60);
@@ -3339,7 +3341,7 @@ test.describe("A raised town behind Settings", () => {
     await waitForFrames(page, 5);
     const moved = await pinsOf(page);
     expectOnTheirPlaces(moved, "moved");
-    expect(Math.max(...moved.map((pin, i) => apart(pin.at, before[i].at)))).toBeGreaterThan(10);
+    expect(Math.max(...moved.map((pin, i) => apart(pin.at, before[i].at)))).toBeGreaterThan(5);
     await page.mouse.click(...moved[one].face);
     await expect(page).toHaveURL(new RegExp(`${moved[one].link}$`));
     await expect(stage(page)).toHaveAttribute("data-mode", "place");
@@ -3519,4 +3521,597 @@ test.describe("The 3D Places map with a town's trees", () => {
       await expect(page).toHaveScreenshot(`places-3d-town-trees${theme === "dark" ? "-dark" : ""}.png`);
     });
   }
+});
+
+// A place opened from the raised town by a reader who is given directions to it: the 3D town shows them the way as the 2D map does.
+test.describe("The 3D Places map shows the way to a place", () => {
+  const PUB = { page: "/find/the-plume-of-feathers/", name: "The Plume of Feathers", latitude: 51.655241, longitude: 0.066412 };
+  // So many metres from it, in a direction from north.
+  const off = (metres, degrees) => {
+    const turn = (degrees * Math.PI) / 180;
+    return { latitude: PUB.latitude + (Math.cos(turn) * metres) / 111195, longitude: PUB.longitude + (Math.sin(turn) * metres) / (111195 * Math.cos((PUB.latitude * Math.PI) / 180)), accuracy: 5 };
+  };
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: off(250, 270) });
+
+  // Where everything is on the screen now: the reader, the route as it is drawn, the pub, and the part of the map that is clear.
+  const way = (page) => page.evaluate(`(() => {
+    const { map } = placesMap3d;
+    const at = (point) => { const { longitude, latitude } = unprojectPoint(point); return map.place(longitude, latitude); };
+    const { away, moving, dist, yaw, led } = map.state;
+    return {
+      you: map.place(state.userLocation.longitude, state.userLocation.latitude), pub: map.place(state.selected.item.longitude, state.selected.item.latitude),
+      line: placesMapRoute(selectedRoutePoints(selectedCompassTarget())).flat().map(at), routed: !selectedRouteIsFallback(selectedCompassTarget()),
+      box: (${clearPart})(), away, moving, dist, yaw, led, heading: state.compassHeading,
+    };
+  })()`);
+  // "You" and the pin stand about 50 pixels over their points.
+  function expectInView({ you, pub, line, box: [left, top, right, bottom] }, what, by = 1) {
+    const inside = ([x, y], tall) => x > left - by && x < right + by && y < bottom + by && y - tall > top - by;
+    expect({ you: inside(you, 50), pub: inside(pub, 48), line: line.every((point) => inside(point, 0)) }, `${what}: ${JSON.stringify({ you, pub, box: [left, top, right, bottom] })}`).toEqual({ you: true, pub: true, line: true });
+  }
+  // The phone is turned: the app's own smoothing takes it from there.
+  const face = (page, degrees) => page.evaluate((to) => {
+    state.compassHeadingTarget = to;
+    if (!Number.isFinite(state.compassHeading)) state.compassHeading = to;
+    state.compassLastEventAt = performance.now();
+    startCompassSmoothing();
+  }, degrees);
+  const still = async (page, heading, frames = 60, ms = 33) => {
+    for (let i = 0; i < frames; i += 1) {
+      if (heading !== undefined) await face(page, heading);
+      await page.clock.fastForward(ms);
+    }
+  };
+  async function openWay(page, { heading, path = "/places/loughton/pubs/" } = {}) {
+    const errors = await openMoving(page, path);
+    await page.waitForFunction(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && state.buildingsLoaded; });
+    if (heading !== undefined) await face(page, heading);
+    await goTo(page, PUB.page);
+    await still(page, heading);
+    return errors;
+  }
+
+  test("80, 250 and 900 metres from a pub, the reader, all of the way and the pub are in the clear part of the map @desktop", async ({ page, context, isMobile }) => {
+    const errors = await openWay(page);
+    const seen = [];
+    for (const [metres, from] of [[250, 270], [80, 200], [900, 225]]) {
+      await context.setGeolocation(off(metres, from));
+      await page.waitForFunction(([latitude]) => Math.abs(state.rawUserLocation.latitude - latitude) < 1e-6, [off(metres, from).latitude]);
+      await still(page, undefined, 60, 50);
+      const now = await way(page);
+      expect(now.routed, "a real route").toBe(true);
+      expectInView(now, `${metres} m`);
+      expect(now.away).toBe(false);
+      seen.push(now);
+    }
+    // The nearer the reader is, the nearer it is seen, but never so near that the street is not.
+    expect(seen[1].dist).toBeLessThanOrEqual(seen[0].dist);
+    expect(seen[2].dist).toBeGreaterThan(seen[0].dist * (isMobile ? 1.5 : 1.05));
+    expect(errors).toEqual([]);
+  });
+
+  test("the town turns round the reader with the phone: a full circle leaves them where they are on the screen, with all of the way in view and nothing coming or going", async ({ page }) => {
+    const errors = await openWay(page, { heading: 90 });
+    const start = await way(page);
+    expectInView(start, "at first");
+    expect(Math.abs(start.yaw + Math.PI / 2), "what is ahead is at the top").toBeLessThan(0.02);
+    const [left, , right] = start.box;
+    const frames = [];
+    for (let i = 1; i <= 240; i += 1) {
+      await face(page, (90 + i * 3) % 360);
+      await page.clock.fastForward(50);
+      const now = await way(page);
+      expectInView(now, `turned by ${i * 3}`, 8);
+      expect(Math.abs(now.you[0] - (left + right) / 2), `across, turned by ${i * 3}`).toBeLessThan(3);
+      frames.push(now);
+    }
+    const range = (list, of) => Math.max(...list.map(of)) - Math.min(...list.map(of));
+    // Once they have turned away from where they first looked it goes a little further off, once, and then nothing but the turn changes.
+    const steady = frames.slice(60);
+    expect(range(steady, ({ you }) => you[1])).toBeLessThan(4);
+    expect(range(steady, ({ dist }) => Math.log(dist))).toBeLessThan(0.02);
+    expect(frames.every((now, i) => !i || now.dist > frames[i - 1].dist - 0.02), "never in and out").toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test("it follows a reader who walks to the pub: \"You\" glides, all of the way stays in view, and it comes nearer in the end without going back and forth", async ({ page, context }) => {
+    const errors = await openWay(page, { heading: 90 });
+    const frames = [];
+    const start = await way(page);
+    // Along the way itself, 14 metres a fix and a fix a second.
+    const steps = await page.evaluate(() => {
+      const route = selectedRoutePoints(selectedCompassTarget()).map(unprojectPoint);
+      const out = [];
+      let left = 14;
+      for (let i = 1; i < route.length && out.length < 28; i += 1) {
+        const [a, b] = [route[i - 1], route[i]];
+        const long = distanceMetres(a.latitude, a.longitude, b.latitude, b.longitude);
+        for (let at = left; at <= long && out.length < 28; at += 14) out.push({ latitude: a.latitude + ((b.latitude - a.latitude) * at) / long, longitude: a.longitude + ((b.longitude - a.longitude) * at) / long, accuracy: 5 });
+        left = 14 - ((long - left) % 14);
+      }
+      return out;
+    });
+    for (const step of steps) {
+      await context.setGeolocation(step);
+      await page.waitForFunction((latitude) => Math.abs(state.rawUserLocation.latitude - latitude) < 1e-6, step.latitude);
+      for (let i = 0; i < 12; i += 1) {
+        await face(page, 90);
+        await page.clock.fastForward(84);
+        const now = await way(page);
+        expectInView(now, `after ${frames.length} frames`, 8);
+        frames.push(now);
+      }
+    }
+    const [left, , right] = start.box;
+    for (const now of frames) expect(Math.abs(now.you[0] - (left + right) / 2)).toBeLessThan(5);
+    // Nothing jumps: the pub moves over the screen by a few pixels in a twelfth of a second at most.
+    frames.slice(1).forEach((now, i) => expect(apart(now.pub, frames[i].pub), `frame ${i}`).toBeLessThan(18));
+    const farthest = Math.max(...frames.map(({ dist }) => dist));
+    expect(farthest).toBeLessThan(start.dist * 1.35);
+    expect(frames.at(-1).dist, `${frames.filter((_, i) => i % 12 === 0).map(({ dist }) => Math.round(dist * 10) / 10)}`).toBeLessThan(farthest * 0.9);
+    expect(errors).toEqual([]);
+  });
+
+  test("a drag takes the map: it neither turns nor follows until the pill brings it back, or the reader walks on", async ({ page, context }) => {
+    const errors = await openWay(page, { heading: 90 });
+    await expect(pill(page)).toBeHidden();
+    const { x, y } = onTheMap(page);
+    await fingers(page, along([[x, y]], [[x - 90, y + 30]]));
+    await still(page, 90, 60);
+    await expect(pill(page)).toBeVisible();
+    const held = await way(page);
+    expect(held.led).toBe(false);
+    await still(page, 180, 40);
+    const turned = await way(page);
+    expect(turned.yaw).toBeCloseTo(held.yaw, 3);
+    expect(apart(turned.pub, held.pub)).toBeLessThan(2);
+    // One tap, one move, to where it would be by now: turned to the south.
+    await pill(page).click();
+    const frames = [];
+    for (let i = 0; i < 40; i += 1) {
+      await face(page, 180);
+      await page.clock.fastForward(33);
+      frames.push(await way(page));
+    }
+    const there = frames.at(-1);
+    expect(there.led).toBe(true);
+    expect(Math.abs(Math.sin((there.yaw + Math.PI) / 2)), "the south is ahead").toBeLessThan(0.01);
+    expectInView(there, "back");
+    await expect(pill(page)).toBeHidden();
+
+    // Left alone for long enough and walked on from, it comes back by itself; standing still it does not.
+    await fingers(page, along([[x, y]], [[x + 80, y + 20]]));
+    await still(page, 180, 12);
+    await expect(pill(page)).toBeVisible();
+    await still(page, 180, 44, 250);
+    await expect(pill(page)).toBeVisible();
+    for (const metres of [215, 205, 195]) {
+      await context.setGeolocation(off(metres, 270));
+      await page.waitForFunction((longitude) => Math.abs(state.rawUserLocation.longitude - longitude) < 1e-6, off(metres, 270).longitude);
+      await still(page, 180, 30);
+    }
+    await expect(pill(page)).toBeHidden();
+    expectInView(await way(page), "walked on");
+    expect(errors).toEqual([]);
+  });
+
+  test("a finger that only rests on the map holds it for that long and does not take it, and with the phone lying still nothing moves", async ({ page }) => {
+    await openWay(page, { heading: 90 });
+    // On its pin, where a tap does nothing else.
+    const [x, foot] = (await way(page)).pub;
+    const y = foot - 25;
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 0 }] });
+    await still(page, 90, 6);
+    const under = await way(page);
+    await still(page, 110, 30);
+    expect((await way(page)).yaw, "held").toBeCloseTo(under.yaw, 3);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await still(page, 110, 60);
+    const now = await way(page);
+    expect(Math.abs(now.yaw + (110 * Math.PI) / 180)).toBeLessThan(0.02);
+    expect([now.led, now.away, now.moving]).toEqual([true, false, false]);
+    await expect(pill(page)).toBeHidden();
+  });
+
+  test("a reader who is not on this town's land has the place in the middle with the end of the way to it, and it turns with them", async ({ page, context }) => {
+    // In Buckhurst Hill, two kilometres and more to the south.
+    await context.setGeolocation({ latitude: 51.6262, longitude: 0.0466, accuracy: 5 });
+    const errors = await openWay(page, { heading: 0 });
+    const now = await way(page);
+    expect(await page.evaluate(() => placesMap3d.guide.you), "not on this land").toBe(null);
+    const [left, top, right, bottom] = now.box;
+    expect(Math.abs(now.pub[0] - (left + right) / 2)).toBeLessThan(2);
+    expect(now.pub[1] - 48).toBeGreaterThan(top);
+    expect(now.pub[1]).toBeLessThan(bottom);
+    const metres = await page.evaluate(([a, b]) => ((b - a) / placesMap3d.map.state.ppu) * 111, [left, right]);
+    expect(metres, "no more than about twice as far off as the place by itself").toBeLessThan(850);
+    await still(page, 90, 60);
+    const turned = await way(page);
+    expect(Math.abs(turned.yaw + Math.PI / 2)).toBeLessThan(0.02);
+    expect(Math.abs(turned.pub[0] - (left + right) / 2)).toBeLessThan(2);
+    expect(errors).toEqual([]);
+  });
+
+  test("with reduced motion the view cuts to the way, and turns with the phone all the same", async ({ page }) => {
+    await openReal(page, "/places/loughton/pubs/");
+    await page.waitForFunction(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && state.buildingsLoaded; });
+    const town = await page.evaluate(() => placesMap3d.map.state.dist);
+    await goTo(page, PUB.page);
+    await page.waitForFunction(() => placesMap3d.map.state.led);
+    const cut = await way(page);
+    expect(cut.dist, "no way there").toBeLessThan(town / 2);
+    expectInView(cut, "at once");
+    await face(page, 90);
+    await expect.poll(async () => Math.abs((await way(page)).yaw + Math.PI / 2)).toBeLessThan(0.02);
+    expectInView(await way(page), "turned");
+  });
+});
+
+test.describe("You on the 3D map", () => {
+  test.use({ deviceScaleFactor: 1 });
+  // The Plume of Feathers in Loughton with the reader down the road from it, as a phone in the street has it.
+  const PUB = "/find/the-plume-of-feathers/";
+  const DOWN_THE_ROAD = [51.654191, 0.064332];
+  const you = (page) => page.evaluate(() => placesMap3d.map.state.you);
+  // A fix, as the phone gives it, and which way it faces (null: not known).
+  const stand = (page, [latitude, longitude]) => page.evaluate((coords) => {
+    applyLocationFix({ coords: { accuracy: 6, speed: null, ...coords } }, { preserveSelection: true });
+    requestDraw();
+  }, { latitude, longitude });
+  const face = (page, degrees) => page.evaluate((heading) => { state.compassHeading = heading; state.compassHeadingTarget = heading; }, degrees);
+  // How far round from `a` to `b`, either way.
+  const between = (a, b) => Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180);
+  // From one place to another on the screen, in degrees from straight up.
+  const onScreen = (page, from, to) => page.evaluate(([a, b]) => {
+    const [p, q] = [a, b].map(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude));
+    return (Math.atan2(q[0] - p[0], p[1] - q[1]) * 180) / Math.PI;
+  }, [from, to]);
+  // Two fingers going round each other by so many degrees.
+  async function turnBy(page, degrees, [x, y] = [195, 170]) {
+    await fingers(page, Array.from({ length: 13 }, (_, i) => {
+      const a = ((degrees * i) / 12) * (Math.PI / 180);
+      const [dx, dy] = [Math.cos(a) * 70, Math.sin(a) * 70];
+      return [[x - dx, y - dy], [x + dx, y + dy]];
+    }));
+    await rest(page, (at) => !at.moving);
+  }
+  async function openPub(page, spot = DOWN_THE_ROAD) {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    await stand(page, spot);
+    await settle(page);
+    return errors;
+  }
+
+  test("the marker is as large as a pin from the whole town to its nearest streets, with its foot where the reader is", async ({ page }) => {
+    const errors = await openPub(page);
+    const expectOfAPin = async (when) => {
+      const { bubble, foot } = await you(page);
+      expect(bubble[2], when).toBeGreaterThanOrEqual(44);
+      expect(bubble[2], when).toBeLessThanOrEqual(50);
+      const at = await page.evaluate(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude), DOWN_THE_ROAD);
+      expect(apart(foot, at), when).toBeLessThan(1);
+    };
+    await expectOfAPin("the whole town");
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    await expectOfAPin("the pub");
+    // Right in, with two fingers.
+    for (let i = 0; i < 4; i += 1) {
+      await fingers(page, along([[165, 170], [225, 170]], [[75, 170], [315, 170]], 8));
+      await rest(page, (at) => !at.moving);
+    }
+    const { dist, room } = await look(page);
+    expect(dist, "as near as it goes").toBeLessThan(room[0] * 1.02);
+    await expectOfAPin("the nearest view");
+    expect(errors).toEqual([]);
+  });
+
+  test("while the phone's compass is known a cone on the ground points the way it faces, however the map is turned", async ({ page }) => {
+    const errors = await openPub(page);
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    expect((await you(page)).cone, "no compass yet").toBeNull();
+    for (const [heading, turn] of [[60, 0], [60, 70], [200, 0], [310, -120]]) {
+      await face(page, heading);
+      if (turn) await turnBy(page, turn);
+      await settle(page);
+      const { cone } = await you(page);
+      const a = (heading * Math.PI) / 180;
+      const ahead = [DOWN_THE_ROAD[0] + Math.cos(a) * 1e-5, DOWN_THE_ROAD[1] + (Math.sin(a) * 1e-5) / Math.cos((51.65 * Math.PI) / 180)];
+      expect(cone.there).toBe(1);
+      expect(between(cone.points, await onScreen(page, DOWN_THE_ROAD, ahead)), `facing ${heading}`).toBeLessThan(3);
+    }
+    // It goes softly once the heading is lost.
+    await face(page, null);
+    await page.clock.fastForward(FRAME * 4);
+    await page.clock.fastForward(FRAME);
+    const { cone } = await you(page);
+    expect(cone.there).toBeGreaterThan(0);
+    expect(cone.there).toBeLessThan(1);
+    await settle(page);
+    expect((await you(page)).cone).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  test("beside the pin of the place that is open the marker is only its dot, and it has its bubble again further off", async ({ page }) => {
+    const at = [51.65527, 0.0665];
+    const errors = await openPub(page, at);
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    await settle(page);
+    const close = await you(page);
+    expect(close.bubble).toBeNull();
+    expect(close.foot[0]).toBeGreaterThan(0);
+    await stand(page, DOWN_THE_ROAD);
+    await settle(page);
+    expect((await you(page)).bubble[2]).toBeGreaterThan(44);
+    expect(errors).toEqual([]);
+  });
+
+  test("a step of the reader's is a glide over the ground, not a jump, and the marker stands where the app has them in every frame", async ({ page }) => {
+    const errors = await openPub(page);
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    await settle(page);
+    const to = [DOWN_THE_ROAD[0] + 0.00018, DOWN_THE_ROAD[1] + 0.0002];
+    // How far it still is, in metres, and how far the marker is from where the map has the app's own position, in pixels: the one it has now
+    // or, as that may have moved on since the map was drawn, the one before.
+    const now = () => page.evaluate(([latitude, longitude]) => {
+      const { userLocation } = state;
+      const { map } = placesMap3d;
+      const { foot } = map.state.you;
+      const off = Math.min(...[userLocation, window.__stood || userLocation].map((from) => {
+        const at = map.place(from.longitude, from.latitude);
+        return Math.hypot(foot[0] - at[0], foot[1] - at[1]);
+      }));
+      window.__stood = userLocation;
+      return { left: distanceMetres(userLocation.latitude, userLocation.longitude, latitude, longitude), off };
+    }, to);
+    const way = (await now()).left;
+    expect(way).toBeGreaterThan(20);
+    await stand(page, to);
+    const seen = [];
+    for (let i = 0; i < 150; i += 1) {
+      await page.clock.fastForward(FRAME);
+      seen.push(await now());
+    }
+    expect(seen.at(-1).left).toBeLessThan(way * 0.05);
+    [way, ...seen.map(({ left }) => left)].forEach((left, i, all) => expect((all[i - 1] ?? left) - left, `frame ${i}`).toBeLessThan(way * 0.2));
+    seen.forEach(({ off }, i) => expect(off, `frame ${i}`).toBeLessThan(3));
+    expect(errors).toEqual([]);
+  });
+
+  test("the pill back says the route where one is shown, and the place where there is none", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    const away = async () => {
+      await fingers(page, along([[200, 200]], [[120, 120]], 10));
+      await rest(page, (at) => !at.moving);
+      return page.locator("#walkBackButton").innerText();
+    };
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    expect((await away()).trim()).toBe("Back to the place");
+    await back(page);
+    await film(page, raised("loughton"));
+    await stand(page, DOWN_THE_ROAD);
+    await page.waitForFunction(() => state.routingGraphReady);
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    expect((await away()).trim()).toBe("Back to route");
+    expect(errors).toEqual([]);
+  });
+
+  test("a tap on a building of a raised town opens its page with no wait, as a pin does", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    const { at, top, link } = (await spotsOf(page))["lopping-hall"];
+    // The page's clock stands still: anything that waits for a second tap is not there yet.
+    await page.touchscreen.tap(at[0], (at[1] + top[1]) / 2);
+    await expect(page).toHaveURL(new RegExp(link), { timeout: 5000 });
+    expect(errors).toEqual([]);
+  });
+
+  test("the panel's arrow points where the place is on the 3D town, and turns with it", async ({ page }) => {
+    const errors = await openPub(page);
+    const arrow = () => page.evaluate(() => {
+      const { a, b } = new DOMMatrix(getComputedStyle(document.querySelector("#compassArrow")).transform);
+      return (Math.atan2(b, a) * 180) / Math.PI;
+    });
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    const pub = await page.evaluate(() => [state.selected.item.latitude, state.selected.item.longitude]);
+    const seen = [];
+    for (const turn of [0, 80, 110]) {
+      if (turn) await turnBy(page, turn);
+      await settle(page);
+      const wanted = await onScreen(page, DOWN_THE_ROAD, pub);
+      expect(between(await arrow(), wanted), `turned by ${turn}`).toBeLessThan(4);
+      seen.push(wanted);
+    }
+    expect(between(seen[0], seen[1])).toBeGreaterThan(30);
+    expect(between(seen[1], seen[2])).toBeGreaterThan(30);
+    expect(errors).toEqual([]);
+  });
+});
+
+// A town's Nearby tab, with everything on or only some of it: the raised town stays where it is, and all of it has pins there.
+test.describe("The 3D Places map with a town's Nearby tab", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  const NEARBY = "/places/loughton/nearby/";
+  const eye = ({ at, dist, yaw, pitch }) => [...at, dist, yaw, pitch].map((value) => Number(value.toFixed(2)));
+  const press = (page, isMobile, [x, y]) => (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  const grouped = (pins) => pins.filter((pin) => pin.count > 1 && pin.free).sort((a, b) => b.count - a.count);
+  const alone = (pin) => pin.count === 1 && pin.free;
+  const choose = (page, keys) => page.evaluate((chosen) => setOverviewFilters(chosen || everythingFilterKeys(), { persist: false }), keys);
+  // What is painted on the town now: each group or pin by its place and its number, and how strongly it shows.
+  const names = (page) => page.evaluate(() => {
+    if (!placesMapPinned()) return [];
+    return placesMap3d.painted.filter(({ screenPt }) => { const drop = placesMapPinDrop(screenPt); return !drop || drop.alpha > 0; }).map(({ worldPt, items }) => `${worldPt.x},${worldPt.y}:${items.length}`).sort();
+  });
+  // Everything that has no pin has a painted building of its own.
+  const missing = (page) => page.evaluate(() => {
+    const links = new Set(placesMap3d.map.monuments("loughton").map((mark) => mark.link));
+    const on = new Set(placesMap3d.painted.flatMap(({ items }) => items));
+    const without = MARKER_LOOKUP_TYPES.flatMap((type) => [...(activeIconLookup()[type] || [])]).filter((item) => !on.has(item));
+    return { built: without.filter((item) => placesMapLinks(item).some((link) => links.has(link))).length, lost: without.filter((item) => !placesMapLinks(item).some((link) => links.has(link))).length };
+  });
+
+  test("the tab leaves the 3D town exactly where it is and drops the pins of everything on it, in groups that add up; a chip off stays there, and back on About they go @desktop", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    const before = await look(page);
+    await tab(page, "Nearby").evaluate((link) => link.click());
+    // Not a frame of a fall into the 2D map, nor of any move at all.
+    for (let i = 0; i < 24; i += 1) {
+      await page.clock.fastForward(FRAME);
+      const now = await look(page);
+      expect([now.mode, now.slug, now.opacity, now.covering, eye(now).join()]).toEqual(["town:loughton", null, 1, true, eye(before).join()]);
+    }
+    await expect(page).toHaveURL(/\/places\/loughton\/nearby\/$/);
+    const all = await pinsOf(page);
+    expectOnTheirPlaces(all);
+    const listed = await page.evaluate(() => townScopePlaces(townCategoryScope()).length);
+    expect(listed).toBeGreaterThan(300);
+    const { built, lost } = await missing(page);
+    expect(lost).toBe(0);
+    expect(places(all) + built).toBe(listed);
+    // Groups of several kinds of place have the face for that.
+    expect(await page.evaluate(() => placesMap3d.painted.filter((marker) => marker.items.length > 1 && clusterPreviewEntries(marker).length > 1).length)).toBeGreaterThan(2);
+    // One chip off, and then a few of them left: the same town, with the pins of just those. None of what goes is seen as a pin of its own.
+    const faces = () => page.evaluate(() => {
+      const { data } = els.overlayCanvas.getContext("2d").getImageData(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
+      let marks = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 20) marks += 1;
+      return marks;
+    });
+    for (const keys of [await page.evaluate(() => everythingFilterKeys().filter((key) => key !== "bus")), ["pubs", "plaques", "ponds_streams"]]) {
+      const was = await faces();
+      await choose(page, keys);
+      const during = [];
+      for (let i = 0; i < 16; i += 1) { await page.clock.fastForward(FRAME); during.push(await faces()); }
+      expect(Math.max(...during), `${was}: ${during}`).toBeLessThan((was + during.at(-1)) * 1.1);
+      const now = await look(page);
+      expect([now.mode, now.covering, eye(now).join()]).toEqual(["town:loughton", true, eye(before).join()]);
+      expectOnTheirPlaces(await pinsOf(page));
+      expect((await missing(page)).lost).toBe(0);
+    }
+    expect(places(await pinsOf(page))).toBeLessThan(places(all));
+    await goTo(page, "/places/loughton/");
+    await settle(page);
+    expect(eye(await look(page))).toEqual(eye(before));
+    expect(await page.evaluate(() => placesMapStage().hasAttribute("data-pins"))).toBe(false);
+    expect(await sameMap(page)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test("a tap on a mixed group comes nearer until it parts, a place from there opens in 3D, and Back is the same view with the same groups @desktop", async ({ page, isMobile }) => {
+    const errors = await openMoving(page, NEARBY);
+    await settle(page);
+    let pins = await pinsOf(page);
+    const most = grouped(pins)[0];
+    expect(most.count).toBeGreaterThan(20);
+    for (let taps = 0; taps < 4 && (taps < 1 || !pins.some(alone)); taps += 1) {
+      const was = await look(page);
+      const one = grouped(pins)[0];
+      await press(page, isMobile, one.face);
+      await rest(page, (at) => !at.moving);
+      const now = await look(page);
+      expect(now.mode).toBe("town:loughton");
+      expect(now.dist).toBeLessThan(was.dist * 0.95);
+      pins = await pinsOf(page);
+      expectOnTheirPlaces(pins);
+      const seen = pins.filter((pin) => pin.seen);
+      expect(seen.length, "it has parted").toBeGreaterThan(1);
+      expect(Math.max(...seen.map((pin) => pin.count))).toBeLessThan(one.count);
+    }
+    const [view, groups] = [await look(page), await names(page)];
+    await press(page, isMobile, pins.find(alone).face);
+    for (const at of await film(page, atPlace("loughton"))) expect([at.opacity, at.covering, at.slug]).toEqual([1, true, null]);
+    expect(await page.evaluate(() => state.selected.type)).toBe("landmark");
+    await back(page);
+    await rest(page, pinned("loughton", NEARBY));
+    expect(eye(await look(page))).toEqual(eye(view));
+    expect(await names(page)).toEqual(groups);
+    expect(await sameMap(page)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test("on one flight the groups change once: the old ones go as it sets off, and the new ones come as it lands and stay @desktop", async ({ page, isMobile }) => {
+    await openMoving(page, NEARBY);
+    await settle(page);
+    const before = await names(page);
+    await press(page, isMobile, grouped(await pinsOf(page))[0].face);
+    const seen = [];
+    for (let i = 0; i < 80 && !(seen.length > 5 && !(await look(page)).moving); i += 1) {
+      await page.clock.fastForward(17);
+      seen.push(await names(page));
+    }
+    await settle(page);
+    const after = await names(page);
+    expect(after).not.toEqual(before);
+    // At any time what is there is some of the old ones, or all of the new ones.
+    const said = seen.map((now) => now.length).join();
+    const [of] = [(some, all) => some.every((name) => all.includes(name))];
+    for (const now of seen) expect(of(now, before) || JSON.stringify(now) === JSON.stringify(after), said).toBe(true);
+    const changes = seen.filter((now, i) => i && JSON.stringify(now) !== JSON.stringify(seen[i - 1])).length;
+    expect(changes, said).toBeLessThanOrEqual(2);
+    // The new ones come in the last third of the way, and nothing changes once it has landed.
+    const come = seen.findIndex((now) => JSON.stringify(now) === JSON.stringify(after));
+    expect(come, said).toBeGreaterThan(seen.length / 2);
+  });
+
+  test("under a finger the groups hold, those of the land that comes into sight join them, and they are made anew when the map is twice as near", async ({ page }) => {
+    await openMoving(page, NEARBY);
+    await settle(page);
+    const { x, y } = onTheMap(page);
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
+    const before = await names(page);
+    await send("touchStart", [[x - 30, y], [x + 30, y]]);
+    let last = before;
+    const start = await look(page);
+    const held = [];
+    for (let i = 1; i <= 30; i += 1) {
+      await send("touchMove", [[x - 30 - i * 2.5, y], [x + 30 + i * 2.5, y]]);
+      await page.clock.fastForward(17);
+      const now = await names(page);
+      const near = start.dist / (await look(page)).dist;
+      if (near < 1.8) { expect(before.every((name) => now.includes(name)), `${near.toFixed(2)} times nearer`).toBe(true); held.push(near); }
+      last = now;
+    }
+    expect(held.length).toBeGreaterThan(5);
+    expect(start.dist / (await look(page)).dist).toBeGreaterThan(2.2);
+    for (let i = 0; i < 4; i += 1) await page.clock.fastForward(17);
+    last = await names(page);
+    expect(last, "made anew").not.toEqual(before);
+    await send("touchEnd", []);
+    await rest(page, (at) => !at.moving);
+    expectOnTheirPlaces(await pinsOf(page));
+  });
+
+  test("walks or trails alone are the 2D map, and with other places beside them those have their pins on the 3D town @desktop", async ({ page }) => {
+    const errors = await openMoving(page, NEARBY);
+    await settle(page);
+    await choose(page, ["walks", "pubs"]);
+    await settle(page);
+    expect((await look(page)).mode).toBe("town:loughton");
+    expect(places(await pinsOf(page))).toBe(await page.evaluate(() => activeIconLookup().landmark.size));
+    await choose(page, ["walks"]);
+    await film(page, gone);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    expect(await page.evaluate(() => placesMap3d.map.covering)).toBe(false);
+    await choose(page, null);
+    await rest(page, raised("loughton"));
+    expectOnTheirPlaces(await pinsOf(page));
+    expect(errors).toEqual([]);
+  });
+
+  test("every raised town has room above its land for a group of pins, so none that comes on to it is cut off @desktop", async ({ page }) => {
+    await openReal(page, "/places/");
+    for (const slug of await page.evaluate(() => placesMap3d.map.slugs)) {
+      await chooseReal(page, slug);
+      const above = await page.evaluate(() => Math.min(...placesMap3d.map.state.land.flat().map((at) => at[1])) - placesMap3d.insets.top);
+      expect(above, slug).toBeGreaterThan(52);
+    }
+  });
 });

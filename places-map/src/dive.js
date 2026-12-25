@@ -291,6 +291,10 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     get back() {
       return !!going && going.dir < 0;
     },
+    /* on the way back up: the view it ends in, and how many seconds away that is */
+    get ends() {
+      return going && going.dir < 0 ? { view: going.start, left: (going.p * OUT) / (going.speed || 1) } : null;
+    },
     /* on the way out: from 0 over the app's map to 1, and otherwise null */
     get out() {
       return going?.out ? 1 - going.p : null;
