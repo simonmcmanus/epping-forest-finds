@@ -23,6 +23,12 @@ async function openFacing(page, path, { pitch = 0, motion = "no-preference" } = 
   await gotoAndWaitForMap(page, path);
   await expect.poll(() => page.evaluate(() => Math.round(state.renderedNavigationHeading)), { timeout: 20000, message: "the map faces the way the phone does" }).toBe(HEADING);
   if (pitch) await expect.poll(() => page.evaluate(() => tiltRotateXDeg()), { timeout: 20000, message: "the map is tilted" }).toBeGreaterThan(40);
+  // A walking route can arrive seconds after its place opens and reframes it: wait for it, and run the compass follow that
+  // eases to its fit, so that zoom is over before the test starts and is never recorded as part of a later move.
+  if (await page.evaluate(() => Boolean(selectedCompassTarget()))) {
+    await page.waitForFunction(() => state.routingGraphReady, null, { timeout: 20000 });
+    await page.evaluate(() => { alignHeadingUpNavigationViewport({ follow: true }); });
+  }
   await page.waitForFunction(() => !state.viewportAnimationTo && !state.headingUpEntryAnim && !state.headingUpScaleEasing);
   await waitForUiToSettle(page);
 }
