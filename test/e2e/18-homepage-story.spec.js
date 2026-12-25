@@ -409,4 +409,18 @@ test.describe("the homepage story", () => {
       await shot(page, name, `homepage-story-${name}-dark.png`);
     });
   }
+  // The short screen of a phone held sideways, and a card with the forest up (a plain sky here) on a first visit.
+  for (const name of ["start", "nature"]) {
+    test(`snapshot: homepage story, ${name} stop on a phone held sideways`, async ({ page }) => {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await shot(page, name, `homepage-story-${name}-sideways.png`);
+    });
+  }
+  test("snapshot: homepage story, the trees card held above the cookie banner", async ({ page }) => {
+    await firstVisit(page);
+    await scrollToStop(page, "trees");
+    await expect.poll(() => reach(page, "trees")).toBe(true);
+    await expect.poll(() => stop(page, "trees").locator("img").evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await expect(page).toHaveScreenshot("homepage-story-trees-first-visit.png", { caret: "hide" });
+  });
 });

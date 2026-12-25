@@ -230,14 +230,19 @@
   new MutationObserver(resettle).observe(html, { attributes: true, attributeFilter: ["style"] });
 
   /* ---------- where the forest sits: what each stop leaves clear of its card ---------- */
+  /* with nothing to point with, the towns' signs are always there: in the opening they keep under the header's link, where it is
+     on their side of `left` */
+  function underLink(left) {
+    if (mouse.matches) return 16;
+    const { right, bottom } = ledger.getBoundingClientRect();
+    return right > left ? bottom + scrollY : 16;
+  }
   function clear(i) {
     const h = back.clientHeight;
     const card = steps[i].firstElementChild;
     if (!stacked) {
       const left = card.offsetLeft + card.offsetWidth + 24;
-      /* with nothing to point with, the towns' signs are always there: they keep under the header's link where it is on their side */
-      const { right, bottom } = ledger.getBoundingClientRect();
-      return { left, right: 10, top: i === 0 && !mouse.matches && right > left ? bottom + scrollY : 16, bottom: 10 + asked };
+      return { left, right: 10, top: i ? 16 : underLink(left), bottom: 10 + asked };
     }
     if (i === 0) {
       const top = Math.min(wordsEnd(), h - 48);
