@@ -34,6 +34,8 @@ test('the visual shards are split by as many as actually run, in CI and in the b
     const splitBy = text.match(/e2e-shard-plan\.js .*SHARD" (\d+)\)/)[1];
     assert.equal(running.length, Number(splitBy), `${where}: a shard is planned but never run`);
   }
+  const joined = visual.match(/merge-visual-evidence\.cjs visual-candidates (\d+)/)[1];
+  assert.equal(Number(joined), visual.match(/^ +shard: \[([\d, ]+)\]$/m)[1].split(',').length);
 });
 
 function scopeScript() {

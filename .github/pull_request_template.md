@@ -24,6 +24,15 @@
 
 - [ ] …
 
+## Visual changes
+
+<!-- If this PR changes any toHaveScreenshot() baseline, list each changed snapshot by name and embed
+     its before and after images, linked to the commit each came from:
+     | Before | After |
+     | --- | --- |
+     | ![before](https://raw.githubusercontent.com/<owner>/<repo>/<before-sha>/test/e2e/__screenshots__/<name>.png) | ![after](https://raw.githubusercontent.com/<owner>/<repo>/<after-sha>/test/e2e/__screenshots__/<name>.png) |
+     CI fills this section automatically, and every push clears it until CI finishes on the new commit (draft pushes run no CI until the PR is marked ready). Delete it only if nothing visual changed. -->
+
 ## Verification
 
 <!-- Briefly list checks actually run and their results; distinguish local checks from CI and link

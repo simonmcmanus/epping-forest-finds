@@ -211,14 +211,16 @@ jobs:
     # changed no verdict. It did run every changed screen twice: on 23 December 2026 one PR
     # retried 813 comparisons and got the same answer for each, for about half of an hour-long job.
     # Setup, boot, assertion and timeout failures remain blocking.
-    # A pixel diff is reviewed in the Playwright report artifact, not committed into the PR branch.
-    # The main-branch snapshot workflow regenerates canonical baselines after the source change merges
+    # A pixel diff is published for review, not committed into the PR branch. The trusted
+    # workflow_run publisher consumes the uploaded renders and updates the PR description. The
+    # main-branch snapshot workflow regenerates canonical baselines after the source change merges
     # and commits them directly to main through the same protected-branch App path as cache bumps,
     # so binary baseline files cannot conflict across feature branches.
     #
     # Two shards per project, split by recorded duration like the `e2e` job above. The
     # `visual-snapshots-result` job below joins them back into the one "Visual snapshots
-    # (desktop + mobile)" check that the ready gate reads.
+    # (desktop + mobile)" check and the one `playwright-visual-candidates` artifact that the
+    # ready gate and the publisher read. Files and folders are named "<project>-<shard>" until then.
     name: Visual snapshots (${{ matrix.project }}, shard ${{ matrix.shard }} of 2)
     needs: scope
     runs-on: ubuntu-latest
@@ -238,7 +240,7 @@ jobs:
           fetch-depth: 2
       - name: Trust the checked-out workspace for Git
         if: needs.scope.outputs.code == 'true'
-        # The container runs as another user than the checkout; the steps below read it with Git.
+        # The reporter reads tracked baselines on every event this job runs for.
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Show which changed files can move pixels
         if: github.event_name == 'pull_request'
@@ -271,6 +273,7 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: visual-results-${{ matrix.project }}-${{ matrix.shard }}.json
           VISUAL_PROJECT: ${{ matrix.project }}
+          VISUAL_EVIDENCE_DIR: visual-evidence-${{ matrix.project }}-${{ matrix.shard }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-${{ matrix.project }}-${{ matrix.shard }}
           VISUAL_SHARD: ${{ matrix.shard }}
         run: |
@@ -283,13 +286,28 @@ jobs:
             [ -n "$tests" ]
             set +e
             npx playwright test --project="$VISUAL_PROJECT" --grep "snapshot:" \
-              --reporter=list,html,json \
+              --reporter=list,html,json,./.github/scripts/visual-reporter.cjs \
               --update-snapshots=missing --retries=0 $tests
             status=$?
             set -e
             node scripts/classify-visual-results.js "visual-results-$VISUAL_PROJECT-$VISUAL_SHARD.json" "$status"
           '
         continue-on-error: true
+      - name: Upload visual snapshot candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-visual-candidates-${{ matrix.project }}-${{ matrix.shard }}
+          # Only what the publisher reads: the evidence folder already holds every differing and
+          # every new screenshot, and the report below carries the failure images and traces.
+          # Sending those again, with every unchanged baseline, made this a 4 GB upload.
+          # A re-run of failed jobs uploads again into the same run.
+          overwrite: true
+          path: |
+            visual-results-${{ matrix.project }}-${{ matrix.shard }}.json
+            visual-evidence-${{ matrix.project }}-${{ matrix.shard }}/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
         if: always()
@@ -301,18 +319,44 @@ jobs:
       - name: Fail on incomplete or non-screenshot visual test failures
         if: always() && steps.visual.outcome == 'failure'
         run: |
-          echo "::error title=Visual test execution failed::A visual journey did not complete a screenshot comparison. Inspect the job log, failure trace and uploaded Playwright report."
+          echo "::error title=Visual test execution failed::A visual journey did not complete a screenshot comparison. Inspect the JSON report, failure trace and uploaded artifacts."
           exit 1
 
   visual-snapshots-result:
-    # Joins the visual shards into the one check scripts/ready-gate.js requires,
-    # "Visual snapshots (desktop + mobile)". Skipped with the visual jobs; red if any is not green.
+    # Joins the visual shards into the check and artifact everything downstream reads:
+    # scripts/ready-gate.js requires "Visual snapshots (desktop + mobile)", and
+    # publish-visual-snapshots.yml downloads `playwright-visual-candidates` with one
+    # `visual-evidence-<project>` folder each. The shards' other files never collide (they
+    # are named per shard). Skipped with the visual jobs; red if any is not green.
     if: ${{ !cancelled() && github.event_name != 'push' && needs.scope.result != 'skipped' }}
     needs: [scope, visual-snapshots]
     name: Visual snapshots (desktop + mobile)
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@v5
+        with:
+          filter: blob:none
+          sparse-checkout: .github
+      - name: Download every shard's visual snapshot candidates
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: playwright-visual-candidates-*
+          merge-multiple: true
+          path: visual-candidates
+      - name: Join the shards' evidence into one folder per project
+        if: needs.scope.outputs.code == 'true'
+        run: node .github/scripts/merge-visual-evidence.cjs visual-candidates 2
+      - name: Upload the combined visual snapshot candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-visual-candidates
+          path: visual-candidates/
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Fail unless every visual job passed
         if: needs.visual-snapshots.result != 'success'
         env:
