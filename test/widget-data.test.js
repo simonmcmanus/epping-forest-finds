@@ -89,6 +89,16 @@ test("the same data builds byte for byte the same file, with coordinates to 6 de
   }
 });
 
+test("the Android app is given byte for byte the same widget files as the iPhone", () => {
+  const iPhone = fs.mkdtempSync(path.join(os.tmpdir(), "widget-data-ios-"));
+  const android = fs.mkdtempSync(path.join(os.tmpdir(), "widget-data-android-"));
+  build({ out: iPhone, androidOut: android });
+  const files = (dir) => fs.readdirSync(dir, { recursive: true }).filter((file) => fs.statSync(path.join(dir, file)).isFile()).sort();
+  assert.ok(files(iPhone).includes("widget-data.json"));
+  assert.deepEqual(files(android), files(iPhone));
+  for (const file of files(iPhone)) assert.ok(fs.readFileSync(path.join(android, file)).equals(fs.readFileSync(path.join(iPhone, file))), file);
+});
+
 test("the widget only has to hold a small core file and a few small tree tiles in memory", () => {
   assert.ok(result.bytes < 2 * 1024 * 1024, `core file ${result.bytes} bytes`);
   assert.deepEqual(data.treeCells, [...data.treeCells].sort());

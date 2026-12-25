@@ -26,6 +26,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="eppingforestfinds" android:host="auth" />
             </intent-filter>
+            <!-- eppingforestfinds://open/<path> opens a screen (spec/spec-native.md "Opening a screen from outside"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eppingforestfinds" android:host="open" />
+            </intent-filter>
         </activity>
 
         <provider

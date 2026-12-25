@@ -73,6 +73,8 @@ _probe_*.js
 
 # iPhone widget data, built by native/scripts/build-widget-data.js (npm run sync:www) -- never hand-edit
 /native/ios/App/EFFWidgets/Generated/
+# The same files for the Android modules
+/native/android/core-assets/
 
 # Geocoder review list (scripts/lib/place-geo.js writeReviewList) -- never commit
 /out/
