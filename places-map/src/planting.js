@@ -29,7 +29,7 @@ export function plan(W) {
     m.H = m.high ? m.high : m.k === 'statue' ? 6.4 : m.k === 'obelisk' ? 8.2 : m.k === 'church' ? 10.4 : m.k === 'pub' ? 7 : m.k === 'station' ? 4.4 : 9;
     const slim = m.k === 'obelisk' || m.k === 'statue',
       /* half its width, for its height */
-      wide = slim ? 0.3 : m.k === 'pub' ? 0.64 : m.k === 'station' ? 0.68 : 0.46,
+      wide = m.wide || (slim ? 0.3 : m.k === 'pub' ? 0.64 : m.k === 'station' ? 0.68 : 0.46),
       w = m.H * wide,
       up = m.H * 1.02;
     const [X0, Y0] = view(...m.p);
@@ -62,11 +62,22 @@ export function plan(W) {
               placed.some((o) => Math.abs(o.X - X) < (o.w + w) * 1.1 && (Y < o.Y ? o.Y - Y < o.up * 1.3 : Y - o.Y < up * 1.4)))
           )
             continue;
+          /* a wide and low one stands with both its ends on its town's land and nothing in front of it. What is behind it shows over its roof */
+          if (
+            m.wide &&
+            [-w, w].some((d) => {
+              const c = unview(X + d, Y);
+              return W.townOf(c) !== m.town || distLine(...c, m.town.poly, true) < 1.2;
+            })
+          )
+            continue;
+          const covers = (o) => o.up * (o.wide ? 0.72 : 0.98);
+          if (placed.some((o) => (m.wide || o.wide) && Math.abs(o.X - X) < (o.w + w) * 0.98 && (Y < o.Y ? o.Y - Y < covers(o) : Y - o.Y < covers({ up, wide: m.wide })))) continue;
           if (m.k !== 'statue' && grass.some((v) => v[0] > X - w - 0.2 && v[0] < X + w + 0.2 && v[1] > Y - up * 1.12 && v[1] < Y + 1.2))
             continue;
           if (placed.some((o) => o.lone && Math.abs(o.X - X) < (o.w + w) * 1.05 && (Y > o.Y ? Y - o.Y < up * 1.36 : o.Y - Y < o.up * 1.05)))
             continue;
-          if (placed.some((o) => Math.abs(o.X - X) < (o.w + w) * 0.98 && Math.abs(o.Y - Y) < up * 0.82)) continue;
+          if (placed.some((o) => !m.wide && !o.wide && Math.abs(o.X - X) < (o.w + w) * 0.98 && Math.abs(o.Y - Y) < up * 0.82)) continue;
           ok = { X, Y, w, up };
           break;
         }
@@ -78,6 +89,7 @@ export function plan(W) {
       ok = { X, Y, w, up };
     }
     ok.lone = m.k === 'statue';
+    ok.wide = m.wide;
     placed.push(ok);
     m.q = unview(ok.X, ok.Y);
     m.v = ok;
