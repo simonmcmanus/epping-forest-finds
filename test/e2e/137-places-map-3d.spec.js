@@ -1657,16 +1657,39 @@ test.describe("The 3D Places map, moving", () => {
 test.describe("The 3D Places map from close to on a sharp display", () => {
   test.use({ deviceScaleFactor: 2, viewport: { width: 390, height: 600 } });
 
-  test("the trees have their large picture once it rests there, and a building that is drawn no larger than its own does not", async ({ page }) => {
+  // The large pictures it asks for, in order.
+  const largeOnes = (page) => {
     const asked = [];
     page.on("request", (request) => { const picture = /\/data\/places-map\/close\/([a-z-]+)\.webp/.exec(request.url()); if (picture) asked.push(picture[1]); });
+    return asked;
+  };
+  const restsWithin = (page, dist) => page.waitForFunction((most) => { const { state } = placesMap3d.map; return state.dist < most && !state.moving && state.detailed; }, dist);
+
+  test("a town's own trees and buildings are drawn no larger than their pictures however near it is seen, so no larger one is fetched", async ({ page }) => {
+    const asked = largeOnes(page);
+    await openMoving(page, "/places/");
+    const { at } = (await spotsOf(page))["lopping-hall"];
+    await comeIn(page, at, 16);
+    await film(page, (now) => !now.moving, 200, 17);
+    await page.clock.resume();
+    await restsWithin(page, 30);
+    expect(await page.evaluate(() => placesMap3d.map.state.streets.find((town) => town.slug === "loughton").there)).toBeCloseTo(1);
+    expect(asked).toEqual([]);
+    await comeIn(page, at, 6);
+    await restsWithin(page, 10);
+    expect(asked).toEqual([]);
+  });
+
+  test("the large trees that stand for a wood where a town's own cannot be fetched have their large picture once it rests by them, and a building that is drawn no larger than its own does not", async ({ page }) => {
+    const asked = largeOnes(page);
+    await page.route("**/places-map/towns/*.bin", (route) => route.abort());
     await openMoving(page, "/places/");
     expect(asked).toEqual([]);
     await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 16);
     await film(page, (now) => !now.moving, 200, 17);
     expect(asked).toEqual([]);
     await page.clock.resume();
-    await page.waitForFunction(() => placesMap3d.map.state.detailed);
+    await restsWithin(page, 30);
     expect(asked).toEqual(["trees"]);
   });
 });
