@@ -223,7 +223,9 @@ test("only a real polygon claims OpenStreetMap, and approximate shapes claim no 
     else if (town.borderQuality === "ons_ward_union") {
       assert.match(town.borderSource, /ONS/, `${town.slug}: attribution`);
       assert.match(town.borderSource, /Open Government Licence/, `${town.slug}: licence`);
-      assert.doesNotMatch(town.borderSource, /ODbL|OpenStreetMap/, `${town.slug}: not claiming OpenStreetMap`);
+      // Leyton and Leytonstone meet along an OpenStreetMap road line, so they alone credit it too.
+      if (["leyton", "leytonstone"].includes(town.slug)) assert.match(town.borderSource, /Whipps Cross Road.*OpenStreetMap.*ODbL/, `${town.slug}: road line attribution`);
+      else assert.doesNotMatch(town.borderSource, /ODbL|OpenStreetMap/, `${town.slug}: not claiming OpenStreetMap`);
     } else assert.ok(!/ODbL|OpenStreetMap|ONS|Ordnance/i.test(town.borderSource), `${town.slug}: no invented source`);
   }
 });
@@ -259,10 +261,10 @@ test("Leytonstone covers the Leytonstone, Cann Hall and Cathall wards, and Grove
   for (const [ward, [lon, lat, slug]] of Object.entries(wards)) {
     assert.equal(townForPoint(towns, lon, lat)?.slug, slug, `${ward} ward is in ${slug}`);
   }
-  // Neighbouring areas stay theirs: Wanstead Village, and the Forest ward (Whipps Cross), which is Leyton's.
+  // Neighbouring areas stay theirs: Wanstead Village, and the Forest ward south-west of Whipps Cross Road, which is Leyton's.
   assert.equal(townForPoint(towns, 0.0295, 51.5795).slug, "wanstead");
-  assert.equal(townForPoint(towns, 0.0, 51.5790).slug, "leyton", "the Forest ward is not Leytonstone");
-  assert.deepEqual(leytonstone.bounds, [-0.010842, 51.549923, 0.021523, 51.575302]);
+  assert.equal(townForPoint(towns, 0.0, 51.5790).slug, "leyton", "south-west of the road is not Leytonstone");
+  assert.deepEqual(leytonstone.bounds, [-0.010842, 51.549923, 0.021523, 51.583809]);
   assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
 });
 
@@ -306,8 +308,22 @@ test("each southern town's About tab lists as neighbouring places exactly the to
   }
 });
 
-test("Whipps Cross, in Waltham Forest's Forest ward, is in Leyton", () => {
-  assert.equal(townForPoint(loadTowns(ROOT), 0.0, 51.579)?.slug, "leyton");
+test("Hollow Pond and Leyton Flats are in Leytonstone, and Whipps Cross Hospital stays in Leyton", () => {
+  const towns = loadTowns(ROOT);
+  const slugAt = (lon, lat) => townForPoint(towns, lon, lat)?.slug;
+  assert.equal(slugAt(0.0125, 51.5769), "leytonstone", "Hollow Pond");
+  assert.equal(slugAt(0.0095, 51.579), "leytonstone", "Leyton Flats, north-east of Whipps Cross Road");
+  assert.equal(slugAt(0.0034702, 51.5774342), "leyton", "Whipps Cross Hospital");
+  assert.equal(slugAt(0.0, 51.579), "leyton", "the streets south-west of the road");
+  // The two towns meet along the road, with no unnamed strip between them and no ground claimed by both.
+  const both = towns.filter((town) => town.slug === "leyton" || town.slug === "leytonstone");
+  const wrong = [];
+  for (let lon = 0.004; lon <= 0.013; lon += 0.0002) {
+    for (let lat = 51.575; lat <= 51.58; lat += 0.0001) {
+      if (both.filter((town) => pointInTown(town, lon, lat)).length !== 1) wrong.push([lon, lat]);
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("Leyton Midland Road station is in Leyton", () => {
@@ -786,7 +802,7 @@ test("the map camera frames the same area as before the ward-union borders", () 
   }
   // Leytonstone's old frame, widened to take in its southern wards so its town page shows the whole town.
   const ley = loadTowns().find((t) => t.slug === "leytonstone");
-  assert.deepEqual(ley.cameraBounds, [-0.013125, 51.549923, 0.032644, 51.583625]);
+  assert.deepEqual(ley.cameraBounds, [-0.013125, 51.549923, 0.032644, 51.583809]);
   assert.ok(ley.cameraBounds[0] <= ley.bounds[0] && ley.cameraBounds[1] <= ley.bounds[1] && ley.cameraBounds[2] >= ley.bounds[2] && ley.cameraBounds[3] >= ley.bounds[3], "Leytonstone's camera frame covers all of its bounds");
   assert.ok(extent.every(Number.isFinite));
 });

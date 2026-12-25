@@ -1502,8 +1502,9 @@
       "note": "A long, spread-out walk across several towns: the stops are far apart.",
       "towns": [
         "wanstead",
-        "leyton",
+        "leytonstone",
         "chingford",
+        "leyton",
         "walthamstow"
       ],
       "start": {
