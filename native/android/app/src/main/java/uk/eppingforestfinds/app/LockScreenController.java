@@ -398,6 +398,9 @@ final class LockScreenController {
         expire();
         if (!active() || !next.usable(now)) return;
         fix = next;
+        // The home screen widget moves with the card (spec/spec-native.md "Android widget").
+        StateStore.saveFix(app, next.lat, next.lon, location.hasAccuracy() ? location.getAccuracy() : -1, now - age, true);
+        ForestWidgetProvider.updateAll(app);
         boolean alert = false;
         if (following() && walk.onFix(next, now)) {
             saveWalk();

@@ -186,7 +186,7 @@ Widget links are `eppingforestfinds://open/<path>`. `js/native.js` opens them.
 
 ## Android groundwork
 
-The base for an Android home screen widget, lock screen guidance and a Wear OS app. Of the three, the [lock screen guidance](#lock-screen-on-android) is built.
+The base for the [Android widget](#android-widget), [lock screen guidance](#lock-screen-on-android) and a Wear OS app (the last is not built).
 
 - **Shared core (`native/android/core`)**, a `java-library` module (`uk.eppingforestfinds.core`, Java 8 target, no `android.*`, no runtime dependencies) that the app depends on and a Wear module can:
   - `GuideState` reads the [widget state](#widget-state-shared-by-the-app) JSON, plus an optional `destination`: `{ "key", "name", "lat", "lon", "icon", "path", "pickedAt" }` or null. The web app does not send it yet. No state, or damaged JSON, reads as none.
@@ -194,6 +194,31 @@ The base for an Android home screen widget, lock screen guidance and a Wear OS a
   - `Geo` measures distance and bearing as the iPhone code does.
 - **State.** The app's `ForestWidget` plugin (`ForestWidgetPlugin.java`, the same `setState` as on iPhone) keeps the string in the app's private preferences (`StateStore`, key `aroundYouState`). It stays on the device.
 - **Data.** `scripts/build-widget-data.js` also writes the [widget data](#widget-data-built), the same bytes, to `android/core-assets/forest/` (gitignored). The app packages it under `forest/` in its assets, and a Wear module can add the same folder.
+
+## Android widget
+
+One resizable home screen widget (`ForestWidgetProvider`, RemoteViews, no added runtime dependency), 4×2 by default, resizable from 2×2 to 4×4 and beyond. Under 220 dp wide or 140 dp tall it draws the small layout, from 260 dp tall the large one, else the medium. Rows are fitted to the height, fewer with larger text. Colours are the website's light and dark tokens (`res/values*/widget_colors.xml`); it follows the phone's theme.
+
+**Logic** is in `native/android/core`, plain Java for any surface: `Nearby` ranks what is near (the iPhone widget's rules: the nearest tree and the nearest of each other filter, 3 km, stations 5 km), and `AroundYou` builds a `WidgetModel` from the data, the [widget state](#widget-state-shared-by-the-app) and a position. The rules for filters, coins, towns, distances, "nothing matches", no walks, away and far are those of the [iPhone widget](#iphone-widgets), tested on the same fixtures.
+
+| State | Shows |
+| --- | --- |
+| Nearby | Town (or "Epping Forest"), "Around you · as of 10:42"; up to 6 rows large, 3 medium, the nearest station last; large adds one walk within 3 km with **Start** |
+| Picked place (`destination`, which the web app does not send yet) | "Heading to", the place, distance and walking time, "Warmer"/"Colder" (large, only while live), **Open the map**, "Also near" |
+| On a walk (member, started under 24 h ago, within 2 km of a stop) | Walk name, "stop n of m", the next stop, a progress bar, **Continue the walk** (large), "Also near" |
+| Position over 30 minutes old | "Last seen in …", no walk offer |
+| Nothing matches | The nearest beyond and **Change filters** (`/nearby/filter`) |
+| Not a walks member | No walks or coins; large has **Sign in** |
+| Away, over 50 km | Station and last visit, or a story and "Plan a visit" |
+| Location not allowed / no position yet | **Turn on** (opens the app, which asks) / "Waiting for your location" |
+
+Every row and button opens `eppingforestfinds://open/<path>`. Not on Android: the visit stamp and town badges, the walk card's coin chip and stops, the header's filters icon and the Walks and Getting home switches. At a tree that can be verified the row says "Verify".
+
+**Position.** No background location and no new permission; the widget never asks. The app keeps the phone's last known position when it is left (`MainActivity.onPause`, only if location is allowed), and the widget says "as of" its time. **↻** opens a see-through `RefreshActivity` that reads one fresh position while it is on screen (10 s at most). With location no longer allowed, the kept position is deleted at the next redraw. It stays on the device. A future lock screen service calls `StateStore.saveFix(context, lat, lon, at, live)` and `ForestWidgetProvider.updateAll(context)`; while such a fix is under 2 minutes old the widget says "live".
+
+The widget is redrawn when the app sends state or is left, after ↻, when resized and every 30 minutes.
+
+**Tests.** `./gradlew :core:test :app:testDebugUnitTest`. `ForestWidgetTest` (Robolectric) applies the real RemoteViews for each state at three sizes, light and dark, and writes pictures to `app/build/widget-screens/`. No real launcher or device is covered.
 
 ## Changes to the Existing Client
 
@@ -638,8 +663,8 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - **Tree alerts** — `test/e2e/121-tree-alerts.spec.js` runs the page's half with a fake `ForestAlerts` (ask order, switch off, blocked states, which trees are sent, tap to tree, no position recorded while hidden, web and Android unchanged, and `"snapshot: tree alerts ..."` for the offer, ask card, on and both blocked states); `test/tree-alerts.test.js` the target rules. The alert rules are Swift only and have no automated test: use the checklist below.
 - **Lock-screen walk** — `test/walk-lockscreen.test.js` (snapshot, app-only gating, the card's links, the start-failure text), `test/tracker.test.js` (no position while hidden) and `test/e2e/121-walk-lock-screen.spec.js` with a fake `ForestWalkActivity` (sheet, row, merge, restart, relaunch, link, nothing on the web, the question on Android; `"snapshot: walk lock screen ..."` for the sheet and both rows).
 - **Lock-screen nearby card** — `test/e2e/122-nearby-lock-screen.spec.js` (sheet, row, list, filters, stations and walks, verified, walk replaces it, relaunch, expiry, links, nothing on the web, the question on Android; `"snapshot: nearby lock screen ..."`).
-- **Android core** — JUnit tests in `native/android/core` (`./gradlew :core:test`).
-- **Build** — `.github/workflows/native-build.yml` runs the Android core tests, compiles both apps and keeps installable artifacts.
+- **Android core and widget** — JUnit tests in `native/android/core` (`./gradlew :core:test`) and the widget's Robolectric tests (`:app:testDebugUnitTest`, see [Android widget](#android-widget)).
+- **Build** — `.github/workflows/native-build.yml` runs the Android core and widget tests, compiles both apps and keeps installable artifacts.
 
 **Manual device checklist** — before each store submission, since nothing automated covers the native half:
 
@@ -665,6 +690,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - Android cold start on an API 31+ device and an API 30-or-lower device: no blank or white frame between tap and first paint; the launch screen releases once the first page has loaded; with the first page load blocked or delayed (a debug build that blocks or delays the first page, or a remote `server.url` pointing at an unreachable host; airplane mode alone does not stall it because Capacitor serves the bundle locally) it still releases after about 3 s rather than hanging.
 - Walk on the lock screen (real iPhone, not compiled or run in the Linux dev environment): accept the sheet, lock the phone and walk. Check the card in light and dark, the Dynamic Island's three forms, a stop and a tree checking in within 10 m, "Looking for your location" under poor signal, the verify link and card tap (app running and closed), Turn off, End walk (app running and closed, then the nearby card returning; header height on a small phone), Start again, completion leaving after 15 minutes, swiping the card away, closing the app, refused location and Live Activities switched off; the blue location indicator shows only while following; on iOS 15 nothing is offered.
 - Nearby on the lock screen (real iPhone, not compiled or run in the Linux dev environment): accept the sheet, lock and walk. Check the card and Dynamic Island in light and dark: a tree with a further row and a walk row, trains only, "You're at …" within 10 m with and without the beta (all within 160 pt, category pictures drawn), "Nothing close by", "Looking for your location", tapping the card at a tree, a station and a pond (app running and closed), the verify link, Turn off, the three-hour stop, swiping away, closing the app, and a walk replacing it. On the widget, the medium size with trains only and with trees and pubs, signed in and out.
+- Android widget (real phones, Android 12+ and one older): add it at 4×2, resize to 2×2 and 4×4, light and dark; leave the app in the forest and check the town, rows and time; **↻** with "While using the app" location updates the time without opening the app; rows and buttons open the right screens; TalkBack reads each row once.
 - Oldest supported OS on both platforms; one small and one tall screen (the tilt horizon is screen-height dependent).
 - App Clip (real iOS device; its native screens have no automated test): see each state, and check that none mentions a walk before the server has said "member": no sign scanned (opened from the home screen), sign in, sign-in failed, signing in, checking account, couldn't check, couldn't load the walk, couldn't load the page. Also scan a second sign while the sign-in sheet is up, then finish signing in: the second sign's walk opens.
 
