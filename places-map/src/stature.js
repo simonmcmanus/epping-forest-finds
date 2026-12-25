@@ -14,7 +14,7 @@ export const fineness = (ppu, far) => smooth(1.3, 2, ppu / far);
 
 /* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
    `px`: pixels of the scene to a map unit */
-export const houseGap = (px) => clamp(6.6 / px, 0.05, 0.5);
+export const houseGap = (px) => clamp(6.6 / px, 0.043, 0.5);
 export const treeGap = (px) => clamp(8.2 / px, 0.25, 0.7);
 
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */

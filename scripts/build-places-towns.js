@@ -154,6 +154,39 @@ class Near {
   }
 }
 
+// Houses that share a wall, as in a terrace or a pair, stand as one: up to so long, and only where they make a box together
+const TERRACE = 0.24;
+function joined(homes) {
+  const near = new Near(0.1);
+  const corners = (h) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => [h.x + (Math.cos(h.an) * u * h.long - Math.sin(h.an) * v * h.short) / 2, h.y + (Math.sin(h.an) * u * h.long + Math.cos(h.an) * v * h.short) / 2]);
+  const together = (a, b) => {
+    const [c, s] = [Math.cos(a.an), Math.sin(a.an)];
+    const box = boxOf([...corners(a), ...corners(b)].map(([x, y]) => [x * c + y * s, y * c - x * s]));
+    const [u, v, cu, cv] = [box[2] - box[0], box[3] - box[1], (box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    if (Math.max(u, v) > TERRACE || u * v > 1.14 * (a.long * a.short + b.long * b.short)) return null;
+    return { ...a, x: cu * c - cv * s, y: cu * s + cv * c, long: Math.max(u, v), short: Math.min(u, v), an: u >= v ? a.an : a.an + Math.PI / 2, levels: Math.max(a.levels, b.levels), size: a.size + b.size, spare: (u * v) / (a.long * a.short + b.long * b.short) };
+  };
+  for (const h of homes) near.add(h.x, h.y, h);
+  const out = [];
+  for (const first of homes) {
+    if (first.gone) continue;
+    let h = first;
+    first.gone = true;
+    for (let more = true; more; ) {
+      let best = null;
+      for (const o of near.by(h.x, h.y, TERRACE)) {
+        if (o.gone || o.kind !== h.kind || Math.hypot(o.x - h.x, o.y - h.y) > TERRACE * 0.7) continue;
+        const both = together(h, o);
+        if (both && (!best || both.spare < best.both.spare)) best = { o, both };
+      }
+      more = !!best;
+      if (best) { best.o.gone = true; h = best.both; }
+    }
+    out.push(h);
+  }
+  return out;
+}
+
 // How far apart things have to be before each one is shown: `gap` is large for the few that are there from far off, evenly
 // spread, and small for the many that fill in between them from nearer. The first of the list are asked first.
 const WIDEST = 1.6;
@@ -306,7 +339,7 @@ async function town(slug) {
     const k = Math.sqrt(Math.max(0.5, full));
     homes.push({ x: r.at[0], y: r.at[1], long: r.long * (r.long > 2 * r.short ? 1 : k), short: r.short * k, an: r.an, kind, levels: b.levels, size });
   }
-  const order = homes.map((h) => [h.size > 260 ? 0 : 1, rnd(h.x, h.y), h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((v) => v[2]);
+  const order = joined(homes).map((h) => [h.size > 260 ? 0 : 1, rnd(h.x, h.y), h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((v) => v[2]);
   const spaced = spread(order);
   for (const h of spaced) {
     const s = street(h.x, h.y, 0.55);
@@ -380,7 +413,8 @@ async function town(slug) {
   }
   for (const p of rails) along(p, 0.24, 0.26, 0.4, (x) => (rnd(x, 1) > 0.5 ? 1 : 4));
   for (const a of fields) if ([AREAS.park, AREAS.meadow, AREAS.farmland, AREAS.golf, AREAS.school, AREAS.churchyard].includes(a.kind)) along([...a.p, a.p[0]], 0.04, 0.3, 0.3, (x) => (rnd(x, 4) > 0.4 ? 1 : 2));
-  const all = spread([...known.sort((a, b) => rnd(a.x, a.y) - rnd(b.x, b.y)), ...planted], 1.6).filter((q) => q.gap > (q.wood ? 0.19 : 0.12));
+  // the nearest that the page ever comes asks for .25 between them, and for twice that outside the woods (treeGap, stature.js)
+  const all = spread([...known.sort((a, b) => rnd(a.x, a.y) - rnd(b.x, b.y)), ...planted], 1.6).filter((q) => q.gap > (q.wood ? 0.25 : 0.5));
 
   return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, real: known.length };
 }
