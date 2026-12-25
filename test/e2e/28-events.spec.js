@@ -34,6 +34,12 @@ async function expectNoCueNow(page) {
   expect(await page.locator(".nearest-cue").count()).toBe(0);
 }
 
+// For an event that was never cued: nothing has marked it as pointed at either.
+async function expectNeverAlerted(page) {
+  await expectNoCueNow(page);
+  expect(await page.evaluate(() => state.eventNearbyAlertedIds.size)).toBe(0);
+}
+
 test.describe("Events", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
@@ -121,6 +127,7 @@ test.describe("Events", () => {
   test("the event is pointed at once: the cue goes by itself and does not come back for the same event", async ({ page }) => {
     await mockEventsApi(page, [liveEventFixture()]);
     await setup(page);
+    await nextFixWithEventsLoaded(page);
 
     await expect(page.locator("#inspectorBody .nearest-cue")).toHaveCount(1);
     await page.evaluate(() => nearbyCueClear());
@@ -139,7 +146,7 @@ test.describe("Events", () => {
     await nextFixWithEventsLoaded(page);
     await waitForFrames(page, 30);
     await expect(page.locator("#eventNearbyBanner")).toHaveCount(0);
-    await expectNoCueNow(page);
+    await expectNeverAlerted(page);
 
     await page.click("#nearbyToggle");
     await expect(page.locator("#inspectorBody .nearest-item", { hasText: "Autumn Forest Fair" })).toBeVisible();
@@ -159,7 +166,7 @@ test.describe("Events", () => {
 
     await nextFixWithEventsLoaded(page);
     await waitForFrames(page, 30);
-    await expectNoCueNow(page);
+    await expectNeverAlerted(page);
   });
 
   test("turning off the Events filter stops the event cue from showing", async ({ page }) => {
@@ -177,6 +184,6 @@ test.describe("Events", () => {
     await nextFixWithEventsLoaded(page);
 
     await waitForFrames(page, 30);
-    await expectNoCueNow(page);
+    await expectNeverAlerted(page);
   });
 });
