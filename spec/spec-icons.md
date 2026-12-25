@@ -442,7 +442,10 @@ After adding or regenerating any image, run
 `pip install Pillow imagequant` once, then `python3 scripts/optimise_images.py`
 (it also refreshes the icon inventory; a second run changes nothing).
 `test/image-budget.test.js` fails until it has been run for an image over budget
-or one that replaces art with a kept original. The app screenshots and the
+or one that replaces art with a kept original. The 3D Places map's WebP pictures
+(`data/places-map/`) have a budget of their own there (`places3d` in
+`scripts/image-budgets.json`: height, bytes each and bytes together); they are
+prepared by hand, and `npm run build:places-map` follows any change to them. The app screenshots and the
 homepage hero are prepared separately and are out of scope. Town badges are
 sized by width (the number in the name), so their rules allow a longest side of
 up to 1.75x that width.

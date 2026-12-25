@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 const ROOT = path.join(__dirname, "..");
 const BUDGETS = require("../scripts/image-budgets.json");
 const MANIFEST = require("../scripts/image-manifest.json");
+const webpSize = require("../scripts/lib/webp-size.js");
 const RUN = "run python3 scripts/optimise_images.py";
 
 const excluded = BUDGETS.exclude.map((pattern) => new RegExp(pattern));
@@ -62,6 +63,18 @@ test("large homepage photos have smaller WebP copies for the size they are shown
       assert.ok(bytes.length <= maxBytes, `${file} is ${bytes.length} bytes, over ${maxBytes}`);
     }
   }
+});
+
+test("the 3D Places map's pictures are no taller than they are drawn, and download within their budget together", () => {
+  const { root, maxHeight, maxFileBytes, maxTotalBytes } = BUDGETS.places3d;
+  const pictures = walk(root).map((file) => {
+    const bytes = fs.readFileSync(path.join(ROOT, file));
+    return { file, bytes: bytes.length, height: webpSize(bytes).height };
+  });
+  assert.ok(pictures.length > 10, `found the pictures (${pictures.length})`);
+  assert.deepEqual(pictures.filter(({ bytes, height }) => height > maxHeight || bytes > maxFileBytes), []);
+  const total = pictures.reduce((sum, { bytes }) => sum + bytes, 0);
+  assert.ok(total <= maxTotalBytes, `${total} bytes together, over ${maxTotalBytes}`);
 });
 
 test("every served image with a kept original is the file the optimiser wrote from it", () => {

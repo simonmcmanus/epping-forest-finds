@@ -43,6 +43,13 @@
     { "match": "^assets/home/apple-touch-icon\\.png$", "max": 180, "why": "iOS home-screen size" },
     { "match": "^assets/home/", "max": 256, "why": "80px pillar and Ledger illustrations" }
   ],
+  "places3d": {
+    "root": "data/places-map",
+    "maxHeight": 512,
+    "maxFileBytes": 140000,
+    "maxTotalBytes": 1000000,
+    "why": "the 3D Places map's cut-out pictures: a building pointed at on a big, sharp screen is about 460 pixels tall"
+  },
   "responsive": [
     {
       "source": "assets/home/tree-tag-example.jpg",
