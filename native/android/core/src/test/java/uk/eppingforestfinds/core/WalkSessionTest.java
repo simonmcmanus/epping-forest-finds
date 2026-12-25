@@ -45,17 +45,29 @@ public class WalkSessionTest {
     }
 
     @Test
-    public void imHereChecksInTheNextStop() {
+    public void imHereChecksInTheNextStopOnlyWhileStillInRange() {
         WalkSession walk = walk();
-        assertTrue(walk.checkInNext(START));
-        assertTrue(walk.items().get(0).reached);
+        assertTrue(walk.offersCheckIn(at(51.6005, START), START));
+        // By the press the walker has moved off, the fix has gone stale, or there is none.
+        assertFalse(walk.checkInNext(at(51.6009, START), START));
+        assertFalse(walk.checkInNext(at(51.6005, START - 21_000), START));
+        assertFalse(walk.checkInNext(null, START));
+        assertEquals(0, walk.checkIns().size());
+        assertTrue(walk.checkInNext(at(51.6005, START), START));
         assertEquals("stop", walk.checkIns().get(0).kind);
-        assertTrue(walk.checkInNext(START));
-        assertEquals("checkpoint", walk.checkIns().get(1).kind);
+        // Next is the tree, which has no button.
+        assertFalse(walk.checkInNext(at(51.601, START), START));
+        assertEquals(1, walk.checkIns().size());
+    }
+
+    @Test
+    public void reachingEveryStopFinishesTheWalk() {
+        WalkSession walk = walk();
+        walk.onFix(at(51.600, START), START);
         assertNull(walk.completedAt());
-        assertTrue(walk.checkInNext(START + 5));
+        walk.onFix(at(51.602, START + 5), START + 5);
         assertEquals(Long.valueOf(START + 5), walk.completedAt());
-        assertFalse(walk.checkInNext(START + 6));
+        assertFalse(walk.checkInNext(at(51.601, START + 6), START + 6));
     }
 
     @Test

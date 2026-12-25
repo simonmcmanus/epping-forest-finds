@@ -281,7 +281,12 @@ final class LockScreenController {
     // What the card's buttons do
 
     void checkInFromCard() {
-        if (!following() || !walk.checkInNext(System.currentTimeMillis())) return;
+        if (!following()) return;
+        if (!walk.checkInNext(fix, System.currentTimeMillis())) {
+            // Out of date or out of range by now: redraw without the button.
+            refresh(false);
+            return;
+        }
         saveWalk();
         if (onCheckIn != null) onCheckIn.run();
         if (walk.completedAt() != null) finishWalk(false);

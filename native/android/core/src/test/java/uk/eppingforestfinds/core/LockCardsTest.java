@@ -100,22 +100,46 @@ public class LockCardsTest {
     @Test
     public void aWalkShowsTheNextStopAndOneSegmentPerStop() {
         WalkSession walk = WalkSessionTest.walk();
-        walk.checkInNext(START - 120_000);
+        walk.onFix(at(51.600, START - 120_000), START - 120_000);
         LockCard card = LockCards.walk(walk, at(51.599, START), null, START);
         assertEquals("Oak walk \u00b7 0 of 1 coins", card.subText);
         assertEquals("Oak", card.title);
         assertEquals("222 m \u00b7 3 min \u00b7 Stop 2 of 3", card.lines.get(0));
         assertEquals(Arrays.asList(LockCard.Segment.DONE, LockCard.Segment.CURRENT, LockCard.Segment.TODO), card.segments);
-        assertEquals(Arrays.asList("I'm here", "End walk"), labels(card));
-        assertEquals("eppingforestfinds://end-walk/w", card.actions.get(1).url);
+        assertEquals(Collections.singletonList("End walk"), labels(card));
+        assertEquals("eppingforestfinds://end-walk/w", card.actions.get(0).url);
         assertEquals("eppingforestfinds://walk/w?checkpoint=1", card.link);
         assertEquals("222 m", card.shortText);
     }
 
     @Test
+    public void imHereIsOfferedOnlyInTheAppsCheckInRange() {
+        WalkSession walk = WalkSessionTest.walk();
+        List<String> without = Collections.singletonList("End walk");
+        List<String> with = Arrays.asList("I'm here", "End walk");
+        // The next stop is at 51.600: 75 m to get in, 90 m before it goes again, as in the app.
+        assertEquals(without, labels(LockCards.walk(walk, at(51.60072, START), null, START)));
+        assertEquals(with, labels(LockCards.walk(walk, at(51.60066, START), null, START)));
+        assertEquals(with, labels(LockCards.walk(walk, at(51.60079, START), null, START)));
+        assertEquals(without, labels(LockCards.walk(walk, at(51.60083, START), null, START)));
+        assertEquals(without, labels(LockCards.walk(walk, at(51.60072, START), null, START)));
+        assertEquals(without, labels(LockCards.walk(walk, null, null, START)));
+        assertEquals(without, labels(LockCards.walk(walk, at(51.600, START - 21_000), null, START)));
+    }
+
+    @Test
+    public void aTreeOnAWalkHasNoImHere() {
+        WalkSession walk = WalkSessionTest.walk();
+        walk.onFix(at(51.600, START), START);
+        LockCard card = LockCards.walk(walk, at(51.6008, START + 120_000), null, START + 120_000);
+        assertEquals("Oak", card.title);
+        assertEquals(Collections.singletonList("End walk"), labels(card));
+    }
+
+    @Test
     public void aWalkAtACoinTreeAsksForAVerify() {
         WalkSession walk = WalkSessionTest.walk();
-        walk.checkInNext(START);
+        walk.onFix(at(51.600, START), START);
         walk.onFix(at(51.601, START), START);
         LockCard card = LockCards.walk(walk, at(51.601, START), null, START);
         assertEquals("You're at a veteran tree", card.title);
@@ -125,7 +149,7 @@ public class LockCardsTest {
     @Test
     public void aFinishedWalkSaysSo() {
         WalkSession walk = WalkSessionTest.walk();
-        for (int i = 0; i < 3; i++) walk.checkInNext(START);
+        for (double lat : new double[] {51.600, 51.601, 51.602}) walk.onFix(at(lat, START), START);
         LockCard card = LockCards.walk(walk, null, null, START);
         assertEquals("Walk complete", card.title);
         assertEquals(Arrays.asList("All stops reached", "Checked in at Pond", "Deep."), card.lines);

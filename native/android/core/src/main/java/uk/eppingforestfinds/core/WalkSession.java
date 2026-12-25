@@ -17,6 +17,9 @@ public final class WalkSession {
     public static final long MAX_MS = 4 * 3_600_000L;
     public static final long LINGER_MS = 15 * 60_000L;
     public static final long JUST_CHECKED_IN_MS = 60_000L;
+    /** "I'm here" is offered within this, and then kept out to the second (js/walks.js walkStopInRange). */
+    public static final double IM_HERE_METRES = 75;
+    public static final double IM_HERE_LEAVE_METRES = 90;
 
     public static final class Item {
         public final String kind;
@@ -95,6 +98,8 @@ public final class WalkSession {
     /** The last item's tree was verified while it was the last one. */
     private boolean lastVerified;
     private boolean ended;
+    /** The stop "I'm here" is offered for, so GPS noise at the line does not flip the button. Not saved. */
+    private String offeredKey;
 
     private WalkSession(long session, double metresPerMinute) {
         this.session = session;
@@ -169,11 +174,24 @@ public final class WalkSession {
         return any;
     }
 
-    /** "I'm here" on the card: the next stop is reached. */
-    public boolean checkInNext(long now) {
+    /**
+     * Whether the card may offer "I'm here": the next one is a stop (as in the app, a tree has no button and only checks in by
+     * itself) and a usable fix is in range of it. {@code fix} may be null.
+     */
+    public boolean offersCheckIn(Fix fix, long now) {
         int next = next();
-        if (ended || completedAt != null || next < 0) return false;
-        reach(items.get(next), now);
+        if (ended || completedAt != null || next < 0 || fix == null || !fix.usable(now)) return false;
+        Item item = items.get(next);
+        if (!item.isStop()) return false;
+        double range = item.key().equals(offeredKey) ? IM_HERE_LEAVE_METRES : IM_HERE_METRES;
+        offeredKey = fix.metresTo(item.lat, item.lon) <= range ? item.key() : null;
+        return offeredKey != null;
+    }
+
+    /** "I'm here" on the card: the next stop is reached, if it would still be offered at the press. */
+    public boolean checkInNext(Fix fix, long now) {
+        if (!offersCheckIn(fix, now)) return false;
+        reach(items.get(next()), now);
         return true;
     }
 

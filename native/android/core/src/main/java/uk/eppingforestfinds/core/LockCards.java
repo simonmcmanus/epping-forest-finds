@@ -147,7 +147,7 @@ public final class LockCards {
                 if (also != null) card.lines.add(also);
             }
         }
-        if (!atCoinTree && next >= 0) card.actions.add(new LockCard.Action("I'm here", LockCard.Press.CHECK_IN, null));
+        if (!atCoinTree && walk.offersCheckIn(fix, now)) card.actions.add(new LockCard.Action("I'm here", LockCard.Press.CHECK_IN, null));
         card.actions.add(new LockCard.Action("End walk", LockCard.Press.OPEN, "eppingforestfinds://end-walk/" + walk.walkId()));
         return card;
     }
