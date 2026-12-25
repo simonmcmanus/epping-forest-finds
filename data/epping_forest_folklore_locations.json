@@ -9296,11 +9296,11 @@
       },
       "location_precision": "gps_precise",
       "address": "Beacontree Avenue, Walthamstow",
-      "story": "Fire Guards In memory of our dear neighbours William Arthur Shadbolt Aged 34 Years of Beacontree Ave, Sydney John Lee Aged 50 Years of Beacontree Ave Edward Manning Aged 57 Years of Beacontree Ave who tragically lost their lives on 19th April 1941 whilst on duty protecting our community during WW2 To live in the hearts we leave behind is not to die",
+      "story": "Fire Guards In memory of our dear neighbours William Arthur Shadbolt Aged 34 Years of Beacontree Ave, Sidney John Lee Aged 50 Years of Beacontree Ave Edward Manning Aged 57 Years of Beacontree Ave who tragically lost their lives on 19th April 1941 whilst on duty protecting our community during WW2 To live in the hearts we leave behind is not to die",
       "plaque": {
         "scheme_or_authority": null,
         "subject": "Beacontree Avenue fire guards",
-        "inscription_or_summary": "Fire Guards In memory of our dear neighbours William Arthur Shadbolt Aged 34 Years of Beacontree Ave, Sydney John Lee Aged 50 Years of Beacontree Ave Edward Manning Aged 57 Years of Beacontree Ave who tragically lost their lives on 19th April 1941 whilst on duty protecting our community during WW2 To live in the hearts we leave behind is not to die",
+        "inscription_or_summary": "Fire Guards In memory of our dear neighbours William Arthur Shadbolt Aged 34 Years of Beacontree Ave, Sidney John Lee Aged 50 Years of Beacontree Ave Edward Manning Aged 57 Years of Beacontree Ave who tragically lost their lives on 19th April 1941 whilst on duty protecting our community during WW2 To live in the hearts we leave behind is not to die",
         "public_location": true,
         "era": {
           "year": 1941,
@@ -9309,16 +9309,28 @@
           "verifiedOn": "2026-12-25"
         }
       },
-      "notes": "OpenPlaques plaque 53391 (plaque, erected 2018). Wording as recorded by the sources.",
+      "notes": "OpenPlaques plaque 53391 (plaque, erected 2018). OpenPlaques transcribes the name as “Sydney John Lee”, but the Wikimedia Commons photograph of the stone and War Memorials Online both read “SIDNEY JOHN LEE”, and CWGC spells it Sidney, so the transcription is corrected; the plaque itself is not in error.",
       "confidence": "high for plaque/address, high for coordinate",
       "sources": [
-        "https://openplaques.org/plaques/53391"
+        "https://openplaques.org/plaques/53391",
+        "https://www.cwgc.org/find-records/find-war-dead/casualty-details/3109121/sidney-john-lee/",
+        "https://www.warmemorialsonline.org.uk/memorial/258111"
       ],
       "external_links": [
         {
           "title": null,
           "url": "https://openplaques.org/plaques/53391",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.cwgc.org/find-records/find-war-dead/casualty-details/3109121/sidney-john-lee/",
+          "type": "official_or_heritage_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.warmemorialsonline.org.uk/memorial/258111",
+          "type": "official_or_heritage_source"
         }
       ],
       "has_more_detail_links": true
@@ -9396,11 +9408,11 @@
       },
       "location_precision": "gps_precise",
       "address": "18 Woodford New Road, Walthamstow",
-      "story": "St Peter's In The Forest Locally Listed Building Designed in a Romanesque style by John Shaw (1803-1870) and erected in 1840 as a chapel of ease to St Mary's Walthamstow. The church has strong links to the Warner Family, and contains a memorial to Courtenay Warner (1857-1934), founder of the Warner Estates.",
+      "story": "St Peter's has been nationally Grade II listed since 14 April 2009, not only locally listed as the plaque says. Plaque wording: “St Peter's In The Forest Locally Listed Building Designed in a Romanesque style by John Shaw (1803-70) and erected in 1840 as a chapel of ease to St Mary's Walthamstow. The church has strong links with the Warner Family, and contains a memorial to Courtenay Warner (1857-1934), founder of the Warner Estates.”",
       "plaque": {
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "St Peter's in the Forest",
-        "inscription_or_summary": "St Peter's In The Forest Locally Listed Building Designed in a Romanesque style by John Shaw (1803-1870) and erected in 1840 as a chapel of ease to St Mary's Walthamstow. The church has strong links to the Warner Family, and contains a memorial to Courtenay Warner (1857-1934), founder of the Warner Estates.",
+        "inscription_or_summary": "St Peter's has been nationally Grade II listed since 14 April 2009, not only locally listed as the plaque says. Plaque wording: “St Peter's In The Forest Locally Listed Building Designed in a Romanesque style by John Shaw (1803-70) and erected in 1840 as a chapel of ease to St Mary's Walthamstow. The church has strong links with the Warner Family, and contains a memorial to Courtenay Warner (1857-1934), founder of the Warner Estates.”",
         "public_location": true,
         "era": {
           "year": 1840,
@@ -9409,16 +9421,22 @@
           "verifiedOn": "2026-12-25"
         }
       },
-      "notes": "OpenPlaques plaque 54694 (blue plaque). Wording as recorded by the sources.",
+      "notes": "OpenPlaques plaque 54694 (blue plaque). Wording checked against the Wikimedia Commons photograph of the plaque, which reads “links with” and “1803-70” where OpenPlaques has “links to” and “1803-1870”. The plaque calls it a Locally Listed Building; Historic England (list entry 1393232) has listed the church at Grade II since 14 April 2009. The correction leads, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address, high for coordinate",
       "sources": [
-        "https://openplaques.org/plaques/54694"
+        "https://openplaques.org/plaques/54694",
+        "https://historicengland.org.uk/listing/the-list/list-entry/1393232"
       ],
       "external_links": [
         {
           "title": null,
           "url": "https://openplaques.org/plaques/54694",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://historicengland.org.uk/listing/the-list/list-entry/1393232",
+          "type": "official_or_heritage_source"
         }
       ],
       "has_more_detail_links": true
@@ -12739,6 +12757,9 @@
     "https://historicengland.org.uk/listing/the-list/list-entry/1065588": "Leytonstone House, listing 1065588 - Historic England",
     "https://historicengland.org.uk/listing/the-list/list-entry/1065608": "Squire's Almshouses, listing 1065608 - Historic England",
     "https://historicengland.org.uk/listing/the-list/list-entry/1379203": "The Pump House, listing 1379203 - Historic England",
+    "https://historicengland.org.uk/listing/the-list/list-entry/1393232": "Church of St Peter in the Forest, listing 1393232 - Historic England",
+    "https://www.cwgc.org/find-records/find-war-dead/casualty-details/3109121/sidney-john-lee/": "Sidney John Lee, war casualty details - CWGC",
+    "https://www.warmemorialsonline.org.uk/memorial/258111": "Becontree Avenue Fireguards - War Memorials Online",
     "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf": "Waltham Abbey character appraisal - Epping Forest District Council"
   }
 }
