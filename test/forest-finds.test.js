@@ -10808,6 +10808,13 @@ test("the privacy policy tells iPhone app users what Apple Health, locked-phone 
   assertShowsText(html, "it never reads your Health data", "the policy should say Health is write-only");
 });
 
+test("the privacy policy says up front that a recorded walk stays on the iPhone unless saved to Apple Health", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assertShowsText(html, "Recording a walk (iPhone app only).", "section 1 should cover walk recording");
+  assertShowsText(html, "if you choose not to save it the app deletes it", "an unsaved recording is deleted");
+  assertShowsText(html, "a walk you record stays on your iPhone", "what we do not collect should cover recorded walks");
+});
+
 test("settings form's walking-time value is hidden from assistive tech in favour of the slider's own aria-valuetext", () => {
   resetData(app);
   app.state.userLocation = null;
