@@ -39,7 +39,7 @@ const mapPlugin = {
     build.onLoad({ filter: /.*/, namespace: "places-map" }, async ({ path: name }) => {
       if (name === "layout") return { contents: JSON.stringify(await layout()), loader: "json" };
       // Every town from far off, cut from the files it has from near.
-      if (name === "forest") return { contents: JSON.stringify(require("./build-places-towns.js").forest(slugs()).toString("base64")), loader: "json" };
+      if (name === "forest") return { contents: JSON.stringify((await require("./build-places-towns.js").forest(slugs())).toString("base64")), loader: "json" };
       // The open ground of the pastures that are known, from the same files.
       if (name === "fields") return { contents: JSON.stringify((await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet

@@ -6832,7 +6832,7 @@ function outsideSearchAreaHtml(entries) {
 // amphora.
 function landmarkEmoji(place) {
   const slug = placeIconSlug(place);
-  if (slug) return appIconHtml(slug);
+  if (slug) return placePaintingHtml(place, iconPath(slug)) || appIconHtml(slug);
   return landmarkTypeEmoji(place) || "📍";
 }
 

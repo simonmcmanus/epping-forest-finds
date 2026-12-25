@@ -1,18 +1,30 @@
 /* The way from the 3D map into the app's own map, and back.
-   In: the town drops, and as it lands the app's map bursts out from under it, laid flat on the ground, while the camera
-   rises to look straight down with north at the top, exactly over what the app's own camera shows. From then on this
-   canvas is clear glass over the app's map. It follows one number, p, and a way in that is turned round halfway goes
-   back along it.
+   In: the town gives a last little push up and falls, and what stands on it sinks into the ground where it stood, while the
+   camera sets off at once to look straight down with north at the top, exactly over what the app's own camera shows. The
+   painted streets, woods and water lie where the app's map has them, so then the one melts into the other everywhere at
+   once: the map's lines come up on the paint first, and after them its tones. From then on this canvas is clear glass over
+   the app's map. The pins are not part of that picture: the app puts them on it as the paint goes (`melted`). It follows one
+   number, p, and a way in that is turned round halfway goes back along it.
    Out: the land lies under the app's map from the first frame, and is what is seen round its picture as the camera pulls
    away. The picture melts as everything bounces up through it (`out`; map.js has the bouncing). */
 import * as T from 'three';
-import { KX, clamp, ease, lerp, smooth, xy } from './util.js';
+import { KX, clamp, cnv, ease, lerp, smooth, xy } from './util.js';
 
-/* the town has landed by DROP, and the map begins to show at SHEET. The whole move takes IN seconds, or OUT on the way back */
-const DROP = 0.22;
-const SHEET = 0.11;
-const IN = 0.73;
+/* the whole move takes IN seconds, or OUT on the way back */
+const IN = 0.67;
 const OUT = 0.76;
+/* On the way in the town has landed by DROP, after a push up by some of its height (KICK), and what stands on it has sunk during SINK. The camera
+   slows down all the way (GLIDE). The lines of the app's map come up during LINES, and all of it during TONES */
+const DROP = 0.3;
+const KICK = 3;
+const SINK = [0.03, 0.32];
+const GLIDE = 3.4;
+const LINES = [0.3, 0.62];
+const TONES = [0.42, 0.88];
+/* with the town's small things staying on over the app's map it is there a little sooner, less than a pixel short: its pins come up behind those */
+const STAY = 0.88;
+/* its picture covers only what the app's camera will show: none of it is seen while the view is this many times as wide as that, and all of it from */
+const COVER = [1.22, 1.06];
 /* on the way out the picture of the app's map is all there until MELT and gone by GONE, and its softened edge is this much of it */
 const MELT = 0.06;
 const GONE = 0.5;
@@ -36,17 +48,15 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
   }
 
   /* ---------- the app's map as a sheet on the ground ---------- */
-  const map = new T.CanvasTexture(mapCanvas);
+  const map = new T.CanvasTexture(cnv(1, 1));
   map.colorSpace = T.SRGBColorSpace;
-  map.generateMipmaps = false;
-  map.minFilter = T.LinearFilter;
   const u = {
     map: { value: map },
-    op: { value: 0 },
-    reach: { value: 1e6 },
-    from: { value: new T.Vector2() },
+    lines: { value: 0 },
+    tones: { value: 0 },
     edge: { value: 0 },
     small: { value: 0 },
+    thin: { value: 2 },
     soft: { value: SOFT },
   };
   const sheet = new T.Mesh(
@@ -59,20 +69,25 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
       blendSrcAlpha: T.ZeroFactor,
       blendDstAlpha: T.OneFactor,
       /* three times the size of the picture, so its softened edge runs on into open country */
-      vertexShader: `uniform sampler2D map;varying vec2 u,g;flat out vec3 tone;
+      vertexShader: `uniform sampler2D map;varying vec2 u;flat out vec3 tone;
         void main(){
           /* the colour the picture's edge runs on into: the average round its rim */
           tone=vec3(0.);for(int i=0;i<12;i++){float k=(float(i)+.5)/12.;
             tone+=texture2D(map,vec2(k,.06)).rgb+texture2D(map,vec2(k,.94)).rgb+texture2D(map,vec2(.06,k)).rgb+texture2D(map,vec2(.94,k)).rgb;}
           tone/=48.;
-          u=(uv-.5)*3.+.5;vec4 q=modelMatrix*vec4(position,1.);g=q.xz;gl_Position=projectionMatrix*viewMatrix*q;}`,
-      fragmentShader: `uniform sampler2D map;uniform float op,reach,edge,small,soft;uniform vec2 from;flat in vec3 tone;varying vec2 u,g;
+          u=(uv-.5)*3.+.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      /* A line (a road, the edge of water or of the town) is what differs from the map just round it, which a small copy of the picture tells. The
+         mixing is by the eye, not by light: this canvas is mixed as its colours are written */
+      fragmentShader: `uniform sampler2D map;uniform float lines,tones,edge,small,soft,thin;flat in vec3 tone;varying vec2 u;
         void main(){
-          vec4 c=texture2D(map,clamp(u,.0005,.9995));
+          vec2 q=clamp(u,.0005,.9995);
+          vec3 c=texture2D(map,q).rgb;
+          vec3 near=textureLod(map,q,thin).rgb;
           vec2 e=smoothstep(vec2(0.),vec2(soft),u)*smoothstep(vec2(0.),vec2(soft),1.-u);
-          float a=op*(1.-smoothstep(reach*.88,reach,distance(g,from)))*mix(1.,e.x*e.y,small);
+          float line=smoothstep(.015,.1,length(sqrt(c)-sqrt(near)))*e.x*e.y;
+          float a=mix(tones,max(lines,tones),line)*mix(1.,e.x*e.y,small);
           if(a<.003)discard;
-          gl_FragColor=vec4(mix(tone,c.rgb,mix(1.,e.x*e.y,edge)),a);
+          gl_FragColor=vec4(mix(tone,c,mix(1.,e.x*e.y,edge)),a);
           #include <colorspace_fragment>
         }`,
     }),
@@ -109,36 +124,37 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     }
     map.needsUpdate = true;
     R.initTexture(map);
+    /* a line is no wider than about four pixels of the page */
+    u.thin.value = Math.log2((4 * map.image.width) / w);
     held = drawn || here();
     copied = performance.now();
   }
-  /* `small`, 0 to 1: the picture only covers its own piece of the ground, and does not run on past its edges */
-  function lay(at, { op, reach = 1e6, edge = 0, from, small: s = 0, soft = SOFT }) {
+  /* `lines` and `tones`: how much of its lines, and of all of it, is there. `small`, 0 to 1: the picture only covers its own piece of the ground, and
+     does not run on past its edges */
+  function lay(at, { lines, tones, edge = 0, small: s = 0, soft = SOFT }) {
     const { w, h } = size();
     const c = above(at);
-    sheet.visible = op > 0;
+    sheet.visible = Math.max(lines, tones) > 0;
     sheet.position.set(c.x, 0, c.z);
     sheet.scale.set((w / c.k) * 3, 1, (h / c.k) * 3);
-    u.op.value = op;
-    u.reach.value = reach;
+    u.lines.value = lines;
+    u.tones.value = tones;
     u.edge.value = edge;
     u.small.value = s;
-    u.soft.value = Math.max(soft, 0.001);
-    if (from) u.from.value.set(...from);
+    u.soft.value = Math.max(soft, 0.002);
   }
 
   /* ---------- the move ---------- */
   let going = null;
-  /* `stay`: the town's trees, buildings and cows stay on, small, over the app's map. `mark` is the building whose page is opening. `span` is how big the
-     town is, in map units */
-  function go({ slug, from, span = 0, stay = false, mark = null }) {
-    going = { slug, mark, stay, span, p: 0, dir: 1, start: { ...view }, from, ready: same(drawn, here()), asked: performance.now() };
+  /* `stay`: the town's trees, buildings and cows stay on, small, over the app's map. `mark` is the building whose page is opening */
+  function go({ slug, stay = false, mark = null }) {
+    going = { slug, mark, stay, p: 0, dir: 1, start: { ...view }, ready: same(drawn, here()), asked: performance.now() };
     /* the app has just painted where this goes: take it now, before anything moves */
     if (going.ready) copy();
   }
   /* straight onto the app's map, with no move */
-  function stand(slug, { stay = true, from = [0, 0], span = 0 } = {}) {
-    going = { slug, mark: null, stay, span, p: 1, dir: 1, start: { ...view }, from, ready: true };
+  function stand(slug, { stay = true } = {}) {
+    going = { slug, mark: null, stay, p: 1, dir: 1, start: { ...view }, ready: true };
     sheet.visible = false;
   }
   /* back up: `start` is where the camera ends */
@@ -156,7 +172,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
   /* changed their mind on the way back: in again from here. From the way out that is a new move, from where the camera has
      got to, and what is left of the picture stays */
   function turn() {
-    if (going.out) Object.assign(going, { start: { ...view }, p: 0, out: false, left: u.op.value });
+    if (going.out) Object.assign(going, { start: { ...view }, p: 0, out: false, left: u.tones.value });
     Object.assign(going, { dir: 1, ready: true, speed: 1 });
   }
   function stop() {
@@ -172,10 +188,12 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
       o.ready = true;
     }
     const landing = o.p < 1;
-    if (calm()) o.p = o.dir > 0 && o.ready ? 1 : 0;
+    if (o.now) Object.assign(o, { p: 1, now: false });
+    else if (calm()) o.p = o.dir > 0 && o.ready ? 1 : 0;
     else {
       o.p = clamp(o.p + (o.dir * dt * (o.speed || 1)) / (o.dir > 0 ? IN : OUT), 0, 1);
-      if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, SHEET);
+      if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, LINES[0]);
+      if (o.dir > 0 && o.stay && o.p >= STAY) o.p = 1;
     }
     if (o.dir < 0 && o.p <= 0) {
       Object.assign(view, o.start);
@@ -194,9 +212,9 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     if (o.dir > 0 && o.p > DROP && !same(held, drawn) && same(drawn, here()) && performance.now() - copied > COPY_EVERY) copy();
     const { p, start } = o;
     const yaw = Math.round(start.yaw / (2 * Math.PI)) * 2 * Math.PI;
-    /* out it sets off at once, and comes to rest softly */
-    const e = o.out ? 1 - ease(1 - p) : smooth(0, 0.95, p);
-    const t = o.out ? 1 - smooth(0, 0.9, 1 - p) : smooth(0, 0.87, p);
+    /* either way it sets off at once, and comes to rest softly */
+    const e = o.out ? 1 - ease(1 - p) : smooth(0, 0.1, p) * (1 - Math.pow(1 - p, GLIDE));
+    const t = o.out ? 1 - smooth(0, 0.9, 1 - p) : e;
     view.dist = start.dist * Math.pow(goal.dist / start.dist, e);
     view.x = lerp(start.x, goal.x, e);
     view.z = lerp(start.z, goal.z, e);
@@ -205,22 +223,21 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     view.pitch = lerp(start.pitch, goal.pitch, t);
     if (!held) return;
     if (o.out) {
-      lay(held, { op: 1 - smooth(MELT, GONE, 1 - p), small: 1, soft: SOFT * smooth(0, 0.12, 1 - p) });
+      const op = 1 - smooth(MELT, GONE, 1 - p);
+      lay(held, { lines: op, tones: op, small: 1, soft: SOFT * smooth(0, 0.12, 1 - p) });
       return;
     }
-    const { w, h } = size();
-    const far = (Math.max(w, h) / goal.k) * 1.9;
-    /* seen close up at the far end, the map comes up as a patch of the ground it is over, and grows as the camera goes in */
-    const close = o.span ? 1 - smooth(0.8, 1.5, Math.min(w, h) / goal.k / o.span) : 0;
-    const middle = close > 0.5 ? [goal.x, goal.z] : o.from;
+    /* how many times as much is seen as the picture shows. Its edges run on into the country round it for as long as they are in view */
+    const wide = view.dist / goal.dist + Math.max(0, goal.pitch - view.pitch) * 0.5;
+    const cover = 1 - smooth(COVER[1], COVER[0], wide);
     /* what was left of the picture when it was turned round */
-    const rest = (o.left || 0) * (1 - smooth(SHEET, DROP * 2, p));
+    const rest = (o.left || 0) * (1 - smooth(0, LINES[1], p));
     lay(held, {
-      small: Math.max(rest, close * (1 - smooth(0.9, 1, p))),
-      op: Math.max(o.left || 0, smooth(SHEET, DROP, p)),
-      reach: o.left ? far : far * Math.pow(smooth(SHEET, 0.89, p), 1.6),
-      edge: 1 - smooth(0.81, 1, p),
-      from: middle,
+      lines: Math.max(rest, smooth(...LINES, p) * cover),
+      tones: Math.max(rest, smooth(...TONES, p) * cover),
+      small: rest > 0 ? 1 - smooth(...LINES, p) : 0,
+      edge: 1,
+      soft: SOFT * smooth(1, 1.03, wide),
     });
   }
 
@@ -230,6 +247,16 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     home,
     turn,
     stop,
+    /* the reader's hand is on the app's map: it is there with the next frame */
+    land() {
+      if (going?.dir > 0) going.now = true;
+    },
+    /* the picture of the app's map, whose shader is made before it is needed */
+    sheet,
+    /* how much of the app's map has come up through the paint */
+    get melted() {
+      return !going || going.dir < 0 ? 0 : going.p >= 1 ? 1 : u.tones.value;
+    },
     /* get the way back over with: something else is waiting to start */
     hurry() {
       if (going) going.speed = 2.6;
@@ -277,12 +304,12 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     },
     /* the app's map is not over it yet, or any more */
     get bare() {
-      return !going || (going.out ? 1 - going.p > GONE : going.p < DROP);
+      return !going || (going.out ? 1 - going.p > GONE : going.p < LINES[0]);
     },
-    /* how much of the town's height is left as it falls */
+    /* how much of the town's height is left as it falls: more than all of it at first */
     get fall() {
       const v = clamp(this.p / DROP, 0, 1);
-      return 1 - v * v;
+      return 1 + v * v * (KICK - (KICK + 1) * v);
     },
     /* how far things have moved to where they stand on the app's map */
     get settled() {
@@ -290,11 +317,11 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     },
     /* how far everything that is only in the 3D view has gone, or has still to come */
     get gone() {
-      return going?.out ? 1 - smooth(0, 0.3, 1 - going.p) : smooth(0, 0.38, this.p);
+      return going?.out ? 1 - smooth(0, 0.3, 1 - going.p) : smooth(...SINK, this.p);
     },
     /* how much of the town's own things is left where they do not stay */
     get remains() {
-      return !going || going.stay ? 1 : going.out ? 0 : 1 - smooth(0.45, 0.92, going.p);
+      return !going || going.stay ? 1 : going.out ? 0 : 1 - smooth(...SINK, going.p);
     },
     /* the app's pixels to a map unit, now or where this move is going */
     get k() {

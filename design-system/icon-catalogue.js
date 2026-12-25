@@ -25,7 +25,7 @@
     {
       id: "categories", title: "Place categories and filters",
       purpose: "One picture per kind of place or story, shared by every list, filter and map pin of that kind.",
-      whereUsed: "The Nearby category rail and its chips, the Filters screen, Places and town category pages, place and nearby tiles, the panel header of a place, the map pins (js/renderer.js) and the static find pages (scripts/generate-find-pages.js). Chosen by category key in js/categories.js (appIconHtml, placeIconSlug, filterKindIconSlug).",
+      whereUsed: "The Nearby category rail and its chips, the Filters screen, Places and town category pages, place and nearby tiles, the panel header of a place, the map pins (js/renderer.js) and the static find pages (scripts/generate-find-pages.js). Chosen by category key in js/categories.js (appIconHtml, placeIconSlug, filterKindIconSlug). A place that is a painted landmark of the 3D Places map shows its own painting instead (placePainting; data/icons/places, see \"Painted places\" in spec/spec-icons.md).",
     },
     {
       id: "landmarks", title: "Map pins and landmarks",

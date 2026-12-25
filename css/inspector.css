@@ -642,6 +642,13 @@
   pointer-events: none;
 }
 
+/* A place's own painting in the box of its kind's icon (placePaintingHtml, js/categories.js): the building stands on the box's lower
+   edge, and the kind's icon is behind it until it has come. */
+.app-icon.place-painting {
+  object-position: 50% 100%;
+  background: center / contain no-repeat;
+}
+
 .nav-icon {
   width: calc(22px * var(--icon-scale));
   height: calc(22px * var(--icon-scale));
@@ -5195,6 +5202,8 @@ body.nearby-missing-open { overflow: hidden; }
 }
 .panel-header > .inspector-title-emoji[hidden] { display: none; }
 .panel-header > .inspector-title-emoji .app-icon { width: 100%; height: 100%; aspect-ratio: 1; object-fit: contain; }
+/* Beside the title, which is centred against it, a long building is centred too. */
+.panel-header > .inspector-title-emoji .app-icon.place-painting { object-position: center; }
 /* Small header icon (Search, Community, Settings): half the sign size, centred in the same icon box so the title column does not move. */
 .panel-header > .inspector-title-emoji .app-icon.title-icon-sm { width: var(--panel-icon-sm); height: var(--panel-icon-sm); }
 /* The black Epping Forest sign vanishes on the dark panel: a thin light edge and a soft glow lift it without changing its size. */

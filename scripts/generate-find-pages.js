@@ -213,6 +213,13 @@ function nearestItemCardHtml(href, iconHtml, name, metres, options = {}) {
   return staticNearestTileHtml(SHARED_RULES, href, iconHtml, name, metres, { origin: DEFAULT_LOCATION, ...options });
 }
 
+/** The icon of a place's card: its own painting if it has one, as in the app's list ("Painted places" in spec/spec-icons.md), or its kind's icon. */
+function placeCardIconHtml(rules, { id, slug, key }) {
+  const icon = rules.filterKindEmoji(key);
+  const [, kindIcon] = icon.match(/src="([^"]+)"/) || [];
+  return (kindIcon && rules.placePaintingHtml({ id, findSlug: slug }, kindIcon, { meanwhile: false })) || icon;
+}
+
 function nearestListHtml(cards) {
   return cards.length ? `<ul class="nearest-list">${cards.map((card) => `<li>${card}</li>`).join("")}</ul>` : "";
 }
@@ -473,7 +480,7 @@ function allPlaquesHtml(plaques, rules) {
     .filter((entry) => entry.plaque)
     .map((entry) => ({ entry, subject: entry.plaque.subject || String(entry.name).replace(/^blue plaque:\s*/i, "").trim() }))
     .sort((a, b) => a.subject.localeCompare(b.subject))
-    .map(({ entry, subject }) => `<li>${staticNearestTileHtml(rules, entryPagePath(entry), rules.filterKindEmoji(entry.key), subject, null, {
+    .map(({ entry, subject }) => `<li>${staticNearestTileHtml(rules, entryPagePath(entry), placeCardIconHtml(rules, entry), subject, null, {
       typeLabel: entry.plaque.town || "",
     })}</li>`);
   if (!cards.length) return "";
@@ -542,7 +549,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const nearestBusinesses = nearestWithinWalkingRadius(businesses, (b) => ({ latitude: b.lat, longitude: b.lon }));
   const businessListHtml = businesses.length
     ? nearestListHtml(nearestBusinesses.slice(0, NEAREST_ITEMS_COUNT).map(({ item: b, metres }) =>
-        nearestItemCardHtml(entryPagePath(b), rules.filterKindEmoji(b.key), b.name, metres, {
+        nearestItemCardHtml(entryPagePath(b), placeCardIconHtml(rules, b), b.name, metres, {
           rules, typeLabel: page.label, latitude: b.lat, longitude: b.lon,
         })
       ))
@@ -862,7 +869,7 @@ function renderTownCategoryPage(appHtml, context) {
     const business = businessesById.get(place.id) || (place.aliasIds || []).map((id) => businessesById.get(id)).find(Boolean);
     return nearestItemCardHtml(
       business && business.slug ? entryPagePath(business) : "",
-      rules.filterKindEmoji(rules.placeLabelFilterKey(place)),
+      placeCardIconHtml(rules, { id: place.id, slug: business?.slug, key: rules.placeLabelFilterKey(place) }),
       townPlaceName(place),
       metres,
       {

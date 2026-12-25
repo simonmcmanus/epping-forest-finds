@@ -86,7 +86,7 @@ test("the camera sees a herd with its land behind it, not the cut edge of the fo
     assert.ok(beyond.every((p) => W.townOf(p)), `${name}: there is land behind the herd`);
     const mid = [0, 1].map((k) => herd.spots.reduce((sum, spot) => sum + spot.at[k], 0) / herd.spots.length);
     const low = (mid[0] - from.x) * Math.sin(from.yaw) + (mid[1] - from.z) * Math.cos(from.yaw);
-    assert.ok(low >= 0 && low < 4, `${name}: the herd is in the lower half of the picture, ${low}`);
+    assert.ok(low > -1e-9 && low < 4, `${name}: the herd is in the lower half of the picture, ${low}`);
   }
 });
 

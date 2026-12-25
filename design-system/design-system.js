@@ -236,6 +236,7 @@
     const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance, and a screen opening (slide in with a --space-2 rise; Back slides the list in again)", "--ease-in-out"],
       ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, the Map setup list entering, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
       ["--motion-town-entrance", "a once-per-session arrival: the towns map boundary and swinging crests, a town page header crest and its counting tiles; any input finishes it", "--ease-in-out"],
+      ["--motion-waking", "the 3D Places map on its way: the light going over the land once, and its small trees breathing", "linear"],
       ["--motion-spin", "one turn of a loading spinner (Nearby locating, loading steps)", "linear"],
       ["--motion-shimmer", "one sweep of a skeleton shimmer (Nearby, Community), and each of the two pulses that nudge the check card", "linear"],
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"],
@@ -341,12 +342,13 @@
       ["Reported (is-reported)", tile({ classes: "is-reported", metaParts: [walkInfo("120 m · 2 min"), "Pub"] })],
       ["Out of radius", tile({ classes: "out-of-radius", iconHtml: icon("cafe"), name: "Beyond the radius", metaParts: [walkInfo("1.4 km · 17 min"), "Café"] })],
       ["No distance: name and category only", tile({ arrow: null, metaParts: ["Pub"] })],
+      ["A place with a painting of its own", tile({ iconHtml: fixUrls(placePaintingHtml({ findSlug: "st-john-the-baptist-ig10" }, iconPath("church"), { meanwhile: false })), name: "St John the Baptist", metaParts: [walkInfo("230 m · 3 min"), "Churches"] })],
       ["A tree, with its tag", tile({ iconHtml: fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), name: "English Oak", metaParts: [walkInfo("120 m · 2 min"), "Tree · #4215"] })],
     ];
     demo("nearby-tile", {
       title: "Row tile: every state",
       html: frame(`<ul class="nearest-list overview-list">${states.map(([, html]) => html).join("")}</ul>`),
-      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
+      classes: [".nearest-item", ".nearest-icon", ".place-painting", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
       source: "js/shared.js nearestTileHtml(), the builder behind js/app.js renderNearestItemsHtml()",
       note: `Top to bottom: ${states.map(([label]) => label.toLowerCase()).join("; ")}. Hover, press and focus states are the real ones: try them.`,
     });
@@ -847,6 +849,12 @@
       html: `<div class="loading-card" style="position:static;margin:0 auto"><div class="loading-brand">${fixUrls('<img class="loading-logo" src="data/icons/trees/logo.png" alt="" width="36" height="36">')}<strong>Epping Forest Finds</strong></div><div class="loading-progress"><div class="loading-progress-bar" style="width:55%"></div></div><ul class="loading-steps">${steps}</ul></div>`,
       classes: [".loading-card", ".loading-progress-bar", ".loading-step", ".step-icon", ".step-label"], source: "app.html #loadingOverlay; css/loading.css",
       note: "Step states are <code>pending</code>, <code>active</code> and <code>done</code>.",
+    });
+    demo("states", {
+      title: "Loading: a map on its way",
+      html: `<div style="position:relative;height:88px"><div class="map-wait-pill is-there" role="status"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share:0.62"></div></div></div><div style="position:relative;height:104px"><div class="map-wait-pill is-there" role="status"><div class="map-wait-words">Slow signal, but it's growing. The list of places is ready</div><div class="map-wait-bar" style="--share:0.24"></div></div></div>`,
+      classes: [".map-wait-pill", ".map-wait-words", ".map-wait-bar"], source: "js/places-map.js placesMapWake(); css/map-ui.css",
+      note: "Over a map whose picture stands there already while the live one is on its way. It comes after 0.7 s, so a quick one says nothing, and changes its words after 8 s. The line is what has really arrived (<code>--share</code>); a screen reader hears the words only.",
     });
     demo("states", {
       title: "Empty",

@@ -369,6 +369,10 @@ function drawMapPinShape(ctx, x, y, size, highValue = false) {
   return { cx, cy, R };
 }
 
+// The room a painting has in a pin's head, which is 2.4 by 2 of its radius.
+const PAINTED_PIN_WIDTH = 2.05;
+const PAINTED_PIN_HEIGHT = 1.8;
+
 function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) {
   if (!src) return false;
   const img = getMapImage(src);
@@ -388,6 +392,28 @@ function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) 
     if (animated) _selectedIconMotionDrawn = true;
   }
   if (!animated) ctx.drawImage(img, cx - iconSize / 2, cy - iconSize / 2, iconSize, iconSize);
+  ctx.restore();
+  return true;
+}
+
+// A place with a painting of its own (placePainting, js/categories.js) has that on its pin's face, in place of its kind's icon. The
+// building stands in the head, and where only part of it is meant to be seen (`face`: its tower, its front) that part is what fills
+// the head, and the rest runs on to the head's edge. False until the painting has come (and if it does not), so that the caller
+// draws the kind's icon.
+function drawPaintedPin(ctx, place, x, y, size) {
+  const painting = placePainting(place);
+  const img = painting && getMapImage(painting.src);
+  if (!img || !img.complete || !img.naturalWidth) return false;
+  ctx.save();
+  const { cx, cy, R } = drawMapPinShape(ctx, x, y, size);
+  const [left, top, right, bottom] = painting.face;
+  const scale = Math.min(PAINTED_PIN_WIDTH * R / ((right - left) * img.naturalWidth), PAINTED_PIN_HEIGHT * R / ((bottom - top) * img.naturalHeight));
+  const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+  const edge = Math.max(1, size * 0.04) / 2;
+  ctx.beginPath();
+  ctx.roundRect(cx - R * 1.2 + edge, cy - R + edge, R * 2.4 - edge * 2, R * 2 - edge * 2, R * 0.65 - edge);
+  ctx.clip();
+  ctx.drawImage(img, cx - w * (left + right) / 2, cy + PAINTED_PIN_HEIGHT * R / 2 - h * bottom, w, h);
   ctx.restore();
   return true;
 }
@@ -1090,7 +1116,7 @@ function drawFrame() {
     // visually when its geographic point is the same as (or very close to) the user's fix.
     drawUser(ctx, worldToScreen, false, "dot");
     drawMapMarkers(ctx, mapMarkersToPaint(worldToScreen, false), worldToScreen);
-    drawSelectionExitMarkers(ctx, worldToScreen);
+    if (typeof placesMapBare !== "function" || !placesMapBare()) drawSelectionExitMarkers(ctx, worldToScreen);
     // The town names sit above the reader's dot and the pins.
     drawTownChoiceNames(ctx);
   }
@@ -1154,8 +1180,35 @@ function drawRaisedTownPins() {
   if (placesMapPinned()) {
     drawMapMarkers(ctx, mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
     drawFilterTransitionPins(ctx, placesMapToScreen);
-  } else if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+  } else {
+    if (placesMapGuides()) drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute);
+    if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+  }
+  drawLandingPins(ctx);
   if (filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
+}
+
+// Draws pins once where nobody sees them: what a group of thousands of trees has to work out for its face is done before
+// anything moves, and not in the middle of the move that brings it.
+let _unseenPins = null;
+function warmMapMarkers(markers, toScreen) {
+  _unseenPins = _unseenPins || Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+  if (_unseenPins) drawMapMarkers(_unseenPins, markers, toScreen);
+}
+// The pins of the 2D map that the raised town is turning into: the last of it to come, over the land as it melts.
+function drawLandingPins(ctx) {
+  const markers = placesMapLandingPins();
+  if (!markers) return;
+  drawMapMarkers(ctx, markers, placesMapToScreen);
+  if (placesMap3d.held || !hasRealSelection() || !state.selected.item.point) return;
+  const drop = placesMapPinDrop(placesMapToScreen(state.selected.item.point));
+  ctx.save();
+  if (drop) {
+    ctx.globalAlpha = drop.alpha;
+    ctx.translate(0, -drop.lift * pixelRatio());
+  }
+  drawSelectedOverlay(ctx, placesMapToScreen);
+  ctx.restore();
 }
 
 function paintOverlay() {
@@ -3609,7 +3662,8 @@ function selectedRouteMetres(target) {
 // drawn -- a crow-flies line that flicks over to a winding route a second later reads as the
 // app changing its mind, and points the walker the wrong way in the meantime. Once the graph
 // is ready the fallback is meaningful ("we looked, there is no route") and does get drawn.
-function drawSelectedRoute(ctx) {
+// `runs`: the parts of it to draw, where not all of it can be (the raised town of the 3D Places map, js/places-map.js).
+function drawSelectedRoute(ctx, toScreen = worldToScreen, runs = (points) => [points]) {
   const target = selectedCompassTarget();
   // No shared location means no route: the stand-in origin is not where the reader is.
   if (!canGuideToPlaces() || !target) return;
@@ -3618,7 +3672,7 @@ function drawSelectedRoute(ctx) {
   if (selectedRouteIsFallback(target)) return;
 
   const dpr = pixelRatio();
-  const points = selectedRoutePoints(target).map(worldToScreen);
+  const lines = runs(selectedRoutePoints(target)).map((run) => run.map(toScreen));
   const routeLineWidth = MP.routeWidth * dpr;
   const haloLineWidth = routeLineWidth + MP.routeHaloExtra * dpr;
 
@@ -3626,8 +3680,10 @@ function drawSelectedRoute(ctx) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
+  for (const points of lines) {
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
+  }
   ctx.setLineDash([10 * dpr, 8 * dpr]);
   ctx.strokeStyle = MP.routeHalo;
   ctx.lineWidth = haloLineWidth;
@@ -4225,7 +4281,7 @@ function revealMapPinsAfterZoom() {
 // frozen last build re-projected through the live camera.
 function mapMarkersToPaint(toScreen, tilted) {
   // They are on the raised 3D town, not on the 2D map that it comes up out of.
-  if (typeof placesMapPinned === "function" && placesMapPinned() && toScreen !== placesMapToScreen) return [];
+  if (typeof placesMapPinned === "function" && (placesMapPinned() || placesMapBare()) && toScreen !== placesMapToScreen) return [];
   const markers = builtMarkersToPaint(toScreen, tilted);
   // A place whose monument the 3D companion shows has no pin under it (js/places-map.js).
   return typeof placesMapPins === "function" ? placesMapPins(markers) : markers;
@@ -7181,7 +7237,9 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   const outside = ringOutsideSet();
   // Not on the raised 3D town, whose ground is a painting of its own.
   const raised = typeof placesMapToScreen === "function" && toScreen === placesMapToScreen;
-  if (!raised) drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching, outside);
+  // On a map that a 3D town has just turned into they come in softly: they were not on the town.
+  const come = typeof placesMapShades === "function" ? placesMapShades() : 1;
+  if (!raised) drawGroupFootprints(ctx, markers, visible, reveal * come, tilted, toScreen, options, reaching, outside);
   for (let markerIndex = 0; markerIndex < visible.length; markerIndex += 1) {
     const marker = visible[markerIndex];
     const transitionOpacity = options.markerOpacity
@@ -7702,6 +7760,7 @@ function shouldDrawMapIcon(type, item, nearbyIconLookup) {
 // factored out so a shrinking pin mid-merge (drawMapMarkers) can draw the same artwork
 // for its own place at its own size, not just the cluster's representative item.
 function drawLandmarkIcon(ctx, place, x, y, iconSize) {
+  if (drawPaintedPin(ctx, place, x, y, iconSize)) return true;
   if (isPubCategory(place)) {
     return drawPngMapIcon(ctx, iconPath("beer"), x, y, iconSize);
   }
@@ -8245,7 +8304,9 @@ function drawSelectedOverlay(ctx, toScreen) {
 
     const iconSlug = placeIconSlug(selectedPlace);
 
-    if (iconSlug) {
+    if (drawPaintedPin(ctx, selectedPlace, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale)) {
+      // Its own painting.
+    } else if (iconSlug) {
       // Generic landmark with PNG icon
       drawDestinationIcon(ctx, iconPath(iconSlug), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isPubCategory(selectedPlace)) {

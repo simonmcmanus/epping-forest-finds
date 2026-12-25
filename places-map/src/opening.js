@@ -22,9 +22,11 @@ export const LAND = spring(S.townStiff, S.townBounce);
 export const STANDS = spring(S.outStiff, S.outBounce);
 export const MARK = spring(S.markStiff, S.markBounce);
 
+/* the towns in the order in which they spring up */
+export const fromSouth = (W) => [...W.towns].sort((a, b) => b.c[1] - a.c[1]);
 /* when each town springs up and when its landmarks do, by that clock */
 export function births(W) {
-  [...W.towns].sort((a, b) => b.c[1] - a.c[1]).forEach((t, i) => (t.born = OPENING.first + i * OPENING.apart));
+  fromSouth(W).forEach((t, i) => (t.born = OPENING.first + i * OPENING.apart));
   for (const m of W.marks) m.born = m.town.born + OPENING.marks + m.order * OPENING.next;
 }
 

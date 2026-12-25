@@ -50,8 +50,8 @@ export async function create(given) {
 
   let dead = false;
   let map = null;
-  const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.landed), along: () => !!map && (map.opening || (map.tale.on && map.moving)), gone: () => dead });
-  const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn });
+  const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.landed), along: () => !!map && (map.opening || (map.tale.on && map.moving)), haste: () => !!host.waiting?.() && !map?.visible, gone: () => dead });
+  const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn, ahead: host.ahead });
 
   /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.
      True when the scene's canvas has changed: it is empty then, so it has to be drawn before the page is next shown */
@@ -252,7 +252,10 @@ export async function create(given) {
     drop: at('drop'),
     ...storyApi(map.tale, touched),
     leave: at('leave'),
-    /* back to all of the forest, or of the raised town, from wherever the reader has gone in it */
+    /* down to one place in the raised town, { lon, lat, links }, or along the ground from the last one. `enter` that town again goes back to
+       where the reader was before */
+    visit: at('visit'),
+    /* back to all of the forest, or of the raised town, from wherever the reader has gone in it, or to the place that has been gone down to */
     home: at('home'),
     companion(slug) {
       const wiped = measure();
@@ -271,6 +274,15 @@ export async function create(given) {
     /* where a [lon, lat] is on the screen now, [x, y] in the page's pixels, on the land as high as it stands. The app draws its
        pins there, after each `host.onMoved()` */
     place: (lon, lat) => map.place(lon, lat),
+    /* how much of the app's map has come up through the paint on the way into it, 0 to 1: its pins come after that */
+    get melted() {
+      return dead ? 1 : map.melted;
+    },
+    /* a finger or a wheel is on the app's map before the way into it is over: it is there at once */
+    land() {
+      map.land();
+      touched();
+    },
     /* come nearer to these [lon, lat] of the raised town; false when it is as near as it goes */
     nearer(places) {
       const goes = map.nearer(places);
@@ -312,7 +324,9 @@ export async function create(given) {
     /* where each monument is drawn now, and how a move is going, for tests */
     spots: () => map.markSpots(),
     trees: () => map.treeSpots(),
+    woods: (slug) => map.woodSpots(slug),
     lies: (places) => map.lies(places),
+    springs: (slugs) => map.springs(slugs),
     get state() {
       return { ...map.state, fine, frames: R.info.render.frame };
     },

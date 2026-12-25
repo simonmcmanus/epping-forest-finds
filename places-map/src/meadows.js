@@ -8,15 +8,17 @@ import { box, clamp } from './util.js';
 /* how large the cows of a herd may be, against all of their size: the largest there is room for */
 const SIZES = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
 /* the most cows a herd has from far off, and the fewest if it has as many */
-const FEW = 6;
+const FEW = 5;
 const LEAST = 3;
 /* where there is room for it they stand this much further apart */
 const LOOSE = 1.3;
 /* how far from its own place a cow wanders, in map units */
 export const ROAM = 1.2;
-/* two cows of all their size stand this far apart in the view: across, and down */
-const ACROSS = 2.5;
-const DOWN = 1.25;
+/* Two cows of all their size stand this far apart in the view: across, and down. Seen from far off each is then a cow by itself, and those
+   that come between from nearer may stand closer to them (`NEARER`) */
+const ACROSS = 3.1;
+const DOWN = 1.75;
+const NEARER = 0.8;
 export const close = (a, b, size) => Math.hypot((a[0] - b[0]) / ACROSS, (a[1] - b[1]) / DOWN) < size;
 /* more of them come as they are drawn smaller: at these shares of their size from far off */
 export const MORE = [0.8, 0.65, 0.5, 0.36];
@@ -47,7 +49,7 @@ export function meadows(W) {
       for (const q of places) {
         /* as the view has it, or a herd would stand in a column: there is more room up it than across */
         const e = Math.hypot((q.v[0] - view(...targets[i])[0]) / ACROSS, (q.v[1] - view(...targets[i])[1]) / DOWN);
-        if (e < d && !cows.some((o) => close(o.v, q.v, size * Math.min(share, o.share)))) [near, d] = [q, e];
+        if (e < d && !cows.some((o) => close(o.v, q.v, size * Math.min(share, o.share) * (share < 1 ? NEARER : 1)))) [near, d] = [q, e];
       }
       if (!near) break;
       cows.push({ ...near, share });

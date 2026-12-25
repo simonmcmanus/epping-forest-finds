@@ -2,7 +2,7 @@
    scripts/build-places-towns.js). It is fetched when the town is gone into, and comes up out of the ground in place of the
    few houses and large trees that stand for it from far off. streets.js paints its ground. */
 import * as T from 'three';
-import { cutouts } from './cutouts.js';
+import { cutouts, high } from './cutouts.js';
 import { BAYS, HOUSES, PAINTED, SHEET, SHOPS, SIDES, STRIP, WINDOW, laid } from './fronts.js';
 import { GONE } from './pace.js';
 import { S } from './settings.js';
@@ -531,10 +531,13 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
   }
   async function wooded(w, t, turn) {
     const items = [];
+    /* the few that are larger than life from far off, by where they are */
+    const { x: xs, y: ys, tall } = t.sketch.trees;
+    const giants = (t.giants ||= new Map(Array.from(xs, (x, i) => [`${x},${ys[i]}`, tall[i]])));
     for (let i = 0; i < w.n; i++) {
       const [x, y] = [w.x[i], w.y[i]];
       const k = (w.wood[i] ? 1 : 0.72) * (0.86 + rnd(y, x) * 0.32);
-      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(x + 3, y) * 0.22, gap: w.gap[i] });
+      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(x + 3, y) * 0.22, gap: w.gap[i], tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
     }
     const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts });
@@ -554,8 +557,8 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       groups[t.i].add(o);
     }
   }
-  /* The town as it is from far off is painted on its ground. The largest trees of its woods stand on that live, each just where it is
-     painted and as large, so that a wood stirs in the wind */
+  /* The town as it is from far off is painted on its ground. The first trees of its woods stand on that live and larger than life, each just
+     where it is painted, and the painted ones are their undergrowth: so it is a forest at a glance, and stirs in the wind */
   async function far(t) {
     if (t.far) return;
     const trees = await wooded(t.sketch.trees, t, turn);
@@ -590,6 +593,8 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
     load,
     far,
     build,
+    /* the painted fronts are going to be near enough to be seen */
+    ask: () => comeCloser(ASKED + 1, true),
     /* One of each thing that a town is made of, never seen, for the graphics card to make their shaders by. They stay: it
        keeps a shader for as long as something uses it */
     async samples(like) {
@@ -602,18 +607,21 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
     },
     /* `there`, 0 to 1: how far the painting of it from far off has given way to the live town. It begins as what is painted, every house and tree of
        it as large and in the same place (`like`, one of PAINTED), and from nearer than that view each shrinks towards its own size, and its
-       neighbours come up between. `ppu`: pixels of the page to a map unit, `dpr` pixels of the scene to one of those, `tall`
-       how much of the town has come up */
-    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like }) {
+       neighbours come up between. `giant`: how much of their height the live trees of the woods have from here
+       (stature.js), and `huge` how much of that is left beside the size of the town's own. `ppu`: pixels of the page to a map unit, `dpr` pixels of the scene to one of those, `tall`
+       how much of the town has come up, and `roofs` how much of the height of its houses is left when nothing else of it is */
+    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like, giant = 0, huge = 1, roofs = 0 }) {
       const [f, wood] = [t.fine, t.far];
       if (!f && !wood) return;
-      const on = tall > 0.01 && clump > 0;
+      const stands = tall > 0.01 && clump > 0;
+      const on = stands || roofs > 0;
       const fine = !!f && there > 0.004;
       const px = ppu * dpr;
       if (on && fine) comeCloser(px, breeze);
-      for (const k of ['homes', 'large', 'trees']) if (f) f[k].visible = on && fine;
-      if (f) f.lit.visible = on && fine && dusk.value > 0.01;
-      if (wood) wood.trees.visible = on && !fine;
+      for (const k of ['homes', 'large']) if (f) f[k].visible = on && fine;
+      if (f) f.trees.visible = stands && fine;
+      if (f) f.lit.visible = stands && fine && dusk.value > 0.01;
+      if (wood) wood.trees.visible = stands && !fine;
       t.drawn = on && !fine ? { painted: true, apart: like.homes } : null;
       if (!on) return;
       const from = (first, now) => first * Math.pow(Math.min(1, now / first), fine ? there : 0);
@@ -623,8 +631,9 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       u.grow.value = tall * clump;
       u.apart.value = apart;
       u.bulk.value = treeSize(apart);
+      u.giant.value.set(giant * like.crowns, huge);
       u.lean.value = lean;
-      u.sway.value = breeze ? S.sway * 0.8 : 0;
+      u.sway.value = breeze ? S.sway * (0.8 + 0.4 * u.giant.value.y) : 0;
       if (!fine) return;
       const near = like.roads * Math.pow(Math.max(1, ppu / like.roads), there);
       const { shared } = t;
@@ -633,11 +642,18 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       shared.row.value.set(...least(gap), rows(gap));
       shared.edge.value.set(kerb(near, 1), kerb(near, 2), kerb(near, 3), kerb(near, 4));
       f.homes.geometry.instanceCount = many(f.gaps, gap);
-      f.homes.scale.y = tall;
+      f.homes.scale.y = Math.max(tall, roofs);
       t.drawn = { houses: f.homes.geometry.instanceCount, apart: gap };
-      f.large.scale.y = Math.max(0.001, tall * (1.1 + Math.min(1.1, 7 / near)));
+      f.large.scale.y = Math.max(0.001, Math.max(tall, roofs) * (1.1 + Math.min(1.1, 7 / near)));
       f.lit.material.uniforms.come.value = smooth(0.5, 1, there);
       f.lit.material.uniforms.size.value = Math.max(5, Math.min(90, ppu * 0.42)) * dpr;
+    },
+    /* the trees of its woods that are on the screen now, how tall each is drawn, and whether it is one of those that are there from far off */
+    woods(t) {
+      const mesh = [t.fine?.trees, t.far?.trees].find((o) => o?.visible);
+      if (!mesh) return [];
+      const { at, gap } = mesh.geometry.attributes;
+      return Array.from({ length: gap.count }, (_, i) => ({ x: at.getX(i), y: at.getZ(i), high: high(mesh, i), first: gap.getY(i) > 0 })).filter((q) => q.high > 0.02);
     },
     /* its memory goes back */
     drop(t) {

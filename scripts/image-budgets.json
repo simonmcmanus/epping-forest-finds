@@ -78,6 +78,13 @@
     "maxTotalBytes": 800000,
     "why": "the pictures of the homepage's story: the tagged oak, the largest, is about 370 CSS pixels tall at its nearest on a phone, so 1100 at three pixels to one"
   },
+  "placePaintings": {
+    "root": "data/icons/places",
+    "maxSide": 192,
+    "maxFileBytes": 8192,
+    "maxTotalBytes": 184320,
+    "why": "a painted landmark of the 3D Places map as the icon of its place: 32px in a row, 84px in a page's header, and part of it about 40px tall in a pin, all at 3x"
+  },
   "responsive": [
     {
       "source": "assets/home/tree-tag-example.jpg",
