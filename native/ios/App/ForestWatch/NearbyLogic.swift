@@ -35,8 +35,7 @@ struct NearbyGuide {
     /// The find the iPhone's card would show from here (a tree at hand first, else the nearest within reach), or the one
     /// arrived at, and whether to tap the wrist: once per find, on arriving.
     mutating func look(_ list: ForestWatchNearby, fix: Fix?, now: Date) -> (sight: NearbySight, tap: Bool) {
-        // An event can end while the list is held.
-        let items = list.items.filter { $0.ends.map { $0 >= now.timeIntervalSince1970 * 1000 } ?? true }
+        let items = list.current(now: now)
         guard !items.isEmpty else { return (.nothing, false) }
         guard let fix = fix, Reach.isTrusted(fix, now: now) else { return (.locating, false) }
         let metres = { (item: ForestWatchNearby.Item) in Geo.distanceMetres(fix.latitude, fix.longitude, item.lat, item.lon) }

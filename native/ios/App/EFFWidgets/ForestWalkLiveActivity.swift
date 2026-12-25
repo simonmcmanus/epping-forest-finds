@@ -497,7 +497,8 @@ private struct NearbyCard: View {
 
     private func layout(gap: CGFloat, rows: [ForestWalkActivityAttributes.NearbyItem], story: String? = nil, lines: Int = 0) -> some View {
         // A story or a button needs the height: the heading then takes only its caption line.
-        let compact = words.story != nil || words.linkTitle != nil
+        // The link is drawn only with its URL, so a title without one does not make the card compact.
+        let compact = words.story != nil || (words.linkTitle != nil && state.linkURL != nil)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.s2) {
                 if let icon = state.townIcon {

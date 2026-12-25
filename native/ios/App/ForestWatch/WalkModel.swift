@@ -245,7 +245,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         let wantsPlace: Bool
         switch owner {
         case .destination: wantsPlace = true
-        case .nearby: wantsPlace = finds?.items.isEmpty == false
+        case .nearby: wantsPlace = finds?.current(now: Date()).isEmpty == false
         case .walk: wantsPlace = false
         }
         if wantsPlace && isActive && location.authorizationStatus == .notDetermined {
@@ -265,7 +265,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     }
 
     private func nearbyScreen(_ list: ForestWatchNearby) -> NearbyScreen {
-        if !list.items.isEmpty {
+        if !list.current(now: Date()).isEmpty {
             if location.authorizationStatus == .denied || location.authorizationStatus == .restricted { return .locationOff }
             if locationAllowed && location.accuracyAuthorization == .reducedAccuracy { return .preciseLocationOff }
         }

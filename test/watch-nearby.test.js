@@ -67,6 +67,8 @@ const walks = {
   // The Watch driver's clock reads 1,800,000,000 s.
   eventOver: { places: [place("Fair", 0, { ends: 1799999999000 }), place("Lodge", 100)], steps: [at(0)] },
   eventOn: { places: [place("Fair", 0, { ends: 1800000001000 }), place("Lodge", 100)], steps: [at(0)] },
+  // Only events, all ended: nothing is live, so the Watch shows nothing and turns location on for nothing.
+  endedOnly: { places: [place("Fair", 0, { ends: 1799999999000 }), place("Fair 2", 50, { ends: 1799999998000 })], steps: [at(0)] },
 };
 
 // What the Watch may find under "nearby" in the application context; "" is how the iPhone says off.
@@ -178,4 +180,9 @@ check("at a tree the Watch says which tag to look for, and what a verify pays wh
 check("the Watch drops an event that has ended since the iPhone sent it", () => {
   assert.deepEqual(sights("eventOver"), [["away", "Lodge"]]);
   assert.deepEqual(sights("eventOn"), [["at", "Fair"]]);
+});
+
+check("a list whose events have all ended has nothing live, so the Watch shows nothing and keeps location off for it", () => {
+  assert.deepEqual(sights("endedOnly"), [["nothing", null]]);
+  assert.deepEqual([out.live.endedOnly, out.live.eventOver, out.live.eventOn], [0, 1, 2]);
 });

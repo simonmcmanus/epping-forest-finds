@@ -45,6 +45,12 @@ struct ForestWatchNearby: Codable, Equatable {
         (context["nearby"] as? String).flatMap { try? JSONDecoder().decode(ForestWatchNearby.self, from: Data($0.utf8)) }
     }
 
+    /// The items still on at `now`: an event past its end is left out. Every rule that reads the list goes through this, so
+    /// a list whose events have all ended has nothing to show and does not turn location on.
+    func current(now: Date) -> [Item] {
+        items.filter { $0.ends.map { $0 >= now.timeIntervalSince1970 * 1000 } ?? true }
+    }
+
     /// `trees` and `places` are nil while not known and empty when filtered off. Nil when, as on the iPhone's card, one is
     /// not known and the other has nothing. `metres` measures from the iPhone, to choose what is sent; it is not sent.
     init?(since: Double, lifetimeMs: Double, earnsCoins: Bool, withinMetres: Double, trees: [Item]?, places: [Item]?,
