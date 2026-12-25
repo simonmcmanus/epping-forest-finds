@@ -416,7 +416,8 @@ function nearbyLockStart() {
 
 function nearbyLockStop() {
   nearbyLockStore({ since: null });
-  nearbyLockUnwatch();
+  // A followed walk or a picked place may still want the list kept up to date.
+  if (nearbyLockListFor()) nearbyLockSentKey = ""; else nearbyLockUnwatch();
   const plugin = walkLockPlugin();
   return plugin ? Promise.resolve(plugin.stopNearby()).catch(() => {}) : Promise.resolve();
 }
