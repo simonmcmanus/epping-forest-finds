@@ -44,6 +44,8 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
 
     @Published private(set) var screen: WalkScreen = .noWalk
     @Published private(set) var walk = WalkState()
+    /// The finds listed under the screen: "then" under a nearby find, "also near" under a destination or walk stop.
+    @Published private(set) var others: [NearbyOther] = []
     /// The coin moment on screen (CoinMomentView).
     @Published private(set) var reward: CoinReward?
 
@@ -262,6 +264,25 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         case .walk: next = makeScreen(following: following)
         }
         if next != screen { screen = next }
+        let listed = findOthers(next)
+        if listed != others { others = listed }
+    }
+
+    /// What else the iPhone's list has near, where the screen is pointing at something.
+    private func findOthers(_ screen: WalkScreen) -> [NearbyOther] {
+        let now = Date()
+        switch screen {
+        case let .nearby(.find(item, _, _)), let .nearby(.arrived(item)):
+            return NearbyGuide.then(nearby, after: item, fix: fix, now: now)
+        case let .destination(place, .away), let .destination(place, .arrived):
+            return NearbyGuide.alsoNear(nearby, name: place.name, lat: place.latitude, lon: place.longitude, fix: fix, now: now)
+        case .following, .arrived:
+            guard let position = walk.nextStop else { return [] }
+            let stop = walk.stops[position]
+            return NearbyGuide.alsoNear(nearby, name: stop.name, lat: stop.lat, lon: stop.lon, fix: fix, now: now)
+        default:
+            return []
+        }
     }
 
     private func nearbyScreen(_ list: ForestWatchNearby) -> NearbyScreen {
