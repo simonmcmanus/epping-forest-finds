@@ -441,6 +441,7 @@ const state = {
   compassCalibrationPromptVisible: false,
   compassCalibrationPromptDismissed: false,
   calibrationViewportSyncFrame: null,
+  calibrationViewportSyncFrameRequestedAt: null,
   locationWatchId: null,
   locationWatchPaused: false,
   dragging: false,
@@ -504,6 +505,7 @@ const state = {
   locationEcho: null, // the last jump and the echo position being ignored, if any (isEchoFix)
   locationGlide: null, // in-flight glide of the smoothed position toward the latest fix
   locationGlideFrame: null, // rAF handle for the loop that advances it (see ensureLocationGlideLoop)
+  locationGlideFrameRequestedAt: null,
   locationSmoothedAt: null, // timestamp the location low-pass last ran
   navigationHeadingUp: false,
   renderedNavigationHeading: null,
@@ -1753,9 +1755,38 @@ function continueWithoutLocation() {
 
 // Metres from the forest boundary, or null while the outline has not loaded.
 function distanceToForestMetres(latitude, longitude) {
+  const features = forestOutlineFeatures();
+  return features ? getMinDistanceToForest(latitude, longitude, { data: { features } }) : null;
+}
+
+// The last full measurement against the outline: where it was taken, how far it came out, and the data measured.
+let forestMeasurement = null;
+// The measure (distanceToLineSegment picks its nearest point in degrees) can change up to 1.12 times as fast as the
+// ground distance moved, so a reused measurement is given this much room.
+const FOREST_MEASUREMENT_DRIFT = 1.25;
+
+// A failed download lands as an empty layer (js/loader.js): that is no outline, not one that is infinitely far away.
+function forestOutlineFeatures() {
   const forestLayer = state.layers.find(layer => layer.key === "forest");
-  if (!forestLayer || !forestLayer.data || !forestLayer.data.features) return null;
-  return getMinDistanceToForest(latitude, longitude, forestLayer);
+  const features = forestLayer?.data?.features;
+  return features?.length ? features : null;
+}
+
+// Whether a point is more than `metres` from the forest boundary, or null while the outline has not loaded. Measuring
+// every segment on every GPS fix costs tens of milliseconds on a phone, and a point m metres from the last one measured
+// (at d) is within [d - m, d + m]: the outline is measured again only when that range straddles the limit.
+function isBeyondForestDistance(latitude, longitude, metres) {
+  const features = forestOutlineFeatures();
+  if (!features) return null;
+  if (forestMeasurement && forestMeasurement.features === features) {
+    const moved = distanceMetres(forestMeasurement.latitude, forestMeasurement.longitude, latitude, longitude)
+      * FOREST_MEASUREMENT_DRIFT;
+    if (forestMeasurement.metres - moved > metres) return true;
+    if (forestMeasurement.metres + moved <= metres) return false;
+  }
+  const measured = distanceToForestMetres(latitude, longitude);
+  forestMeasurement = { features, latitude, longitude, metres: measured };
+  return measured > metres;
 }
 
 // Keeps state.farFromForest in step with a real fix (and re-run when the outline lands). When it
@@ -1826,8 +1857,8 @@ function settleFarFromForestForTowns() {
 // Beach, and the map was blank for that whole stretch.
 function isFarFromForestFix(latitude, longitude) {
   if (!hasRealLocation()) return false;
-  const metres = distanceToForestMetres(latitude, longitude);
-  if (metres != null) return metres > FAR_FROM_FOREST_METRES && !pointInForestTown(latitude, longitude);
+  const beyond = isBeyondForestDistance(latitude, longitude, FAR_FROM_FOREST_METRES);
+  if (beyond != null) return beyond && !pointInForestTown(latitude, longitude);
   return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
     > FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
 }
@@ -4491,6 +4522,10 @@ const HEADS_UP_BEHIND_PENALTY = 1;
 // deliberate turn crosses this in one movement, and the reorder animates (see
 // animateNearestItemReorder, js/inspector.js) so the change is legible rather than abrupt.
 const HEADS_UP_REORDER_DEGREES = 12;
+// Heading-driven re-sorts run at most this often; the first after a quiet spell is immediate.
+const HEADING_RESORT_INTERVAL_MS = 400;
+let headingResortAt = -Infinity;
+let headingResortTimer = null;
 
 // The heading the list is currently ordered by -- deliberately *not* the live compass value,
 // for the reason above. Latched to the live heading the first time one is available, and
@@ -4506,14 +4541,16 @@ function nearbyListHeading() {
 // Called from the compass smoothing loop. Adopts the live heading once it has moved a real
 // turn away from the one the list is ordered by, and reports whether it did, so the caller
 // can re-render.
-function syncNearbyListHeading() {
+function nearbyListHeadingTurned() {
   if (!Number.isFinite(state.compassHeading)) return false;
-  const live = normalizeDegrees(state.compassHeading);
   const settled = state.nearbyListHeading;
-  if (Number.isFinite(settled) && Math.abs(shortestCompassDelta(settled, live)) < HEADS_UP_REORDER_DEGREES) {
-    return false;
-  }
-  state.nearbyListHeading = live;
+  return !Number.isFinite(settled)
+    || Math.abs(shortestCompassDelta(settled, normalizeDegrees(state.compassHeading))) >= HEADS_UP_REORDER_DEGREES;
+}
+
+function syncNearbyListHeading() {
+  if (!nearbyListHeadingTurned()) return false;
+  state.nearbyListHeading = normalizeDegrees(state.compassHeading);
   return true;
 }
 
@@ -7044,25 +7081,51 @@ function recoverStalledCompass(now = performance.now()) {
 // selectionCameraTransitionActive() true, which makes alignHeadingUpNavigationViewport bail on
 // every single call. Between them that is the whole "the compass and the 3D tilt stop updating
 // after I come back from another app, and only a reload fixes it" report. Releasing the handles
-// on the way back in lets each loop be started again from scratch.
-function releaseStrandedAnimationFrames() {
-  if (state.animationFrame != null) cancelAnimationFrame(state.animationFrame);
-  state.animationFrame = null;
-  state.animationFrameRequestedAt = null;
-  if (state.overlayAnimationFrame != null) cancelAnimationFrame(state.overlayAnimationFrame);
-  state.overlayAnimationFrame = null;
-  state.overlayAnimationFrameRequestedAt = null;
-  if (state.compassAnimationFrame != null) cancelAnimationFrame(state.compassAnimationFrame);
-  state.compassAnimationFrame = null;
-  state.compassAnimationFrameRequestedAt = null;
-  state.tiltBetaVelocity = 0; // a loop that is cancelled mid-move does not wake up carrying speed
-  // A timestamp from before the break would give the first frame back a dt measured in
-  // minutes; the loop clamps it, but starting from null is the honest reset.
-  state.compassAnimationTime = null;
-  state.compassViewportAlignmentAt = null;
+// on the way back in lets each loop be started again from scratch. A foreground resume releases every
+// loop; a recovery passes the time (`wedgedAt`) and releases only the overdue ones.
+function releaseStrandedAnimationFrames(wedgedAt = null) {
+  const stranded = (handle, requestedAt) => wedgedAt == null || animationFrameWedged(handle, requestedAt, wedgedAt);
+  if (stranded(state.animationFrame, state.animationFrameRequestedAt)) {
+    if (state.animationFrame != null) cancelAnimationFrame(state.animationFrame);
+    state.animationFrame = null;
+    state.animationFrameRequestedAt = null;
+  }
+  if (stranded(state.overlayAnimationFrame, state.overlayAnimationFrameRequestedAt)) {
+    if (state.overlayAnimationFrame != null) cancelAnimationFrame(state.overlayAnimationFrame);
+    state.overlayAnimationFrame = null;
+    state.overlayAnimationFrameRequestedAt = null;
+  }
+  if (stranded(state.compassAnimationFrame, state.compassAnimationFrameRequestedAt)) {
+    if (state.compassAnimationFrame != null) cancelAnimationFrame(state.compassAnimationFrame);
+    state.compassAnimationFrame = null;
+    state.compassAnimationFrameRequestedAt = null;
+    state.tiltBetaVelocity = 0; // a loop that is cancelled mid-move does not wake up carrying speed
+    // A timestamp from before the break would give the first frame back a dt measured in
+    // minutes; the loop clamps it, but starting from null is the honest reset.
+    state.compassAnimationTime = null;
+    state.compassViewportAlignmentAt = null;
+  }
   // Clears state.viewportAnimationTo as well as the frame handle, so a camera ease that was
   // interrupted by the app going away cannot keep the heading-up fit switched off.
-  stopViewportAnimation();
+  if (stranded(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt)
+      || (state.viewportAnimationTo && state.viewportAnimationFrame == null)) stopViewportAnimation();
+  // Nothing else asks for these again while their handle is parked, so each is released and asked for afresh.
+  if (state.locationGlideFrame != null && stranded(state.locationGlideFrame, state.locationGlideFrameRequestedAt)) {
+    cancelAnimationFrame(state.locationGlideFrame);
+    state.locationGlideFrame = null;
+    ensureLocationGlideLoop();
+  }
+  if (state.calibrationViewportSyncFrame != null
+      && stranded(state.calibrationViewportSyncFrame, state.calibrationViewportSyncFrameRequestedAt)) {
+    stopCalibrationViewportSync();
+    startCalibrationViewportSync();
+  }
+  // A dropped one would hold its refit, and the compass follow that waits for it, for ever.
+  if (pendingNearbyRefitFrame != null && stranded(pendingNearbyRefitFrame, pendingNearbyRefitFrameRequestedAt)) {
+    cancelAnimationFrame(pendingNearbyRefitFrame);
+    pendingNearbyRefitFrame = null;
+    if (pendingNearbyRefitOptions) deferAnimatedNearbyRefit(pendingNearbyRefitOptions);
+  }
 }
 
 // A parked rAF handle IS the duplicate-loop guard: while it is set, the loop refuses to start
@@ -7087,19 +7150,36 @@ function animationLoopsWedged(now = performance.now()) {
   return animationFrameWedged(state.animationFrame, state.animationFrameRequestedAt, now)
     || animationFrameWedged(state.overlayAnimationFrame, state.overlayAnimationFrameRequestedAt, now)
     || animationFrameWedged(state.compassAnimationFrame, state.compassAnimationFrameRequestedAt, now)
-    || animationFrameWedged(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt, now);
+    || animationFrameWedged(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt, now)
+    || animationFrameWedged(state.locationGlideFrame, state.locationGlideFrameRequestedAt, now)
+    || animationFrameWedged(state.calibrationViewportSyncFrame, state.calibrationViewportSyncFrameRequestedAt, now)
+    || animationFrameWedged(pendingNearbyRefitFrame, pendingNearbyRefitFrameRequestedAt, now);
 }
 
 // Unlike handleForegroundResume, this is safe to run on the 10-second heartbeat: it only acts
-// once a frame request is provably overdue by two seconds, so a loop whose frames are actually
-// running is never touched and a legitimately in-flight camera animation is never cancelled.
+// once a frame request is provably overdue by two seconds, and releases only the overdue loops, so
+// a loop whose frames are running is never touched and an in-flight camera animation is never cancelled.
 function recoverWedgedAnimationFrames(now = performance.now()) {
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
   if (!animationLoopsWedged(now)) return false;
-  releaseStrandedAnimationFrames();
+  releaseStrandedAnimationFrames(now);
   startCompassSmoothing();
   requestDraw();
   return true;
+}
+
+// Compass readings and presses on the map keep arriving while a loop is stuck, so they look too, rather than leaving
+// the map still until the next heartbeat. A frame can also be overdue only because the page was busy, so the verdict
+// waits for a new frame: one still pending runs before it.
+let wedgeCheckAskedAt = null;
+function checkForWedgedAnimationFrames(now = performance.now()) {
+  if (!animationLoopsWedged(now)) return;
+  if (wedgeCheckAskedAt != null && now - wedgeCheckAskedAt <= ANIMATION_FRAME_WEDGED_MS) return;
+  wedgeCheckAskedAt = now;
+  requestAnimationFrame(() => {
+    wedgeCheckAskedAt = null;
+    recoverWedgedAnimationFrames();
+  });
 }
 
 // Everything that needs doing when the page returns to the foreground. Hooked to
@@ -7333,6 +7413,7 @@ function applyCompassReading(heading, { trusted = false } = {}) {
     try { localStorage.setItem(COMPASS_PERMISSION_KEY, "granted"); } catch {}
   }
   state.compassLastEventAt = performance.now();
+  checkForWedgedAnimationFrames(state.compassLastEventAt);
 
   if (!Number.isFinite(state.compassHeading) && trusted) {
     completeCompassCalibration(heading);
@@ -7443,10 +7524,14 @@ function startCalibrationViewportSync() {
       if (viewportChanged) requestDraw();
     }
 
+    requestTick();
+  };
+  const requestTick = () => {
+    state.calibrationViewportSyncFrameRequestedAt = performance.now();
     state.calibrationViewportSyncFrame = requestAnimationFrame(tick);
   };
 
-  state.calibrationViewportSyncFrame = requestAnimationFrame(tick);
+  requestTick();
 }
 
 function stopCalibrationViewportSync() {
@@ -9642,6 +9727,7 @@ function nearbyFirstPersonFitZoom(browsing) {
 // it runs, so an older request's options never need merging.
 let pendingNearbyRefitOptions = null;
 let pendingNearbyRefitFrame = null;
+let pendingNearbyRefitFrameRequestedAt = null;
 
 function deferAnimatedNearbyRefit(options) {
   pendingNearbyRefitOptions = { ...options };
@@ -9650,7 +9736,7 @@ function deferAnimatedNearbyRefit(options) {
     pendingNearbyRefitFrame = null;
     if (!pendingNearbyRefitOptions) return;
     if (selectionCameraTransitionActive()) {
-      pendingNearbyRefitFrame = requestAnimationFrame(retry);
+      requestRetry();
       return;
     }
     const next = pendingNearbyRefitOptions;
@@ -9659,7 +9745,11 @@ function deferAnimatedNearbyRefit(options) {
     if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen || state.freePan)) return;
     alignHeadingUpNavigationViewport(next);
   };
-  pendingNearbyRefitFrame = requestAnimationFrame(retry);
+  const requestRetry = () => {
+    pendingNearbyRefitFrameRequestedAt = performance.now();
+    pendingNearbyRefitFrame = requestAnimationFrame(retry);
+  };
+  requestRetry();
 }
 
 function wideFramingVisibility(fromPoint, toPoint, focusRect) {
@@ -9714,7 +9804,8 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
       const viewport = viewportAbout(pivot, scale);
       if (showsBoth(viewport)) return viewport;
     }
-    if (scale <= floor) break;
+    // Written so that a NaN or infinite scale ends the search too: it must never be able to hang the page.
+    if (!(scale > floor) || !Number.isFinite(scale)) break;
   }
   return viewportAbout(toPoint, floor);
 }
@@ -11381,11 +11472,26 @@ function updateOverviewDirectionArrows({ snap = false } = {}) {
 // itself only re-sorts on a real turn, and selectOverview's own list-key check drops the
 // re-render when the new heading happens to leave the order alone.
 function refreshNearbyListForHeading() {
+  // A re-sort is already due: it reads whatever the heading is by then.
+  if (headingResortTimer != null) return;
   // A town category keeps its order (nearest first), whichever way the reader faces: nothing to re-sort.
   if (townCategoryScope()) return;
-  if (!syncNearbyListHeading()) return;
-  if (!isOverviewScreenActive()) return;
-  if (typeof selectOverview !== "function") return;
+  if (!nearbyListHeadingTurned()) return;
+  if (!isOverviewScreenActive() || typeof selectOverview !== "function") {
+    syncNearbyListHeading();
+    return;
+  }
+  // Turning quickly crosses the threshold many times a second, and each re-sort redraws the list.
+  const wait = headingResortAt + HEADING_RESORT_INTERVAL_MS - performance.now();
+  if (wait > 0) {
+    headingResortTimer = setTimeout(() => {
+      headingResortTimer = null;
+      refreshNearbyListForHeading();
+    }, wait);
+    return;
+  }
+  headingResortAt = performance.now();
+  syncNearbyListHeading();
   selectOverview();
 }
 

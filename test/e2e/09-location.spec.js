@@ -477,6 +477,22 @@ test.describe("Location and GPS — happy path", () => {
     });
   });
 
+  test.describe("the forest boundary fails to download", () => {
+    test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+    test("a visitor standing in the forest is not told they are far from it", async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await page.route(/\/data\/epping-forest-land\.geojson/, (route) => route.fulfill({ status: 503, body: "" }));
+      await gotoAndWaitForMap(page);
+      // The failed layer has landed, so the far-away check has run against it.
+      await page.waitForFunction(() => state.layers.some((layer) => layer.key === "forest") && hasRealLocation());
+      await expect(page.getByText("too far away to use the app fully")).toHaveCount(0);
+      await expect(page).toHaveURL(/\/nearby/);
+      expect(await page.evaluate(() => [isFarFromForest(), nearbyOrigin() === state.userLocation])).toEqual([false, true]);
+    });
+  });
+
   test.describe("beside the cattle in a forest town, beyond the walk from the forest land", () => {
     // Loughton's eastern meadows: about 1,400 m from the forest land, where the longhorns graze.
     test.use({ geolocation: { latitude: 51.639, longitude: 0.074, accuracy: 10 }, permissions: ["geolocation"] });

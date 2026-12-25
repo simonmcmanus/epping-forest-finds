@@ -673,6 +673,42 @@ test.describe("Nearby cues asked for during the hold", () => {
     await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toHaveCount(0);
   });
 
+  test("a finger resting on a placeholder row does not delay the real list", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    await page.locator(".nearby-skel-row").first().hover();
+    await page.mouse.down();
+    await fix(page);
+    await advanceUntil(page, () => rowsVisible(page));
+    await page.mouse.up();
+  });
+
+  // Bare /nearby keeps its own list on screen through the hold, so a row on it can be pressed as the hold ends.
+  test("a cue asked for during the hold is still drawn when a row is being pressed as the hold ends", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    // A tree the list can draw, asked for while the hold is on; the fix then lands beside it, so the live list shows its row.
+    const fixBesideTree = await page.evaluate(() => {
+      const { item } = headsUpSortedEntries(overviewItemsForActiveFilter()).find((entry) => entry.type === "tree" && !entry.outOfRadius);
+      nearbyCueRequest({ kind: "event", type: "tree", key: treeHashKey(item), topOnly: false, text: "cued" });
+      return { latitude: item.latitude, longitude: item.longitude, accuracy: 10 };
+    });
+    expect(await page.evaluate(() => Boolean(nearbyCue)), "the cue is waiting for the hold to end").toBe(true);
+    await page.locator("#inspectorBody .nearest-item").first().hover();
+    await page.mouse.down();
+    await page.evaluate((f) => window.__geo[0].ok({ coords: f, timestamp: Date.now() }), fixBesideTree);
+    // Past the point where the hold would end, with the press still on.
+    await page.clock.runFor(3000);
+    await page.locator("#inspectorTitle").hover();
+    await page.mouse.up();
+    await advanceUntil(page, () => page.evaluate(() => document.querySelector("#inspectorBody .nearest-cue") !== null));
+    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
+  });
+
   test("a cue whose row is not in the render at release is dropped, not drawn later", async ({ page }) => {
     await prepare(page);
     await page.goto("/app.html");

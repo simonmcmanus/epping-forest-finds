@@ -11,14 +11,16 @@ const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
  * selectOverview) rather than re-rendering the list directly.
  */
 async function faceHeading(page, heading) {
-  await page.evaluate(async (deg) => {
+  await page.evaluate((deg) => {
     state.compassHeadingTarget = deg;
     state.compassHeading = deg;
     state.renderedNavigationHeading = deg;
     state.compassLastEventAt = performance.now();
     refreshNearbyListForHeading();
-    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
   }, heading);
+  // Re-sorts are spaced out, so one may still be due: the list has settled once none is waiting.
+  await page.waitForFunction(() => headingResortTimer === null);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
 }
 
 /** The bearing from the user to each item the Nearby list is currently showing, in order. */

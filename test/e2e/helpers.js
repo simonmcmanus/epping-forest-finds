@@ -396,6 +396,9 @@ const holdBootReadsOpen = (page) => page.addInitScript(() => {
  * (the debounced overview refresh in js/loader.js), so what is found in the list stays attached.
  */
 async function waitForNearbyListStable(page) {
+  // state.dataLoaded is set while files are still downloading, and each one that lands queues another rebuild of the list.
+  await page.waitForFunction(() => state.dataLoaded);
+  await page.evaluate(() => mapDataHandOverSettled());
   await page.waitForFunction(() => state.dataLoaded && !document.querySelector(".nearby-skeleton") && !_nearbySkeletonHold && !overviewRefreshPending());
   await expect(page.locator("#loadingOverlay")).toBeHidden();
   await waitForUiToSettle(page);

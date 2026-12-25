@@ -332,6 +332,32 @@ test.describe("Free pan, pins and the Nearby view", () => {
   });
 });
 
+test.describe("Free pan, a release that never arrives", () => {
+  test("Recentre still works after a drag whose release was lost", async ({ page }) => {
+    await openNearby(page);
+    const anchor = await userOnScreen(page);
+    // A drag with no pointerup, pointercancel or lost capture: what an iOS system gesture leaves behind.
+    await page.evaluate(() => {
+      const rect = els.canvas.getBoundingClientRect();
+      const send = (type, dx) => els.canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: 4242, pointerType: "mouse", isPrimary: true, bubbles: true, cancelable: true,
+        clientX: rect.left + rect.width / 2 + dx, clientY: rect.top + rect.height * 0.25,
+      }));
+      send("pointerdown", 0);
+      for (let i = 1; i <= 8; i++) send("pointermove", -20 * i);
+    });
+    expect(await page.evaluate(() => state.anchoredDragHold), "an anchored drag is in progress").toBe(true);
+
+    await page.getByRole("button", { name: "Recentre map" }).click();
+
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expect.poll(async () => {
+      const at = await userOnScreen(page);
+      return Math.hypot(at.x - anchor.x, at.y - anchor.y);
+    }).toBeLessThan(3);
+  });
+});
+
 test.describe("Free pan, repeated drags and the way out", () => {
   test("a tap does not enter free pan or pause the pins for a pan", async ({ page }) => {
     const box = await openNearby(page);
@@ -2473,7 +2499,10 @@ test.describe("Free pan on a selected place", () => {
     const centre = await mid(0, 0);
     const world = await page.evaluate((c) => { const p = canvasPoint({ clientX: c.x, clientY: c.y }); return screenToWorld(p.x, p.y); }, centre);
     await touch([["pointerdown", 6101, -30, 0], ["pointerdown", 6102, 30, 0]]);
-    await touch([["pointermove", 6102, 60, 0], ["pointermove", 6101, -60, 0], ["pointermove", 6102, 90, 0], ["pointermove", 6101, -90, 0]]);
+    // A touch screen reports each finger in turn a few px at a time, so their middle never strays far from where it was.
+    const spread = [];
+    for (let x = 33; x <= 90; x += 3) spread.push(["pointermove", 6102, x, 0], ["pointermove", 6101, -x, 0]);
+    await touch(spread);
     await waitForFrames(page, 3);
     expect(await page.evaluate((sc) => ({ big: state.viewport.scale > sc * 1.5, free: state.freePan }), before)).toEqual({ big: true, free: true });
     const dpr = await page.evaluate(() => pixelRatio());
@@ -3435,3 +3464,53 @@ test.describe("Map reach", () => {
   });
 });
 
+
+// iOS can swallow a finger's release altogether (a system edge gesture), so no pointerup, pointercancel or
+// lostpointercapture ever arrives. The next finger to touch is the primary one, which proves the old one is gone.
+test.describe("A finger whose release was lost", () => {
+  // Dispatches touch pointer events at offsets from the middle of the clear map above the sheet.
+  const touches = (page, events) => page.evaluate((list) => {
+    const canvas = els.canvas;
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    const rect = canvas.getBoundingClientRect();
+    for (const [type, pointerId, isPrimary, dx, dy] of list) {
+      canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId, isPrimary, pointerType: "touch", bubbles: true, cancelable: true,
+        clientX: rect.left + rect.width / 2 + dx, clientY: rect.top + rect.height * 0.25 + dy,
+      }));
+    }
+  }, events);
+
+  const oneFingerDrag = (id) => [
+    ["pointerdown", id, true, 0, 0],
+    ...[1, 2, 3, 4, 5, 6].map((i) => ["pointermove", id, true, -20 * i, -10 * i]),
+    ["pointerup", id, true, -120, -60],
+  ];
+
+  for (const [name, lost] of [
+    ["one finger", [["pointerdown", 7001, true, 30, 0]]],
+    ["a two-finger pinch", [["pointerdown", 7001, true, -40, 0], ["pointerdown", 7002, false, 40, 0]]],
+  ]) {
+    test(`the next finger still pans the map after ${name} never reports lifting`, async ({ page }) => {
+      await openNearby(page);
+      await touches(page, lost);
+      const before = await page.evaluate(() => ({ ...state.viewport, radius: state.walkingDistanceMinutes }));
+      await touches(page, oneFingerDrag(7003));
+      const after = await page.evaluate(() => ({
+        ...state.viewport, radius: state.walkingDistanceMinutes, free: state.freePan, held: state.activePointers.size,
+      }));
+      expect(after.free, "the drag pans the map").toBe(true);
+      expect(before.tx - after.tx, "the map followed the finger").toBeGreaterThan(80);
+      expect(after.radius, "it is not taken for a pinch").toBeCloseTo(before.radius, 5);
+      expect(after.held).toBe(0);
+    });
+  }
+
+  test("the next tap still moves the browse point", async ({ page }) => {
+    await openNearby(page);
+    await touches(page, [["pointerdown", 7001, true, 30, 0]]);
+    await touches(page, [["pointerdown", 7003, true, -150, -20], ["pointerup", 7003, true, -150, -20]]);
+    await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor || state.selected))).toBe(true);
+  });
+});

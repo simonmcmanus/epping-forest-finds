@@ -1762,6 +1762,8 @@ function handleNearestListArrowKey(event) {
 // covers the browsers that honour it; cancelling these two events covers the rest.
 function setupRailPressGuards() {
   const railControlSelector = ".filter-rail button";
+  // A held list row keeps the list still (overviewListIsHeld, js/inspector.js).
+  for (const type of ["pointerdown", "pointerup", "pointercancel"]) window.addEventListener(type, noteOverviewListPress, { capture: true, passive: true });
   // Hovering a walk card (mouse) fades the other walks' lines on the map so that walk stands out; leaving the card restores them.
   els.inspectorBody.addEventListener("pointerover", (event) => {
     if (event.pointerType !== "mouse" || typeof setWalkFocus !== "function") return;
@@ -3622,6 +3624,8 @@ function mapGesturePolicyNow() {
 // middle moving pans. The radius, the list and the free pan itself are left alone; the pins stay
 // hidden for it and one rescan runs when it settles. Wheel steps do the same through zoomAt.
 const FREE_PAN_GESTURE_IDLE_MS = 1500;
+// Safari's gesture events give a scale and no finger distance: read as fingers this far apart (CSS px).
+const GESTURE_PINCH_SPAN_PX = 200;
 let _freePanGestureWatchdog = null;
 
 function freePanZoomFocus(point) {
@@ -3641,15 +3645,38 @@ function startFreePanPinch(kind, point, distance) {
     // It is the same pinch, so the pan-limit allowance recorded when it began stands (the view has only been held
     // within it since); a fresh one would be taken from a view the limit already shaped.
     if (kind === "gesture" && state.freePanPinch.kind === "gesture") {
+      state.freePanPinch.from = point;
       const focus = freePanZoomFocus(point);
       const live = state.freePanPinch;
       live.baseScale = state.viewport.scale;
       live.baseDistance = distance;
+      live.ratioBase = 1;
       live.world = focus.world;
       live.offset = { x: focus.at.x - point.x, y: focus.at.y - point.y };
     }
     return;
   }
+  // Fingers that only rest on the map (a hand holding the phone up) must not stop it following the reader: where the
+  // gesture would start a free pan, which holds the map's heading still, it waits for them to move (freePanPinchMoved).
+  const waiting = !state.freePan && freePanEligible() && !townMapShowing();
+  state.freePanPinch = {
+    kind,
+    waiting,
+    baseDistance: distance,
+    span: kind === "pointers" ? distance : GESTURE_PINCH_SPAN_PX,
+    from: point,
+    // The screen it began on: leaving it ends the pinch even where no free pan exists to end it (reconcileFreePan).
+    screen: freePanScreenKey(),
+  };
+  if (!waiting) takeCameraForPinch();
+}
+
+// The pinch takes the camera, from the view on screen now and the fingers' middle (pinch.from), so the ground under them
+// then stays under them.
+function takeCameraForPinch() {
+  const pinch = state.freePanPinch;
+  const point = pinch.from;
+  pinch.waiting = false;
   // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
   // recentre button) to begin: the pinch just zooms the map where it is.
   if (freePanEligible() && !townMapShowing()) beginFreePan();
@@ -3658,24 +3685,48 @@ function startFreePanPinch(kind, point, distance) {
   cancelZoomChase();
   beginPanLimitGesture();
   const focus = freePanZoomFocus(point);
-  state.freePanPinch = {
-    kind,
-    baseScale: state.viewport.scale,
-    baseDistance: distance,
-    world: focus.world,
-    // The screen it began on: leaving it ends the pinch even where no free pan exists to end it (reconcileFreePan).
-    screen: freePanScreenKey(),
-    // How far the fingers' middle sits from the point the zoom is anchored on (non-zero only on the fallback).
-    offset: { x: focus.at.x - point.x, y: focus.at.y - point.y },
-  };
+  pinch.baseScale = state.viewport.scale;
+  if (pinch.gestureBaseScale != null) {
+    pinch.gestureBaseScale = pinch.baseScale;
+    // Safari's scale runs from its gesturestart, so it has the same slop to take off.
+    pinch.gestureRatioBase = pinch.ratioBase || 1;
+  }
+  pinch.world = focus.world;
+  // How far the fingers' middle sits from the point the zoom is anchored on (non-zero only on the fallback).
+  pinch.offset = { x: focus.at.x - point.x, y: focus.at.y - point.y };
   beginZoomGesture("freePanPinch");
   // The pin pause above already hides the pins; nothing in the radius or list changes.
+}
+
+// Whether two fingers have really pinched or moved together, by the same slop that tells a drag from a tap.
+function freePanPinchMoved(pinch, ratio, point) {
+  const moved = Math.hypot(point.x - pinch.from.x, point.y - pinch.from.y) / pixelRatio();
+  return moved > TOUCH_TAP_SLOP_PX || Math.abs(ratio - 1) * pinch.span > TOUCH_TAP_SLOP_PX;
+}
+
+// The slop a waiting pinch crossed told it from a resting hand, so it is not then zoomed or panned in one step: only
+// what is past it applies, to the spread and to the fingers' middle alike, as with a finger drag.
+function spendPinchSlop(pinch, ratio, point) {
+  const grown = (ratio - 1) * pinch.span;
+  const pinched = Math.abs(grown) > TOUCH_TAP_SLOP_PX;
+  pinch.ratioBase = pinched ? 1 + (Math.sign(grown) * TOUCH_TAP_SLOP_PX) / pinch.span : ratio;
+  const dx = point.x - pinch.from.x;
+  const dy = point.y - pinch.from.y;
+  const carried = Math.hypot(dx, dy);
+  const reach = TOUCH_TAP_SLOP_PX * pixelRatio();
+  if (carried <= reach) pinch.from = point;
+  else pinch.from = { x: pinch.from.x + (dx / carried) * reach, y: pinch.from.y + (dy / carried) * reach };
 }
 
 function applyFreePanPinch(ratio, point) {
   const pinch = state.freePanPinch;
   if (!pinch || !(ratio > 0) || !Number.isFinite(ratio)) return;
-  const scale = clamp(pinch.baseScale * ratio, freePanScaleFloor(pinch.baseScale), freePanScaleCeiling(pinch.baseScale));
+  if (pinch.waiting) {
+    if (!freePanPinchMoved(pinch, ratio, point)) return;
+    spendPinchSlop(pinch, ratio, point);
+    takeCameraForPinch();
+  }
+  const scale = clamp(pinch.baseScale * (ratio / (pinch.ratioBase || 1)), freePanScaleFloor(pinch.baseScale), freePanScaleCeiling(pinch.baseScale));
   const to = viewportTranslationFor(pinch.world, { x: point.x + pinch.offset.x, y: point.y + pinch.offset.y }, scale);
   state.viewport.scale = scale;
   state.viewport.tx = to.tx;
@@ -3696,6 +3747,24 @@ function updateFreePanPinch() {
   const mid = currentPinchMidpoint();
   if (!pinch || pinch.kind !== "pointers" || distance == null || !mid || !pinch.baseDistance) return;
   applyFreePanPinch(distance / pinch.baseDistance, mid);
+}
+
+// The pinch is the first two fingers down. When one of them lifts with a third still on the map, it is measured afresh
+// from the new pair: against the old pair's spread, fingers that have not moved would read as a zoom.
+function rebaseFreePanPinch() {
+  const pinch = state.freePanPinch;
+  const distance = currentPinchDistance();
+  const mid = currentPinchMidpoint();
+  if (!pinch || pinch.kind !== "pointers" || !distance || !mid) return;
+  pinch.baseDistance = distance;
+  pinch.span = distance;
+  pinch.from = mid;
+  if (pinch.waiting) return;
+  // A pinch already zooming carries on from the view it has reached, about the new pair's middle.
+  const focus = freePanZoomFocus(mid);
+  pinch.world = focus.world;
+  pinch.offset = { x: focus.at.x - mid.x, y: focus.at.y - mid.y };
+  pinch.ratioBase = pinch.baseScale / state.viewport.scale;
 }
 
 function endFreePanPinch({ settle = true } = {}) {
@@ -4324,8 +4393,15 @@ function setupMapCanvasHandlers() {
     els.walkBackButton.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
     els.walkBackButton.addEventListener("click", walkBackToRoute);
   }
+  // A finger whose release was lost is let go by the next primary press of its kind, wherever that lands: Recentre, the
+  // sheet and the tab bar all wait on it. In the capture phase, so it goes before anything reads the pointers.
+  document.addEventListener("pointerdown", (event) => {
+    if (event.isPrimary) endStaleMapPointers(event.pointerType);
+  }, { capture: true });
   els.canvas.addEventListener("pointerdown", (event) => {
     if (tapDebug) tapDebug.press(event);
+    // A map that has stopped painting after a dropped frame starts again under this finger.
+    checkForWedgedAnimationFrames();
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
     // to chase on, it would keep resizing the ring under the finger, and cancelled without
     // ending it the gesture would never finish (stale target, notice and settle never run).
@@ -4340,7 +4416,7 @@ function setupMapCanvasHandlers() {
     // A new press on a free-panned map holds the pins hidden until it lets go and settles again.
     if (state.freePan) clearPanSettleTimer();
     capturePointerSafely(els.canvas, event.pointerId);
-    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
 
     if (state.activePointers.size >= 2) {
       // A second (or third+) touch point arrived -- stop any single-finger drag in progress
@@ -4380,7 +4456,7 @@ function setupMapCanvasHandlers() {
 
   els.canvas.addEventListener("pointermove", (event) => {
     if (!state.activePointers.has(event.pointerId)) return;
-    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
 
     if (state.freePanPinch) {
       updateFreePanPinch();
@@ -4482,10 +4558,13 @@ function setupMapCanvasHandlers() {
   // Shared tail of pointerup/pointercancel. Whichever fingers are left on the glass decide what
   // happens next -- a gesture is only really over once state.activePointers is empty.
   function endMapPointer(event) {
+    const place = Array.from(state.activePointers.keys()).indexOf(event.pointerId);
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
     const wasRingPinch = state.pinchActive || _ringPinchEndedEarly;
+    const pinchNeverMoved = Boolean(state.freePanPinch && state.freePanPinch.waiting);
     if (state.activePointers.size === 0) _ringPinchEndedEarly = false;
+    if (state.activePointers.size >= 2 && (place === 0 || place === 1)) rebaseFreePanPinch();
     if (state.activePointers.size < 2) {
       endNearbyRadiusPinch();
       // Only the pinch the pointers started: a Safari gesture pinch ends on its own gestureend (or its
@@ -4498,6 +4577,7 @@ function setupMapCanvasHandlers() {
           // watchdog, ends it.
           pinch.kind = "gesture";
           pinch.baseScale = pinch.gestureBaseScale;
+          pinch.ratioBase = pinch.gestureRatioBase || 1;
           armFreePanGestureWatchdog();
         } else endFreePanPinch();
       }
@@ -4511,9 +4591,10 @@ function setupMapCanvasHandlers() {
       // stays as it is: this gesture already counts as a drag, never a tap.
       const [remaining] = Array.from(state.activePointers.values());
       state.moved = true;
-      if (wasRingPinch || (state.freePanPinch && state.freePanPinch.kind === "gesture")) {
-        // A radius pinch only resizes the ring, and a pinch Safari's gesture still owns keeps zooming: the leftover
-        // finger must not pan (a drag started now would be stale by the time the gesture ends) until it clearly moves.
+      if (wasRingPinch || pinchNeverMoved || (state.freePanPinch && state.freePanPinch.kind === "gesture")) {
+        // A radius pinch only resizes the ring, two fingers that only rested on the map have not asked to pan, and a pinch
+        // Safari's gesture still owns keeps zooming: the leftover finger must not pan (a drag started now would be stale by
+        // the time the gesture ends) until it clearly moves.
         state.pinchHandover = { x: remaining.x, y: remaining.y };
         return;
       }
@@ -4531,6 +4612,20 @@ function setupMapCanvasHandlers() {
     } else if (wasHeld && state.moved) {
       returnAnchoredMapAfterDrag();
     }
+  }
+
+  // A primary pointer goes down only when no other pointer of its type is down, so any still held is one whose
+  // pointerup/pointercancel/lostpointercapture never arrived (an iOS system gesture can swallow all three). Left in
+  // place it would make every later finger a second finger: a pinch that never pans or taps. Each is ended the way
+  // its own release would end it. Other types (a mouse held while a finger touches) are left alone.
+  function endStaleMapPointers(pointerType) {
+    const stale = Array.from(state.activePointers).filter(([, pointer]) => pointer.type === pointerType);
+    if (!stale.length) return;
+    // Safari's gesture over these fingers is over too: the pinch ends with them rather than being handed to it.
+    if (state.freePanPinch) delete state.freePanPinch.gestureBaseScale;
+    for (const [pointerId] of stale) endMapPointer({ pointerId });
+    if (state.activePointers.size === 0) state.multiTouchOccurred = false;
+    state.walkLongPressed = false;
   }
 
   els.canvas.addEventListener("pointerup", (event) => {
@@ -4610,7 +4705,10 @@ function setupMapCanvasHandlers() {
       if (live && live.kind === "gesture") armFreePanGestureWatchdog();
       // Remember where the camera was when Safari's gesture began (every gesturestart refreshes it): its `scale` is relative to that, and if the
       // browser then claims the touches (pointercancel) the gesture takes the pinch over from here.
-      else if (live) live.gestureBaseScale = state.viewport.scale;
+      else if (live) {
+        live.gestureBaseScale = state.viewport.scale;
+        live.gestureRatioBase = 1;
+      }
       return;
     }
     if (!zoomInputResizesNearbyRadius()) return;
@@ -4831,14 +4929,54 @@ function setupInspectorDragResize() {
 
   // The map is re-fitted once, on release, rather than on every pointer move: re-fitting the
   // camera per frame while the sheet is still following the finger made the map behind jump.
-  function finishResize(event) {
+  function finishResize(event, { animate = true, refit = true } = {}) {
     if (!state.inspectorDragging) return;
     state.inspectorDragging = false;
     els.inspector.classList.remove("is-dragging");
     dragHandle.classList.remove("dragging");
     if (event && event.pointerId != null) releasePointerSafely(dragHandle, event.pointerId);
-    recenterMap({ animate: true, durationMs: 240 });
+    if (refit) recenterMap({ animate, durationMs: 240 });
   }
+
+  // A press on the map stops any camera move before its first frame, so when such a press is what lets go of the sheet,
+  // the refit waits for it to lift. A tap is answered first, against the map as it is on screen, and the map is framed for
+  // the new height only if the tap started no selection, browse spot or camera move of its own. A drag or pinch keeps the
+  // camera it has taken.
+  function refitOnceMapPressLifts() {
+    const tapOutcome = () => [state.selected, state.nearbyAnchor, state.viewportAnimationTo,
+      state.viewport.scale, state.viewport.tx, state.viewport.ty];
+    const lifted = (event) => {
+      document.removeEventListener("pointerup", lifted, true);
+      document.removeEventListener("pointercancel", lifted, true);
+      // Read before the canvas resets them for the next gesture.
+      if (state.moved || state.multiTouchOccurred) return;
+      // This is the capture phase, before the canvas handles the lift; the listener added here runs after it.
+      const before = tapOutcome();
+      document.addEventListener(event.type, () => {
+        if (tapOutcome().every((value, i) => value === before[i])) recenterMap({ animate: true, durationMs: 240 });
+      }, { once: true });
+    };
+    document.addEventListener("pointerup", lifted, true);
+    document.addEventListener("pointercancel", lifted, true);
+  }
+
+  // A blur with the page still on screen (a call banner, Control Centre) is seen, so the fit eases.
+  let blurRefit = null;
+  const finishResizeBlurred = () => {
+    if (!state.inspectorDragging) return;
+    finishResize(null);
+    blurRefit = state.viewportAnimationTo;
+  };
+
+  // The page is going away: a sheet still held is fitted at once, and so is the ease a blur began just before, as a move
+  // still in flight then is dropped on return.
+  const finishResizeUnseen = () => {
+    finishResize(null, { animate: false });
+    if (!blurRefit || state.viewportAnimationTo !== blurRefit) return;
+    stopViewportAnimation();
+    Object.assign(state.viewport, { scale: blurRefit.scale, tx: blurRefit.tx, ty: blurRefit.ty });
+    requestDraw();
+  };
 
   dragHandle.addEventListener("pointerdown", (event) => {
     if (!isBottomSheetLayout()) return;
@@ -4850,6 +4988,7 @@ function setupInspectorDragResize() {
     state.inspectorDragStart = {
       y: event.clientY,
       heightPercent: state.inspectorHeightPercent || 50,
+      pointerType: event.pointerType,
     };
     dragHandle.classList.add("dragging");
   });
@@ -4863,6 +5002,20 @@ function setupInspectorDragResize() {
 
   dragHandle.addEventListener("pointerup", finishResize);
   dragHandle.addEventListener("pointercancel", finishResize);
+  // The release can be lost (an iOS system gesture swallows it), and a sheet left held stops the map following the
+  // compass. Losing the pointer or the page ends the drag, and so does the next primary press of the same kind.
+  dragHandle.addEventListener("lostpointercapture", finishResize);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") finishResizeUnseen();
+  });
+  window.addEventListener("blur", finishResizeBlurred);
+  window.addEventListener("pagehide", finishResizeUnseen);
+  document.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || !state.inspectorDragging || event.pointerType !== state.inspectorDragStart.pointerType) return;
+    const onMap = event.target === els.canvas;
+    finishResize(null, { refit: !onMap });
+    if (onMap) refitOnceMapPressLifts();
+  }, { capture: true });
 
   dragHandle.addEventListener("keydown", (event) => {
     if (!isBottomSheetLayout()) return;
