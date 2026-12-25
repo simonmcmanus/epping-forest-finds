@@ -33,10 +33,7 @@ enum SessionStore {
         guard SecItemCopyMatching(search as CFDictionary, &found) == errSecSuccess,
               let data = found as? Data,
               let session = try? JSONDecoder().decode(ClipSession.self, from: data) else { return nil }
-        if session.isExpired {
-            clear()
-            return nil
-        }
+        // An expired one too: ClipModel ends it, and says so.
         return session
     }
 

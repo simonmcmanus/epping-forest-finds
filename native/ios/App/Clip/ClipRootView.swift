@@ -35,9 +35,10 @@ struct ClipRootView: View {
             EmptyView()
         case .noSign:
             MessageScreen(title: "Scan a trail sign", detail: "Point your camera at the QR code on a trail sign.")
-        case .signIn(let failed):
-            MessageScreen(title: "Sign in to Epping Forest Finds", detail: failed ? "Sign-in didn’t work. Please try again." : nil,
-                          button: "Sign in", action: { model.signIn() }, notNow: { model.showWebsite() })
+        case .signIn(let note):
+            MessageScreen(title: "Sign in to Epping Forest Finds", detail: detail(note),
+                          button: "Sign in", action: { model.signIn() },
+                          notNow: model.hasSign ? { model.showWebsite() } : nil, privacy: true)
         case .working(let label):
             ProgressView(label)
         case .checkFailed:
@@ -49,6 +50,15 @@ struct ClipRootView: View {
         case .websiteFailed:
             MessageScreen(title: "Couldn’t load the page", detail: "Check your connection and try again.",
                           button: "Try again", action: { model.showWebsite() })
+        }
+    }
+
+    private func detail(_ note: ClipModel.SignInNote) -> String? {
+        switch note {
+        case .plain: return nil
+        case .failed: return "Sign-in didn’t work. Please try again."
+        case .ended: return "Your sign-in ended. Sign in again."
+        case .deleted: return "Your account has been deleted and you have been signed out."
         }
     }
 
@@ -79,12 +89,20 @@ private struct AccountBar: View {
     }
 }
 
+private struct PrivacyLink: View {
+    var body: some View {
+        // A Link leaves for Safari.
+        Link("Privacy", destination: BetaAPI.base.appendingPathComponent("terms.html"))
+            .frame(minHeight: 44)
+    }
+}
+
 /// Signing out and deleting the account (App Store guideline 5.1.1(v)), worded as the website's Settings.
 private struct AccountScreen: View {
     @ObservedObject var model: ClipModel
     @State private var confirming = false
 
-    private var busy: Bool { model.account == .signingOut || model.account == .deleting }
+    private var busy: Bool { model.wiping || model.account == .signingOut || model.account == .deleting }
     private var over: Bool { model.account == .deleted || model.account == .ended }
 
     private var message: String? {
@@ -105,18 +123,27 @@ private struct AccountScreen: View {
                 if busy {
                     Section { ProgressView(model.account == .deleting ? "Deleting…" : "Signing out…") }
                 }
+                if model.account == .ended {
+                    Section {
+                        Button("Sign in") { model.signIn() }
+                            .disabled(busy || model.signingIn)
+                    }
+                }
                 if !over {
                     Section {
                         Button("Sign out") { model.signOut() }
-                            .disabled(busy)
+                            .disabled(busy || model.signingIn)
+                    } footer: {
+                        Text("Signing out also clears what this App Clip saved on this iPhone, including your progress and any reports not yet sent.")
                     }
                     Section {
                         Button("Delete account", role: .destructive) { confirming = true }
-                            .disabled(busy)
+                            .disabled(busy || model.signingIn)
                     } footer: {
                         Text("Delete your account and everything we hold for it.")
                     }
                 }
+                Section { PrivacyLink() }
             }
             .navigationTitle("Account")
             .navigationBarTitleDisplayMode(.inline)
@@ -130,7 +157,7 @@ private struct AccountScreen: View {
                 Button("Keep it", role: .cancel) {}
                 Button("Yes, delete it", role: .destructive) { model.deleteAccount() }
             } message: {
-                Text("This removes your sign-in, coins, reports and photos from our servers. It can't be undone.")
+                Text("This removes your sign-in, coins, reports and photos from our servers, and clears what this App Clip saved on this iPhone, including your progress and any reports not yet sent. It can't be undone.")
             }
         }
         .interactiveDismissDisabled(busy)
@@ -149,6 +176,7 @@ private struct MessageScreen: View {
     var button: String?
     var action: () -> Void = {}
     var notNow: (() -> Void)?
+    var privacy = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -169,6 +197,10 @@ private struct MessageScreen: View {
             if let notNow = notNow {
                 Button("Not now", action: notNow)
                     .controlSize(.large)
+            }
+            if privacy {
+                PrivacyLink()
+                    .font(.footnote)
             }
         }
         .multilineTextAlignment(.center)

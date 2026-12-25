@@ -9,6 +9,7 @@ struct ClipApp: App {
     var body: some Scene {
         WindowGroup {
             ClipRootView(model: model)
+                .task { model.endExpiredSession() }
                 // The invocation URL, both on a cold launch and when a second sign is scanned.
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     model.open(activity.webpageURL)

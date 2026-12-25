@@ -11,7 +11,7 @@ enum AccountDeletion {
 enum BetaAccess {
     case member
     case notMember
-    case signedOut // the server no longer accepts the token
+    case signedOut(deleted: Bool) // the server no longer accepts the token; deleted: the account has gone
     case unknown   // offline, an error, or the server could not tell: never reported as "not a member"
 }
 
@@ -39,6 +39,7 @@ enum BetaAPI {
 
     private struct Me: Decodable {
         let signedIn: Bool
+        let accountDeleted: Bool?
     }
 
     private struct Deletion: Decodable {
@@ -86,6 +87,12 @@ enum BetaAPI {
         if features.unsure == true { return .unknown }
         // /api/features answers "no" for a revoked or unreadable token too, so ask who the token is before saying no.
         guard let me: Me = await get("api/auth/me", token: token) else { return .unknown }
-        return me.signedIn ? .notMember : .signedOut
+        return me.signedIn ? .notMember : .signedOut(deleted: me.accountDeleted == true)
+    }
+
+    /// Nil while the token is still accepted, or when that cannot be told; otherwise whether the account was deleted.
+    static func signedOut(token: String) async -> Bool? {
+        guard let me: Me = await get("api/auth/me", token: token), !me.signedIn else { return nil }
+        return me.accountDeleted == true
     }
 }

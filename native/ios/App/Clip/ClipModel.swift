@@ -7,13 +7,21 @@ import WebKit
 final class ClipModel: ObservableObject {
     enum Screen: Equatable {
         case noSign          // opened without a sign's address
-        case signIn(failed: Bool)
+        case signIn(SignInNote)
         case working(String)
         case walk(URL)       // a member's view
         case website(URL)    // not signed in by choice, or not a member
         case checkFailed     // could not tell: offline or an error
         case walkFailed      // a member, but the page did not load
         case websiteFailed
+    }
+
+    /// Why the sign-in screen is up.
+    enum SignInNote: Equatable {
+        case plain
+        case failed   // the last attempt did not work
+        case ended    // the token expired or is no longer accepted
+        case deleted  // the account has gone
     }
 
     /// Where the account screen has got to.
@@ -28,13 +36,16 @@ final class ClipModel: ObservableObject {
     /// Whether a token is held: every screen then offers the account screen.
     @Published private(set) var signedIn = SessionStore.load() != nil
     @Published private(set) var account: AccountStep = .ready
+    @Published private(set) var signingIn = false
+    /// The token has been forgotten and the web view's data is still being removed.
+    @Published private(set) var wiping = false
     @Published var showingAccount = false
 
     private var invocation: WalkInvocation?
     private let signInSheet = SignIn()
     private var attempt = 0
-    private var signingIn = false
-    private var accountBusy: Bool { account == .signingOut || account == .deleting }
+    var hasSign: Bool { invocation != nil }
+    private var accountBusy: Bool { wiping || account == .signingOut || account == .deleting }
 
     func open(_ url: URL?) {
         guard let url = url, let next = WalkInvocation(url: url) else { return }
@@ -42,15 +53,29 @@ final class ClipModel: ObservableObject {
         check()
     }
 
+    /// On launch: an expired token is ended even when no sign has been scanned.
+    func endExpiredSession() {
+        guard !accountBusy, SessionStore.load()?.isExpired == true else { return }
+        end(.ended)
+    }
+
     func check() {
         // Nothing loads while signing out or deleting; a sign scanned meanwhile is picked up afterwards.
-        guard !accountBusy, let sign = invocation else { return }
+        guard !accountBusy else { return }
         attempt += 1
         let mine = attempt
         let stored = SessionStore.load()
+        if stored?.isExpired == true {
+            end(.ended)
+            return
+        }
         signedIn = stored != nil
+        guard let sign = invocation else {
+            screen = .noSign
+            return
+        }
         guard let session = stored else {
-            screen = .signIn(failed: false)
+            screen = .signIn(.plain)
             return
         }
         screen = .working("Checking your account…")
@@ -62,10 +87,8 @@ final class ClipModel: ObservableObject {
             case .member: screen = .walk(sign.pageURL)
             case .notMember: screen = .website(sign.pageURL)
             case .unknown: screen = .checkFailed
-            case .signedOut:
-                SessionStore.clear()
-                signedIn = false
-                screen = .signIn(failed: false)
+            // Also how a deletion whose answer was lost is found out.
+            case .signedOut(let deleted): await discardSession(deleted ? .deleted : .ended)
             }
         }
     }
@@ -77,8 +100,9 @@ final class ClipModel: ObservableObject {
         screen = .website(sign.pageURL)
     }
 
-    /// From the sign-in screen, or from the web page's own sign-in link. Over a web page the sheet leaves the
-    /// page where it is, so cancelling returns to it. A stored token means they are asking to switch account.
+    /// From the sign-in screen, the account screen once a sign-in has ended, or the web page's own sign-in link.
+    /// Over a web page the sheet leaves the page where it is, so cancelling returns to it. A stored token means
+    /// they are asking to switch account.
     func signIn() {
         guard !signingIn, !accountBusy else { return }
         signingIn = true
@@ -93,12 +117,17 @@ final class ClipModel: ObservableObject {
                 let session = try await signInSheet.run(freshAccount: freshAccount)
                 SessionStore.save(session)
                 SessionStore.needsFreshSignIn = false
+                showingAccount = false
+                account = .ready
                 // A sign scanned while the sheet was up is checked now that there is a session.
                 check()
             } catch SignIn.Failure.cancelled {
                 if mine == attempt { screen = back }
             } catch {
-                if mine == attempt { screen = .signIn(failed: true) }
+                if mine == attempt {
+                    showingAccount = false
+                    screen = .signIn(.failed)
+                }
             }
         }
     }
@@ -112,13 +141,13 @@ final class ClipModel: ObservableObject {
     func signOut() {
         guard !accountBusy, !signingIn else { return }
         account = .signingOut
+        attempt += 1 // a membership check still running must not load a page or clear anything
         let session = SessionStore.load()
         Task {
             if let session = session {
                 Task { await BetaAPI.logout(token: session.token) }
             }
-            await discardSession()
-            account = .ready
+            await discardSession(nil)
             showingAccount = false
         }
     }
@@ -126,30 +155,45 @@ final class ClipModel: ObservableObject {
     /// Only a sure "deleted" says so. Anything unfinished or unheard keeps the token, so it can be sent again.
     func deleteAccount() {
         guard !accountBusy, !signingIn else { return }
-        guard let session = SessionStore.load() else {
-            signedIn = false
-            account = .ended
+        guard let session = SessionStore.load(), !session.isExpired else {
+            end(.ended)
             return
         }
         account = .deleting
+        attempt += 1 // as for signing out
         let sign = invocation
         Task {
-            switch await BetaAPI.deleteAccount(token: session.token) {
-            case .deleted:
-                await discardSession()
-                account = .deleted
-            case .signedOut:
-                await discardSession()
-                account = .ended
-            case .failed:
+            let result = await BetaAPI.deleteAccount(token: session.token)
+            if result == .deleted {
+                await discardSession(.deleted)
+                return
+            }
+            // The answer may have been lost, or the token refused: /api/auth/me says whether the account has gone.
+            if let deleted = await BetaAPI.signedOut(token: session.token) {
+                await discardSession(deleted ? .deleted : .ended)
+            } else if result == .signedOut {
+                await discardSession(.ended)
+            } else {
                 account = .failed
-                if invocation != sign { check() }
+                // The check this interrupted, or a sign scanned meanwhile, is picked up now.
+                if case .working = screen {
+                    check()
+                } else if invocation != sign {
+                    check()
+                }
             }
         }
     }
 
-    /// Forgets the token and what the web view stored, and leaves any web page.
-    private func discardSession() async {
+    private func end(_ note: SignInNote) {
+        Task { await discardSession(note) }
+    }
+
+    /// Forgets the token and everything the web view stored, leaves any web page, and has the next sign-in ask
+    /// who is signing in. `note` says why, when the person did not ask to sign out.
+    private func discardSession(_ note: SignInNote?) async {
+        guard !wiping else { return }
+        wiping = true
         attempt += 1 // a membership answer still on its way is stale
         SessionStore.clear()
         SessionStore.needsFreshSignIn = true
@@ -158,7 +202,15 @@ final class ClipModel: ObservableObject {
         screen = .working("Signing out…")
         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                                                       modifiedSince: .distantPast)
-        screen = invocation == nil ? .noSign : .signIn(failed: false)
+        wiping = false
+        if let note = note {
+            // Offers Sign in, sign or no sign.
+            screen = .signIn(note)
+            account = note == .deleted ? .deleted : .ended
+        } else {
+            screen = invocation == nil ? .noSign : .signIn(.plain)
+            account = .ready
+        }
     }
 
     func pageDidFail() {
