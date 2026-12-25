@@ -229,6 +229,22 @@ function setupSettingsSiriRow() {
   Native.siri.available().then((available) => { section.hidden = !available; });
 }
 
+// How to add the "Around you" widget, in the iPhone app only (spec/spec-native.md "iPhone widgets").
+function widgetSettingsHtml() {
+  return `<section class="settings-section">
+      <h3 class="settings-section-title">Widget</h3>
+      <p class="settings-description">See what is around you without opening the app.</p>
+      <details class="settings-troubleshooting">
+        <summary>Add the widget</summary>
+        <div class="settings-refresh">
+        <p class="settings-description"><strong>Home Screen</strong>. Touch and hold an empty space until the icons jiggle. Tap Edit, then Add Widget (on some iPhones, the + button). Choose Epping Forest Finds, pick small, medium or large, then tap Add Widget.</p>
+        <p class="settings-description"><strong>Lock Screen</strong>. Touch and hold the Lock Screen, tap Customise, then Lock Screen. Tap the space below the time, choose Epping Forest Finds and add Around you.</p>
+        <p class="settings-description">The widget needs iOS 17 or later.</p>
+        </div>
+      </details>
+    </section>`;
+}
+
 // --- Keep screen on (spec/spec-native.md "Walking aids") ----------------------------------------------------------------
 // The whole app holds the screen awake while it is in front, unless the Settings switch is off. The app holds it through
 // Native.keepAwake; the website through the Screen Wake Lock API.
@@ -364,6 +380,7 @@ function settingsFormHtml() {
       <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
       <button id="settingsMapSetupButton" class="button button-ghost button-small settings-btn" type="button">Map setup</button>
     </section>
+    ${Native.widget ? widgetSettingsHtml() : ""}
     ${Native.siri ? siriSettingsHtml() : ""}
     <section class="settings-section settings-appearance">
       <h3 class="settings-section-title">Appearance</h3>

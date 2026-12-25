@@ -142,6 +142,12 @@ const paying = (d) => {
 variant("walkOneVerified", HALL, paying, { state: member({ verifiedTrees: ["tree:r60"] }) });
 variant("walkAllVerified", HALL, paying, { state: member({ verifiedTrees: ["tree:r60", "tree:r61"] }) });
 
+// A place listed under one filter also matches others ("also"), as the app's own list does.
+const also = (key, filters) => (d) => { d.items.find((i) => i.key === key).also = filters; };
+variant("secondFilter", HALL, also("id:pump", ["churches"]), { state: member({ filters: ["churches"] }) });
+variant("secondFilterBeyond", { lat: 51.668, lon: 0.03 }, also("id:kingsoak", ["churches"]), { state: member({ filters: ["churches"] }) });
+variant("onePlaceTwoFilters", HALL, also("id:hall", ["historic"]), { state: member({ filters: ["historic", "plaques"] }) });
+
 let models;
 let loaded;
 let real;
@@ -467,4 +473,18 @@ check("the generator's real output decodes and draws", () => {
   assert.equal(models.realData.large.header.title, `You're in ${town}`);
   assert.ok(models.realData.large.rows.length > 0 && models.realData.large.walk);
   assert.ok(loaded.realData.includes(item), "a tree tile was read");
+});
+
+check("a place is listed for any filter it matches, not only the one it is filed under", () => {
+  const m = models.secondFilter;
+  assert.notEqual(m.kind, "nothingMatches");
+  assert.equal(m.large.rows[0].title, "Old Pump");
+  const beyond = models.secondFilterBeyond;
+  assert.deepEqual(beyond.large.rows.map((r) => r.title), ["Nearest church: Kings Oak Cafe"]);
+});
+
+check("the nearest place for two filters is listed once and answers both", () => {
+  const titles = models.onePlaceTwoFilters.large.rows.map((r) => r.title);
+  assert.equal(titles.filter((title) => title === "Lopping Hall").length, 1);
+  assert.ok(!titles.includes("Old Pump"), `a further historic place is not listed too: ${titles}`);
 });

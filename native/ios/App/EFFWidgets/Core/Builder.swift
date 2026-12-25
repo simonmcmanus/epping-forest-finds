@@ -37,6 +37,11 @@ struct Builder {
 
     private var home: String { AroundYou.url("/nearby") }
 
+    /// Which of `wanted` the item is listed under: the filter it is filed under first.
+    private func matched(_ item: WidgetData.Item, _ wanted: Set<String>) -> [String] {
+        ([item.filter] + (item.also ?? [])).filter(wanted.contains)
+    }
+
     private var signInCard: Model.Card? {
         signedIn ? nil : Model.Card(title: "Walks and coins", text: "Sign in to the beta to see walks and earn coins.",
                                     button: Model.Button(title: "Sign in", url: AroundYou.url("/community")))
@@ -146,9 +151,10 @@ struct Builder {
         var tree: Near?
         for entry in near {
             if entry.metres > AroundYou.stationRadius || (tree != nil && picks.count >= limit) { break }
+            let keys = matched(entry.item, wanted)
             guard entry.item.station == true || entry.metres <= AroundYou.listRadius,
-                  wanted.contains(entry.item.filter), !excluding.contains(entry.item.key),
-                  seen.insert(entry.item.filter).inserted else { continue }
+                  !excluding.contains(entry.item.key), !keys.allSatisfy(seen.contains) else { continue }
+            seen.formUnion(keys)
             if entry.item.kind == "tree" { tree = entry } else { picks.append(entry) }
             if !wanted.contains("trees") && picks.count >= limit { break }
         }
@@ -217,7 +223,7 @@ struct Builder {
         // With only live filters on there is nothing the widget could truthfully call missing.
         let known = filters.subtracting(liveFilters)
         let noneClose = (filters.isEmpty || !known.isEmpty) && !near.prefix { $0.metres <= AroundYou.stationRadius }
-            .contains { filters.contains($0.item.filter) && !excluded.contains($0.item.key)
+            .contains { !matched($0.item, filters).isEmpty && !excluded.contains($0.item.key)
                 && ($0.item.station == true || $0.metres <= AroundYou.nothingRadius) }
         let nothing = checked == nil && noneClose
 
@@ -242,9 +248,9 @@ struct Builder {
                 : short ? "No \(Format.joined(wanted.map { $0.many }, "or")) within 500 m"
                 : known.count < filters.count ? "No places in your filters within 500 m" : "Nothing in your filters within 500 m"
             head = header(icon, title, subtitle, asOf: "\(asOf) · showing your filters")
-            let nearest = near.first { filters.contains($0.item.filter) && $0.metres <= AroundYou.farAway }
+            let nearest = near.first { !matched($0.item, filters).isEmpty && $0.metres <= AroundYou.farAway }
             if let nearest = nearest {
-                let noun = nearest.item.station == true ? "station" : nouns.first { $0.key == nearest.item.filter }?.one ?? "match"
+                let noun = nearest.item.station == true ? "station" : nouns.first { $0.key == matched(nearest.item, filters).first }?.one ?? "match"
                 let line = row(nearest, title: "Nearest \(noun): \(Format.name(nearest.item))")
                 nearestRow = line
                 rows.append(line)

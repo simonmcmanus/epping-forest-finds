@@ -24,6 +24,8 @@ public struct WidgetData: Codable {
         public var lat: Double
         public var lon: Double
         public var filter: String
+        /// A place's other filters, where it matches more than the one it is filed under.
+        public var also: [String]?
         public var icon: String
         public var path: String
         public var story: String?

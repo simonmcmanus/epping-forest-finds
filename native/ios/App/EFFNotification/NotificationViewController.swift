@@ -20,7 +20,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         let card = TreeAlertView(
             title: content.title,
             detail: content.userInfo["forestAlertDetail"] as? String ?? content.body,
-            button: content.userInfo["forestAlertButton"] as? String ?? "Verify tree",
+            button: content.userInfo["forestAlertButton"] as? String ?? "Verify the tree to earn a coin",
             // An extension cannot fire the category's action itself. The default action opens the app with the same
             // notification, and the plugin opens its tree for either.
             verify: { [weak self] in self?.extensionContext?.performNotificationDefaultAction() })

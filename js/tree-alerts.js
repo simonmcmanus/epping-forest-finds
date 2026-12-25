@@ -32,6 +32,11 @@ let treeAlertsPendingTarget = ""; // a tapped tree or plaque still waiting for i
 // A place's key ("id:…", "ll:…") carries a colon; a tree's never does.
 const TREE_ALERTS_PLACE_KEY = /^(id|ll):/;
 
+// A tree as the cards and widget name it, for its alerts: "Beech, tag 9931".
+function treeAlertName(tree, tag) {
+  return `${(tree.commonName || "Veteran tree").replace(/^Common /, "")}, tag ${tag}`;
+}
+
 // The trees a session watches: a usable tag, not already reported by this device, within reach, nearest first,
 // and no more than a couple from any one patch of ground. The grid is fixed to the map, not to the walker.
 function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targetOf, keyOf, storyOf = () => "", limit = TREE_ALERTS_MAX_TARGETS }) {
@@ -42,7 +47,7 @@ function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targe
     const id = keyOf(tree);
     if (!tag || /^no\s*tag/i.test(tag) || !id || !target || reported[target]) continue;
     const metres = distance(origin.latitude, origin.longitude, tree.latitude, tree.longitude);
-    if (metres <= TREE_ALERTS_START_METRES) found.push({ id, tag, lat: tree.latitude, lon: tree.longitude, metres, tree });
+    if (metres <= TREE_ALERTS_START_METRES) found.push({ id, tag, name: treeAlertName(tree, tag), lat: tree.latitude, lon: tree.longitude, metres, tree });
   }
   found.sort((a, b) => a.metres - b.metres);
   const latCell = TREE_ALERTS_CELL_METRES / 111320;
@@ -161,14 +166,17 @@ const TREE_ALERTS_PROBLEM_TEXT = {
   location: "Alerts need Precise Location. Turn it on in iPhone Settings.",
 };
 
+const TREE_ALERTS_OFF_BUTTON = `<button class="button button-ghost button-small settings-btn" type="button" data-tree-alerts="off">Turn off locked-phone alerts</button>`;
+
 function treeAlertsRowHtml() {
   if (!treeAlertsSupported() || !communityNudgesOn()) return "";
   const problem = treeAlertsOptedIn() ? treeAlertsProblem(treeAlertsStatus) : "";
   if (problem) {
     return `<p class="report-note" role="status">${TREE_ALERTS_PROBLEM_TEXT[problem]}</p>
-      <button class="button button-ghost button-small settings-btn" type="button" data-tree-alerts="settings">Open iPhone Settings</button>`;
+      <button class="button button-ghost button-small settings-btn" type="button" data-tree-alerts="settings">Open iPhone Settings</button>
+      ${TREE_ALERTS_OFF_BUTTON}`;
   }
-  if (treeAlertsOptedIn() && !treeAlertsNeedsAsk(treeAlertsStatus)) return "";
+  if (treeAlertsOptedIn() && !treeAlertsNeedsAsk(treeAlertsStatus)) return TREE_ALERTS_OFF_BUTTON;
   return `<button class="button button-ghost button-small settings-btn" type="button" data-tree-alerts="ask">Also alert me when my phone is locked</button>`;
 }
 
@@ -223,14 +231,26 @@ function treeAlertsCloseAsk() {
   hideNoticeCard(banner);
 }
 
-// The switch itself: off stops everything and forgets the opt-in.
+// Locked-phone alerts off: the background session stops and the opt-in is forgotten.
+function treeAlertsOptOut() {
+  treeAlertsSetOptedIn(false);
+  treeAlertsCloseAsk();
+  treeAlertsStop();
+  // Again once any update already on its way has landed, so that it cannot leave a session running.
+  treeAlertsSync();
+}
+
+// The row's own control: the reminder switch stays on. Focus moves to the button that turns them back on.
+function treeAlertsTurnOff() {
+  treeAlertsOptOut();
+  treeAlertsRenderSettings();
+  document.querySelector('#treeAlertsRow [data-tree-alerts="ask"]')?.focus({ preventScroll: true });
+}
+
+// The switch itself: off stops everything.
 function treeAlertsSwitchChanged(on) {
   if (typeof Native === "undefined" || !Native.treeAlerts) return;
-  if (!on) {
-    treeAlertsSetOptedIn(false);
-    treeAlertsCloseAsk();
-    treeAlertsStop();
-  }
+  if (!on) treeAlertsOptOut();
   treeAlertsRenderSettings();
 }
 
@@ -425,6 +445,7 @@ function treeAlertsBoot() {
     const button = event.target.closest?.("[data-tree-alerts]");
     if (!button) return;
     if (button.dataset.treeAlerts === "ask") treeAlertsShowAsk();
+    else if (button.dataset.treeAlerts === "off") treeAlertsTurnOff();
     else Native.treeAlerts.openSettings();
   });
   treeAlertsRefresh();

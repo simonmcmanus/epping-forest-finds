@@ -215,3 +215,12 @@ test("the expanded tree alert is built with the widget's colours, font and the a
     assert.equal(extension.SKIP_INSTALL, "YES");
   }
 });
+
+// What iOS shows when it first asks for location. Both wordings say the lock screen card may use it.
+test("both location prompts say location is used for what is near you on the lock screen", () => {
+  const info = read("App", "Info.plist");
+  for (const key of ["NSLocationWhenInUseUsageDescription", "NSLocationAlwaysAndWhenInUseUsageDescription"]) {
+    const [, text] = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(info);
+    assert.match(text, /near you on your lock screen/, key);
+  }
+});
