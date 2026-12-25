@@ -2684,6 +2684,7 @@ test.describe("The 3D Places map with a place open", () => {
   }
 
   test("a pub tapped on the 3D town has its page with the camera down at it in its street, and Back is the town as it was with its pins @desktop", async ({ page, isMobile }) => {
+    test.slow(); // there and back, frame by frame
     const errors = await openMoving(page, "/places/loughton/pubs/");
     const lone = (pin) => pin.count === 1 && pin.free;
     let pins = await pinsOf(page);
@@ -2728,6 +2729,7 @@ test.describe("The 3D Places map with a place open", () => {
   });
 
   test("a pub opened from the list is gone down to from wherever the reader has got to, and Back is that very view @desktop", async ({ page }) => {
+    test.slow(); // there and back, frame by frame
     await openMoving(page, "/places/loughton/pubs/");
     const { x, y } = onTheMap(page);
     await page.mouse.move(x, y + 40);
@@ -2777,6 +2779,7 @@ test.describe("The 3D Places map with a place open", () => {
   });
 
   test("from one place to another close by the camera goes along the ground, and Back goes the same way, to the town in the end @desktop", async ({ page }) => {
+    test.slow(); // there and back, frame by frame
     await openMoving(page, "/places/loughton/pubs/");
     const town = await look(page);
     await goTo(page, "/find/hair-of-the-dog/");
