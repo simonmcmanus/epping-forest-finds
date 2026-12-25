@@ -2,6 +2,28 @@
 import * as T from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEPTH, PAD, GW, GH } from './constants.js';
+/* From close to the edge is drawn in to a thin lip (`lands` in scenery.js): how far each point of the rounded rim, and of the turf that ends
+   at it, then moves out, to the wall under it. The sides come in `ROWS` rows of two triangles for each stretch of the outline, from the foot up, and
+   the middle one of those is the wall, which is furthest out */
+const ROWS = 7;
+const PAIR = [0, 1, 0, 1, 1, 0];
+function reach(p, side) {
+  const out = new Float32Array(p.count * 2);
+  const turf = new Map();
+  const wall = 6 * ((ROWS - 1) / 2);
+  const move = (i, k) => out.set([p.getX(k) - p.getX(i), p.getZ(k) - p.getZ(i)], i * 2);
+  for (let i = side.start; i < side.start + side.count; i += 6 * ROWS)
+    for (let k = 0; k < 6 * ROWS; k++) {
+      const far = i + wall + PAIR[k % 6];
+      move(i + k, far);
+      turf.set(`${p.getX(i + k)},${p.getZ(i + k)}`, far);
+    }
+  for (let i = 0; i < p.count; i++) {
+    const far = i < side.start || i >= side.start + side.count ? turf.get(`${p.getX(i)},${p.getZ(i)}`) : undefined;
+    if (far !== undefined) move(i, far);
+  }
+  return new T.BufferAttribute(out, 2);
+}
 export async function land(t, turn) {
   const s = new T.Shape(t.poly.map(([x, y]) => new T.Vector2(x, -y)));
   const B = 0.55;
@@ -35,5 +57,6 @@ export async function land(t, turn) {
       nz = Math.abs(nr.getZ(i) + nr.getZ(i + 1) + nr.getZ(i + 2));
     for (let k = i; k < i + 3; k++) uv.setXY(k, (nx > nz ? p.getZ(k) : p.getX(k)) / 17, 1 + p.getY(k) / DEPTH);
   }
+  g.setAttribute('rim', reach(p, side));
   return g;
 }

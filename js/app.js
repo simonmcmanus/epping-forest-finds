@@ -897,6 +897,7 @@ async function boot() {
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
   // Where /places/ will be a phone's whole screen its sheet goes down now, not when the towns or the 3D map have come.
   if (onTownsPage()) { placesMapOpenSheet(); placesMapStillUp(); }
+  else placesMapStill("none");
   _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
   // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
   _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
@@ -5671,6 +5672,7 @@ function setTownHover(slug, { deferDraw = false } = {}) {
   if (state.townHover === next) return;
   state.townHover = next;
   syncTownHoverRows();
+  if (typeof placesMapPoint === "function") placesMapPoint(next);
   clearTimeout(townHoverDrawTimer);
   townHoverDrawTimer = 0;
   if (!deferDraw) { requestDraw(); return; }
@@ -5693,6 +5695,15 @@ function setupTownHoverRows() {
     if (event.pointerType !== "mouse" || !state.townChoosing) return;
     const row = rowOf(event);
     if (row && !row.contains(event.relatedTarget)) setTownHover(null, { deferDraw: true });
+  });
+  // The keyboard's focus on a row does the same.
+  document.addEventListener("focusin", (event) => {
+    const row = state.townChoosing && rowOf(event);
+    if (row && row.matches(":focus-visible")) setTownHover(row.dataset.forestTown, { deferDraw: true });
+  });
+  document.addEventListener("focusout", (event) => {
+    const row = state.townChoosing && rowOf(event);
+    if (row && row.dataset.forestTown === state.townHover) setTownHover(null, { deferDraw: true });
   });
 }
 

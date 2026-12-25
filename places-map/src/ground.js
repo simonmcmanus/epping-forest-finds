@@ -13,14 +13,15 @@ export const brushes = async (W, turn) => ({
    it to paint, west, north, east and south, and `scale` pixels to a map unit; `put(canvas, top)` takes each strip, and
    turn() lets the page have the main thread back. `ppu` is how many
    pixels of the page a map unit has in the view that it is for: streets.js paints each town by it, from its own file where that
-   has come. `apart`: how far apart its houses and trees are, where that does not follow from `ppu`. `only`: the one town that it is for, and nothing of what is round it is painted */
-export async function ground(W, { area, scale, brush, turn, ppu, slim = 1, only, deepest = 260, apart }, put) {
+   has come. `apart`: how far apart its houses and trees are, where that does not follow from `ppu`. `only`: the one town that it is for, and nothing of what is round it is painted.
+   `rim`: roads and water go over into the turf where the land ends, for a town that is raised by itself */
+export async function ground(W, { area, scale, brush, turn, ppu, slim = 1, only, deepest = 260, apart, rim }, put) {
   const width = Math.round((area[2] - area[0]) * scale);
   const height = Math.round((area[3] - area[1]) * scale);
   const deep = Math.ceil(Math.min(height, deepest));
   for (let top = 0; top < height; top += deep) {
     const c = cnv(width, Math.min(deep, height - top));
-    await strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, apart });
+    await strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, apart, rim });
     await turn(true);
     put(c, top, width, height);
     /* hand its memory back now, not whenever the browser next tidies up */
@@ -62,7 +63,9 @@ async function country(W, g, { forest, turn }) {
   g.globalAlpha = 1;
   await turn();
 }
-async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, apart }) {
+/* the turf along the edge of the land that is raised by itself: how wide each stroke of it is, and how thick the paint */
+const TURF = [[1, 0.12], [0.8, 0.16], [0.62, 0.22], [0.46, 0.3], [0.32, 0.42], [0.18, 0.6]];
+async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, apart, rim }) {
   const { forest, drifts, speckle } = brush;
   const { width } = c;
   const g = c.getContext('2d');
@@ -128,6 +131,14 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, o
     g.beginPath();
     trace(g, t.poly);
     g.clip();
+    if (rim)
+      for (const [wd, a] of TURF) {
+        g.globalAlpha = a;
+        g.strokeStyle = TINT[t.i % TINT.length];
+        g.lineWidth = wd;
+        g.stroke();
+      }
+    g.globalAlpha = 1;
     for (const [wd, a] of [
       [2.6, 0.1],
       [1.5, 0.16],

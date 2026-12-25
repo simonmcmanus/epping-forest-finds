@@ -465,7 +465,7 @@ After adding or regenerating any image, run
 or one that replaces art with a kept original. The 3D Places map's WebP pictures
 (`data/places-map/`) have budgets of their own there (`places3d`,
 `places3dClose` for the large ones in `data/places-map/close/` and
-`places3dStill` for the still pictures in `data/places-map/still/`, in
+`places3dStill` and `places3dStillTown` for the still pictures in `data/places-map/still/`, in
 `scripts/image-budgets.json`: height, bytes each and bytes together). The small ones that are icons (`placePaintings`) are under "Painted places". The still
 ones are drawn by `npm run picture:places-map`; the others are prepared by hand, and `npm run build:places-map` follows any change to them. The app screenshots and the
 homepage hero are prepared separately and are out of scope. Town badges are
