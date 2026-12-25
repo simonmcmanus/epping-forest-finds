@@ -801,6 +801,8 @@ function communityOpenBadgeLook(button) {
   window.addEventListener("popstate", onPop);
   cross.addEventListener("click", dismiss);
   close.addEventListener("click", dismiss);
+  // A pointer press on either button or the backdrop closes it: a double tap there must not reach the screen underneath.
+  overlay.addEventListener("click", (event) => { if (event.target === overlay || event.target === cross || cross.contains(event.target) || event.target === close) uiSwallowSecondTap(event); });
   modal.open();
   close.focus();
 }

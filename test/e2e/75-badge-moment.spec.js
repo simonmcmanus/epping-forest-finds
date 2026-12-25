@@ -605,6 +605,28 @@ test.describe("Badge artwork and the close look", () => {
     });
   }
 
+  // The two taps of a double tap, with the look already gone by the second: what it lands on must not get it.
+  for (const [where, spot] of /** @type {const} */ ([["Close", "button"], ["the backdrop", "backdrop"]])) {
+    test(`the second tap of a double tap on ${where} does nothing to the screen underneath`, async ({ page }) => {
+      await openApp(page, COMMUNITY_PATH);
+      await page.locator(CHIP).first().click();
+      await expect(page.locator(LOOK)).toBeVisible();
+      const box = spot === "button" ? await closeButton(page).boundingBox() : { x: 3, y: 3, width: 0, height: 0 };
+      const x = (box?.x || 0) + (box?.width || 0) / 2;
+      const y = (box?.y || 0) + (box?.height || 0) / 2;
+      await page.evaluate(() => {
+        const seen = /** @type {any} */ (window).seenTaps = [];
+        document.addEventListener("click", (event) => { if (!(/** @type {Element} */ (event.target)).closest("#badgeLookOverlay")) seen.push(event.detail); });
+      });
+      await page.mouse.click(x, y);
+      await expect(page.locator(LOOK)).toHaveCount(0);
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      expect(await page.evaluate(() => /** @type {any} */ (window).seenTaps)).toEqual([]);
+      await expect(page.locator(CHIP).first()).toBeFocused();
+    });
+  }
+
   test("a look opened again after Back and Forward closes on the first press and leaves the history as it was", async ({ page }) => {
     await openApp(page, COMMUNITY_PATH);
     const url = page.url();

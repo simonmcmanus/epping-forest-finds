@@ -140,6 +140,24 @@ function uiModalBehaviour(overlay, { dismiss, home, stops = () => [...overlay.qu
   };
 }
 
+// A tap that closes a layer can be the first of a double tap: the second would land on whatever is underneath, taking
+// focus or pressing it. Call with the closing click; a tap on the same spot straight after it is swallowed.
+const UI_SECOND_TAP_MS = 500;
+const UI_SECOND_TAP_PX = 30;
+function uiSwallowSecondTap(first) {
+  if (!first.detail) return; // a keyboard or scripted press has no second tap
+  const types = ["mousedown", "mouseup", "click", "dblclick"];
+  const swallow = (event) => {
+    if (event.timeStamp - first.timeStamp > UI_SECOND_TAP_MS || Math.hypot(event.clientX - first.clientX, event.clientY - first.clientY) > UI_SECOND_TAP_PX) return;
+    // The closing click itself is still on its way through.
+    if (event === first) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  for (const type of types) window.addEventListener(type, swallow, true);
+  setTimeout(() => { for (const type of types) window.removeEventListener(type, swallow, true); }, UI_SECOND_TAP_MS);
+}
+
 // --- Confetti -------------------------------------------------------------------------------------------------------
 
 /** One confetti piece of the points HUD and the achievement card (.nav-points-piece), placed by its animation. */
