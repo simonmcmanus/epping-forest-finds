@@ -387,7 +387,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 
 /* /contribute artwork: coin fan, rank coins, badge grid, CTA flank */
 .coin-fan { --coin-overlap: -14px; display: flex; flex-wrap: wrap; justify-content: center; margin: 26px 0 0; padding-left: 14px; }
-.coin-fan > * { margin-left: var(--coin-overlap); }
+/* The second selector outranks .coin-btn's own margin, so the coins overlap the same before and after the script runs. */
+.coin-fan > img, .coin-fan > .coin-btn { margin-left: var(--coin-overlap); }
 .coin-fan img { width: 64px; height: 64px; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .35)); }
 @media (min-width: 480px) { .coin-fan { --coin-overlap: -16px; } .coin-fan img { width: 76px; height: 76px; } }
 @media (min-width: 640px) { .coin-fan { --coin-overlap: -18px; justify-content: flex-start; } .coin-fan img { width: 88px; height: 88px; } }
@@ -417,6 +418,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 /* Sits in the card's bottom padding, so picking a coin moves nothing. */
 .rank-step { position: absolute; right: 8px; bottom: 4px; left: 8px; visibility: hidden; color: var(--muted); font-size: .8rem; line-height: 1.3; }
 .rank-card.is-picked .rank-step { visibility: visible; }
+/* The four narrow columns wrap the step onto two lines: hold that room from the first paint, under the target. */
+@media (min-width: 760px) and (max-width: 899px) { .rank-card { padding-bottom: 2.75rem; } }
 .coin-fx { position: fixed; inset: 0; z-index: 20; overflow: hidden; pointer-events: none; }
 .coin-fx > * { position: absolute; top: 0; left: 0; }
 .points-list li { align-items: center; }

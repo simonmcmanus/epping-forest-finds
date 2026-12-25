@@ -5207,6 +5207,7 @@ function walkListings(key) {
 function playWalkCard(card, order, elapsed) {
   card.style.setProperty("--walk-order", order);
   card.style.setProperty("--walk-elapsed", `${Math.round(elapsed)}ms`);
+  card.style.setProperty("--walk-hinge", `-${card.querySelector(".walk-card-map")?.offsetHeight || 0}px`);
   card.classList.remove("is-waiting");
   card.classList.add("is-entering");
   afterWalkEntrance(card, () => { if (card.isConnected && card.classList.contains("is-entering")) settleWalkCard(card); });

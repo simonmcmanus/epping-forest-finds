@@ -83,7 +83,16 @@ test.describe("with motion", () => {
         const li = event.target.closest("#inspectorBody .walk-list > li");
         if (!li || li.previousElementSibling) return;
         window.__played.push(event.animationName);
-        if (event.animationName === "walk-route-draw") window.__drawn.push(parseFloat(event.target.getAnimations()[0].effect.getKeyframes()[0].strokeDashoffset));
+        if (event.animationName === "walk-route-draw") {
+          // The offset at the draw's first instant, read from the page: 1 or more leaves the whole route undrawn.
+          const [draw] = event.target.getAnimations();
+          const at = draw.currentTime;
+          draw.pause();
+          draw.currentTime = draw.effect.getTiming().delay;
+          window.__drawn.push(Number(getComputedStyle(event.target).strokeDashoffset.replace(/calc\(|px|\)/g, "")));
+          draw.currentTime = at;
+          draw.play();
+        }
       }, true);
     });
     await openWalks(page);
@@ -114,6 +123,107 @@ test.describe("with motion", () => {
     const after = await offset();
     expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+  });
+
+  test("a card still waiting its turn to unfold can be tapped where it will appear", async ({ page }) => {
+    await openWalks(page);
+    // Tall enough for several cards to be first seen together, and slow enough to catch the last of them before it starts.
+    await page.setViewportSize({ width: page.viewportSize().width, height: 1400 });
+    await page.addStyleTag({ content: ":root { --motion-slow: 20000ms !important; }" });
+    await showAfresh(page);
+    await expect.poll(() => page.locator("#inspectorBody .walk-list > li.is-entering").count()).toBeGreaterThan(1);
+    const waiting = page.locator("#inspectorBody .walk-list > li.is-entering").nth(1);
+    const tap = await waiting.locator(".walk-card-map").evaluate((map) => {
+      const card = map.closest("li");
+      const unfold = card.getAnimations({ subtree: true }).find((a) => a.animationName === "walk-unfold");
+      const list = card.getBoundingClientRect();
+      const x = list.x + list.width / 2;
+      const y = list.y + 40;
+      return { x, y, started: unfold.currentTime > unfold.effect.getTiming().delay, hit: Boolean(document.elementFromPoint(x, y)?.closest(".walk-card") === card.querySelector(".walk-card")) };
+    });
+    expect(tap.started, "the card has not started to unfold").toBe(false);
+    expect(tap.hit).toBe(true);
+    const id = await waiting.locator(".walk-card").getAttribute("data-walk-id");
+    await page.mouse.click(tap.x, tap.y);
+    await expect(page).toHaveURL(new RegExp(`/walks/${id}`));
+  });
+
+  test("no card seen together with others stays blank for more than half a second", async ({ page }) => {
+    await openWalks(page);
+    await page.setViewportSize({ width: page.viewportSize().width, height: 2600 });
+    await showAfresh(page);
+    await expect.poll(() => page.locator("#inspectorBody .walk-list > li.is-entering").count()).toBeGreaterThan(3);
+    const delays = await page.locator("#inspectorBody .walk-list > li.is-entering").evaluateAll((all) => all.map((li) =>
+      Math.max(...li.getAnimations({ subtree: true }).filter((a) => a.animationName === "walk-unfold").map((a) => a.effect.getTiming().delay))));
+    expect(Math.max(...delays)).toBeLessThanOrEqual(500);
+  });
+
+  test("the walking dot jumps a gap in the route instead of crossing it", async ({ page }) => {
+    // A route in two parallel pieces far apart: a straight line between them would cross the middle of the map.
+    await page.route("**/data/walks.json", async (route) => {
+      const body = await (await route.fetch()).json();
+      for (const walk of body.walks || body) {
+        if (!walk.route) continue;
+        const [lon, lat] = walk.route[0];
+        walk.route = [[lon, lat], [lon + 0.006, lat], [lon, lat + 0.004], [lon + 0.006, lat + 0.004]];
+        walk.routeGaps = [2];
+      }
+      await route.fulfill({ json: body });
+    });
+    await openWalks(page);
+    await page.addStyleTag({ content: ":root { --motion-slow: 20000ms !important; } .walk-walker-halo, .walk-walker-rim { display: none; } .walk-walker-core { stroke: rgb(255, 0, 255) !important; }" });
+    await showAfresh(page);
+    const first = page.locator(cards).first();
+    await expect.poll(() => look(first).then((l) => l.animations.includes("walk-walker"))).toBe(true);
+    let onRoute = 0;
+    for (let step = 1; step < 20; step += 1) {
+      const clip = await first.locator(".walk-card-map").evaluate((map, at) => {
+        for (const a of map.closest("li").getAnimations({ subtree: true })) {
+          a.pause();
+          const timing = a.effect.getTiming();
+          if (a.animationName === "walk-walker") a.currentTime = timing.delay + timing.duration * at;
+          else if (a.animationName === "walk-walker-show") a.currentTime = timing.delay;
+          else a.currentTime = 1e7;
+        }
+        const box = map.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      }, step / 20);
+      const shot = (await page.screenshot({ clip, animations: "allow" })).toString("base64");
+      const dot = await first.locator(".walk-map-route").evaluate(async (line, png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+        const pen = canvas.getContext("2d");
+        pen.drawImage(image, 0, 0);
+        const { data } = pen.getImageData(0, 0, image.width, image.height);
+        let x = 0; let y = 0; let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i] < 220 || data[i + 1] > 60 || data[i + 2] < 220) continue;
+          x += (i / 4) % image.width; y += Math.floor(i / 4 / image.width); count += 1;
+        }
+        if (!count) return null;
+        // How far the middle of the dot is from the nearest real piece of the drawn route, in screen pixels.
+        const map = line.closest(".walk-card-map").getBoundingClientRect();
+        const matrix = line.getScreenCTM();
+        const scale = image.width / map.width;
+        const pieces = line.getAttribute("d").split("M").filter(Boolean).map((piece) => piece.split("L").map((pair) => {
+          const [px, py] = pair.trim().split(" ").map(Number);
+          const p = new DOMPoint(px, py).matrixTransform(matrix);
+          return [(p.x - map.x) * scale, (p.y - map.y) * scale];
+        }));
+        const at = [x / count, y / count];
+        return Math.min(...pieces.flatMap((piece) => piece.slice(1).map(([bx, by], i) => {
+          const [ax, ay] = piece[i];
+          const t = Math.max(0, Math.min(1, ((at[0] - ax) * (bx - ax) + (at[1] - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
+          return Math.hypot(at[0] - ax - t * (bx - ax), at[1] - ay - t * (by - ay)) / scale;
+        })));
+      }, shot);
+      if (dot === null) continue;
+      onRoute += 1;
+      expect(dot, `dot ${step}/20 of the way`).toBeLessThanOrEqual(5);
+    }
+    expect(onRoute).toBeGreaterThan(10);
   });
 
   test("on /walks each town heading slides in once, as it is first seen", async ({ page }) => {

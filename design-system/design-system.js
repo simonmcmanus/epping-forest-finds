@@ -430,6 +430,7 @@
         void card.offsetWidth; // so the animations start again
         prepareWalkRoute(card);
         card.style.setProperty("--walk-order", order);
+        card.style.setProperty("--walk-hinge", `-${card.querySelector(".walk-card-map").offsetHeight}px`);
         card.classList.add("is-entering");
       });
     });

@@ -151,6 +151,41 @@ test.describe("contribute level coins", () => {
     await expect.poll(places).toEqual(before);
   });
 
+  test("on a mid-width screen the fan coins overlap and do not move when the script arrives", async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 900 });
+    const coins = () => page.locator(".coin-fan img").evaluateAll((all) => all.map((img) => {
+      const box = img.getBoundingClientRect();
+      return { x: Math.round(box.x), y: Math.round(box.y) };
+    }));
+    await page.route("**/coin-levels.js", (route) => route.abort());
+    await page.goto("/contribute");
+    await page.evaluate(() => document.fonts.ready);
+    const before = await coins();
+    await page.unroute("**/coin-levels.js");
+    await page.reload();
+    await expect(fan(page).getByRole("button")).toHaveCount(7);
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(coins).toEqual(before);
+    const [first, second] = await Promise.all([0, 1].map((i) => fan(page).getByRole("button").nth(i).boundingBox()));
+    expect(second.x).toBeLessThan(first.x + first.width);
+  });
+
+  test("a card's step line never covers its coin target at any width", async ({ page }) => {
+    await page.goto("/contribute");
+    await expect(fan(page).getByRole("button")).toHaveCount(7);
+    for (const width of [320, 640, 700, 750, 760, 800, 840, 900, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => document.fonts.ready);
+      for (const level of LEVELS) {
+        await fan(page).getByRole("button", { name: label(level) }).click();
+        const own = card(page, level[0]);
+        const points = await own.getByText(`${level[1]} coins`, { exact: true }).boundingBox();
+        const step = await own.getByText(level[2]).boundingBox();
+        expect(step.y, `${level[0]} at ${width}px`).toBeGreaterThanOrEqual(points.y + points.height);
+      }
+    }
+  });
+
   test("snapshot: contribute, coin selected", async ({ page }) => {
     await page.goto("/contribute");
     await fan(page).getByRole("button", { name: label(LEVELS[2]) }).click();

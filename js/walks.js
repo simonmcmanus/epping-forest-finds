@@ -516,8 +516,8 @@ function walkMapPreviewSvg(walk, backdrop, project) {
 let walkEntranceMasks = 0;
 
 // The route is revealed through a mask (its own strokes are non-scaling, so dashes on them would measure in screen pixels), and a
-// dot rides the head of the draw. Both follow the route as one line, so it draws start to end across any gap; the gap itself is
-// never drawn (the route's own strokes are still broken there).
+// dot rides the head of the draw. Each drawn piece of the route is its own path, with its share of the whole drawn length, so both
+// run start to end piece by piece and the dot jumps a gap (css walk-route-draw / walk-walker).
 function prepareWalkRoute(card) {
   const lines = card.querySelectorAll(".walk-map-route-casing, .walk-map-route");
   if (!lines.length) return;
@@ -529,12 +529,26 @@ function prepareWalkRoute(card) {
   };
   const id = `walk-draw-${++walkEntranceMasks}`;
   const box = svg.viewBox.baseVal;
-  const d = lines[0].getAttribute("d").replace(/(?!^)M/g, "L");
-  const along = { d, pathLength: 1, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" };
+  const pieces = lines[0].getAttribute("d").split("M").filter(Boolean).map((piece) => {
+    const points = piece.split("L").map((pair) => pair.trim().split(" ").map(Number));
+    const length = points.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - points[i][0], y - points[i][1]), 0);
+    return { d: `M${piece}`, length };
+  }).filter((piece) => piece.length > 0);
+  const total = pieces.reduce((sum, piece) => sum + piece.length, 0);
+  // One path per piece, all of one class.
+  const along = (attrs) => {
+    let from = 0;
+    return pieces.map(({ d, length }) => {
+      const path = make("path", { d, pathLength: length / total, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", ...attrs });
+      path.style.setProperty("--walk-from", from / total);
+      from += length;
+      return path;
+    });
+  };
   const mask = make("mask", { id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: box.width, height: box.height });
-  mask.append(make("path", { ...along, class: "walk-map-draw", stroke: "white", "stroke-width": 14 }));
+  mask.append(...along({ class: "walk-map-draw", stroke: "white", "stroke-width": 14 }));
   const walker = make("g", { class: "walk-walker" });
-  walker.append(...["walk-walker-halo", "walk-walker-rim", "walk-walker-core"].map((name) => make("path", { ...along, class: name })));
+  walker.append(...["walk-walker-halo", "walk-walker-rim", "walk-walker-core"].flatMap((name) => along({ class: name })));
   svg.append(mask, walker);
   for (const line of lines) line.setAttribute("mask", `url(#${id})`);
 }
