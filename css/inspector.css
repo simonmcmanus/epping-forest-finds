@@ -1392,7 +1392,11 @@ button.settings-toggle.has-update::after {
 
 .report-photo-field {
   display: grid;
-  gap: 4px;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: 10px;
+  border: 1px dashed rgba(36, 56, 47, 0.3);
+  background: #f8faf7;
 }
 
 .report-photo-input {
@@ -2383,7 +2387,26 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   border-color: rgba(var(--accent-rgb), 0.65);
   background: var(--surface);
   box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.11);
+}
+
+.search-number:focus {
   outline: none;
+}
+
+/* The shared focus ring (css/base.css), said here because these fields restyle themselves on focus. */
+.report-input:focus-visible,
+.report-textarea:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+}
+
+/* Send while its report is on the way (js/report.js reportSetSending): it looks disabled and keeps the focus. */
+.report-form-actions .button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+  box-shadow: none;
 }
 
 .settings-form {
@@ -2879,6 +2902,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   font-weight: 700;
   text-decoration: underline;
   cursor: pointer;
+  min-height: var(--tap-target);
 }
 
 .report-issue-toggle:hover {
@@ -3602,7 +3626,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .report-screen .report-form label { gap: 8px; font-size: 0.95rem; }
 .report-screen .report-intro { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
 .report-screen textarea.report-textarea { min-height: 150px; padding: 12px; }
-.report-screen .report-photo-field { padding: 12px; border-radius: 10px; border: 1px dashed rgba(36, 56, 47, 0.3); background: #f8faf7; gap: 8px; }
 .report-screen .report-form-actions { gap: var(--space-2); padding-top: 2px; }
 .report-screen .report-form-actions .button { min-height: 46px; padding: 0 20px; }
 @media (max-width: 600px) { .report-screen .report-form-actions .button { flex: 1 1 0; } }
@@ -4868,8 +4891,8 @@ body.nearby-missing-open { overflow: hidden; }
 .nearby-missing .report-form label { gap: 8px; font-size: 0.95rem; }
 .nearby-missing .report-input, .nearby-missing .report-textarea { font-weight: 400; }
 .nearby-missing .community-optional { font-weight: 400; color: var(--muted); }
-.nearby-missing .report-input { min-height: 48px; padding: 0 12px; border-radius: 10px; border-color: var(--line); }
-.nearby-missing .report-textarea { min-height: 110px; padding: 12px; border-radius: 10px; border-color: var(--line); }
+.nearby-missing .report-input { min-height: 48px; padding: 0 var(--space-3); border-radius: 10px; }
+.nearby-missing .report-textarea { min-height: 110px; padding: var(--space-3); border-radius: 10px; }
 .nearby-missing .report-input:focus-visible,
 .nearby-missing .report-textarea:focus-visible { outline: 2px solid var(--forest); outline-offset: 1px; border-color: var(--forest); }
 .nearby-missing-choice input { width: 22px; height: 22px; accent-color: var(--forest); flex: none; }
@@ -5047,7 +5070,7 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .community-range-points { background: rgba(0, 0, 0, 0.3); }
 :root[data-theme="dark"] .community-outcome-failed { background: rgba(255, 143, 122, 0.16); color: var(--status-error); }
 :root[data-theme="dark"] .account-avatar { background: rgba(255, 255, 255, 0.1); }
-:root[data-theme="dark"] .report-screen .report-photo-field { background: var(--surface-soft); border-color: rgba(255, 255, 255, 0.3); }
+:root[data-theme="dark"] .report-photo-field { background: var(--surface-soft); border-color: rgba(255, 255, 255, 0.3); }
 :root[data-theme="dark"] .community-correct[aria-disabled="true"], :root[data-theme="dark"] .community-moved-verify-btn[aria-disabled="true"] { background: var(--disabled-bg); }
 :root[data-theme="dark"] .community-correct[aria-disabled="true"]:hover, :root[data-theme="dark"] .community-correct[aria-disabled="true"]:active, :root[data-theme="dark"] .community-moved-verify-btn[aria-disabled="true"]:hover, :root[data-theme="dark"] .community-moved-verify-btn[aria-disabled="true"]:active { background: var(--disabled-bg); }
 :root[data-theme="dark"] .community-correct[aria-disabled="true"] .community-chip-label small { color: var(--muted); }
