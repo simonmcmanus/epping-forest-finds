@@ -111,6 +111,8 @@ const TOWN_TILT = (44 * Math.PI) / 180;
 const TREETOP = 3;
 /* how long the app's map has been still before its pins are looked at, in ms */
 const PINNED = 120;
+/* the opening waits this long at most for the graphics card to be ready for it, in ms */
+const CAUGHT_UP = 8000;
 
 const ignore = () => {};
 /* what was being painted is no longer what is in view */
@@ -476,6 +478,19 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     changed();
   }
   const around = () => scene.children.filter((o) => !o.isLight && !groups.includes(o));
+  /* The graphics card is behind with what it has been given to warm up, and the first frame that is shown waits for all of that with
+     the whole page standing still. So it is let to catch up first, while the still picture goes on moving */
+  async function drawn() {
+    const gl = R.getContext();
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) return;
+    gl.flush();
+    const from = performance.now();
+    do await new Promise((done) => setTimeout(done, 8));
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - from < CAUGHT_UP);
+    gl.deleteSync(fence);
+    await turn();
+  }
   /* What the opening needs: all of the land, its railway and its trees. It is made while the pictures of those are on their way, and
      those are asked for first. A landmark whose picture is still on its way hops up when that is there: they are asked for in the
      order in which they come up. The names get their places while it goes on */
@@ -495,6 +510,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     await pictures;
     await Promise.all(W.towns.map(rooted));
     for (const t of W.towns) t.mesh.material[0].map = land.small;
+    await drawn();
     begun = true;
   })().catch((error) => {
     beginning = null;

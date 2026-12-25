@@ -1178,11 +1178,13 @@ function drawRaisedTownPins() {
   const old = placesMapOldPins();
   if (old) drawMapMarkers(ctx, old.markers, placesMapToScreen, true, { allowSelectionExit: true, markerOpacity: () => old.alpha });
   if (placesMapPinned()) {
-    drawMapMarkers(ctx, mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
+    drawMapMarkers(ctx, placesMapKeptPins() || mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
     drawFilterTransitionPins(ctx, placesMapToScreen);
   } else {
-    if (placesMapGuides()) drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute);
-    if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+    placesMapAsOpen(() => {
+      if (placesMapGuides()) drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute);
+      if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+    });
   }
   drawLandingPins(ctx);
   if (filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();

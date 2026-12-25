@@ -902,16 +902,35 @@ test("a town with no move back still ends on the forest", async () => {
   assert.deepEqual(app.moved().at(-1), ["open", { animate: false }]);
 });
 
+// Search with something found, which is on the 2D map.
+const find = (app) => { Object.assign(app.context.state, { searchScreenOpen: true, searchHighlightResults: [{}] }); return app.show("/nearby/search"); };
+
 test("any other way out of a town page fades the 3D map off", async () => {
-  for (const url of ["/nearby/search"]) {
+  const app = harness();
+  await app.show("/places/loughton/");
+  await find(app);
+  assert.equal(app.stage.dataset.mode, "leaving");
+  assert.deepEqual(app.moved().at(-1), ["hide", {}]);
+  assert.equal(app.calls.some(([name]) => name === "leave"), false);
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+});
+
+test("an empty Search opened over a raised town leaves it there with its pins, and coming back finds it as it was", async () => {
+  for (const url of ["/places/loughton/", "/places/loughton/pubs/"]) {
     const app = harness();
-    await app.show("/places/loughton/");
+    app.context.markers = [{ items: [{ id: 1 }], worldPt: { x: 1, y: 1 }, screenPt: { x: 0, y: 0 } }];
     await app.show(url);
-    assert.equal(app.stage.dataset.mode, "leaving", url);
-    assert.deepEqual(app.moved().at(-1), ["hide", {}], url);
-    assert.equal(app.calls.some(([name]) => name === "leave"), false, url);
     await app.land();
-    assert.equal(app.stage.dataset.mode, "hidden", url);
+    const before = app.moved();
+    const pinned = app.run("placesMapPinned()");
+    await app.show("/nearby/search");
+    assert.equal(app.stage.dataset.mode, "town", url);
+    assert.equal(app.run("placesMapPinned()"), pinned, url);
+    assert.equal(app.run("placesMapPinsBehind()"), false, url);
+    await app.show(url);
+    assert.equal(app.run("placesMapPinned()"), pinned, url);
+    assert.deepEqual(app.moved(), before, url);
   }
 });
 
@@ -930,7 +949,7 @@ test("Back and Forward in quick succession end on the screen the app is on", asy
 test("a town page left and come back to before the fade is over stays up", async () => {
   const app = harness();
   await app.show("/places/loughton/");
-  await app.show("/nearby/search");
+  await find(app);
   await app.show("/places/loughton/");
   await app.land();
   assert.equal(app.stage.dataset.mode, "town");
@@ -1180,6 +1199,32 @@ for (const [why, options, most] of [
     assert.deepEqual(app.context.downloads, []);
   });
 }
+
+test("a script that does not arrive is asked for once, and once more when the signal is back", async () => {
+  const app = harness();
+  app.context.PlacesMap3d = undefined;
+  let asked = 0;
+  app.context.document.head.appendChild = (el) => {
+    if (el.rel === "preload") return;
+    asked += 1;
+    el.parent = { children: [el] };
+    queueMicrotask(() => el.onerror());
+  };
+  // The early request of a page that opens on Places, which has failed before the app is there to ask.
+  app.context.goTo("/places/");
+  app.run("placesMapAsk()");
+  for (let i = 0; i < 6; i += 1) await tick();
+  assert.equal(asked, 1);
+  await app.settle();
+  await app.land();
+  await app.show("/places/loughton/");
+  await app.show("/places/");
+  assert.equal(asked, 1);
+  assert.equal(app.stage.dataset.mode, "hidden");
+  app.uses("online");
+  await app.settle();
+  assert.equal(asked, 2);
+});
 
 test("once what Places begins on has been fetched ahead, the app is not woken for it again", async () => {
   const app = harness();

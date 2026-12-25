@@ -11,6 +11,7 @@
 //   place:<slug>:<key>  a place's own page, opened from that raised town: the camera goes down to it in the streets
 //   near:<slug>     its Nearby tab with Everything showing: the live 2D map, with the town's buildings, trees and cows
 //                   standing small over it (the "companion")
+//                   Settings, Feedback and an empty Search opened over a raised town or such a place leave it there behind them
 //   none            anything else: the 2D map alone. From a raised town the engine falls into it ("falling"), if what has
 //                   opened is a view of the map; otherwise it fades off
 // On a phone /places/ is the whole screen: its sheet rests at its peek (the "sheet" part at the end).
@@ -68,8 +69,9 @@ const placesMap3d = {
   // The raised town has the app's pins of the chosen places on it: since when they have been dropping on to it (0: they were
   // there already), and which choice they are of. `old`: pins that are on their way out, { markers, at }. `held`: the place
   // that has just been opened keeps its pin until the town has fallen into the 2D map, and for as long as the town stays up behind
-  // its page. `spot`: where that pin is, which stays there when the others drop in round it again.
-  pinned: false, dropAt: 0, choice: "", old: null, held: false, spot: null,
+  // its page. `spot`: where that pin is, which stays there when the others drop in round it again. `place`: what is open there, and
+  // `behind`: Settings or the like was over it when the pin was last drawn.
+  pinned: false, dropAt: 0, choice: "", old: null, held: false, spot: null, place: null, behind: false,
   // On the way down into the 2D map: { markers }, its own pins. They are not in the picture of it that the land turns into, but
   // come up over that, upright, where it has them; under a town's small buildings only once the 2D map itself is there.
   landing: null,
@@ -84,8 +86,9 @@ const placesMap3d = {
   // Pointers down anywhere on the page.
   fingers: new Set(),
   // What has been asked for before the engine was there to do it (placesMapAsk): the script, the files of the pictures by their
-  // address until the engine takes them, and how much of the wait is over. `ahead`: the idle fetching of a visit has had its turn.
-  script: null, asked: new Map(), here: 0, ahead: false, coming: null,
+  // address until the engine takes them, and how much of the wait is over. `unsent`: a script that could not be downloaded.
+  // `ahead`: the idle fetching of a visit has had its turn.
+  script: null, unsent: null, asked: new Map(), here: 0, ahead: false, coming: null,
   // The one timer that looks whether to fetch ahead, and the address it last looked on ("" if a finger or a move was in the way).
   looking: 0, looked: "",
   // What says that the forest is on its way (placesMapWake): { land, pill, timers }. `woken`: who waits for that to be over.
@@ -115,6 +118,7 @@ function placesMapSupported() {
 function placesMapScreen() {
   if (!state.dataLoaded || !loadedTowns() || walkScreen()) return "none";
   if (state.townChoosing && placesMapBehind()) return "forest";
+  if (placesMapUnder()) return placesMap3d.mode;
   if (!isOverviewScreenActive()) return placesMapPlace() || "none";
   if (state.townChoosing) return "forest";
   const route = townCategoryRoute(window.location.pathname);
@@ -135,6 +139,36 @@ function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.loc
 // A screen over Places that has nothing of its own to show on the map.
 function placesMapBehind() {
   return secondaryScreenActive() && state.selected?.type !== "community" && !(state.searchScreenOpen && state.searchHighlightResults.length);
+}
+// The same over a raised town, or over a place in it: that stays behind the panel as it is, with its pins. Not behind Filters, which
+// are chosen for what the map shows.
+function placesMapUnder() { return placesMapTown(placesMap3d.mode) && !state.filterScreenOpen && placesMapBehind(); }
+// The pins that stay there, where the town has them now, or null while no such panel is over it.
+function placesMapKeptPins() {
+  if (!placesMapPinned() || !placesMapUnder()) return null;
+  for (const marker of placesMap3d.painted) Object.assign(marker.screenPt, placesMapToScreen(marker.worldPt));
+  return placesMap3d.painted;
+}
+// A tap on one of them: its place opens, or the camera comes nearer to the group.
+function placesMapKeptPin(x, y) {
+  let at = null;
+  placesMapPinBoxes().forEach((box, i) => { if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) at = placesMap3d.painted[i].items; });
+  if (!at) return null;
+  return () => {
+    if (at.length > 1 && placesMap3d.map.nearer(at.map(({ longitude, latitude }) => [longitude, latitude]))) appHaptic("select");
+    else if (at.length === 1) placesMapOpen({ kind: "place", link: placesMapLinks(at[0]).find(Boolean) });
+  };
+}
+// Draws the pin of the place that is open (js/renderer.js), which it still is on the map while such a panel is over it. Its page
+// comes back to a pin that has been there all along, so that does not fade in.
+function placesMapAsOpen(run) {
+  const s = placesMap3d;
+  const { selected } = state;
+  const under = placesMapUnder();
+  if (under) state.selected = s.place;
+  else if (s.behind && selected && s.place && selected.item === s.place.item) state.selectionTransition.startedAt = null;
+  s.behind = under;
+  try { run(); } finally { state.selected = selected; }
 }
 // A place's page keeps the raised town it was opened from, if the place is on that town's land. What the 3D map shows now says
 // where it was opened from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
@@ -193,7 +227,7 @@ function placesMapSync({ rising = false } = {}) {
   if (s.mode === screen) {
     s.map.fresh();
     if (placesMapMeasure()) s.map.resize();
-    placesMapPinTown(true);
+    if (!placesMapUnder()) placesMapPinTown(true);
     return;
   }
   // The first time, the towns of the forest spring up out of the flat land. That can begin before the last of it is there,
@@ -399,6 +433,7 @@ function placesMapPinTown(standing) {
   if (at) {
     s.held = !s.map.monuments(placesMapSlug(s.mode)).some((mark) => placesMapLinks(state.selected.item).includes(mark.link));
     s.spot = s.held ? state.selected.item.point : null;
+    s.place = state.selected;
   } else if (s.mode !== "falling") {
     if (!s.held && !placesMapPinsMoving()) s.spot = null;
     s.held = false;
@@ -430,6 +465,7 @@ function placesMapChoice() { return `${window.location.pathname}|${state.overvie
 // The app has gone on to another choice or another screen, and the 3D map has not followed yet: its pins stay as they are.
 function placesMapPinsBehind() {
   const s = placesMap3d;
+  if (placesMapUnder()) return false;
   if (s.held && s.mode.startsWith("place:")) return placesMapScreen() !== s.mode;
   return placesMapPinned() && (placesMapChoice() !== s.choice || placesMapScreen() !== s.mode);
 }
@@ -518,6 +554,7 @@ function placesMapPinsMoving() {
 // come nearer to, until that is as near as the map goes.
 function placesMapPin(x, y) {
   if (!placesMapPinned()) return placesMapOnHeld(x, y) ? () => {} : null;
+  if (placesMapUnder()) return placesMapKeptPin(x, y);
   const dpr = pixelRatio();
   const screen = { x: x * dpr, y: y * dpr };
   const cluster = findClusterHit(screen);
@@ -648,7 +685,7 @@ function placesMapSnap() {
     return state.townChoosing || (Boolean(state.townSlug) && isOverviewScreenActive())
       || (Boolean(s.tap && s.tap.slug) && placesMapDetail() && placesMapFlat());
   }
-  return screen.startsWith("place:") || (placesMapTown(s.mode) && placesMapDetail() && placesMapFlat());
+  return screen.startsWith("place:") || placesMapUnder() || (placesMapTown(s.mode) && placesMapDetail() && placesMapFlat());
 }
 function placesMapDrew() {
   const s = placesMap3d;
@@ -813,8 +850,10 @@ function placesMapLoadScript() {
     script.onerror = () => { script.remove(); reject(new Error("the 3D map did not load")); };
     document.head.appendChild(script);
   }));
-  s.script.catch(() => { s.script = null; });
-  return s.script;
+  // One that did not come is not asked for again, by this or by what comes after it, until the signal is back (wirePlacesMap3d).
+  const { script } = s;
+  script.catch(() => { s.unsent = script; });
+  return script;
 }
 
 // What the forest begins on is asked for in one go, the script with the pictures, as soon as Places is going to be shown, and
@@ -1054,7 +1093,14 @@ function wirePlacesMap3d() {
   });
   placesMapAheadSoon();
   // A download that failed for want of signal is worth one more go when it comes back.
-  window.addEventListener("online", () => { if (!placesMap3d.map && !placesMap3d.loading) { placesMap3d.failed = false; placesMapSchedule(); placesMapAheadSoon(); } });
+  window.addEventListener("online", () => {
+    const s = placesMap3d;
+    if (s.map || s.loading) return;
+    s.failed = false;
+    if (s.script && s.script === s.unsent) s.script = null;
+    placesMapSchedule();
+    placesMapAheadSoon();
+  });
 }
 
 // --- The sheet -------------------------------------------------------------------------------------------------------
