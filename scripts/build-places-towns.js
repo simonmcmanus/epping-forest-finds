@@ -10,7 +10,8 @@
 //
 // Streets, paths, streams, parks, woods and the veteran trees are the app's own data. Buildings, pitches, allotments,
 // churchyards, school grounds and car parks are OpenStreetMap's, which the app credits. Garden, hedge and street trees,
-// and those that fill the woods between the recorded ones, are made up.
+// and those that fill the woods between the recorded ones, are made up, and so are the houses of the few residential
+// streets that have none in OpenStreetMap (they are counted below as made up).
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -339,7 +340,32 @@ async function town(slug) {
     const k = Math.sqrt(Math.max(0.5, full));
     homes.push({ x: r.at[0], y: r.at[1], long: r.long * (r.long > 2 * r.short ? 1 : k), short: r.short * k, an: r.an, kind, levels: b.levels, size });
   }
-  const order = joined(homes).map((h) => [h.size > 260 ? 0 : 1, rnd(h.x, h.y), h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((v) => v[2]);
+  // a few streets have no houses in OpenStreetMap yet: they get some of their own, all alike, where nothing is for 100 m
+  const stand = new Near(1), open = new Mask(reach);
+  for (const h of homes) stand.add(h.x, h.y, h);
+  for (const o of shapes) stand.add(...o.c, o);
+  for (const a of areas) if (a.kind !== AREAS.grass && meets(boxOf(a.p))) open.fill(a.p);
+  for (const r of map.forest) { const p = []; for (let k = 0; k < r.length; k += 2) p.push([r[k], r[k + 1]]); if (meets(boxOf(p))) open.fill(p); }
+  const drawnUp = [];
+  for (const w of lines) {
+    if (w.kind !== WAYS.residential) continue;
+    let left = 0.09;
+    for (let k = 1; k < w.p.length; k++) {
+      const [a, b] = [w.p[k - 1], w.p[k]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), [u, v] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      for (; left < l; left += 0.125)
+        for (const side of [-1, 1]) {
+          const [x, y] = [a[0] + u * left - v * side * 0.15, a[1] + v * left + u * side * 0.15];
+          if (!land.at(x, y) || edge.at(x, y) || line.at(x, y) || open.at(x, y) || street(x, y, 0.13, 5)) continue;
+          const real = [...stand.by(x, y, 1)].some((o) => Math.hypot((o.x ?? o.c[0]) - x, (o.y ?? o.c[1]) - y) < 0.9);
+          // a lane by itself has none because there are none
+          const built = [...streets.by(x, y, 1)].filter((o) => o.kind === WAYS.residential && Math.hypot((o.a[0] + o.b[0]) / 2 - x, (o.a[1] + o.b[1]) / 2 - y) < 1.2).length > 13;
+          if (!real && built && !drawnUp.some((o) => Math.hypot(o.x - x, o.y - y) < 0.12)) drawnUp.push({ x, y, long: 0.088 + rnd(x, y) * 0.03, short: 0.074, an: Math.atan2(v, u), kind: KIND.house, levels: 0, size: 90, made: true });
+        }
+      left -= l;
+    }
+  }
+  const order = [...joined(homes), ...drawnUp].map((h) => [h.size > 260 ? 0 : 1, rnd(h.x, h.y), h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((v) => v[2]);
   const spaced = spread(order);
   for (const h of spaced) {
     const s = street(h.x, h.y, 0.55);
@@ -365,7 +391,7 @@ async function town(slug) {
   for (const a of fields) if ([AREAS.pitch, AREAS.parking, AREAS.allotments].includes(a.kind)) taken.fill(a.p);
   for (const v of map.water) taken.fill(v);
   for (const b of [...shapes.map((s) => s.p)]) taken.fill(b);
-  for (const h of homes) {
+  for (const h of spaced) {
     const [c, s, l, w] = [Math.cos(h.an), Math.sin(h.an), h.long / 2, h.short / 2];
     taken.fill([[l, w], [-l, w], [-l, -w], [l, -w]].map(([u, v]) => [h.x + u * c - v * s, h.y + u * s + v * c]));
   }
@@ -385,7 +411,7 @@ async function town(slug) {
       else if (rnd(b, a) < 0.02) plant(a, b, 1);
     }
   // gardens: behind about a third of the houses, on the side away from the street
-  for (const h of homes) {
+  for (const h of spaced) {
     const k = rnd(h.y, h.x);
     if (k > 0.4) continue;
     const d = 0.13 + rnd(h.x * 3, h.y) * 0.16, an = h.from + (rnd(h.x, h.y * 5) - 0.5) * 1.2;
@@ -518,7 +544,7 @@ if (require.main === module) {
       const d = await town(slug);
       const file = pack(d);
       fs.writeFileSync(path.join(OUT, `${slug}.bin`), file);
-      console.log(`${slug}: ${Math.round(file.length / 1024)} KB (${Math.round(zlib.gzipSync(file).length / 1024)} KB gzipped), ${d.homes.length} houses, ${d.shapes.length} larger buildings, ${d.ways.length} ways, ${d.areas.length} areas, ${d.trees.length} trees, ${d.trees.filter((q) => q.real).length} of them recorded`);
+      console.log(`${slug}: ${Math.round(file.length / 1024)} KB (${Math.round(zlib.gzipSync(file).length / 1024)} KB gzipped), ${d.homes.length} houses (${d.homes.filter((h) => h.made).length} of them made up), ${d.shapes.length} larger buildings, ${d.ways.length} ways, ${d.areas.length} areas, ${d.trees.length} trees, ${d.trees.filter((q) => q.real).length} of them recorded`);
     }
   })().catch((error) => { console.error(error); process.exitCode = 1; });
 }
