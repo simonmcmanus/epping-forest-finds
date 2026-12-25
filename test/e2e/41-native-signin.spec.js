@@ -434,6 +434,19 @@ test.describe("signing in from the native app", () => {
     expect(await page.evaluate(() => "ff-native-session-v1" in window.__native.secure)).toBe(false);
   });
 
+  test("signing in and out from Settings by keyboard keeps the focus on the account control and says who is signed in", async ({ page }) => {
+    await open(page, "/settings");
+    await page.locator("#settingsSignIn").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#settingsAccountBody")).toContainText("Signing in…");
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect(page.locator("#settingsSignOut")).toBeFocused();
+    await expect(page.locator("#settingsAccountStatus")).toHaveText("Signed in as Sam Walker");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#settingsSignIn")).toBeFocused();
+    await expect(page.locator("#settingsAccountStatus")).toHaveText("Signed out");
+  });
+
   test("Settings signs in and out the same way, with no merge", async ({ page }) => {
     await open(page, "/settings");
     await page.locator("#settingsSignIn").click();
