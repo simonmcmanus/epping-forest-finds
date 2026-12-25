@@ -110,7 +110,7 @@ function homesMaterial(uniforms) {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 spot,how,look;uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
-        varying vec3 tint;varying vec3 face;varying float roofed;varying vec4 front;varying vec3 kindly;
+        varying vec3 tint;varying vec3 face;varying float roofed;varying vec3 front,kindly;
         ${STRIP}
         ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}${list('overOf', OVER)}${list('largeOf', LARGE)}
         vec3 stretched;float tallness;mat2 turned;`)
@@ -140,17 +140,18 @@ function homesMaterial(uniforms) {
         if(flat1>.5&&roofed<.25)tint=mix(tint,plainOf(fract(look.x*3.1)),.6);
         if(roofed<.75)tint=mix(tint,top*.8,row.z*.8);
         face=vec3(abs(normal.x)>.5?position.z*D:position.x*L,up,look.x);
-        /* the painted front, on the wall that looks to the street, or all round a hall or a works: so many along it, whole ones. The
+        /* the painted front, on the wall that looks to the street, or all round a hall, a works or flats: so many along it, whole ones. The
            other walls have windows only */
-        front=vec4(0.);kindly=vec3(0.);
+        front=kindly=vec3(0.);
         if(roofed<.1){
-          float hall=step(1.5,look.y),shop=step(.5,look.y)*step(look.y,1.5),own=floor(look.x*512.)/512.,k=max(1.,floor(look.z/${STOREY.toFixed(5)}+.5)),s=shop>.5?0.:hall>.5?2.:1.;
+          float own=floor(look.x*512.)/512.,k=max(1.,floor(look.z/${STOREY.toFixed(5)}+.5));
+          float hall=look.y>1.5||look.y<.5&&k>3.5?1.:0.,shop=step(.5,look.y)*step(look.y,1.5),s=shop>.5?0.:hall>.5?2.:1.;
           vec4 p=strip(s);
           vec2 street=-vec2(cos(how.z),sin(how.z)),wall=turned*normal.xz;
           float high=highOf(p,k),one=tallness/high*p.w,broad=abs(normal.x)>.5?D:L,room=broad/one,n=max(1.,floor(room+.586)),part=min(1.,room/.7);
           if(hall<.5&&dot(wall,street)<.7071||room<.45){s=3.;high=k;n=max(1.,floor(broad/${WINDOW}+.5));part=1.;}
           float along=abs(normal.x)>.5?-sign(normal.x)*position.z:sign(normal.z)*position.x;
-          front=vec4((along*part+.5)*n,up/tallness*high,high,1.);
+          front=vec3((along*part+.5)*n,up/tallness*high,high);
           kindly=vec3(s,k,own);
           /* and round the corner the colour of the front's own wall: of a row of shops, that of the one at this end */
           float many=max(1.,floor((abs(dot(turned*vec2(0.,1.),street))>.7071?L:D)/one+.586)),end=dot(wall,vec2(street.y,-street.x))>.5?many-1.:0.;
@@ -159,19 +160,21 @@ function homesMaterial(uniforms) {
       .replace('#include <begin_vertex>', 'vec3 transformed=stretched;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float dusk;uniform vec3 row;varying vec3 tint;varying vec3 face;varying float roofed;varying vec4 front;varying vec3 kindly;float pane,shown;
+        uniform float dusk;uniform vec3 row;varying vec3 tint;varying vec3 face;varying float roofed;varying vec3 front,kindly;float pane,shown;
         ${PAINTED}${list('terraceOf', TERRACE)}${list('largeOf', LARGE)}`)
       .replace('#include <map_fragment>', `
         diffuseColor.rgb*=tint;
         /* windows, once there are pixels enough for them */
         vec2 cellAt=face.xy/vec2(.031,.0337);vec2 q=fract(cellAt+vec2(face.z*3.,0.));vec2 fw=fwidth(cellAt);
         pane=roofed>.2?0.:step(.28,q.x)*step(q.x,.72)*step(.3,q.y)*step(q.y,.76)*smoothstep(.45,.2,max(fw.x,fw.y));
+        /* none in a gable from close to, where those under it are painted */
+        pane*=1.-close*step(front.z,front.y);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1,.14,.19),pane*.8);
         /* tiles */
         if(roofed>.75)diffuseColor.rgb*=1.-.13*step(.5,fract(face.x/.012))*smoothstep(.6,.2,fwidth(face.x/.012));
         /* the painted front in place of all that */
         shown=0.;vec2 ax=dFdx(front.xy),ay=dFdy(front.xy);
-        if(close>0.&&roofed<.1&&front.w>.5&&front.y<front.z){
+        if(close>0.&&roofed<.1&&front.y<front.z){
           float own=floor(kindly.z*512.+.5)/512.,s=floor(kindly.x+.5);
           vec3 c=painted(s,floor(kindly.y+.5),front.xy,ax,ay,own);
           float which=fract(own*(s>1.5&&s<2.5?5.3:11.7));

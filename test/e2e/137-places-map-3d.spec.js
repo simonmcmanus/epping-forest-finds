@@ -527,13 +527,13 @@ test.describe("The 3D Places map, real engine", () => {
 
   test("a town that is opened gets its own streets and houses, and its landmarks stand among them at a third or so of their height @desktop", async ({ page }) => {
     const asked = [];
-    page.on("request", (request) => { if (request.url().includes("/places-map/towns/")) asked.push(new URL(request.url()).pathname); });
+    page.on("request", (request) => { if (/\/places-map\/(towns\/|close\/fronts)/.test(request.url())) asked.push(new URL(request.url()).pathname); });
     await openReal(page, "/places/");
     const giant = await height(page, "loughton");
     expect(asked, "nothing of any town is fetched for the forest").toEqual([]);
     await chooseReal(page, "loughton");
     await expect.poll(() => page.evaluate(() => placesMap3d.map.state.streets.map(({ slug, there }) => [slug, Math.round(there * 100)]))).toEqual([["loughton", 100]]);
-    expect(asked).toEqual(["/data/places-map/towns/loughton.bin"]);
+    expect(asked, "its houses are too small here for the painted fronts").toEqual(["/data/places-map/towns/loughton.bin"]);
     const now = (await height(page, "loughton")) / giant;
     expect(now).toBeGreaterThan(0.2);
     expect(now).toBeLessThan(0.5);
@@ -1874,19 +1874,21 @@ test.describe("The 3D Places map from close to on a sharp display", () => {
   };
   const restsWithin = (page, dist) => page.waitForFunction((most) => { const { state } = placesMap3d.map; return state.dist < most && !state.moving && state.detailed; }, dist);
 
-  test("a town's own trees and buildings are drawn no larger than their pictures however near it is seen, so no larger one is fetched", async ({ page }) => {
+  test("a town's own trees and buildings are drawn no larger than their pictures however near it is seen, so no larger one is fetched, and the painted fronts of its streets are, once, when it is come close to", async ({ page }) => {
     const asked = largeOnes(page);
     await openMoving(page, "/places/");
+    expect(asked).toEqual([]);
     const { at } = (await spotsOf(page))["lopping-hall"];
     await comeIn(page, at, 20);
     await film(page, (now) => !now.moving, 200, 17);
     await page.clock.resume();
     await restsWithin(page, 30);
     expect(await page.evaluate(() => placesMap3d.map.state.streets.find((town) => town.slug === "loughton").there)).toBeCloseTo(1);
-    expect(asked).toEqual([]);
+    // The houses are tall enough for doors and windows here, and those are all that is fetched, however near it is seen.
+    await expect.poll(() => asked).toEqual(["fronts"]);
     await comeIn(page, at, 6);
     await restsWithin(page, 10);
-    expect(asked).toEqual([]);
+    expect(asked).toEqual(["fronts"]);
   });
 
   test("the few trees that a town has where its own cannot be fetched have their large picture once it rests right by them, and a building that is drawn no larger than its own does not", async ({ page }) => {
