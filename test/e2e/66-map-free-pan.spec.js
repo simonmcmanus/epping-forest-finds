@@ -332,6 +332,32 @@ test.describe("Free pan, pins and the Nearby view", () => {
   });
 });
 
+test.describe("Free pan, a release that never arrives", () => {
+  test("Recentre still works after a drag whose release was lost", async ({ page }) => {
+    await openNearby(page);
+    const anchor = await userOnScreen(page);
+    // A drag with no pointerup, pointercancel or lost capture: what an iOS system gesture leaves behind.
+    await page.evaluate(() => {
+      const rect = els.canvas.getBoundingClientRect();
+      const send = (type, dx) => els.canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: 4242, pointerType: "mouse", isPrimary: true, bubbles: true, cancelable: true,
+        clientX: rect.left + rect.width / 2 + dx, clientY: rect.top + rect.height * 0.25,
+      }));
+      send("pointerdown", 0);
+      for (let i = 1; i <= 8; i++) send("pointermove", -20 * i);
+    });
+    expect(await page.evaluate(() => state.anchoredDragHold), "an anchored drag is in progress").toBe(true);
+
+    await page.getByRole("button", { name: "Recentre map" }).click();
+
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expect.poll(async () => {
+      const at = await userOnScreen(page);
+      return Math.hypot(at.x - anchor.x, at.y - anchor.y);
+    }).toBeLessThan(3);
+  });
+});
+
 test.describe("Free pan, repeated drags and the way out", () => {
   test("a tap does not enter free pan or pause the pins for a pan", async ({ page }) => {
     const box = await openNearby(page);

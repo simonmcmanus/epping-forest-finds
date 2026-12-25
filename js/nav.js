@@ -4354,12 +4354,15 @@ function setupMapCanvasHandlers() {
     els.walkBackButton.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
     els.walkBackButton.addEventListener("click", walkBackToRoute);
   }
+  // A finger whose release was lost is let go by the next primary press of its kind, wherever that lands: Recentre, the
+  // sheet and the tab bar all wait on it. In the capture phase, so it goes before anything reads the pointers.
+  document.addEventListener("pointerdown", (event) => {
+    if (event.isPrimary) endStaleMapPointers(event.pointerType);
+  }, { capture: true });
   els.canvas.addEventListener("pointerdown", (event) => {
     if (tapDebug) tapDebug.press(event);
     // A map that has stopped painting after a dropped frame starts again under this finger.
     checkForWedgedAnimationFrames();
-    // Before anything reads the pointers or starts a new gesture: a finger whose release was lost is let go first.
-    if (event.isPrimary) endStaleMapPointers(event.pointerType);
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
     // to chase on, it would keep resizing the ring under the finger, and cancelled without
     // ending it the gesture would never finish (stale target, notice and settle never run).
