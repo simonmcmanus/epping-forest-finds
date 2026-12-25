@@ -1,5 +1,8 @@
 name: Reset visual evidence
 
+# GitHub does not start pull_request workflows while a PR has merge conflicts, so a conflicted PR
+# keeps its old screenshots until the conflict is resolved.
+
 # Every push leaves the PR description's screenshots one commit behind, and draft pushes run no CI,
 # so nothing else would clear them. This removes evidence from superseded commits as soon as the
 # head moves; `Publish visual snapshots` refills it once CI finishes on the new head.
