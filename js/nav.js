@@ -4775,11 +4775,45 @@ function syncInspectorDragHandleValue() {
   const handle = els.inspectorDragHandle;
   const parent = els.inspector && els.inspector.offsetParent;
   if (!handle || !parent) return;
-  const sheetHeight = els.inspector.getBoundingClientRect().height;
-  const areaHeight = parent.getBoundingClientRect().height;
-  if (!sheetHeight || !areaHeight) return;
-  const percent = Math.max(20, Math.min(85, Math.round((sheetHeight / areaHeight) * 100)));
+  if (!els.inspector.getBoundingClientRect().height || !parent.getBoundingClientRect().height) return;
+  if (els.inspector.classList.contains("minimized")) return;
+  const percent = Math.max(INSPECTOR_MIN_PERCENT, Math.min(85, Math.round(inspectorHeightNow())));
   handle.setAttribute("aria-valuenow", String(percent));
+}
+// At its peek the sheet's handle is the button that opens it; open, it is the separator that resizes it.
+function syncInspectorDragHandleRole() {
+  const handle = els.inspectorDragHandle;
+  if (!handle) return;
+  const minimized = els.inspector.classList.contains("minimized");
+  handle.setAttribute("role", minimized ? "button" : "separator");
+  handle.setAttribute("aria-label", !minimized ? "Drag to resize panel" : typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet() ? "Show the list of places" : "Show the panel");
+  if (minimized) {
+    handle.setAttribute("aria-expanded", "false");
+    for (const name of ["aria-orientation", "aria-valuemin", "aria-valuemax", "aria-valuenow"]) handle.removeAttribute(name);
+    return;
+  }
+  handle.removeAttribute("aria-expanded");
+  handle.setAttribute("aria-orientation", "horizontal");
+  handle.setAttribute("aria-valuemin", String(INSPECTOR_MIN_PERCENT));
+  handle.setAttribute("aria-valuemax", "85");
+  syncInspectorDragHandleValue();
+}
+// The sheet's drawn height as a share of the map area, at its peek too.
+function inspectorHeightNow() {
+  return (els.inspector.getBoundingClientRect().height / (els.inspector.offsetParent.getBoundingClientRect().height || 1)) * 100;
+}
+// The smallest height the sheet is dragged to; below which of them Places' sheet goes down to its peek when it is let go; and
+// how far a finger pulls that peek before it comes up, in pixels.
+const INSPECTOR_MIN_PERCENT = 20;
+const INSPECTOR_PEEK_PERCENT = 25;
+const INSPECTOR_PULL_PX = 6;
+// The height the reader chose, or null for the default.
+function setInspectorHeightPercent(percent) {
+  if (percent === null) { restoreInspectorDefaultHeight(); return; }
+  state.inspectorHeightPercent = percent;
+  forgetPanVisibleRect();
+  els.inspector.style.setProperty("--inspector-height", `${percent}%`);
+  els.inspectorDragHandle.setAttribute("aria-valuenow", String(Math.round(percent)));
 }
 
 function isBottomSheetLayout() {
@@ -4811,15 +4845,16 @@ function setupInspectorDragResize() {
 
   function setInspectorHeight(percent) {
     if (!isBottomSheetLayout()) return;
-    const clamped = Math.max(20, Math.min(85, percent));
-    state.inspectorHeightPercent = clamped;
-    forgetPanVisibleRect();
-    els.inspector.style.setProperty("--inspector-height", `${clamped}%`);
-    dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
+    // Places' sheet follows the finger all the way down, to its peek.
+    setInspectorHeightPercent(Math.max(peeks() && state.inspectorDragging ? 0 : INSPECTOR_MIN_PERCENT, Math.min(85, percent)));
   }
+  const minimized = () => els.inspector.classList.contains("minimized");
+  // On Places on a phone the sheet can go right down to its peek, and come up from there under the finger or the arrow keys.
+  const peeks = () => typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet();
 
   // The visible map as it was when this resize began: a screen that frames nothing keeps what was in its middle.
   let framedRect = null;
+  let pulled = false;
   const rememberFramedRect = () => {
     forgetPanVisibleRect();
     framedRect = panVisibleRect();
@@ -4843,6 +4878,7 @@ function setupInspectorDragResize() {
     els.inspector.classList.remove("is-dragging");
     dragHandle.classList.remove("dragging");
     if (event && event.pointerId != null) releasePointerSafely(dragHandle, event.pointerId);
+    if (peeks() && !minimized() && state.inspectorHeightPercent < INSPECTOR_PEEK_PERCENT) lowerToPeek();
     recenterMap({ animate: true, durationMs: 240 });
   }
 
@@ -4851,11 +4887,12 @@ function setupInspectorDragResize() {
     event.preventDefault();
     capturePointerSafely(dragHandle, event.pointerId);
     rememberFramedRect();
+    pulled = false;
     state.inspectorDragging = true;
     els.inspector.classList.add("is-dragging");
     state.inspectorDragStart = {
       y: event.clientY,
-      heightPercent: state.inspectorHeightPercent || 50,
+      heightPercent: minimized() ? inspectorHeightNow() : state.inspectorHeightPercent || 50,
     };
     dragHandle.classList.add("dragging");
   });
@@ -4864,8 +4901,18 @@ function setupInspectorDragResize() {
     if (!state.inspectorDragging) return;
     const deltaY = state.inspectorDragStart.y - event.clientY;
     const deltaPercent = (deltaY / window.innerHeight) * 100;
+    // A tap on the peek is the sheet's own click, which opens it; only a pull brings it up under the finger.
+    pulled = pulled || Math.abs(deltaY) >= INSPECTOR_PULL_PX;
+    if (minimized()) {
+      if (deltaY < INSPECTOR_PULL_PX) return;
+      setInspectorMinimized(false, { reframe: false });
+    }
     setInspectorHeight(state.inspectorDragStart.heightPercent + deltaPercent);
   });
+
+  const lowerToPeek = () => placesMapSetSheet({ minimized: true, height: null });
+  // A mouse ends its pull with a click, which would open the peek it has just been pulled down to.
+  dragHandle.addEventListener("click", (event) => { if (pulled) event.stopPropagation(); });
 
   dragHandle.addEventListener("pointerup", finishResize);
   dragHandle.addEventListener("pointercancel", finishResize);
@@ -4878,10 +4925,16 @@ function setupInspectorDragResize() {
       : event.key === "Home" ? 20
       : event.key === "End" ? 85
       : null;
-    if (next == null) return;
+    const opens = minimized() && (event.key === "Enter" || event.key === " " || event.key === "ArrowUp" || event.key === "End");
+    if (next == null && !opens) return;
     event.preventDefault();
     rememberFramedRect();
-    setInspectorHeight(next);
+    if (minimized()) {
+      if (!opens) return;
+      setInspectorMinimized(false, { reframe: false });
+      if (event.key === "End") setInspectorHeight(85);
+    } else if (peeks() && next <= INSPECTOR_MIN_PERCENT && current <= INSPECTOR_MIN_PERCENT) lowerToPeek();
+    else setInspectorHeight(next);
     recenterMap({ animate: true, durationMs: 180 });
   });
 
@@ -4910,6 +4963,8 @@ function restoreInspectorDefaultHeight() {
 // not left at a height the reader dragged it to. With { reframe: false } the caller makes its own single
 // camera move (a selection's zoomToSelection), so the expand does not also re-centre the old selection.
 function springInspectorBack(options = {}) {
+  // Places on a phone keeps the sheet as its reader has it (js/places-map.js).
+  if (typeof placesMapKeepsSheet === "function" && placesMapKeepsSheet()) return;
   restoreInspectorDefaultHeight();
   setInspectorMinimized(false, options);
 }
@@ -4918,6 +4973,7 @@ function setInspectorMinimized(minimized, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   els.inspector.classList.toggle("minimized", minimized);
+  syncInspectorDragHandleRole();
   forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {
     // Expanding the inspector is the app's one sanctioned re-frame for an existing selection
@@ -4983,7 +5039,9 @@ function nearbyRetap() {
   // still the reader declining the launch place that data is about to open.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
   if (els.inspector.classList.contains("minimized")) {
-    springInspectorBack();
+    // On Places the tap brings the list of places up from its peek.
+    if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) placesMapSetSheet({ minimized: false, height: null });
+    else springInspectorBack();
     selectOverview(false);
     // One camera move, aimed at the settled footprint from the start: it runs with the sheet's own
     // expansion rather than after it.

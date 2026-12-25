@@ -11,6 +11,7 @@
 //                   standing small over it (the "companion")
 //   none            anything else: the 2D map alone. From a raised town the engine falls into it ("falling"), if what has
 //                   opened is a view of the map; otherwise it fades off
+// On a phone /places/ is the whole screen: its sheet rests at its peek (the "sheet" part at the end).
 
 const PLACES_MAP_SCRIPT = typeof document !== "undefined" && document.currentScript ? document.currentScript.getAttribute("src") : "js/places-map.js";
 // How long the person is away from Places and the town pages before the GPU memory is given back.
@@ -36,6 +37,8 @@ const placesMap3d = {
   // The screen the last sync saw, and whether the reader has used its map or panel since it came: a town page that opened on
   // the 2D map only turns into the 3D town while they have not.
   screen: "", touched: false, retry: 0,
+  // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
+  before: null, sheet: null,
   // The graphics context was lost, and whether the one more try has been made; when the page last came back into view.
   lost: false, retried: false, backAt: -Infinity,
   release: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, marks: null,
@@ -330,7 +333,7 @@ function placesMapMeasure() {
   const dpr = pixelRatio();
   // The panel's footprint is held from one paint of the 2D map to the next, and under the forest there are none.
   dropFrameOverlapRect();
-  const free = bestVisibleCanvasRect({ assumeInspectorOpen: !els.inspector.classList.contains("minimized") });
+  const free = bestVisibleCanvasRect({ assumeInspectorOpen: placesMapHoldsSheet() || !els.inspector.classList.contains("minimized") });
   const insets = {
     left: free.x / dpr,
     top: Math.max(free.y / dpr, aheadSafeTopPx()),
@@ -518,4 +521,46 @@ function wirePlacesMap3d() {
   });
   // A download that failed for want of signal is worth one more go when it comes back.
   window.addEventListener("online", () => { if (!placesMap3d.map) { placesMap3d.failed = false; placesMapSchedule(); } });
+}
+
+// --- The sheet -------------------------------------------------------------------------------------------------------
+// The 3D forest needs a phone's whole screen, so there /places/ opens with the sheet at its peek. It is so from the start,
+// before the 3D map has come, and stays so if it never does: nothing moves by itself later. The reader can pull it up, and
+// it is as they left it when they come back from a town.
+function placesMapFullScreen() {
+  return isBottomSheetLayout() && map3dPreferenceOn() && !placesMap3d.failed && placesMapSupported();
+}
+// True while Places has its own sheet: the app's usual "a new screen opens the sheet" does not apply.
+function placesMapHoldsSheet() { return Boolean(placesMap3d.before) && isBottomSheetLayout(); }
+function placesMapSheetNow() { return { minimized: els.inspector.classList.contains("minimized"), height: state.inspectorHeightPercent }; }
+function placesMapSetSheet({ minimized, height }) {
+  // The line that shows at the peek is the top of what scrolls.
+  const scroller = minimized && els.inspector.querySelector(".inspector-scroll");
+  if (scroller) scroller.scrollTop = 0;
+  setInspectorHeightPercent(height);
+  setInspectorMinimized(minimized, { reframe: false });
+}
+function placesMapOpenSheet() {
+  const s = placesMap3d;
+  if (s.before || !placesMapFullScreen()) return;
+  s.before = placesMapSheetNow();
+  els.inspector.classList.add("places-sheet");
+  placesMapSetSheet(s.sheet || { minimized: true, height: null });
+}
+// Asked whenever a screen opens: true on Places itself, whose sheet stays as its reader has it. Settings, Search and the like
+// open over Places without closing it, with their own usual sheet.
+function placesMapKeepsSheet() {
+  if (state.townChoosing && isOverviewScreenActive()) placesMapOpenSheet();
+  else placesMapCloseSheet({ toTown: false });
+  return placesMapHoldsSheet();
+}
+// Leaving Places: every other screen has its own usual sheet back.
+function placesMapCloseSheet({ toTown }) {
+  const s = placesMap3d;
+  if (!s.before) return;
+  s.sheet = toTown ? placesMapSheetNow() : null;
+  const { before } = s;
+  s.before = null;
+  els.inspector.classList.remove("places-sheet");
+  if (isBottomSheetLayout()) placesMapSetSheet(before);
 }

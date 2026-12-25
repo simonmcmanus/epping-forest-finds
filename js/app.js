@@ -895,6 +895,8 @@ async function boot() {
   if (_serverRenderedTownPage) armTownRoyal(_serverRenderedTownPage);
   // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
+  // Where /places/ will be a phone's whole screen its sheet goes down now, not when the towns or the 3D map have come.
+  if (onTownsPage()) placesMapOpenSheet();
   _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
   // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
   _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
@@ -2733,7 +2735,9 @@ function settledExpandedInspectorRect() {
   }
   const probe = live.cloneNode(false);
   probe.removeAttribute("id");
-  probe.classList.remove("minimized", "sheet-shake", "is-dragging");
+  probe.classList.remove("sheet-shake", "is-dragging");
+  // Places' own sheet rests at its peek until its reader opens it: that is where it settles (js/places-map.js).
+  if (!live.classList.contains("places-sheet")) probe.classList.remove("minimized");
   probe.style.transition = "none";
   probe.style.animation = "none";
   probe.style.visibility = "hidden";

@@ -65,7 +65,12 @@ function townsPageLoadReveal() {
 function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
-  // From a town page with the 3D companion, the move back to the forest starts while the 2D map still shows the town.
+  // Remember whether the sheet was minimised so closing the picker restores it.
+  townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
+  // Where the 3D map will fill a phone's screen the sheet is at its peek, or as the reader last had it here (js/places-map.js). Everywhere else
+  // the sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the one shared sheet height (50%, or the height the reader dragged it to; css/map-ui.css), so the towns frame is fitted against that footprint.
+  if (typeof placesMapOpenSheet === "function") placesMapOpenSheet();
+  // From a town in 3D, or its companion, the move back to the forest starts while the 2D map still shows the town, and ends clear of that sheet.
   if (typeof placesMapLeave === "function") placesMapLeave();
   if (typeof trackGaScreenView === "function") trackGaScreenView("Places");
   const overlay = document.createElement("div");
@@ -84,9 +89,6 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   state.townsCameraMoved = false;
   // The first-run consent card and the location invite step aside while the map is being chosen from (CSS), and come back after.
   document.body.classList.add("town-choosing");
-  // Remember whether the sheet was minimised so closing the picker restores it.
-  townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
-  // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the one shared sheet height (50%, or the height the reader dragged it to; css/map-ui.css), so the towns frame is fitted against that footprint.
   if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
   // Only the first open of a page load can reveal: any other open (a link, or Back/Forward onto /places/) is an ordinary arrival.
   if (restoreToken !== "towns-page") townsPageRevealPlayed = true;
@@ -121,7 +123,7 @@ function openTownsPageMap() {
 }
 
 // Removes the sheet and returns focus to the opener (or, if a re-render replaced it, to the town sheet's own opener).
-function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}) {
+function dismissTownPicker({ refit = true, render = true, keepUrl = false, toTown = /^\/places\/[^/]/.test(window.location.pathname) } = {}) {
   const { overlay, opener } = townPickerState;
   if (!overlay) return;
   overlay.remove();
@@ -133,7 +135,8 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}
     state.townsCameraMoved = false;
     setTownHover(null);
     document.body.classList.remove("town-choosing");
-    if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
+    if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) placesMapCloseSheet({ toTown });
+    else if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
     // The sheet was the Epping Forest panel while choosing: show the town (or Nearby) it was before.
     if (render && typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
     if (refit) ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
@@ -214,7 +217,7 @@ function chooseTown(slug, { automatic = false } = {}) {
   const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
   // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
-  dismissTownPicker({ refit: false, render: false, keepUrl: true });
+  dismissTownPicker({ refit: false, render: false, keepUrl: true, toTown: Boolean(next) });
   state.townSlug = next;
   state.townCameraMovedFor = null;
   state.townTab = "about";

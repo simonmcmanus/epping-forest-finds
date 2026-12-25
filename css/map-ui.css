@@ -452,6 +452,39 @@ a.nearest-item {
   .inspector-scroll { flex-grow: 1; }
 
   .row { grid-template-columns: 1fr; gap: var(--space-1); }
+
+  /* Places under the 3D map (js/places-map.js): the sheet's peek is one whole line, its sign and name, resting above the nav
+     bar. It slides between that and its open height; what is under the line stays in sight until it is down, then cannot be
+     reached until the sheet is up again. */
+  .inspector.places-sheet { min-height: 0; }
+  .inspector.places-sheet .panel-header,
+  .inspector.places-sheet .panel-header > .inspector-title-emoji {
+    transition: width var(--motion-screen) var(--ease-out), height var(--motion-screen) var(--ease-out),
+      min-height var(--motion-screen) var(--ease-out), padding var(--motion-screen) var(--ease-out);
+  }
+  .inspector.places-sheet .inspector-body { transition: visibility 0s; }
+  .inspector.places-sheet.minimized {
+    bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px);
+    height: calc(var(--space-5) + var(--tap-target) + var(--space-3));
+  }
+  .inspector.places-sheet.minimized .inspector-scroll { overflow: hidden; }
+  .inspector.places-sheet.minimized .panel-header {
+    --panel-icon: var(--tap-target);
+    padding-top: 0;
+    min-height: 0;
+  }
+  .inspector.places-sheet.minimized .inspector-body {
+    display: block;
+    visibility: hidden;
+    transition-delay: var(--motion-screen);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inspector.places-sheet,
+  .inspector.places-sheet .panel-header,
+  .inspector.places-sheet .panel-header > .inspector-title-emoji,
+  .inspector.places-sheet .inspector-body { transition: none; }
 }
 
 @media (max-width: 760px) {
