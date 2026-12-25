@@ -642,6 +642,7 @@
     api = null;
     stage?.remove();
     story.classList.remove("is-live");
+    story.classList.add("is-plain");
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
     $(".typed", tagCard).textContent = TAG;
     $(".ask", tagCard).classList.add("some");

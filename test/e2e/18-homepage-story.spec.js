@@ -4,7 +4,11 @@
  * the page asks of it and shows; the engine has its own tests.
  */
 const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+const path = require("node:path");
 
+/* where the land is in each still picture, as the script that draws them wrote it down */
+const STILLS = new Function(`${/const PLACES_MAP_STILLS = [\s\S]*?\n};/.exec(fs.readFileSync(path.join(__dirname, "..", "..", "js", "places-map.js"), "utf8"))[0]} return PLACES_MAP_STILLS;`)();
 const STOPS = ["start", "nature", "food", "history", "train", "woodford", "loughton", "trees", "tag", "cows", "walks", "filters", "news"];
 const stop = (page, name) => page.locator(`.stop[data-stop="${name}"]`);
 /* with the forest up some stops share a card, and each has a tab there */
@@ -170,6 +174,15 @@ test.describe("the homepage story", () => {
       await expect(page.locator(".story")).not.toHaveClass(/\bis-live\b/);
       await expect(page.locator(".story canvas, .story button.fact")).toHaveCount(0);
       await expect(stop(page, "tag").locator(".typed")).toHaveText("6664");
+      /* no card, picture or bar waits for a forest that is not coming, whether it is above the reader or still to come */
+      const heldBack = () => page.locator(".story-stops > * > *, .stand, .bar b").evaluateAll((all) => all.filter((el) => {
+        const { opacity, transform } = getComputedStyle(el);
+        return opacity !== "1" || (el.matches(".stand, .bar b") && transform !== "none");
+      }).map((el) => el.className || el.parentElement.className));
+      for (const name of ["start", "trees", "filters"]) {
+        await scrollToBeat(page, name);
+        await expect.poll(heldBack, name).toEqual([]);
+      }
       await tab(page, "food").click();
       await expect(stop(page, "food")).toHaveCSS("opacity", "1");
       await stop(page, "food").getByRole("link", { name: "See food and drink on the map" }).click();
@@ -204,6 +217,12 @@ test.describe("the homepage story", () => {
     await oaks.click();
     await expect(oaks).toHaveAttribute("aria-pressed", "false");
     await expect.poll(() => lastLit(page)).toBe(null);
+  });
+
+  test("a tile that can be pressed shows it by a line along its foot, and a plain one has none", async ({ page }) => {
+    await withForest(page);
+    await expect(stop(page, "trees").getByRole("button", { name: /oaks/ })).toHaveCSS("box-shadow", /inset/);
+    await expect(stop(page, "woodford").locator(".fact").first()).toHaveCSS("box-shadow", "none");
   });
 
   test("a filter tapped on the last stop counts that kind and points the button at it", async ({ page }) => {
@@ -511,6 +530,29 @@ test.describe("the homepage story", () => {
       const mouse = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
       for (const q of [".hero-intro", ".cue", ".brand", ...(mouse ? [] : [".head-link"])]) expect(apart(await box(page.locator(q)), room), q).toBe(true);
     });
+  }
+
+  for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1440, 900]]) {
+    for (const [what, reducedMotion] of [["flat land", "no-preference"], ["standing forest", "reduce"]]) {
+      test(`at ${width}x${height} the still picture's ${what} waits in the middle of the room that the 3D will have`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion });
+        await page.setViewportSize({ width, height });
+        await withForest(page);
+        const room = await forestRoom(page);
+        const land = await page.locator(".story-still img").evaluate((img, stills) => {
+          const [, kind, shape] = /(forest|land)-(phone|tall|wide)/.exec(img.currentSrc);
+          const [l, t, r, b] = stills[kind][shape].boxes[0];
+          const { left, top, width, height } = img.getBoundingClientRect();
+          return { left: left + l * width, top: top + t * height, right: left + r * width, bottom: top + b * height };
+        }, STILLS);
+        for (const [near, far, off] of [["left", "right", 0.035], ["top", "bottom", 0.02]]) {
+          expect(land[near], near).toBeGreaterThanOrEqual(room[near]);
+          expect(land[far], far).toBeLessThanOrEqual(room[far]);
+          expect(Math.abs(land[near] + land[far] - room[near] - room[far]) / 2, `the middle, ${near} to ${far}`).toBeLessThan(width * off);
+        }
+        expect(land.bottom - land.top).toBeGreaterThan((room.bottom - room.top) * 0.7);
+      });
+    }
   }
 
   test("the opening's sentence is seen on a wide screen, and only read out on a phone", async ({ page }) => {

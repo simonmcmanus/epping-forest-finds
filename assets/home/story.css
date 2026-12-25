@@ -13,7 +13,8 @@
   --card-wide: 400px;
   --words-wide: clamp(320px, calc((100vw - 2 * var(--story-gutter)) * .36), 480px);
   --stand-high: 118px;
-  --story-sky: #e6ebd8;
+  /* the tone that the still pictures run out into, so that they have no edge */
+  --story-sky: #dee7d4;
   --story-card: linear-gradient(#fffefa, #fdf9ec);
   --story-cell: #fffefa;
   --story-cell-hover: #f6f4e2;
@@ -39,7 +40,7 @@
 @supports (height: 100svh) { :root { --story-screen: 100svh; } }
 @media (prefers-color-scheme: dark) {
   :root {
-    --story-sky: #151b12;
+    --story-sky: #2c3841;
     --story-card: linear-gradient(#1f271a, #1a2116);
     --story-cell: #1d2418;
     --story-cell-hover: #283121;
@@ -63,13 +64,23 @@ body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; f
 body > .site-head a { display: inline-flex; align-items: center; min-height: 44px; }
 .story { position: relative; overflow-x: clip; background: var(--story-sky); }
 .story-back { position: sticky; top: 0; height: var(--story-screen); overflow: hidden; }
-.story-still, .story-still img, .story-forest { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* the still picture stands where the forest will, beside the words, and its near edge is lost in the sky */
-.story-still { left: calc(var(--story-gutter) + var(--words-wide)); width: auto; --edge: linear-gradient(90deg, transparent, black 30%); -webkit-mask: var(--edge); mask: var(--edge); }
-.story-still img { object-fit: cover; }
-/* the flat land is shown where the 3D's first frame has it, which is further off than the standing forest's picture */
-.story-still img[src*="/still/land-"] { transform: scale(.76); transform-origin: 46% 15%; --across: linear-gradient(90deg, transparent, black 16%, black 84%, transparent); --down: linear-gradient(transparent, black 4%, black 97%, transparent); -webkit-mask: var(--across), var(--down); mask: var(--across), var(--down); -webkit-mask-composite: source-in; mask-composite: intersect; }
-.story-forest { touch-action: pan-y; }
+.story-forest { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+/* The still picture stands where the 3D's first frame will have the forest. .story-still is the room that the opening leaves it
+   (`clear`, story.js), and the forest is as tall in there as the 3D makes it (`share`, places-map/src/map.js): --tall, which is
+   --takes of the picture's height, with its middle at --mid. The picture's edges are lost in the sky */
+.story-still { --takes: .921; --mid: -50% -50%; --edge: 4%; position: absolute; inset: 24px 18px calc(18px + var(--consent-space, 0px)) calc(var(--story-gutter) + var(--words-wide) + 32px); container-type: size; }
+.story-still img { --tall: 88cqh; --across: linear-gradient(90deg, transparent, black 16%, black 84%, transparent); --down: linear-gradient(transparent, black var(--edge), black calc(100% - var(--edge)), transparent); position: absolute; top: 50%; left: 50%; width: auto; max-width: none; height: calc(var(--tall) / var(--takes)); translate: var(--mid); -webkit-mask: var(--across), var(--down); mask: var(--across), var(--down); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.story-still img[src*="/still/land-"] { --tall: min(94cqh, 86cqw); }
+/* the pictures for a narrower screen, which <picture> chooses by the same shapes. The tall one has the forest standing a little
+   broader than the 3D here, so it is half way between as broad and as high */
+@media (max-aspect-ratio: 1/1) { .story-still { --takes: .55; --mid: -49.8% -50%; --edge: 12%; } .story-still img[src*="/still/land-"] { --takes: .53; --mid: -50.8% -50%; } }
+@media (max-aspect-ratio: 3/5) { .story-still { --takes: .579; --mid: -51.9% -46%; } .story-still img[src*="/still/land-"] { --takes: .557; --mid: -51.9% -46%; } }
+/* in a narrow room the 3D leaves the towns' names more of it, and has the land a little to the right */
+@container (max-width: 559px) {
+  .story-still img { left: calc(50% + 2cqw); }
+  .story-still img[src*="/still/land-"] { --tall: min(88cqh, max(320px, 100cqh - 144px), 121cqw, 363cqw - 926px); }
+}
+@supports not (height: 1cqh) { .story-still img { height: 100%; } }
 .story.is-live .story-still { opacity: 0; transition: opacity var(--motion-still) var(--ease-out); }
 .story-stops { position: relative; z-index: 2; margin-top: calc(-1 * var(--story-screen)); pointer-events: none; }
 .story-stops :is(a, button, input, label, .stop-card, .turns-card, .ending, .hero-intro) { pointer-events: auto; }
@@ -89,6 +100,10 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 /* once the next beat is reached, what has been read makes way for the forest, unless the keyboard is still in it */
 .story-3d .story-stops > .past:not(:has(:focus-visible)) > * { opacity: 0; }
 .story-3d .past:not(:has(:focus-visible)) * { pointer-events: none; }
+/* a forest that has given up holds nothing back: neither what has been read, nor the pictures and bars that wait for their stop */
+.story-3d .is-plain :is(.story-stops > .past > *, .stand) { opacity: 1; }
+.story-3d .is-plain :is(.stand, .bar b) { transform: none; }
+.story-3d .is-plain .past * { pointer-events: auto; }
 
 /* ---------- stops that take turns, one over another on the card they share, each as tall as the tallest. Only the one that is
    on is seen, but all of them are there for a screen reader and the keyboard ---------- */
@@ -153,7 +168,8 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .fact strong { font-family: var(--heading-font); font-size: 1.16rem; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .fact span { color: var(--muted); font-size: .82rem; }
 a.fact:hover, button.fact:hover { background: var(--story-cell-hover); }
-button.fact { cursor: pointer; transition: background-color var(--motion-base); }
+/* a line along the foot says that a tile can be pressed, and fills once it is */
+button.fact { box-shadow: inset 0 -3px var(--line); cursor: pointer; transition: background-color var(--motion-base); }
 :is(button.fact, .turn-tabs button)::after { position: absolute; right: 0; bottom: 0; left: 0; height: 3px; background: var(--tree); content: ""; }
 button.fact::after { transform: scaleX(0); transition: transform var(--motion-base) var(--ease-out); }
 button.fact[aria-pressed="true"] { background: var(--story-cell-on); }
@@ -355,9 +371,9 @@ html:not(.js) .walk-name { display: none; }
 @media (max-width: 639px), (max-width: 899px) and (max-aspect-ratio: 1/1) {
   :root { --story-layout: stacked; --card-wide: 520px; --words-wide: 100%; }
   body > .site-head { right: 0; width: auto; }
-  .story-still { --below: 18%; top: var(--below); left: 0; height: auto; --edge: linear-gradient(transparent, black 12%); }
-  .story-still img { object-position: 50% 0; }
-  .story-still img[src*="/still/land-"] { transform-origin: 50% 22%; }
+  /* from under the title down to the cue */
+  .story-still { inset: calc(9.075rem + 8px) 8px calc(72px + var(--consent-space, 0px)); }
+  .story-still img { --tall: min(90cqh, 154cqw); }
   .story :is(.stop, .stop-turns) { align-items: flex-end; justify-content: center; padding-inline: var(--space-2); }
   .story-3d .story-stops > * { padding-block: 0; }
   .story-3d .story-stops > .is-tall { padding-top: 60vh; }
@@ -368,6 +384,8 @@ html:not(.js) .walk-name { display: none; }
   .ending { width: 480px; }
 }
 
+/* where the title takes two lines */
+@media (max-width: 28.3em) { .story-still { top: calc(11.175rem + 8px); } }
 /* without the script to see whether there is room for it */
 @media (max-height: 559px) { html:not(.story-js) .cue { display: none; } }
 @media (max-width: 420px) { .home-rest { padding: 0 18px; } }

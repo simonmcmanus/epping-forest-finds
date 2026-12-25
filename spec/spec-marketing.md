@@ -250,14 +250,19 @@ chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
 (nature, food, history, filter groups) or plain figures (towns, tree types and
 ages), the tag look-up is shown already filled in, and with JavaScript the walk
 badges still name each walk. A failure after the 3D has started removes it and
-returns the page to this state. Without JavaScript, or if `story.js` does not
+returns the page to this state, on the cards as they are laid out by then, and
+nothing on them is held back or faded any more. Without JavaScript, or if `story.js` does not
 load, the walk badges are shown with the page and the walks card does not ask for
 one to be chosen.
 
 **The still before the 3D.** A device that will draw the forest, and does not ask
 for reduced motion, shows the flat land the opening begins from instead,
 `/data/places-map/still/land-{phone,tall,wide}-{light,dark}.webp`; if the 3D
-fails, the standing forest comes back.
+fails, the standing forest comes back. Either picture lies where the 3D's first
+frame has the land, so nothing jumps as the 3D takes its place: `story.css` puts it
+in the room that `clear(0)` in `story.js` gives the opening, as large as the engine
+makes it there. On a wide screen with reduced motion the 3D appears turned, which
+the picture is not.
 
 **When it starts.** After the page has loaded and the browser is idle (at most
 3 seconds later), and only if the device passes the same checks as the app's
@@ -297,8 +302,8 @@ keyboard is in the card. A page scrolled under a mouse that lies still does not
 hold them up. The clock (`play()` in `story.js`) runs only while something is
 moving, the story is on the screen and the 3D is up.
 
-**What changes with it.** Tiles that can show their kind become toggle buttons:
-pressing one lights only that kind, and the tree types and ages pull the camera
+**What changes with it.** Tiles that can show their kind become toggle buttons,
+with a line along the foot that fills when one is pressed: pressing one lights only that kind, and the tree types and ages pull the camera
 back over the whole forest. Signs say what is where. On the filters stop,
 pointing at a town gives that town's figures. The longhorns are placed where the
 cow feed (`/api/cows`) last reported them, or on the engine's own pastures.
