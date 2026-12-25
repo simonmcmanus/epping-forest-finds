@@ -11423,14 +11423,21 @@ test("the wheel stops at the walking-radius floor and shows the same limit notic
   setUpWheelNearby(app);
   const floor = app.walkingRadiusFloorMinutes(app.nearbyOrigin());
 
-  for (let i = 0; i < 30; i += 1) app.updateNearbyRadiusWheel(wheelEvent(-100));
-  assert.ok(app.state.walkingDistanceMinutes >= floor, "the ring never closes past its own contents");
-  assert.equal(app.state.walkingRadiusAtFloor, true, "scrolling past the floor should raise the notice");
+  // The ring glides by elapsed time, so the notches are spaced one frame apart on a clock the test drives: left on the
+  // wall clock, a fast machine's 1 ms between calls moves the ring too little to reach the floor.
+  withAppClock(({ at }) => {
+    for (let i = 0; i < 30; i += 1) {
+      at(i * 16);
+      app.updateNearbyRadiusWheel(wheelEvent(-100));
+    }
+    assert.ok(app.state.walkingDistanceMinutes >= floor, "the ring never closes past its own contents");
+    assert.equal(app.state.walkingRadiusAtFloor, true, "scrolling past the floor should raise the notice");
 
-  // The gesture ends on a timeout rather than a pointerup, and clears the transient notice.
-  app.endNearbyRadiusWheel();
-  assert.equal(app.state.walkingRadiusAtFloor, false);
-  assert.equal(app.state.wheelRadiusMinutes, null, "the next scroll starts from where the radius ended up");
+    // The gesture ends on a timeout rather than a pointerup, and clears the transient notice.
+    app.endNearbyRadiusWheel();
+    assert.equal(app.state.walkingRadiusAtFloor, false);
+    assert.equal(app.state.wheelRadiusMinutes, null, "the next scroll starts from where the radius ended up");
+  });
 });
 
 // Runs `run` with the named app functions replaced by counting wrappers (the originals still run)
@@ -21599,6 +21606,8 @@ test("the public /contribute page lists every rank with its threshold and its ow
     assert.ok(c[1].startsWith("/assets/home/") && fs.existsSync(path.join(__dirname, "..", c[1])), `${c[2]} picture is the page's own file`);
   }
   assert.ok(!/data\/icons\//.test(html), "the page does not reference the app's icons");
+  const fan = /<div class="coin-fan">([\s\S]*?)<\/div>/.exec(html)[1];
+  assert.equal(JSON.stringify([...fan.matchAll(/src="([^"]+)"/g)].map((m) => m[1])), JSON.stringify(cards.map((c) => c[1])), "the hero fan shows the same coins in the same order");
 });
 
 test("every rank's coin has all five sizes on disk and a picture that fails to load falls back to the generic coin", () => {

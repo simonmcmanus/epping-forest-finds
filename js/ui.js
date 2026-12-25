@@ -140,6 +140,29 @@ function uiModalBehaviour(overlay, { dismiss, home, stops = () => [...overlay.qu
   };
 }
 
+// A tap that closes a layer can be the first of a double tap: the second would land on whatever is underneath, pressing
+// it or taking focus. Call with the closing click: an invisible catcher covers that spot for the length of a double tap,
+// so the second tap never reaches the page. It sits on <html>, outside whatever the closing layer made inert.
+const UI_SECOND_TAP_MS = 500;
+const UI_SECOND_TAP_PX = 30;
+function uiSwallowSecondTap(first) {
+  if (!first.detail) return; // a keyboard or scripted press has no second tap
+  const catcher = uiEl("div", "ui-tap-catcher", { "aria-hidden": "true" });
+  const size = UI_SECOND_TAP_PX * 2;
+  Object.assign(catcher.style, {
+    position: "fixed", left: `${first.clientX - UI_SECOND_TAP_PX}px`, top: `${first.clientY - UI_SECOND_TAP_PX}px`,
+    width: `${size}px`, height: `${size}px`, borderRadius: "50%", zIndex: "2147483647", touchAction: "none",
+  });
+  for (const type of ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup", "click", "dblclick"]) {
+    catcher.addEventListener(type, (event) => {
+      if (type === "mousedown") event.preventDefault(); // keeps focus where the closing layer put it
+      event.stopPropagation();
+    });
+  }
+  document.documentElement.append(catcher);
+  setTimeout(() => catcher.remove(), UI_SECOND_TAP_MS);
+}
+
 // --- Confetti -------------------------------------------------------------------------------------------------------
 
 /** One confetti piece of the points HUD and the achievement card (.nav-points-piece), placed by its animation. */
