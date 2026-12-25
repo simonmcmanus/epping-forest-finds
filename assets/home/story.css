@@ -11,6 +11,7 @@
   --story-screen: 100vh;
   --story-gutter: max(24px, calc((100vw - 1300px) / 2));
   --card-wide: 400px;
+  --words-wide: clamp(320px, calc((100vw - 2 * var(--story-gutter)) * .38), 480px);
   --stand-high: 118px;
   --story-sky: #e6ebd8;
   --story-card: linear-gradient(#fffefa, #fdf9ec);
@@ -84,7 +85,7 @@ body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; m
 
 /* ---------- the hero ---------- */
 .story .stop.hero-stop { min-height: var(--story-screen); padding-block: clamp(84px, 12vh, 128px) var(--space-4); }
-.hero-intro { width: min(38%, 480px); min-width: 320px; }
+.hero-intro { width: var(--words-wide); max-width: 100%; }
 .hero-intro h1 { margin: 0 0 var(--space-4); font-family: var(--display-font); font-size: clamp(2.2rem, 4.3vw, 3.8rem); font-weight: 600; letter-spacing: -.04em; line-height: 1.02; }
 .story .hero-sub { margin-bottom: var(--space-4); color: var(--ink); }
 .story .hero-sub strong { color: var(--tree-deep); }
@@ -249,8 +250,8 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
 .perks a { display: inline-block; margin-left: var(--space-2); padding-block: var(--space-2); margin-block: calc(-1 * var(--space-2)); white-space: nowrap; }
 .join .signup-form { align-items: stretch; margin-top: 0; text-align: left; }
 .join .field-label { color: var(--join-ink); }
-.join .signup-row { flex-direction: column; max-width: none; }
-.join .field { flex: none; min-height: 52px; }
+.join .signup-row { flex-direction: row; gap: var(--space-2); max-width: none; }
+.join .field { flex: 1 1 0; min-width: 0; min-height: 52px; }
 .story .join .cta-btn { min-height: 52px; background: var(--join-gold); color: var(--join-gold-ink); font-weight: 800; }
 .story .join .cta-btn:hover { background: var(--join-gold-hover); }
 .story .join :focus-visible { outline-color: var(--join-gold); }
@@ -269,10 +270,11 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
 /* ---------- small screens, either way up: the same cards, closer together ---------- */
 @media (max-width: 899px) { :root { --story-gutter: 16px; } }
 @media (max-width: 899px), (max-height: 559px) {
-  :root { --card-wide: clamp(300px, 40vw, 340px); --stand-high: 84px; }
-  body > .site-head { padding-block: var(--space-4); }
+  :root { --card-wide: clamp(300px, 40vw, 340px); --words-wide: max(var(--card-wide), calc((100vw - 2 * var(--story-gutter)) * .38)); --stand-high: 84px; }
+  /* over the words only, so that its link and the forest's name signs are never in each other's way */
+  body > .site-head { right: auto; width: calc(var(--words-wide) + 2 * var(--story-gutter)); padding-block: var(--space-4); }
+  .brand { gap: var(--space-2); }
   .story .stop.hero-stop { padding-top: 80px; }
-  .hero-intro { width: max(var(--card-wide), 38%); min-width: 0; }
   .hero-intro h1 { margin-bottom: var(--space-3); font-size: 2rem; }
   .story .hero-sub { margin-bottom: var(--space-3); font-size: .93rem; line-height: 1.45; }
   .story .cta { gap: var(--space-2); }
@@ -312,13 +314,16 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
   .ending { width: max(var(--card-wide), min(480px, 52%)); }
   .story .join { padding: 60px var(--space-4) var(--space-5); }
   .join h2 { font-size: 1.75rem; }
+  .join .signup-row { flex-direction: column; }
+  .join .field { flex: none; }
   .open-now { grid-template-columns: 44px 1fr; padding: var(--space-4); }
   .open-now .cta-btn { grid-column: 1 / -1; }
 }
 
 /* ---------- stacked: each card along the foot of the screen, the forest above it ---------- */
 @media (max-width: 639px), (max-width: 899px) and (max-aspect-ratio: 1/1) {
-  :root { --story-layout: stacked; --card-wide: 520px; }
+  :root { --story-layout: stacked; --card-wide: 520px; --words-wide: 100%; }
+  body > .site-head { right: 0; width: auto; }
   .story-back::after { background: linear-gradient(var(--story-sky) 40%, transparent 60%); }
   .story-still { top: 14%; }
   .story .stop { align-items: flex-end; justify-content: center; padding-inline: var(--space-2); }
@@ -326,7 +331,6 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
   .story-3d .story .stop.is-tall { padding-top: 60vh; }
   .story .stop.hero-stop { align-items: flex-start; justify-content: flex-start; min-height: var(--story-screen); padding: 80px var(--space-4) 0; }
   .story-3d .story .join-stop { min-height: 0; padding-block: 64px var(--space-5); }
-  .hero-intro { width: 100%; }
   .cue { left: 50%; transform: translateX(-50%); }
   .story-3d .story .stop-card { --room: calc(var(--left-over) - var(--space-2)); top: auto; bottom: calc(var(--space-2) + var(--consent-space, 0px)); margin-bottom: var(--space-2); }
   .ending { width: 480px; }
@@ -336,6 +340,8 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
 @media (max-width: 899px) and (max-height: 700px), (max-height: 559px) {
   body > .site-head { padding-block: var(--space-3); }
   .story .stop.hero-stop { padding-top: 68px; }
+  .brand-mark { width: 36px; height: 36px; }
+  .brand span { font-size: 1rem; }
   .hero-intro h1 { margin-bottom: var(--space-2); font-size: 1.85rem; }
   .story .hero-sub { margin-bottom: var(--space-2); font-size: .9rem; line-height: 1.4; }
   .story .hero-ledger-link { min-height: 44px; padding-block: var(--space-2); }

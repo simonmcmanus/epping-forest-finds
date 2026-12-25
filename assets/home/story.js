@@ -17,6 +17,7 @@
   const status = $("#storyStatus");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const dark = matchMedia("(prefers-color-scheme: dark)");
+  const mouse = matchMedia("(hover: hover) and (pointer: fine)");
   const fmt = (n) => n.toLocaleString("en-GB");
 
   const BASE = "/assets/home/story/";
@@ -28,7 +29,7 @@
   const TAG = "6664";
   /* the least of the screen that the opening's forest is given, and what the twelve towns' name signs need of it */
   const LEAST = 160;
-  const SIGNS = { wide: 340, high: 250 };
+  const SIGNS = { wide: 340, high: 240 };
 
   /* ---------- the stops: what the camera looks at, what is lit, and whose streets it needs ---------- */
   const WIDE = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.95] };
@@ -199,6 +200,7 @@
      it is asked, and how tall each card is ---------- */
   const hero = steps[0].firstElementChild;
   const cue = $(".cue");
+  const ledger = $(".site-head .head-link", document);
   let stacked = false;
   let asked = 0;
   function settle() {
@@ -225,7 +227,12 @@
   function clear(i) {
     const h = back.clientHeight;
     const card = steps[i].firstElementChild;
-    if (!stacked) return { left: card.offsetLeft + card.offsetWidth + 24, right: 10, top: 16, bottom: 10 + asked };
+    if (!stacked) {
+      const left = card.offsetLeft + card.offsetWidth + 24;
+      /* with nothing to point with, the towns' signs are always there: they keep under the header's link where it is on their side */
+      const { right, bottom } = ledger.getBoundingClientRect();
+      return { left, right: 10, top: i === 0 && !mouse.matches && right > left ? bottom + scrollY : 16, bottom: 10 + asked };
+    }
     if (i === 0) {
       /* under the words, and above the cue. On a small phone it would sooner be partly behind the banner than too small to see */
       const top = Math.min(hero.offsetTop + hero.offsetHeight, h - 48);

@@ -255,6 +255,12 @@ test.describe("the homepage story", () => {
     return { left, top, right, bottom };
   });
   const banner = (page) => page.locator("#cookieConsentBanner");
+  /* a first visit: the suite's own storage has the banner answered already */
+  const firstVisit = async (page) => {
+    await page.addInitScript(() => { if (!sessionStorage.getItem("been")) localStorage.removeItem("ff-cookie-consent"); sessionStorage.setItem("been", "1"); });
+    await withForest(page);
+    await expect(banner(page)).toBeVisible();
+  };
   const card = (page, name) => stop(page, name).locator(".stop-card, .hero-intro, .ending").first();
   /* where the page tells the forest to keep to, with the towns' name signs beside it, and how much of the signs it wants */
   const forestRoom = (page) => page.evaluate(() => {
@@ -273,7 +279,7 @@ test.describe("the homepage story", () => {
   for (const [width, height] of [[390, 844], [390, 664], [1280, 720]]) {
     test(`with the cookie banner showing at ${width}x${height}, every stop's button can be pressed, and the cards settle down once it is answered`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await withForest(page);
+      await firstVisit(page);
       const asked = await box(banner(page));
       expect((await box(page.locator(".cue"))).bottom, "Scroll to explore").toBeLessThanOrEqual(asked.top);
       for (const name of STOPS) {
@@ -296,7 +302,6 @@ test.describe("the homepage story", () => {
   for (const [width, height] of [[844, 390], [932, 430], [1024, 500]]) {
     test(`on a phone held sideways at ${width}x${height}, the words and each card stand beside the forest`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await page.addInitScript(() => localStorage.setItem("ff-cookie-consent", "denied"));
       await withForest(page);
       for (const name of ["start", "nature", "food", "train", "tag", "walks"]) {
         await scrollToStop(page, name);
@@ -312,7 +317,6 @@ test.describe("the homepage story", () => {
 
   test("a card too tall for the screen scrolls past whole, its heading first and its button last", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.addInitScript(() => localStorage.setItem("ff-cookie-consent", "denied"));
     await withForest(page);
     const trees = card(page, "trees");
     const seen = { heading: false, button: false };
@@ -330,7 +334,7 @@ test.describe("the homepage story", () => {
   for (const [width, height] of [[360, 640], [375, 667], [320, 568]]) {
     test(`on a small phone at ${width}x${height}, the opening words stay clear of the forest's name signs`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await withForest(page);
+      await firstVisit(page);
       for (const answered of [false, true]) {
         if (answered) await banner(page).getByRole("button", { name: "Decline" }).click();
         const words = await box(card(page, "start"));
@@ -345,7 +349,7 @@ test.describe("the homepage story", () => {
 
   test("with large text nothing is cut off at the sides, and every button can still be reached", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await withForest(page);
+    await firstVisit(page);
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     for (const name of STOPS) {
