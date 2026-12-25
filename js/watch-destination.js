@@ -43,6 +43,12 @@ function lockFollowsWalk(walk) {
   return typeof walkLockFollowing === "function" && walkLockFollowing(walk);
 }
 
+// Started and not finished: its next stop is the walk itself, followed or not. A trail walk is never one.
+function walkUnderWay(walk) {
+  const progress = !walk.routeKind && walkProgressOf(walk);
+  return Boolean(progress) && progress.reached.length > 0 && !progress.completedAt;
+}
+
 // The stop being navigated to on a walk screen, unless it is the next stop of a walk that `follows` says is followed
 // (walkNextStop on the Watch). Read, never made: selectedCompassTarget would make a walk's target.
 function guideWalkStopTarget(screen, follows) {
@@ -91,12 +97,12 @@ function guideSelection(follows) {
 const guideRound = (degrees) => Math.round(degrees * 1e6) / 1e6;
 
 /**
- * The place being navigated to, or null: { type, name, latitude, longitude, icon, path, at }. `icon` names a picture in the
+ * The place being navigated to (never the next stop of a walk under way or followed), or null: { type, name, latitude, longitude, icon, path, at }. `icon` names a picture in the
  * widget's data and `path` opens the place. Needs no Watch; the reader's position is never in it.
  */
 function guideDestination() {
   if (typeof state === "undefined") return null;
-  const found = guideSelection((walk) => watchFollowsWalk(walk) || lockFollowsWalk(walk));
+  const found = guideSelection((walk) => watchFollowsWalk(walk) || lockFollowsWalk(walk) || walkUnderWay(walk));
   if (!found) return null;
   const { selected, type, item, at } = found;
   // Runs with every compass frame, so the picture and path are worked out once per thing.

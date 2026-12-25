@@ -20,6 +20,7 @@ async function runInApp(page, { platform }) {
       calls: (name) => read().calls.filter((call) => !name || call.name === name),
       nearby: (changes) => { const value = read(); Object.assign(value.nearby, changes); write(value); },
       refuse: (code) => sessionStorage.setItem("fake-nearby-refuse", code),
+      refuseDestination: (code) => (code ? sessionStorage.setItem("fake-destination-refuse", code) : sessionStorage.removeItem("fake-destination-refuse")),
       // Checks the card's own Verify button made, as the phone holds them until the app has read them.
       verified: (records) => sessionStorage.setItem("fake-nearby-verified", JSON.stringify(records)),
       open: (url) => (listeners.appUrlOpen || []).forEach((handler) => handler({ url })),
@@ -53,7 +54,11 @@ async function runInApp(page, { platform }) {
           updateNearby: async (options) => log("updateNearby", options),
           stopNearby: async () => log("stopNearby", null, (value) => { value.nearby = { active: false, running: false }; }),
           shareNearby: async (options) => log("shareNearby", options),
-          setDestination: async (options) => log("setDestination", options),
+          setDestination: async (options) => {
+            log("setDestination", options);
+            const refused = sessionStorage.getItem("fake-destination-refuse");
+            if (refused) throw Object.assign(new Error(refused), { code: refused });
+          },
           clearDestination: async () => log("clearDestination"),
           getNearbyState: async () => read().nearby,
           getNearbyVerified: async () => ({ records: JSON.parse(sessionStorage.getItem("fake-nearby-verified") || "[]") }),
@@ -68,7 +73,7 @@ async function runInApp(page, { platform }) {
   }, [platform, HERE]);
 }
 
-async function openNearby(page, { shim = true, platform = "ios", community = true, filters = null, local = null, badgeCards = false, cows = null } = {}) {
+async function openNearby(page, { shim = true, platform = "ios", community = true, filters = null, local = null, badgeCards = false, cows = null, answered = null } = {}) {
   // The helpers otherwise treat every badge as already celebrated, which would keep the card shut.
   if (badgeCards) await page.addInitScript(() => { window.__ffBadgeMomentOn = true; });
   await skipOnboarding(page);
@@ -77,10 +82,12 @@ async function openNearby(page, { shim = true, platform = "ios", community = tru
   if (cows) await page.route("**/api/cows**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(cows) }));
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
   if (shim) await runInApp(page, { platform });
-  await page.addInitScript(([filterKey, filters, local]) => {
+  await page.addInitScript(([filterKey, filters, local, answered]) => {
+    // Lock screen questions answered on an earlier visit.
+    for (const [key, value] of Object.entries(answered || {})) if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
     if (filters) localStorage.setItem(filterKey, JSON.stringify({ filters, expandedGroups: [], version: 2 }));
     if (local) localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
-  }, [FILTER_KEY, filters, local]);
+  }, [FILTER_KEY, filters, local, answered]);
   await gotoAndWaitForMap(page, "/nearby");
   await page.waitForFunction(() => state.dataLoaded && hasRealLocation() && state.trees.length > 0);
 }
@@ -510,14 +517,23 @@ test.describe("nearby trees on the iPhone lock screen", () => {
 
 // A place picked for navigation (spec-native.md "A picked place on the lock screen").
 const destinationSheet = (page) => page.getByRole("dialog", { name: "Show the way on your lock screen?" });
+const nearestTreeKey = (page) => page.evaluate((here) => {
+  const tree = state.trees.filter((item) => treeIsTagged(item))
+    .sort((a, b) => distanceMetres(here.latitude, here.longitude, a.latitude, a.longitude) - distanceMetres(here.latitude, here.longitude, b.latitude, b.longitude))[0];
+  return treeHashKey(tree);
+}, HERE);
 const pickTree = async (page) => {
-  const key = await page.evaluate((here) => {
-    const tree = state.trees.filter((item) => treeIsTagged(item))
-      .sort((a, b) => distanceMetres(here.latitude, here.longitude, a.latitude, a.longitude) - distanceMetres(here.latitude, here.longitude, b.latitude, b.longitude))[0];
-    return treeHashKey(tree);
-  }, HERE);
+  const key = await nearestTreeKey(page);
   await page.evaluate((k) => { window.location.hash = `tree=${k}`; }, key);
   await expect.poll(() => page.evaluate(() => state.selected && state.selected.type)).toBe("tree");
+  return key;
+};
+// The app opened again on a link to a tree, the Nearby question still unanswered: it is never asked over a picked place.
+const openOnTree = async (page) => {
+  const key = await nearestTreeKey(page);
+  await page.evaluate((k) => history.replaceState(null, "", `/nearby#tree=${k}`), key);
+  await page.reload();
+  await page.waitForFunction(() => routerBooting === false && state.selected?.type === "tree");
   return key;
 };
 const lastDestination = async (page) => (await calls(page, "setDestination")).at(-1)?.destination;
@@ -537,20 +553,18 @@ test.describe("a picked place on the iPhone lock screen", () => {
     expect(Object.keys(destination).sort()).toEqual(["lat", "lon", "name", "path", "since", "tree"]);
     expect(list.trees.length).toBeGreaterThan(0);
 
+    const cleared = (await calls(page, "clearDestination")).length;
     await page.evaluate(() => window.__lock.open("eppingforestfinds://end-destination"));
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
     await expect(page).toHaveURL(/\/nearby$/);
-    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(1);
+    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(cleared + 1);
     expect(await calls(page, "stopNearby")).toEqual([]);
   });
 
-  test("someone never asked is asked when they first pick a place, and yes shows it", async ({ page }) => {
+  test("someone never asked is asked when they open a place, and yes shows it", async ({ page }) => {
     await openNearby(page);
-    // Left unanswered: closed by going elsewhere, as if it had not been shown yet.
-    await page.evaluate(() => document.getElementById("nearbyLockSheet")?.remove());
-    await page.evaluate(() => document.querySelectorAll("[inert]").forEach((el) => el.removeAttribute("inert")));
-    await pickTree(page);
-    await expect(destinationSheet(page)).toContainText("See how far it is to the place you picked, and what is near you, while your phone is locked.");
+    await openOnTree(page);
+    await expect(destinationSheet(page)).toContainText("See how far it is to the place you picked, and what is near you, while your phone is locked. After you leave the place it shows what is near you; turn this off in Settings.");
     await expect(destinationSheet(page)).toContainText("Location stays on for up to 3 hours. The card sends it only when you verify a tree.");
     expect(await calls(page, "setDestination")).toEqual([]);
     await destinationSheet(page).getByRole("button", { name: "Show on lock screen" }).click();
@@ -565,6 +579,62 @@ test.describe("a picked place on the iPhone lock screen", () => {
     await waitForUiToSettle(page);
     await expect(destinationSheet(page)).toHaveCount(0);
     expect(await calls(page, "setDestination")).toEqual([]);
+  });
+});
+
+// Answers given on an earlier visit, as the app stores them.
+const WALK_YES = { "ff-walk-lockscreen-v1": { choice: "on", following: null } };
+
+test.describe("what a picked place may do on the iPhone lock screen", () => {
+  test("turning Nearby off wins over a yes to walks: a picked place is not shown", async ({ page }) => {
+    await openNearby(page, { answered: { ...WALK_YES, [STORE_KEY]: { choice: "off" } } });
+    await pickTree(page);
+    await waitForUiToSettle(page);
+    await expect(destinationSheet(page)).toHaveCount(0);
+    expect(await calls(page, "setDestination")).toEqual([]);
+  });
+
+  test("after a yes to walks only, Settings has the switch on, and turning it off takes the picked place away", async ({ page }) => {
+    await openNearby(page, { answered: WALK_YES });
+    // Not asked about Nearby yet on this path: the app opens straight at the tree.
+    await openOnTree(page);
+    await expect.poll(async () => (await calls(page, "setDestination")).length).toBe(1);
+    const cleared = (await calls(page, "clearDestination")).length;
+    await openSettings(page);
+    await expect(row(page)).toContainText("Also shows the way to a place you pick. Location stays on for up to 3 hours");
+    await expect(toggle(page)).toBeChecked();
+    await toggle(page).click();
+    await expect(toggle(page)).not.toBeChecked();
+    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(cleared + 1);
+  });
+
+  test("a picked place the phone refuses is said in Settings, and sent again once it can be", async ({ page }) => {
+    await openNearby(page, { answered: WALK_YES });
+    await openOnTree(page);
+    await page.evaluate(() => window.__lock.refuseDestination("disabled"));
+    await page.reload();
+    await page.waitForFunction(() => routerBooting === false && state.selected?.type === "tree");
+    // Still picked, so it is tried again.
+    const tries = (await calls(page, "setDestination")).length;
+    await expect.poll(async () => (await calls(page, "setDestination")).length, { timeout: 15_000 }).toBeGreaterThan(tries);
+    await openSettings(page);
+    await expect(row(page)).toContainText("Check that Live Activities are on");
+    await page.evaluate(() => window.__lock.refuseDestination(""));
+    const refused = (await calls(page, "setDestination")).length;
+    // Settings closed again, back on the tree.
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("tree");
+    await expect.poll(async () => (await calls(page, "setDestination")).length).toBeGreaterThan(refused);
+    await openSettings(page);
+    await expect(row(page)).not.toContainText("Check that Live Activities are on");
+  });
+
+  test("an app reloaded with nothing picked tells the phone so, once", async ({ page }) => {
+    await openNearby(page, { answered: { [STORE_KEY]: { choice: "off" } } });
+    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(1);
+    await page.evaluate(() => selectOverview());
+    await waitForUiToSettle(page);
+    expect((await calls(page, "clearDestination")).length).toBe(1);
   });
 });
 
@@ -594,11 +664,7 @@ test.describe("lock-screen nearby trees snapshots", () => {
 
   test("snapshot: destination lock screen sheet", async ({ page }) => {
     await openNearby(page);
-    await page.evaluate(() => {
-      document.getElementById("nearbyLockSheet")?.remove();
-      document.querySelectorAll("[inert]").forEach((el) => el.removeAttribute("inert"));
-    });
-    await pickTree(page);
+    await openOnTree(page);
     await expect(destinationSheet(page)).toBeVisible();
     await shoot(page, "destination-lock-sheet.png");
   });

@@ -36,8 +36,9 @@ const nearbyLockUnanswered = new Map();
 // The native side forgets one after this long too (ForestVerify.swift).
 const NEARBY_LOCK_UNANSWERED_MS = 24 * 60 * 60 * 1000;
 const DESTINATION_LOCK_SHEET_ID = "destinationLockSheet";
-// What the phone was last told about a picked place ("" for none), and when that place was picked.
-let destinationLockSent = "";
+// What the phone was last told about a picked place ("" for none, null for nothing yet, so it is said again), and when that
+// place was picked.
+let destinationLockSent = null;
 let destinationLockSince = null;
 // Not before boot has drawn the screen: the selection an address names may not be back yet.
 let destinationLockReady = false;
@@ -79,15 +80,27 @@ function nearbyLockScreenShowing() {
 }
 
 const NEARBY_LOCK_ROW_ID = "settingsNearbyLockRow"; // its place in Settings (js/settings.js)
-const NEARBY_LOCK_DESCRIPTION = "Location stays on for up to 3 hours";
+const NEARBY_LOCK_DESCRIPTION = "Also shows the way to a place you pick. Location stays on for up to 3 hours";
 
-/** The Settings switch, once the question has been answered; "" on the website, where the feature does not exist. */
+// A yes to walks alone lets a picked place use location, until Nearby is answered.
+function nearbyLockByWalk() {
+  return nearbyLockStored().choice === null && walkLockStored().choice === "on";
+}
+
+function nearbyLockSwitchOn() {
+  return nearbyLockOn() || nearbyLockByWalk();
+}
+
+/** The Settings switch, once there is something to turn off or the question has been answered; "" on the website. */
 function nearbyLockRowHtml() {
-  if (!nearbyLockAvailable() || nearbyLockWalkFollowed() || nearbyLockStored().choice === null) return "";
-  const on = nearbyLockOn();
+  if (!nearbyLockAvailable() || nearbyLockWalkFollowed() || (nearbyLockStored().choice === null && !nearbyLockByWalk())) return "";
   return `<label class="settings-switch nearby-lock-setting"><span><strong>Nearby on your lock screen</strong>` +
-    `<span class="settings-description" aria-live="polite">${escapeHtml((!on && nearbyLockProblem) || NEARBY_LOCK_DESCRIPTION)}</span></span>` +
-    `<input type="checkbox" id="settingsNearbyLockToggle"${on ? " checked" : ""}></label>`;
+    `<span class="settings-description" aria-live="polite">${escapeHtml(nearbyLockDescription())}</span></span>` +
+    `<input type="checkbox" id="settingsNearbyLockToggle"${nearbyLockSwitchOn() ? " checked" : ""}></label>`;
+}
+
+function nearbyLockDescription() {
+  return (!nearbyLockOn() && nearbyLockProblem) || NEARBY_LOCK_DESCRIPTION;
 }
 
 // An open Settings follows what happened: the switch already there is updated, not replaced, so it keeps focus.
@@ -97,9 +110,10 @@ function nearbyLockRedraw() {
   const html = nearbyLockRowHtml();
   const input = html && place.querySelector("input");
   if (input) {
-    const on = nearbyLockOn();
-    input.checked = on;
-    place.querySelector(".settings-description").textContent = (!on && nearbyLockProblem) || NEARBY_LOCK_DESCRIPTION;
+    input.checked = nearbyLockSwitchOn();
+    const description = place.querySelector(".settings-description");
+    // Unchanged words are left alone, so a retry is not announced again.
+    if (description.textContent !== nearbyLockDescription()) description.textContent = nearbyLockDescription();
   } else {
     place.innerHTML = html;
   }
@@ -482,9 +496,9 @@ function destinationLockTarget() {
   return walk && (walk.routeKind || walkLockFollowing(walk)) ? destination : null;
 }
 
-// Either lock screen yes covers it.
+// The nearby answer decides; a yes to walks covers it until that is given.
 function destinationLockAllowed() {
-  return nearbyLockStored().choice === "on" || walkLockStored().choice === "on";
+  return nearbyLockStored().choice === "on" || nearbyLockByWalk();
 }
 
 // Asked once, of someone who has answered neither lock screen question. The answer is the nearby one: its Settings switch
@@ -496,7 +510,7 @@ function destinationLockAsk() {
   openLockScreenSheet({
     id: DESTINATION_LOCK_SHEET_ID,
     title: "Show the way on your lock screen?",
-    body: "See how far it is to the place you picked, and what is near you, while your phone is locked.",
+    body: "See how far it is to the place you picked, and what is near you, while your phone is locked. After you leave the place it shows what is near you; turn this off in Settings.",
     small: "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
   }, (accepted) => {
     if (accepted) nearbyLockStart();
@@ -539,9 +553,18 @@ function destinationLockSync() {
   if (payload) nearbyLockWatch();
   nearbyLockQueue = nearbyLockQueue.then(async () => {
     const plugin = walkLockPlugin();
-    if (payload) await plugin.setDestination({ destination: payload, list: nearbyLockList() });
-    else await plugin.clearDestination();
-  }).catch(() => {});
+    if (!payload) { await plugin.clearDestination(); return; }
+    await plugin.setDestination({ destination: payload, list: nearbyLockList() });
+    nearbyLockProblem = "";
+    nearbyLockRedraw();
+  }).catch((error) => {
+    // Not remembered, so the next look tries again.
+    if (destinationLockSent !== key) return;
+    destinationLockSent = null;
+    if (!payload) return;
+    nearbyLockProblem = WALK_LOCK_PROBLEMS[error && error.code === "denied" ? "denied" : "failed"];
+    nearbyLockRedraw();
+  });
 }
 
 // The card was tapped: the app opens at that tree, once the register has arrived.

@@ -41,3 +41,36 @@ test("the widget is told the place being navigated to, and when there is none", 
 test("without a way to ask for the destination the widget is told there is none", () => {
   assert.equal(load().sent.at(-1).destination, null);
 });
+
+// js/watch-destination.js and js/widget-state.js together, on a walk screen looking at stop `stopIndex`.
+function loadOnWalk({ stopIndex, reached, completedAt = null, routeKind }) {
+  const stop = { name: "Stop", latitude: 51.66, longitude: 0.05 };
+  const walk = { id: "w", stops: [stop, stop, stop, stop], routeKind };
+  const app = load({
+    Native: { widget: { setState: async () => true }, watch: null },
+    state: { selected: { type: "walk", walkId: "w", stopIndex, navTarget: stop } },
+    loadedWalkById: () => walk,
+    walkProgressOf: () => ({ reached, completedAt }),
+    walkNextStopIndex: (_walk, progress, last) => [1, 2, 3, 4].map((step) => (last + step + 4) % 4).find((i) => !progress.reached.includes(i)),
+    hasRealLocation: () => true,
+    canGuideToPlaces: () => true,
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "watch-destination.js"), "utf8"), app.context);
+  app.change();
+  return app.context.widgetState().destination;
+}
+
+test("the next stop of a walk under way is the walk, not a picked place, though the walk is not followed", () => {
+  assert.equal(loadOnWalk({ stopIndex: 1, reached: [0] }), null);
+});
+
+test("another stop, a walk not started, a finished walk and a trail's stop are still places to head to", () => {
+  for (const looking of [
+    { stopIndex: 3, reached: [0] },
+    { stopIndex: 0, reached: [] },
+    { stopIndex: 1, reached: [0], completedAt: 5 },
+    { stopIndex: 1, reached: [0], routeKind: "trail" },
+  ]) {
+    assert.equal(loadOnWalk(looking)?.path, "/walks/w", JSON.stringify(looking));
+  }
+});
