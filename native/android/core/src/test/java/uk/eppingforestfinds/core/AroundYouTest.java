@@ -192,8 +192,8 @@ public class AroundYouTest {
 
     @Test
     public void aPickedDestinationBeatsAWalkAndSaysWarmer() throws IOException {
-        String picked = state(DEFAULT, true, walking(NOW) + ",\"destination\":{\"key\":\"id:camp\",\"name\":\"Loughton Camp\","
-                + "\"lat\":51.6592,\"lon\":0.0495,\"path\":\"/nearby#place=id:camp\"}");
+        String picked = state(DEFAULT, true, walking(NOW) + ",\"destination\":{\"name\":\"Loughton Camp\","
+                + "\"lat\":51.6592,\"lon\":0.0495,\"path\":\"/nearby#place=id:camp\",\"at\":" + NOW + "}");
         AroundYou.Input in = input(picked, HALL);
         in.fix = new LocationFix(HALL[0], HALL[1], 5, NOW, true);
         in.before = new LocationFix(HALL[0] - 100 * METRE, HALL[1], 5, NOW - MINUTE, true);

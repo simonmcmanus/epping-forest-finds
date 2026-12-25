@@ -12,10 +12,14 @@ public enum GuideMode {
     /** A walk left unfinished longer than this is no longer under way (AroundYou.walkLifetime on iPhone). */
     public static final long WALK_LIFETIME_MS = 24L * 3_600_000L;
 
+    /** A picked destination is forgotten this long after it was picked, as on the Apple Watch. */
+    public static final long DESTINATION_LIFETIME_MS = 3L * 3_600_000L;
+
     /** {@code state} is null until the app has sent one; {@code now} is milliseconds since 1970. */
     public static GuideMode of(GuideState state, long now) {
         if (state == null) return NEARBY;
-        if (state.destination != null) return DESTINATION;
+        GuideState.Destination place = state.destination;
+        if (place != null && place.at != null && now <= place.at + DESTINATION_LIFETIME_MS) return DESTINATION;
         return walkUnderWay(state, now) ? WALK : NEARBY;
     }
 

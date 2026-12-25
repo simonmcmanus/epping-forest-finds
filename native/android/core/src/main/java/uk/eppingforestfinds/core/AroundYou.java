@@ -199,8 +199,12 @@ public final class AroundYou {
         target.name = place.name;
         target.path = model.path;
         target.icon = place.icon != null ? place.icon : TREE_ICON;
+        // The app's own item for the place, known by its link: its picture, and never listed as also near.
+        String key = null;
         for (WidgetData.Item item : data.items) {
-            if (item.key.equals(place.key)) target.icon = item.icon;
+            if (item.path == null || !item.path.equals(place.path)) continue;
+            key = item.key;
+            target.icon = item.icon;
         }
         model.target = target;
         model.action = new WidgetModel.Action("Open the map", model.path);
@@ -219,7 +223,7 @@ public final class AroundYou {
             }
             model.captionEnd = " · " + asOf(fix);
             model.shortCaptionEnd = model.captionEnd;
-            alsoNear(fix, near, place.lat, place.lon, place.key);
+            alsoNear(fix, near, place.lat, place.lon, key);
         }
         small("Heading to", target.icon, target.name, target.meta);
     }

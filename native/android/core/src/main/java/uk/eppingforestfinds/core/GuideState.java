@@ -38,23 +38,21 @@ public final class GuideState {
 
     /** The place the reader picked to be taken to. */
     public static final class Destination {
-        /** The item's key, name, picture and app path; all but the name may be null. */
-        public final String key;
+        /** Name, picture and app path, and when it was picked; all but the name may be null. */
         public final String name;
         public final double lat;
         public final double lon;
         public final String icon;
         public final String path;
-        public final Long pickedAt;
+        public final Long at;
 
-        Destination(String key, String name, double lat, double lon, String icon, String path, Long pickedAt) {
-            this.key = key;
+        Destination(String name, double lat, double lon, String icon, String path, Long at) {
             this.name = name;
             this.lat = lat;
             this.lon = lon;
             this.icon = icon;
             this.path = path;
-            this.pickedAt = pickedAt;
+            this.at = at;
         }
     }
 
@@ -148,7 +146,7 @@ public final class GuideState {
         double latitude = (Double) lat;
         double longitude = (Double) lon;
         if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return null;
-        return new Destination(text(place.get("key")), name, latitude, longitude, text(place.get("icon")),
-                text(place.get("path")), whole(place.get("pickedAt")));
+        return new Destination(name, latitude, longitude, text(place.get("icon")), text(place.get("path")),
+                whole(place.get("at")));
     }
 }

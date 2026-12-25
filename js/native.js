@@ -682,6 +682,14 @@
 
   const listen = (target, event, handler) => { try { Promise.resolve(target.addListener(event, handler)).catch(() => {}); } catch {} };
 
+  // An older Android WebView finds no host in an app scheme's address, so the app's own links are parsed as http ones.
+  // Null for any other address; throws for one that will not parse.
+  function ownLinkAsHttp(raw) {
+    const text = String(raw);
+    if (text.slice(0, AUTH_LINK_PROTOCOL.length + 2).toLowerCase() !== `${AUTH_LINK_PROTOCOL}//`) return null;
+    return new URL(`http:${text.slice(AUTH_LINK_PROTOCOL.length)}`);
+  }
+
   function nativeSignIn({ Browser, App, SecureStorage, ForestAuthSession }) {
     // iOS: the in-app plugin runs ASWebAuthenticationSession (shares Safari's Auth0 session) and hands back the callback URL.
     // Elsewhere (Android Custom Tabs, older builds) the system browser plus the appUrlOpen deep link do the same job.
@@ -868,9 +876,12 @@
 
     function handleLink(raw) {
       let url;
-      try { url = new URL(String(raw)); } catch { return undefined; }
+      // Android parses it as open links are (see ownLinkAsHttp); null is another scheme's address.
+      try { url = platform === "android" ? ownLinkAsHttp(raw) : new URL(String(raw)); } catch { return undefined; }
+      if (!url) return undefined;
+      const protocol = platform === "android" ? "http:" : AUTH_LINK_PROTOCOL;
       // Anything that is not exactly our own link, or arrives with no attempt under way, is not ours to act on.
-      if (url.protocol !== AUTH_LINK_PROTOCOL || url.hostname !== AUTH_LINK_HOST || url.port || url.username || url.password) return undefined;
+      if (url.protocol !== protocol || url.hostname !== AUTH_LINK_HOST || url.port || url.username || url.password) return undefined;
       if (url.pathname !== "" && url.pathname !== "/") return undefined;
       if (!pending || url.searchParams.get("state") !== pending.state) return undefined;
       const attempt = pending;
@@ -1002,11 +1013,10 @@
 
   function openLinkPath(raw) {
     const text = String(raw);
-    // An older Android WebView finds no host in an app scheme's address, so its own links are parsed as http ones.
-    const scheme = text.slice(0, AUTH_LINK_PROTOCOL.length + 2).toLowerCase() === `${AUTH_LINK_PROTOCOL}//`;
+    let ownUrl;
     let url;
-    try { url = new URL(scheme ? `http:${text.slice(AUTH_LINK_PROTOCOL.length)}` : text); } catch { return null; }
-    const own = scheme && url.hostname === OPEN_LINK_HOST;
+    try { ownUrl = ownLinkAsHttp(text); url = ownUrl || new URL(text); } catch { return null; }
+    const own = Boolean(ownUrl) && url.hostname === OPEN_LINK_HOST;
     const web = url.protocol === "https:" && url.hostname === WEB_LINK_HOST;
     if ((!own && !web) || url.port || url.username || url.password) return null;
     const sign = SIGN_PATH_PATTERN.exec(url.pathname);

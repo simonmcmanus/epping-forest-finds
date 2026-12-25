@@ -58,8 +58,8 @@ public class ForestWidgetTest {
     private static final String[] NAMES = {"small", "medium", "large"};
 
     private static final String WALK = ",\"activeWalk\":{\"id\":\"save-the-forest\",\"reached\":[0],\"startedAt\":" + (NOW - 60 * MINUTE) + "}";
-    private static final String PICKED = ",\"destination\":{\"key\":\"id:camp\",\"name\":\"Loughton Camp\",\"lat\":51.6592,"
-            + "\"lon\":0.0495,\"path\":\"/nearby#place=id:camp\"}";
+    private static final String PICKED = ",\"destination\":{\"name\":\"Loughton Camp\",\"lat\":51.6592,"
+            + "\"lon\":0.0495,\"path\":\"/nearby#place=id:camp\",\"at\":" + NOW + "}";
 
     private Application app;
 
