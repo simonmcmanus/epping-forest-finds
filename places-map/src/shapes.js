@@ -6,19 +6,13 @@ import WATER from '../data/water.json';
 import RIVERS from '../data/rivers.json';
 import { MARKS, GREENS } from './monuments.js';
 import { banksOf } from './rivers.js';
+import { borders } from './borders.js';
 import { PAST } from './constants.js';
 import { clamp, xy, inPoly, distLine, box, chaikin, even, relax } from './util.js';
 export function shapes() {
+  const outlines = borders(TOWNS.map((t) => t.border.map((p) => xy(...p))));
   const towns = TOWNS.map((t, i) => {
-    const poly = relax(
-      even(
-        t.border.map((p) => xy(...p)),
-        0.7,
-        true,
-      ),
-      9,
-      true,
-    );
+    const poly = outlines[i];
     return { ...t, i, poly, box: box(poly), c: xy(t.centre.lon, t.centre.lat) };
   });
   const townOf = (p) =>

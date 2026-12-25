@@ -122,9 +122,10 @@ const LINES = [
 
 async function main(only) {
   // the towns' outlines as the map draws them (places-map/src/shapes.js)
-  const { even, relax } = await engine("util.js");
+  const { borders } = await engine("borders.js");
   const { towns } = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8"));
-  const land = towns.map((t) => ({ slug: t.slug, poly: relax(even(t.border.map(xy), 0.7, true), 9, true) })).map((t) => ({ ...t, box: boxOf(t.poly) }));
+  const outlines = borders(towns.map((t) => t.border.map(xy)));
+  const land = towns.map((t, i) => ({ slug: t.slug, poly: outlines[i] })).map((t) => ({ ...t, box: boxOf(t.poly) }));
   const asked = land.filter((t) => only.includes(t.slug));
   const on = (list) => ([x, y]) => list.some((t) => x > t.box[0] && x < t.box[2] && y > t.box[1] && y < t.box[3] && inPoly(x, y, t.poly));
   const [mine, any] = [on(asked), on(land)];
