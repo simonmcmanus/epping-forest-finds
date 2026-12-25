@@ -124,14 +124,15 @@ export const LANDMARKS = [
     link: '/nearby#place=id:node/3235187235',
   },
   { id: 'temple', t: 'wanstead', n: 'The Temple', x: 0.04223, y: 51.56781, k: 'temple', link: '/nearby#place=id:way/109883852' },
+  /* Walthamstow's, in the order that finds each its room nearest to where it is: the Ancient House is 65 metres from the church */
   {
-    id: 'church-walthamstow',
+    id: 'ancient-house',
     t: 'walthamstow',
-    n: 'St Mary’s',
-    x: -0.0118,
-    y: 51.58507,
-    k: 'church',
-    link: '/find/parish-church-of-st-mary-s/',
+    n: 'The Ancient House',
+    x: -0.01144,
+    y: 51.58448,
+    k: 'pub',
+    link: '/nearby#place=id:manual/the-ancient-house',
   },
   {
     id: 'william-morris-gallery',
@@ -143,6 +144,15 @@ export const LANDMARKS = [
     link: '/nearby#place=id:manual/the-water-house-william-morris-gallery',
   },
   {
+    id: 'church-walthamstow',
+    t: 'walthamstow',
+    n: 'St Mary’s',
+    x: -0.0118,
+    y: 51.58507,
+    k: 'church',
+    link: '/find/parish-church-of-st-mary-s/',
+  },
+  {
     id: 'engine-house',
     t: 'walthamstow',
     n: 'Engine House, Walthamstow Wetlands',
@@ -150,15 +160,6 @@ export const LANDMARKS = [
     y: 51.58548,
     k: 'hall',
     link: '/nearby#place=id:manual/walthamstow-wetlands-engine-house',
-  },
-  {
-    id: 'ancient-house',
-    t: 'walthamstow',
-    n: 'The Ancient House',
-    x: -0.01144,
-    y: 51.58448,
-    k: 'pub',
-    link: '/nearby#place=id:manual/the-ancient-house',
   },
   {
     id: 'church-leyton',

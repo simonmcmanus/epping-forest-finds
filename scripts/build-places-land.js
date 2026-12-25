@@ -116,8 +116,8 @@ function along(ways, { from, to, by }) {
 }
 // The Overground's lines through Walthamstow and Leyton, on from where the app's own data stops
 const LINES = [
-  { n: "chingford", from: [-0.01997, 51.58291], to: [-0.0565, 51.5668], by: /Chingford Branch|Lea Valley Lines/ },
-  { n: "barking", from: [-0.0668, 51.5849], to: [0.0262, 51.5517], by: /Gospel Oak to Barking/ },
+  { n: "chingford", from: [-0.01997, 51.58291], to: [-0.05703, 51.5614], by: /Chingford Branch|Lea Valley Lines/ },
+  { n: "barking", from: [-0.07206, 51.58034], to: [0.03407, 51.5502], by: /Gospel Oak to Barking/ },
 ];
 
 async function main(only) {
@@ -183,7 +183,7 @@ async function main(only) {
       woods.push(simplerRing(p.slice(0, -1), 0.03).map((q) => lonlat(q).map((v) => cut(v, 5))));
     }
   const b = boxOf(land.flatMap((t) => t.poly));
-  const [[w, n], [e, s]] = [lonlat([b[0] - 4, b[1]]), lonlat([b[2], b[3] + 4])];
+  const [[w, n], [e, s]] = [lonlat([b[0] - 10, b[1]]), lonlat([b[2], b[3] + 10])];
   const tracks = await ask(`[out:json][timeout:170];way["railway"~"^(rail|light_rail)$"]${boxQuery([w, s, e, n])};out geom tags;`);
   const lines = LINES.map((l) => ({ n: l.n, p: simpler(along(tracks, l).map(xy), 0.015).map((q) => lonlat(q).map((v) => cut(v, 5))) }));
   write("woods-and-rails.json", { ...kept, woods: [...(kept.woods || []).filter((r) => !r.map(xy).some(mine)), ...woods], lines });
