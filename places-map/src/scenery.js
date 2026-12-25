@@ -210,18 +210,13 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
     groups[t.i].add(t.mesh);
     await turn();
 
-    clearings(t);
+    /* none of its cows' clearings is there yet */
+    for (const m of t.meadows) m.set(0, 0, 1, 0);
     t.laid = true;
     await turn();
   }
   return { make };
 }
-/* none of its cows' clearings is there yet */
-export function clearings(t) {
-  if (!t.meadows) return;
-  t.meadows.forEach((m) => m.set(0, 0, 1, 0));
-}
-
 /* one town's trees and buildings, which stand on its own page too */
 export function standing(t, { W, art, sizes, group, night }) {
   t.trees = cutouts(art.texture('trees'), t.wood, { sway: S.sway, night });

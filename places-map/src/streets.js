@@ -2,7 +2,7 @@
    the page a map unit takes in the view it is for: from far off streets are drawn wider than they are, so that their pattern
    can be read. The same hand paints it from its own file and from the little that the whole forest has of it (sketch.js). */
 import { box, cnv, rnd, trace } from './util.js';
-import { drawn, houseGap, rows, treeGap, treeSize, wide } from './stature.js';
+import { PICTURE, drawn, houseGap, rows, treeGap, treeSize, wide } from './stature.js';
 import { SLOPE } from './constants.js';
 
 /* the kinds of area and of way, by number: AREAS and WAYS in scripts/build-places-towns.js */
@@ -124,6 +124,8 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
   g.fillRect(t.box[0] - 1, t.box[1] - 1, t.box[2] - t.box[0] + 2, t.box[3] - t.box[1] + 2);
 
   /* ---------- the land ---------- */
+  /* edges are no wider from far off than with the town in view, as its streets are not */
+  const fine = Math.max(PICTURE, ppu);
   /* what can be seen in the view that it is for */
   const shown = Math.min(px, ppu * Math.min(2, globalThis.devicePixelRatio || 1));
   /* lines across an area, `step` apart, each `thick`: mown grass, a ploughed field, rows of beans */
@@ -180,12 +182,12 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
       striped(o.box, lying(o.p) + Math.PI / 2, 0.12, 0.06, 'rgba(206,240,140,.5)');
       ring(o.p);
       g.strokeStyle = 'rgba(255,255,255,.9)';
-      g.lineWidth = Math.max(0.008, 0.7 / ppu);
+      g.lineWidth = Math.max(0.008, 0.7 / fine);
       g.stroke();
     } else if (o.kind === PARK || o.kind === SCHOOL || o.kind === FARMLAND || o.kind === ALLOTMENTS) {
       ring(o.p);
       g.strokeStyle = 'rgba(92,122,58,.5)';
-      g.lineWidth = Math.max(0.02, 0.6 / ppu);
+      g.lineWidth = Math.max(0.02, 0.6 / fine);
       g.stroke();
     }
   };
@@ -261,7 +263,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
   g.globalAlpha = 0.75;
   await draw([6], SAND, 0);
   g.globalAlpha = 1;
-  const rim = Math.max(0.018, 1.1 / ppu);
+  const rim = Math.max(0.018, 1.1 / fine);
   const tone = ROAD.map((c, k) => (FAINT[k] ? mixed(c, FAINT[k], calm) : c));
   g.globalAlpha = 1 - calm;
   if (calm < 1) await draw([5], EDGE, rim * 0.5);

@@ -28,8 +28,7 @@ const FADE = 0.3;
 const MONUMENT = [25, 38];
 const COW = [17, 30];
 const TREE = [11, 15, 40];
-/* how tall most trees and cows are, in map units */
-const TREE_TALL = 4.1;
+/* how tall most cows are, in map units */
 const COW_TALL = 2.35;
 /* ms between frames: 0 is every one the display has. At rest half are enough, and over the app's map fewer still once
    it has been left alone for a while */
@@ -648,7 +647,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       await close1.load(t);
       await art.load(['trees']);
       await on();
-      t.own.missing = !t.plan;
       await close1.build(t, on);
       if (t.fine) {
         await shader(t.fine.homes);

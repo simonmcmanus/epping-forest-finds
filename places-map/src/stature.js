@@ -30,7 +30,7 @@ export const treeGap = (px) => clamp(8.2 / px, 0.25, 1.25);
 const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
 const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
 /* from further off than this they are only smaller, as all the rest is: the ground is then one picture at every distance */
-const PICTURE = 8;
+export const PICTURE = 8;
 export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / Math.max(PICTURE, ppu));
 /* half of what a house has to keep clear of: the street it stands on, by its kind */
 export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
