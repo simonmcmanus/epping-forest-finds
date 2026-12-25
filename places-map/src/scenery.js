@@ -4,7 +4,7 @@ import { DEPTH, GW, GH, LIT, PAD, SUN } from './constants.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
-import { cloudPaint } from './clouds.js';
+import { ENDS, LOW, cut, placed, shades } from './clouds.js';
 import { S } from './settings.js';
 import { cnv, lerp, noise, rnd, soft, texture, trace } from './util.js';
 
@@ -261,67 +261,66 @@ export function pasture(h, { art, group, night }) {
   group.add(h.shade, h.mesh);
 }
 
-/* Cloud banks where the lines leave the map, and small ones at the edges of a town that stands alone. `stands(town)`,
-   given to each frame, is how much of a town is there, or with null of the country between them. */
-export function banks({ scene, W, groups, ends, aniso, night }) {
-  const puff = texture(cloudPaint(), aniso);
+/* The clouds where the lines leave the map, and small ones at the edges of a town that stands alone (clouds.js). `ends` is given
+   where each line ends, its clouds, and where the sign under them goes. `drift`: how far a cloud moves to either side */
+const DRIFT = 0.55;
+export function banks({ scene, W, groups, ends, art, night }) {
   const puffs = [];
-  /* `z` is its size; `low` sinks a big one round the end of the viaduct */
-  function bank(p, z, town, low) {
-    const items = [];
-    for (let i = 0; i < 11; i++) {
-      const a = i * 2.4;
-      const rr = (0.4 + i * 0.5) * z;
-      items.push({
-        x: p[0] + Math.cos(a) * rr,
-        y: p[1] + Math.sin(a) * rr * 0.8 + 0.6,
-        h: (5.6 + rnd(i, 2) * 2.4) * z,
-        w: (9 + rnd(i, 3) * 3.4) * z,
-        z0: low ? -2.6 * z : 0.25,
-        flip: i % 2,
-      });
-    }
+  function put(items, order, town, before) {
+    const alone = !!town;
     items.sort((a, b) => a.y - b.y);
-    const mesh = cutouts(puff, items, { cloud: true, solid: !low, sway: 0.35, night });
-    mesh.renderOrder = 5;
+    const mesh = cutouts(art.texture('clouds'), items, { cloud: true, solid: true, sway: DRIFT * (alone ? 0.4 : 1), before, night });
+    mesh.renderOrder = order;
     mesh.visible = false;
     (town ? groups[town.i] : scene).add(mesh);
-    const c = { mesh, town };
-    puffs.push(c);
-    return c;
+    puffs.push({ mesh, town, alone });
+    return mesh.material.uniforms.time;
   }
   return {
     puffs,
-    texture: puff,
+    /* all of them are two drawings: what is behind the lines, with the shade under them, and what is in front. The moving
+       clock of each is the answer */
     forest() {
+      const [under, behind, front] = [[], [], []];
       for (const r of W.routes) {
         if (!r.trains) continue;
         const at = [];
-        if (r.n !== 'wanstead') at.push([r.len - 1, false]);
-        if (r.startOpen) at.push(r.startOpen === 2 ? [1, false] : [0, true]);
-        for (const [d, small] of at) {
+        /* the branch has its south end with the main line's */
+        if (r.n !== 'wanstead') at.push([r.len, r.n]);
+        if (r.startOpen) at.push([0, r.n === 'wanstead' ? r.n : 'west']);
+        for (const [d, name] of at) {
           const p = W.where(r, d);
-          /* the line to Barking does not go into London */
-          ends.push({ p, small, plain: r.n === 'barking' });
-          bank(p, small ? 0.62 : 1, W.townOf(p) || null, !small);
+          const e = ENDS[name];
+          const clouds = [...placed(p, e.behind, LOW), ...placed(p, e.front, LOW)];
+          under.push(...shades(p, [...e.behind, ...e.front]));
+          behind.push(...clouds.slice(0, e.behind.length));
+          front.push(...clouds.slice(e.behind.length));
+          ends.push({ p, clouds, sign: e.sign && placed(p, [['shade', ...e.sign, 1, 1]], LOW)[0] });
         }
       }
+      under.sort((a, b) => a.y - b.y);
+      behind.sort((a, b) => a.y - b.y);
+      return [put([...under, ...behind], -0.5, null, 0), put(front, 5, null, 5)];
     },
     /* only there while the town is by itself */
     edges(t) {
       const seen = [];
+      const items = [];
       for (const r of W.routes) {
         if (!r.trains) continue;
         for (const s of r.runs) {
           if (s.t !== t) continue;
-          for (const d of [s.a, s.b]) {
+          for (const [d, on] of [[s.a, -1], [s.b, 1]]) {
             const p = W.where(r, d);
             if (d < 1 || seen.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) continue;
             seen.push(p);
-            bank(p, 0.27, t, false).alone = true;
+            const q = W.where(r, d - on * 0.8);
+            const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+            items.push(...cut(p, [(p[0] - q[0]) / l, (p[1] - q[1]) / l], seen.length));
           }
         }
       }
+      return items.length ? [put(items, 5, t, 2)] : [];
     },
   };
 }
