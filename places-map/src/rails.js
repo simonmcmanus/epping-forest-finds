@@ -219,15 +219,16 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     return t;
   };
   const slim = { value: 1 };
-  const L = (o) => {
+  /* `along`: which way its picture is repeated along the line */
+  const L = ({ along, ...o }) => {
     const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o });
     m.onBeforeCompile = (s) => {
       s.uniforms.slim = slim;
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim;')
         .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim;`)
-        /* more sleepers as they get smaller, twice as many at a time so that they do not creep along the line */
-        .replace('#include <uv_vertex>', `#include <uv_vertex>${o.transparent ? '\nvMapUv.y*=exp2(floor(.5-log2(slim)));' : ''}`);
+        /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
+        .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
     };
     return m;
   };
@@ -236,6 +237,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   const M = {
     track: L({
       map: tex(ties),
+      along: 'y',
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
@@ -243,7 +245,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       polygonOffsetUnits: -2,
     }),
     arch: L({ map: tex(arch(rnd)), alphaTest: 0.5 }),
-    shut: L({ map: tex(arch(rnd, true)) }),
+    shut: L({ map: tex(arch(rnd, true)), along: 'x' }),
     plain: L({ vertexColors: true }),
   };
   await turn();
