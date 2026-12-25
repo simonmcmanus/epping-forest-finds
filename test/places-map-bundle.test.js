@@ -17,7 +17,7 @@ test("the committed 3D Places map is what its sources and the towns data build",
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => file !== "close").sort());
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => file !== "close" && !file.startsWith("towns")).sort());
 });
 
 test("every town the app lists has land on the 3D Places map", () => {

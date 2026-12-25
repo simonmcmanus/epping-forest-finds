@@ -844,7 +844,7 @@ test.describe("serving requests", () => {
         ? new Response("<html>Sign in to wifi</html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
         : new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } })),
     });
-    for (const file of ["/data/trees/index.json", "/data/local-paths.geojson"]) {
+    for (const file of ["/data/trees/index.json", "/data/local-paths.geojson", "/data/places-map/towns/loughton.bin"]) {
       portal = true;
       await sw.request(file);
       await sw.settle();

@@ -1428,7 +1428,7 @@ self.addEventListener("fetch", (event) => {
         const type = response.headers.get("content-type") || "";
         const badIcon = /\/data\/(?:icons|places-map)\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
         // A data file is only kept when it is not an HTML page (a captive portal's sign-in page answers 200 for any URL).
-        const badData = /\/data\/[^?]*\.(json|geojson)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
+        const badData = /\/data\/[^?]*\.(json|geojson|bin)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
         if (response.ok && !badIcon && !badData && !signInPageForCode(requestUrl, response)) {
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
