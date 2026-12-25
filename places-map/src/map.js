@@ -204,7 +204,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const near = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, come: { value: 0 }, at: null, scale: 0, painting: false };
 
   /* the real streets, houses and trees of the towns that are seen from near */
-  const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed });
+  const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wet: W.inWater });
 
   /* ---------- the cows: where they are now, and the pastures they stand in ---------- */
   const { clearing, stands: fits, chart } = meadows(W);
@@ -872,7 +872,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       .slice(0, LARGE)
       .map((m) => m.id);
     const want = [...seen];
-    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(like().trees), COW_TALL * stature.cow(ppuNow(), far, framed)];
+    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? stature.treeSize(stature.treeGap(k, ppuNow())) : stature.treeSize(like().trees), COW_TALL * stature.cow(ppuNow(), far, framed)];
     if (trees * k > (SIZES.trees[1] / 2) * 1.2) want.push('trees');
     if (W.herds.length && cows * k > (SIZES.cows[1] / 3) * 1.2) want.push('cows');
     large = [...seen, ...large.filter((id) => !seen.includes(id))];
@@ -962,7 +962,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     c.rotation.set(-v.pitch, v.yaw, 0);
     c.aspect = w / h;
     /* a tablet sees the flat land from very far off, where it is only just over the country round it */
-    c.near = Math.max(1, v.dist * 0.1);
+    c.near = Math.max(Math.min(1, v.dist * 0.25), v.dist * 0.1);
     c.far = Math.max(1400, v.dist * 1.6);
     c.setViewOffset(w, h, m.x * v.free, m.y * v.free, w, h);
     c.updateMatrixWorld();
@@ -1282,7 +1282,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const TOWN_WIDE = 48;
   let framed = 8;
   const ppuAt = (dist) => size().h / (2 * TAN * dist);
-  const ppuOf = (v) => ppuAt(Math.max(4, v.dist - (alone * S.lift) / Math.sin(Math.max(0.3, v.pitch))));
+  const ppuOf = (v) => ppuAt(Math.max(0.5, v.dist - (alone * S.lift) / Math.sin(Math.max(0.3, v.pitch))));
   const ppuNow = () => ppuOf(view);
   let ppu = 4;
   function sizing(dt) {

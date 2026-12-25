@@ -47,8 +47,14 @@ export const giants = (ppu, far) => Math.pow(Math.max(1, ppu / far), -0.6);
 /* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
    `px`: pixels of the scene to a map unit, `ppu` pixels of the page. A plain screen has no fewer of them than a sharp one has
    with a town or more in view */
+/* A town's file has its trees this far apart, and each is as tall as five houses. Between these many pixels to a map unit the rest of a wood
+   comes up among them (thicket.js), and a tree draws in to two and a half houses: a mature oak or beech beside one of two storeys */
+const FILED = 0.25;
+const REAL = 0.128;
+const DRAWING = [70, 300];
+const between = (ppu) => FILED * Math.pow(REAL / FILED, smooth(0, 1, Math.log(Math.max(ppu, 1) / DRAWING[0]) / Math.log(DRAWING[1] / DRAWING[0])));
 export const houseGap = (px, ppu) => clamp(6.6 / px, 0.043, clamp(3.3 / ppu, 0.5, 1));
-export const treeGap = (px, ppu) => clamp(8.2 / px, 0.25, clamp(4.1 / ppu, 0.7, 1.25));
+export const treeGap = (px, ppu) => clamp(8.2 / px, between(ppu), clamp(4.1 / ppu, 0.7, 1.25));
 
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
 const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
@@ -56,8 +62,9 @@ const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
 export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / Math.max(PICTURE, ppu));
 /* half of what a house has to keep clear of: the street it stands on, by its kind */
 export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
-/* how large a tree is from far off and from near, for how far apart they are */
-export const treeSize = (apart) => Math.max(0.3, apart * (1.95 + 0.6 * smooth(0.7, 1.1, apart)));
+/* how large a tree is from far off and from near, for how far apart they are. As near as can be it is `TREE` */
+export const treeSize = (apart) => Math.max(0.25, apart * (1.95 + 0.6 * smooth(0.7, 1.1, apart)));
+export const TREE = treeSize(REAL);
 /* From far off, 1, the houses of a street are one row of warm roofs along it; from near, 0, each is by itself. By their gap */
 export const rows = (gap) => smooth(0.1, 0.34, gap);
 /* how long and how deep a house is at least, for its gap */
