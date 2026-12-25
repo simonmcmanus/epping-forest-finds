@@ -100,7 +100,8 @@ final class LockScreenController {
     private long listSince;
     /** The place the app handed over, or null. Not kept: closing the app ends it. */
     private Picked picked;
-    private boolean arrived;
+    /** Which pick has been arrived at, or null: arriving at one says nothing about the next. */
+    private String arrivedAt;
     private boolean walkRunning;
     private boolean nearbyRunning;
     private Fix fix;
@@ -319,7 +320,6 @@ final class LockScreenController {
             result.done();
             return;
         }
-        if (picked == null || !identity(picked.to).equals(identity(next.to))) arrived = false;
         picked = next;
         list = handed.after(list);
         listSince = clock.getAsLong();
@@ -347,7 +347,7 @@ final class LockScreenController {
         prefs.edit().putBoolean(KEY_APP_PICKS, true).apply();
         boolean was = picked != null;
         picked = null;
-        arrived = false;
+        arrivedAt = null;
         if (was) dropList();
         refresh(false);
     }
@@ -426,7 +426,7 @@ final class LockScreenController {
         if (to == null) return;
         prefs.edit().putString(KEY_LEFT_DESTINATION, identity(to)).apply();
         picked = null;
-        arrived = false;
+        arrivedAt = null;
     }
 
     /** The place in the app's state, for an app that does not hand picks over, or null. */
@@ -441,7 +441,7 @@ final class LockScreenController {
         walkRunning = false;
         nearbyRunning = false;
         picked = null;
-        arrived = false;
+        arrivedAt = null;
         refresh(false);
     }
 
@@ -602,7 +602,7 @@ final class LockScreenController {
         if (nearbyRunning && now - nearbySession >= NearbyList.MAX_MS) finishNearby();
         if (picked != null && now - picked.to.at >= Picked.MAX_MS) {
             picked = null;
-            arrived = false;
+            arrivedAt = null;
             dropList();
             refresh(false);
         }
@@ -627,11 +627,11 @@ final class LockScreenController {
     }
 
     private LockCard destinationCard(GuideState.Destination to, GuideState state, NearbyList recent, long now) {
-        LockCard card = LockCards.destination(to, picked == null ? null : picked.tree, arrived, fix, recent,
+        LockCard card = LockCards.destination(to, picked == null ? null : picked.tree, identity(to).equals(arrivedAt), fix, recent,
                 state == null ? Collections.emptyList() : state.verifiedTrees,
                 following() ? walk.metresPerMinute() : METRES_PER_MINUTE, trend, now);
         // With no fix, what was last known stands.
-        if (fix != null && fix.usable(now)) arrived = card.arrived;
+        if (fix != null && fix.usable(now)) arrivedAt = card.arrived ? identity(to) : null;
         // The walk goes on underneath: for a minute after a check-in the card says which stop, as its alert.
         if (walk != null && walk.justCheckedIn(now) && (following() || walk.completedAt() != null)) {
             int last = walk.last();

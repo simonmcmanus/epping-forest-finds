@@ -462,6 +462,23 @@ public class LockScreenTest {
         assertTrue(text(), !text().contains("Also near"));
     }
 
+    private void saveStatePick(String name, double lat, long at) {
+        StateStore.save(app, "{\"schema\":1,\"destination\":{\"name\":\"" + name + "\",\"lat\":" + lat
+                + ",\"lon\":0.05,\"path\":\"/nearby#place=" + name + "\",\"at\":" + at + "}}");
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test
+    public void aNewPickInTheAppsStateIsNotArrivedAtBecauseTheLastOneWas() {
+        long at = controller.clock.getAsLong();
+        saveStatePick("First", 51.66, at);
+        startNearby();
+        fix(51.66);
+        assertEquals("You're at First", title(card()));
+        saveStatePick("Second", 51.66012, at + 1); // about 13 m: near enough to stay arrived, not to arrive
+        assertEquals("Second", title(card()));
+    }
+
     @Test
     public void closingTheAppDropsThePick() {
         pick(controller.clock.getAsLong());
