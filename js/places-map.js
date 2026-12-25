@@ -749,6 +749,8 @@ function placesMapMove(promise) {
 function placesMapLeave() {
   const s = placesMap3d;
   if (s.mode === "forest" || !map3dPreferenceOn()) return;
+  // What is left of a town's still picture is not in the way of the live forest.
+  if (s.still && s.still.slug && s.still.going) placesMapStillGone();
   if (!s.map || !s.map.has("forest") || s.still) { placesMapStillUp(); return; }
   // Up out of whatever the 2D map is showing.
   if (s.mode === "hidden" && !(s.opened && placesMapRises())) return;
@@ -1102,8 +1104,9 @@ function placesMapStillAhead(slug, priority = "high") {
   const { src } = placesMapStillLook("town", placesMapStage().clientWidth < 800 ? "phone" : "wide", slug);
   const { stills } = placesMap3d;
   if (!stills.has(src)) stills.set(src, Object.assign(new Image(), { alt: "", draggable: false, decoding: "async", fetchPriority: priority, src }));
-  return stills.get(src).decode().then(() => {}, () => { stills.delete(src); });
+  return placesMapArrives(stills.get(src)).then(() => {}, () => { stills.delete(src); });
 }
+const placesMapArrives = (image) => (image.decode ? image.decode() : new Promise((there, not) => Object.assign(image, { onload: there, onerror: not })));
 // The towns whose middles the 2D map shows, those nearest to the middle of it first.
 function placesMapTownsInView() {
   const { width, height } = els.canvas;
@@ -1335,7 +1338,7 @@ function placesMapWake(town) {
   placesMapStage().append(pill);
   const say = (words) => { text.textContent = words; pill.classList.add("is-there"); };
   const { life, words, slow, town: late } = PLACES_MAP_WAKE_MS;
-  const bare = () => !(s.still && s.still.el.classList.contains("is-up"));
+  const bare = () => !(s.still && s.still.there);
   bar.hidden = Boolean(town);
   s.waking = { pill, bar, town, land: null, timers: town ? [setTimeout(() => bare() && say(`Growing ${town}`), words), setTimeout(() => say(`Growing ${town}`), late)] : [
     setTimeout(placesMapWakeLand, life),
@@ -1481,7 +1484,7 @@ function placesMapStillAddress() {
 // opened its first screen, that is known by the address.
 function placesMapStillDue(screen) {
   const early = !(state.dataLoaded && loadedTowns());
-  const address = early || routerBooting ? placesMapStillAddress() : null;
+  const address = early || (typeof routerBooting !== "undefined" && routerBooting) ? placesMapStillAddress() : null;
   const is = screen === "forest" || (early && onTownsPage()) ? "forest" : screen.startsWith("town:") ? placesMapSlug(screen) : address;
   if (!is || (is !== "forest" && !PLACES_MAP_STILLS.town[is])) return null;
   return !placesMap3d.failed && map3dPreferenceOn() && placesMapSupported() ? is : null;
@@ -1652,6 +1655,7 @@ function placesMapStillRise(still, was) {
   const rise = () => {
     const s = placesMap3d;
     if (s.still !== still || still.going || s.mode !== "hidden") return;
+    still.there = true;
     still.el.classList.add("is-up");
     if (prefersReducedMotion()) return;
     still.up = performance.now() + PLACES_MAP_STILL_MS.town;
@@ -1666,7 +1670,7 @@ function placesMapStillRise(still, was) {
   };
   const { sharp } = still;
   if (sharp.complete && sharp.naturalWidth) rise();
-  else sharp.decode().then(rise, () => {});
+  else placesMapArrives(sharp).then(rise, () => {});
 }
 // The panel has changed size: the picture goes where the live town is going to be now.
 function placesMapStillFollow() {

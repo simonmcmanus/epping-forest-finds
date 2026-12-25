@@ -4091,3 +4091,176 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     }
   });
 });
+
+// From the 2D map, another page or a link into a town: one move, at once, and never through the flat map (js/places-map.js, "The still picture").
+test.describe("A town comes up at once", () => {
+  test.use({ deviceScaleFactor: 1 });
+  // The moves of the page itself, on the test's own clock like everything else.
+  const stepped = (page) => page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    const all = new Set();
+    Element.prototype.animate = function stepped(...what) { const move = animate.apply(this, what); move.pause(); all.add(move); return move; };
+    window.__step = (ms) => {
+      for (const move of all) {
+        const end = move.effect.getComputedTiming().endTime;
+        const at = Math.min(end, Number(move.currentTime || 0) + ms);
+        if (at >= end) { all.delete(move); move.finish(); } else move.currentTime = at;
+      }
+    };
+  });
+  // How often the 2D map is painted from now on.
+  const countFlat = (page) => page.evaluate(() => {
+    window.__flat = 0;
+    const drew = window.placesMapDrew;
+    window.placesMapDrew = () => { if (!placesMapCovering()) window.__flat += 1; drew(); };
+  });
+  const flat = (page) => page.evaluate(() => window.__flat);
+  // Where the town is on the screen, and whether anything of the 2D map can still be seen or used.
+  const at = (page) => page.evaluate(() => {
+    const picture = document.querySelector(".places-map-still-picture");
+    const { map, still } = placesMap3d;
+    const box = picture ? picture.getBoundingClientRect() : null;
+    const live = map && placesMap3d.mode !== "hidden" ? map.lies([]).town : null;
+    return { covers: placesMapCovering(), still: Boolean(still) && still.slug, box: live && !still ? live.slice(0, 4).map((v) => Math.round(v * 10) / 10) : box && [box.x, box.y, box.width, box.height].map((v) => Math.round(v * 10) / 10) };
+  });
+
+  test("a town opened from Nearby for the first time springs up from the first frame, out of where it lies on that map, which is never seen at it @desktop", async ({ page }) => {
+    await stepped(page);
+    const { errors, arrive } = await openHeld(page, "/nearby");
+    await settle(page);
+    // A finger on the link has its picture on the way.
+    await page.evaluate(() => placesMapAheadTown("loughton"));
+    await page.waitForFunction(() => [...placesMap3d.stills.values()].every((image) => image.complete));
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await countFlat(page);
+    await goTo(page, "/places/loughton/");
+    const frames = [];
+    for (let i = 0; i < 33; i += 1) {
+      await page.clock.fastForward(20);
+      await page.evaluate(() => window.__step(20));
+      frames.push(await at(page));
+    }
+    expect(frames.every((frame) => frame.covers && frame.still === "loughton"), JSON.stringify(frames)).toBe(true);
+    const moves = frames.slice(1, 27).map((frame, i) => frame.box.join() !== frames[i].box.join());
+    expect(moves.every(Boolean), frames.map((frame) => frame.box.join()).join(" | ")).toBe(true);
+    // From nearly flat, past its height and back to it.
+    const tall = frames.map((frame) => frame.box[3]);
+    expect(tall[0]).toBeLessThan(tall.at(-1) * 0.6);
+    expect(Math.max(...tall)).toBeGreaterThan(tall.at(-1) * 1.08);
+    expect(frames.at(-1).box).toEqual(frames.at(-2).box);
+    // The live town takes its place.
+    arrive();
+    await page.clock.resume();
+    await expect.poll(() => page.evaluate(() => { window.__step(100); return placesMap3d.mode === "town:loughton" && !placesMap3d.still; }), { timeout: 30000 }).toBe(true);
+    expect(await flat(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("a town that is made leaps up at once while the 2D map is still on its way somewhere: there in 0.6 of a second, well past its height and back", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    await goTo(page, "/nearby");
+    await film(page, gone);
+    await page.evaluate(() => { placesMap3d.fingers.add(99); });
+    await countFlat(page);
+    await goTo(page, "/places/loughton/");
+    const frames = [];
+    for (let i = 0; i < 30; i += 1) { await page.clock.fastForward(40); frames.push(await look(page)); }
+    expect(frames.every((frame) => frame.covering && frame.mode === "town:loughton")).toBe(true);
+    const far = frames.map((frame) => frame.dist);
+    const end = far.at(-1);
+    far.slice(1, 12).forEach((now, i) => expect(now, far.map(Math.round).join()).not.toBe(far[i]));
+    expect(Math.abs(far[Math.round(600 / 40)] / end - 1)).toBeLessThan(0.01);
+    const high = frames.map((frame) => frame.high.loughton);
+    expect(Math.max(...high), high.map((y) => y.toFixed(1)).join()).toBeGreaterThan(high.at(-1) * 1.3);
+    expect(Math.max(...frames.map((frame) => frame.marks["lopping-hall"] || 0))).toBeGreaterThan(1.3);
+    expect(errors).toEqual([]);
+  });
+
+  for (const path of ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/pubs/"]) {
+    test(`${path} opened by itself begins with the picture of the town, and the 2D map is never painted`, async ({ page }) => {
+      await page.addInitScript(() => {
+        window.__shown = 0;
+        const each = () => {
+          requestAnimationFrame(each);
+          if (typeof placesMap3d === "undefined" || typeof state === "undefined" || !els.canvas) return;
+          if (!window.__watched) {
+            window.__watched = true;
+            const drew = window.placesMapDrew;
+            window.placesMapDrew = () => { if (placesMap3d.forced || !placesMapCovering()) window.__shown += 1; drew(); };
+          }
+        };
+        requestAnimationFrame(each);
+      });
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      let arrive;
+      const held = new Promise((done) => { arrive = done; });
+      await page.route(ENGINE, async (route) => { await held; await route.continue(); });
+      await open(page, path, { engine: "real", motion: true, until: "domcontentloaded" });
+      const picture = page.locator(".places-map-still.is-up img");
+      await expect(picture).toBeVisible();
+      expect(await picture.evaluate((img) => /town-loughton-(phone|wide)-light/.test(img.src))).toBe(true);
+      arrive();
+      await settled(page, path);
+      await expect(page.locator(".places-map-still")).toHaveCount(0);
+      expect(await page.evaluate(() => window.__shown)).toBe(0);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const [device, options] of [["a phone", { viewport: { width: 390, height: 844 } }], ["a small phone", { viewport: { width: 360, height: 740 } }], ["a large phone", { viewport: { width: 430, height: 932 } }], ["a tablet", { viewport: { width: 820, height: 1180 } }], ["a computer", { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false }], ["a large computer", { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false }]]) {
+    test.describe(device, () => {
+      test.use(options);
+      test(`the live town lies within two pixels of its picture on ${device}`, async ({ page }) => {
+        await openReal(page, "/places/loughton/");
+        const off = await page.evaluate(async () => {
+          const worst = {};
+          for (const slug of ["loughton", "leytonstone", "theydon-bois", "buckhurst-hill"]) {
+            await placesMap3d.map.prepare(`town:${slug}`);
+            placesMap3d.map.enter({ slug, animate: false });
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            const [left, , right, bottom, land] = placesMap3d.map.lies([]).town;
+            const still = placesMapStillTownBox(slug);
+            worst[slug] = Math.max(...[[left, still.x + still.land[0]], [land, still.y + still.land[1]], [right, still.x + still.land[2]], [bottom, still.y + still.land[3]]].map(([a, b]) => Math.abs(a - b)));
+          }
+          return worst;
+        });
+        for (const [slug, by] of Object.entries(off)) expect(by, slug).toBeLessThan(2);
+      });
+    });
+  }
+
+  test("while the picture of a town is up, Settings leaves it there, another town takes its place, and the forest and the 2D map can be gone back to @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/", { hold: true, motion: true });
+    const still = () => page.evaluate(() => placesMapStanding() && (placesMap3d.still.slug || placesMap3d.still.of));
+    await expect.poll(still).toBe("loughton");
+    await page.locator("#settingsToggle").click();
+    await waitForFrames(page, 5);
+    expect(await still()).toBe("loughton");
+    await page.goBack();
+    await expect.poll(still).toBe("loughton");
+    await page.evaluate(() => chooseTown("epping"));
+    await expect.poll(still).toBe("epping");
+    await expect(page.locator(".places-map-still")).toHaveCount(1);
+    await goTo(page, "/places/");
+    await expect.poll(still).toBe("forest");
+    await page.evaluate(() => chooseTown("epping"));
+    await expect.poll(still).toBe("epping");
+    await goTo(page, "/nearby");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
+    expect(await page.evaluate(() => placesMapCovering())).toBe(false);
+    await goTo(page, "/places/epping/");
+    await expect.poll(still).toBe("epping");
+    await page.evaluate(() => window.__fake3d.finish());
+    await expectTownPage(page, "epping");
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
+  });
+
+  test("a device whose 3D map does not come after all has the 2D map in the place of the picture", async ({ page }) => {
+    await open(page, "/places/loughton/", { engine: "broken", motion: true });
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    expect(await page.evaluate(() => placesMapCovering())).toBe(false);
+  });
+});
