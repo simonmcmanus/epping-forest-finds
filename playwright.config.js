@@ -54,6 +54,7 @@ const mobileTestMatch = [
   "**/107-nearby-excluded-row.spec.js",
   "**/108-visit-log.spec.js",
   "**/135-arrival-celebration.spec.js",
+  "**/136-contribute-coins.spec.js",
   "**/108-town-trees.spec.js",
   "**/108-town-trees-loading.spec.js",
   "**/108-nearby-outside-search-area.spec.js",
@@ -170,6 +171,8 @@ const mobileTestMatch = [
   "**/120-place-era.spec.js",
   "**/121-tree-alerts.spec.js",
   "**/129-walk-sign-arrival.spec.js",
+  "**/136-walk-coin-chips-fit.spec.js",
+  "**/125-tree-photos.spec.js",
   "**/133-walk-sheet-resize.spec.js",
   "**/134-map-reframes-with-panel.spec.js",
 ];

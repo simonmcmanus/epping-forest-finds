@@ -107,7 +107,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     expect(list.withinMetres).toBeGreaterThan(0);
     expect(list.trees).toHaveLength(300);
     // `adventure` marks the one tree that pays the first-adventure reward.
-    expect(Object.keys(list.trees[0]).filter((field) => field !== "adventure").sort()).toEqual(["coins", "key", "lat", "lon", "name", "tag", "target"]);
+    expect(Object.keys(list.trees[0]).filter((field) => field !== "adventure").sort()).toEqual(["coins", "key", "lat", "lon", "name", "story", "tag", "target"]);
     const metres = await page.evaluate(([trees, here]) => trees.map((tree) => distanceMetres(here.latitude, here.longitude, tree.lat, tree.lon)), [list.trees, HERE]);
     expect(metres).toEqual([...metres].sort((a, b) => a - b));
     // Tree data only: nothing kept on the phone says where the person is.
@@ -125,6 +125,20 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect(toggle(page)).toBeChecked();
     await expect(sheet(page)).toBeHidden();
     await expect.poll(async () => (await calls(page, "startNearby")).length).toBe(2);
+  });
+
+  test("each tree handed over carries the story to show when standing at it", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    const { trees } = await lastList(page);
+    const stories = trees.map((tree) => tree.story).filter(Boolean);
+    expect(stories.length).toBeGreaterThan(0);
+    expect(stories.some((story) => / m round\./.test(story))).toBe(true);
+    for (const story of stories) expect(story.length).toBeLessThanOrEqual(140);
+    // The tree's own register entry, not a neighbour's.
+    const told = trees.find((tree) => / m round\./.test(tree.story || ""));
+    const girth = await page.evaluate((key) => findTreeByHashKey(key).girthMetres, told.key);
+    expect(told.story).toContain(`${Math.round(girth * 10) / 10} m round`);
   });
 
   test("Not now is remembered and the Settings switch can still turn it on", async ({ page }) => {

@@ -165,10 +165,15 @@ function isAdventureEligibleReport(r, adventureTargets = null) {
 }
 
 // "0" is the placeholder tag on thousands of untagged register entries, so it names nothing.
+// Leading zeros are dropped: tags are printed "04404" and the register stores "4404" (the app's copy of this
+// rule is normalizeTreeNumber, js/normalize.js). Reports keep the tag as it was typed.
 function normalizeTag(value) {
-  const tag = String(value == null ? "" : value).trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  const tag = String(value == null ? "" : value).trim().toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^0+(?=[0-9])/, "");
   return tag && tag !== "0" && tag.length <= 20 ? tag : "";
 }
+
+// A new-tree key saved before leading zeros were dropped, in the form it is computed in now.
+const canonicalTreeKey = (key) => String(key).replace(/(new:tree:tag:)0+(?=[0-9])/, "$1");
 
 // A new tree is the same tree when its tag number matches; other new places match on position.
 function newKey(r) {
@@ -691,7 +696,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
 // reward for it is keyed by its tag alone (older stored rewards without a tag keep the target they were saved with).
 function registerTargetOf(item) {
   const tag = item.status === "NEW_TREE" ? normalizeTag(item.tag) : "";
-  return tag ? `new:tree:tag:${tag}` : item.target;
+  return tag ? `new:tree:tag:${tag}` : item.target && canonicalTreeKey(item.target);
 }
 
 function canonicalTarget(report) {
@@ -777,4 +782,4 @@ function communityAdminStats(reports, state, now = Date.now()) {
   };
 }
 
-module.exports = { registerTargetOf, isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };
+module.exports = { canonicalTreeKey, registerTargetOf, isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };

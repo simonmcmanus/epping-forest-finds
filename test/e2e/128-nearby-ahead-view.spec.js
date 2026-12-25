@@ -533,6 +533,70 @@ test("a two-finger pinch zooms the map, not the walking radius", async ({ page }
   expect((await look(page)).names).toEqual(home.names);
 });
 
+/** Turns the phone to `heading` and waits for the map on screen to have turned with it. */
+async function expectMapTurnsTo(page, heading) {
+  await aim(page, heading, 40);
+  await expect.poll(() => page.evaluate((to) => Math.round(Math.abs(shortestCompassDelta(-navigationMapRotationDegrees(), to))), heading),
+    { message: `the map turns to ${heading} degrees`, timeout: 10_000 }).toBeLessThanOrEqual(2);
+}
+
+for (const safari of [false, true]) {
+  test(`two fingers resting on the map${safari ? ", with Safari's gesture events," : ""} do not stop it turning with the phone`, async ({ page }) => {
+    await openAhead(page, 90, 40);
+    await page.evaluate((gestures) => {
+      const canvas = document.getElementById("mapCanvas");
+      const box = canvas.getBoundingClientRect();
+      const send = (type, id, x) => canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: "touch", isPrimary: id === 41, bubbles: true, cancelable: true, clientX: box.left + x, clientY: box.top + 120,
+      }));
+      const gesture = (type, scale) => gestures && canvas.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        scale, clientX: box.left + 160, clientY: box.top + 120,
+      }));
+      send("pointerdown", 41, 60);
+      send("pointerdown", 42, 260);
+      gesture("gesturestart", 1);
+      // A hand holding a phone is never quite still, and one finger leaves before the other.
+      send("pointermove", 41, 62);
+      send("pointermove", 42, 257);
+      gesture("gesturechange", 0.975);
+      gesture("gestureend", 0.975);
+      send("pointerup", 41, 62);
+      send("pointermove", 42, 254);
+      send("pointerup", 42, 254);
+    }, safari);
+    await expectMapTurnsTo(page, 220);
+    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expectMapTurnsTo(page, 330);
+  });
+}
+
+test("the map still turns with the phone while the sheet is pulled right up over it, and once it is down again", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 393, height: 780 });
+  await openAhead(page, 90, 40);
+  const box = await page.locator("#inspectorDragHandle").boundingBox();
+  const x = box.x + box.width / 2;
+  const home = box.y + box.height / 2;
+  const drag = async (from, to) => {
+    await page.mouse.move(x, from);
+    await page.mouse.down();
+    await page.mouse.move(x, to, { steps: 8 });
+    await page.mouse.up();
+  };
+  await drag(home, 20);
+  await waitForUiToSettle(page);
+  expect(await page.evaluate(() => bestVisibleCanvasRect().height / pixelRatio()), "sanity: only a strip of map is left").toBeLessThan(40);
+  await expectMapTurnsTo(page, 200);
+  await expectMapTurnsTo(page, 300);
+  const raised = await page.locator("#inspectorDragHandle").boundingBox();
+  await drag(raised.y + raised.height / 2, home);
+  await expectMapTurnsTo(page, 90);
+  await settled(page);
+  expectAheadView(await look(page));
+  expect(errors, "every frame was drawn").toEqual([]);
+});
+
 test("tapping open ground browses that spot with its ring, and Use my location returns to the finds ahead", async ({ page }) => {
   await openAhead(page, 90, 40);
   const ground = await page.evaluate(() => {

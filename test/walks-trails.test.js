@@ -42,6 +42,15 @@ test("the ten official trails carry a real, simplified route line; the others sh
   assert.ok(fs.statSync(path.join(ROOT, "data/walks-trails.json")).size < 80 * 1024, "the trails file stays small");
 });
 
+test("a trail with a route line is listed only under the towns that route enters", () => {
+  const { townForPoint, loadTowns } = require("../scripts/lib/towns.js");
+  const towns = loadTowns(ROOT);
+  for (const walk of DOC.walks.filter((w) => w.route)) {
+    const entered = new Set(walk.route.map(([lon, lat]) => (townForPoint(towns, lon, lat) || {}).slug));
+    assert.deepEqual(walk.towns.slice(1).filter((slug) => !entered.has(slug)), [], walk.id);
+  }
+});
+
 test("the four OpenStreetMap walks have a real route line, ODbL credit shown in the walk, and a sensible map frame", () => {
   const osm = DOC.walks.filter((w) => w.routeKind === "osm");
   assert.deepEqual(osm.map((w) => w.id).sort(), ["epping-forest-big-walk", "essex-way-epping-start", "london-loop-section-19", "london-loop-section-20"]);

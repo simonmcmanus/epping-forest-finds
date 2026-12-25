@@ -722,7 +722,7 @@ function showTreeDetails(tree, distance, label) {
   const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt) : "";
   const visitLogHtml = `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${treeVisitStamp ? treeVisitEntry.count : 0}"${treeVisitStamp ? "" : " hidden"}>${treeVisitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, redrawOfShownTree ? null : routeScreenDirection());
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treePhotosHtml === "function" ? treePhotosHtml(tree) : ""}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, redrawOfShownTree ? null : routeScreenDirection());
   _lastPlaceDrawnKey = treeKey;
 }
 
@@ -1429,6 +1429,13 @@ function endNearbyHoldForInput() {
 
 function releaseNearbySkeleton({ timedOut = false } = {}) {
   if (!_nearbySkeletonHold) return;
+  // A pressed or scrolling list is not redrawn under the reader, so the whole release waits: the cue and the queued data
+  // refresh stay as they are until the one render can happen.
+  if (isOverviewScreenActive() && overviewListIsBusy()) {
+    clearTimeout(_nearbySkeletonTimer);
+    _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut }), OVERVIEW_SCROLL_REST_MS);
+    return;
+  }
   // Bound reached while the first fix is still on its way: the skeleton gives way to the default (High Beach) list, with the
   // "still looking" line above it and its way out. The list is never blanked for the wait; the fix (or the refusal) redraws
   // it. Boot's own location bound ends nothing more here: the hold is over.
@@ -1498,11 +1505,30 @@ let overviewRefreshNow = false;
 function overviewListIsScrolling() {
   return typeof railScroll === "object" && railScroll.lastScrollAt > 0 && performance.now() - railScroll.lastScrollAt < OVERVIEW_SCROLL_REST_MS;
 }
-function deferOverviewRefreshUntilScrollRests() {
+// A press on a list row is a tap in progress. Rebuilding the list moves the row, which drops its pressed look and loses the
+// tap, so a refresh waits for the release as it does for a scroll. Only the pointer that pressed the row can end the press.
+// A touch gives the row :active only after a moment (a quick tap, only at the release), so a young press holds without it;
+// after that :active is needed, which bounds the hold when a release never arrives.
+const OVERVIEW_PRESS_GRACE_MS = 500;
+let _overviewListPress = null; // { id, at }
+function noteOverviewListPress(event) {
+  // The skeleton's placeholder rows open nothing, so a finger on one holds nothing back.
+  if (event.type === "pointerdown" && event.isPrimary && event.target.closest?.(".nearest-list:not(.nearby-skel-list)")) {
+    _overviewListPress = { id: event.pointerId, at: performance.now() };
+  } else if (_overviewListPress?.id === event.pointerId) _overviewListPress = null;
+}
+function overviewListIsHeld() {
+  if (!_overviewListPress) return false;
+  return performance.now() - _overviewListPress.at < OVERVIEW_PRESS_GRACE_MS || Boolean(els.inspectorBody?.querySelector?.(".nearest-list :active"));
+}
+function overviewListIsBusy() {
+  return overviewListIsScrolling() || overviewListIsHeld();
+}
+function deferOverviewRefreshUntilListRests() {
   if (_overviewRefreshTimer != null) return;
   const wait = () => {
     _overviewRefreshTimer = null;
-    if (overviewListIsScrolling()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
+    if (overviewListIsBusy()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
     if (isOverviewScreenActive()) selectOverview();
   };
   _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS);
@@ -1533,9 +1559,10 @@ function selectOverview(animate = false) {
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
   // A refresh in place (a GPS fix, a heading or data update) rebuilds and patches the whole list. While the reader's finger or
   // fling is moving the list that work lands inside the scroll and reads as rows loading as they scroll, so it waits for the list to
-  // come to rest (one refresh, however many were asked for). A tap does not scroll, so a filter or radius tap is never delayed.
-  if (preserveScroll && overviewListIsScrolling() && !overviewRefreshNow) {
-    deferOverviewRefreshUntilScrollRests();
+  // come to rest, and for a held row to be let go (one refresh, however many were asked for). A tap does not scroll, so a filter
+  // or radius tap is never delayed.
+  if (preserveScroll && overviewListIsBusy() && !overviewRefreshNow) {
+    deferOverviewRefreshUntilListRests();
     return;
   }
   els.inspector.classList.add("nearby-overview");

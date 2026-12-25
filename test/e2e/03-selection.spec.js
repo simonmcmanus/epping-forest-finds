@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames, openMapSetup } = require("./helpers");
+const { setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, waitForFrames, openMapSetup, waitForNearbyListStable } = require("./helpers");
 const fs = require("fs");
 const path = require("path");
 
@@ -406,5 +406,99 @@ test.describe("Selection and Inspector", () => {
       await page.mouse.click(box.x + box.width - 40, y);
       await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveCount(0);
     });
+  });
+});
+
+// A finger (or the mouse button) held on a Nearby row while the list is redrawn under it: late data, a location fix.
+test.describe("A Nearby row held while the list refreshes", () => {
+  async function openList(page) {
+    await setup(page, "/nearby");
+    await page.evaluate(({ latitude, longitude }) => {
+      state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false };
+      state.overviewFilters = [];
+      selectOverview();
+      // The walker reaches a tree a few rows down, which becomes the nearest: the first row is due to move down.
+      window.__walkOn = () => {
+        const key = [...document.querySelectorAll('.nearest-item[data-overview-type="tree"]')][2].dataset.overviewKey;
+        const tree = state.trees.find((item) => treeHashKey(item) === key);
+        state.userLocation = { ...state.userLocation, latitude: tree.latitude, longitude: tree.longitude };
+        selectOverview();
+      };
+    }, FIXTURE_TREE_LOCATION);
+    await waitForNearbyListStable(page);
+    return page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`);
+  }
+
+  async function pressRow(page) {
+    const row = await openList(page);
+    await row.hover();
+    await page.mouse.down();
+    await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
+    return row;
+  }
+
+  const walkOn = (page) => page.evaluate(() => window.__walkOn());
+  const placeInList = (row) => row.evaluate((el) => [...document.querySelectorAll("#inspectorBody .nearest-item")].indexOf(el));
+  const opensTheTree = (page) => expect(page).toHaveURL(new RegExp(`#tree=${FIXTURE_TREE.hashKey}$`));
+
+  test("a tap on a Nearby row still opens it when the list refreshes mid-press", { tag: "@desktop" }, async ({ page }) => {
+    const row = await pressRow(page);
+    const place = await placeInList(row);
+    await walkOn(page);
+    expect(await placeInList(row), "the row has not moved").toBe(place);
+    expect(await row.evaluate((el) => el.matches(":active")), "the row keeps its pressed look").toBe(true);
+    await page.mouse.up();
+    await opensTheTree(page);
+  });
+
+  // A real touch: the browser gives the row no :active for the first moments of a press (and Chromium's emulator never does).
+  test("a finger tapping a Nearby row opens it when the list refreshes as the finger lands", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "real touches need the phone project's touch context");
+    const row = await openList(page);
+    const place = await placeInList(row);
+    const box = await row.boundingBox();
+    // Refreshed from inside the touch itself, so no test round trip stands between the finger landing and the refresh.
+    await page.evaluate(() => window.addEventListener("touchstart", () => window.__walkOn(), { once: true }));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+    expect(await placeInList(row), "the row has not moved under the finger").toBe(place);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await opensTheTree(page);
+    await page.goBack();
+    await expect.poll(() => placeInList(row), { message: "the refresh was not lost" }).toBeGreaterThan(place);
+  });
+
+  test("the Nearby list refreshes once a held row is let go without a tap", { tag: "@desktop" }, async ({ page }) => {
+    const row = await pressRow(page);
+    const place = await placeInList(row);
+    await walkOn(page);
+    expect(await placeInList(row), "the list holds still under the press").toBe(place);
+    // Dragged off the row and released: no tap.
+    await page.locator("#inspectorTitle").hover();
+    await page.mouse.up();
+    await expect.poll(() => placeInList(row)).toBeGreaterThan(place);
+    expect(await page.evaluate(() => Boolean(state.selected))).toBe(false);
+  });
+
+  test("another finger touching down and lifting elsewhere does not let the list move under a held row", { tag: "@desktop" }, async ({ page }) => {
+    const row = await pressRow(page);
+    const place = await placeInList(row);
+    // A second pointer, on the map: the browser's events for it carry their own pointerId.
+    await page.evaluate(() => {
+      for (const type of ["pointerdown", "pointerup", "pointercancel"]) els.canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 99 }));
+    });
+    await walkOn(page);
+    expect(await placeInList(row), "the list holds still under the first press").toBe(place);
+    await page.mouse.up();
+    await opensTheTree(page);
+  });
+
+  test("a press whose release never arrives does not keep the Nearby list stale", { tag: "@desktop" }, async ({ page }) => {
+    const row = await openList(page);
+    const place = await placeInList(row);
+    // A press with no pointerup or pointercancel to follow, and nothing left :active.
+    await row.evaluate((el) => el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 77, isPrimary: true })));
+    await walkOn(page);
+    await expect.poll(() => placeInList(row)).toBeGreaterThan(place);
   });
 });
