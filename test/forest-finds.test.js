@@ -1268,6 +1268,8 @@ globalThis.__forestFindsTest = {
   communityMapMarks,
   communityMarkLocation,
   communityFindAddedTree,
+  communityKnownTreeForTag,
+  communityTagUnusable,
   COMMUNITY_MOVED_COPY,
   communityHighValueKind,
   communityHighValueNote,
@@ -31785,6 +31787,85 @@ test("a comment GitHub accepted but answered with a server error is erased along
     assert.deepEqual([...summary.issues.redacted].sort((a, b) => a - b), [7, 41]);
     assert.deepEqual(summary.issues.photosToCheck, []);
   });
+});
+
+// --- Leading zeros: a tag is printed "04404" on the tree and stored as 4404 in the register ---
+
+const zeroDevice = (letter) => `device-${letter.repeat(4)}_padpadpadpadpadpadpadpad`;
+const zeroTreeReport = (tagNumber, letter, overrides = {}) => communityReport({
+  status: "NEW_TREE", target: undefined, tagNumber, accuracy: 8, deviceId: zeroDevice(letter), ...overrides,
+});
+
+test("a tag typed with its printed leading zeros is recognised as the tree already on the map", () => {
+  const app = loadAppForTests();
+  app.state.trees = [{ recordNumber: 9, tagNumber: "4404", commonName: "Beech" }];
+  assert.equal(app.communityKnownTreeForTag("04404")?.recordNumber, 9);
+  assert.equal(app.communityKnownTreeForTag(" 004404 ")?.recordNumber, 9);
+  assert.equal(app.communityKnownTreeForTag("44040"), undefined);
+  assert.equal(app.communityTagUnusable("0000"), true, "zeros alone name no tree");
+  assert.equal(app.findTreeByHashKey("04404")?.recordNumber, 9, "an old-style link with the zero opens it");
+});
+
+test("searching a tag with its printed leading zeros finds the tree", () => {
+  const app = loadAppForTests();
+  app.state.trees = [{ recordNumber: 9, tagNumber: "4404", commonName: "Beech", latitude: 51.65, longitude: 0.04 }];
+  for (const query of ["04404", "004404", "beech 04404", "0440"]) {
+    assert.equal(app.searchMapFeatures(query)[0]?.item.recordNumber, 9, query);
+  }
+  assert.equal(app.searchMapFeatures("04405").length, 0);
+});
+
+test("two walkers who type the same new tag with and without leading zeros found one tree", () => {
+  const state = communityConsensus.computeCommunityState([zeroTreeReport("04821", "a"), zeroTreeReport("4821", "b")]);
+  assert.deepEqual(Object.keys(state.overlay), ["new:tree:tag:4821"]);
+  assert.equal(state.overlay["new:tree:tag:4821"].s, "new-confirmed");
+  assert.equal(state.overlay["new:tree:tag:4821"].tag, "4821");
+});
+
+test("a new tree whose zero-padded tag the register already holds earns no register reward", () => {
+  const register = { hasRecord: () => true, record: () => null, hasTag: (tag) => tag === "4821" };
+  const absent = { ...register, hasTag: () => false };
+  const report = zeroTreeReport("04821", "a", { ts: 1 });
+  assert.equal(communityValidation.validateAgainstRegister([report], register, 1000, register).length, 0);
+  const [paid] = communityValidation.validateAgainstRegister([report], register, 1000, absent);
+  assert.equal(paid.target, "new:tree:tag:4821");
+});
+
+test("coins already paid under a zero-padded tag are not paid a second time", () => {
+  const { mergePaidCoins } = require("../netlify/functions/lib/community-coins");
+  const device = zeroDevice("a");
+  const stored = [{ d: device, k: "newTree|new:tree:tag:04821", p: 1, n: 1 }, { d: device, k: "register|new:tree:tag:04821|NEW_TREE", p: 10, n: 1 }];
+  const state = communityConsensus.computeCommunityState(
+    [zeroTreeReport("04821", "a")],
+    [{ kind: "register", deviceId: device, target: "new:tree:tag:04821", status: "NEW_TREE" }],
+  );
+  const merged = mergePaidCoins(stored, state.paidItems, (id) => id);
+  assert.equal(merged.reduce((total, entry) => total + entry.p, 0), 11);
+});
+
+test("a device's own log keeps one entry for a new tree however many zeros its reports typed", () => {
+  const app = loadAppForTests();
+  const local = { "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1, name: "Tree 04821" } };
+  const merged = app.communityMergeRemoteReports(local, [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }]).local;
+  assert.deepEqual(Object.keys(merged), ["new:04821"]);
+});
+
+test("a device holding both spellings of a tag keeps each report once when the log refreshes", () => {
+  const app = loadAppForTests();
+  const local = {
+    "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1, name: "Tree 04821" },
+    "new:4821": { id: "report-zero-0002", status: "NEW_TREE", ts: 2, name: "Tree 4821" },
+  };
+  const merged = app.communityMergeRemoteReports(local, [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }]).local;
+  assert.deepEqual(Object.values(merged).map((entry) => entry.id).sort(), ["report-zero-0001", "report-zero-0002"]);
+});
+
+test("restoring a report typed without the zero does not add a second row beside the device's own", async () => {
+  const app = loadAppForTests({ localStorage: { "ff-community-local-v1": JSON.stringify({ "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1 } }) } });
+  app.navigator.onLine = true;
+  app.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => ({ generatedAt: 1, reports: [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }] }) }));
+  await app.communityAdoptServerReports("restored-device-1");
+  assert.deepEqual(Object.keys(app.communityReadLocal()), ["new:04821"]);
 });
 
 // Account deletion holds against a report being filed, or retried, while or after its device is deleted.
