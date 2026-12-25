@@ -8,7 +8,7 @@ import { GONE } from './pace.js';
 import { S } from './settings.js';
 import { KINDS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
-import { houseGap, kerb, least, rowGap, rows, treeGap, treeSize } from './stature.js';
+import { houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
 import { box, clamp, distLine, inPoly, rnd, smooth } from './util.js';
 
@@ -666,7 +666,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       u.apart.value = apart;
       u.bulk.value = treeSize(apart);
       const lined = from(rowGap(like.roads), rowGap(ppu));
-      u.rowed.value.set(lined, treeSize(lined));
+      u.rowed.value.set(lined, rowSize(lined));
       u.giant.value.set(giant * like.crowns, huge);
       u.lean.value = lean;
       u.sway.value = breeze ? S.sway * (0.8 + 0.4 * u.giant.value.y) : 0;

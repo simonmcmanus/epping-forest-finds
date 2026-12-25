@@ -295,7 +295,7 @@ test("a double row of oaks lines the road across Theydon Bois' green, evenly spa
   const views = [...[8, 20, 45, 90, 210].map((ppu) => [`${ppu} pixels to a unit`, rowGap(ppu)]), ...PAINTED.map((like) => [`painted, ${like.name}`, rowGap(like.roads)])];
   for (const way of [-1, 1]) {
     const row = oaks.filter((q) => side(q) === way).sort((p, q) => on(p) - on(q));
-    assert.ok(row.length >= 8, `${row.length} on one side`);
+    assert.ok(row.length >= 10, `${row.length} on one side`);
     assert.ok(on(row.at(-1)) - on(row[0]) > long * 0.75, "along most of the green");
     for (const [view, apart] of views) {
       const seen = row.filter((q) => q.gap >= apart);
@@ -305,6 +305,13 @@ test("a double row of oaks lines the road across Theydon Bois' green, evenly spa
     }
     assert.equal(row.filter((q) => q.gap >= rowGap(210) * 1.18).length, row.length, "all of them full grown from the nearest");
   }
+  // a green of its own round it, with the trees that OpenStreetMap has there by themselves and no other, and the pond in view
+  const { single } = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/tree-rows.json"), "utf8"));
+  const alone = Array.from({ length: plan.trees.n }, (_, i) => i).filter((i) => !plan.trees.row[i] && single.at.some((at) => Math.hypot(xy(...at)[0] - plan.trees.x[i], xy(...at)[1] - plan.trees.y[i]) < 0.01));
+  assert.ok(alone.length >= 6, `${alone.length} trees stand by themselves on the green`);
+  assert.ok(alone.every((i) => KINDS[plan.trees.kind[i]] === "oak"), "oaks too");
+  const ponds = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8")).map((v) => v.o);
+  assert.ok(alone.every((i) => ponds.every((o) => toLine([plan.trees.x[i], plan.trees.y[i]], [...o, o[0]]) > 0.4)), "none against a pond");
   const others = Array.from({ length: plan.trees.n }, (_, i) => i).filter((i) => !plan.trees.row[i]);
   assert.ok(others.every((i) => oaks.every((q) => Math.hypot(q.x - plan.trees.x[i], q.y - plan.trees.y[i]) > 0.4)), "and no other tree against them");
 });
@@ -325,6 +332,11 @@ test("Woodford Green has its avenue and the rows along its High Road, and Buckhu
   const [from, to] = [xy(0.02248, 51.60805), xy(0.01935, 51.60424)];
   assert.ok(woodford.trees.filter((q) => toLine([q.x, q.y], [from, to]) < 0.3).length >= 30, "the avenue across the green");
   const hill = await beside("buckhurst-hill", ["Epping New Road", "High Road"]);
-  assert.ok(hill.by[0] >= 10, `${hill.by[0]} along Epping New Road`);
-  assert.ok(hill.by[1] >= 3, `${hill.by[1]} along the High Road`);
+  assert.ok(hill.by[0] >= 25, `${hill.by[0]} along Epping New Road`);
+  assert.ok(hill.by[1] >= 45, `${hill.by[1]} along the High Road`);
+  // where the High Road comes down through the forest from Loughton it is lined on both sides
+  const [north, south] = [xy(0.039108, 51.635162), xy(0.037101, 51.632625)];
+  const across = (q) => (q.x - north[0]) * (south[1] - north[1]) - (q.y - north[1]) * (south[0] - north[0]);
+  const there = hill.trees.filter((q) => q.y > north[1] && q.y < south[1] && toLine([q.x, q.y], [north, south]) < 0.5);
+  for (const way of [-1, 1]) assert.ok(there.filter((q) => Math.sign(across(q)) === way).length >= 10, `both sides of the High Road through the forest: ${there.length} in all`);
 });
