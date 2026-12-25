@@ -30,11 +30,12 @@ public final class LockCards {
         card.title = to.name;
         card.promoted = true;
         card.icon = to.icon;
+        // The app names no picture for a tree (register or town).
+        if (card.icon == null && to.path != null && to.path.contains("tree=")) card.icon = "tree";
         String treeKey = treeKey(to.path);
         card.link = "eppingforestfinds://open" + (to.path != null && to.path.startsWith("/") ? to.path : "/nearby");
         Fix here = fix != null && fix.usable(now) ? fix : null;
         NearbyList.Find tree = pickedTree != null ? pickedTree : nearby == null ? null : nearby.tree(treeKey);
-        if (tree != null && card.icon == null) card.icon = tree.icon;
         boolean arrived = false;
         if (here == null) {
             trend.reset();
