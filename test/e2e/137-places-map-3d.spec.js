@@ -732,7 +732,12 @@ test.describe("The 3D Places map's names on a touch screen", () => {
     return placed.flatMap((a, i) => placed.slice(i + 1).filter((b) => turn(...a.line, b.line[0]) !== turn(...a.line, b.line[1]) && turn(...b.line, a.line[0]) !== turn(...b.line, a.line[1])).map((b) => `${a.slug} over ${b.slug}`));
   };
 
-  for (const [device, viewport] of [["a phone", { width: 390, height: 844 }], ["a small phone", { width: 375, height: 667 }], ["a tablet", { width: 820, height: 1180 }]]) {
+  // Which pointers run over the words of a sign.
+  const overWords = ({ names: placed, signs }) => placed.filter(({ line: [from, to] }) => Array.from({ length: 101 }, (_, i) => [0, 1].map((k) => from[k] + (to[k] - from[k]) * (i / 100)))
+    .some((at) => signs.some((sign) => over([...at, 0, 0], sign)))).map(({ slug }) => slug);
+
+  // `room`: whether there is enough of it for every pointer to go round the signs as well.
+  for (const [device, viewport, room] of [["a phone", { width: 390, height: 844 }, true], ["a small phone", { width: 375, height: 667 }], ["a tablet", { width: 820, height: 1180 }]]) {
     test.describe(device, () => {
       test.use({ viewport });
       test(`all twelve are beside the land, clear of each other and of the panel, and no pointer crosses another, on ${device}`, async ({ page }) => {
@@ -741,6 +746,7 @@ test.describe("The 3D Places map's names on a touch screen", () => {
         const now = await names(page);
         expectClean(now);
         expect(crossed(now.names)).toEqual([]);
+        if (room) expect(overWords(now), "over the words To London").toEqual([]);
       });
     });
   }

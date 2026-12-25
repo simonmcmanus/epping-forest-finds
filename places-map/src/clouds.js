@@ -32,7 +32,7 @@ export const ENDS = {
   main: {
     behind: [['tall', 9.5, 1.4, 12.5, -1]],
     front: [['bank', -6, 0.8, 27, -1], ['wisp', 15.5, 3.2, 15, 1]],
-    sign: [2.4, 1.9],
+    sign: [-0.8, 1.9],
   },
   barking: {
     behind: [['tall', 8, 0.6, 13, 1]],
