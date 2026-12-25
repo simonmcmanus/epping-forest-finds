@@ -4,7 +4,7 @@ import { DEPTH, GW, GH, LIT, PAD, SUN } from './constants.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
-import { CUTS, CUT_LOW, ENDS, LOW, placed, shades } from './clouds.js';
+import { ENDS, LOW, cut, placed, shades } from './clouds.js';
 import { S } from './settings.js';
 import { cnv, lerp, noise, rnd, soft, texture, trace } from './util.js';
 
@@ -314,10 +314,9 @@ export function banks({ scene, W, groups, ends, art, night }) {
             const p = W.where(r, d);
             if (d < 1 || seen.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) continue;
             seen.push(p);
-            /* just off the land, the way the line goes */
             const q = W.where(r, d - on * 0.8);
             const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
-            items.push(...placed([p[0] + ((p[0] - q[0]) / l) * 0.9, p[1] + ((p[1] - q[1]) / l) * 0.9], CUTS[seen.length % CUTS.length], CUT_LOW));
+            items.push(...cut(p, [(p[0] - q[0]) / l, (p[1] - q[1]) / l], seen.length));
           }
         }
       }

@@ -4,7 +4,7 @@ import { DEPTH, YAW } from './constants.js';
 
 /* how far down the feet of the clouds are, at the end of a line and at the edge of a town that stands alone */
 export const LOW = -3;
-export const CUT_LOW = -1.1;
+const CUT_LOW = -1.4;
 
 /* where each of them is in the picture: left, top, width and height in its pixels */
 const SHEET = [1024, 320];
@@ -49,7 +49,7 @@ export const ENDS = {
   },
 };
 /* and the small ones at the cut ends of a line on a town that stands alone */
-export const CUTS = [
+const CUTS = [
   [['bank', 0, 0, 7.5, 1], ['wisp', 2.4, 0.9, 7.5, -1]],
   [['bank', 0, 0, 7, -1], ['wisp', -2.4, 0.9, 7, 1]],
 ];
@@ -70,6 +70,12 @@ export const placed = (p, list, low = 0) =>
       kind,
     };
   });
+/* where a line is cut off at `p`, on its way towards `out`: beside the land that way, and not over it. No two alike in a row */
+export const cut = (p, [x, y], n) => {
+  const [right, near] = [x * C - y * N, x * N + y * C];
+  const list = CUTS[n % CUTS.length].map(([kind, a, b, w, turned]) => [kind, a + right * w * 0.36, b + Math.max(0, near) * 0.5, w, turned]);
+  return placed([p[0] + x * 1.1, p[1] + y * 1.1], list, CUT_LOW);
+};
 /* the shade that these leave on the country, wide and soft, a little to the right as the sun has it */
 export const shades = (p, list) =>
   list
