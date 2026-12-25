@@ -1310,10 +1310,10 @@ test.describe("Reports made on another device", () => {
 
   // `server.reports` is what the account's log holds; `lists` and `posted` are what the app asked for and sent.
   async function mockServer(page, { signedIn = true, meDown = false } = {}) {
-    const server = { reports: [], lists: 0, posted: [], hang: 0 };
+    const server = { reports: [], lists: 0, scores: 0, overlays: 0, points: 0, posted: [], hang: 0, fail: 0, signedIn };
     const json = (route, body) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     if (signedIn) await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" })));
-    await page.route(ME_URL, (route) => meDown ? route.abort() : json(route, signedIn ? { signedIn: true, name: "Sam Walker", account: "acct-sam" } : { signedIn: false }));
+    await page.route(ME_URL, (route) => meDown ? route.abort() : json(route, server.signedIn ? { signedIn: true, name: "Sam Walker", account: "acct-sam" } : { signedIn: false }));
     await page.route(LINK_URL, (route) => json(route, { ok: true }));
     await page.route("https://api.github.com/**", (route) => json(route, { total_count: 0, items: [] }));
     await page.route("**/api/community/report", (route) => { server.posted.push(route.request().postDataJSON()); return json(route, { ok: true }); });
@@ -1322,9 +1322,12 @@ test.describe("Reports made on another device", () => {
       if (query.get("list")) {
         server.lists += 1;
         if (server.hang > 0) { server.hang -= 1; return undefined; } // never answered
+        if (server.fail > 0) { server.fail -= 1; return route.fulfill({ status: 500, body: "" }); }
         return json(route, { generatedAt: 1, reports: server.reports });
       }
-      return json(route, query.get("me") ? { points: 0 } : { generatedAt: 1, entries: {} });
+      if (query.get("me")) { server.scores += 1; return json(route, { points: server.points }); }
+      server.overlays += 1;
+      return json(route, { generatedAt: 1, entries: {} });
     });
     return server;
   }
@@ -1335,6 +1338,7 @@ test.describe("Reports made on another device", () => {
   };
   const openPlace = (page) => setup(page, `/nearby#place=id:${PLACE.id}`);
   const marker = (page) => page.locator("#inspectorBody .community-place-confirmed-marker");
+  const later = (page) => page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 5 * 60 * 1000 + 1000; });
   const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   const confirm = async (page) => {
     await page.locator("#inspectorBody [data-action='community-place-choose'][data-status='OPEN_CONFIRMED']").click();
@@ -1380,7 +1384,7 @@ test.describe("Reports made on another device", () => {
         if (value) localStorage.setItem("ff-community-account-v1", JSON.stringify(value));
         else localStorage.removeItem("ff-community-account-v1");
       }, stored);
-      await page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 61000; });
+      await later(page);
       await comeBack(page);
       await page.evaluate(() => communitySyncAccount({ force: true }));
       expect(server.lists).toBe(before);
@@ -1399,8 +1403,8 @@ test.describe("Reports made on another device", () => {
     expect(server.lists).toBe(1);
     await expect(marker(page)).toHaveCount(0);
     server.reports = [REPORT];
-    // Past the once-a-minute limit.
-    await page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 61000; });
+    // Past the five-minute limit.
+    await later(page);
     await comeBack(page);
     await expect(marker(page)).toContainText("You have verified this location");
     await expect(page.locator("#inspectorBody .detail-top-row .community-verified-chip")).toContainText("1");
@@ -1409,7 +1413,95 @@ test.describe("Reports made on another device", () => {
     await comeBack(page);
     await comeBack(page);
     await synced(page);
-    expect(server.lists, "no more than once a minute").toBe(2);
+    expect(server.lists, "no more than once every five minutes").toBe(2);
+  });
+
+  test("reloading or relaunching within five minutes does not ask for the reports again", async ({ page }) => {
+    await page.clock.install();
+    const server = await mockServer(page);
+    server.reports = [REPORT];
+    await openPlace(page);
+    await synced(page);
+    expect(server.lists).toBe(1);
+    await page.reload();
+    await synced(page);
+    await expect(marker(page), "what was pulled is still shown").toContainText("You have verified this location");
+    expect(server.lists).toBe(1);
+    await page.clock.fastForward("05:01");
+    await page.reload();
+    await synced(page);
+    expect(server.lists).toBe(2);
+  });
+
+  test("a report list that failed does not hold off the next launch", async ({ page }) => {
+    const server = await mockServer(page);
+    server.fail = 1;
+    server.reports = [REPORT];
+    await openPlace(page);
+    await synced(page);
+    await page.reload();
+    await expect(marker(page)).toContainText("You have verified this location");
+  });
+
+  test("an app left open refreshes the public overlay but does not ask for the account's reports again", async ({ page }) => {
+    await page.clock.install();
+    const server = await mockServer(page);
+    await openPlace(page);
+    await synced(page);
+    const overlays = server.overlays;
+    await page.clock.fastForward("16:00");
+    await expect.poll(() => server.overlays).toBeGreaterThan(overlays);
+    await waitForFrames(page, 20);
+    expect(server.lists).toBe(1);
+  });
+
+  test("the coins are asked for again only when the reports have changed", async ({ page }) => {
+    const server = await mockServer(page);
+    await openPlace(page);
+    await synced(page);
+    expect(server.scores).toBe(1);
+    await later(page);
+    await comeBack(page);
+    await synced(page);
+    expect(server.lists).toBe(2);
+    expect(server.scores, "nothing new, so no score request").toBe(1);
+    server.reports = [REPORT];
+    server.points = 7;
+    await later(page);
+    await comeBack(page);
+    await expect(page.locator("#navPointsText")).toHaveText("7 coins");
+    expect(server.scores).toBe(2);
+  });
+
+  test("coins that could not be fetched after a change are asked for at the next launch", async ({ page }) => {
+    const server = await mockServer(page);
+    server.reports = [REPORT];
+    server.points = 7;
+    let down = true;
+    await openPlace(page);
+    await synced(page);
+    await page.route(/\/api\/community\/overlay\?me=[^&]*$/, (route) => down ? route.fulfill({ status: 500, body: "" }) : route.fallback());
+    server.reports = [REPORT, { ...REPORT, id: "otherdevicecheck00000002", outcome: "confirmed" }];
+    server.points = 9;
+    await later(page);
+    await comeBack(page);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ff-community-score-at-v1"))).toBeNull();
+    down = false;
+    await page.reload();
+    await expect(page.locator("#navPointsText")).toHaveText("9 coins");
+  });
+
+  test("signing out and back in asks for the reports straight away", async ({ page }) => {
+    const server = await mockServer(page);
+    await openPlace(page);
+    await synced(page);
+    server.signedIn = false;
+    await page.reload();
+    await page.waitForFunction(() => communityReadAccount()?.signedIn === false);
+    server.signedIn = true;
+    server.reports = [REPORT];
+    await page.reload();
+    await expect(marker(page)).toContainText("You have verified this location");
   });
 
   test("a report list that never answers is given up, so returning to the app still picks up new checks", async ({ page }) => {

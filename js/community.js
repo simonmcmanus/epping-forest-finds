@@ -3416,23 +3416,28 @@ async function communityEnsureOverlay(timeoutMs = 4000) {
 function setupCommunityOverlayRefresh() {
   if (communityOverlayRefreshBound) return;
   communityOverlayRefreshBound = true;
+  const canRefresh = () => document.visibilityState !== "hidden" && navigator.onLine;
   const refreshWhenVisible = () => {
-    if (document.visibilityState === "hidden" || !navigator.onLine) return;
+    if (!canRefresh()) return;
     communityLoadOverlay();
     communitySyncAccount();
   };
   document.addEventListener("visibilitychange", refreshWhenVisible);
   window.addEventListener("online", refreshWhenVisible);
-  setInterval(refreshWhenVisible, COMMUNITY_OVERLAY_REFRESH_INTERVAL_MS);
+  // The timer refreshes the public overlay only: an app left open does not keep asking for the account's reports.
+  setInterval(() => { if (canRefresh()) communityLoadOverlay(); }, COMMUNITY_OVERLAY_REFRESH_INTERVAL_MS);
 }
 
 // What a signed-in person reported on their other devices: pulled at boot, on returning to the app or coming back
-// online, and after signing in from the app. At most once a minute per account and never two at once. Nothing is
-// asked for anyone who is not signed in.
-const COMMUNITY_SYNC_MIN_GAP_MS = 60 * 1000;
+// online, and after signing in from the app. At most once every five minutes per account and device (reloads and
+// relaunches count, so the time is kept in storage) and never two at once. Nothing is asked for anyone who is not
+// signed in.
+const COMMUNITY_SYNC_MIN_GAP_MS = 5 * 60 * 1000;
 // How long a sync waits for the report list. The request itself is left running, so a late answer is still merged.
 const COMMUNITY_SYNC_WAIT_MS = 6000;
-const communitySyncedAt = new Map(); // request scope -> time
+const COMMUNITY_PULLED_AT_KEY = "ff-community-pulled-at-v1"; // when the report list last answered
+const communityPulledAt = new Map(); // request scope -> the same, for a browser that cannot store it
+const communityPulling = new Map(); // request scope -> when the list request still out was made
 let communitySyncInflight = null;
 
 // Another tab has since deleted the account, signed out or switched: what this page remembers no longer stands.
@@ -3462,41 +3467,72 @@ async function communitySignedIn() {
   return Boolean(communityReadAccount()?.signedIn) && !communityScopeForeign;
 }
 
-// Resolves true when it pulled. `force` (a sign-in just completed) skips the once-a-minute limit.
+function communityNotePull(scope) {
+  communityPulledAt.set(scope, Date.now());
+  try { localStorage.setItem(communityScoped(COMMUNITY_PULLED_AT_KEY), String(Date.now())); } catch {}
+}
+
+function communityPulledRecently(scope) {
+  let stored = 0;
+  try { stored = Number(localStorage.getItem(communityScoped(COMMUNITY_PULLED_AT_KEY))) || 0; } catch {}
+  const age = Date.now() - Math.max(stored, communityPulledAt.get(scope) || 0);
+  return age >= 0 && age < COMMUNITY_SYNC_MIN_GAP_MS; // a time in the future (the clock was put back) does not count
+}
+
+// The account left this browser or was deleted: the next sign-in asks straight away.
+function communityForgetPulls() {
+  communityPulledAt.clear();
+  communityPulling.clear();
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(COMMUNITY_PULLED_AT_KEY)) localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+// Resolves true when it pulled. `force` (a sign-in just completed) skips the five-minute limit.
 function communitySyncAccount({ force = false } = {}) {
   if (communitySyncInflight) return force ? communitySyncInflight.then(() => communitySyncAccount({ force })) : communitySyncInflight;
   communitySyncInflight = (async () => {
     if (!navigator.onLine || !(await communitySignedIn())) return false;
     const scope = communityRequestScope();
-    if (!force && Date.now() - (communitySyncedAt.get(scope) || 0) < COMMUNITY_SYNC_MIN_GAP_MS) return false;
+    if (!force && (communityPulledRecently(scope) || Date.now() - (communityPulling.get(scope) || 0) < COMMUNITY_SYNC_WAIT_MS)) return false;
     let timer;
     const waited = new Promise((resolve) => { timer = setTimeout(resolve, COMMUNITY_SYNC_WAIT_MS); });
-    const [pulled] = await Promise.all([Promise.race([communityRefreshLog(), waited]), communityRefreshScore(true)]);
+    const list = communityRefreshLog();
+    // The score is asked for again only when the list brought something new (even one that answers late), or for a
+    // sign-in; otherwise at most once an hour.
+    const score = force ? communityRefreshScore(true) : list.then((pulled) => communityRefreshScore(Boolean(pulled?.changed)));
+    const [pulled] = await Promise.all([Promise.race([list, waited]), Promise.race([score, waited])]);
     clearTimeout(timer);
-    if (!pulled) communitySyncedAt.delete(scope); // a list that never came does not count against the limit
+    if (!pulled) communityPulling.delete(scope); // given up: the next return to the app may ask again
     return Boolean(pulled);
   })().catch(() => false).finally(() => { communitySyncInflight = null; });
   return communitySyncInflight;
 }
 
 // The score is kept on the device; opening the app only re-asks the server if it is over an hour
-// old. Sending a report and opening the Community screen always refresh it (force).
+// old. Sending a report, opening the Community screen and a report list that brought something new always
+// refresh it (force).
 const COMMUNITY_SCORE_AT_KEY = "ff-community-score-at-v1";
 const COMMUNITY_SCORE_MAX_AGE_MS = 60 * 60 * 1000;
 
 async function communityRefreshScore(force = true) {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
+  let atKey = "";
+  // A score that was wanted now and never came is not fresh: the next look asks again.
+  const missed = () => { if (force && atKey) try { localStorage.removeItem(atKey); } catch {} };
   try {
     if (!force) {
       const at = Number(localStorage.getItem(communityScoped(COMMUNITY_SCORE_AT_KEY))) || 0;
       if (Date.now() - at < COMMUNITY_SCORE_MAX_AGE_MS) return;
     }
-    const atKey = communityScoped(COMMUNITY_SCORE_AT_KEY);
+    atKey = communityScoped(COMMUNITY_SCORE_AT_KEY);
     localStorage.setItem(atKey, String(Date.now()));
     const scope = communityRequestScope();
     const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`, { signal: AbortSignal.timeout(6000) });
-    if (!response.ok) return;
+    if (!response.ok) return missed();
     const score = await response.json();
     if (communityRequestScope() !== scope) { // the account changed while it was in flight: not this scope's answer
       localStorage.removeItem(atKey); // and that scope was never refreshed, so it is not fresh
@@ -3508,7 +3544,7 @@ async function communityRefreshScore(force = true) {
     if (typeof badgeMomentScoreSynced === "function") badgeMomentScoreSynced(previous);
     communityHighValueChanged();
     communityPointsHudSync();
-  } catch {}
+  } catch { missed(); }
 }
 
 // Put a refused report back on the outbox and try it again.
@@ -5080,18 +5116,19 @@ function communityClearRemoteEntries() {
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_AT_KEY));
   } catch {}
+  communityForgetPulls();
 }
 
 async function communityRefreshLog() {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
+  const scope = communityRequestScope();
   try {
-    const scope = communityRequestScope();
-    communitySyncedAt.set(scope, Date.now()); // the Community screen's pull counts towards communitySyncAccount's limit
+    communityPulling.set(scope, Date.now()); // the Community screen's pull counts for communitySyncAccount too
     const data = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`)
       .then((response) => (response.ok ? response.json() : null))
       .catch(() => null);
-    if (!data) { communitySyncedAt.delete(scope); return; }
+    if (!data) return;
     // The account changed while it was in flight, here or in another tab: not this scope's answer.
     if (communityRequestScope() !== scope || communityAccountLeftElsewhere()) return;
     const outcomes = {};
@@ -5109,6 +5146,9 @@ async function communityRefreshLog() {
       if (report.firstPaid === true) firstPaid.push(report.id);
       if (report.confirmPaid === true) confirmPaid.push(report.id);
     }
+    const kept = () => [COMMUNITY_LOG_KEY, COMMUNITY_ADVENTURE_PAID_KEY, COMMUNITY_COINS_PAID_KEY]
+      .map((key) => localStorage.getItem(communityScoped(key))).join("\n");
+    const before = kept();
     if (coinsKnown) localStorage.setItem(communityScoped(COMMUNITY_COINS_PAID_KEY), JSON.stringify({ first: firstPaid, confirmed: confirmPaid, superseded }));
     else localStorage.removeItem(communityScoped(COMMUNITY_COINS_PAID_KEY));
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
@@ -5129,8 +5169,11 @@ async function communityRefreshLog() {
       // A list that answers after the screen has drawn (past the skeleton bound) still updates the hero and log.
       if (state.selected && state.selected.type === "community" && !communityServerDataIsPending()) communityRenderContributions();
     }
-    return true;
-  } catch {}
+    communityNotePull(scope);
+    return { changed: merged.changed || olderChanged || kept() !== before };
+  } catch {} finally {
+    communityPulling.delete(scope);
+  }
 }
 
 // Marks arrived after the screen opened (another device's history): draw them, and for someone away from the
@@ -5586,6 +5629,7 @@ async function communityForgetDeletedAccount(account, answer = {}) {
   for (const key of accounts) { delete devices[key]; delete communityAccountDevicesMemory[key]; }
   try { localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices)); } catch {}
   await communityForgetDevices(gone);
+  communityForgetPulls();
   communityAccountMemory = { signedIn: false };
   communityFeaturesMemory = { community: false, at: Date.now(), v: 2 };
   try {
