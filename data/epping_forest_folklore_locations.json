@@ -8028,46 +8028,6 @@
       "has_more_detail_links": true
     },
     {
-      "id": "folklore-188",
-      "name": "Blue Plaque: Lord Roberts of Macdonald",
-      "aliases": [
-        "Lord Roberts of Macdonald",
-        "Lord Roberts of Macdonald blue plaque"
-      ],
-      "category": [
-        "blue plaque",
-        "heritage plaque",
-        "local history"
-      ],
-      "coordinates": {
-        "latitude": 51.59497,
-        "longitude": -0.0047,
-        "accuracy": "gps_precise"
-      },
-      "location_precision": "gps_precise",
-      "address": "16 MacDonald Road, Walthamstow",
-      "story": "Lord Roberts of Macdonald 1897 - 1994 lived here",
-      "plaque": {
-        "scheme_or_authority": null,
-        "subject": "Lord Roberts of Macdonald",
-        "inscription_or_summary": "Lord Roberts of Macdonald 1897 - 1994 lived here",
-        "public_location": true
-      },
-      "notes": "OpenPlaques plaque 41102 (blue plaque). Wording as recorded by the sources.",
-      "confidence": "high for plaque/address, high for coordinate",
-      "sources": [
-        "https://openplaques.org/plaques/41102"
-      ],
-      "external_links": [
-        {
-          "title": null,
-          "url": "https://openplaques.org/plaques/41102",
-          "type": "blue_plaque_or_council_source"
-        }
-      ],
-      "has_more_detail_links": true
-    },
-    {
       "id": "folklore-189",
       "name": "Plaque: Walthamstow strawberry tree",
       "aliases": [
@@ -9460,9 +9420,9 @@
         "sport"
       ],
       "coordinates": {
-        "latitude": 51.56697,
-        "longitude": -0.01404,
-        "accuracy": "approximate (OpenPlaques point)"
+        "latitude": 51.566946,
+        "longitude": -0.011694,
+        "accuracy": "approximate point on the building"
       },
       "location_precision": "approximate_at_building",
       "address": "Leyton Youth Centre, High Road, Leyton E10",
@@ -9473,19 +9433,26 @@
         "inscription_or_summary": "Essex Cricket Pavilion. Grade II Listed building. Designed by Richard Creed FRIBA and erected in 1886 for the Essex County Cricket Board. Official Club headquarters until 1934",
         "public_location": true
       },
-      "notes": "OpenPlaques plaque 9647 (blue plaque). Wording as recorded by the sources.",
+      "notes": "OpenPlaques plaque 9647 (blue plaque). Wording as recorded by the sources. Placed on the listed pavilion (Historic England list entry 1386803), which stands well back from High Road Leyton.",
       "confidence": "high for plaque/address, approximate for coordinate",
       "sources": [
-        "https://openplaques.org/plaques/9647"
+        "https://openplaques.org/plaques/9647",
+        "https://historicengland.org.uk/listing/the-list/list-entry/1386803"
       ],
       "external_links": [
         {
           "title": null,
           "url": "https://openplaques.org/plaques/9647",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://historicengland.org.uk/listing/the-list/list-entry/1386803",
+          "type": "blue_plaque_or_council_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.planning.data.gov.uk/entity/31842410"
     },
     {
       "id": "folklore-220",
@@ -9790,18 +9757,19 @@
       },
       "location_precision": "gps_precise",
       "address": "Coronation Gardens, Buckingham Road, Leyton E10 5NG",
-      "story": "Laurie Cunningham 8 March 1956 - 15 July 1989 The first black footballer to play for England at senior level and the first British player to transfer to Real Madrid. Started his career at Leyton Orient FC (1974-1977) \"If I can get through this maybe it will lead to others getting a fair chance.\" Unveiled on 30 November 2017 in the presence of his family, the Leader of Waltham Forest Council, Councillor Clare Coghill, and Councillor Chris Robbins who initiated the project. With thanks for the donations from members of the public.",
+      "story": "Cunningham was not England's first black senior player: that was Viv Anderson. Cunningham was the first at under-21 level. Plaque wording: “Laurie Cunningham 8 March 1956 - 15 July 1989 The first black footballer to play for England at senior level and the first British player to transfer to Real Madrid. Started his career at Leyton Orient FC (1974-1977) \"If I can get through this maybe it will lead to others getting a fair chance.\" Unveiled on 30 November 2017 in the presence of his family, the Leader of Waltham Forest Council, Councillor Clare Coghill, and Councillor Chris Robbins who initiated the project. With thanks for the donations from members of the public.”",
       "plaque": {
         "scheme_or_authority": null,
         "subject": "Laurie Cunningham statue",
-        "inscription_or_summary": "Laurie Cunningham 8 March 1956 - 15 July 1989 The first black footballer to play for England at senior level and the first British player to transfer to Real Madrid. Started his career at Leyton Orient FC (1974-1977) \"If I can get through this maybe it will lead to others getting a fair chance.\" Unveiled on 30 November 2017 in the presence of his family, the Leader of Waltham Forest Council, Councillor Clare Coghill, and Councillor Chris Robbins who initiated the project. With thanks for the donations from members of the public.",
+        "inscription_or_summary": "Cunningham was not England's first black senior player: that was Viv Anderson. Cunningham was the first at under-21 level. Plaque wording: “Laurie Cunningham 8 March 1956 - 15 July 1989 The first black footballer to play for England at senior level and the first British player to transfer to Real Madrid. Started his career at Leyton Orient FC (1974-1977) \"If I can get through this maybe it will lead to others getting a fair chance.\" Unveiled on 30 November 2017 in the presence of his family, the Leader of Waltham Forest Council, Councillor Clare Coghill, and Councillor Chris Robbins who initiated the project. With thanks for the donations from members of the public.”",
         "public_location": true
       },
-      "notes": "OpenPlaques plaque 54586 (plaque, erected 2017). Wording as recorded by the sources.",
+      "notes": "OpenPlaques plaque 54586 (plaque, erected 2017). Wording as recorded by the sources. The plaque's senior-level claim is wrong; the correction leads the story and inscription, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address, high for coordinate",
       "sources": [
         "https://openplaques.org/plaques/54586",
-        "https://www.blueplaques.net/show_images.php?search_id=id!2975"
+        "https://www.blueplaques.net/show_images.php?search_id=id!2975",
+        "https://www.englandfootball.com/articles/2024/Oct/02/viv-anderson-england-first-black-international-story"
       ],
       "external_links": [
         {
@@ -9813,6 +9781,11 @@
           "title": null,
           "url": "https://www.blueplaques.net/show_images.php?search_id=id!2975",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.englandfootball.com/articles/2024/Oct/02/viv-anderson-england-first-black-international-story",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true
@@ -9926,18 +9899,19 @@
       },
       "location_precision": "approximate_at_building",
       "address": "Richmond Road, Leyton E11 4BS",
-      "story": "Kenny Clare 1929-1984 acclaimed British jazz drummer born in Leytonstone, lived here between 1953-1957",
+      "story": "Kenny Clare died on 11 January 1985, not in 1984. The jazz drummer lived here from 1953 to 1957. Plaque wording: “Kenny Clare 1929-1984 acclaimed British jazz drummer born in Leytonstone, lived here between 1953-1957”",
       "plaque": {
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Kenny Clare",
-        "inscription_or_summary": "Kenny Clare 1929-1984 acclaimed British jazz drummer born in Leytonstone, lived here between 1953-1957",
+        "inscription_or_summary": "Kenny Clare died on 11 January 1985, not in 1984. The jazz drummer lived here from 1953 to 1957. Plaque wording: “Kenny Clare 1929-1984 acclaimed British jazz drummer born in Leytonstone, lived here between 1953-1957”",
         "public_location": true
       },
-      "notes": "OpenPlaques plaque 40506 (blue plaque). Wording as recorded by the sources. Sources give different house numbers on Richmond Road (105 and 108), so no number is shown and the point is approximate.",
+      "notes": "OpenPlaques plaque 40506 (blue plaque). Wording as recorded by the sources. Sources give different house numbers on Richmond Road (105 and 108), so no number is shown and the point is approximate. The plaque gives 1929-1984; he died on 11 January 1985, so the correction leads, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address, approximate for coordinate",
       "sources": [
         "https://openplaques.org/plaques/40506",
-        "https://www.blueplaques.net/show_images.php?search_id=id!2974"
+        "https://www.blueplaques.net/show_images.php?search_id=id!2974",
+        "https://en.wikipedia.org/wiki/Kenny_Clare"
       ],
       "external_links": [
         {
@@ -9949,6 +9923,11 @@
           "title": null,
           "url": "https://www.blueplaques.net/show_images.php?search_id=id!2974",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://en.wikipedia.org/wiki/Kenny_Clare",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true
@@ -10014,23 +9993,29 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "1-6 Church Road, Leyton E10 5JX",
-      "story": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish, who died in 1658, and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert.",
+      "story": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish (completed 1656) and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert.",
       "plaque": {
         "scheme_or_authority": null,
         "subject": "Leyton United Charity Almshouses",
-        "inscription_or_summary": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish, who died in 1658, and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert.",
+        "inscription_or_summary": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish (completed 1656) and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert.",
         "public_location": true
       },
-      "notes": "A summary: the exact wording is not quoted.",
+      "notes": "A summary: the exact wording is not quoted. The completion year is from British History Online: John Smith's will was proved in 1655 and the almshouses were completed in 1656.",
       "confidence": "high for plaque/address, approximate for coordinate",
       "sources": [
-        "https://www.blueplaques.net/show_images.php?search_id=id!2978"
+        "https://www.blueplaques.net/show_images.php?search_id=id!2978",
+        "https://www.british-history.ac.uk/node/35859"
       ],
       "external_links": [
         {
           "title": null,
           "url": "https://www.blueplaques.net/show_images.php?search_id=id!2978",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://www.british-history.ac.uk/node/35859",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true
@@ -10096,18 +10081,19 @@
       },
       "location_precision": "mapped_plaque_point",
       "address": "527-529 High Road, Leytonstone",
-      "story": "Alfred Joseph Hitchcock The famous film director was born near this site at 517 High Road Leytonstone on August 13th 1899. Died April 24th 1980",
+      "story": "Alfred Hitchcock, born near here in 1899, died on 29 April 1980, not 24 April as the plaque says. Plaque wording: “Alfred Joseph Hitchcock The famous film director was born near this site at 517 High Road Leytonstone on August 13th 1899. Died April 24th 1980”",
       "plaque": {
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Alfred Hitchcock birthplace",
-        "inscription_or_summary": "Alfred Joseph Hitchcock The famous film director was born near this site at 517 High Road Leytonstone on August 13th 1899. Died April 24th 1980",
+        "inscription_or_summary": "Alfred Hitchcock, born near here in 1899, died on 29 April 1980, not 24 April as the plaque says. Plaque wording: “Alfred Joseph Hitchcock The famous film director was born near this site at 517 High Road Leytonstone on August 13th 1899. Died April 24th 1980”",
         "public_location": true
       },
-      "notes": "OpenPlaques plaque 4250 (blue plaque, erected 1993). Wording as recorded by the sources.",
+      "notes": "OpenPlaques plaque 4250 (blue plaque, erected 1993). Wording as recorded by the sources. The plaque gives 24 April 1980; the correction leads the story and inscription, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address; coordinates from the mapped OSM point",
       "sources": [
         "https://openplaques.org/plaques/4250",
-        "https://www.blueplaques.net/show_images.php?search_id=id!2958"
+        "https://www.blueplaques.net/show_images.php?search_id=id!2958",
+        "https://en.wikipedia.org/wiki/Alfred_Hitchcock"
       ],
       "external_links": [
         {
@@ -10119,6 +10105,11 @@
           "title": null,
           "url": "https://www.blueplaques.net/show_images.php?search_id=id!2958",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://en.wikipedia.org/wiki/Alfred_Hitchcock",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true,
@@ -10371,19 +10362,20 @@
       },
       "location_precision": "approximate_at_building",
       "address": "Leytonstone House, 3 Hanbury Drive, Leytonstone E11 1GA",
-      "story": "Leytonstone House. Grade II Listed building. 18th century house originally the home of Sir Edward North Buxton. From 1868-1936 Bethnal Green School for the juvenile poor",
+      "story": "A later home of Sir Edward North Buxton, not originally his. This 18th-century house was built before his birth in 1812. Plaque wording: “Leytonstone House. Grade II Listed building. 18th century house originally the home of Sir Edward North Buxton. From 1868-1936 Bethnal Green School for the juvenile poor”",
       "plaque": {
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Leytonstone House",
-        "inscription_or_summary": "Leytonstone House. Grade II Listed building. 18th century house originally the home of Sir Edward North Buxton. From 1868-1936 Bethnal Green School for the juvenile poor",
+        "inscription_or_summary": "A later home of Sir Edward North Buxton, not originally his. This 18th-century house was built before his birth in 1812. Plaque wording: “Leytonstone House. Grade II Listed building. 18th century house originally the home of Sir Edward North Buxton. From 1868-1936 Bethnal Green School for the juvenile poor”",
         "public_location": true
       },
-      "notes": "OpenPlaques plaque 9655 (blue plaque). Wording as recorded by the sources. Placed on Leytonstone House.",
+      "notes": "OpenPlaques plaque 9655 (blue plaque). Wording as recorded by the sources. Placed on Leytonstone House. Buxton was born in 1812, after the house was built, so the correction leads, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address, approximate for coordinate",
       "sources": [
         "https://openplaques.org/plaques/9655",
         "https://www.blueplaques.net/show_images.php?search_id=id!2971",
-        "https://historicengland.org.uk/listing/the-list/list-entry/1065588"
+        "https://historicengland.org.uk/listing/the-list/list-entry/1065588",
+        "https://en.wikipedia.org/wiki/Sir_Edward_Buxton,_2nd_Baronet"
       ],
       "external_links": [
         {
@@ -10400,6 +10392,11 @@
           "title": null,
           "url": "https://historicengland.org.uk/listing/the-list/list-entry/1065588",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": null,
+          "url": "https://en.wikipedia.org/wiki/Sir_Edward_Buxton,_2nd_Baronet",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true,
@@ -11402,6 +11399,7 @@
     "https://efht.org.uk/epping-forest-history-and-heritage/": "Epping Forest history and heritage - Epping Forest Heritage Trust",
     "https://efht.org.uk/faq-things-you-can-do-or-not-do-in-epping-forest/": "FAQ-things you can do or not do in Epping Forest",
     "https://efht.org.uk/muslim-hikers-walk-in-epping-forest/": "Muslim Hikers Walk in Epping Forest - Epping Forest Heritage Trust",
+    "https://en.wikipedia.org/wiki/Alfred_Hitchcock": "Alfred Hitchcock - Wikipedia",
     "https://en.wikipedia.org/wiki/Ambresbury_Banks": "Ambresbury Banks - Wikipedia",
     "https://en.wikipedia.org/wiki/Anti-Air_War_Memorial": "Anti-Air War Memorial - Wikipedia",
     "https://en.wikipedia.org/wiki/Babes_in_the_Wood_murders_%28Epping_Forest%29": "Babes in the Wood murders (Epping Forest) - Wikipedia",
@@ -11413,6 +11411,7 @@
     "https://en.wikipedia.org/wiki/Essex_Wives": "Essex Wives - Wikipedia",
     "https://en.wikipedia.org/wiki/Holy_Innocents_Church%2C_High_Beach": "Holy Innocents Church, High Beach - Wikipedia",
     "https://en.wikipedia.org/wiki/Jack_Rann": "Jack Rann - Wikipedia",
+    "https://en.wikipedia.org/wiki/Kenny_Clare": "Kenny Clare - Wikipedia",
     "https://en.wikipedia.org/wiki/Leytonstone": "Leytonstone - Wikipedia",
     "https://en.wikipedia.org/wiki/Leytonstone_tube_station": "Leytonstone tube station - Wikipedia",
     "https://en.wikipedia.org/wiki/List_of_unsolved_murders_in_the_United_Kingdom_%281990s%29": "List of unsolved murders in the United Kingdom (1990s) - Wikipedia",
@@ -11421,6 +11420,7 @@
     "https://en.wikipedia.org/wiki/Millican_Dalton": "Millican Dalton - Wikipedia",
     "https://en.wikipedia.org/wiki/Muriel_Lester": "Muriel Lester - Wikipedia",
     "https://en.wikipedia.org/wiki/Queen_Elizabeth%27s_Hunting_Lodge": "Queen Elizabeth's Hunting Lodge - Wikipedia",
+    "https://en.wikipedia.org/wiki/Sir_Edward_Buxton,_2nd_Baronet": "Sir Edward Buxton, 2nd Baronet - Wikipedia",
     "https://en.wikipedia.org/wiki/Theydon_Bois": "Theydon Bois - Wikipedia",
     "https://en.wikipedia.org/wiki/Tom_King_%28highwayman%29": "Tom King (highwayman) - Wikipedia",
     "https://en.wikipedia.org/wiki/Turpin%27s_Cave": "Turpin's Cave - Wikipedia",
@@ -11433,6 +11433,7 @@
     "https://essex.muddystilettos.co.uk/things-to-do/film-tv/film-and-tv-shows-that-were-filmed-in-essex/": "Film and TV shows filmed in Essex | Muddy Stilettos",
     "https://free-4883429.webadorsite.com/4-chingford-town-and-epping-forest": "4. CHINGFORD TOWN and EPPING FOREST.……………………………………………………………. | Keep Discovering East London",
     "https://gazetteer.org.uk/place/Queen_Elizabeth%27s_Hunting_Lodge%2C_Essex_304004": "Queen Elizabeth's Hunting Lodge, Essex | Gazetteer of British Place Names",
+    "https://historicengland.org.uk/listing/the-list/list-entry/1386803": "Essex County Cricket Pavilion, listing 1386803 - Historic England",
     "https://latitude.to/articles-by-country/gb/united-kingdom/134295/loughton-camp": "GPS coordinates of Loughton Camp, United Kingdom. Latitude: 51.6588 Longitude: 0.0492",
     "https://livinglondonhistory.com/queen-elizabeths-hunting-lodge-in-epping/": "Queen Elizabeth's Hunting Lodge In Epping Forest - Living London History",
     "https://londonist.com/london/great-outdoors/epping-forest-walk": "14 Alternative Sites To Visit In Epping Forest | Londonist",
@@ -11481,7 +11482,6 @@
     "https://openplaques.org/plaques/41052": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/41100": "Mary Fletcher black plaque - OpenPlaques",
     "https://openplaques.org/plaques/41101": "Thomas Fowell Buxton and Edward Buxton black plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41102": "Lord Roberts of Macdonald plaque - OpenPlaques",
     "https://openplaques.org/plaques/41151": "Laurence Cunningham blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/41296": "Walthamstow strawberry tree plaque - OpenPlaques",
     "https://openplaques.org/plaques/41334": "Hoe Street V1 flying bomb plaque - OpenPlaques",
@@ -11661,6 +11661,7 @@
     "https://www.blueplaques.net/show_images.php?search_id=id!9738": "The former Granada Cinema: photograph - Blue Plaques Places (blueplaques.net)",
     "https://www.blueplaques.net/show_images.php?search_id=id!9739": "A. S. Jasper: photograph - Blue Plaques Places (blueplaques.net)",
     "https://www.blueplaques.net/show_images.php?search_id=id!9741": "Beryl Swain: photograph - Blue Plaques Places (blueplaques.net)",
+    "https://www.british-history.ac.uk/node/35859": "Leyton: Education and charities | British History Online",
     "https://www.buckhursthillpc.gov.uk/our-community/heritage-locations/": "Heritage Locations | Buckhurst Hill Parish Council",
     "https://www.buckhursthillsearch.com/buckhurst-hill-facts.php": "Buckhurst Hill Facts",
     "https://www.businesswire-essex.co.uk/essex-church-lands-starring-role-in-new-knives-out-film/": "Essex church lands starring role in new Knives Out film | Business Wire Essex",
@@ -11677,6 +11678,7 @@
     "https://www.efcv.co.uk/tk/tk-sp16.php": "Epping Forest Conservation Volunteers - Task List for February to May 2016",
     "https://www.efcv.co.uk/tk/tk-sp20.php": "Epping Forest Conservation Volunteers - Task List for February to May 2020",
     "https://www.elliewilsonmusic.co.uk/news-1/2019/7/7/epping-forest-sanctuary-and-scars": "Epping Forest: Sanctuary and Scars — Ellie Wilson",
+    "https://www.englandfootball.com/articles/2024/Oct/02/viv-anderson-england-first-black-international-story": "Viv Anderson 'proud and privileged' to be England first Black player | England Football",
     "https://www.eppingforestdc.gov.uk/historic-posts-given-listed-buildings-status/": "Historic posts given listed buildings status - Epping Forest District Council",
     "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx": "Blue Plaques | Epping Town Council",
     "https://www.essexfieldclub.org.uk/archivetext.php/s/184/o/0018": "Essex Field Club Newsletter No. 45, September 2004",

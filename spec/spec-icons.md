@@ -544,11 +544,10 @@ there another way: every plaque in the data is a blue plaque, `blue_plaques`
 was not in the priority list at all, and `isPlaqueCategory` excluded blue ones,
 so a plaque drew whatever topic it also happened to carry (Jacob Epstein's drew
 an artist's palette). `blue_plaques` now leads the history block and
-`isPlaqueCategory` covers every plaque, so the "Plaques" chip finds all 65.
+`isPlaqueCategory` covers every plaque, so the "Plaques" chip finds them all.
 
-The `plaques` bronze plate is drawn but not currently reached: every plaque in
-the dataset is a blue one, and `blue_plaques` wins ahead of it. It is the
-right pin for the first green or black plaque the weekly ledger adds.
+The `plaques` bronze plate is the pin for a plaque that is not blue; for a blue
+plaque `blue_plaques` wins ahead of it.
 
 A blue plaque is matched only by `plaques` and `blue_plaques`, never by a topic filter
 (`matchesPlaceFilter` guards this), so a plaque tagged `medicine` or `art` is no longer

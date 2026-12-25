@@ -4250,7 +4250,7 @@
         "entrance": null,
         "heritage": "2",
         "website": "https://walthamstowpumphouse.org.uk/",
-        "description": "Transport and local history museum in a Grade II listed pumping station of 1885.",
+        "description": "Transport and local history museum in a Grade II listed Victorian pumping station.",
         "phone": null,
         "address": "10 South Access Road, Walthamstow E17 8AX",
         "area": "Walthamstow, London Borough of Waltham Forest",
@@ -4285,11 +4285,11 @@
         "entrance": null,
         "heritage": "2",
         "website": "https://vestryhousemuseum.org.uk/",
-        "description": "Local history museum in a Grade II listed parish workhouse of 1730. Temporarily closed for refurbishment; due to reopen in 2027.",
+        "description": "Local history museum in a Grade II listed parish workhouse of 1730. Temporarily closed for refurbishment.",
         "phone": null,
         "address": "2 Vestry Road, Walthamstow E17 9NH",
         "area": "Walthamstow, London Borough of Waltham Forest",
-        "openingHours": "Temporarily closed (reopening expected 2027)",
+        "openingHours": "Temporarily closed for refurbishment",
         "distanceToForestBoundaryMetres": 706.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
