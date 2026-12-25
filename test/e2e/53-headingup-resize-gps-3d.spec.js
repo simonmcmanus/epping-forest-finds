@@ -694,7 +694,7 @@ test(`with a place selected and the phone already tilted${idleMs ? ` and the map
   if (stallFrame) await stallDuringMove(page, stallFrame); // before the trace, so its sample runs after the stall
   await startBasisTrace(page);
   await page.evaluate(() => { window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50); });
-  await trustHeading(page, 130);
+  await trustHeading(page, firstHeading);
   await landedHeading(page);
   await waitForFrames(page, 6);
   await waitForUiToSettle(page);
