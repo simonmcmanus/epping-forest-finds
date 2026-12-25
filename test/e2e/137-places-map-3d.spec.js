@@ -1973,8 +1973,10 @@ test.describe("The 3D Places map, moving", () => {
     };
     expect(await drawing()).toBe(true);
     await drag(30);
-    // The picture goes along with the panel first.
+    // The panel is measured within half a second, and then the picture goes along with it, which takes longer the more of it is covered.
+    for (let i = 0; i < 10; i += 1) await page.clock.fastForward(FRAME);
     await film(page, (at) => !at.moving, 200);
+    for (let i = 0; i < 10; i += 1) await page.clock.fastForward(FRAME);
     expect(await drawing()).toBe(false);
     await drag(400);
     expect(await drawing()).toBe(true);
