@@ -177,8 +177,8 @@ function communityNameClear() {
   const section = document.getElementById("settingsBoardName");
   if (!section) return;
   section.hidden = true;
-  section.querySelector("input").value = "";
-  section.querySelector("input").placeholder = "";
+  const input = section.querySelector("input");
+  if (input) { input.value = ""; input.placeholder = ""; }
   for (const el of section.querySelectorAll("[data-name], #settingsBoardNameStatus")) el.textContent = "";
 }
 
