@@ -10,7 +10,7 @@ private let nouns: [(key: String, one: String, many: String)] = [
     ("plaques", "plaque", "plaques"), ("monuments", "monument", "monuments"), ("ww2", "WWII site", "WWII sites"),
     ("churches", "church", "churches"), ("campsites", "campsite", "campsites"),
 ]
-/// Places worth naming in the header even when they are not in the person's filters.
+/// Among places in the person's filters, the ones named in the header first.
 private let landmarkFilters: Set<String> = ["historic", "plaques", "monuments", "ww2", "churches", "legends", "literature", "film_tv", "art"]
 
 /// Filters for live data the widget does not have: it can never say there are none of these.
@@ -94,6 +94,23 @@ struct Builder {
                      refreshAfter: off ? 360 : 15)
     }
 
+    /// Precise Location off: nothing can be said to be near or far from a position kilometres wide.
+    func approximateLocation() -> AroundYouModel {
+        let subtitle = "Precise Location is off"
+        let head = header(Icon.tree, "Around you", subtitle)
+        var rows: [Model.Row] = []
+        if walksShown { rows.append(linkRow(Icon.walkStart, "Walks", "Browse all walks", "/walks")) }
+        rows.append(linkRow(Icon.stories, "Stories", "Browse the Forest's stories", "/nearby"))
+        let card = Model.Card(title: "See what's near you",
+                              text: "Turn on Precise Location for Epping Forest Finds in iPhone Settings.", button: nil)
+        return model(.approximateLocation,
+                     large: Model.Large(header: head, rows: rows, card: card, cardFirst: true, walk: nil, badges: nil),
+                     medium: Model.Medium(header: head, row: rows.first),
+                     small: Model.Small(icon: Icon.tree, stamp: nil, coins: nil, title: "Around you", subtitle: subtitle, walker: false),
+                     lock: Model.LockScreen(caption: "Around you", headline: subtitle, detail: "Turn on in Settings"),
+                     refreshAfter: 15)
+    }
+
     // MARK: With a fix
 
     func located(_ fix: LocationFix) -> AroundYouModel {
@@ -117,7 +134,8 @@ struct Builder {
     private func checkedIn(_ fix: LocationFix, _ near: [Near]) -> Near? {
         guard fix.accuracy >= 0, fix.accuracy <= AroundYou.maxAccuracy else { return nil }
         let here = near.prefix { $0.metres <= AroundYou.leaveRadius }.filter { entry in
-            guard entry.item.station != true, let visit = visits[entry.item.key], visit.count > 0, let last = visit.lastAt else { return false }
+            // The app's filters apply here too.
+            guard entry.item.station != true, filters.contains(entry.item.filter), let visit = visits[entry.item.key], visit.count > 0, let last = visit.lastAt else { return false }
             return now - last <= AroundYou.checkInLifetime
         }
         return here.first { $0.item.kind != "tree" } ?? here.first
@@ -231,7 +249,7 @@ struct Builder {
         // The header's place: a landmark, or failing that any place, that the list does not already show.
         let listedKeys = Set(picks.map { $0.item.key })
         let candidates = near.prefix { $0.metres <= AroundYou.headlineRadius }
-            .filter { $0.item.kind != "tree" && $0.item.station != true && !listedKeys.contains($0.item.key) }
+            .filter { $0.item.kind != "tree" && $0.item.station != true && filters.contains($0.item.filter) && !listedKeys.contains($0.item.key) }
         let headline = checked ?? candidates.first { landmarkFilters.contains($0.item.filter) || $0.item.story != nil } ?? candidates.first
 
         // With only live filters on there is nothing the widget could truthfully call missing.
@@ -245,6 +263,12 @@ struct Builder {
         let icon = headerIcon(town: town, toForest: toForest, checked: checked != nil)
         let asOf = "as of \(Format.clock(fix.timestamp, calendar))"
         let count = checked.map { visits[$0.item.key]?.count ?? 0 } ?? 0
+        // The small and lock screen sizes have no list: with no place to name they say the closest thing in the filters.
+        let named = headline ?? picks.first { filters.contains($0.item.filter) }
+        let namedText = named.map { entry in
+            entry.metres <= AroundYou.visitRadius ? "\(Format.name(entry.item)) is here"
+                : "\(Format.name(entry.item)) is \(Format.distance(entry.metres)) away"
+        }
 
         var rows: [Model.Row] = []
         var card = signInCard
@@ -301,8 +325,8 @@ struct Builder {
 
         let areaName = toForest == 0 && (checked == nil || town == nil) ? "Epping Forest" : town?.name ?? "Epping Forest"
         var small = Model.Small(icon: icon, stamp: stamp(count), coins: nil, title: title,
-                                subtitle: checked != nil ? "✓ Checked in" : head.subtitle, walker: false)
-        var lock = Model.LockScreen(caption: areaName, headline: head.subtitle ?? title, detail: nil)
+                                subtitle: checked != nil ? "✓ Checked in" : head.subtitle ?? namedText, walker: false)
+        var lock = Model.LockScreen(caption: areaName, headline: head.subtitle ?? namedText ?? title, detail: nil)
         if let checked = checked {
             lock.headline = "Checked in at \(Format.name(checked.item))"
             lock.detail = count > 0 ? "\(count) \(count == 1 ? "visit" : "visits")" : nil
@@ -310,9 +334,9 @@ struct Builder {
             small.subtitle = nearestRow.map { "\($0.title.components(separatedBy: ":")[0]) \($0.detail.components(separatedBy: " · ")[0])" } ?? head.subtitle
             lock.headline = nearestRow?.title ?? "Nothing matches"
             lock.detail = nearestRow?.detail
-        } else if let headline = headline {
-            lock.headline = Format.name(headline.item)
-            lock.detail = headline.metres <= AroundYou.visitRadius ? "Here" : "\(Format.distance(headline.metres)) away"
+        } else if let named = named {
+            lock.headline = Format.name(named.item)
+            lock.detail = named.metres <= AroundYou.visitRadius ? "Here" : "\(Format.distance(named.metres)) away"
         }
         if let tree = atTree {
             let verify = "Verify this \(Format.species(tree.item))"
@@ -535,8 +559,8 @@ struct Builder {
     // MARK: Old fix
 
     private func old(_ fix: LocationFix, town: WidgetData.Town?, toForest: Double, near: [Near]) -> AroundYouModel {
-        let place = near.prefix { $0.metres <= 100 }.first { $0.item.kind != "tree" && $0.item.station != true && visits[$0.item.key] != nil }
-            ?? near.prefix { $0.metres <= 100 }.first { $0.item.kind != "tree" && $0.item.station != true }
+        let close = near.prefix { $0.metres <= 100 }.filter { $0.item.kind != "tree" && $0.item.station != true && filters.contains($0.item.filter) }
+        let place = close.first { visits[$0.item.key] != nil } ?? close.first
         let title: String
         if let town = town { title = "Last seen in \(town.name)" }
         else if toForest == 0 { title = "Last seen in the Forest" }

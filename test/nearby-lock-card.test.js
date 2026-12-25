@@ -85,13 +85,14 @@ const guide = {
     none: near({ finds: [find("here", 0)] }),
   },
   destination,
+  notices: { unverified: false, verified: true, none: null },
   checkIns: {
     story: { story: "An old pollard.", stop: 2, total: 4, finished: false },
     plain: { stop: 2, total: 4, finished: false },
     last: { stop: 4, total: 4, finished: true },
   },
 };
-const noGuide = { walk: [], words: {}, near: {}, destination: "", checkIns: {} };
+const noGuide = { walk: [], words: {}, near: {}, destination: "", checkIns: {}, notices: {} };
 
 let out;
 if (!skip) {
@@ -175,4 +176,9 @@ check("a picked tree handed over by the app reads on the phone", () => {
 
 check("a check-in under a picked place's card still says the stop reached, not the distance to the place", () => {
   assert.deepEqual(out.checkIns, { story: "An old pollard.", plain: "Stop 2 of 4", last: "All stops reached" });
+});
+
+check("a card still saying a tree is being checked goes stale soon after that message should have gone", () => {
+  // The message lasts a minute; the other cards keep the two minutes the app re-sends them within.
+  assert.deepEqual(out.stale, { unverified: 70, verified: 120, none: 120 });
 });

@@ -94,6 +94,12 @@ enum ForestGuide {
     /// Once arrived, this far off before it is a walk again, so GPS wobble does not flip the card.
     static let leaveMetres = 15.0
 
+    /// How long after it is sent iOS may call a card stale. The app re-sends one within a minute or so; a card saying a
+    /// verification is under way or failed (`verified` false) must not stand much past the minute that message lasts.
+    static func staleSeconds(verified: Bool?) -> Double {
+        verified == false ? 70 : 120
+    }
+
     static func arrived(metres: Double, was: Bool) -> Bool {
         metres <= (was ? leaveMetres : arriveMetres)
     }

@@ -23,6 +23,8 @@ struct Input: Codable {
         var destination: String
         struct CheckIn: Codable { var story: String?; var stop: Int; var total: Int; var finished: Bool }
         var checkIns: [String: CheckIn]
+        /// What a card says of a verification: nil for no notice.
+        var notices: [String: Bool?]
     }
     var guide: Guide
 }
@@ -38,6 +40,7 @@ struct Output: Codable {
     var words: [String: Words] = [:]
     var near: [String: String] = [:]
     var picked = ""
+    var stale: [String: Double] = [:]
     var checkIns: [String: String] = [:]
 }
 
@@ -77,6 +80,9 @@ for (name, asked) in input.guide.checkIns {
 if !input.guide.destination.isEmpty {
     let picked = try JSONDecoder().decode(ForestDestination.self, from: Data(input.guide.destination.utf8))
     out.picked = "\(picked.name)|\(picked.tree?.tag ?? "")|\(picked.icon ?? "")|\(picked.path)"
+}
+for (name, verified) in input.guide.notices {
+    out.stale[name] = ForestGuide.staleSeconds(verified: verified)
 }
 out.decoded.sort()
 let encoder = JSONEncoder()

@@ -117,6 +117,8 @@ public struct LocationFix: Codable {
 }
 
 public enum LocationAuthorisation: String, Codable {
+    /// Allowed, but with Precise Location off: a position only good to a few kilometres.
+    case approximate
     case allowed, denied, notDetermined
 }
 

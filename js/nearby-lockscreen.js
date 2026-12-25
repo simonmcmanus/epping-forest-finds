@@ -414,7 +414,7 @@ function nearbyLockRun(since) {
   }).catch(async (error) => {
     if (nearbyLockStored().since !== since) return;
     await nearbyLockStop();
-    nearbyLockProblem = WALK_LOCK_PROBLEMS[error && error.code === "denied" ? "denied" : "failed"];
+    nearbyLockProblem = WALK_LOCK_PROBLEMS[walkLockReason(error)];
     nearbyLockRedraw();
   });
   return nearbyLockQueue;
@@ -562,7 +562,7 @@ function destinationLockSync() {
     if (destinationLockSent !== key) return;
     destinationLockSent = null;
     if (!payload) return;
-    nearbyLockProblem = WALK_LOCK_PROBLEMS[error && error.code === "denied" ? "denied" : "failed"];
+    nearbyLockProblem = WALK_LOCK_PROBLEMS[walkLockReason(error)];
     nearbyLockRedraw();
   });
 }

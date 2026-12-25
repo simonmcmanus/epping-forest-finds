@@ -64,6 +64,11 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject("Location is off", "denied")
                     return
                 }
+                // Kilometres wide: nothing on a card could be measured from it.
+                if !ForestWalkLocation.shared.hasPreciseAccuracy {
+                    call.reject("Precise Location is off", "precise")
+                    return
+                }
                 if asked != self.stops {
                     call.resolve(["started": false])
                     return
@@ -124,6 +129,11 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject("Location is off", "denied")
                     return
                 }
+                // Kilometres wide: nothing on a card could be measured from it.
+                if !ForestWalkLocation.shared.hasPreciseAccuracy {
+                    call.reject("Precise Location is off", "precise")
+                    return
+                }
                 if asked != self.nearbyStops {
                     call.resolve(["started": false])
                     return
@@ -182,6 +192,11 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             ForestWalkLocation.shared.requestAuthorization { status in
                 if status == .denied || status == .restricted {
                     call.reject("Location is off", "denied")
+                    return
+                }
+                // Kilometres wide: nothing on a card could be measured from it.
+                if !ForestWalkLocation.shared.hasPreciseAccuracy {
+                    call.reject("Precise Location is off", "precise")
                     return
                 }
                 if asked != self.destinationStops {

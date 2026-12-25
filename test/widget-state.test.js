@@ -74,3 +74,47 @@ test("another stop, a walk not started, a finished walk and a trail's stop are s
     assert.equal(loadOnWalk(looking)?.path, "/walks/w", JSON.stringify(looking));
   }
 });
+
+// js/walk-lockscreen.js and js/widget-state.js together: "End walk" on the lock-screen card.
+function loadEnding({ reached, following = "w" }) {
+  const progress = { w: { reached, startedAt: 1000, completedAt: null } };
+  const stored = new Map([["ff-walk-lockscreen-v1", JSON.stringify({ choice: "on", following: following && { walkId: following, since: Date.now() } })]]);
+  const app = load({
+    Native: { widget: null },
+    walksEnabled: () => true,
+    readWalkProgress: () => progress,
+    localStorage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) },
+    loadedWalks: () => null,
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "walk-lockscreen.js"), "utf8"), app.context);
+  return { context: app.context, progress, active: () => app.context.widgetState().activeWalk };
+}
+
+test("a walk ended from its lock-screen card is no longer on the widget, until it is carried on", () => {
+  const app = loadEnding({ reached: [0] });
+  assert.equal(app.active().id, "w");
+  app.context.walkLockEnd("w");
+  assert.equal(app.active(), null);
+  // Another stop reached: the walk is under way again.
+  app.progress.w.reached = [0, 1];
+  assert.equal(app.active().id, "w");
+});
+
+test("Start the walk or Start again after End walk puts it back on the widget", () => {
+  for (const back of ["walkLockStartWalk", "walkLockRestart"]) {
+    const app = loadEnding({ reached: [0] });
+    app.context.walkScreen = () => ({ walkId: "w" });
+    app.context.loadedWalkById = () => null;
+    app.context.walkLockEnd("w");
+    if (back === "walkLockStartWalk") app.context.walkLockStartWalk(() => {});
+    else app.context.walkLockRestart("w");
+    assert.equal(app.active()?.id, "w", back);
+  }
+});
+
+test("ending the latest walk does not bring an older one back to the widget", () => {
+  const app = loadEnding({ reached: [0] });
+  app.progress.older = { reached: [0], startedAt: 500, completedAt: null };
+  app.context.walkLockEnd("w");
+  assert.equal(app.active(), null);
+});

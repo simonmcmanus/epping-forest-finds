@@ -742,7 +742,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         enqueue {
             for activity in activities {
                 if #available(iOS 16.2, *) {
-                    await activity.update(ActivityContent(state: content, staleDate: Date().addingTimeInterval(120)))
+                    await activity.update(ActivityContent(state: content, staleDate: Date().addingTimeInterval(ForestGuide.staleSeconds(verified: content.verified))))
                 } else {
                     await activity.update(using: content)
                 }
@@ -763,7 +763,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
     private func request(_ content: ForestWalkActivityAttributes.ContentState) throws -> Activity<ForestWalkActivityAttributes> {
         let attributes = ForestWalkActivityAttributes(walkId: ForestWalkActivityAttributes.nearbyId)
         if #available(iOS 16.2, *) {
-            return try Activity.request(attributes: attributes, content: ActivityContent(state: content, staleDate: Date().addingTimeInterval(120)), pushType: nil)
+            return try Activity.request(attributes: attributes, content: ActivityContent(state: content, staleDate: Date().addingTimeInterval(ForestGuide.staleSeconds(verified: content.verified))), pushType: nil)
         }
         return try Activity.request(attributes: attributes, contentState: content, pushType: nil)
     }

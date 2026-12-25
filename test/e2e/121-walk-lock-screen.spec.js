@@ -93,6 +93,7 @@ const resume = (page) => page.evaluate(() => document.dispatchEvent(new Event("v
 
 const PROBLEMS = {
   denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
+  precise: "Precise Location is off for Epping Forest Finds. Turn it on in your phone's Settings.",
   disabled: "Couldn't start. Check that Live Activities are on for Epping Forest Finds in your phone's Settings.",
 };
 
@@ -345,7 +346,7 @@ test.describe("a walk on the iPhone lock screen", () => {
     expect(await calls(page, "startNearby")).toEqual([]);
   });
 
-  for (const [code, reason] of [["denied", "location is off"], ["disabled", "Live Activities are off"]]) {
+  for (const [code, reason] of [["denied", "location is off"], ["precise", "Precise Location is off"], ["disabled", "Live Activities are off"]]) {
     test(`when ${reason} the row says so and stays off`, async ({ page }) => {
       await openWalkPage(page);
       await turnOnRefused(page, code);
@@ -408,13 +409,13 @@ test.describe("lock-screen walk snapshots", () => {
     await expect(page).toHaveScreenshot("walk-lock-row-off.png", { fullPage: false });
   });
 
-  for (const [code, name] of [["denied", "location off"], ["disabled", "could not start"]]) {
+  for (const [code, name] of [["denied", "location off"], ["precise", "Precise Location off"], ["disabled", "could not start"]]) {
     test(`snapshot: walk lock screen row, ${name}`, async ({ page }) => {
       await openWalkPage(page);
       await turnOnRefused(page, code);
       await row(page).scrollIntoViewIfNeeded();
       await settle(page);
-      await expect(page).toHaveScreenshot(`walk-lock-row-${code === "denied" ? "denied" : "failed"}.png`, { fullPage: false });
+      await expect(page).toHaveScreenshot(`walk-lock-row-${code === "disabled" ? "failed" : code}.png`, { fullPage: false });
     });
   }
 
