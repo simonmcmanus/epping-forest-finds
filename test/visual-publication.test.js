@@ -509,3 +509,50 @@ test('the stale screenshot reset is started by pushes GitHub will run, and skips
   assert.match(reset, /^ {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review\]$/m);
   assert.match(reset, /^ {4}if: github\.event\.pull_request\.head\.repo\.full_name == github\.repository$/m);
 });
+
+test('design system screenshots are neither published nor listed in the visual review, and other screenshots are unchanged', (t) => {
+  const root = fixture(t);
+  const shots = (stem, prefix) => ['expected', 'actual', 'diff'].map((kind) => ({ name: `${stem}-${kind}.png`, file: `${prefix}-${kind}.png` }));
+  for (const project of ['mobile', 'desktop']) {
+    manifest(root, project, [
+      { name: 'design guide', status: 'failed', diffRatio: 0.2, images: shots('design-system-at-rest', 'guide') },
+      // Too small to show with images, so it would otherwise be listed by name.
+      { name: 'design icons', status: 'failed', diffRatio: 0.0001, images: shots('design-system-icons-dark', 'icons') },
+      { name: 'search', status: 'failed', diffRatio: 0.1, images: shots('search', 'search') },
+    ], [{ name: `design-system-new-${project}-linux.png`, file: 'added.png' }]);
+  }
+  const output = path.join(root, 'published');
+  const section = render(root, output, options);
+  assert.doesNotMatch(section, /design-system|not shown|added screenshots/);
+  assert.deepEqual(comparisonRows(section).map((row) => row.label), ['search', 'search']);
+  assert.equal(section.match(/\*\*(?:mobile|desktop):\*\* 1 changed\./g).length, 2);
+  assert.deepEqual(fs.readdirSync(output).map((file) => fs.readFileSync(path.join(output, file), 'utf8')).sort(),
+    ['search-actual.png', 'search-actual.png', 'search-diff.png', 'search-diff.png', 'search-expected.png', 'search-expected.png']);
+});
+
+test('a run where only design system screenshots changed reads as no visual changes', (t) => {
+  const root = fixture(t);
+  for (const project of ['mobile', 'desktop']) {
+    manifest(root, project, [
+      { name: 'design guide', status: 'failed', diffRatio: 0.2, images: [{ name: 'design-system-at-rest-actual.png', file: 'actual.png' }] },
+      { name: 'home', status: 'passed', images: [] },
+    ]);
+  }
+  const output = path.join(root, 'published');
+  const section = render(root, output, options);
+  assert.doesNotMatch(section, /design-system|<img|<table|not shown/);
+  assert.equal(section.match(/\*\*(?:mobile|desktop):\*\* 1 passed\./g).length, 2);
+  assert.deepEqual(fs.readdirSync(output), []);
+});
+
+test('the visual changes table leaves out design system baselines, and disappears when nothing else changed', async () => {
+  const baseline = (name) => ({ filename: `test/e2e/__screenshots__/${name}.png`, status: 'modified' });
+  const mixed = staleFixture('oldhead7654321', [baseline('design-system-at-rest-mobile-linux'), baseline('home')]);
+  await resetStale({ ...mixed, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.match(mixed.pr.body, /`home`/);
+  assert.doesNotMatch(mixed.pr.body, /design-system/);
+
+  const only = staleFixture('oldhead7654321', [baseline('design-system-at-rest-mobile-linux')]);
+  await updateDescription({ ...only, context, prNumber: 1, expectedSha: 'newhead1234567', section: 'mobile: 1 passed' });
+  assert.doesNotMatch(only.pr.body, /design-system|Visual changes|old \| row/);
+});
