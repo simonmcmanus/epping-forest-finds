@@ -57,9 +57,11 @@ final class GuideController implements LocationListener, SensorEventListener {
     static final String KEY_ASKED_LOCATION = "askedLocation";
     private static final String KEY_WALK = "walk";
     private static final String KEY_DESTINATION = "destination";
+    private static final String KEY_STATE = "state";
 
     static final String PATH_WALK = WatchPaths.WALK;
     static final String PATH_DESTINATION = WatchPaths.DESTINATION;
+    static final String PATH_STATE = WatchPaths.STATE;
 
     private static final long STALE_TICK_MS = 10_000;
     private static final long TAP_TICK_MS = 1000;
@@ -124,6 +126,7 @@ final class GuideController implements LocationListener, SensorEventListener {
         savedWalk = prefs.getString(KEY_WALK, null);
         engine = new GuideEngine(source, WalkState.fromJson(savedWalk));
         engine.destination = Destination.parse(prefs.getString(KEY_DESTINATION, null));
+        engine.widgetState = prefs.getString(KEY_STATE, null);
         for (PendingCheckIn entry : engine.walk.pending) {
             checkIns.add(entry.path());
             // Anything not known to have been stored is put again; a data item put twice is one item.
@@ -355,6 +358,9 @@ final class GuideController implements LocationListener, SensorEventListener {
         } else if (PATH_DESTINATION.equals(path)) {
             engine.destination = Destination.parse(value);
             prefs.edit().putString(KEY_DESTINATION, value == null ? "" : value).apply();
+        } else if (PATH_STATE.equals(path)) {
+            engine.widgetState = value;
+            prefs.edit().putString(KEY_STATE, value).apply();
         } else {
             return;
         }
@@ -365,6 +371,7 @@ final class GuideController implements LocationListener, SensorEventListener {
     static String valueKey(String path) {
         if (PATH_WALK.equals(path)) return WatchPaths.WALK_KEY;
         if (PATH_DESTINATION.equals(path)) return WatchPaths.DESTINATION_KEY;
+        if (PATH_STATE.equals(path)) return WatchPaths.STATE_KEY;
         return null;
     }
 

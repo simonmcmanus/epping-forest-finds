@@ -43,6 +43,8 @@ public final class GuideEngine {
 
     public WalkState walk;
     public Destination destination;
+    /** What the phone sent of the reader's state, for the ranking; null before it has. */
+    public String widgetState;
     private final NearbySource source;
     private final NearbyGuide finds = new NearbyGuide();
     private final DestinationGuide journey = new DestinationGuide();
@@ -164,7 +166,7 @@ public final class GuideEngine {
     }
 
     private List<NearbyItem> nearby(Inputs in) {
-        return source.near(in.fix.latitude, in.fix.longitude, null, in.nowMs);
+        return source.near(in.fix.latitude, in.fix.longitude, widgetState, in.nowMs);
     }
 
     private Double arrow(Inputs in, double lat, double lon) {
@@ -193,7 +195,7 @@ public final class GuideEngine {
             out.arrow = arrow(in, destination.latitude, destination.longitude);
             addAlsoNear(out, in, destination.latitude, destination.longitude);
         } else if (sight.kind == DestinationGuide.Kind.ARRIVED && destination.isTree()) {
-            out.item = AlsoNear.treeAt(nearby(in), destination.latitude, destination.longitude);
+            out.item = source.treeAt(destination.latitude, destination.longitude, widgetState, in.nowMs);
         }
         return out;
     }
@@ -255,6 +257,7 @@ public final class GuideEngine {
         if (refusal != null) return new Screen(refusal);
         if (!Reach.isTrusted(in.fix, in.nowMs)) return new Screen(Screen.Kind.NEARBY_LOCATING);
         List<NearbyItem> items = nearby(in);
+        if (items.isEmpty() && !source.isReady()) return new Screen(Screen.Kind.NEARBY_LOCATING);
         NearbyGuide.Sight sight = finds.look(items, in.fix, in.nowMs);
         if (sight.tap && in.active) buzz(Buzz.Kind.ARRIVED, in.nowMs);
         if (sight.kind == NearbyGuide.Kind.NOTHING) return new Screen(Screen.Kind.NEARBY_NOTHING);

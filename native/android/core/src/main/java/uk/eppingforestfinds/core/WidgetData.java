@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -130,7 +132,10 @@ public final class WidgetData {
         String text = source.read("widget-data.json");
         if (text == null) throw new IOException("No widget-data.json");
         WidgetData data = new WidgetData((Map<?, ?>) Json.parse(text));
-        if (fix != null) data.addTrees(source, fix);
+        if (fix != null) {
+            Map<String, List<Item>> tiles = data.treeTiles(source, fix.lat, fix.lon, 0, new HashMap<String, List<Item>>());
+            for (List<Item> tile : tiles.values()) data.items.addAll(tile);
+        }
         return data;
     }
 
@@ -144,7 +149,13 @@ public final class WidgetData {
         }
     }
 
-    private void addTrees(Source source, LocationFix fix) throws IOException {
+    /**
+     * The tree tiles round a position, by cell name: every one within {@code atLeast} metres, and as far as it takes to
+     * find two trees. A tile already in {@code held} is not read again.
+     */
+    Map<String, List<Item>> treeTiles(Source source, double lat, double lon, double atLeast, Map<String, List<Item>> held)
+            throws IOException {
+        Map<String, List<Item>> out = new LinkedHashMap<>();
         Set<String> unread = new HashSet<>(treeCells);
         // Nearest cell first, until no unread one can hold a tree nearer than the second nearest read (the list leaves
         // out a tree checked in at, so it needs two).
@@ -154,24 +165,27 @@ public final class WidgetData {
             if (parts.length != 2) continue;
             double south = Integer.parseInt(parts[0]) / 100.0;
             double west = Integer.parseInt(parts[1]) / 100.0;
-            double lat = Math.min(Math.max(fix.lat, south), south + 0.01);
-            double lon = Math.min(Math.max(fix.lon, west), west + 0.01);
-            cells.add(new Cell(name, Geo.metres(fix.lat, fix.lon, lat, lon)));
+            double nearLat = Math.min(Math.max(lat, south), south + 0.01);
+            double nearLon = Math.min(Math.max(lon, west), west + 0.01);
+            cells.add(new Cell(name, Geo.metres(lat, lon, nearLat, nearLon)));
         }
         Collections.sort(cells, Comparator.<Cell>comparingDouble(c -> c.metres).thenComparing(c -> c.name));
         double[] nearest = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
         for (Cell cell : cells) {
             double enough = Double.isInfinite(nearest[1]) ? TREE_SEARCH_RADIUS : Math.max(nearest[1], AroundYou.LEAVE_RADIUS);
-            if (cell.metres > Math.min(enough, TREE_SEARCH_RADIUS)) break;
-            for (Item tree : read(source, unread, cell.name)) {
-                items.add(tree);
-                double metres = Geo.metres(fix.lat, fix.lon, tree.lat, tree.lon);
+            if (cell.metres > Math.min(Math.max(enough, atLeast), TREE_SEARCH_RADIUS)) break;
+            List<Item> tile = held.get(cell.name);
+            if (tile == null) tile = read(source, unread, cell.name);
+            out.put(cell.name, tile);
+            for (Item tree : tile) {
+                double metres = Geo.metres(lat, lon, tree.lat, tree.lon);
                 if (metres < nearest[1]) {
                     nearest[1] = metres;
                     Arrays.sort(nearest);
                 }
             }
         }
+        return out;
     }
 
     private static List<Item> read(Source source, Set<String> unread, String name) throws IOException {

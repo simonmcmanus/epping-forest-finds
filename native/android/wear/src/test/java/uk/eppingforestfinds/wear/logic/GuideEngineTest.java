@@ -156,4 +156,32 @@ public class GuideEngineTest {
         assertEquals(Trend.Word.COLDER, engine.tile(inputs(at(0))).trend);
         assertEquals(warmer.name, TileInfo.parse(warmer.toJson()).name);
     }
+
+    @Test
+    public void whileTheFindsAreStillLoadingTheWatchDoesNotSayNothingIsClose() {
+        GuideEngine loading = new GuideEngine(new NearbySource() {
+            @Override
+            public List<NearbyItem> near(double lat, double lon, String state, long now) {
+                return new ArrayList<>();
+            }
+
+            @Override
+            public boolean isReady() {
+                return false;
+            }
+        }, new WalkState());
+        assertEquals(Screen.Kind.NEARBY_LOCATING, loading.refresh(inputs(at(0))).kind);
+    }
+
+    @Test
+    public void theReadersStateFromThePhoneReachesTheRanking() {
+        String[] seen = new String[1];
+        GuideEngine told = new GuideEngine((lat, lon, state, now) -> {
+            seen[0] = state;
+            return items;
+        }, new WalkState());
+        told.widgetState = "{\"filters\":[]}";
+        told.refresh(inputs(at(0)));
+        assertEquals("{\"filters\":[]}", seen[0]);
+    }
 }

@@ -165,7 +165,7 @@ The "Around you" home and lock screen widget (iPhone only). The widget has two i
   "verifiedTrees": ["tree:rNNN"] }
 ```
 
-It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes, a report is logged, the beta answer arrives or the app's sign-in changes, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta; the widget treats one started more than 24 hours ago as not under way. Signed out in the app (no token), `walksMember` is false and `activeWalk` and `verifiedTrees` are empty, even while the device still holds an earlier beta answer (offline, say). `verifiedTrees` are the trees whose check card already shows this reader's own answer (any entry in the device's reports log), so no coin is on offer; it is empty without the beta. Nothing leaves the device.
+It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes, a report is logged, the beta answer arrives or the app's sign-in changes, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta; the widget treats one started more than 24 hours ago as not under way. Signed out in the app (no token), `walksMember` is false and `activeWalk` and `verifiedTrees` are empty, even while the device still holds an earlier beta answer (offline, say). `verifiedTrees` are the trees whose check card already shows this reader's own answer (any entry in the device's reports log), so no coin is on offer; it is empty without the beta. Nothing leaves the device on iPhone; on Android a paired [Wear OS watch](#wear-os) is sent the filters, membership and verified trees.
 
 ### Widget extension (`ios/App/EFFWidgets`)
 
@@ -192,7 +192,7 @@ The base for the [Android widget](#android-widget), the [Wear OS](#wear-os) app 
   - `GuideState` reads the [widget state](#widget-state-shared-by-the-app) JSON, plus an optional `destination`: `{ "name", "lat", "lon", "icon", "path", "at" }` or null (`at`: when it was picked, ms). The web app does not send it yet. No state, or damaged JSON, reads as none.
   - `GuideMode` is the one rule for what a surface does (the watch gives it its own destination and walk): a destination picked no more than 3 hours ago (one without `at` is ignored) beats a walk under way, which beats nearby. A walk is under way for someone with walks (`walksMember`) until 24 hours after it started, as on iPhone.
   - `Geo` measures distance and bearing as the iPhone code does.
-- **State.** The app's `ForestWidget` plugin (`ForestWidgetPlugin.java`, the same `setState` as on iPhone) keeps the string in the app's private preferences (`StateStore`, key `aroundYouState`). It goes nowhere else.
+- **State.** The app's `ForestWidget` plugin (`ForestWidgetPlugin.java`, the same `setState` as on iPhone) keeps the string in the app's private preferences (`StateStore`, key `aroundYouState`). Only the part named under [Wear OS, Phone and watch](#phone-and-watch-1) goes anywhere else, to a paired watch.
 - **Data.** `scripts/build-widget-data.js` also writes the [widget data](#widget-data-built), the same bytes, to `android/core-assets/forest/` (gitignored). The app and the Wear OS app each package it under `forest/` in their assets.
 
 ## Android widget
@@ -616,7 +616,12 @@ For the [Smart Stack card](#the-card-on-apple-watch) (iPhone on iOS 18 or later)
 
 The Android equivalent of the Apple Watch app (`native/android/wear/`, Java, Wear OS 3 or later, the phone app's application id and signing key, version codes offset by 100000000). It shows the place picked on the phone, else follows the walk open on the phone, else points to what is near (`GuideMode`, the rule in [Android groundwork](#android-groundwork)), on the watch's own GPS and compass.
 
-"Near you" and the "also near" rows are **empty until the shared nearby ranking lands** (`NearbySource.EMPTY`): off a walk with no place picked the watch shows "Nothing close by", and no tree is offered to verify.
+**Near you** and the "also near" rows use the [Android widget](#android-widget)'s ranking (`Nearby` in the shared core, through `WatchNearby` and the watch's `CoreNearbySource`):
+
+- From the data packaged in the watch app, under the reader's filters as the phone last sent them (the app's default filters before it has): the nearest tree and the nearest of each other filter, within 3 km (stations 5 km), nearest first, at most three, as the medium widget. A station is listed only when its filter is on. No cows or events (live data) and no walks.
+- A tree shows its tag, and "+2" coins to a walks member who has not verified it; a verified one stays listed without coins, as on the widget. At a picked tree the tag and coins are found whatever the filters.
+- Visits are not read, so a place already checked in at stays listed.
+- The files are read and parsed off the main thread, and only once while the app runs (tree tiles as the walker reaches them). The items round the walker are chosen again each 100 m; an unchanged position and filters are not ranked again, so turning on the spot costs nothing. Until they are in, the screen reads "Looking for your location".
 
 ### Screens
 
@@ -641,21 +646,24 @@ A tile (a swipe from the watch face) shows the target's name and distance with W
 
 ### Phone and watch
 
-The client sends exactly what it sends the Apple Watch (`Native.watch`, [Phone and Watch](#phone-and-watch)). The phone app's `ForestWatch` plugin (`ForestWatchPlugin.java`, the same `send`, `destination`, `pending`, `ack` and `checkIn` event) puts each as a Wearable Data Layer item (`WatchPaths` in the shared core), which reaches the watch when it is next connected:
+The client sends exactly what it sends the Apple Watch (`Native.watch`, [Phone and Watch](#phone-and-watch)). The phone app's `ForestWatch` plugin (`ForestWatchPlugin.java`, the same `send`, `destination`, `pending`, `ack` and `checkIn` event) puts each as a Wearable Data Layer item (`WatchPaths` in the shared core), which reaches the watch when it is next connected. The `ForestWidget` plugin adds the reader's filters for the watch's nearby list:
 
 | Path | Direction | Data |
 | --- | --- | --- |
 | `/eff/walk` | phone to watch | `snapshot`: the walk snapshot JSON |
 | `/eff/destination` | phone to watch | `destination`: the destination JSON, `""` for none |
+| `/eff/state` | phone to watch | `state`: `{ "filters", "walksMember", "verifiedTrees" }`, put by `ForestWidget` |
 | `/eff/checkin/<walkId>/<stopIndex>` | watch to phone | `walkId`, `stopIndex`, `checkedAt`; the watch deletes it once a snapshot shows the stop reached |
 
-`ForestWatchListenerService` stores a check-in (the newest 50) whether or not the app is running, until the client acknowledges it. There is no nearby list, and the [widget state](#widget-state-shared-by-the-app) is not sent to the watch. On a phone without Google Play services, or with no watch, nothing is delivered and the app behaves as before; a walk or destination the plugin could not store is tried again at most once a minute (also on iPhone), sooner if it changes.
+`ForestWatchListenerService` stores a check-in (the newest 50) whether or not the app is running, until the client acknowledges it. On a phone without Google Play services, or with no watch, nothing is delivered and the app behaves as before; a walk or destination the plugin could not store is tried again at most once a minute (also on iPhone), sooner if it changes.
+
+`/eff/state` is the [widget state](#widget-state-shared-by-the-app) cut to what the watch's ranking reads (`WatchState.trim`): the chosen filter keys (left out if never chosen), whether the reader is a walks member, and, only for a member, the keys of trees they have already verified. Visits, walk progress, the update time and the picked place are not in it. The watch keeps the last one in its private preferences.
 
 The data goes only to the person's own paired watches (Google's Data Layer may relay it through Google's servers, encrypted, when the two are not directly connected). The watch's position stays on the watch.
 
 ### What is tested
 
-`:wear:testDebugUnitTest` covers the watch's rules and `:core:test` the priority and the stored check-ins (`native-build.yml` runs both); the client side is in `test/native.test.js`. The screens, tile, service and the link between phone and watch have no automated tests and need a paired Android phone and Wear OS watch.
+`:wear:testDebugUnitTest` covers the watch's rules and `:core:test` the priority, the watch's ranking, what of the state it is sent and the stored check-ins (`native-build.yml` runs both); the client side is in `test/native.test.js`. The screens, tile, service and the link between phone and watch have no automated tests and need a paired Android phone and Wear OS watch.
 
 ## Not in the first release
 

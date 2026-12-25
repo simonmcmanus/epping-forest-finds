@@ -7,6 +7,9 @@ public final class WatchPaths {
     public static final String WALK_KEY = "snapshot";
     public static final String DESTINATION = "/eff/destination";
     public static final String DESTINATION_KEY = "destination";
+    /** The reader's state, cut to what the watch's ranking reads ({@link WatchState}). */
+    public static final String STATE = "/eff/state";
+    public static final String STATE_KEY = "state";
 
     /** Watch to phone: CHECK_IN + walkId + "/" + stopIndex, holding walkId, stopIndex and checkedAt. */
     public static final String CHECK_IN = "/eff/checkin/";

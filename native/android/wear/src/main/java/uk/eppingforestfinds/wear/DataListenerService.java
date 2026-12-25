@@ -7,7 +7,7 @@ import com.google.android.gms.wearable.DataEvent;
 import com.google.android.gms.wearable.DataEventBuffer;
 import com.google.android.gms.wearable.WearableListenerService;
 
-/** Takes what the phone sends: the walk, the picked place and the widget state. */
+/** Takes what the phone sends: the walk, the picked place and the reader's filters. */
 public class DataListenerService extends WearableListenerService {
     @Override
     public void onDataChanged(DataEventBuffer events) {
