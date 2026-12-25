@@ -488,7 +488,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     nightWas = -1;
     changed();
   }
-  const around = () => scene.children.filter((o) => !o.isLight && !groups.includes(o));
+  /* the app's map as a sheet is for the way into a town: `foresee` warms it up */
+  const around = () => scene.children.filter((o) => !o.isLight && !groups.includes(o) && o !== dive.sheet);
   /* The graphics card is behind with what it has been given to warm up, and the first frame that is shown waits for all of that with
      the whole page standing still. So it is let to catch up first, while the still picture goes on moving */
   async function drawn() {
@@ -2293,7 +2294,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         };
         return { now: true, act: hop };
       }
-      return { act: () => host.onOpen({ kind: what.kind, link: what.link, serial: what.serial, slug }) };
+      /* a building or a cow opens as a pin does, with no wait for a second tap */
+      return { now: what.kind !== 'trees', act: () => host.onOpen({ kind: what.kind, link: what.link, serial: what.serial, slug }) };
     }
     const name = kit.label.townAt(x, y);
     if (name) return { now: true, act: () => choose(name, x, y) };

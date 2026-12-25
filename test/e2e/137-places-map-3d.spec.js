@@ -3641,6 +3641,15 @@ test.describe("You on the 3D map", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a tap on a building of a raised town opens its page with no wait, as a pin does", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    const { at, top, link } = (await spotsOf(page))["lopping-hall"];
+    // The page's clock stands still: anything that waits for a second tap is not there yet.
+    await page.touchscreen.tap(at[0], (at[1] + top[1]) / 2);
+    await expect(page).toHaveURL(new RegExp(link), { timeout: 5000 });
+    expect(errors).toEqual([]);
+  });
+
   test("the panel's arrow points where the place is on the 3D town, and turns with it", async ({ page }) => {
     const errors = await openPub(page);
     const arrow = () => page.evaluate(() => {
