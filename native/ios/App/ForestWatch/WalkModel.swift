@@ -15,6 +15,27 @@ enum WalkScreen: Equatable {
     case arrived(number: Int, name: String)
     /// `arrow` is degrees from straight ahead, nil when there is no heading to point from.
     case following(metres: Double, arrow: Double?, name: String)
+    /// Off a walk, with the iPhone's nearby trees and places.
+    case nearby(NearbyScreen)
+    /// The place picked on the iPhone.
+    case destination(WatchDestination, DestinationScreen)
+}
+
+enum DestinationScreen: Equatable {
+    case locating
+    case locationOff
+    case preciseLocationOff
+    case away(metres: Double, arrow: Double?)
+    case arrived
+}
+
+enum NearbyScreen: Equatable {
+    case nothing
+    case locating
+    case locationOff
+    case preciseLocationOff
+    case find(ForestWatchNearby.Item, metres: Double, arrow: Double?)
+    case arrived(ForestWatchNearby.Item)
 }
 
 /// Joins the walk (WalkLogic.swift) to the Watch's location, compass, workout session and the iPhone. Main queue only.
@@ -42,6 +63,12 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     private var lastTapMs = 0.0
     private var healthNoticeSeen = false
     private var timer: Timer?
+    /// The iPhone's nearby trees and places. Not stored here: the system keeps the last application context.
+    private var nearby: ForestWatchNearby?
+    private var guide = NearbyGuide()
+    /// The place picked on the iPhone, from the same context; it may have expired.
+    private var destination: WatchDestination?
+    private var journey = DestinationGuide()
     private var taps = ApproachTaps()
     private var tapTimer: Timer?
     private var speed: Double?
@@ -172,11 +199,12 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         }
     }
 
-    /// Checks in by itself on reaching a stop, unless a screen about a missing permission is in the way.
+    /// Checks in by itself on reaching a stop, unless a screen about a missing permission is in the way. A destination has
+    /// the screen instead of the Health notice, so the notice then holds nothing up.
     private func autoCheckIn() {
         guard walk.snapshot != nil, !walk.isStale(nowMs: nowMs), !walk.isFinished,
               locationAllowed, location.accuracyAuthorization != .reducedAccuracy,
-              !(workout.isRefused && !healthNoticeSeen) else { return }
+              !(workout.isRefused && !healthNoticeSeen && destination?.isCurrent(nowMs: nowMs) != true) else { return }
         // On a copy, so the view is only told when something changed.
         var next = walk
         let checked = next.autoCheckIn(fix, now: Date())
@@ -207,15 +235,76 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         } else {
             workout.stop()
         }
-        setUpdating(following && locationAllowed && (isActive || workout.isRunning))
+        // Off a walk the nearby finds may have the screen. Their sensors run only on screen: no workout, so nothing in the
+        // background.
+        let held = walk.snapshot != nil && !walk.stops.isEmpty && !walk.isEnded && !walk.isStale(nowMs: nowMs)
+        let finds = NearbyGuide.shows(nearby, noWalk: !held, finishedAt: held && walk.isFinished ? walk.snapshot?.completedAt : nil,
+                                      nowMs: nowMs) ? nearby : nil
+        // A destination picked on the iPhone comes before both. Like the nearby finds, its sensors run only on screen.
+        let owner = ScreenOwner.pick(destination: destination, showsNearby: finds != nil, nowMs: nowMs)
+        let wantsPlace: Bool
+        switch owner {
+        case .destination: wantsPlace = true
+        case .nearby: wantsPlace = finds?.items.isEmpty == false
+        case .walk: wantsPlace = false
+        }
+        if wantsPlace && isActive && location.authorizationStatus == .notDetermined {
+            location.requestWhenInUseAuthorization()
+        }
+        setUpdating(locationAllowed && (following ? isActive || workout.isRunning : wantsPlace && isActive),
+                    keepingFix: wantsPlace)
         setTapping(following && workout.isRunning)
 
-        let next = makeScreen(following: following)
+        let next: WalkScreen
+        switch owner {
+        case let .destination(place): next = .destination(place, destinationScreen(place))
+        case .nearby: next = finds.map { WalkScreen.nearby(nearbyScreen($0)) } ?? makeScreen(following: following)
+        case .walk: next = makeScreen(following: following)
+        }
         if next != screen { screen = next }
     }
 
-    private func setUpdating(_ wanted: Bool) {
+    private func nearbyScreen(_ list: ForestWatchNearby) -> NearbyScreen {
+        if !list.items.isEmpty {
+            if location.authorizationStatus == .denied || location.authorizationStatus == .restricted { return .locationOff }
+            if locationAllowed && location.accuracyAuthorization == .reducedAccuracy { return .preciseLocationOff }
+        }
+        let (sight, shouldTap) = guide.look(list, fix: fix, now: Date())
+        if shouldTap && isActive { alert(.notification) }
+        switch sight {
+        case .nothing: return .nothing
+        case .locating: return .locating
+        case let .at(item): return .arrived(item)
+        case let .away(item, metres):
+            return .find(item, metres: metres, arrow: fix.flatMap { arrow(from: $0, toLat: item.lat, lon: item.lon) })
+        }
+    }
+
+    private func destinationScreen(_ place: WatchDestination) -> DestinationScreen {
+        if location.authorizationStatus == .denied || location.authorizationStatus == .restricted { return .locationOff }
+        if locationAllowed && location.accuracyAuthorization == .reducedAccuracy { return .preciseLocationOff }
+        let (sight, shouldTap) = journey.look(place, fix: fix, now: Date())
+        if shouldTap { alert(.notification) }
+        switch sight {
+        case .locating: return .locating
+        case .arrived: return .arrived
+        case let .away(metres):
+            return .away(metres: metres, arrow: fix.flatMap { arrow(from: $0, toLat: place.latitude, lon: place.longitude) })
+        }
+    }
+
+    /// The compass; on a Watch without one, the direction of travel while moving. Nil with neither.
+    private func arrow(from fix: Fix, toLat: Double, lon: Double) -> Double? {
+        guard let facing = heading ?? course else { return nil }
+        let bearing = Geo.bearing(fix.latitude, fix.longitude, toLat, lon)
+        arrowAngle = Geo.unwrapped(bearing - facing, near: arrowAngle)
+        return arrowAngle
+    }
+
+    /// `keepingFix` holds the last position while the sensors are off, so that a dimmed screen keeps its distance.
+    private func setUpdating(_ wanted: Bool, keepingFix: Bool) {
         location.allowsBackgroundLocationUpdates = wanted && workout.isRunning
+        if !wanted && !keepingFix { fix = nil }
         guard wanted != isUpdating else { return }
         isUpdating = wanted
         if wanted {
@@ -224,7 +313,6 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         } else {
             location.stopUpdatingLocation()
             location.stopUpdatingHeading()
-            fix = nil
             heading = nil
             course = nil
             speed = nil
@@ -265,17 +353,20 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
             }
             return .arrived(number: position + 1, name: stop.name)
         }
-        // The compass; on a Watch without one, the direction of travel while moving.
-        var arrow: Double?
-        if let facing = heading ?? course {
-            let bearing = Geo.bearing(fix.latitude, fix.longitude, stop.lat, stop.lon)
-            arrowAngle = Geo.unwrapped(bearing - facing, near: arrowAngle)
-            arrow = arrowAngle
-        }
-        return .following(metres: metres, arrow: arrow, name: stop.name)
+        return .following(metres: metres, arrow: arrow(from: fix, toLat: stop.lat, lon: stop.lon), name: stop.name)
     }
 
     private func receive(context: [String: Any]) {
+        // The context is the whole truth about the nearby list: no list in it means they are off.
+        let list = ForestWatchNearby.read(context)
+        // The same for the destination.
+        let destination = WatchDestination.read(context)
+        DispatchQueue.main.async {
+            guard list != self.nearby || destination != self.destination else { return }
+            self.nearby = list
+            self.destination = destination
+            self.refresh()
+        }
         guard let json = context["snapshot"] as? String,
               let snapshot = try? JSONDecoder().decode(WalkSnapshot.self, from: Data(json.utf8)) else { return }
         DispatchQueue.main.async {
