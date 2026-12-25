@@ -11280,14 +11280,21 @@ test("the wheel stops at the walking-radius floor and shows the same limit notic
   setUpWheelNearby(app);
   const floor = app.walkingRadiusFloorMinutes(app.nearbyOrigin());
 
-  for (let i = 0; i < 30; i += 1) app.updateNearbyRadiusWheel(wheelEvent(-100));
-  assert.ok(app.state.walkingDistanceMinutes >= floor, "the ring never closes past its own contents");
-  assert.equal(app.state.walkingRadiusAtFloor, true, "scrolling past the floor should raise the notice");
+  // The ring glides by elapsed time, so the notches are spaced one frame apart on a clock the test drives: left on the
+  // wall clock, a slow machine's 1 ms between calls moves the ring too little to reach the floor.
+  withAppClock(({ at }) => {
+    for (let i = 0; i < 30; i += 1) {
+      at(i * 16);
+      app.updateNearbyRadiusWheel(wheelEvent(-100));
+    }
+    assert.ok(app.state.walkingDistanceMinutes >= floor, "the ring never closes past its own contents");
+    assert.equal(app.state.walkingRadiusAtFloor, true, "scrolling past the floor should raise the notice");
 
-  // The gesture ends on a timeout rather than a pointerup, and clears the transient notice.
-  app.endNearbyRadiusWheel();
-  assert.equal(app.state.walkingRadiusAtFloor, false);
-  assert.equal(app.state.wheelRadiusMinutes, null, "the next scroll starts from where the radius ended up");
+    // The gesture ends on a timeout rather than a pointerup, and clears the transient notice.
+    app.endNearbyRadiusWheel();
+    assert.equal(app.state.walkingRadiusAtFloor, false);
+    assert.equal(app.state.wheelRadiusMinutes, null, "the next scroll starts from where the radius ended up");
+  });
 });
 
 // Runs `run` with the named app functions replaced by counting wrappers (the originals still run)
