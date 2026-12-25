@@ -316,17 +316,29 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       yield;
     }
     /* and then two at a time are taken out of the best set and put back, the one first or the other, for as long as that helps */
+    const again = (...few) => {
+      const rest = best.done.filter((o) => !few.some((i) => i.t === o.t));
+      return keep(lay([...few, ...all.filter((o) => !few.includes(o) && !rest.some((r) => r.t === o.t))], rest));
+    };
+    const crossed = (a, b) => {
+      const [p, q] = [a, b].map((i) => best.done.find((o) => o.t === i.t));
+      return !!p && !!q && a !== b && crosses(p.e, p.at, q.e, q.at);
+    };
     for (let better = every, n = 0; better && n < 6; n++) {
       better = false;
       for (const a of all) {
-        for (const b of all) {
-          if (a === b) continue;
-          const rest = best.done.filter((o) => o.t !== a.t && o.t !== b.t);
-          const out2 = all.filter((o) => o !== a && o !== b && !rest.some((r) => r.t === o.t));
-          if (keep(lay([a, b, ...out2], rest))) better = true;
-        }
+        for (const b of all) if (a !== b && again(a, b)) better = true;
         yield;
       }
+      if (better) continue;
+      /* Where two pointers still cross, a third name may stand in the only place that would undo it: it is taken out with them */
+      for (const a of all)
+        for (const b of all)
+          for (const c of all) {
+            if (c === a || c === b || !crossed(a, b)) continue;
+            for (const few of [[a, b, c], [a, c, b], [c, a, b]]) if (again(...few)) better = true;
+            yield;
+          }
     }
     /* the spot on the ground under the middle of each. One with no clean place gets one just over its town, for when that is
        seen from nearer */

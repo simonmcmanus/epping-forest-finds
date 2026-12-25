@@ -7,12 +7,14 @@ import { thin } from './clouds.js';
 import { CAR, BED, SLOPE } from './constants.js';
 import { rise } from './rails.js';
 import { S } from './settings.js';
-import { clamp } from './util.js';
+import { clamp, lerp } from './util.js';
 
 const CARS = 3;
 /* seconds a train is out of sight at the edge of a town that stands alone */
 const AWAY = 1.6;
 const LENGTH = CARS * CAR.S;
+/* how much a carriage shines by day */
+const DAY = 0.42;
 
 /* laid flat on the track along the light (scenery.js) */
 const FLAT = new T.Matrix4().set(1, SLOPE[0], 0, 0, 0, 0, 0, 0, 0, SLOPE[1], 1, 0, 0, 0, 0, 1);
@@ -199,9 +201,13 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   }
 
   const near = (p, far) => fleet.some((f) => f.cars.some((c) => c.visible && Math.hypot(c.x - p[0], c.z - p[1]) < far));
-  /* lit windows at night */
+  /* A carriage shines a little with its own painting (carriages.js), so that it is white and red and not a grey one in its own shade: by
+     day, and more so at night, when its windows are lit. The light of the night is blue, and this makes up for that */
   const light = () => {
-    for (const { parts } of each) for (const m of parts) for (const q of [].concat(m.material)) q.emissive.setScalar(q.emissiveMap ? 0.07 + night.value * 0.85 : 0.012 + night.value * 0.07);
+    const n = night.value;
+    for (const { parts } of each)
+      for (const m of parts)
+        for (const q of [].concat(m.material)) q.emissiveMap ? q.emissive.setRGB(lerp(DAY, 1.2, n), lerp(DAY, 1.05, n), lerp(DAY, 0.74, n)) : q.emissive.setScalar(0.03 + n * 0.09);
   };
   const textures = each.flatMap(({ parts }) => parts.flatMap((m) => [].concat(m.material).flatMap((q) => [q.map, q.emissiveMap].filter(Boolean))));
   return {

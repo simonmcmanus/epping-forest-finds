@@ -18,27 +18,31 @@ const GAPS = {
     [696, 58],
   ],
 };
-/* what shines at night: the windows, over a faint light on all of the rest */
-const FAINT = '#686868';
-const LAMP = '#ffdc96';
-function glow(w, h, shine) {
-  const c = cnv(w, h);
+/* What shines at night: the windows, and the carriage's own painting under them, less strong, so that it keeps its colours in
+   the dark (`light` in trains.js says how much) */
+const FAINT = 0.62;
+const LAMP = '#f6d694';
+function glow(paint, shine) {
+  const c = cnv(paint.width, paint.height);
   const g = c.getContext('2d');
-  g.fillStyle = FAINT;
-  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, c.width, c.height);
+  g.globalAlpha = FAINT;
+  g.drawImage(paint, 0, 0);
+  g.globalAlpha = 1;
   g.fillStyle = LAMP;
   g.beginPath();
   shine(g);
   g.fill();
   return c;
 }
-const sideGlow = (cab) =>
-  glow(768, 320, (g) => {
+const sideGlow = (paint, cab) =>
+  glow(paint, (g) => {
     for (const x of DOORS[cab]) for (const d of [8, 48]) g.roundRect(x + d, 116, 28, 74, 7);
     for (const [x, w] of GAPS[cab]) g.roundRect(x, 116, w, 80, 9);
   });
-const noseGlow = () =>
-  glow(256, 256, (g) => {
+const noseGlow = (paint) =>
+  glow(paint, (g) => {
     for (const x of [38, 218]) {
       g.moveTo(x + 17, 182);
       g.arc(x, 182, 17, 0, 7);
@@ -58,8 +62,8 @@ function carPaint(central, cab) {
     main = central ? RED : ORANGE;
   R(0, 0, 768, 320, central ? '#eef0f3' : '#f4f4f1');
   const q = g.createLinearGradient(0, 0, 0, 90);
-  q.addColorStop(0, central ? '#dfe3e8' : '#8d939b');
-  q.addColorStop(1, central ? '#f6f7f9' : '#aab0b8');
+  q.addColorStop(0, central ? '#eef1f4' : '#b9bec5');
+  q.addColorStop(1, central ? '#fbfcfd' : '#d2d6da');
   g.fillStyle = q;
   g.fillRect(0, 0, 768, 78);
   R(0, 250, 768, 70, central ? '#1a3f9e' : '#262a31');
@@ -173,9 +177,10 @@ export function carModel(central, cab, aniso) {
   g.addGroup(cap.start, half, frontFirst ? 1 : 2);
   g.addGroup(cap.start + half, half, frontFirst ? 2 : 1);
   const ph = (o) => new T.MeshPhongMaterial({ shininess: 60, specular: 0x50555c, emissive: 0x1c1e20, ...o });
+  const [flank, nose] = [carPaint(central, cab), cab && nosePaint(central)];
   mats.push(
-    ph({ map: texture(carPaint(central, cab), aniso), emissiveMap: texture(sideGlow(cab), aniso) }),
-    cab ? ph({ map: texture(nosePaint(central), aniso), emissiveMap: texture(noseGlow(), aniso) }) : ph({ color: '#2b2f36' }),
+    ph({ map: texture(flank, aniso), emissiveMap: texture(sideGlow(flank, cab), aniso) }),
+    cab ? ph({ map: texture(nose, aniso), emissiveMap: texture(noseGlow(nose), aniso) }) : ph({ color: '#2b2f36' }),
     ph({ color: '#2b2f36' }),
   );
   const m = new T.Group(),
@@ -194,8 +199,8 @@ export function carModel(central, cab, aniso) {
     };
   /* roof boxes with grilles, wheels in shadow below */
   for (const z of cab ? [-1.35, 0.35] : [-1.35, 0, 1.35]) {
-    add(W * 0.44, 0.16, 0.95, 0, 0.34 + H + 0.02, z, central ? '#9ba3ae' : '#4b5058');
-    for (let i = -1; i < 2; i++) add(W * 0.34, 0.04, 0.12, 0, 0.34 + H + 0.11, z + i * 0.27, central ? '#5d6570' : '#24272c');
+    add(W * 0.44, 0.16, 0.95, 0, 0.34 + H + 0.02, z, central ? '#d3d8de' : '#7d838c');
+    for (let i = -1; i < 2; i++) add(W * 0.34, 0.04, 0.12, 0, 0.34 + H + 0.11, z + i * 0.27, central ? '#a4abb5' : '#4b5058');
   }
   for (const z of [-L * 0.32, L * 0.32]) add(W * 0.74, 0.42, 0.95, 0, 0.22, z, '#17191d');
   m.add(new T.Mesh(mergeGeometries(bits), ph({ vertexColors: true })));

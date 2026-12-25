@@ -2,15 +2,17 @@
    Pictures are held the right way up (flipY off, so they can be decoded off the main thread) and turned over here.
    `before`: it hides what is up to this much nearer to us than it is itself.
    `sprouts`: trees that come up in a ripple, from this place on the map and for so many seconds now (opening.js).
-   `panes` makes it a building: at night it is floodlit from the ground and its windows are lit (data/panes.json). */
+   `panes` makes it a building: at night it is a little lighter and warmer than the trees, and some light is on in its
+   windows (data/panes.json). */
 import * as T from 'three';
 import { STANDS } from './opening.js';
 import { OPENING } from './settings.js';
 const PANES = 16;
 const panesOf = (list) => Array.from({ length: PANES }, (_, i) => new T.Vector4(...(list[i] || [2, 2, 2, 2])));
-/* the light of the night on a painting: moonlight on the trees and cows, floodlights on a building */
+/* the light of the night on a painting: moonlight on the trees and cows, and on a building a little more of it, not as blue
+   and a trace lighter at its foot, with a soft light in its windows. By that light brick is less red than it is by day */
 const MOON = 'k*mix(vec3(1.),vec3(.34,.43,.5),night)';
-const FLOOD = `mix(k,mix(k*mix(1.12,.8,smoothstep(0.,1.,hh))/mix(.72,1.06,smoothstep(0.,.45,hh))*vec3(1.02,.87,.68),vec3(1.,.63,.2)*1.08,glass()),night)`;
+const DUSK = `mix(k,mix(mix(vec3(dot(k,vec3(.3,.59,.11))),k,.72)/mix(.72,1.06,smoothstep(0.,.45,hh))*mix(1.05,1.,smoothstep(0.,.5,hh))*vec3(.45,.413,.368),vec3(.68,.51,.25),glass()),night)`;
 export function cutouts(tex, items, o = {}) {
   const geo = new T.InstancedBufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3));
@@ -81,7 +83,7 @@ export function cutouts(tex, items, o = {}) {
       float glass(){float w=0.;for(int i=0;i<${PANES};i++){vec4 p=panes[i];w=max(w,step(p.x,vUv.x)*step(vUv.x,p.z)*step(p.y,vUv.y)*step(vUv.y,p.w));}
         return w*smoothstep(.13,.04,dot(c.rgb,vec3(.3,.59,.11)));}` : 'vec4 c;'}
       void main(){c=texture2D(map,vUv);${o.cloud ? 'c.a*=op;if(c.a<.004)discard;' : 'float a=c.a;a=clamp((a-.42)/max(fwidth(a),.0001)+.5,0.,1.);if(a<.02)discard;c.a=a;'}
-      vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh))*${o.cloud ? '0.+1.' : '1.'};k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.cloud ? 'c.rgb*mix(vec3(1.),vec3(.16,.19,.25),night)' : o.panes ? FLOOD : MOON};gl_FragColor=vec4(k,c.a);
+      vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh))*${o.cloud ? '0.+1.' : '1.'};k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.cloud ? 'c.rgb*mix(vec3(1.),vec3(.16,.19,.25),night)' : o.panes ? DUSK : MOON};gl_FragColor=vec4(k,c.a);
 #include <colorspace_fragment>
       }`,
   });
