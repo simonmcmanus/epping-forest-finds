@@ -12,7 +12,7 @@ import { keeper } from './quality.js';
 import { PAINTED } from './stature.js';
 
 /* the pictures, all in data/places-map/ */
-export const PICTURES = ['clouds.webp', 'close/fronts.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
+export const PICTURES = ['close/fronts.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
 
 /* the towns that have land, without starting anything */
 export const landed = () => LAYOUT.towns.map((t) => t.slug);

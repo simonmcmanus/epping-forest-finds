@@ -4,7 +4,6 @@
    still; one that would leave the screen waits at its edge while any of its town is in sight. With a mouse a name comes
    when its town is pointed at. Where nothing can be pointed at (`always`) they all stay, and one with no clean place is
    left out. */
-import { OUTLINE } from './clouds.js';
 import { RED, ORANGE, BLUE, RAIL_BLUE, DEPTH } from './constants.js';
 import { S } from './settings.js';
 import { clamp, cnv, lerp, rnd, smooth, trace } from './util.js';
@@ -18,7 +17,7 @@ const LIGHT = {
   halo: 'rgba(255,255,255,.95)',
   line: '#24402a',
   shadow: 'rgba(25,40,25,.28)',
-  cloud: '#4b5f66',
+  far: '#4b5f66',
 };
 /* the app's own dark label colours (MP in js/renderer.js) */
 const DARK = {
@@ -30,7 +29,7 @@ const DARK = {
   halo: 'rgba(9,12,16,.85)',
   line: '#f7efd2',
   shadow: 'rgba(0,0,0,.5)',
-  cloud: '#dfe5e8',
+  far: '#dfe5e8',
 };
 
 /* how many more orders to try where every name has to have a place */
@@ -80,18 +79,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
   };
   const tip = (b, at, t) => (t.station ? hub(b, at) : rim(b, at));
 
-  /* the outline on the screen of the clouds at the end of a line. They lean towards us as all that is painted does */
-  const outlines = (e, c) => {
-    const m = c.matrixWorld.elements;
-    const up = [m[4] * 0.55, m[5] * 0.55 + 0.45, m[6] * 0.55];
-    const l = Math.hypot(...up);
-    return e.clouds.map((q) => {
-      const p = (u, v) => [q.x + m[0] * u * q.w + (up[0] / l) * v * q.h, q.z0 + m[1] * u * q.w + (up[1] / l) * v * q.h, q.y + m[2] * u * q.w + (up[2] / l) * v * q.h];
-      return { kind: q.kind, line: OUTLINE[q.kind].map(([u, v]) => pr(...p(q.flip ? -u : u, v), c)) };
-    });
-  };
-  /* the signs that say where the lines go, just under their clouds. `aside`: how far each has moved out of a pointer's way */
-  function clouds(c, moved = true) {
+  /* the words that say where the lines go, beside the land where they leave it. `aside`: how far each has moved out of a pointer's way */
+  function signs(c, moved = true) {
     const { w } = size();
     const area = free();
     const fs = phone() ? 10.5 : 13;
@@ -191,12 +180,6 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const up = a[1] - pr(m.q[0], S.hoverLift, m.q[1], probe)[1];
       x.fillRect(a[0] - hh * 0.5, a[1] - hh - up, hh, hh);
     }
-    /* and the clouds */
-    for (const { line } of ends.flatMap((e) => outlines(e, probe))) {
-      x.beginPath();
-      trace(x, line);
-      x.fill();
-    }
     yield;
     const d = x.getImageData(0, 0, mw, mh).data;
     yield;
@@ -225,7 +208,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     };
 
     const fs = phone() ? 12 : area.w < 560 ? 13 : 15;
-    const said = clouds(probe, false);
+    const said = signs(probe, false);
     const fixed = said.map((t) => t.box);
     if (bird) fixed.push([bird.x, bird.y, bird.w, bird.h]);
     const all = W.towns.map((t) => {
@@ -246,14 +229,13 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       return n * (every ? 45 : 14);
     };
 
-    /* a pointer goes round the buildings, the clouds and what is written on them when it can */
+    /* a pointer goes round the buildings and the words at the ends of the lines when it can */
     const stand = W.marks.map((m) => {
       const a = pr(m.q[0], 0, m.q[1], probe);
       const high = a[1] - pr(m.q[0], m.H, m.q[1], probe)[1];
       return [a[0] - high * 0.3, a[1] - high * 0.9, high * 0.6, high * 0.9];
     });
-    const puffs = every ? ends.map((e) => pr(e.p[0], 0, e.p[1], probe)).map(([px, py]) => [px - 16, py - 10, 32, 20]) : [];
-    const past = (e, a) => (every ? 60 * [...stand, ...puffs].filter((b) => through(e, a, b)).length + 420 * fixed.filter((b) => through(e, a, b)).length : 0);
+    const past = (e, a) => (every ? 60 * stand.filter((b) => through(e, a, b)).length + 420 * fixed.filter((b) => through(e, a, b)).length : 0);
 
     /* Place the names in several orders, each as near its town as it can get, and keep the best set. Where all of them
        stay, a long pointer over the land counts for more, and there are more orders to choose from */
@@ -358,7 +340,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
             yield;
           }
     }
-    /* Words that a pointer still runs over move aside under their cloud, as little as they can, clear of the names and of each other */
+    /* Words that a pointer still runs over move aside, as little as they can, clear of the names and of each other */
     const aside = new Map();
     const words = said.map((t) => t.box);
     said.forEach(({ e, box: [x, y, w, h] }, i) => {
@@ -667,14 +649,14 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     }
     for (const q of tags) if (q.shown > 0.02) pointer(q, P);
     g.globalAlpha = labels;
-    for (const t of clouds(cam)) {
+    for (const t of signs(cam)) {
       g.font = font(t.fs, 700);
       g.textAlign = 'left';
       g.strokeStyle = P.halo;
       g.lineWidth = 4;
       g.lineJoin = 'round';
       g.strokeText(t.n, t.x, t.y);
-      g.fillStyle = P.cloud;
+      g.fillStyle = P.far;
       g.fillText(t.n, t.x, t.y);
     }
     for (const q of tags) if (q.shown > 0.02) label(q, dpr);
@@ -703,11 +685,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         .filter((q) => q.base && q.shown)
         .map((q) => ({ slug: q.t.slug, box: [q.x, q.y, q.w, q.h], line: [tip([q.x, q.y, q.w, q.h], q.at, q.t), q.at], size: q.fs, shown: q.shown }));
     },
-    get clouds() {
-      return ends.flatMap((e) => outlines(e, cam));
-    },
     get signs() {
-      return clouds(cam).map((sign) => sign.box);
+      return signs(cam).map((sign) => sign.box);
     },
     townAt: (x, y) => hits.find((i) => inside(x, y, i.box))?.t || null,
     clear: () => {

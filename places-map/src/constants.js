@@ -10,8 +10,8 @@ export const DEPTH = 5,
 /* one carriage: length, width, height, the gap to the next, how far its track is from the middle of the line, scale */
 export const CAR = { L: 4.5, W: 1.55, H: 1.75, gap: 0.26, lane: 0.6, K: 0.74 };
 CAR.S = (CAR.L + CAR.gap) * CAR.K;
-/* how far a line runs on past the land before its cloud */
-export const SPUR = 6;
+/* how far a line goes on past the land, unseen: a train is on it until all of it is out of sight (ends.js) */
+export const PAST = 3;
 /* The ground painting's edges: west, north, east, south, a little past the land. The far-off trees are planted in rows from its
    corner, 2.05 and 1.64 apart (planting.js), so it grows by whole rows, two at a time down, and those that stood stay */
 export const PAD = [-64.45, -89.12, 68, 94],

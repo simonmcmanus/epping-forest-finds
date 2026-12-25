@@ -10,7 +10,8 @@ import { buildWorld } from './world.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
-import { banks, country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
+import { country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
+import { fades, mapEnds } from './ends.js';
 import { railway } from './rails.js';
 import { trains } from './trains.js';
 import { youMarker } from './you.js';
@@ -103,7 +104,7 @@ const LIP = [27, 28];
 const THIN = 2.5;
 /* and where the land lies as the opening begins: level with the country round it */
 const FLAT = -DEPTH + 0.05;
-/* the names, and the clouds at its edges, take this long to go or come */
+/* the names take this long to go or come */
 const CHANGE = 0.35;
 /* As near as it goes, a map unit takes this many pixels: a house is then about as large as a fingertip. Nearer the camera leans lower, to this at the nearest; a reader can tilt it as low and as high as these, the lowest for
    the furthest off and the nearest */
@@ -355,8 +356,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let kit = null;
   let kitting = null;
   let brush = null;
-  /* the signs at the ends of the lines */
-  const ends = [];
+  /* where the lines leave the map, and the words there */
+  const ends = mapEnds(W);
   async function basics() {
     const lamp = lights(scene, phone());
     lamp.set(night.value);
@@ -371,7 +372,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     brush = await brushes(W, turn);
     const blocks = lands({ groups, blank, sharp: land.sharp, near, cliff, grain, dusk: night, lip, turn });
     const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn });
-    const sky = banks({ scene, W, groups, ends, art, night: cutNight });
     await turn();
     const liftAt = (p) => {
       const t = W.townOf(p);
@@ -417,7 +417,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       await turn(true);
       R.initTexture(t);
     }
-    kit = { lamp, beyond, blocks, rails, sky, fleet, you, label };
+    kit = { lamp, beyond, blocks, rails, fleet, you, label };
     nightWas = -1;
   }
   const base = () => (kitting ||= basics());
@@ -474,16 +474,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
           await close1.far(t);
           if (land.small) t.mesh.material[0].map = land.small;
           await kit.rails.lay(t);
-          windy.push(...kit.sky.edges(t));
         })(),
       );
     return blocks.get(t);
   }
   /* one town, to stand by itself */
   async function alone3d(t) {
-    /* a railway goes into a small cloud at the edges of its land. Without that picture the town is there all the same */
-    const lines = W.routes.some((r) => r.trains && r.runs.some((s) => s.t === t));
-    await Promise.all([town(t.slug), block(t), lines && art.load(['clouds']).catch(ignore)]);
+    await Promise.all([town(t.slug), block(t)]);
     if (!land.small) await detail(t, true);
     if (land.small) t.mesh.material[0].map = land.small;
     if (t.made) return;
@@ -538,14 +535,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let beginning = null;
   const begins = () => (beginning ||= (async () => {
     land.wanted = true;
-    const pictures = Promise.all([under3d().then(sharpen), art.load(['trees', 'clouds']), cattle()]);
+    const pictures = Promise.all([under3d().then(sharpen), art.load(['trees']), cattle()]);
     pictures.catch(ignore);
     const rising = fromSouth(W);
     art.queue(rising.flatMap((t) => W.marks.filter((m) => m.town === t).map((m) => m.id)));
     await base();
     for (const t of rising) await stand(t);
     await kit.rails.lay(null);
-    windy.push(...kit.sky.forest());
     await ready3d(around());
     await pictures;
     await Promise.all(W.towns.map(rooted));
@@ -1109,7 +1105,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const edges = (still = always()) => [
     ...W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]])),
     ...W.marks.map((m) => [m.stand[0], still ? m.H * S.hoverPop : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
-    ...ends.filter((e) => e.sign).map((e) => [e.p[0], 0, e.p[1] + 2]),
+    ...ends.filter((e) => e.sign).map(({ sign }) => [sign.x, sign.z0, sign.y + 2]),
   ];
   /* one town where it stands raised, down to the foot of its land, with its buildings at their full size */
   const outline = (t, yaw) => {
@@ -1300,10 +1296,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const k = coming(view);
     const tall = DEPTH * ppuNow() * Math.cos(view.pitch);
     lip.value.set(clamp(Math.pow(LIP[phone() ? 0 : 1] / tall, smooth(0, 1, k)), 0, 1), k);
-    /* and what a raised town ends in there fades with it: the country far under it, and its lines */
-    const by = up ? k * alone : 0;
-    kit?.beyond.calm(by);
-    kit?.rails.melt(smooth(0.1, 0.7, by));
+    /* and the country far under a raised town fades with it. Its lines fade where its land is cut, as they do at the ends of the map */
+    kit?.beyond.calm(up ? k * alone : 0);
+    fades(W, up, alone, smooth(0.1, 0.7, k));
   }
   /* the view a place was opened from, seen from close to: Back goes there */
   let resume = null;
@@ -1517,7 +1512,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* the town that stands raised by itself, and since when; null while the whole forest does */
   let up = null;
   let upAt = 0;
-  /* how much of the way it is from the one to the other: the names and the clouds at a town's edges go by it */
+  /* how much of the way it is from the one to the other: the names, and the lines at a town's edges, go by it */
   let alone = 0;
   /* a town, or the country between them, is still on its way up or down */
   let staging = false;
@@ -1660,25 +1655,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     el.style.opacity = v;
   };
   const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
-  /* the railway, the clouds at its ends and the trains */
+  /* the railway and the trains */
   function running(dt) {
-    const { rails, sky, fleet } = kit;
+    const { rails, fleet } = kit;
     /* a town's own share of this is in `stands` on the way out of the app's map */
     const there = dive.on ? 1 - dive.gone : 1;
     if (growth) bridge.y = FLAT * (1 - LAND.at(growth.t - OPENING.bridge));
     else bridge.y = calm() || bridge.y > -0.01 ? 0 : bridge.y * Math.exp(-14 * dt);
-    /* where a line goes on into its cloud, it comes up from under the country with that */
-    rails.tips(growth ? -1.6 * DOWN * (1 - LAND.at(growth.t - OPENING.tips)) : 0);
     const down = bridge.y - sunk(bridge.stand);
     if (links.position.y !== down) land.stale = true;
     links.position.y = down;
     show(links, there > 0.01 && bridge.stand > 0);
-    const clouded = growth ? smooth(...OPENING.clouds, growth.t) : 1;
-    for (const c of sky.puffs) {
-      const { op } = c.mesh.material.uniforms;
-      op.value = there * clouded * (!c.alone ? stands(c.town) * (up ? 1 : bridge.stand) : c.town === up ? smooth(0.4, 1, alone) * smooth(0.45, 0.05, lip.value.y) : 0);
-      show(c.mesh, op.value > 0);
-    }
     if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
     const slim = slimOf(ppu);
     fleet.place(() => plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(ppu, far, framed));
@@ -3139,10 +3126,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],
-        /* where the lines go off into a cloud */
+        /* where the lines leave the map */
         ends: ends.map((e) => pr(e.p[0], 0, e.p[1])),
-        /* the outline of each of their clouds */
-        clouds: kit ? kit.label.clouds : [],
         moving: moving(),
         fade,
         dist: view.dist,

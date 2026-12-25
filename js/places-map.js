@@ -995,7 +995,7 @@ function placesMapLoadScript() {
 // not one after the other. The engine takes the files from here, so each is downloaded once. The numbers are how much of all
 // that each one is; the last tenth is the making of the map.
 const PLACES_MAP_PICTURES = "./data/places-map/";
-const PLACES_MAP_FIRST = { trees: 0.13, clouds: 0.05, cows: 0.07 };
+const PLACES_MAP_FIRST = { trees: 0.16, cows: 0.09 };
 const PLACES_MAP_SCRIPT_SHARE = 0.33;
 const PLACES_MAP_LAND_SHARE = 0.32;
 function placesMapFirst() {
