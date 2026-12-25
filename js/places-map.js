@@ -80,6 +80,8 @@ const placesMap3d = {
   flat: "",
   // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
   away: null, pill: null,
+  // The way to the place that is open, as the 3D map was last told it (placesMapGuide).
+  guide: null,
   // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
   aside: "",
   // Pointers down anywhere on the page.
@@ -508,6 +510,30 @@ function placesMapRoute(points) {
   }
   return runs;
 }
+// What the 3D map needs to show the reader the way to the place that is open, as the 2D map does; it asks once a frame. `you`: where
+// they are, null when that is not on this town's land. `way`: what is drawn of the route after them, up to the place, the same array for as
+// long as it is the same route. `heading`: what the map is turned to in degrees, as the 2D map would be just now, or null without a
+// trusted compass. Null with no directions to give. Behind Settings and the like it stays as it was.
+function placesMapGuide() {
+  const s = placesMap3d;
+  if (!placesMapGuides()) return null;
+  const target = selectedCompassTarget();
+  if (placesMapUnder() || !target || !target.point) return s.guide;
+  const { point, longitude, latitude } = state.userLocation;
+  const slug = placesMapSlug(s.mode);
+  const points = selectedRoutePoints(target);
+  const now = { slug, n: points.length, next: points[1], last: points.at(-1) };
+  if (!s.guide || Object.keys(now).some((key) => s.guide.of[key] !== now[key])) {
+    const on = placesMapRoute(points.slice(1)).flat();
+    s.guide = { of: now, way: (on.length ? on : [target.point]).map((at) => { const to = unprojectPoint(at); return [to.longitude, to.latitude]; }) };
+  }
+  s.guide = {
+    ...s.guide,
+    you: point && pointInTown(loadedTownBySlug(slug), longitude, latitude) ? [longitude, latitude] : null,
+    heading: selectedNavigationHeadingUpActive() ? state.compassHeading : null,
+  };
+  return s.guide;
+}
 // The pins that are going, where they are now, and how much of them there still is.
 function placesMapOldPins() {
   const { old } = placesMap3d;
@@ -792,6 +818,7 @@ function placesMapHost() {
     onTown: (slug, at) => placesMapOpenTown(slug, at),
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,
+    guide: placesMapGuide,
     pill: () => placesMap3d.pill,
     // The Christmas robin stands over the map, on the edge of a phone's sheet.
     robin: christmasRobinPerch,
