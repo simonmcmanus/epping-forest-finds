@@ -410,7 +410,7 @@ test.describe("Admin beta page", () => {
     const panel = page.locator("#adminBeta");
     await expect(panel.locator("li")).toHaveCount(3);
     const greet = panel.getByLabel("Greet them as");
-    await expect(greet).toHaveAccessibleDescription("Shown on their invite and in their welcome. Leave it blank for no name.");
+    await expect(greet).toHaveAccessibleDescription("Shown on their invite, in their welcome and on the testers' leaderboard unless they choose another name. Leave it blank for no name.");
     await expect(panel.getByLabel("Name")).toHaveAccessibleDescription("Private. Only you see this.");
     await panel.getByLabel("Name").fill("Sam from work, owes me a pint");
     await greet.fill("Mary Jane");
