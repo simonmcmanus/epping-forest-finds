@@ -2807,6 +2807,15 @@ test.describe("The 3D town turns into the 2D map", () => {
       });
     }, { png: shot.toString("base64"), places, clip });
   };
+  // How much of the screen has a pin on it that stands over the 3D picture, by its strength.
+  const upright = (page) => page.evaluate(() => {
+    const { width, height } = els.overlayCanvas;
+    if (getComputedStyle(placesMapStage()).zIndex !== "0") return 0;
+    const { data } = els.overlayCanvas.getContext("2d").getImageData(0, 0, width, height);
+    let sum = 0;
+    for (let i = 3; i < data.length; i += 16) sum += data[i];
+    return sum / 255 / (data.length / 16);
+  });
   const openTrees = (page) => page.evaluate(() => document.querySelector('#inspectorBody a[data-town-chip="trees"]').click());
   const middleOf = (list, share = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))];
   // How much of the clear part of the map differs between two pictures of it.
@@ -2839,8 +2848,7 @@ test.describe("The 3D town turns into the 2D map", () => {
       const frames = [];
       for (let i = 0; i < 40; i += 1) {
         const at = await look(page);
-        const pins = await page.evaluate(() => Math.max(0, ...placesMap3d.painted.map((marker) => { const drop = placesMapPinDrop(marker.screenPt); return placesMapLandingPins() ? (drop ? drop.alpha : 1) : 0; })));
-        frames.push({ p: at.p, stage: at.stage, pins, seen: await colours(page, places) });
+        frames.push({ p: at.p, stage: at.stage, pins: await upright(page), seen: await colours(page, places) });
         if (gone(at)) break;
         await page.clock.fastForward(FRAME);
       }
@@ -2864,15 +2872,16 @@ test.describe("The 3D town turns into the 2D map", () => {
         });
         return { p: at.p, pins: at.pins, least: middleOf(share, 0.1), half: middleOf(share), most: middleOf(share, 0.9) };
       });
-      const said = JSON.stringify(turned.map((at) => Object.values(at).map((v) => Number(v.toFixed(2)))));
+      const said = JSON.stringify(turned.map((at) => Object.values(at).map((v) => Number(v.toFixed(3)))));
       // No part of the town is the plain map while another is still painted.
       for (const at of turned) expect(at.most - at.least, said).toBeLessThan(0.4);
       // It takes several frames, and never turns back.
       expect(turned.filter((at) => at.half > 0.1 && at.half < 0.9).length, said).toBeGreaterThan(2);
       turned.slice(1).forEach((at, i) => expect(at.half, said).toBeGreaterThan(turned[i].half - 0.06));
       // The pins come when the paint is going, and are all there at the end.
-      const first = turned.find((at) => at.pins > 0.02);
-      expect(first.half, said).toBeGreaterThan(0.35);
+      const all = turned.at(-1).pins;
+      expect(all, said).toBeGreaterThan(0.01);
+      expect(turned.find((at) => at.pins > all * 0.1).half, said).toBeGreaterThan(0.35);
       expect(turned.at(-1).half, said).toBeGreaterThan(0.9);
       expect(errors).toEqual([]);
     });
@@ -2920,14 +2929,14 @@ test.describe("The 3D town turns into the 2D map", () => {
     await page.clock.fastForward(17);
     const now = await look(page);
     expect(now.stage).toBe("hidden");
-    // With its pins on it, and the map goes with the finger.
-    const pinned = await picture(page);
+    // All of it, pins too: nothing more comes in the next frames. Then the map goes with the finger.
+    const first = await picture(page);
+    for (let i = 0; i < 4; i += 1) await page.clock.fastForward(FRAME);
+    expect(await page.evaluate(() => placesMap3d.painted.length)).toBeGreaterThan(3);
+    expect(await differs(page, [first, await picture(page)])).toBeLessThan(0.01);
     await page.mouse.move(x + 40, y, { steps: 4 });
     await page.clock.fastForward(34);
     expect(Math.abs(await page.evaluate(() => state.viewport.tx) - before)).toBeGreaterThan(20);
-    await page.mouse.move(x, y, { steps: 4 });
-    await page.clock.fastForward(34);
-    expect(await differs(page, [pinned, await picture(page)])).toBeLessThan(0.05);
     await page.mouse.up();
     expect(errors).toEqual([]);
   });
