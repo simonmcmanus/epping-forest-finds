@@ -255,6 +255,7 @@ test.describe("Beta sign-in page", () => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
     await expect(page.getByText("Sign in to check trees and earn coins.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Other beta testers will see your name and coins on a leaderboard. You can change the name in Settings.", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Privacy details" })).toHaveAttribute("href", "/terms.html");
     await expect(page.getByText("You’re invited")).toBeVisible();
   });
@@ -801,7 +802,8 @@ test.describe("Beta page: greeting by name", () => {
     let load = 0;
     for (const name of [...GOOD_NAMES, ...BAD_NAMES]) {
       // A new query makes each a real load, and a new code keeps one name from standing in for the next.
-      await page.goto(`/beta/a234${"abcdefghjkmnpqrstuvwxyz"[load]}?n=${load++}#${encodeURIComponent(name)}`);
+      const letters = "abcdefghjkmnpqrstuvwxyz";
+      await page.goto(`/beta/a23${letters[Math.floor(load / letters.length)]}${letters[load % letters.length]}?n=${load++}#${encodeURIComponent(name)}`);
       await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
       await expect(eyebrow(page)).toHaveText(GOOD_NAMES.includes(name) ? `You’re invited, ${name}` : "You’re invited");
     }
