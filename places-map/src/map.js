@@ -361,7 +361,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return t ? heightOf(t) : 0;
     };
     const fleet = await trains({ W, scene, aniso, night, liftAt, heightOf, turn });
-    const you = youMarker({ aniso, calm, font, pr, cam, lean, things });
+    const you = youMarker({
+      aniso, calm, font, pr, cam, size, lean, dark: () => host.dark(),
+      things: (p, t) => [...things().filter((q) => Math.hypot(q.x - p[0], q.z - p[1]) < 48), ...(t ? close1.round(t, p, 4) : [])],
+      facing: () => host.facing?.() ?? null,
+      /* the pin of the place that is open, on the screen: a painted building has none */
+      opened: () => (visit && !visit.m && up ? pr(visit.p[0], heightOf(up), visit.p[1]) : null),
+    });
     scene.add(you.root);
     const label = names({
       g,
@@ -493,7 +499,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     nightWas = -1;
     changed();
   }
-  const around = () => scene.children.filter((o) => !o.isLight && !groups.includes(o));
+  /* the app's map as a sheet is for the way into a town: `foresee` warms it up */
+  const around = () => scene.children.filter((o) => !o.isLight && !groups.includes(o) && o !== dive.sheet);
   /* The graphics card is behind with what it has been given to warm up, and the first frame that is shown waits for all of that with
      the whole page standing still. So it is let to catch up first, while the still picture goes on moving */
   async function drawn() {
@@ -2145,13 +2152,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
       walking();
       const here = youOn ? stands(youOn) : 1 - alone;
-      kit.you.step(dt, now, px, here * (dive.on ? 1 - dive.gone : 1), still);
+      kit.you.step(dt, now, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn });
     }
     render(whole);
     if (host.onMoved) {
       const t = pinned();
       const where = `${eye},${size().w},${size().h},${t ? heightOf(t) : 0}`;
-      if (where !== movedAt || (dive.on && whole)) host.onMoved();
+      if (where !== movedAt || (dive.on && whole) || kit?.you.lively) host.onMoved();
       movedAt = where;
     }
     if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
@@ -2183,7 +2190,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
   /* ms until the next frame is wanted: null when nothing would change, or none of it can be seen */
   function gap() {
-    if (moving()) return 0;
+    if (moving() || (!dive.clear && kit?.you.lively && !calm())) return 0;
     if (covered()) return null;
     const settling =
       unsettled ||
@@ -2403,7 +2410,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         };
         return { now: true, act: hop };
       }
-      return { act: () => host.onOpen({ kind: what.kind, link: what.link, serial: what.serial, slug }) };
+      /* a building or a cow opens as a pin does, with no wait for a second tap */
+      return { now: what.kind !== 'trees', act: () => host.onOpen({ kind: what.kind, link: what.link, serial: what.serial, slug }) };
     }
     const name = kit.label.townAt(x, y);
     if (name) return { now: true, act: () => choose(name, x, y) };
@@ -2625,7 +2633,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       rested = 0;
     },
     /* something the app knows may have changed: the cows are looked at again */
-    fresh: checkHerds,
+    fresh() {
+      checkHerds();
+      return !!kit?.you.stale;
+    },
     /* the whole forest, from nothing: the first time (`animate`) its towns spring up out of the flat land. `still`: only how that begins */
     open({ animate = false, still = false } = {}) {
       reset();
@@ -2939,8 +2950,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* How the raised town is seen now, for how the app groups thousands of pins: pixels to a map unit, how much of its depth the land
        keeps as it leans away, how many times nearer a reader can still come, and whether the camera is on its way or in their hand */
     get lens() {
-      return { scale: ppuNow(), lean: Math.sin(view.pitch), nearer: view.dist / nearest0, moving: grip.busy || !!flight || staging || gliding || eyeNow() !== eye || bound() };
+      return { scale: ppuNow(), lean: Math.sin(view.pitch), nearer: view.dist / nearest0, yaw: view.yaw, moving: grip.busy || !!flight || staging || gliding || eyeNow() !== eye || bound() };
     },
+    /* where "You" is on the screen, { foot, bubble, rise, cone }, or null */
+    you: () => (shown ? kit?.you.spot() : null) || null,
     /* Where the forest is on the screen now, for the still picture of it (scripts/render-places-map-stills.js): the box its framing
        goes by, without a mouse and with one, and each of these [lon, lat] */
     lies: (places) => ({
@@ -3014,6 +3027,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         /* the way to it is in view and goes with the reader (`led`), as `leader` says, or a hand has taken the view (`free`) */
         led: !!told && !visit.free,
         guide: told ? leader.state : null,
+        /* "You": its foot, its bubble's box and its cone on the screen */
+        you: api.you(),
         /* pixels of the finer painting of the ground in view to a map unit */
         near: near.at ? near.scale : 0,
         /* the towns that have their real streets and houses, and how much of them there is */

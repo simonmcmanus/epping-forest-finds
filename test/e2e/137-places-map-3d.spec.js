@@ -3721,3 +3721,179 @@ test.describe("The 3D Places map shows the way to a place", () => {
     expectInView(await way(page), "turned");
   });
 });
+
+test.describe("You on the 3D map", () => {
+  test.use({ deviceScaleFactor: 1 });
+  // The Plume of Feathers in Loughton with the reader down the road from it, as a phone in the street has it.
+  const PUB = "/find/the-plume-of-feathers/";
+  const DOWN_THE_ROAD = [51.654191, 0.064332];
+  const you = (page) => page.evaluate(() => placesMap3d.map.state.you);
+  // A fix, as the phone gives it, and which way it faces (null: not known).
+  const stand = (page, [latitude, longitude]) => page.evaluate((coords) => {
+    applyLocationFix({ coords: { accuracy: 6, speed: null, ...coords } }, { preserveSelection: true });
+    requestDraw();
+  }, { latitude, longitude });
+  const face = (page, degrees) => page.evaluate((heading) => { state.compassHeading = heading; state.compassHeadingTarget = heading; }, degrees);
+  // How far round from `a` to `b`, either way.
+  const between = (a, b) => Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180);
+  // From one place to another on the screen, in degrees from straight up.
+  const onScreen = (page, from, to) => page.evaluate(([a, b]) => {
+    const [p, q] = [a, b].map(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude));
+    return (Math.atan2(q[0] - p[0], p[1] - q[1]) * 180) / Math.PI;
+  }, [from, to]);
+  // Two fingers going round each other by so many degrees.
+  async function turnBy(page, degrees, [x, y] = [195, 170]) {
+    await fingers(page, Array.from({ length: 13 }, (_, i) => {
+      const a = ((degrees * i) / 12) * (Math.PI / 180);
+      const [dx, dy] = [Math.cos(a) * 70, Math.sin(a) * 70];
+      return [[x - dx, y - dy], [x + dx, y + dy]];
+    }));
+    await rest(page, (at) => !at.moving);
+  }
+  async function openPub(page, spot = DOWN_THE_ROAD) {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    await stand(page, spot);
+    await settle(page);
+    return errors;
+  }
+
+  test("the marker is as large as a pin from the whole town to its nearest streets, with its foot where the reader is", async ({ page }) => {
+    const errors = await openPub(page);
+    const expectOfAPin = async (when) => {
+      const { bubble, foot } = await you(page);
+      expect(bubble[2], when).toBeGreaterThanOrEqual(44);
+      expect(bubble[2], when).toBeLessThanOrEqual(50);
+      const at = await page.evaluate(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude), DOWN_THE_ROAD);
+      expect(apart(foot, at), when).toBeLessThan(1);
+    };
+    await expectOfAPin("the whole town");
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    await expectOfAPin("the pub");
+    // Right in, with two fingers.
+    for (let i = 0; i < 4; i += 1) {
+      await fingers(page, along([[165, 170], [225, 170]], [[75, 170], [315, 170]], 8));
+      await rest(page, (at) => !at.moving);
+    }
+    const { dist, room } = await look(page);
+    expect(dist, "as near as it goes").toBeLessThan(room[0] * 1.02);
+    await expectOfAPin("the nearest view");
+    expect(errors).toEqual([]);
+  });
+
+  test("while the phone's compass is known a cone on the ground points the way it faces, however the map is turned", async ({ page }) => {
+    const errors = await openPub(page);
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    expect((await you(page)).cone, "no compass yet").toBeNull();
+    for (const [heading, turn] of [[60, 0], [60, 70], [200, 0], [310, -120]]) {
+      await face(page, heading);
+      if (turn) await turnBy(page, turn);
+      await settle(page);
+      const { cone } = await you(page);
+      const a = (heading * Math.PI) / 180;
+      const ahead = [DOWN_THE_ROAD[0] + Math.cos(a) * 1e-5, DOWN_THE_ROAD[1] + (Math.sin(a) * 1e-5) / Math.cos((51.65 * Math.PI) / 180)];
+      expect(cone.there).toBe(1);
+      expect(between(cone.points, await onScreen(page, DOWN_THE_ROAD, ahead)), `facing ${heading}`).toBeLessThan(3);
+    }
+    // It goes softly once the heading is lost.
+    await face(page, null);
+    await page.clock.fastForward(FRAME * 4);
+    await page.clock.fastForward(FRAME);
+    const { cone } = await you(page);
+    expect(cone.there).toBeGreaterThan(0);
+    expect(cone.there).toBeLessThan(1);
+    await settle(page);
+    expect((await you(page)).cone).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  test("beside the pin of the place that is open the marker is only its dot, and it has its bubble again further off", async ({ page }) => {
+    const at = [51.65527, 0.0665];
+    const errors = await openPub(page, at);
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    await settle(page);
+    const close = await you(page);
+    expect(close.bubble).toBeNull();
+    expect(close.foot[0]).toBeGreaterThan(0);
+    await stand(page, DOWN_THE_ROAD);
+    await settle(page);
+    expect((await you(page)).bubble[2]).toBeGreaterThan(44);
+    expect(errors).toEqual([]);
+  });
+
+  test("a step of the reader's is a glide over the ground, not a jump", async ({ page }) => {
+    const errors = await openPub(page);
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    await settle(page);
+    const from = await you(page);
+    const to = [DOWN_THE_ROAD[0] + 0.0003, DOWN_THE_ROAD[1] + 0.0003];
+    await page.evaluate(([latitude, longitude]) => {
+      state.userLocation = { ...state.userLocation, latitude, longitude, point: projectLonLat(longitude, latitude) };
+    }, to);
+    const seen = [];
+    for (let i = 0; i < 40; i += 1) {
+      await page.clock.fastForward(FRAME);
+      seen.push((await you(page)).foot);
+    }
+    const end = await page.evaluate(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude), to);
+    const way = apart(from.foot, end);
+    expect(way).toBeGreaterThan(20);
+    expect(apart(seen.at(-1), end)).toBeLessThan(1.5);
+    seen.slice(1).forEach((now, i) => expect(apart(now, seen[i]), `frame ${i}`).toBeLessThan(way * 0.4));
+    expect(errors).toEqual([]);
+  });
+
+  test("the pill back says the route where one is shown, and the place where there is none", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    const away = async () => {
+      await fingers(page, along([[200, 200]], [[120, 120]], 10));
+      await rest(page, (at) => !at.moving);
+      return page.locator("#walkBackButton").innerText();
+    };
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    expect((await away()).trim()).toBe("Back to the place");
+    await back(page);
+    await film(page, raised("loughton"));
+    await stand(page, DOWN_THE_ROAD);
+    await page.waitForFunction(() => state.routingGraphReady);
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    expect((await away()).trim()).toBe("Back to route");
+    expect(errors).toEqual([]);
+  });
+
+  test("a tap on a building of a raised town opens its page with no wait, as a pin does", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    const { at, top, link } = (await spotsOf(page))["lopping-hall"];
+    // The page's clock stands still: anything that waits for a second tap is not there yet.
+    await page.touchscreen.tap(at[0], (at[1] + top[1]) / 2);
+    await expect(page).toHaveURL(new RegExp(link), { timeout: 5000 });
+    expect(errors).toEqual([]);
+  });
+
+  test("the panel's arrow points where the place is on the 3D town, and turns with it", async ({ page }) => {
+    const errors = await openPub(page);
+    const arrow = () => page.evaluate(() => {
+      const { a, b } = new DOMMatrix(getComputedStyle(document.querySelector("#compassArrow")).transform);
+      return (Math.atan2(b, a) * 180) / Math.PI;
+    });
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    const pub = await page.evaluate(() => [state.selected.item.latitude, state.selected.item.longitude]);
+    const seen = [];
+    for (const turn of [0, 80, 110]) {
+      if (turn) await turnBy(page, turn);
+      await settle(page);
+      const wanted = await onScreen(page, DOWN_THE_ROAD, pub);
+      expect(between(await arrow(), wanted), `turned by ${turn}`).toBeLessThan(4);
+      seen.push(wanted);
+    }
+    expect(between(seen[0], seen[1])).toBeGreaterThan(30);
+    expect(between(seen[1], seen[2])).toBeGreaterThan(30);
+    expect(errors).toEqual([]);
+  });
+});

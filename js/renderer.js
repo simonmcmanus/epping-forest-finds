@@ -1190,7 +1190,7 @@ function drawRaisedTownPins() {
     drawFilterTransitionPins(ctx, placesMapToScreen);
   } else {
     placesMapAsOpen(() => {
-      if (placesMapGuides()) drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute);
+      if (placesMapGuides()) { drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute); placesMapBehindYou(ctx); }
       if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
     });
   }
@@ -3489,6 +3489,24 @@ const SELECTED_ROUTE_LOST_JOIN_SEARCHES = 3;
 // within ROUTE_OWN_BUILDING_METRES of its own house, a thin building blocked when both ends are that close) lives
 // in connectorBlockedByRings (js/routing.js), shared with scripts/compute-walk-routes.js. Buildings that have not
 // loaded yet block nothing. `fromWalker` is the stricter form for a connector that starts at a person, not a pin.
+// The buildings within about two kilometres of one end of a connector, by their first corner. Up to 40 connectors are tried from
+// the same end, and the shape of every building of the forest had to be worked out for the first of them.
+let _buildingsAround = [];
+function buildingsAround(buildings, latitude, longitude, to) {
+  if (!(Math.abs(to.latitude - latitude) < 0.01 && Math.abs(to.longitude - longitude) < 0.015)) return buildings;
+  const kept = _buildingsAround.find((one) => one.of === buildings && one.count === buildings.length
+    && Math.abs(one.latitude - latitude) < 0.002 && Math.abs(one.longitude - longitude) < 0.003);
+  if (kept) return kept.near;
+  const near = buildings.filter(({ geometry }) => {
+    let corner = geometry && geometry.coordinates;
+    while (Array.isArray(corner) && Array.isArray(corner[0])) corner = corner[0];
+    return !corner || (Math.abs(corner[1] - latitude) < 0.02 && Math.abs(corner[0] - longitude) < 0.03);
+  });
+  // Both ends of a route are kept.
+  _buildingsAround = [{ of: buildings, count: buildings.length, latitude, longitude, near }, ..._buildingsAround].slice(0, 2);
+  return near;
+}
+
 function routeConnectorBlocked(a, b, fromWalker = false) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
@@ -3497,9 +3515,10 @@ function routeConnectorBlocked(a, b, fromWalker = false) {
     minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
   };
   // World x is degrees of longitude, so a metre is 1 / (111320 * cos(latitude)) of it.
-  const metresToWorld = 1 / (111320 * Math.cos(unprojectPoint(a).latitude * Math.PI / 180));
+  const { latitude, longitude } = unprojectPoint(a);
+  const metresToWorld = 1 / (111320 * Math.cos(latitude * Math.PI / 180));
   const rings = [];
-  for (const feature of environmentFeaturesInView(buildings, view)) {
+  for (const feature of environmentFeaturesInView(buildingsAround(buildings, latitude, longitude, unprojectPoint(b)), view)) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
     for (const polygon of geometry.polygons) rings.push(polygon[0]);
   }

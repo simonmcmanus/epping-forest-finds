@@ -593,6 +593,38 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
     load,
     far,
     build,
+    /* What of a town stands within `r` of here, each as tall as it is drawn just then (0 while it is not): "You" comes up from behind it. The walls
+       of a large building are so many posts */
+    round(t, [x, z], r) {
+      const { plan, fine } = t;
+      if (!fine) return [];
+      const { homes: h, trees: w, shapes } = plan;
+      const out = [];
+      const near = (a, b) => Math.abs(a - x) < r && Math.abs(b - z) < r;
+      const lift = () => groups[t.i].position.y;
+      const seen = (part) => t.fine === fine && fine[part].visible;
+      for (let i = 0; i < h.n; i++) {
+        if (!near(h.x[i], h.y[i])) continue;
+        const tall = (h.levels[i] || STOREYS[h.kind[i]]) * STOREY;
+        out.push({ x: h.x[i], z: h.y[i], stiff: true, lift, h: () => (seen('homes') && h.gap[i] >= t.shared.gap.value ? (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * fine.homes.scale.y : 0), w: () => Math.max(h.long[i], t.shared.row.value.x) * 1.25 });
+      }
+      for (let i = 0; i < w.n; i++) {
+        if (near(w.x[i], w.y[i])) out.push({ x: w.x[i], z: w.y[i], lift, h: () => (seen('trees') ? high(fine.trees, i) : 0), w: () => high(fine.trees, i) * 0.75 });
+      }
+      for (const o of shapes) {
+        const tall = (o.levels || STOREYS[o.kind]) * STOREY;
+        const post = { stiff: true, lift, h: () => (seen('large') ? tall * fine.large.scale.y : 0), w: () => 0.16 };
+        o.p.forEach((a, i) => {
+          const b = o.p[(i + 1) % o.p.length];
+          const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1);
+          for (let k = 0; k < n; k++) {
+            const [px, pz] = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+            if (near(px, pz)) out.push({ ...post, x: px, z: pz });
+          }
+        });
+      }
+      return out;
+    },
     /* the painted fronts are going to be near enough to be seen */
     ask: () => comeCloser(ASKED + 1, true),
     /* One of each thing that a town is made of, never seen, for the graphics card to make their shaders by. They stay: it
