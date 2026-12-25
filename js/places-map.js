@@ -873,22 +873,22 @@ function placesMapStillTap(event) {
 // stills:start (written by scripts/render-places-map-stills.js; do not edit)
 const PLACES_MAP_STILLS = {
   phone: {
-    size: [780,1040], boxes: [[0.2733,0.1721,0.7635,0.7479],[0.2733,0.1385,0.7635,0.7479]],
-    towns: {"loughton":[0.5895,0.3546],"epping":[0.6724,0.2118],"buckhurst-hill":[0.565,0.4448],"theydon-bois":[0.6658,0.2929],"chingford":[0.4533,0.4885],"woodford":[0.5554,0.5191],"wanstead":[0.6489,0.6281],"leytonstone":[0.5506,0.6618],"walthamstow":[0.4242,0.6071],"leyton":[0.4735,0.6784],"waltham-abbey":[0.3976,0.2521],"high-beach":[0.4773,0.3175]},
-    light: {"tone":"#e0e8d5","seed":"data:image/webp;base64,UklGRswAAABXRUJQVlA4IMAAAAAwBgCdASokADAAPtFWqEyoJKQiMdM6AQAaCWUAxYwuR9aaVIC955CKjDWTy/RSFgQAjTLkOaw/9M5oAP70ypTVGO7pwz9she+x6NCmsxt4JqlLELbZkg2e7Uuf9vgRdYfadmiaEtupg5emoQUVdBjiqZ5VXgs4nkT1gSBnQUks4xMB8RhdHkkEFCQl26H6qDsY01HHdlYBM3TPZqgUZX1qITgYfDUAe5VHFihdqM+AUovpyOXZJ08Hky0p+34MAAA="},
-    dark: {"tone":"#2c3842","seed":"data:image/webp;base64,UklGRrIAAABXRUJQVlA4IKYAAABQBQCdASokADAAPtFco0woJaMiLjgLMQAaCWUAz9wThSjDEkbRcRGIgC6lLYlLxpe1ngAA/u4fhTwZ7dGftm3X9KPRpKXLAWf4kfOjFsZFUzouslDNsW+dp7x7EEYzCCfiBpWXigGxF66aXb6nVuL7YeY7u3KEQ0eJ9DXY0L0GOWoIITKCK3nJACDJ9RogmPXoj6HQCBdxc4qMBVAbRaOqrnU/0gAA"},
+    size: [780,1040], boxes: [[0.2735,0.1707,0.7634,0.7493],[0.2735,0.1371,0.7634,0.7493]],
+    towns: {"loughton":[0.5895,0.3531],"epping":[0.6724,0.2104],"buckhurst-hill":[0.5651,0.4432],"theydon-bois":[0.6658,0.2914],"chingford":[0.4534,0.4869],"woodford":[0.5554,0.5174],"wanstead":[0.6489,0.6263],"leytonstone":[0.5507,0.66],"walthamstow":[0.4244,0.6054],"leyton":[0.4737,0.6765],"waltham-abbey":[0.3978,0.2507],"high-beach":[0.4774,0.316]},
+    light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRtQAAABXRUJQVlA4IMgAAABQBgCdASokADAAPtFWpEyoJKOiNVK4AQAaCWUAvGg1ESgK369gJPCzudj6JnhxCygsOgEBRsV3xKBsAAD+9NKYMmalvAGLxtnrrVVWWoq3Of/zBLUh6Gyg80pcpKfuLyYr9apETHxbTKPbsCfXWJeU3sagjJDWEDtpBdRRCF5Alr5/yr/iekgGPOPdV1jXBgC64GbKmQVo+mrWMUNHJKF5QS8zv8MS6q4wKMlHCkeJLHJHOzGkLm+jCidbfHSi/Ysi4LVAKgAAAA=="},
+    dark: {"tone":"#2c3841","seed":"data:image/webp;base64,UklGRsQAAABXRUJQVlA4ILgAAAAQBgCdASokADAAPtFeqE6oJSOiI4z5ABoJYwDGQDURI9ATxu0xLRNrbIkRQDm1RE5D/S6NoXsy0AAA/vKYFZBdj2mM1uSE2MuxZUW4br3n7sa71xa5WfoUfBv1qp9bThz53LgwBNF9TH8s+gbVocDLkE3dPcsv4rbTF34YWS9cSbbyPiPSLxX5RJy9QswY4VZ05F8gAbwK4m3sAJsnj5ku9LI8dvmHhv3++bMGpGi233OzReBxwAAA"},
   },
   wide: {
-    size: [1240,860], boxes: [[0.3099,0.0999,0.6901,0.9606],[0.3099,0.0394,0.6901,0.9606]],
-    towns: {"loughton":[0.554,0.3583],"epping":[0.6169,0.1626],"buckhurst-hill":[0.5348,0.4877],"theydon-bois":[0.6132,0.2723],"chingford":[0.4441,0.5522],"woodford":[0.5271,0.598],"wanstead":[0.6054,0.7663],"leytonstone":[0.5231,0.82],"walthamstow":[0.4178,0.7333],"leyton":[0.4579,0.8466],"waltham-abbey":[0.4047,0.2167],"high-beach":[0.4656,0.3063]},
-    light: {"tone":"#dde6d1","seed":"data:image/webp;base64,UklGRpwAAABXRUJQVlA4IJAAAABQBQCdASokABkAPtFYpkwoJSOiMBVaqQAaCWMAyRAubRsnJaBo6MOt09a4IGRA3I7sqAAA/vNx6eMHsSftp/zlxsmTVvPWIGWiDZjmsbqt7X4yI4aORHYsmrITpod4vXLtz5/ibJw+oSlov1vs+Y88RZgRnCljTVrxqQAYI/YJSWPD8I91RTDIVO6w4AoAAAA="},
-    dark: {"tone":"#2e3943","seed":"data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAABQBQCdASokABkAPtFUpEuoJKOhsBqqqQAaCWMAAD2TL2l38wMgkjz39xvqhWkf+0eaNgAA/uvqItHBHNYwxH6u8y140TOrdXWDKT//8IHN8ILWq+d5R657Xr0I/TuRw81Nee/jLDrqU3HMb1Ii+F5Ak6AwAA=="},
+    size: [1240,860], boxes: [[0.3108,0.0996,0.6892,0.9606],[0.3108,0.0394,0.6892,0.9606]],
+    towns: {"loughton":[0.5537,0.3568],"epping":[0.6164,0.1621],"buckhurst-hill":[0.5346,0.4855],"theydon-bois":[0.6127,0.2712],"chingford":[0.4444,0.5496],"woodford":[0.527,0.5951],"wanstead":[0.6049,0.7623],"leytonstone":[0.523,0.8156],"walthamstow":[0.4183,0.7295],"leyton":[0.4582,0.842],"waltham-abbey":[0.4051,0.2159],"high-beach":[0.4658,0.3051]},
+    light: {"tone":"#dde6d1","seed":"data:image/webp;base64,UklGRp4AAABXRUJQVlA4IJIAAABwBQCdASokABkAPtFWpEuoJKOhtVQIAQAaCWMAwQ+hxZ6vD8Xb1ckGZvCYslAeVo/7HbygAP700w5k99/9Zf4erMXoYL7Q+kQR60b6kvQCFoGvPRlQvsER+2pfSCOmrlgb5fkomVM0skt2VqF0mgJOtljtWQbeOl08ulfCwxtbMV1N9+aWbV7zHVVVet/1eb5gAA=="},
+    dark: {"tone":"#2d3943","seed":"data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAADQBACdASokABkAPr1OnkunJCKhtUgA4BeJYwDG9CzayFZ8vTl6JyIKUfmtPtH8gAD+7o59+KlTwcPR3C6+splkfM8d51bMcpFMJdy9KWfHdZkZlZqSlodQzLPDmBrY/WTL7EfK9mPDh6Y8XR8kIEs2uFhLAV8nSFM5NZwu7gA="},
   },
   tall: {
-    size: [768,897], boxes: [[0.2986,0.2357,0.7182,0.7643],[0.2986,0.2,0.7182,0.7643]],
-    towns: {"loughton":[0.5693,0.4075],"epping":[0.6414,0.2744],"buckhurst-hill":[0.5481,0.4905],"theydon-bois":[0.6349,0.3502],"chingford":[0.4532,0.5305],"woodford":[0.5396,0.5583],"wanstead":[0.6178,0.657],"leytonstone":[0.535,0.6874],"walthamstow":[0.4288,0.6381],"leyton":[0.4703,0.7022],"waltham-abbey":[0.4055,0.3121],"high-beach":[0.4737,0.3731]},
-    light: {"tone":"#dee7d7","seed":"data:image/webp;base64,UklGRqwAAABXRUJQVlA4IKAAAADwBQCdASokACoAPtFcqE6oJSQjKrVaqQAaCWUAxNgexANcP8Xzd6I1Y6VeN+zFONndWL6u2m8WIAD+82rY5OGpUsIzmgrnk20iKtxVhrgFNlc8m0PLPHNzOZSsSJI1QomfqUGtcwhM53hKVKr8wClC9osksl8AvA3DQ4Jpez0KZF3J0MuYZIxUXKT64ZCe9E/iIospNzoic5qNB3kqYAAA"},
-    dark: {"tone":"#263038","seed":"data:image/webp;base64,UklGRqAAAABXRUJQVlA4IJQAAAAQBgCdASokACoAPtFipk6oJawiJzgMkYAaCWUAyYgXoemJq/R+/sLBrgdCeqxjIjWoHckx7vd5qAAA/vDE1d3YPHTIrPqqDLY8/xu+bqI2gI9u6P9QsTSzciY/qD5K4+SATMC5dJJSiIrPAlJWZWZXd8t1kb/kZOVAcABAqlnBqJmd9aaZLMqA0XC9jwWKFZLgHAAA"},
+    size: [768,897], boxes: [[0.2989,0.2348,0.7179,0.7652],[0.2989,0.1992,0.7179,0.7652]],
+    towns: {"loughton":[0.5693,0.4063],"epping":[0.6412,0.2734],"buckhurst-hill":[0.548,0.4891],"theydon-bois":[0.6348,0.349],"chingford":[0.4534,0.529],"woodford":[0.5396,0.5568],"wanstead":[0.6176,0.6553],"leytonstone":[0.535,0.6855],"walthamstow":[0.429,0.6364],"leyton":[0.4704,0.7003],"waltham-abbey":[0.4057,0.3111],"high-beach":[0.4738,0.3719]},
+    light: {"tone":"#dee7d7","seed":"data:image/webp;base64,UklGRqgAAABXRUJQVlA4IJwAAAAwBgCdASokACoAPtFYpE2oJKMiLjQLMQAaCWUAvnvkjgAr1WNCXhCAJaehUUiwnHQKm+ulzfP9VnIAAP7zaSiw0Xen/HxVrIQAhGkMmWPMtB18xjtGFGYdEPYXJOs2xY7BSZUL4g5YYdLQ/rX2z/pz1ITrQNh3KIUmpI8DABjlhozOV6uZQIatzKzz9LjmOb476wCc02EmkwHYAAA="},
+    dark: {"tone":"#263038","seed":"data:image/webp;base64,UklGRqgAAABXRUJQVlA4IJwAAABwBQCdASokACoAPtFYp0+oJCMjKrVZWQAaCWUAxvQexAK5a+ZQdYWyizwxnE02J6sY/5YAAP70Iuc7w4p4OR+KEuBO/4b/OrRERQfmE6zRRZYVTAsUo00FVaKq5R0LMCzjE9jzoUOKh2dJh7qb+wRPLSc45ZuUH2PRUJtyIJxr23/dLmycYHWU/Ih3fh8OKwv1+1v7PLQNxLXAAAA="},
   },
 };
 // stills:end
