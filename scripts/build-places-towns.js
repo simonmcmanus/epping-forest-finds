@@ -540,7 +540,116 @@ async function fetchExtra() {
 }
 const save = (extra) => fs.writeFileSync(EXTRA, zlib.gzipSync(JSON.stringify(extra), { level: 9 }));
 
-module.exports = { town, pack, reduce, save, sources, WAYS, AREAS, KIND, TREES };
+// ---- all the towns from far off: one small piece for the whole forest, cut from the files above ----
+// It holds the first houses and forest trees of each file, just as they are there, so that what is seen from far off is what
+// is seen from near, only fewer of them. Its streets and land are simplified, and the ground people have built on is a grid.
+// It goes into the bundle (scripts/build-places-map.js): the first painting of the ground needs it, and it can never fail to come.
+const SKETCH = { homes: 0.78, trees: 0.8, line: 0.12, small: 0.2, land: 0.16, least: 0.6, cell: 0.33, step: 0.05 };
+const SKETCHED = ["farmland", "grass", "park", "golf", "wood", "pitch", "churchyard", "heath", "school", "allotments", "meadow", "wetland", "scrub", "green"];
+const areaOf = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+function sketch(file) {
+  const [x0, y0, unit] = [4, 8, 12].map((i) => file.readFloatLE(i));
+  const [homes, trees, shapes, shapePoints, ways, wayPoints, areas, areaPoints] = Array.from({ length: 8 }, (_, i) => file.readUInt32LE(16 + i * 4));
+  let at = 48;
+  const two = () => { at += 2; return file.readUInt16LE(at - 2); };
+  const spot = () => [two(), two()];
+  const spots = (n) => Array.from({ length: n }, spot);
+  const place = ([a, b]) => [a * unit, b * unit];
+  const lines = (n) => Array.from({ length: n }, two).map((many) => spots(many).map(place));
+  const [homeAt, treeAt] = [spots(homes), spots(trees)];
+  const [shape, way, area] = [shapes, ways, areas].map(lines);
+  const bytes = (n) => { at += n; return file.subarray(at - n, at); };
+  const homeIs = Array.from({ length: homes }, () => bytes(7));
+  const treeIs = Array.from({ length: trees }, () => bytes(2));
+  bytes(shapes);
+  const [wayIs, areaIs] = [ways, areas].map((n) => bytes(n));
+  const out = [];
+  const u8 = (...v) => out.push(Buffer.from(v));
+  const u16 = (...v) => out.push(Buffer.from(Uint16Array.from(v).buffer));
+
+  const kept = homeIs.findIndex((h) => h[3] < gapByte(SKETCH.homes));
+  const firstHomes = kept < 0 ? homes : kept;
+  const wood = treeIs.map((q, i) => i).filter((i) => treeIs[i][0] & 8 && treeIs[i][1] >= gapByte(SKETCH.trees));
+  out.push(file.subarray(4, 16));
+  u16(firstHomes, wood.length);
+  for (const list of [homeAt.slice(0, firstHomes), wood.map((i) => treeAt[i])]) u16(...list.flat());
+  for (let k = 0; k < 7; k++) u8(...homeIs.slice(0, firstHomes).map((h) => h[k]));
+  for (let k = 0; k < 2; k++) u8(...wood.map((i) => treeIs[i][k]));
+
+  // lines a step at a time: a kind, how many points, where the first is, and how far on each of the others is
+  const { step } = SKETCH;
+  const flat = (list) => {
+    u16(list.length);
+    for (const { kind, p } of list) {
+      const q = p.map(([a, b]) => [Math.round(a / step), Math.round(b / step)]);
+      const run = [q[0]];
+      for (const [a, b] of q.slice(1)) {
+        const [c, d] = run.at(-1);
+        const n = Math.ceil(Math.max(Math.abs(a - c), Math.abs(b - d)) / 127) || 1;
+        for (let k = 1; k <= n; k++) run.push([Math.round(c + ((a - c) * k) / n), Math.round(d + ((b - d) * k) / n)]);
+      }
+      u8(kind);
+      u16(run.length, ...run[0].map((v) => v & 65535));
+      u8(...run.slice(1).flatMap(([a, b], k) => [(a - run[k][0]) & 255, (b - run[k][1]) & 255]));
+    }
+  };
+  flat(joined(way.map((p, i) => ({ kind: wayIs[i], p })).filter((w) => w.kind < 5))
+    .map((w) => ({ kind: w.kind, p: simpler(w.p, w.kind < 4 ? SKETCH.line : SKETCH.small) }))
+    .filter((w) => w.kind < 4 || Math.hypot(w.p[0][0] - w.p.at(-1)[0], w.p[0][1] - w.p.at(-1)[1]) > SKETCH.least));
+  const land = SKETCHED.map((k) => AREAS[k]);
+  flat(area.map((p, i) => ({ kind: areaIs[i], p })).filter((a) => land.includes(a.kind) && areaOf(a.p) > (a.kind === AREAS.farmland || a.kind === AREAS.grass ? 0.8 : a.kind === AREAS.green ? 0.1 : 0.3))
+    .map((a) => ({ kind: a.kind, p: simplerRing(a.p, SKETCH.land) })).filter((a) => a.p.length > 2));
+
+  // where there are houses, their gardens or larger buildings: a grid, eight places to a byte
+  const { cell } = SKETCH;
+  const all = [...homeAt.map(place), ...shape.flat()];
+  const [across, down] = [0, 1].map((k) => Math.ceil(Math.max(0, ...all.map((q) => q[k])) / cell) + 2);
+  const much = new Float32Array(across * down);
+  homeAt.forEach((q, i) => {
+    const [a, b] = place(q);
+    const [from, off] = [(homeIs[i][4] / 128) * Math.PI, homeIs[i][5] / 400];
+    const wide = Math.min(0.5, Math.max(homeIs[i][0] * 0.5 * METRE, 0.1)) / 2 + 0.02;
+    for (let u = -Math.min(off, 0.16); u < 0.24; u += 0.05)
+      for (let v = -wide; v <= wide; v += 0.05) much[Math.floor((b + Math.sin(from) * u + Math.cos(from) * v) / cell) * across + Math.floor((a + Math.cos(from) * u - Math.sin(from) * v) / cell)] += 0.0025;
+  });
+  for (const p of shape) { const b = boxOf(p); for (let v = b[1]; v < b[3]; v += 0.05) for (let u = b[0]; u < b[2]; u += 0.05) if (inPoly(u, v, p)) much[Math.floor(v / cell) * across + Math.floor(u / cell)] += 0.0025; }
+  const grid = Buffer.alloc(Math.ceil((across * down) / 8));
+  much.forEach((v, i) => { if (v > cell * cell * 0.32) grid[i >> 3] |= 1 << (i & 7); });
+  u16(across, down);
+  out.push(grid);
+  return Buffer.concat(out);
+}
+// ways of a kind that go on from one another are one line
+function joined(list) {
+  const key = (k, [a, b]) => `${k},${a.toFixed(3)},${b.toFixed(3)}`;
+  const ends = new Map();
+  const out = new Set(list.map((w) => ({ ...w, p: w.p.slice() })));
+  const put = (w) => { for (const q of [w.p[0], w.p.at(-1)]) { const k = key(w.kind, q); ends.set(k, [...(ends.get(k) || []), w]); } };
+  out.forEach(put);
+  for (const [k, two] of ends) {
+    const live = [...new Set(two)].filter((w) => out.has(w) && [w.p[0], w.p.at(-1)].some((q) => key(w.kind, q) === k));
+    if (live.length !== 2) continue;
+    const [a, b] = live;
+    if (key(a.kind, a.p.at(-1)) !== k) a.p.reverse();
+    if (key(b.kind, b.p[0]) !== k) b.p.reverse();
+    a.p.push(...b.p.slice(1));
+    out.delete(b);
+    const far = key(a.kind, a.p.at(-1));
+    ends.set(far, [...(ends.get(far) || []).filter((w) => w !== b), a]);
+  }
+  return [...out];
+}
+/* the whole forest: each town's piece after how long it is, in the order of data/towns.json */
+function forest(slugs) {
+  return Buffer.concat(slugs.flatMap((slug) => {
+    const piece = sketch(fs.readFileSync(path.join(OUT, `${slug}.bin`)));
+    const long = Buffer.alloc(4);
+    long.writeUInt32LE(piece.length);
+    return [long, piece];
+  }));
+}
+
+module.exports = { town, pack, reduce, save, sources, sketch, forest, WAYS, AREAS, KIND, TREES };
 
 if (require.main === module) {
   (async () => {

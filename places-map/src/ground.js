@@ -1,5 +1,4 @@
 /* Painting the ground: one large picture laid over all the towns, and the cut edge of the land. */
-import ROADS from '../data/roads.json';
 import WATER from '../data/water.json';
 import { PAD, GW, GH } from './constants.js';
 import { rnd, box, cnv, trace, soft, noise } from './util.js';
@@ -12,16 +11,16 @@ export const brushes = async (W, turn) => ({
 });
 /* The ground is painted and handed to the graphics card a strip at a time, so no one step is long. `area` is the part of
    it to paint, west, north, east and south, and `scale` pixels to a map unit; `put(canvas, top)` takes each strip, and
-   turn() lets the page have the main thread back. `ppu` is given for one that is to be seen from near, and is how many
-   pixels of the page a map unit has there: towns whose streets have been fetched then get them (streets.js). `only`: the
-   one such town that it is for, and nothing of what is round it is painted */
-export async function ground(W, { area, scale, brush, turn, ppu = 0, giant = 1, slim = 1, only, deepest = 260 }, put) {
+   turn() lets the page have the main thread back. `ppu` is how many
+   pixels of the page a map unit has in the view that it is for: streets.js paints each town by it, from its own file where that
+   has come and `sketch` is not asked for. `only`: the one town that it is for, and nothing of what is round it is painted */
+export async function ground(W, { area, scale, brush, turn, ppu, slim = 1, only, sketch, deepest = 260 }, put) {
   const width = Math.round((area[2] - area[0]) * scale);
   const height = Math.round((area[3] - area[1]) * scale);
   const deep = Math.ceil(Math.min(height, deepest));
   for (let top = 0; top < height; top += deep) {
     const c = cnv(width, Math.min(deep, height - top));
-    await strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, slim, only });
+    await strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, sketch });
     await turn(true);
     put(c, top, width, height);
     /* hand its memory back now, not whenever the browser next tidies up */
@@ -53,72 +52,17 @@ function lie(q, area, width, height, top) {
 }
 
 const TINT = ['#b9cb7c', '#aec573', '#b4c777', '#bccd80', '#adc271', '#b7c97a', '#b0c474', '#bdce83', '#b3c678'];
-const FIELDS = ['#cbd38a', '#a3bd68', '#c9cc86', '#97b562', '#d6d197', '#b6cb7d'];
 
-/* what lies across the towns: the forest floor, the main roads and the greens */
-async function country(W, g, { area, width, height, top, tall, forest, on, turn }) {
+/* the forest floor, which shows between the towns */
+async function country(W, g, { forest, turn }) {
   g.globalAlpha = 0.8;
   g.drawImage(forest[0], PAD[0], PAD[1], GW, GH);
   g.globalAlpha = 0.55;
   g.drawImage(forest[1], PAD[0], PAD[1], GW, GH);
   g.globalAlpha = 1;
-  /* main roads, faint: drawn whole on their own sheet first so joins and twin carriageways never show darker */
-  const rm = cnv(width, tall),
-    rg = rm.getContext('2d');
-  lie(rg, area, width, height, top);
-  rg.lineCap = rg.lineJoin = 'round';
-  for (const [extra, col] of [
-    [0.2, '#8d9468'],
-    [0, '#efe6cb'],
-  ])
-    ROADS.forEach((set, k) => {
-      rg.strokeStyle = col;
-      rg.lineWidth = [0.3, 0.42, 0.66][k] + extra;
-      rg.beginPath();
-      for (const p of set) {
-        if (!p.some((q) => on(q[1] - 1, q[1] + 1)) && !on(Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[1])))) continue;
-        p.forEach((q, i) => (i ? rg.lineTo(...q) : rg.moveTo(...q)));
-      }
-      rg.stroke();
-    });
-  g.save();
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.globalAlpha = 0.5;
-  g.drawImage(rm, 0, 0);
-  g.restore();
-  rm.width = rm.height = 0;
   await turn();
-  /* village greens: mown stripes, a daisy edge and a pale path round them */
-  for (const v of W.greens)
-    for (const r of v.rings) {
-      const b = box(r);
-      if (!on(b[1] - 1, b[3] + 1)) continue;
-      g.lineJoin = 'round';
-      for (const [wd, c] of [
-        [1.5, 'rgba(176,201,110,.55)'],
-        [0.62, '#e9dfb8'],
-        [0.3, '#c9d98a'],
-      ]) {
-        g.beginPath();
-        trace(g, r);
-        g.strokeStyle = c;
-        g.lineWidth = wd;
-        g.stroke();
-      }
-      g.save();
-      g.beginPath();
-      trace(g, r);
-      g.fillStyle = '#a9d25c';
-      g.fill();
-      g.clip();
-      g.fillStyle = 'rgba(214,240,140,.6)';
-      g.translate(b[0], b[1]);
-      g.rotate(-0.75);
-      for (let i = -20; i < 30; i += 2) g.fillRect(-20, i * 0.42, 60, 0.42);
-      g.restore();
-    }
 }
-async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, slim, only }) {
+async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, sketch }) {
   const { forest, drifts, speckle } = brush;
   const { width } = c;
   const g = c.getContext('2d');
@@ -139,72 +83,9 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, 
     g.fill();
     g.stroke();
   }
-  const near = ppu ? towns.filter((t) => t.plan) : [];
-  const far = towns.filter((t) => !near.includes(t));
-  /* a quilt of fields, each a slightly different green or straw, with a hedge line between them */
-  for (const t of far) {
-    const an = rnd(t.i, 3) * 1.2 - 0.6,
-      ca = Math.cos(an),
-      sa = Math.sin(an);
-    g.save();
-    g.beginPath();
-    trace(g, t.poly);
-    g.clip();
-    for (let i = -9; i < 9; i++)
-      for (let j = -9; j < 9; j++) {
-        const k = rnd(i + t.i * 20, j);
-        if (k < 0.3) continue;
-        const jx = (a, b) => {
-          const u = (a + rnd(a + t.i, b) * 0.55) * 6.4,
-            v = (b + rnd(b, a + t.i) * 0.55) * 5.2;
-          return [t.c[0] + u * ca - v * sa, t.c[1] + u * sa + v * ca];
-        };
-        const field = [jx(i, j), jx(i + 1, j), jx(i + 1, j + 1), jx(i, j + 1)];
-        const ys = field.map((q) => q[1]);
-        if (!on(Math.min(...ys) - 0.2, Math.max(...ys) + 0.2)) continue;
-        g.beginPath();
-        trace(g, field);
-        g.globalAlpha = 0.55;
-        g.fillStyle = FIELDS[Math.floor(k * 997) % 6];
-        g.fill();
-        g.globalAlpha = 0.5;
-        g.strokeStyle = '#6f9249';
-        g.lineWidth = 0.16;
-        g.stroke();
-        if (k > 0.72) {
-          g.save();
-          g.clip();
-          g.globalAlpha = 0.16;
-          g.strokeStyle = '#5d7d35';
-          g.lineWidth = 0.14;
-          const o = field[0];
-          g.beginPath();
-          for (let n = -24; n < 24; n++) {
-            g.moveTo(o[0] + n * 0.55 * ca - 14 * sa * -1, o[1] + n * 0.55 * sa - 14 * ca);
-            g.lineTo(o[0] + n * 0.55 * ca - 14 * sa, o[1] + n * 0.55 * sa + 14 * ca);
-          }
-          g.stroke();
-          g.restore();
-        }
-      }
-    g.restore();
-    await turn();
-  }
-  g.globalAlpha = 1;
-  /* built-up ground under the houses */
-  for (const t of far)
-    for (const h of t.homes) {
-      if (!on(h.y - 2, h.y + 2)) continue;
-      const q = g.createRadialGradient(h.x, h.y, 0, h.x, h.y, 2);
-      q.addColorStop(0, 'rgba(222,214,184,.75)');
-      q.addColorStop(1, 'rgba(222,214,184,0)');
-      g.fillStyle = q;
-      g.fillRect(h.x - 2, h.y - 2, 4, 4);
-    }
-  await turn();
   g.imageSmoothingQuality = 'high';
-  if (!only) await country(W, g, { area, width, height, top, tall: c.height, forest, on, turn });
-  for (const t of near) await streets(g, W, t, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn });
+  if (!only) await country(W, g, { forest, on, turn });
+  for (const t of towns) await streets(g, W, t, (!sketch && t.plan) || t.sketch, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn });
   /* ponds */
   g.lineJoin = 'round';
   for (const v of WATER) {
@@ -241,38 +122,6 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, 
     g.restore();
   }
   await turn();
-  /* shadows of every tree and building, falling away from the sun */
-  const shade = (x, y, r, a) => {
-    if (!on(y - r, y + r * 1.2)) return;
-    g.save();
-    g.translate(x + r * 0.42, y + r * 0.06);
-    g.rotate(0.12);
-    g.scale(1, 0.5);
-    const q = g.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
-    q.addColorStop(0, `rgba(18,38,20,${a})`);
-    q.addColorStop(0.55, `rgba(18,38,20,${a * 0.62})`);
-    q.addColorStop(1, 'rgba(18,38,20,0)');
-    g.fillStyle = q;
-    g.fillRect(-r, -r, r * 2, r * 2);
-    g.restore();
-  };
-  /* a giant next door throws none over a town that is seen as it is */
-  g.save();
-  g.beginPath();
-  g.rect(-500, -500, 1000, 1000);
-  for (const t of near) trace(g, t.poly);
-  g.clip('evenodd');
-  for (const t of far) {
-    for (const q of t.wood) if (!q.bush) shade(q.x, q.y, q.h * 0.5, 0.5);
-    await turn();
-  }
-  for (const m of W.marks) {
-    if (near.includes(m.town)) continue;
-    shade(m.stand[0], m.stand[1] - m.H * 0.05, m.H * 0.62, 0.62);
-    shade(...m.stand, m.H * 0.4, 0.5);
-  }
-  g.restore();
-  for (const m of W.marks) if (near.includes(m.town)) shade(m.p[0], m.p[1] - m.H * giant * 0.04, m.H * giant * 0.6, 0.6);
   /* a worn, lighter lip round each town */
   for (const t of towns) {
     g.save();
@@ -306,21 +155,6 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, 
   g.globalCompositeOperation = 'source-over';
   g.globalAlpha = 1;
   await turn();
-  /* tufts and wild flowers: as large as a house, so not where there are houses to compare them with */
-  if (near.length) return;
-  for (let i = 0; i < 9000; i++) {
-    const y = PAD[1] + rnd(i, 2) * GH;
-    if (!on(y - 0.3, y + 0.3)) continue;
-    const x = PAD[0] + rnd(i, 1) * GW,
-      k = rnd(i, 3);
-    if (x < area[0] - 0.3 || x > area[2] + 0.3) continue;
-    g.fillStyle =
-      k < 0.5 ? 'rgba(70,105,42,.35)' : k < 0.9 ? 'rgba(226,232,160,.4)' : k < 0.95 ? 'rgba(255,252,235,.85)' : 'rgba(240,205,90,.8)';
-    const s = k < 0.9 ? 0.1 + rnd(i, 4) * 0.13 : 0.07;
-    g.beginPath();
-    g.ellipse(x, y, s, s * (k < 0.9 ? 0.45 : 1), 0, 0, 7);
-    g.fill();
-  }
 }
 /* the cut edge of the land: turf, topsoil, clay with pebbles */
 export function cliffPaint() {

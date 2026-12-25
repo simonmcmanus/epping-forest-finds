@@ -14,6 +14,8 @@ const OUTPUT = path.join(ROOT, "js/places-map-3d.js");
 
 const PICTURES = path.join(ROOT, "data/places-map");
 
+const slugs = () => JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => t.slug);
+
 // The towns come from the app's own data, so a new town has land here as soon as the bundle is rebuilt.
 const townsPlugin = {
   name: "places-map-towns",
@@ -46,9 +48,11 @@ async function layout() {
 const layoutPlugin = {
   name: "places-map-layout",
   setup(build) {
-    build.onResolve({ filter: /^places-map:(layout|pictures)$/ }, ({ path: name }) => ({ path: name.split(":")[1], namespace: "places-map" }));
+    build.onResolve({ filter: /^places-map:(layout|pictures|forest)$/ }, ({ path: name }) => ({ path: name.split(":")[1], namespace: "places-map" }));
     build.onLoad({ filter: /.*/, namespace: "places-map" }, async ({ path: name }) => {
       if (name === "layout") return { contents: JSON.stringify(await layout()), loader: "json" };
+      // Every town from far off, cut from the files it has from near.
+      if (name === "forest") return { contents: JSON.stringify(require("./build-places-towns.js").forest(slugs()).toString("base64")), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived.
       const sizes = fs.readdirSync(PICTURES).filter((file) => file.endsWith(".webp")).sort().map((file) => {
         const { width, height } = webpSize(fs.readFileSync(path.join(PICTURES, file)));

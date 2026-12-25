@@ -1,5 +1,6 @@
 /* The map as it runs: the layout worked out when the bundle was built (layout.js), and the herds, which move. */
 import LAYOUT from 'places-map:layout';
+import { sketches } from './sketch.js';
 import WATER from '../data/water.json';
 import PANES from '../data/panes.json';
 import { MARKS } from './monuments.js';
@@ -14,10 +15,11 @@ const points = (flat) => {
 const cells = KINDS.map((_, i) => [(i % 4) / 4, i < 4 ? 0.5 : 0, 1 / 4, 0.5]);
 
 export function buildWorld() {
+  const plans = sketches();
   const towns = LAYOUT.towns.map((t, i) => {
     const poly = points(t.poly);
     /* `reach`: how far its land goes from its middle */
-    return { slug: t.slug, name: t.name, i, poly, box: box(poly), c: t.c, reach: Math.max(...poly.map((p) => Math.hypot(p[0] - t.c[0], p[1] - t.c[1]))) };
+    return { slug: t.slug, name: t.name, i, sketch: plans[i], poly, box: box(poly), c: t.c, reach: Math.max(...poly.map((p) => Math.hypot(p[0] - t.c[0], p[1] - t.c[1]))) };
   });
   const stations = LAYOUT.stations.map(([n, x, y, central, t]) => ({ n, p: [x, y], central: !!central, town: towns[t] || null }));
   LAYOUT.towns.forEach((t, i) => (towns[i].station = stations[t.station]));
@@ -68,6 +70,8 @@ export function buildWorld() {
         wood: !!(is & 2),
         side: !!(is & 4),
         bush,
+        /* one that stands for a wood over the app's map. On the land the wood has trees of its own (sketch.js) */
+        flat: !!(is & 2) && !(is & 12),
         tone,
         z0: -h * (bush ? 0.43 : 0.018),
         t,
@@ -76,9 +80,6 @@ export function buildWorld() {
         goal: 1,
       });
     }
-    const o = LAYOUT.houses[t.i];
-    t.homes = [];
-    for (let i = 0; i < o.length; i += 4) t.homes.push({ x: o[i], y: o[i + 1], an: o[i + 2], k: o[i + 3], up: true });
   }
   const marks = MARKS.map((m, i) => {
     const [x, y, H, X, Y, w, up] = LAYOUT.marks[m.id];

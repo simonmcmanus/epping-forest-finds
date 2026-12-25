@@ -19,7 +19,8 @@ export function cutouts(tex, items, o = {}) {
   items.forEach((t, i) => {
     at.set([t.x, t.z0 || 0, t.y, t.h], i * 4);
     cell.set(t.cell || [0, 0, 1, 1], i * 4);
-    more.set([t.w, t.tone ?? 1, t.flip ? -1 : 1], i * 3);
+    /* the last: turned round or not, and 2 for one that is only there over the app's map */
+    more.set([t.w, t.tone ?? 1, (t.flip ? -1 : 1) * (t.flat ? 2 : 1)], i * 3);
   });
   geo.setAttribute('at', new T.InstancedBufferAttribute(at, 4));
   geo.setAttribute('cell', new T.InstancedBufferAttribute(cell, 4));
@@ -67,7 +68,7 @@ export function cutouts(tex, items, o = {}) {
         }),
     vertexShader: `attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.spread ? `attribute float gap;uniform float apart,bulk,come;uniform vec2 hub;uniform vec4 meadow[${o.spread.length}];` : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;
       void main(){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-      u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(1.,stay*keep,away)${o.spread ? `*bulk*smoothstep(apart,apart*1.18,gap);float wave=clamp(come*2.2-distance(at.xz,hub)*.045-more.y*.3+.2,0.,1.);gr*=wave*wave*(3.-2.*wave)*(1.+.5*sin(wave*3.14159)*(1.-wave));for(int i=0;i<${o.spread.length};i++)if(meadow[i].w>0.)gr*=smoothstep(.6,.75,distance(at.xz,meadow[i].xy)/meadow[i].z)` : ''};float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
+      u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.spread ? `*bulk*smoothstep(apart,apart*1.18,gap);float wave=clamp(come*2.2-distance(at.xz,hub)*.045-more.y*.3+.2,0.,1.);gr*=wave*wave*(3.-2.*wave)*(1.+.5*sin(wave*3.14159)*(1.-wave));for(int i=0;i<${o.spread.length};i++)if(meadow[i].w>0.)gr*=smoothstep(.6,.75,distance(at.xz,meadow[i].xy)/meadow[i].z)` : ''};float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
       vec3 a=at.xyz${o.spread ? '*vec3(1.,gr,1.)' : ''}+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
       vec3 p=a+r*(position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*position.y*at.w*gr*pop*(1.+give+kb);vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform sampler2D map;uniform float dim,op,night;varying vec2 vUv;varying float tone,hh;

@@ -9,7 +9,7 @@ const line = (p) => p.flatMap((q) => [cut(q[0]), cut(q[1])]);
 
 export function layout() {
   const W = shapes();
-  const { trees, houses } = plan(W);
+  const { trees } = plan(W);
   const town = (t) => (t ? t.i : -1);
   return {
     towns: W.towns.map((t) => ({
@@ -46,6 +46,5 @@ export function layout() {
           cut(q.tone, 2),
         ]),
     ),
-    houses: W.towns.map((t) => houses.filter((q) => q.t === t).flatMap((q) => [cut(q.x, 2), cut(q.y, 2), cut(q.an, 2), cut(q.k)])),
   };
 }

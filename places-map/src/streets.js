@@ -1,9 +1,10 @@
-/* The ground of one town as it is: gardens, parks, pitches, woods, car parks and every street, painted over the plain fields
-   that ground.js gives a town seen from far off. `ppu` is how many pixels of the page a map unit takes in the view it is
-   for: from far off streets are drawn wider than they are, so that their pattern can be read. */
-import { box, rnd, trace } from './util.js';
+/* The ground of one town as it is: gardens, parks, pitches, woods, car parks and every street. `ppu` is how many pixels of
+   the page a map unit takes in the view it is for: from far off streets are drawn wider than they are, so that their pattern
+   can be read. The same hand paints it from its own file and from the little that the whole forest has of it (sketch.js). */
+import { box, cnv, rnd, trace } from './util.js';
 import { drawn, houseGap, rows, treeGap, treeSize, wide } from './stature.js';
 import { SLOPE } from './constants.js';
+import { CELL } from './sketch.js';
 
 /* the kinds of area and of way, by number: AREAS and WAYS in scripts/build-places-towns.js */
 const FILL = ['#cdd28b', '#b9d07d', '#a6cf69', '#b9d284', '#97b364', '#ced68c', '#a8925f', '#a5c479', '#c6d194', '#a3cb66', '#4f7a3d', '#cfc8b4', '#8cc452', '#d9bd86', '#b5ad6c', '#a9d25c', '#8fb596'];
@@ -27,6 +28,17 @@ const BESIDE = 0.55;
 export function lived(plan, reach = BESIDE) {
   const kept = (plan.lived ||= new Map());
   if (kept.has(reach)) return kept.get(reach);
+  if (plan.built) {
+    const { x, y, across, down, at } = plan.built;
+    const by = (a, b) => {
+      const [i, j, r] = [Math.floor((a - x) / CELL), Math.floor((b - y) / CELL), Math.round(reach / CELL)];
+      let many = 0;
+      for (let v = Math.max(0, j - r); v <= Math.min(down - 1, j + r); v++) for (let u = Math.max(0, i - r); u <= Math.min(across - 1, i + r); u++) many += at(v * across + u);
+      return many > 2;
+    };
+    kept.set(reach, by);
+    return by;
+  }
   const { x, y, n } = plan.homes;
   const grid = new Map();
   const key = (a, b) => Math.floor(a / reach) * 4096 + Math.floor(b / reach);
@@ -81,9 +93,24 @@ const PLATFORM = 0.62;
 /* the light, as ground.js has it: how far a shadow runs for each unit of height */
 const AWAY = [SLOPE[0], SLOPE[1]];
 
+/* where there are houses and gardens, from far off: the little grid of them, soft at its edges */
+function settled({ across, down, at }, colour) {
+  const c = cnv(across, down);
+  const g = c.getContext('2d');
+  g.fillStyle = colour;
+  for (let j = 0; j < down; j++)
+    for (let i = 0; i < across; i++) {
+      let n = i;
+      while (n < across && at(j * across + n)) n++;
+      if (n > i) g.fillRect(i, j, n - i, 1);
+      i = n;
+    }
+  return c;
+}
+
 /* `g` is in map units already. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
-export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
-  const { homes: h, trees: w, shapes, ways, areas } = t.plan;
+export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
+  const { homes: h, trees: w, shapes, ways, areas } = plan;
   const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
   const ring = (p) => {
     g.beginPath();
@@ -166,13 +193,20 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
   const calm = rows(houseGap(shown));
   /* every garden, in greens of its own; from far off they are all one soft green, for the pale streets to show against */
   const greens = ['#ccd79a', '#bdd083', '#d5d9a8', '#b4c97b'].map((c) => [mixed(c, '#ccd094', calm * 0.88), []]);
-  for (let i = 0; i < h.n; i++) if (on(h.y[i] - 0.4, h.y[i] + 0.4) && h.x[i] > sides[0] - 0.4 && h.x[i] < sides[1] + 0.4) greens[Math.floor(rnd(h.y[i], h.x[i]) * 4)][1].push(i);
+  for (let i = 0; i < h.n && !plan.built; i++) if (on(h.y[i] - 0.4, h.y[i] + 0.4) && h.x[i] > sides[0] - 0.4 && h.x[i] < sides[1] + 0.4) greens[Math.floor(rnd(h.y[i], h.x[i]) * 4)][1].push(i);
   for (const o of areas)
     if (UNDER.includes(o.kind)) {
       paint(o);
       await turn();
     }
   await turn();
+  if (plan.built) {
+    const { x, y, across, down } = plan.built;
+    const c = settled(plan.built, '#ccd094');
+    g.imageSmoothingEnabled = true;
+    g.drawImage(c, x, y, across * CELL, down * CELL);
+    c.width = c.height = 0;
+  }
   for (const [colour, list] of greens) {
     g.fillStyle = colour;
     g.beginPath();
@@ -239,7 +273,7 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
   await draw([3, 2, 1, 0], EDGE, rim);
   await draw([3, 2, 1, 0], ROAD, 0);
   /* through the forest and the fields a main road is no brighter than the ground: at night it is not lit there */
-  for (const [k, list] of quiet(t.plan).entries()) {
+  for (const [k, list] of quiet(plan).entries()) {
     g.strokeStyle = QUIET[k];
     for (const v of list) {
       if (!seen(v.box, 0.3)) continue;
