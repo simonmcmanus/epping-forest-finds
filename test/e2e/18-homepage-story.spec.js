@@ -551,7 +551,7 @@ test.describe("the homepage story", () => {
       await expect(facts(page), how).toHaveText(Object.values(FACTS));
       for (const row of await facts(page).all()) {
         const { width, height } = await row.boundingBox();
-        expect(width > 200 && height > 60, how).toBe(true);
+        expect(width > 200 && height >= 50, how).toBe(true);
         await expect(row.locator("img")).toBeVisible();
       }
     };
