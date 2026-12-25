@@ -11,11 +11,11 @@ const stop = (page, name) => page.locator(`.stop[data-stop="${name}"]`);
 // A forest that records what it is asked. `window.__forest.options.fail` makes it give up after opening.
 const STAND_IN = `
 window.HomeForest3d = { create: async (host) => {
-  const log = (window.__forest = { host, lit: [], walked: [], strolled: [], resized: 0, destroyed: false });
+  const log = (window.__forest = { host, lit: [], walked: [], strolled: [], resized: 0, destroyed: false, look: null });
   return {
     prepare: async () => true,
     open: async () => { host.stage.append(document.createElement("canvas")); return true; },
-    look: () => "Snaresbrook",
+    look: (look) => { log.look = look; return "Snaresbrook"; },
     light: (key, points) => log.lit.push([key, points.length]),
     walks: (list) => { (list || []).forEach((w) => { w.shown = w.line.length > 0; w.near = false; w.colour = w.shown ? "rgb(10, 20, 30)" : null; }); log.walked.push(!!list); },
     stroll: (i) => log.strolled.push(i),
@@ -97,7 +97,7 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".story-still")).toHaveCSS("opacity", "1");
   });
 
-  for (const [why, script] of [["does not arrive", null], ["gives up", STAND_IN.replace("return true; },\n    look", "setTimeout(() => host.onError(new Error(\"stopped\")), 50); return true; },\n    look")]]) {
+  for (const [why, script] of [["does not arrive", null], ["gives up", STAND_IN.replace("return true; },\n    look:", "setTimeout(() => host.onError(new Error(\"stopped\")), 50); return true; },\n    look:")]]) {
     test(`goes back to the still picture and plain cards when the forest ${why}`, async ({ page }) => {
       await page.addInitScript(() => { window.__homeForest3dForce = true; });
       await page.route("**/assets/home/forest-3d.js", (route) => (script ? route.fulfill({ contentType: "text/javascript", body: script }) : route.fulfill({ status: 404, body: "" })));
@@ -247,6 +247,113 @@ test.describe("the homepage story", () => {
     // Reading the query's `matches` before the page has drawn would swallow its change event, so wait on the call first.
     await expect.poll(() => page.evaluate(() => window.__forest.resized)).toBeGreaterThan(before);
     expect(await page.evaluate(() => window.__forest.host.dark())).toBe(true);
+  });
+
+  /* ---------- the room there is: the cookie banner, sideways and small phones ---------- */
+  const box = (locator) => locator.evaluate((el) => {
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    return { left, top, right, bottom };
+  });
+  const banner = (page) => page.locator("#cookieConsentBanner");
+  const card = (page, name) => stop(page, name).locator(".stop-card, .hero-intro, .ending").first();
+  /* where the page tells the forest to keep to, with the towns' name signs beside it, and how much of the signs it wants */
+  const forestRoom = (page) => page.evaluate(() => {
+    const { left, top, right, bottom } = window.__forest.host.insets();
+    const stage = document.querySelector(".story-back").getBoundingClientRect();
+    return { left, top, right: stage.width - right, bottom: stage.height - bottom, names: window.__forest.look.names };
+  });
+  const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  /* a press at the middle of a stop's main button lands on it, and it is all on the screen */
+  const reach = (page, name) => stop(page, name).locator(".cta-btn").first().evaluate((button) => {
+    const { left, top, width, height, bottom } = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    return top >= 0 && bottom <= innerHeight && !!hit && (hit === button || button.contains(hit));
+  });
+
+  for (const [width, height] of [[390, 844], [390, 664], [1280, 720]]) {
+    test(`with the cookie banner showing at ${width}x${height}, every stop's button can be pressed, and the cards settle down once it is answered`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      const asked = await box(banner(page));
+      expect((await box(page.locator(".cue"))).bottom, "Scroll to explore").toBeLessThanOrEqual(asked.top);
+      for (const name of STOPS) {
+        await scrollToStop(page, name);
+        await expect.poll(() => reach(page, name), { message: name, timeout: 5000 }).toBe(true);
+        if (name === "start" || name === "news") continue;
+        expect((await box(card(page, name))).bottom, name).toBeLessThanOrEqual(asked.top);
+        expect((await forestRoom(page)).bottom, `the forest at ${name}`).toBeLessThanOrEqual(asked.top);
+      }
+      await scrollToStop(page, "trees");
+      const before = { card: await box(card(page, "trees")), stop: await box(stop(page, "trees")), forest: await forestRoom(page) };
+      await banner(page).getByRole("button", { name: "Decline" }).click();
+      await expect.poll(async () => (await box(card(page, "trees"))).bottom).toBeGreaterThan(before.card.bottom);
+      await expect.poll(async () => (await forestRoom(page)).bottom).toBeGreaterThan(before.forest.bottom);
+      expect(await box(stop(page, "trees")), "the page itself stays where it is").toEqual(before.stop);
+      expect(await reach(page, "trees")).toBe(true);
+    });
+  }
+
+  for (const [width, height] of [[844, 390], [932, 430], [1024, 500]]) {
+    test(`on a phone held sideways at ${width}x${height}, the words and each card stand beside the forest`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(() => localStorage.setItem("ff-cookie-consent", "denied"));
+      await withForest(page);
+      for (const name of ["start", "nature", "food", "train", "tag", "walks"]) {
+        await scrollToStop(page, name);
+        const words = await box(card(page, name));
+        expect(words.top, `${name}, from the top`).toBeGreaterThanOrEqual(0);
+        expect(words.bottom, `${name}, to the foot`).toBeLessThanOrEqual(height);
+        expect(words.right, `${name}, beside the forest`).toBeLessThan(width / 2);
+        expect(apart(words, await forestRoom(page)), `${name} and the forest's names`).toBe(true);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+  }
+
+  test("a card too tall for the screen scrolls past whole, its heading first and its button last", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.addInitScript(() => localStorage.setItem("ff-cookie-consent", "denied"));
+    await withForest(page);
+    const trees = card(page, "trees");
+    const seen = { heading: false, button: false };
+    const top = await trees.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    for (let y = top - 340; y < top + 460; y += 40) {
+      await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), y);
+      const [at, heading] = [await box(trees), await box(trees.locator("h2"))];
+      seen.heading ||= heading.top >= 0 && heading.bottom <= 360;
+      seen.button ||= await reach(page, "trees");
+      expect(Math.abs(at.top - (top - y)), "it moves with the page").toBeLessThan(2);
+    }
+    expect(seen).toEqual({ heading: true, button: true });
+  });
+
+  for (const [width, height] of [[360, 640], [375, 667], [320, 568]]) {
+    test(`on a small phone at ${width}x${height}, the opening words stay clear of the forest's name signs`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      for (const answered of [false, true]) {
+        if (answered) await banner(page).getByRole("button", { name: "Decline" }).click();
+        const words = await box(card(page, "start"));
+        await expect.poll(async () => apart(words, await forestRoom(page)), `banner answered: ${answered}`).toBe(true);
+        const room = await forestRoom(page);
+        /* where there is too little room for twelve signs, the forest stands there without them */
+        if (room.bottom - room.top < 240) expect(room.names).toBe(0);
+        expect(words.right).toBeLessThanOrEqual(width);
+      }
+    });
+  }
+
+  test("with large text nothing is cut off at the sides, and every button can still be reached", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withForest(page);
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    for (const name of STOPS) {
+      await stop(page, name).locator(".cta-btn").first().focus();
+      await expect.poll(() => reach(page, name), { message: name, timeout: 5000 }).toBe(true);
+      const { left, right } = await box(card(page, name));
+      expect(left >= 0 && right <= 390, name).toBe(true);
+    }
   });
 
   // The stops as a device without 3D shows them.

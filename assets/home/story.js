@@ -17,7 +17,6 @@
   const status = $("#storyStatus");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const dark = matchMedia("(prefers-color-scheme: dark)");
-  const phone = () => innerWidth < 900;
   const fmt = (n) => n.toLocaleString("en-GB");
 
   const BASE = "/assets/home/story/";
@@ -27,9 +26,12 @@
   const LEAVE_MS = 450;
   const WALK_TURN_MS = 4600;
   const TAG = "6664";
+  /* the least of the screen that the opening's forest is given, and what the twelve towns' name signs need of it */
+  const LEAST = 160;
+  const SIGNS = { wide: 340, high: 250 };
 
   /* ---------- the stops: what the camera looks at, what is lit, and whose streets it needs ---------- */
-  const WIDE = { yaw: -0.62, pitch: 0.7, share: [1.02, 1.03] };
+  const WIDE = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.95] };
   const STOPS = {
     start: { names: 1 },
     nature: { light: "nature", sub: "wild" },
@@ -193,18 +195,49 @@
     }
   }
 
+  /* ---------- the room there is: which layout the stylesheet has chosen, what the cookie banner takes of the screen's foot while
+     it is asked, and how tall each card is ---------- */
+  const hero = steps[0].firstElementChild;
+  const cue = $(".cue");
+  let stacked = false;
+  let asked = 0;
+  function settle() {
+    const styles = getComputedStyle(html);
+    stacked = styles.getPropertyValue("--story-layout").trim() === "stacked";
+    asked = parseFloat(styles.getPropertyValue("--consent-space")) || 0;
+    const h = back.clientHeight;
+    for (const s of steps.slice(1, -1)) {
+      const high = s.firstElementChild.offsetHeight;
+      s.style.setProperty("--card-high", `${high}px`);
+      /* a ride's card is what the scrolling drives, so it always waits */
+      s.classList.toggle("is-tall", !s.classList.contains("ride") && high + 16 > h);
+    }
+    story.classList.toggle("no-cue", cue.offsetTop - asked < hero.offsetTop + hero.offsetHeight + 8);
+  }
+  const resettle = () => {
+    settle();
+    if (live) onScroll();
+  };
+  settle();
+  new MutationObserver(resettle).observe(html, { attributes: true, attributeFilter: ["style"] });
+
   /* ---------- where the forest sits: what each stop leaves clear of its card ---------- */
   function clear(i) {
-    const w = back.clientWidth;
     const h = back.clientHeight;
     const card = steps[i].firstElementChild;
-    if (!phone()) {
-      const gutter = Math.max(24, (w - 1300) / 2);
-      return { left: gutter + (i ? card.offsetWidth : Math.min(w * 0.33, 480)) + 24, right: 10, top: 16, bottom: 10 };
+    if (!stacked) return { left: card.offsetLeft + card.offsetWidth + 24, right: 10, top: 16, bottom: 10 + asked };
+    if (i === 0) {
+      /* under the words, and above the cue. On a small phone it would sooner be partly behind the banner than too small to see */
+      const top = Math.min(hero.offsetTop + hero.offsetHeight, h - 48);
+      return { left: 0, right: 0, top, bottom: Math.max(0, Math.min((story.classList.contains("no-cue") ? 16 : 58) + asked, h - top - LEAST)) };
     }
-    if (i === 0) return { left: 0, right: 0, top: Math.min(card.offsetHeight + card.offsetTop, h * 0.56), bottom: 58 };
-    if (i === steps.length - 1) return { left: 0, right: 0, top: 20, bottom: h * 0.35 };
-    return { left: 0, right: 0, top: stops[i].light ? 46 : 8, bottom: Math.min(card.offsetHeight, h * 0.58) + 16 };
+    if (i === steps.length - 1) return { left: 0, right: 0, top: 20, bottom: Math.max(h * 0.35, asked) };
+    return { left: 0, right: 0, top: stops[i].light ? 46 : 8, bottom: Math.min(card.offsetHeight + 16 + asked, h * 0.72) };
+  }
+  /* how much of the towns' names is wanted: none where they have not the room */
+  function named(i) {
+    const { left, top, right, bottom } = clear(i);
+    return stops[i].names && back.clientWidth - left - right >= SIGNS.wide && back.clientHeight - top - bottom >= SIGNS.high ? 1 : 0;
   }
   /* where the scroll has got to: `k` is how far through stop `i` we are, and `t` how far on the way to the one after it */
   function along() {
@@ -219,15 +252,14 @@
   }
 
   /* ---------- the camera ---------- */
-  const seen = (n) => (stops[n] === STOPS.trees && sub ? null : stops[n].look) || (phone() ? {} : WIDE);
+  const seen = (n) => (stops[n] === STOPS.trees && sub ? null : stops[n].look) || (stacked ? {} : WIDE);
   function steer() {
     if (!api) return;
     /* the forest grows whole and at a distance first, wherever the page has been scrolled to meanwhile */
-    if (!grown) return void api.look({ mix: [[seen(0), 0, clear(0)], [seen(0), 0, clear(0)], 0], names: 1 });
+    if (!grown) return void api.look({ mix: [[seen(0), 0, clear(0)], [seen(0), 0, clear(0)], 0], names: named(0) });
     const { i, k, t } = along();
     const j = Math.min(i + 1, steps.length - 1);
     const at = steps.indexOf(stopOf("tag"));
-    const named = (n) => stops[n].names || 0;
     const a = clear(i);
     const b = clear(j);
     insets = Object.fromEntries(Object.keys(a).map((key) => [key, a[key] + (b[key] - a[key]) * t]));
@@ -246,7 +278,7 @@
   let soon = 0;
   function ahead() {
     clearTimeout(soon);
-    soon = setTimeout(() => api?.ahead([...new Set([step, step + 1, step + 2].flatMap((n) => stops[n]?.streets || []))].slice(0, phone() ? 5 : 6)), 350);
+    soon = setTimeout(() => api?.ahead([...new Set([step, step + 1, step + 2].flatMap((n) => stops[n]?.streets || []))].slice(0, stacked ? 5 : 6)), 350);
   }
 
   /* ---------- the signs ---------- */
@@ -398,7 +430,7 @@
     if (!t) return paid(true);
     const box = back.getBoundingClientRect();
     const at = [t.at[0] + box.left, t.at[1] + box.top];
-    const size = phone() ? 84 : 116;
+    const size = Math.min(innerWidth, innerHeight) < 600 ? 84 : 116;
     const up = [at[0], at[1] - size * 0.95];
     const to = ([x, y], s = 1) => `translate(${x}px, ${y}px) scale(${s})`;
     const mover = make("mover", 0, 0, `<div class="story-coin"><img src="${BASE}coin-front.webp" alt=""><img src="${BASE}coin-back.webp" alt=""></div>`);
@@ -446,7 +478,7 @@
   function walk() {
     if (!api || !inView) return;
     steer();
-    const mid = innerHeight * (phone() ? 0.7 : 0.55);
+    const mid = innerHeight * (stacked ? 0.7 : 0.55);
     let at = 0;
     steps.forEach((s, i) => { if (s.getBoundingClientRect().top < mid) at = i; });
     if (at === step) return;
@@ -598,7 +630,11 @@
       api.resize();
       onScroll();
     };
-    if ("ResizeObserver" in window) new ResizeObserver(refit).observe(back);
+    if ("ResizeObserver" in window) {
+      const cards = new ResizeObserver(resettle);
+      steps.forEach((s) => cards.observe(s.firstElementChild));
+      new ResizeObserver(() => { settle(); refit(); }).observe(back);
+    }
     dark.addEventListener?.("change", refit);
     const begin = () => (window.requestIdleCallback || setTimeout)(() => start().catch(fail), { timeout: 3000 });
     if (document.readyState === "complete") begin();
