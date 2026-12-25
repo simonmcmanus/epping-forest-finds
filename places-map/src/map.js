@@ -888,7 +888,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* the whole view has it: now what one looks at, unless the view is still on its way or turns with the reader */
     const grain = Math.min(SHARPEST, grainOf());
     if (grain < near.scale * FINER) return drop(fore);
-    if (gliding || turning()) return;
+    if (turning()) return;
+    /* where frames are slow the last one can still count as a move when this comes: it is looked at again, or it would never be made */
+    if (gliding) {
+      attended = '';
+      return;
+    }
     const [a, b, c, d] = inView(0.14, FROM);
     /* with more of it than there are pixels for, half of that comes off its size and half off its grain */
     const less = Math.min(1, Math.sqrt(Math.sqrt(SPOTTED[i] / ((c - a) * (d - b))) / grain));
