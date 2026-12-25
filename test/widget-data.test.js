@@ -121,7 +121,7 @@ test("a walk lists the veteran-tree checkpoints that pay a coin", () => {
 });
 
 test("Central line stations say so, and other stations claim no line", () => {
-  for (const name of ["Epping", "Theydon Bois", "Debden", "Loughton", "Buckhurst Hill", "Roding Valley", "South Woodford", "Snaresbrook", "Woodford", "Wanstead", "Leytonstone"]) {
+  for (const name of ["Epping", "Theydon Bois", "Debden", "Loughton", "Buckhurst Hill", "Roding Valley", "South Woodford", "Snaresbrook", "Woodford", "Wanstead", "Leytonstone", "Leyton"]) {
     assert.equal(data.items.find((entry) => entry.station && entry.name === name).line, "Central line", name);
   }
   for (const name of ["Chingford", "Wanstead Park", "Leytonstone High Road"]) {

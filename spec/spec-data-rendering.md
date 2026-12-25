@@ -1429,6 +1429,8 @@ Filter groups (defined by `FILTER_GROUPS` in `js/categories.js`, the single sour
 | 📍 Locations | Churches, Education, Medical sites, Campsites, Courts, Gyms, Leisure |
 | ✨ Stories | Legends, Literature, Film & TV, Art |
 
+National Rail includes Overground stations. A station where the Underground meets a rail or Overground line (`RAIL_AND_UNDERGROUND_STATION_NAMES`, `js/categories.js`) is on both the Underground and National Rail filters, and is labelled and pinned as Underground. A stop on a visitor railway is not a station on either filter.
+
 Courts, Gyms and Leisure match the place's `category` (`court`, `gym`, `leisure`) and have their own `/find/` and `/nearby/` pages. A set saved before these three chips existed that held every other category still reads as Everything; sets saved since carry a version and are kept as chosen (`js/filter-state.js`).
 
 The History chip also lists any place whose `historic` or `heritage` property is set and not `no`, and any place flagged `historyChip: true` (`isHistoryCategory`, `js/categories.js`).

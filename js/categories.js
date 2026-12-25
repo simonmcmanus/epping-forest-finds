@@ -960,6 +960,7 @@ const UNDERGROUND_STATION_NAMES = new Set([
   "snaresbrook",
   "south woodford",
   "theydon bois",
+  "walthamstow central",
   "wanstead",
   "west acton",
   "white city",
@@ -1007,8 +1008,12 @@ function isUndergroundCategory(place) {
   return name.length > 0 && UNDERGROUND_STATION_NAMES.has(name);
 }
 
+// Stations where the Underground meets a rail or Overground line: both filters list them.
+const RAIL_AND_UNDERGROUND_STATION_NAMES = new Set(["blackhorse road", "walthamstow central"]);
+
 function isNationalRailCategory(place) {
-  return isTrainCategory(place) && !isUndergroundCategory(place);
+  if (!isTrainCategory(place)) return false;
+  return !isUndergroundCategory(place) || RAIL_AND_UNDERGROUND_STATION_NAMES.has(normalizePlaceName(place));
 }
 
 function isParkingCategory(place) {

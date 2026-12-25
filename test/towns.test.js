@@ -332,6 +332,30 @@ test("Leyton Midland Road station is in Leyton", () => {
   assert.equal(townForPoint(towns, Number(station.longitude), Number(station.latitude))?.slug, "leyton");
 });
 
+test("the National Rail and Underground filters list the stations in and beside the new towns", () => {
+  const towns = loadTowns(ROOT);
+  const places = loadPlaces(RULES, ROOT);
+  const listed = (key) => new Set(places.filter((place) => RULES.matchesPlaceFilter(place, key)).map((place) => place.name));
+  const rail = listed("national_rail");
+  const underground = listed("underground");
+  for (const name of ["St James Street", "Blackhorse Road", "Lea Bridge", "Waltham Cross", "Walthamstow Central"]) {
+    assert.ok(rail.has(name), `${name} is under National Rail`);
+  }
+  for (const name of ["Walthamstow Central", "Blackhorse Road", "Leyton"]) assert.ok(underground.has(name), `${name} is under Underground`);
+  assert.ok(!rail.has("Leyton"), "Leyton is on the Underground only");
+  // The Royal Gunpowder Mills visitor railway is not a passenger service.
+  for (const name of ["Powdermill Cut", "Long Walk", "Royal Gunpowder Mills Railway"]) assert.ok(!rail.has(name), `${name} is not a station`);
+
+  const townOf = (name) => {
+    const station = places.find((place) => place.category === "station" && place.name === name);
+    return townForPoint(towns, station.longitude, station.latitude)?.slug;
+  };
+  assert.deepEqual(
+    ["St James Street", "Blackhorse Road", "Walthamstow Central", "Lea Bridge", "Leyton"].map(townOf),
+    ["walthamstow", "walthamstow", "walthamstow", "leyton", "leyton"],
+  );
+});
+
 test("the Willow Trail start (Connaught Water) resolves to High Beach through the town lookup", () => {
   const towns = loadTowns(ROOT);
   assert.equal(townForPoint(towns, 0.025054, 51.637367).slug, "high-beach");

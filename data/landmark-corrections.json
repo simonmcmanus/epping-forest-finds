@@ -150,6 +150,28 @@
       "source": "https://www.homiesondonkeys.com/",
       "verifiedOn": "2026-12-20",
       "reason": "OSM spells the name 'Homies on Donkies'; the restaurant's own website and the hand-added duplicate spell it 'Homies on Donkeys'. Name corrected when the two records were merged."
+    },
+    "node/9968666754": {
+      "properties": {
+        "name": "Powdermill Cut",
+        "category": "attraction",
+        "categoryLabel": "Heritage Railway Stop",
+        "railway": null
+      },
+      "source": "https://www.openstreetmap.org/node/9968666754",
+      "verifiedOn": "2026-12-25",
+      "reason": "A stop on the Royal Gunpowder Mills visitor railway (operator Royal Gunpowder Mills, usage=tourism), not a passenger station."
+    },
+    "node/9968666772": {
+      "properties": {
+        "name": "Long Walk",
+        "category": "attraction",
+        "categoryLabel": "Heritage Railway Stop",
+        "railway": null
+      },
+      "source": "https://www.openstreetmap.org/node/9968666772",
+      "verifiedOn": "2026-12-25",
+      "reason": "A stop on the Royal Gunpowder Mills visitor railway (operator Royal Gunpowder Mills, usage=tourism), not a passenger station."
     }
   },
   "mergedDuplicates": {
