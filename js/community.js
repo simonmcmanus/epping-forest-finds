@@ -4413,7 +4413,7 @@ function communityCategoryIconHtml(key) {
     const place = findPlaceByHashKey(key.slice("place:".length));
     if (place) {
       const icon = landmarkEmoji(place);
-      html = icon.startsWith("<img") ? icon.replace('class="app-icon"', 'class="app-icon community-log-cat-icon"') : escapeHtml(icon);
+      html = icon.startsWith("<img") ? icon.replace('class="app-icon', 'class="app-icon community-log-cat-icon') : escapeHtml(icon);
     }
   }
   return html;
