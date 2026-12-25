@@ -1502,7 +1502,10 @@
       "note": "A long, spread-out walk across several towns: the stops are far apart.",
       "towns": [
         "wanstead",
-        "chingford"
+        "leytonstone",
+        "chingford",
+        "leyton",
+        "walthamstow"
       ],
       "start": {
         "name": "Wanstead Flats Bandstand and Jubilee Ponds",

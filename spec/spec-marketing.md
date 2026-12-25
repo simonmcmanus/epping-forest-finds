@@ -55,10 +55,10 @@ and none of them know where the veteran trees, the gates, or the cattle are.
 
 **What makes it different, in order of distinctiveness:**
 
-1. **55,797 notable trees.** Of them, 24,906 veteran trees make up the complete
+1. **72,115 notable trees.** Of them, 24,906 veteran trees make up the complete
    Veteran Tree Register, searchable by physical tag number, with navigation to
    individual trees and estimated ages. The rest are public and protected trees
-   in the four beta towns, which have no tag and are not in the register.
+   in the six beta tree towns, which have no tag and are not in the register.
 2. **It works with no signal.** Downloaded map data remains available offline.
 3. **Grazing cattle positions.** GPS collar data from the Nofence open API is
    refreshed periodically over the network; offline positions may be out of date.
@@ -80,11 +80,11 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 55,797 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.
+> A free, offline map of Epping Forest, open to everyone. Find 72,115 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
-> Explore 55,797 notable trees in Epping Forest. Find the 24,906 veteran trees by
+> Explore 72,115 notable trees in Epping Forest. Find the 24,906 veteran trees by
 > tag number, navigate to them and see estimated ages, on an offline map.
 
 ### 3.4 Pillar headings and bodies
@@ -99,7 +99,7 @@ Epping Forest." so the first line leads.
 > See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
 
 **Everything else you need out there**
-> 9,162 paths and bridleways. 1,301 pubs, cafés and shops. 1,597 car parks,
+> 9,162 paths and bridleways. 1,316 pubs, cafés and shops. 1,597 car parks,
 > benches, toilets and gates. 1,106 bus stops and stations. All within walking
 > distance of the forest.
 
@@ -136,9 +136,9 @@ The counts in §3.4 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
-| 55,797 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
+| 72,115 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
-| 1,301 food & drink | feature count, `data/local-landmarks-food.geojson` |
+| 1,316 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
 | 1,106 transport | feature count, `data/local-landmarks-transport.geojson` |
 
@@ -483,7 +483,7 @@ The homepage and the weekly ledger currently do not link to each other. They
 should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
-The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the nine
+The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the twelve
 `/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
 `assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
 
@@ -892,7 +892,7 @@ postcode, then an id fragment). Plaques have their own committed index,
 `data/business-slugs.json` (which holds no plaque, so nothing that links
 businesses to `/find/` can meet one); `test/business-slugs.test.js` fails when
 it goes stale. That file is slim because the app downloads it at boot: only
-`slug`, `id` and `name` per plaque. The page details (`blue`, `subject`,
+`slug`, `id` and `name` per plaque, one plaque per line. The page details (`blue`, `subject`,
 `scheme`, `inscription`, `town`, `sources`, `externalLinks`, address, coordinates,
 summary) are rebuilt at build time from the folklore data by
 `buildPlaqueIndex()` (`scripts/regenerate-business-slugs.js`), never shipped to

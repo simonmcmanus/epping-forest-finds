@@ -87,7 +87,7 @@ function updateHomepage(html, counts, inventory = buildInventory(ROOT)) {
     /(data-inventory-always[\s\S]*?<strong>)[\d,]+(<\/strong>)/,
     `$1${formatCount(inventory.alwaysShown.count)}$2`
   );
-  out = out.replace(/[\d,]+(?= notable trees)/g, formatCount(counts.trees));
+  out = out.replace(/[\d,]+(?=(?:<\/strong>)? notable trees)/g, formatCount(counts.trees));
   out = out.replace(/\d[\d,]*(?= veteran trees)/g, formatCount(counts.veteranTrees));
   return out;
 }

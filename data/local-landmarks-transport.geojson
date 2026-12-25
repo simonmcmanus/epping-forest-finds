@@ -3456,39 +3456,6 @@
     },
     {
       "type": "Feature",
-      "id": "node/469765570",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0030727,
-          51.5891893
-        ]
-      },
-      "properties": {
-        "id": "node/469765570",
-        "osmType": "node",
-        "osmId": 469765570,
-        "name": "Hail & Ride Bisterne Avenue",
-        "category": "bus_stop",
-        "categoryLabel": "Bus Stop",
-        "amenity": null,
-        "shop": null,
-        "highway": "bus_stop",
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "distanceToForestBoundaryMetres": 1163.6,
-        "distanceLimitFromForestBoundaryMetres": 1166.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "node/469765656",
       "geometry": {
         "type": "Point",
@@ -9127,39 +9094,6 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 940.2,
-        "distanceLimitFromForestBoundaryMetres": 1166.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "node/469770325",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0005185,
-          51.5890789
-        ]
-      },
-      "properties": {
-        "id": "node/469770325",
-        "osmType": "node",
-        "osmId": 469770325,
-        "name": "Hail & Ride Avon Road",
-        "category": "bus_stop",
-        "categoryLabel": "Bus Stop",
-        "amenity": null,
-        "shop": null,
-        "highway": "bus_stop",
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "distanceToForestBoundaryMetres": 1158.0,
         "distanceLimitFromForestBoundaryMetres": 1166.7
       }
     },
@@ -36225,72 +36159,6 @@
     },
     {
       "type": "Feature",
-      "id": "node/9968666754",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.013182,
-          51.6995763
-        ]
-      },
-      "properties": {
-        "id": "node/9968666754",
-        "osmType": "node",
-        "osmId": 9968666754,
-        "name": "Powdermill Cut",
-        "category": "station",
-        "categoryLabel": "Train Station",
-        "amenity": null,
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": "station",
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "distanceToForestBoundaryMetres": 839.9,
-        "distanceLimitFromForestBoundaryMetres": 1166.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "node/9968666772",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0121029,
-          51.6941835
-        ]
-      },
-      "properties": {
-        "id": "node/9968666772",
-        "osmType": "node",
-        "osmId": 9968666772,
-        "name": "Royal Gunpowder Mills Railway",
-        "category": "station",
-        "categoryLabel": "Train Station",
-        "amenity": null,
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": "station",
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "distanceToForestBoundaryMetres": 1080.5,
-        "distanceLimitFromForestBoundaryMetres": 1166.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "way/29997559",
       "geometry": {
         "type": "Point",
@@ -36517,6 +36385,138 @@
         "phone": null,
         "address": "1a Hall Lane, London E4 8HH",
         "distanceToForestBoundaryMetres": 1141.6,
+        "distanceLimitFromForestBoundaryMetres": 1166.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/st-james-street-station",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0322047,
+          51.5811716
+        ]
+      },
+      "properties": {
+        "id": "manual/st-james-street-station",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "St James Street",
+        "category": "station",
+        "categoryLabel": "Train Station",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": "station",
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1702.0,
+        "distanceLimitFromForestBoundaryMetres": 1166.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/blackhorse-road-station",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0416453,
+          51.5867174
+        ]
+      },
+      "properties": {
+        "id": "manual/blackhorse-road-station",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Blackhorse Road",
+        "category": "station",
+        "categoryLabel": "Train Station",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": "station",
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1768.6,
+        "distanceLimitFromForestBoundaryMetres": 1166.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/lea-bridge-station",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0371218,
+          51.5667512
+        ]
+      },
+      "properties": {
+        "id": "manual/lea-bridge-station",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Lea Bridge",
+        "category": "station",
+        "categoryLabel": "Train Station",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": "station",
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 2057.6,
+        "distanceLimitFromForestBoundaryMetres": 1166.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-cross-station",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0264754,
+          51.6847637
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-cross-station",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Waltham Cross",
+        "category": "station",
+        "categoryLabel": "Train Station",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": "station",
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 2518.0,
         "distanceLimitFromForestBoundaryMetres": 1166.7
       }
     }

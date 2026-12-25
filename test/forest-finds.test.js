@@ -30840,7 +30840,7 @@ test("walking near town trees fetches only the cells the ring touches, never the
   });
 });
 
-test("a ring well away from the four towns asks for no town tree file", async () => {
+test("a ring well away from the six towns asks for no town tree file", async () => {
   const fetched = [];
   await withTownTreeData(fetched, async () => {
     app.townTreeEntriesWithin(51.70, 0.05, 400);
