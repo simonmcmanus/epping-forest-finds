@@ -511,6 +511,24 @@
   to = "/nearby/"
   status = 301
 
+# was node/12847089792 at 51.5700613,-0.0084509
+[[redirects]]
+  from = "/find/gjana-bakery/"
+  to = "/nearby/"
+  status = 301
+
+# was node/13717333242 at 51.5754985,-0.0133038
+[[redirects]]
+  from = "/find/capital-fruit-market/"
+  to = "/nearby/"
+  status = 301
+
+# was way/460135884 at 51.5782569,-0.0066076
+[[redirects]]
+  from = "/find/nan-thai/"
+  to = "/nearby/"
+  status = 301
+
 # Places merged as duplicates or renamed: their old /find/<slug>/ pages move to the
 # record's current page. Permanent, so search results and bookmarks follow the record.
 # Each block names the old record (id and position) so test/find-redirects.test.js can check

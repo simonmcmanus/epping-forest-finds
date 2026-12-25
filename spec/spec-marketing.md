@@ -99,8 +99,8 @@ Epping Forest." so the first line leads.
 > See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
 
 **Everything else you need out there**
-> 9,162 paths and bridleways. 1,319 pubs, cafés and shops. 1,597 car parks,
-> benches, toilets and gates. 1,108 bus stops and stations. All within walking
+> 9,162 paths and bridleways. 1,316 pubs, cafés and shops. 1,597 car parks,
+> benches, toilets and gates. 1,106 bus stops and stations. All within walking
 > distance of the forest.
 
 ### 3.5 Short forms
@@ -138,9 +138,9 @@ The counts in §3.4 are real values from the current checkout:
 | --- | --- |
 | 72,115 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
-| 1,319 food & drink | feature count, `data/local-landmarks-food.geojson` |
+| 1,316 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
-| 1,108 transport | feature count, `data/local-landmarks-transport.geojson` |
+| 1,106 transport | feature count, `data/local-landmarks-transport.geojson` |
 
 **The homepage must never be able to quote a stale number.** `spec.md` states
 approximately 500 food, 1,100 facilities and 520 transport features — all three

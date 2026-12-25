@@ -8090,39 +8090,6 @@
     },
     {
       "type": "Feature",
-      "id": "node/12847089792",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0084509,
-          51.5700613
-        ]
-      },
-      "properties": {
-        "id": "node/12847089792",
-        "osmType": "node",
-        "osmId": 12847089792,
-        "name": "Gjana Bakery",
-        "category": "cafe",
-        "categoryLabel": "Café",
-        "amenity": "cafe",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "645 High Road Leyton, London",
-        "distanceToForestBoundaryMetres": 399.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "node/12890535260",
       "geometry": {
         "type": "Point",
@@ -9309,39 +9276,6 @@
         "phone": null,
         "address": "151 Tilbury Road",
         "distanceToForestBoundaryMetres": 399.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "node/13717333242",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0133038,
-          51.5754985
-        ]
-      },
-      "properties": {
-        "id": "node/13717333242",
-        "osmType": "node",
-        "osmId": 13717333242,
-        "name": "Capital Fruit Market",
-        "category": "greengrocer",
-        "categoryLabel": "Greengrocer",
-        "amenity": null,
-        "shop": "greengrocer",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "500 Hoe Street, London",
-        "distanceToForestBoundaryMetres": 412.3,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -13776,39 +13710,6 @@
         "distanceToForestBoundaryMetres": 136.9,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo-Su 12:00-23:00"
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "way/460135884",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0066076,
-          51.5782569
-        ]
-      },
-      "properties": {
-        "id": "way/460135884",
-        "osmType": "way",
-        "osmId": 460135884,
-        "name": "Nan Thai",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "764 Lea Bridge Road, London E17 9DN",
-        "distanceToForestBoundaryMetres": 143.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {

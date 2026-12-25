@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24",
+  "generatedAt": "2026-12-25",
   "entries": [
     {
       "slug": "042",
@@ -2816,22 +2816,6 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/679216824"
-    },
-    {
-      "slug": "capital-fruit-market",
-      "key": "shops",
-      "groupKey": "food",
-      "name": "Capital Fruit Market",
-      "address": "500 Hoe Street, London",
-      "phone": null,
-      "website": null,
-      "lat": 51.5754985,
-      "lon": -0.0133038,
-      "distanceToForestBoundaryMetres": 412.3,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "node/13717333242"
     },
     {
       "slug": "caramelize-catering",
@@ -7123,22 +7107,6 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/gina-s-patisserie"
-    },
-    {
-      "slug": "gjana-bakery",
-      "key": "cafes",
-      "groupKey": "food",
-      "name": "Gjana Bakery",
-      "address": "645 High Road Leyton, London",
-      "phone": null,
-      "website": null,
-      "lat": 51.5700613,
-      "lon": -0.0084509,
-      "distanceToForestBoundaryMetres": 399.3,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "node/12847089792"
     },
     {
       "slug": "glade-food-and-wine-ltd",
@@ -12703,22 +12671,6 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/namak"
-    },
-    {
-      "slug": "nan-thai",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Nan Thai",
-      "address": "764 Lea Bridge Road, London E17 9DN",
-      "phone": null,
-      "website": null,
-      "lat": 51.5782569,
-      "lon": -0.0066076,
-      "distanceToForestBoundaryMetres": 143.7,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "way/460135884"
     },
     {
       "slug": "nando-s-974302",

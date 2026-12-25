@@ -3456,39 +3456,6 @@
     },
     {
       "type": "Feature",
-      "id": "node/469765570",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0030727,
-          51.5891893
-        ]
-      },
-      "properties": {
-        "id": "node/469765570",
-        "osmType": "node",
-        "osmId": 469765570,
-        "name": "Hail & Ride Bisterne Avenue",
-        "category": "bus_stop",
-        "categoryLabel": "Bus Stop",
-        "amenity": null,
-        "shop": null,
-        "highway": "bus_stop",
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "distanceToForestBoundaryMetres": 1163.6,
-        "distanceLimitFromForestBoundaryMetres": 1166.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "node/469765656",
       "geometry": {
         "type": "Point",
@@ -9127,39 +9094,6 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 940.2,
-        "distanceLimitFromForestBoundaryMetres": 1166.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "node/469770325",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0005185,
-          51.5890789
-        ]
-      },
-      "properties": {
-        "id": "node/469770325",
-        "osmType": "node",
-        "osmId": 469770325,
-        "name": "Hail & Ride Avon Road",
-        "category": "bus_stop",
-        "categoryLabel": "Bus Stop",
-        "amenity": null,
-        "shop": null,
-        "highway": "bus_stop",
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "distanceToForestBoundaryMetres": 1158.0,
         "distanceLimitFromForestBoundaryMetres": 1166.7
       }
     },
