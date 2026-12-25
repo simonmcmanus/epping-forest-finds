@@ -647,7 +647,8 @@ test.describe("The 3D Places map, real engine", () => {
         // The forest is not made behind it: only this town's own pictures were asked for.
         expect(await page.evaluate(() => placesMap3d.map.has("forest"))).toBe(false);
         const own = await page.evaluate(() => placesMap3d.map.monuments("loughton").map(({ id }) => id));
-        expect([...pictures].sort()).toEqual(["cows", "trees", ...own].sort());
+        // Standing by itself it also has the small clouds that its railway goes into.
+        expect([...pictures].sort()).toEqual(["cows", "trees", ...own, ...(path === "/places/loughton/" ? ["clouds"] : [])].sort());
         return;
       }
       // Until something changes: it is seen from nearer.

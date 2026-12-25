@@ -431,7 +431,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* one town, to stand by itself */
   async function alone3d(t) {
-    await Promise.all([town(t.slug), block(t)]);
+    /* a railway goes into a small cloud at the edges of its land. Without that picture the town is there all the same */
+    const lines = W.routes.some((r) => r.trains && r.runs.some((s) => s.t === t));
+    await Promise.all([town(t.slug), block(t), lines && art.load(['clouds']).catch(ignore)]);
     if (!land.small) await detail(t, true);
     if (land.small) t.mesh.material[0].map = land.small;
     if (t.made) return;
