@@ -154,8 +154,9 @@ test.describe("with motion", () => {
     await page.locator("#inspectorBack").click();
     await settled(page);
     await waitForUiToSettle(page);
-    await expect(page.locator("#inspectorBody .town-about")).toHaveCount(0);
-    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .town-about:not(.forest-about)")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("#inspectorBody .town-row").first()).toBeVisible();
   });
 });
 
@@ -169,7 +170,8 @@ test.describe("with reduced motion", () => {
     await page.locator(".town-row").first().click();
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await page.locator("#inspectorBack").click();
-    await expect(page.locator("#inspectorBody .town-about")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .town-about:not(.forest-about)")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/places\/$/);
     expect(await slides(page)).toBe(0);
     await settled(page);
   });

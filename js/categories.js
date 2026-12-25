@@ -433,6 +433,18 @@ const ICON_PATHS = {
   "town-leytonstone-sign": "data/icons/town-leytonstone-sign.png",
   "town-leytonstone-sign-no-post": "data/icons/town-leytonstone-sign-no-post.png",
   "town-leytonstone-badge": "data/icons/town-leytonstone-badge.png",
+  "town-walthamstow": "data/icons/town-walthamstow.png",
+  "town-walthamstow-sign": "data/icons/town-walthamstow-sign.png",
+  "town-walthamstow-sign-no-post": "data/icons/town-walthamstow-sign-no-post.png",
+  "town-walthamstow-badge": "data/icons/town-walthamstow-badge.png",
+  "town-leyton": "data/icons/town-leyton.png",
+  "town-leyton-sign": "data/icons/town-leyton-sign.png",
+  "town-leyton-sign-no-post": "data/icons/town-leyton-sign-no-post.png",
+  "town-leyton-badge": "data/icons/town-leyton-badge.png",
+  "town-waltham-abbey": "data/icons/town-waltham-abbey.png",
+  "town-waltham-abbey-sign": "data/icons/town-waltham-abbey-sign.png",
+  "town-waltham-abbey-sign-no-post": "data/icons/town-waltham-abbey-sign-no-post.png",
+  "town-waltham-abbey-badge": "data/icons/town-waltham-abbey-badge.png",
   "town-high-beach": "data/icons/town-high-beach.png",
   "town-high-beach-sign": "data/icons/town-high-beach-sign.png",
   "town-high-beach-sign-no-post": "data/icons/town-high-beach-sign-no-post.png",
@@ -948,6 +960,7 @@ const UNDERGROUND_STATION_NAMES = new Set([
   "snaresbrook",
   "south woodford",
   "theydon bois",
+  "walthamstow central",
   "wanstead",
   "west acton",
   "white city",
@@ -995,8 +1008,12 @@ function isUndergroundCategory(place) {
   return name.length > 0 && UNDERGROUND_STATION_NAMES.has(name);
 }
 
+// Stations where the Underground meets a rail or Overground line: both filters list them.
+const RAIL_AND_UNDERGROUND_STATION_NAMES = new Set(["blackhorse road", "walthamstow central"]);
+
 function isNationalRailCategory(place) {
-  return isTrainCategory(place) && !isUndergroundCategory(place);
+  if (!isTrainCategory(place)) return false;
+  return !isUndergroundCategory(place) || RAIL_AND_UNDERGROUND_STATION_NAMES.has(normalizePlaceName(place));
 }
 
 function isParkingCategory(place) {

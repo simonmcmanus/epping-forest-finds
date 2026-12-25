@@ -5,7 +5,7 @@
 // on the network.
 const { test, expect } = require("@playwright/test");
 
-const { expectDimmedPinHeads, setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
+const { expectDimmedPinHeads, setup, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, RING_BEYOND_RADIUS_OPACITY } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -875,7 +875,8 @@ test.describe("Nearby row clue snapshots", () => {
   async function holdDown(page, row, motion = "no-preference") {
     await page.emulateMedia({ reducedMotion: motion });
     await expect(row).toBeVisible();
-    await waitForUiToSettle(page);
+    // Data still arriving redraws the list, which would move the row from under the pointer before it is pressed.
+    await waitForNearbyListStable(page);
     await row.hover();
     await page.mouse.down();
     await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);

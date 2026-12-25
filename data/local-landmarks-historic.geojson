@@ -689,8 +689,8 @@
         "osmType": "node",
         "osmId": 5004018848,
         "name": "Sir Morell Mackenzie",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -706,10 +706,15 @@
         "distanceToForestBoundaryMetres": 464.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "No source was found for when this person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
-        }
+          "year": 1837,
+          "basis": "The plaque says Sir Morell Mackenzie was born here on 7 July 1837.",
+          "source": "https://openplaques.org/plaques/9637",
+          "verifiedOn": "2026-12-25"
+        },
+        "memorial": "plaque",
+        "aliasIds": [
+          "folklore-234"
+        ]
       }
     },
     {
@@ -727,8 +732,8 @@
         "osmType": "node",
         "osmId": 5008503002,
         "name": null,
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -745,9 +750,13 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
-          "reason": "Unnamed; could not identify.",
-          "verifiedOn": "2026-12-13"
-        }
+          "reason": "The inscription dates the terrace only to the late 18th century.",
+          "verifiedOn": "2026-12-25"
+        },
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-235"
+        ]
       }
     },
     {
@@ -765,8 +774,8 @@
         "osmType": "node",
         "osmId": 5015614102,
         "name": "Mary Fletcher",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -782,10 +791,15 @@
         "distanceToForestBoundaryMetres": 466.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "The year found (1909, plaque erected by LUDRA) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
-        }
+          "year": 1763,
+          "basis": "The plaque says Mary Fletcher lived in The Cedars on this site from 1763 to 1768.",
+          "source": "https://openplaques.org/plaques/41100",
+          "verifiedOn": "2026-12-25"
+        },
+        "memorial": "plaque",
+        "aliasIds": [
+          "folklore-236"
+        ]
       }
     },
     {
@@ -1302,8 +1316,8 @@
         "osmType": "node",
         "osmId": 8063200491,
         "name": "Harry Beck",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1319,10 +1333,15 @@
         "distanceToForestBoundaryMetres": 439.3,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "The year found (2013, blue plaque unveiled) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
-        }
+          "year": 1902,
+          "basis": "English Heritage gives Harry Beck's dates as 1902-1974; the plaque records that he was born here.",
+          "source": "https://english-heritage.org.uk/visit/blue-plaques/harry-beck",
+          "verifiedOn": "2026-12-25"
+        },
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-211"
+        ]
       }
     },
     {
@@ -1378,8 +1397,8 @@
         "osmType": "node",
         "osmId": 8063200495,
         "name": "Solomon T. Plaatje",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1395,10 +1414,15 @@
         "distanceToForestBoundaryMetres": 286.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "The year found (1986, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
-        }
+          "year": 1914,
+          "basis": "English Heritage says he came to London from May 1914 and found lodgings at 25 Carnarvon Road shortly after arriving.",
+          "source": "https://www.english-heritage.org.uk/visit/blue-plaques/solomon-plaatje/",
+          "verifiedOn": "2026-12-25"
+        },
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-210"
+        ]
       }
     },
     {
@@ -1761,8 +1785,8 @@
         "osmType": "node",
         "osmId": 10891203169,
         "name": null,
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1778,10 +1802,15 @@
         "distanceToForestBoundaryMetres": 247.8,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "Unnamed; could not identify.",
-          "verifiedOn": "2026-12-13"
-        }
+          "year": 1899,
+          "basis": "The plaque says Alfred Hitchcock was born near this site on 13 August 1899.",
+          "source": "https://openplaques.org/plaques/4250",
+          "verifiedOn": "2026-12-25"
+        },
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-233"
+        ]
       }
     },
     {
@@ -1951,8 +1980,8 @@
         "osmType": "node",
         "osmId": 12227791430,
         "name": "Bearmans Department Store",
-        "category": "memorial",
-        "categoryLabel": "Memorial",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1968,10 +1997,15 @@
         "distanceToForestBoundaryMetres": 463.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "The year found (2012, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
-        }
+          "year": 1898,
+          "basis": "The inscription says Frank Bearman opened the store in 1898.",
+          "source": "https://openplaques.org/plaques/43807",
+          "verifiedOn": "2026-12-25"
+        },
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-237"
+        ]
       }
     },
     {
@@ -3804,6 +3838,208 @@
           "basis": "The list entry dates the L176 boiler house to 1857.",
           "source": "https://britishlistedbuildings.co.uk/101329390-ministry-of-defence-building-numbers-l176-boiler-house-and-l177-waltham-abbey",
           "verifiedOn": "2026-12-24"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/king-harold-ii-memorial-stone",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.002821,
+          51.687596
+        ]
+      },
+      "properties": {
+        "id": "manual/king-harold-ii-memorial-stone",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "King Harold II memorial stone",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://en.wikipedia.org/wiki/Waltham_Abbey_Church",
+        "description": "The stone in the churchyard behind Waltham Abbey Church marks the traditional burial place of King Harold II, killed at the Battle of Hastings in 1066.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Essex",
+        "memorial": "stone",
+        "distanceToForestBoundaryMetres": 1256.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "1066 is the year of Harold's death and traditional burial; no source gives when this stone was set.",
+          "verifiedOn": "2026-12-25"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-ancient-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.011437,
+          51.58448
+        ]
+      },
+      "properties": {
+        "id": "manual/the-ancient-house",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Ancient House",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1190795",
+        "description": "A 15th-century timber hall house, restored in 1934 and now divided into several homes. Grade II listed.",
+        "phone": null,
+        "address": "2-8 Church Lane, Walthamstow",
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 688.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The listing dates the house only to the 15th century.",
+          "verifiedOn": "2026-12-25"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/monoux-almshouses",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.011735,
+          51.585458
+        ]
+      },
+      "properties": {
+        "id": "manual/monoux-almshouses",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Monoux Almshouses",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1190780",
+        "description": "Almshouses beside St Mary's churchyard founded by George Monoux. The present Grade II building is mainly of the early to mid 18th century, with early 16th-century work.",
+        "phone": null,
+        "address": null,
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 791.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The present building is mainly of the early to mid 18th century, with earlier work: there is no single year.",
+          "verifiedOn": "2026-12-25"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/walthamstow-wetlands-engine-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.054138,
+          51.585482
+        ]
+      },
+      "properties": {
+        "id": "manual/walthamstow-wetlands-engine-house",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Engine House, Walthamstow Wetlands",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.wildlondon.org.uk/nature-reserves/walthamstow-wetlands",
+        "description": "The visitor centre of Walthamstow Wetlands, in a pumping station built in 1894. The Wetlands opened to the public in 2017.",
+        "phone": null,
+        "address": "2 Forest Road, London N17 9NH",
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 2305.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1894,
+          "basis": "Wikipedia says the Marine Engine House, now the visitor centre, was built in 1894.",
+          "source": "https://en.wikipedia.org/wiki/Walthamstow_Wetlands",
+          "verifiedOn": "2026-12-25"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/leytonstone-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.015033,
+          51.571511
+        ]
+      },
+      "properties": {
+        "id": "manual/leytonstone-house",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Leytonstone House",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1065588",
+        "description": "A Grade II house, probably of the 18th century, once the home of Sir Edward North Buxton, and Bethnal Green School from 1868 to 1936.",
+        "phone": null,
+        "address": "3 Hanbury Drive, Leytonstone E11 1GA",
+        "area": "Leytonstone, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 76.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The house is dated only as probably of the 18th century.",
+          "verifiedOn": "2026-12-25"
         }
       }
     }

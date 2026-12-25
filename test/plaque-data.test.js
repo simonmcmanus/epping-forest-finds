@@ -43,6 +43,15 @@ test('explicitly linked plaques combine OSM location with curated history in eit
   }
 });
 
+test('a plaque linked to an unnamed OSM point keeps its curated name', () => {
+  const curated = ctx.normalizeFolkloreLocations({ locations: [{
+    id: 'folklore-9', osm_id: 'node/9', name: 'Blue Plaque: A Director', category: ['blue plaque'],
+    coordinates: { latitude: 51.56, longitude: 0.0074 },
+  }] });
+  const [merged] = ctx.reconcileLinkedLandmarks([...curated, { id: 'node/9', name: null, category: 'plaque', latitude: 51.56, longitude: 0.0074 }]);
+  assert.equal(merged.name, 'Blue Plaque: A Director');
+});
+
 test('plaque confidence provenance is not copied into the client landmark model', () => {
   const curated = ctx.normalizeFolkloreLocations({ locations: [{
     id: 'folklore-confidence', osm_id: 'node/confidence', name: 'Blue Plaque: A Writer',

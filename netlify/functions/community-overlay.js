@@ -5,7 +5,7 @@
 // community-rebuild-scheduled.js, which is what makes other users' reports take about an hour to appear. It lives
 // outside data/**, so it never moves the data cache version.
 const { openStore } = require("./lib/community-store");
-const { reportOutcome, canonicalTarget, isPlaceTarget } = require("./lib/community-consensus");
+const { reportOutcome, canonicalTarget, isPlaceTarget, registerTargetOf } = require("./lib/community-consensus");
 const { loadComputed, loadAdminStats, loadAdminLeaderboard, loadScore } = require("./lib/community-computed");
 const { makeFetchJson } = require("./lib/community-fetch");
 const { sessionFromStore } = require("./lib/auth-session");
@@ -82,7 +82,7 @@ exports.handler = async (event) => {
     const devices = await devicesForRequest(store, me, await sessionFromStore(event, () => open(event)));
     const mine = (await Promise.all(devices.map(async (d) => ((await store.get(`mine/${d}`)) || []).map((r) => ({ ...r, deviceId: d }))))).flat().sort((a, b) => b.ts - a.ts);
     const items = ((await store.get("validations")) || {}).items || [];
-    const validatedKeys = new Set(items.filter((i) => i.kind === "register").map((i) => `${i.deviceId}|${i.target}|${i.status}`));
+    const validatedKeys = new Set(items.filter((i) => i.kind === "register").map((i) => `${i.deviceId}|${registerTargetOf(i)}|${i.status}`));
     const issueRewards = new Map(items.filter((i) => i.kind !== "register" && devices.includes(i.deviceId)).map((i) => [i.issue, i.kind]));
     const movedUncounted = new Set(computed.movedUncounted || []);
     const movedAgreed = Array.isArray(computed.movedAgreed) ? new Set(computed.movedAgreed) : null;

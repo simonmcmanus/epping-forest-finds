@@ -857,7 +857,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   };
   const local = communityReadLocal();
   const movedConfirm = kind === "tree" && status === "MOVED_CONFIRMED" && Boolean(target);
-  const key = movedConfirm ? communityMovedConfirmKey(target) : target || `new:${tagNumber || `${payload.lat},${payload.lon}`}`;
+  const key = movedConfirm ? communityMovedConfirmKey(target) : target || (tagNumber ? communityNewTreeKey(local, tagNumber) : `new:${payload.lat},${payload.lon}`);
   // A confirmation at a moved tree's reported spot is marked where the walker stood (the reported spot), not at the
   // listed position the payload carries as its target.
   const markAtFix = kind === "tree" && status === "MOVED_CONFIRMED" && payload.lat !== undefined;
@@ -3505,7 +3505,7 @@ async function communityAdoptServerReports(deviceId) {
   const local = {};
   for (const r of data.reports) {
     // The same slot rule as the log merge, so a confirmation never takes the place of a verify of the same tree.
-    const key = r.target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(r.target) : r.target || (r.tagNumber ? `new:${r.tagNumber}` : null);
+    const key = r.target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(r.target) : r.target || (r.tagNumber ? communityNewTreeKey({ ...communityReadLocal(), ...local }, r.tagNumber) : null);
     if (!key || local[key]) continue;
     local[key] = { id: r.id, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, counted: true, ...(r.kind === "place" ? { kind: "place" } : {}), ...(r.tagNumber ? { name: `Tree ${r.tagNumber}` } : {}) };
   }
@@ -3828,6 +3828,14 @@ function communityTagUnusable(tag) {
 }
 function communityKnownTreeForTag(tag) {
   return (state.trees || []).find((tree) => tree.tagNumber != null && normalizeTreeNumber(tree.tagNumber) === normalizeTreeNumber(tag));
+}
+// The device's record key for a new tree: the one it already holds for that tag, however many zeros were typed.
+function communityNewTreeKey(local, tag) {
+  // A device can hold both spellings, so the record under this exact one comes first.
+  if (Object.prototype.hasOwnProperty.call(local, `new:${tag}`)) return `new:${tag}`;
+  const wanted = normalizeTreeNumber(tag);
+  const held = Object.keys(local).find((key) => key.startsWith("new:") && !key.includes(",") && normalizeTreeNumber(key.slice(4)) === wanted);
+  return held || `new:${tag}`;
 }
 function communityTagKnownText(tag, known) {
   return `Tag ${tag} is already on the map (${treeDisplayName(known)}). Open that tree and check it instead.`;
@@ -4935,7 +4943,7 @@ function communityMergeRemoteReports(local, remote, waitingIds = new Set()) {
     const kind = r.kind === "place" || r.kind === "feedback" ? r.kind : "tree";
     const target = typeof r.target === "string" && /^(tree|place):\S{1,74}$/.test(r.target) ? r.target : null;
     const tag = typeof r.tagNumber === "string" || typeof r.tagNumber === "number" ? String(r.tagNumber).trim().slice(0, 20) : "";
-    const key = target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(target) : target || (kind === "feedback" ? `feedback:${r.id}` : tag ? `new:${tag}` : null);
+    const key = target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(target) : target || (kind === "feedback" ? `feedback:${r.id}` : tag ? communityNewTreeKey(merged, tag) : null);
     const ts = Number(r.ts);
     if (!key || !Number.isFinite(ts)) continue;
     const existing = merged[key];
@@ -4970,7 +4978,7 @@ function communityStoreOlderPaid(local, remote) {
     if (!(paidCoin ? Object.prototype.hasOwnProperty.call(COMMUNITY_STATUS_TEXT, r.status) : r.outcome === "validated" && COMMUNITY_REGISTER_STATUSES.includes(r.status))) continue;
     const target = typeof r.target === "string" && /^tree:\S{1,74}$/.test(r.target) ? r.target : null;
     const tag = typeof r.tagNumber === "string" || typeof r.tagNumber === "number" ? String(r.tagNumber).trim().slice(0, 20) : "";
-    const key = target || (!r.target && tag ? `new:${tag}` : null);
+    const key = target || (!r.target && tag ? communityNewTreeKey(local, tag) : null);
     const ts = Number(r.ts);
     // Only when a newer report holds the tree's record; otherwise the record itself is this report.
     if (!key || !Number.isFinite(ts) || !local[key]) continue;

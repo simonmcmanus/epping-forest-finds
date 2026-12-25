@@ -147,7 +147,10 @@ test.describe("Map pins", () => {
 
   test("a blue plaque draws a plaque, not whatever topic it is also tagged with", async ({ page }) => {
     const resolved = await page.evaluate(() => {
-      const plaque = state.landmarks.find((place) => place.folkloreCategory === "plaque");
+      // A blue plaque that also carries another topic: not every plaque is blue, and
+      // the topic is what the roundel has to win over.
+      const plaque = state.landmarks.find((place) => place.folkloreCategory === "plaque"
+        && place.folkloreTopics?.includes("blue_plaque") && place.folkloreTopics.length > 1);
       if (!plaque) return null;
       const key = placePrimaryFilterKey(plaque);
       return { name: plaque.name, key, slug: filterKindIconSlug(key) };

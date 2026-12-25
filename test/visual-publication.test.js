@@ -497,3 +497,62 @@ test('a shard that left no results is reported instead of the rest passing for t
   assert.match(section, /\*\*desktop:\*\* 1 failed captures · 1 passed\. Run status: \*\*failed\*\*/);
   assert.match(section, /Shard 2 of 2 left no results/);
 });
+
+// GitHub refuses to start a `pull_request_target` run in a public repository (startup_failure), so stale
+// screenshots would never be cleared. A fork's `pull_request` token cannot write, so forks are skipped.
+test('the stale screenshot reset is started by pushes GitHub will run, and skips forks', () => {
+  const workflows = path.join(__dirname, '..', '.github', 'workflows');
+  for (const file of fs.readdirSync(workflows)) {
+    assert.doesNotMatch(fs.readFileSync(path.join(workflows, file), 'utf8'), /^\s*pull_request_target\s*:/m, file);
+  }
+  const reset = fs.readFileSync(path.join(workflows, 'reset-visual-evidence.yml'), 'utf8');
+  assert.match(reset, /^ {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review\]$/m);
+  assert.match(reset, /^ {4}if: github\.event\.pull_request\.head\.repo\.full_name == github\.repository$/m);
+});
+
+test('design system screenshots are neither published nor listed in the visual review, and other screenshots are unchanged', (t) => {
+  const root = fixture(t);
+  const shots = (stem, prefix) => ['expected', 'actual', 'diff'].map((kind) => ({ name: `${stem}-${kind}.png`, file: `${prefix}-${kind}.png` }));
+  for (const project of ['mobile', 'desktop']) {
+    manifest(root, project, [
+      { name: 'design guide', status: 'failed', diffRatio: 0.2, images: shots('design-system-at-rest', 'guide') },
+      // Too small to show with images, so it would otherwise be listed by name.
+      { name: 'design icons', status: 'failed', diffRatio: 0.0001, images: shots('design-system-icons-dark', 'icons') },
+      { name: 'search', status: 'failed', diffRatio: 0.1, images: shots('search', 'search') },
+    ], [{ name: `design-system-new-${project}-linux.png`, file: 'added.png' }]);
+  }
+  const output = path.join(root, 'published');
+  const section = render(root, output, options);
+  assert.doesNotMatch(section, /design-system|not shown|added screenshots/);
+  assert.deepEqual(comparisonRows(section).map((row) => row.label), ['search', 'search']);
+  assert.equal(section.match(/\*\*(?:mobile|desktop):\*\* 1 changed\./g).length, 2);
+  assert.deepEqual(fs.readdirSync(output).map((file) => fs.readFileSync(path.join(output, file), 'utf8')).sort(),
+    ['search-actual.png', 'search-actual.png', 'search-diff.png', 'search-diff.png', 'search-expected.png', 'search-expected.png']);
+});
+
+test('a run where only design system screenshots changed reads as no visual changes', (t) => {
+  const root = fixture(t);
+  for (const project of ['mobile', 'desktop']) {
+    manifest(root, project, [
+      { name: 'design guide', status: 'failed', diffRatio: 0.2, images: [{ name: 'design-system-at-rest-actual.png', file: 'actual.png' }] },
+      { name: 'home', status: 'passed', images: [] },
+    ]);
+  }
+  const output = path.join(root, 'published');
+  const section = render(root, output, options);
+  assert.doesNotMatch(section, /design-system|<img|<table|not shown/);
+  assert.equal(section.match(/\*\*(?:mobile|desktop):\*\* 1 passed\./g).length, 2);
+  assert.deepEqual(fs.readdirSync(output), []);
+});
+
+test('the visual changes table leaves out design system baselines, and disappears when nothing else changed', async () => {
+  const baseline = (name) => ({ filename: `test/e2e/__screenshots__/${name}.png`, status: 'modified' });
+  const mixed = staleFixture('oldhead7654321', [baseline('design-system-at-rest-mobile-linux'), baseline('home')]);
+  await resetStale({ ...mixed, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.match(mixed.pr.body, /`home`/);
+  assert.doesNotMatch(mixed.pr.body, /design-system/);
+
+  const only = staleFixture('oldhead7654321', [baseline('design-system-at-rest-mobile-linux')]);
+  await updateDescription({ ...only, context, prNumber: 1, expectedSha: 'newhead1234567', section: 'mobile: 1 passed' });
+  assert.doesNotMatch(only.pr.body, /design-system|Visual changes|old \| row/);
+});

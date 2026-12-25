@@ -1,5 +1,5 @@
 /**
- * The forest Places list (the nine towns under the map on /places/) is ordered nearest town first from the reader's real
+ * The forest Places list (the towns under the map on /places/) is ordered nearest town first from the reader's real
  * GPS fix. Rows never show the distance, only the order carries it. With no real fix (location declined or
  * denied) it keeps the file order. spec/spec-data-rendering.md, "Places list snippet" and "Places list order".
  */
@@ -42,9 +42,9 @@ test.describe("Places list nearest first", () => {
       await expect(first).toContainText("Chingford");
       await expectNoDistances(page);
       const names = await rowNames(page);
-      expect(names).toHaveLength(9);
+      expect(names).toHaveLength(12);
       expect(names.slice(0, 3)).toEqual(["Chingford", "Woodford", "Buckhurst Hill"]);
-      expect(names[8]).toBe("Epping");
+      expect(names[11]).toBe("Epping");
     });
 
     test("keeps the row order steady for small GPS drift and re-sorts after moving to another town", async ({ page }) => {

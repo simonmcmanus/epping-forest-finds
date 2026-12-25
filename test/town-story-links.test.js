@@ -16,8 +16,12 @@ function hubHtml(slug) {
   const dir = makeTempDir("efi-story-links-");
   fs.copyFileSync(path.join(ROOT, "app.html"), path.join(dir, "app.html"));
   fs.cpSync(path.join(ROOT, "data"), path.join(dir, "data"), { recursive: true });
-  generateTownHubPages(dir);
-  return fs.readFileSync(path.join(dir, "places", slug, "index.html"), "utf8");
+  try {
+    generateTownHubPages(dir);
+    return fs.readFileSync(path.join(dir, "places", slug, "index.html"), "utf8");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 test("Chingford's story links Queen Elizabeth's Hunting Lodge to the place on the map", () => {
