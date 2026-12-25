@@ -7978,6 +7978,7 @@ function ensureLocationWatch() {
         requestDraw();
       }
       recentreIfWalkedOn(position.coords);
+      if (typeof placesMapWalkedOn === "function") placesMapWalkedOn(position.coords);
     },
     (error) => {
       if (error && error.code === 1) {

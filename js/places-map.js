@@ -80,8 +80,9 @@ const placesMap3d = {
   flat: "",
   // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
   away: null, pill: null,
-  // The way to the place that is open, as the 3D map was last told it (placesMapGuide).
-  guide: null,
+  // The way to the place that is open, as the 3D map was last told it (placesMapGuide), and since when, and from where, the reader has left
+  // alone a map that they had moved away from it (placesMapWalkedOn).
+  guide: null, nudge: null,
   // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
   aside: "",
   // Pointers down anywhere on the page.
@@ -779,8 +780,20 @@ function placesMapHomePill() {
 }
 function placesMapStrayed(from) {
   placesMap3d.away = from;
+  placesMap3d.nudge = from && placesMapGuides() && state.userLocation ? newWalkOnNudge() : null;
   syncWalkBackButton();
   placesMapMeasurePill();
+}
+// A reader who has moved the map away from the way to a place, then left the screen alone and walked on, has it back with them, by the 2D
+// map's own rule (recentreIfWalkedOn, js/nav.js). Asked with each fix.
+function placesMapWalkedOn({ latitude, longitude, accuracy }) {
+  const s = placesMap3d;
+  if (!s.nudge || !s.map || !placesMapGuides()) return;
+  const { nudge } = s;
+  const metres = distanceMetres(nudge.latitude, nudge.longitude, latitude, longitude);
+  nudge.fixes = walkedOnSinceNudge(metres, Math.max(Number(nudge.accuracy) || 0, Number(accuracy) || 0)) ? nudge.fixes + 1 : 0;
+  if (nudge.fixes < WALK_ON_FIXES || performance.now() - nudge.at < WALK_ON_QUIET_MS || s.fingers.size || state.inspectorDragging) return;
+  s.map.home();
 }
 function placesMapMeasurePill() {
   const s = placesMap3d;

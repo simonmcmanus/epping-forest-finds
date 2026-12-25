@@ -3496,3 +3496,96 @@ test.describe("The 3D Places map with a town's trees", () => {
     });
   }
 });
+
+// A place opened from the raised town by a reader who is given directions to it: the 3D town shows them the way as the 2D map does.
+test.describe("The 3D Places map shows the way to a place", () => {
+  const PUB = { page: "/find/the-plume-of-feathers/", name: "The Plume of Feathers", latitude: 51.655241, longitude: 0.066412 };
+  // So many metres from it, in a direction from north.
+  const off = (metres, degrees) => {
+    const turn = (degrees * Math.PI) / 180;
+    return { latitude: PUB.latitude + (Math.cos(turn) * metres) / 111195, longitude: PUB.longitude + (Math.sin(turn) * metres) / (111195 * Math.cos((PUB.latitude * Math.PI) / 180)), accuracy: 5 };
+  };
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: off(250, 270) });
+
+  // Where everything is on the screen now: the reader, the route as it is drawn, the pub, and the part of the map that is clear.
+  const way = (page) => page.evaluate(`(() => {
+    const { map } = placesMap3d;
+    const at = (point) => { const { longitude, latitude } = unprojectPoint(point); return map.place(longitude, latitude); };
+    const { away, moving, dist, yaw, led } = map.state;
+    return {
+      you: map.place(state.userLocation.longitude, state.userLocation.latitude), pub: map.place(state.selected.item.longitude, state.selected.item.latitude),
+      line: placesMapRoute(selectedRoutePoints(selectedCompassTarget())).flat().map(at), routed: !selectedRouteIsFallback(selectedCompassTarget()),
+      box: (${clearPart})(), away, moving, dist, yaw, led, heading: state.compassHeading,
+    };
+  })()`);
+  // "You" and the pin stand about 50 pixels over their points.
+  function expectInView({ you, pub, line, box: [left, top, right, bottom] }, what, by = 1) {
+    const inside = ([x, y], tall) => x > left - by && x < right + by && y < bottom + by && y - tall > top - by;
+    expect({ you: inside(you, 50), pub: inside(pub, 48), line: line.every((point) => inside(point, 0)) }, `${what}: ${JSON.stringify({ you, pub, box: [left, top, right, bottom] })}`).toEqual({ you: true, pub: true, line: true });
+  }
+  // The phone is turned: the app's own smoothing takes it from there.
+  const face = (page, degrees) => page.evaluate((to) => {
+    state.compassHeadingTarget = to;
+    if (!Number.isFinite(state.compassHeading)) state.compassHeading = to;
+    state.compassLastEventAt = performance.now();
+    startCompassSmoothing();
+  }, degrees);
+  const still = async (page, heading, frames = 60) => {
+    for (let i = 0; i < frames; i += 1) {
+      if (heading !== undefined) await face(page, heading);
+      await page.clock.fastForward(33);
+    }
+  };
+  async function openWay(page, { heading, path = "/places/loughton/pubs/" } = {}) {
+    const errors = await openMoving(page, path);
+    await page.waitForFunction(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && state.buildingsLoaded; });
+    if (heading !== undefined) await face(page, heading);
+    await goTo(page, PUB.page);
+    await still(page, heading);
+    return errors;
+  }
+
+  test("80, 250 and 900 metres from a pub, the reader, all of the way and the pub are in the clear part of the map @desktop", async ({ page, context }) => {
+    const errors = await openWay(page);
+    const seen = [];
+    for (const [metres, from] of [[250, 270], [80, 200], [900, 225]]) {
+      await context.setGeolocation(off(metres, from));
+      await page.waitForFunction(([latitude]) => Math.abs(state.rawUserLocation.latitude - latitude) < 1e-6, [off(metres, from).latitude]);
+      await still(page, undefined, 150);
+      const now = await way(page);
+      expect(now.routed, "a real route").toBe(true);
+      expectInView(now, `${metres} m`);
+      expect(now.away).toBe(false);
+      seen.push(now);
+    }
+    // The nearer the reader is, the nearer it is seen, but never so near that the street is not.
+    expect(seen[1].dist).toBeLessThanOrEqual(seen[0].dist);
+    expect(seen[2].dist).toBeGreaterThan(seen[0].dist * 1.5);
+    expect(errors).toEqual([]);
+  });
+
+  test("the town turns round the reader with the phone: a full circle leaves them where they are on the screen, with all of the way in view and nothing coming or going", async ({ page }) => {
+    const errors = await openWay(page, { heading: 90 });
+    const start = await way(page);
+    expectInView(start, "at first");
+    expect(Math.abs(start.yaw + Math.PI / 2), "what is ahead is at the top").toBeLessThan(0.02);
+    const [left, , right] = start.box;
+    const frames = [];
+    for (let i = 1; i <= 360; i += 1) {
+      await face(page, (90 + i * 2) % 360);
+      await page.clock.fastForward(33);
+      const now = await way(page);
+      expectInView(now, `turned by ${i * 2}`, 8);
+      expect(Math.abs(now.you[0] - (left + right) / 2), `across, turned by ${i * 2}`).toBeLessThan(3);
+      frames.push(now);
+    }
+    const range = (list, of) => Math.max(...list.map(of)) - Math.min(...list.map(of));
+    console.log(JSON.stringify(frames.filter((_, i) => i % 10 === 0).map(({ you, dist, yaw }) => [Math.round(you[1]), Math.round(dist * 10) / 10, Math.round(yaw * 57.3)])));
+    // Once they have turned away from where they first looked it goes a little further off, once, and then nothing but the turn changes.
+    const steady = frames.slice(90);
+    expect(range(steady, ({ you }) => you[1])).toBeLessThan(4);
+    expect(range(steady, ({ dist }) => Math.log(dist))).toBeLessThan(0.02);
+    expect(frames.every((now, i) => !i || now.dist > frames[i - 1].dist - 0.02), "never in and out").toBe(true);
+    expect(errors).toEqual([]);
+  });
+});
