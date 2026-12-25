@@ -1,6 +1,9 @@
 /* The buildings and statues people know, each with its own painting (data/places-map/<id>.webp) and its page in the app.
-   St Mary's in Woodford has no page of its own, so it opens its town. */
-export const MARKS = [
+   St Mary's in Woodford has no page of its own, so it opens its town. One whose painting is not there yet is left out: it
+   comes by itself once that is and the bundle and the town's file have been made again. */
+import PAINTED from 'places-map:pictures';
+
+const ALL = [
   {
     id: 'churchill',
     t: 'woodford',
@@ -121,7 +124,89 @@ export const MARKS = [
     link: '/nearby#place=id:node/3235187235',
   },
   { id: 'temple', t: 'wanstead', n: 'The Temple', x: 0.04223, y: 51.56781, k: 'temple', link: '/nearby#place=id:way/109883852' },
+  {
+    id: 'church-walthamstow',
+    t: 'walthamstow',
+    n: 'St Mary’s',
+    x: -0.0118,
+    y: 51.58507,
+    k: 'church',
+    link: '/find/parish-church-of-st-mary-s/',
+  },
+  {
+    id: 'william-morris-gallery',
+    t: 'walthamstow',
+    n: 'William Morris Gallery',
+    x: -0.02038,
+    y: 51.59126,
+    k: 'hall',
+    link: '/nearby#place=id:manual/the-water-house-william-morris-gallery',
+  },
+  {
+    id: 'engine-house',
+    t: 'walthamstow',
+    n: 'Engine House, Walthamstow Wetlands',
+    x: -0.05414,
+    y: 51.58548,
+    k: 'hall',
+    link: '/nearby#place=id:manual/walthamstow-wetlands-engine-house',
+  },
+  {
+    id: 'ancient-house',
+    t: 'walthamstow',
+    n: 'The Ancient House',
+    x: -0.01144,
+    y: 51.58448,
+    k: 'pub',
+    link: '/nearby#place=id:manual/the-ancient-house',
+  },
+  {
+    id: 'church-leyton',
+    t: 'leyton',
+    n: 'St Mary the Virgin',
+    x: -0.01505,
+    y: 51.56379,
+    k: 'church',
+    link: '/find/parish-church-of-st-mary-the-virgin-293623/',
+  },
+  {
+    id: 'leyton-town-hall',
+    t: 'leyton',
+    n: 'Leyton Town Hall',
+    x: -0.00774,
+    y: 51.55863,
+    k: 'hall',
+    link: '/nearby#place=id:folklore-218',
+  },
+  {
+    id: 'church-waltham-abbey',
+    t: 'waltham-abbey',
+    n: 'Waltham Abbey Church',
+    x: -0.00347,
+    y: 51.68758,
+    k: 'church',
+    link: '/find/waltham-abbey-church-church-of-the-holy-cross-and-st-lawrence/',
+  },
+  {
+    id: 'abbey-gateway',
+    t: 'waltham-abbey',
+    n: 'Abbey Gateway',
+    x: -0.00379,
+    y: 51.68842,
+    k: 'pub',
+    link: '/nearby#place=id:manual/abbey-gateway',
+  },
+  {
+    id: 'gunpowder-mills',
+    t: 'waltham-abbey',
+    n: 'Royal Gunpowder Mills',
+    x: -0.00862,
+    y: 51.69237,
+    k: 'pub',
+    link: '/nearby#place=id:manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills',
+  },
 ];
+export const MARKS = ALL.filter((m) => PAINTED[m.id]);
 /* open grass at Woodford, from the app's map data */
 export const GREENS = [
   {

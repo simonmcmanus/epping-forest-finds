@@ -12,8 +12,9 @@ export const CAR = { L: 4.5, W: 1.55, H: 1.75, gap: 0.26, lane: 0.6, K: 0.74 };
 CAR.S = (CAR.L + CAR.gap) * CAR.K;
 /* how far a line runs on past the land before its cloud */
 export const SPUR = 6;
-/* the ground painting's edges: west, north, east, south */
-export const PAD = [-46, -76, 62, 102],
+/* The ground painting's edges: west, north, east, south, a little past the land. The far-off trees are planted in rows from its
+   corner, 2.05 and 1.64 apart (planting.js), so it grows by whole rows, two at a time down, and those that stood stay */
+export const PAD = [-64.45, -89.12, 68, 94],
   GW = PAD[2] - PAD[0],
   GH = PAD[3] - PAD[1];
 /* the kinds of tree in the picture of trees (trees.webp), in the order they are painted there */

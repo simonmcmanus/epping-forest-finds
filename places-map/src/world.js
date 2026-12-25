@@ -1,8 +1,10 @@
 /* The map as it runs: the layout worked out when the bundle was built (layout.js), and the herds, which move. */
 import LAYOUT from 'places-map:layout';
 import WATER from '../data/water.json';
+import RIVERS from '../data/rivers.json';
 import PANES from '../data/panes.json';
 import { MARKS } from './monuments.js';
+import { banksOf } from './rivers.js';
 import { KINDS } from './constants.js';
 import { box, clamp, distLine, inPoly, xy } from './util.js';
 
@@ -47,7 +49,7 @@ export function buildWorld() {
   };
 
   const greens = LAYOUT.greens.map((rings) => ({ rings: rings.map(points) }));
-  const water = WATER.map((v) => ({ o: v.o, box: box(v.o) }));
+  const water = [...WATER.map((v) => v.o), ...RIVERS.map(banksOf)].map((o) => ({ o, box: box(o) }));
   const beside = (x, y, r, b, pad) =>
     x > b[0] - pad && x < b[2] + pad && y > b[1] - pad && y < b[3] + pad && (inPoly(x, y, r) || distLine(x, y, r, true) < pad);
 

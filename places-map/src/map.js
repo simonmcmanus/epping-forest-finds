@@ -901,7 +901,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const edges = (still = always()) => [
     ...W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]])),
     ...W.marks.map((m) => [m.stand[0], still ? m.H * S.hoverPop : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
-    ...ends.filter((e) => !e.small).map((e) => [e.p[0], 0, e.p[1] + 2]),
+    ...ends.filter((e) => !e.small && !e.plain).map((e) => [e.p[0], 0, e.p[1] + 2]),
   ];
   /* one town where it stands raised, down to the foot of its land, with its buildings at their full size */
   const outline = (t, yaw) => {

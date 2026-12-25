@@ -4,6 +4,7 @@ import WATER from '../data/water.json';
 import { PAD, GW, GH } from './constants.js';
 import { rnd, box, cnv, trace, soft, noise } from './util.js';
 import { town as streets } from './streets.js';
+import { rivers } from './rivers.js';
 /* what every painting of it uses, made once */
 export const brushes = async (W, turn) => ({
   forest: await woodland(W, turn),
@@ -56,12 +57,13 @@ const TINT = ['#b9cb7c', '#aec573', '#b4c777', '#bccd80', '#adc271', '#b7c97a', 
 const FIELDS = ['#cbd38a', '#a3bd68', '#c9cc86', '#97b562', '#d6d197', '#b6cb7d'];
 
 /* what lies across the towns: the forest floor, the main roads and the greens */
-async function country(W, g, { area, width, height, top, tall, forest, on, turn }) {
+async function country(W, g, { area, width, height, top, tall, forest, on, turn, ppu }) {
   g.globalAlpha = 0.8;
   g.drawImage(forest[0], PAD[0], PAD[1], GW, GH);
   g.globalAlpha = 0.55;
   g.drawImage(forest[1], PAD[0], PAD[1], GW, GH);
   g.globalAlpha = 1;
+  rivers(g, on, ppu);
   /* main roads, faint: drawn whole on their own sheet first so joins and twin carriageways never show darker */
   const rm = cnv(width, tall),
     rg = rm.getContext('2d');
@@ -203,7 +205,7 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, 
     }
   await turn();
   g.imageSmoothingQuality = 'high';
-  if (!only) await country(W, g, { area, width, height, top, tall: c.height, forest, on, turn });
+  if (!only) await country(W, g, { area, width, height, top, tall: c.height, forest, on, turn, ppu });
   for (const t of near) await streets(g, W, t, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn });
   /* ponds */
   g.lineJoin = 'round';

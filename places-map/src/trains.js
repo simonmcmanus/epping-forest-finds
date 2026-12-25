@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { carModel } from './carriages.js';
 import { CAR, BED, SLOPE } from './constants.js';
+import { rise } from './rails.js';
 import { S } from './settings.js';
 import { clamp } from './util.js';
 
@@ -60,7 +61,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   const spin = new T.Quaternion();
   const spot = new T.Vector3();
   const size = new T.Vector3();
-  const UP = new T.Vector3(0, 1, 0);
+  const tilt = new T.Euler(0, 0, 0, 'YXZ');
 
   /* is another train close in front, on the same line and going the same way? */
   function close(f) {
@@ -194,8 +195,12 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         c.x = (a[0] + b[0]) / 2;
         c.z = (a[1] + b[1]) / 2;
         c.y = y;
-        spot.set(c.x, y + BED + 0.02 * slim, c.z);
-        spin.setFromAxisAngle(UP, Math.atan2(a[0] - b[0], a[1] - b[1]) + (k === CARS - 1 ? Math.PI : 0));
+        /* up on its arches, and leaning on the way there */
+        const [high, low] = f.r.high ? [rise(f.r, d + q) * slim, rise(f.r, d - q) * slim] : [0, 0];
+        const back = k === CARS - 1;
+        c.y += (high + low) / 2;
+        spot.set(c.x, c.y + BED + 0.02 * slim, c.z);
+        spin.setFromEuler(tilt.set((back ? 1 : -1) * Math.atan2(high - low, 2 * q), Math.atan2(a[0] - b[0], a[1] - b[1]) + (back ? Math.PI : 0), 0));
         at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z * slim : 0));
         const { parts, shade } = kinds[c.kind];
         for (const m of parts) m.setMatrixAt(c.slot, at);

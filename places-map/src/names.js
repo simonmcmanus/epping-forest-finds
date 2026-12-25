@@ -73,7 +73,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const n = 'To London';
     const tw = g.measureText(n).width;
     return ends
-      .filter((e) => !e.small)
+      .filter((e) => !e.small && !e.plain)
       .flatMap((e) => {
         const p = pr(e.p[0], -0.6, e.p[1] + 4.2, c);
         if (p[0] < area.x - 20 || p[0] > area.x + area.w + 20) return [];
@@ -180,8 +180,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const e = clamp(Math.ceil((b[1] + b[3]) / Q), 0, mh);
       return sum[e * (mw + 1) + r] - sum[t * (mw + 1) + r] - sum[e * (mw + 1) + l] + sum[t * (mw + 1) + l];
     };
-    const all9 = always();
-    const gap = !phone() ? 30 : all9 ? 6 : 10;
+    const every = always();
+    const gap = !phone() ? 30 : every ? 6 : 10;
     const onLand = (b) => {
       const n = covered([b[0] - gap, b[1] - gap, b[2] + gap * 2, b[3] + gap * 2]);
       return n ? 1e5 + n * 14 : 0;
@@ -205,7 +205,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         const py = lerp(a[1], e[1], u);
         if (rail.some((p) => Math.abs(p[0] - px) < 6 && Math.abs(p[1] - py) < 6)) n++;
       }
-      return n * (all9 ? 45 : 14);
+      return n * (every ? 45 : 14);
     };
 
     /* Place the names in several orders, each as near its town as it can get, and keep the best set. Where all of them
@@ -219,9 +219,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       (i) => -i.at[1],
       (i) => i.at[0],
       (i) => -i.at[0],
-      ...(all9 ? Array.from({ length: ORDERS }, (_, n) => (i) => rnd(n + 3, i.t.i * 7 + 1)) : []),
+      ...(every ? Array.from({ length: ORDERS }, (_, n) => (i) => rnd(n + 3, i.t.i * 7 + 1)) : []),
     ];
-    const reach = (d) => (all9 ? d + (d * d) / 70 : d);
+    const reach = (d) => (every ? d + (d * d) / 70 : d);
     const step = phone() ? 6 : 12;
     /* every place each name could have by itself, the best first */
     for (const it of all) {
@@ -230,7 +230,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         for (let px = area.x; px <= area.x + area.w - it.w; px += step) {
           const b = [px, y, it.w, it.h];
           const wet = onLand(b);
-          if ((all9 && wet) || fixed.some((o) => hit(b, o, 4))) continue;
+          if ((every && wet) || fixed.some((o) => hit(b, o, 4))) continue;
           const e = tip(b, it.at, it.t);
           let cost = reach(Math.hypot(e[0] - it.at[0], e[1] - it.at[1])) + wet + Math.abs(y + it.h / 2 - it.at[1]) * 0.5;
           for (const o of all) if (o !== it && inside(...o.at, [px - 6, y - 6, it.w + 12, it.h + 12])) cost += 900;
@@ -252,11 +252,11 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
           let cost = c.cost + (c.along ??= along(c.e, it.at));
           for (const o of done) {
             if (crosses(c.e, it.at, o.e, o.at)) cost += 400;
-            if (through(c.e, it.at, o.box) || through(o.e, o.at, c.box)) cost += all9 ? 1e6 : 600;
+            if (through(c.e, it.at, o.box) || through(o.e, o.at, c.box)) cost += every ? 1e6 : 600;
           }
           if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost };
         }
-        if (all9 && (!pick || pick.cost >= 1e6)) {
+        if (every && (!pick || pick.cost >= 1e6)) {
           total += 1e7;
           continue;
         }

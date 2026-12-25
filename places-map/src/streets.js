@@ -4,6 +4,7 @@
 import { box, rnd, trace } from './util.js';
 import { drawn, houseGap, rows, treeGap, treeSize, wide } from './stature.js';
 import { SLOPE } from './constants.js';
+import { rivers } from './rivers.js';
 
 /* the kinds of area and of way, by number: AREAS and WAYS in scripts/build-places-towns.js */
 const FILL = ['#cdd28b', '#b9d07d', '#a6cf69', '#b9d284', '#97b364', '#ced68c', '#a8925f', '#a5c479', '#c6d194', '#a3cb66', '#4f7a3d', '#cfc8b4', '#8cc452', '#d9bd86', '#b5ad6c', '#a9d25c', '#8fb596'];
@@ -224,6 +225,7 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
   };
   await draw([7], '#cfdcae', 0.03);
   await draw([7], STREAM, 0);
+  rivers(g, on, ppu);
   g.globalAlpha = 0.75;
   await draw([6], SAND, 0);
   g.globalAlpha = 1;

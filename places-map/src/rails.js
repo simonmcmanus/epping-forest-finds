@@ -1,8 +1,17 @@
-/* The railway: ballast, sleepers and rails on the land, and a brick viaduct where a line crosses open ground. */
+/* The railway: ballast, sleepers and rails on the land, and a brick viaduct where a line crosses open ground, or the streets
+   of a town. */
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
+/* a line that runs on arches through a town: how high, how wide each arch, and how long its way up is. From near it is as
+   much lower as it is narrower */
+const HIGH = 1.7,
+  SPAN = 2.1,
+  CLIMB = 9;
+/* how high a line is `d` along it, over the land it lies on */
+export const rise = (r, d) => (r.high ? HIGH * smooth(r.high[0] - CLIMB, r.high[0], d) * (1 - smooth(r.high[1], r.high[1] + CLIMB, d)) : 0);
 const cnv = (w, h) => {
   const c = document.createElement('canvas');
   c.width = w;
@@ -10,8 +19,9 @@ const cnv = (w, h) => {
   return c;
 };
 /* a strip along the line: u runs across, v along it by distance, so sleepers keep their spacing. `mid` is the middle of
-   the line beside each of its points: from near all of it draws in towards that (`slim`), to the width it really has */
-function strip(p, w, y, from, per, mid = p) {
+   the line beside each of its points: from near all of it draws in towards that (`slim`), to the width it really has. `up`:
+   how high the line is at each */
+function strip(p, w, y, from, per, mid = p, up) {
   const v = [],
     uv = [],
     m = [],
@@ -26,7 +36,7 @@ function strip(p, w, y, from, per, mid = p) {
     if (i) d += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]);
     v.push(q[0] + nx, y, q[1] + ny, q[0] - nx, y, q[1] - ny);
     uv.push(0, d / per, 1, d / per);
-    m.push(...mid[i], ...mid[i]);
+    m.push(...mid[i], up?.[i] || 0, ...mid[i], up?.[i] || 0);
     if (i) {
       const k = i * 2;
       ix.push(k - 2, k, k - 1, k - 1, k, k + 1);
@@ -34,7 +44,7 @@ function strip(p, w, y, from, per, mid = p) {
   });
   return geo(v, uv, ix, m);
 }
-function wall(p, top, bottom, from, mid) {
+function wall(p, top, bottom, from, mid, up, span = ARCH) {
   const v = [],
     uv = [],
     m = [],
@@ -43,8 +53,9 @@ function wall(p, top, bottom, from, mid) {
   p.forEach((q, i) => {
     if (i) d += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]);
     v.push(q[0], top, q[1], q[0], bottom, q[1]);
-    uv.push(d / ARCH, 1, d / ARCH, 0);
-    m.push(...mid[i], ...mid[i]);
+    /* on its way up only the top of an arch that is as low as this is there */
+    uv.push(d / span, 1, d / span, up ? 1 - Math.max(0.24, up[i] / HIGH) : 0);
+    m.push(...mid[i], up?.[i] || 0, ...mid[i], 0);
     if (i) {
       const k = i * 2;
       ix.push(k - 2, k - 1, k, k - 1, k + 1, k);
@@ -54,7 +65,7 @@ function wall(p, top, bottom, from, mid) {
 }
 function geo(v, uv, ix, mid) {
   const g = new T.BufferGeometry();
-  g.setAttribute('mid', new T.Float32BufferAttribute(mid, 2));
+  g.setAttribute('mid', new T.Float32BufferAttribute(mid, 3));
   g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(ix);
@@ -173,9 +184,12 @@ function arch(rnd) {
   return c;
 }
 /* a plain-coloured piece: these are all joined into one shape for each town, so they cost one draw between them. `mid`: the
-   point that it draws in to, if it is not a strip */
-function plain(g, colour, mid) {
-  if (mid) g.setAttribute('mid', new T.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => mid).flat(), 2));
+   point that it draws in to, if it is not a strip, and `up` how high the line is there: what is over the ground goes up by it */
+function plain(g, colour, mid, up = 0) {
+  if (mid) {
+    const { position } = g.attributes;
+    g.setAttribute('mid', new T.Float32BufferAttribute(Array.from({ length: position.count }, (_, i) => [mid[0], mid[1], position.getY(i) > 0 ? up : 0]).flat(), 3));
+  }
   g = g.index ? g.toNonIndexed() : g;
   g.deleteAttribute('uv');
   const c = new T.Color(colour);
@@ -199,8 +213,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     m.onBeforeCompile = (s) => {
       s.uniforms.slim = slim;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 mid;uniform float slim;')
-        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}`)
+        .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim;')
+        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim;`)
         /* more sleepers as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${o.transparent ? '\nvMapUv.y*=exp2(floor(.5-log2(slim)));' : ''}`);
     };
@@ -223,6 +237,11 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   await turn();
   const pieces = [];
   const done = new Set();
+  /* how high the line is at each point of one of its stretches */
+  const heights = (r, s) => {
+    let d = s.a;
+    return s.p.map((q, i) => rise(r, i ? (d += Math.hypot(q[0] - s.p[i - 1][0], q[1] - s.p[i - 1][1])) : d));
+  };
   /* the stretches of line on this town, or with no town the ones that cross the country between them */
   async function lines(town, put) {
     for (const r of W.routes)
@@ -234,9 +253,19 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
           .join();
         if (done.has(key)) continue;
         done.add(key);
-        put('track', strip(s.p, WIDE, 0.09, s.a, PER));
-        if (s.t || s.b - s.a <= 1.2) continue;
         const w = 1.5;
+        const up = r.high && heights(r, s);
+        put('track', strip(s.p, WIDE, 0.09, s.a, PER, s.p, up));
+        /* on arches through a town: the brick of both its sides, a stone edge to each, and a dark floor under the track */
+        if (up?.some((v) => v > 0.02)) {
+          for (const sd of [-w, w]) {
+            const p = shift(s.p, sd);
+            put('arch', wall(p, 0.24, 0, s.a, s.p, up, SPAN));
+            put('plain', plain(strip(p, 0.26, 0.25, s.a, PER, s.p, up), '#dccdae'));
+          }
+          put('plain', plain(strip(s.p, w * 2, 0.02, s.a, PER, s.p, up), '#a89d8b'));
+        }
+        if (s.t || s.b - s.a <= 1.2) continue;
         put('plain', plain(strip(s.p, w * 2, 0.0, s.a, PER), '#a89d8b'));
         for (const sd of [-w, w]) {
           const p = shift(s.p, sd);
@@ -262,6 +291,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         const c = W.where(r, at);
         if (W.townOf(c) !== t || seen.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
         seen.push(c);
+        const up = rise(r, at);
         for (const sd of [-1, 1])
           for (let k = -4; k <= 4; k++) {
             const a = W.where(r, at + k * 0.62 - 0.31),
@@ -275,11 +305,13 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
             for (const [w, h, o, col] of [
               [0.62, 0.3, 1.72, '#b9b3a6'],
               [0.09, 0.32, 1.44, '#fbf6e6'],
+              /* the brick that a platform beside a high line stands on */
+              ...(up ? [[0.5, 0.2, 1.74, '#9a5f43']] : []),
             ]) {
               const g = new T.BoxGeometry(w, h, 0.68);
               g.rotateY(yaw);
-              g.translate((a[0] + b[0]) / 2 + nx * o, h / 2, (a[1] + b[1]) / 2 + ny * o);
-              put('plain', plain(g, col, c));
+              g.translate((a[0] + b[0]) / 2 + nx * o, h / 2 + (up && w !== 0.5 ? 0.02 : 0), (a[1] + b[1]) / 2 + ny * o);
+              put('plain', plain(g, col, c, up));
             }
           }
       }

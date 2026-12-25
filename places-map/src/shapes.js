@@ -3,7 +3,9 @@
 import TOWNS from 'places-map:towns';
 import D from '../data/woods-and-rails.json';
 import WATER from '../data/water.json';
+import RIVERS from '../data/rivers.json';
 import { MARKS, GREENS } from './monuments.js';
+import { banksOf } from './rivers.js';
 import { SPUR } from './constants.js';
 import { clamp, xy, inPoly, distLine, box, chaikin, even, relax } from './util.js';
 export function shapes() {
@@ -46,17 +48,16 @@ export function shapes() {
     [-0.0062, 51.5385],
     [-0.0125, 51.5345],
   ];
-  const west = [
-    [-0.01997, 51.58291],
-    [-0.02494, 51.58236],
-    [-0.0283, 51.58197],
-    [-0.0312, 51.5814],
-  ];
+  /* the Overground's own tracks through Walthamstow and Leyton (scripts/build-places-land.js) */
+  const lines = Object.fromEntries(D.lines.map((r) => [r.n, r.p]));
+  /* `startOpen`: a train can go out at that end too, in a tunnel (1) or over the edge of the land (2). `high`: from here to
+     here it runs on arches, over the streets and over the Central line */
   const defs = [
     { n: 'main', k: 'central', p: [...raw.main, ...south], trains: 2 },
-    { n: 'wanstead', k: 'central', p: [...[...raw.wanstead].reverse(), ...south], trains: 1, startOpen: true },
+    { n: 'wanstead', k: 'central', p: [...[...raw.wanstead].reverse(), ...south], trains: 1, startOpen: 1 },
     { n: 'roding', k: 'central', p: raw.roding, trains: 0 },
-    { n: 'chingford', k: 'over', p: [...[...raw.chingford].reverse(), ...west], trains: 1 },
+    { n: 'chingford', k: 'over', p: [...[...raw.chingford].reverse(), ...lines.chingford.slice(1)], trains: 1 },
+    { n: 'barking', k: 'over', p: lines.barking, trains: 1, startOpen: 2, high: [[-0.0115, 51.5725], [0.0095, 51.5622]] },
   ];
   const routes = defs.map((r) => {
     let p = relax(
@@ -74,13 +75,21 @@ export function shapes() {
     );
     const cum = [0];
     /* off to London: a short viaduct past the last of the land, then cloud */
+    const spur = Math.round(SPUR / 0.6);
     if (r.trains) {
       let k = p.length - 1;
       while (k > 0 && !townOf(p[k])) k--;
-      p = p.slice(0, k + 1 + Math.round(SPUR / 0.6));
+      p = p.slice(0, k + 1 + spur);
     }
+    if (r.startOpen === 2) p = p.slice(Math.max(0, p.findIndex((q) => townOf(q)) - spur));
     for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
-    return { ...r, p, cum, len: cum[cum.length - 1], stops: [] };
+    /* how far along it is the nearest to a place */
+    const by = (place) => {
+      const [x, y] = xy(...place);
+      const d = p.map((q) => Math.hypot(q[0] - x, q[1] - y));
+      return cum[d.indexOf(Math.min(...d))];
+    };
+    return { ...r, p, cum, len: cum[cum.length - 1], stops: [], high: r.high?.map(by) };
   });
   const where = (r, d) => {
     d = clamp(d, 0, r.len);
@@ -98,12 +107,19 @@ export function shapes() {
   const list = [
     ...D.stations.map((s) => ({ n: s.n, p: xy(s.x, s.y), central: s.central })),
     { n: 'Leyton', p: xy(-0.0054, 51.5566), central: true },
+    /* the Victoria line under it is not on the map, but its sign is the one the station is known by */
+    { n: 'Walthamstow Central', p: xy(-0.01985, 51.58294), line: 'chingford', tube: true, for: 'walthamstow' },
+    { n: 'St James Street', p: xy(-0.03292, 51.58087), line: 'chingford' },
+    { n: 'Blackhorse Road', p: xy(-0.04112, 51.58656), line: 'barking' },
+    { n: 'Walthamstow Queen’s Road', p: xy(-0.02385, 51.58151), line: 'barking' },
+    { n: 'Leyton Midland Road', p: xy(-0.00805, 51.56973), line: 'barking' },
+    { n: 'Leytonstone High Road', p: xy(0.00839, 51.56329), line: 'barking' },
   ].filter((s) => townOf(s.p) || towns.some((t) => distLine(...s.p, t.poly, true) < 1.5));
   for (const s of list) {
     let on = null,
       best = 5;
     for (const r of routes) {
-      if (s.central !== (r.k === 'central')) continue;
+      if (s.line ? s.line !== r.n : s.central !== (r.k === 'central') || r.n === 'barking') continue;
       let b = 1e9,
         at = 0,
         q = null;
@@ -126,7 +142,7 @@ export function shapes() {
     if (on) s.p = on;
     s.town = townOf(s.p) || null;
   }
-  for (const t of towns) t.station = list.find((s) => s.n === t.name);
+  for (const t of towns) t.station = list.find((s) => s.for === t.slug || s.n === t.name);
   for (const r of routes) {
     r.stops.sort((a, b) => a - b);
     r.spans = {};
@@ -178,8 +194,9 @@ export function shapes() {
     greens,
     onGreen,
     where,
-    forest: D.forest.map((r) => r.map((p) => xy(...p))),
-    water: WATER.map((v) => v.o),
+    /* the forest itself, and the woods that are not part of it */
+    forest: [...D.forest, ...D.woods].map((r) => r.map((p) => xy(...p))),
+    water: [...WATER.map((v) => v.o), ...RIVERS.map(banksOf)],
     ponds: WATER.filter((v) => v.n)
       .map((v) => {
         const b = box(v.o);

@@ -15,25 +15,26 @@ const COW = 2.35;
 
 const UP = new T.Vector3(0, 1, 0);
 
+/* what the shadows cover, as the sun sees it: all of the land, and what stands on it */
+const SHADE = { left: -106, right: 72, top: 88, bottom: -74 };
 export function lights(scene, phone) {
   const sky = new T.HemisphereLight('#f3f8ff', '#a9b27c', 2);
   const sun = new T.DirectionalLight('#fff0d2', 2.1);
   sun.position.set(...SUN);
   sun.target.position.set(...LIT);
   sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -85, right: 85, top: 95, bottom: -95, near: 10, far: 330 });
+  Object.assign(sun.shadow.camera, { ...SHADE, near: 10, far: 330 });
   sun.shadow.mapSize.setScalar(phone ? 2048 : 4096);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.06;
   sun.shadow.radius = 4;
   scene.add(sky, sun, sun.target);
   /* the shadows cover the whole map, or are drawn sharper for one town standing alone: `area`, west to south, and its height */
-  const wide = { left: -85, right: 85, top: 95, bottom: -95 };
   const eye = new T.Matrix4();
   const spot = new T.Vector3();
   const focus = (area, high = 0) => {
     const c = sun.shadow.camera;
-    Object.assign(c, wide);
+    Object.assign(c, SHADE);
     if (area) {
       eye.lookAt(sun.position, sun.target.position, UP).setPosition(sun.position).invert();
       const seen = [1e9, 1e9, -1e9, -1e9];
@@ -105,9 +106,9 @@ export async function country(scene, aniso, turn) {
     blendSrcAlpha: T.ZeroFactor,
     blendDstAlpha: T.OneFactor,
   });
-  const base = new T.Mesh(new T.PlaneGeometry(420, 420), fields);
+  const base = new T.Mesh(new T.PlaneGeometry(450, 450), fields);
   base.rotation.x = -Math.PI / 2;
-  base.position.set(5, -DEPTH - 0.02, 12);
+  base.position.set((PAD[0] + PAD[2]) / 2, -DEPTH - 0.02, (PAD[1] + PAD[3]) / 2 + 4);
   base.receiveShadow = true;
   const plain = new T.Mesh(new T.PlaneGeometry(4000, 4000), new T.MeshBasicMaterial({ color: HAZE[0], fog: false }));
   plain.rotation.x = -Math.PI / 2;
@@ -156,7 +157,7 @@ function housePieces() {
 /* most herds that can stand on one town: their clearings are drawn by the turf's own shader */
 const MEADOWS = 6;
 /* and most buildings: at night each lights the ground round it */
-const LAMPS = 3;
+const LAMPS = 4;
 
 /* Each town's block of land and its houses: only wanted in the 3D view. The ground's painting is one picture of all of it
    (`map` small, `sharp` a finer one that comes up through it by `share`), and one finer still of a town on its own
@@ -337,13 +338,14 @@ export function banks({ scene, W, groups, ends, aniso, night }) {
     texture: puff,
     forest() {
       for (const r of W.routes) {
-        if (r.n === 'roding') continue;
+        if (!r.trains) continue;
         const at = [];
         if (r.n !== 'wanstead') at.push([r.len - 1, false]);
-        if (r.startOpen) at.push([0, true]);
+        if (r.startOpen) at.push(r.startOpen === 2 ? [1, false] : [0, true]);
         for (const [d, small] of at) {
           const p = W.where(r, d);
-          ends.push({ p, small });
+          /* the line to Barking does not go into London */
+          ends.push({ p, small, plain: r.n === 'barking' });
           bank(p, small ? 0.62 : 1, W.townOf(p) || null, !small);
         }
       }
