@@ -25,7 +25,7 @@ const SEED = { width: 36, quality: 0.5 };
 // kept (shares), all of it if not said. The country runs into one flat tone over `edge` of each side.
 const SHOTS = {
   phone: { like: { width: 390, height: 844 }, touch: true, size: { width: 780, height: 1040 }, centre: [0.5, 0.46], fine: 1.6, edge: 0.1 },
-  wide: { like: { width: 1280, height: 800 }, touch: false, size: { width: 1240, height: 860 }, centre: [0.5, 0.5], fine: 1.6, edge: 0.05 },
+  wide: { like: { width: 1280, height: 800 }, touch: false, size: { width: 1240, height: 860 }, centre: [0.5, 0.5], fine: 1.4, edge: 0.05 },
   tall: { like: { width: 820, height: 1180 }, touch: true, size: { width: 960, height: 1180 }, centre: [0.5, 0.44], fine: 2, edge: 0.08, crop: [0.1, 0.06, 0.9, 0.82] },
 };
 
