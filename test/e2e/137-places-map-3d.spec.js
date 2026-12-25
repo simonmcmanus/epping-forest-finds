@@ -4108,11 +4108,13 @@ test.describe("A town comes up at once", () => {
       }
     };
   });
-  // How often the 2D map is painted from now on.
+  // How often the 2D map is painted from now on, but for the view that was there: that may be painted once more in the frame in which the town begins to come up over it.
   const countFlat = (page) => page.evaluate(() => {
+    const view = () => JSON.stringify(state.viewport);
+    const left = view();
     window.__flat = 0;
     const drew = window.placesMapDrew;
-    window.placesMapDrew = () => { if (!placesMapCovering()) window.__flat += 1; drew(); };
+    window.placesMapDrew = () => { if (!placesMapCovering() && (window.__flat || view() !== left)) window.__flat += 1; drew(); };
   });
   const flat = (page) => page.evaluate(() => window.__flat);
   // Where the town is on the screen, and whether anything of the 2D map can still be seen or used.
@@ -4173,6 +4175,7 @@ test.describe("A town comes up at once", () => {
     const high = frames.map((frame) => frame.high.loughton);
     expect(Math.max(...high), high.map((y) => y.toFixed(1)).join()).toBeGreaterThan(high.at(-1) * 1.3);
     expect(Math.max(...frames.map((frame) => frame.marks["lopping-hall"] || 0))).toBeGreaterThan(1.3);
+    expect(await flat(page)).toBe(0);
     expect(errors).toEqual([]);
   });
 
