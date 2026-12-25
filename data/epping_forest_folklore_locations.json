@@ -5174,9 +5174,9 @@
         "public_location": true,
         "era": {
           "year": 1765,
-          "basis": "The Old Watch House or Cage was erected in 1765, per the plaque summary.",
-          "source": "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques",
-          "verifiedOn": "2026-12-13"
+          "basis": "The plaque inscription, as recorded by OpenPlaques, says the Old Watch House or Cage was erected in 1765.",
+          "source": "https://openplaques.org/plaques/9629",
+          "verifiedOn": "2026-12-25"
         }
       },
       "notes": "OpenPlaques plaque 9629 (blue plaque). Wording as recorded by the sources.",
@@ -10853,11 +10853,11 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "1-6 Church Road, Leyton E10 5JX",
-      "story": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish (completed 1656) and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert.",
+      "story": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert. The first almshouses were completed in 1656.",
       "plaque": {
         "scheme_or_authority": null,
         "subject": "Leyton United Charity Almshouses",
-        "inscription_or_summary": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish (completed 1656) and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert.",
+        "inscription_or_summary": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert. The first almshouses were completed in 1656.",
         "public_location": true,
         "era": {
           "year": 1656,
