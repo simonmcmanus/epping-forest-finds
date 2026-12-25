@@ -453,7 +453,7 @@ test("trees make way in front of the tagged tree, and no others", async () => {
   assert.ok(inFront(...spots[0]) && !inFront(...spots[1]));
 });
 
-test("a drag or a wheel stays the page's own, and a tap opens the town under it", async () => {
+test("a drag, a pinch or a wheel stays the page's own, and a tap opens the town under it", async () => {
   const W = await forest();
   const { story } = await engine("story/story.js");
   let free = false;
@@ -465,7 +465,7 @@ test("a drag or a wheel stays the page's own, and a tap opens the town under it"
   tale.guard(listeners, (x, y) => heard.push(`tap ${x},${y}`));
   const at = (offsetX, offsetY) => ({ offsetX, offsetY, pointerType: "touch" });
   tale.look({ mix: [] });
-  assert.equal(canvas.style.touchAction, "pan-y");
+  assert.equal(canvas.style.touchAction, "manipulation", "a finger scrolls the page and two of them zoom it, over the forest as anywhere");
   listeners.wheel(at(0, 0));
   listeners.pointerdown(at(10, 10));
   listeners.pointerup(at(10, 90));
@@ -476,4 +476,6 @@ test("a drag or a wheel stays the page's own, and a tap opens the town under it"
   free = true;
   listeners.wheel(at(0, 0));
   assert.deepEqual(heard, ["tap 12,11", "wheel"]);
+  tale.look({ mix: [] });
+  assert.equal(canvas.style.touchAction, "none", "a map that is let loose has the fingers to itself");
 });

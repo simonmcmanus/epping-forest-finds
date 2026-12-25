@@ -304,7 +304,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     /* the page has moved: `o` is { mix, names } or null for the plain map. Gives the station the followed train comes to */
     look(o) {
       looking = o;
-      canvas.style.touchAction = loose() ? 'none' : 'pan-y';
+      /* over the map a finger scrolls the page and two of them zoom it, as anywhere else on it */
+      canvas.style.touchAction = loose() ? 'none' : 'manipulation';
       if (!o) {
         part = { rail: 0, herd: 0, tag: 0 };
         riding = null;

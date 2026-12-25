@@ -67,7 +67,7 @@ body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; f
 .story-still img { object-fit: cover; }
 /* the flat land is shown where the 3D's first frame has it, which is further off than the standing forest's picture */
 .story-still img[src*="/still/land-"] { transform: scale(.76); transform-origin: 46% 15%; --across: linear-gradient(90deg, transparent, black 16%, black 84%, transparent); --down: linear-gradient(transparent, black 4%, black 97%, transparent); -webkit-mask: var(--across), var(--down); mask: var(--across), var(--down); -webkit-mask-composite: source-in; mask-composite: intersect; }
-.story-forest { touch-action: pan-y; }
+.story-forest { touch-action: manipulation; }
 .story.is-live .story-still { opacity: 0; transition: opacity var(--motion-still) var(--ease-out); }
 .story-stops { position: relative; z-index: 2; margin-top: calc(-1 * var(--story-screen)); pointer-events: none; }
 .story-stops :is(a, button, input, label, .stop-card, .turns-card, .ending, .hero-intro) { pointer-events: auto; }
