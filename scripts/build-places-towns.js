@@ -302,7 +302,7 @@ async function town(slug) {
   const brink = new Mask(reach);
   // along a border with another town the land goes on, so it stands back only as far as a garden does
   const others = new Set(map.towns.filter((o) => o !== t).flatMap((o) => Array.from({ length: o.poly.length / 2 }, (_, k) => `${o.poly[k * 2]},${o.poly[k * 2 + 1]}`)));
-  poly.forEach((q, k) => { const next = poly[(k + 1) % poly.length]; brink.line([q, next], others.has(`${q}`) && others.has(`${next}`) ? 0.14 : 0.34); });
+  poly.forEach((q, k) => { const next = poly[(k + 1) % poly.length]; brink.line([q, next], others.has(`${q}`) && others.has(`${next}`) ? 0.22 : 0.34); });
   const near = new Mask(reach);
   near.fill(poly);
   near.line([...poly, poly[0]], 0.3);

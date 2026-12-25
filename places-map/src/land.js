@@ -56,6 +56,8 @@ export async function land(t, turn) {
   const p = g.attributes.position,
     uv = g.attributes.uv,
     nr = g.attributes.normal;
+  /* a thin piece of the turf that the rounded rim has turned over looks up like the rest of it */
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > -0.001 && nr.getY(i) < 0) nr.setXYZ(i, 0, 1, 0);
   for (const gr of groups)
     for (let i = gr.start; i < gr.start + gr.count; i++) {
       if (gr.materialIndex === 0) uv.setXY(i, (p.getX(i) - PAD[0]) / GW, 1 - (p.getZ(i) - PAD[1]) / GH);

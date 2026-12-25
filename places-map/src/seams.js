@@ -3,7 +3,7 @@
 import * as T from 'three';
 /* half as wide as it is, in pixels of the page, and what is left of the light on it */
 const HALF = 0.7;
-const TONE = [0.7, 0.78, 0.62];
+const TONE = [0.6, 0.7, 0.53];
 
 export function seams(W, size) {
   const [at, along, side, pair, index] = [[], [], [], [], []];

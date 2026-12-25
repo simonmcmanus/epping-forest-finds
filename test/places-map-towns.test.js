@@ -328,3 +328,34 @@ test("Woodford Green has its avenue and the rows along its High Road, and Buckhu
   assert.ok(hill.by[0] >= 10, `${hill.by[0]} along Epping New Road`);
   assert.ok(hill.by[1] >= 3, `${hill.by[1]} along the High Road`);
 });
+
+test("towns that share a border have the very same line there, and three that meet leave no hole between them", async () => {
+  const { layout } = require("../scripts/build-places-map.js");
+  const rings = (await layout()).towns.map((t) => ({ slug: t.slug, p: Array.from({ length: t.poly.length / 2 }, (_, k) => [t.poly[k * 2], t.poly[k * 2 + 1]]) }));
+  const holds = ([x, y], p) => p.reduce((odd, a, i) => { const b = p[(i + 1) % p.length]; return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !odd : odd; }, false);
+  const ends = (p, k) => [p[k], p[(k + 1) % p.length]].map(String).sort().join(" ");
+  const at = new Map();
+  for (const { slug, p } of rings) p.forEach((_, k) => at.set(ends(p, k), [...(at.get(ends(p, k)) || []), slug]));
+  const neighbours = new Set([...at.values()].filter((v) => v.length === 2).map((v) => v.sort().join(" and ")));
+  for (const pair of ["leytonstone and walthamstow", "wanstead and woodford", "chingford and high-beach", "buckhurst-hill and loughton", "epping and theydon-bois"]) assert.ok(neighbours.has(pair), `${pair} share a line`);
+  // a stretch that is one town's alone has no land beside it: nothing runs along another town at a small distance, or into it
+  for (const { slug, p } of rings) p.forEach((a, k) => {
+    if (at.get(ends(p, k)).length === 2) return;
+    const b = p[(k + 1) % p.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    for (const side of [-0.05, 0.05]) {
+      const q = [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / l) * side, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / l) * side];
+      const other = rings.find((t) => t.slug !== slug && holds(q, t.p));
+      assert.ok(!other, `${slug} and ${other?.slug} do not fit each other at ${q.map((v) => v.toFixed(2))}`);
+    }
+  });
+  // round each place where three of them meet
+  const points = new Map();
+  for (const { slug, p } of rings) for (const q of p) points.set(`${q}`, { q, of: new Set([...(points.get(`${q}`)?.of || []), slug]) });
+  const three = [...points.values()].filter(({ of }) => of.size > 2);
+  assert.ok(three.length >= 7, `${three.length} places where three towns meet`);
+  for (const { q, of } of three) for (let i = 0; i < 16; i++) for (const far of [0.05, 0.2]) {
+    const spot = [q[0] + Math.cos(i * 0.39 + 0.1) * far, q[1] + Math.sin(i * 0.39 + 0.1) * far];
+    assert.ok(rings.some((t) => holds(spot, t.p)), `land all round where ${[...of].join(", ")} meet`);
+  }
+});
