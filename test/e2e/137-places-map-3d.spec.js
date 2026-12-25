@@ -496,7 +496,10 @@ test.describe("The 3D Places map, real engine", () => {
       }, [shot.toString("base64"), points.map((at) => [at[0] + x * ppu, at[1] + y * ppu, width * ppu, height * ppu].map(Math.round))]);
     };
     for (const { brick } of await count(ends, [-3, 0, 6, 5.5])) expect(brick).toBe(0);
-    for (const { cloud } of await count(feet, [-1, -1.5, 2, 1.5])) expect(cloud).toBeLessThan(0.1);
+    // A bank reaches under 16 units from its end. Further off than that, what is pale is the building's own stone (Waltham Abbey's).
+    const nearAnEnd = feet.filter((at) => ends.some((end) => Math.hypot(at[0] - end[0], at[1] - end[1]) < 16 * ppu));
+    expect(nearAnEnd.length).toBeGreaterThan(0);
+    for (const { cloud } of await count(nearAnEnd, [-1, -1.5, 2, 1.5])) expect(cloud).toBeLessThan(0.1);
   });
 
   // How tall a town's buildings are against its land.

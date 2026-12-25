@@ -1894,7 +1894,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const hh = Math.max(raw, least);
       const ww = Math.max((hh * m.W) / m.H, least * 0.9);
       if (!inside(x, y, [a[0] - ww / 2, a[1] - hh, ww, hh])) continue;
-      if (!on) return m;
+      /* on a raised town the front one wins where its own picture is; where only the room a finger is given reaches, the nearest */
+      if (!on && inside(x, y, [a[0] - (raw * m.W) / m.H / 2, a[1] - raw, (raw * m.W) / m.H, raw])) return m;
       const d = Math.hypot(x - a[0], y - a[1] + raw / 2);
       if (d < near) {
         near = d;
