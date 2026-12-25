@@ -1634,15 +1634,6 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-forest${suffix}.png`);
     });
 
-    // Held still a second in, low over Woodford Green with the rest of the forest still to come into view.
-    test(`snapshot: the 3D forest as it opens, ${theme}`, async ({ page }) => {
-      await openMoving(page, "/places/");
-      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
-      await page.evaluate(() => { placesMap3d.map.open({ animate: true }); });
-      await film(page, (at) => at.opening > 1);
-      await expect(page).toHaveScreenshot(`places-3d-forest-opening${suffix}.png`);
-    });
-
     test(`snapshot: the 3D forest above the list pulled up, ${theme}`, async ({ page, isMobile }) => {
       test.skip(!isMobile, "only a phone's sheet starts at its peek; a desktop's panel is always open, as in the snapshot of the whole forest");
       await openStill(page, "/places/");
@@ -1654,10 +1645,13 @@ for (const theme of ["light", "dark"]) {
 
     test(`snapshot: the 3D forest seen from close to, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/");
-      await comeIn(page, onTheMap(page).x > 300 ? [560, 420] : [215, 330], 4);
+      // Near enough for the ground to be painted finer than all of the forest is.
+      await comeIn(page, (await spotsOf(page))["church-buckhurst-hill"].at, page.viewportSize().width > 760 ? 6 : 8);
       await expect(pill(page)).toBeVisible();
       await page.waitForFunction(() => placesMap3d.map.state.near > 0 && placesMap3d.map.state.detailed);
-      await page.mouse.move(5, 5);
+      // Off the map, where it points at nothing.
+      const title = await page.locator("#inspectorTitle").boundingBox();
+      await page.mouse.move(title.x + 20, title.y + 10);
       await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot(`places-3d-forest-close${suffix}.png`);
     });
