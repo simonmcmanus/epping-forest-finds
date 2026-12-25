@@ -28,6 +28,47 @@ final class Json {
         return value;
     }
 
+    /** The other way: Maps, Lists, Strings, Booleans, Numbers and null. */
+    static String write(Object value) {
+        StringBuilder out = new StringBuilder();
+        write(value, out);
+        return out.toString();
+    }
+
+    private static void write(Object value, StringBuilder out) {
+        if (value instanceof Map) {
+            out.append('{');
+            String comma = "";
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
+                out.append(comma);
+                write(String.valueOf(entry.getKey()), out);
+                out.append(':');
+                write(entry.getValue(), out);
+                comma = ",";
+            }
+            out.append('}');
+        } else if (value instanceof List) {
+            out.append('[');
+            String comma = "";
+            for (Object entry : (List<?>) value) {
+                out.append(comma);
+                write(entry, out);
+                comma = ",";
+            }
+            out.append(']');
+        } else if (value instanceof String) {
+            out.append('"');
+            for (char c : ((String) value).toCharArray()) {
+                if (c == '"' || c == '\\') out.append('\\').append(c);
+                else if (c < 0x20) out.append(String.format("\\u%04x", (int) c));
+                else out.append(c);
+            }
+            out.append('"');
+        } else {
+            out.append(value);
+        }
+    }
+
     private IllegalArgumentException bad() {
         return new IllegalArgumentException("Bad JSON at " + at);
     }

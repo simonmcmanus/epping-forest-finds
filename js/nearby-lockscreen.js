@@ -1,7 +1,7 @@
-// What is near you on the iPhone's lock screen, when not on a walk (spec/spec-native.md "Nearby on the lock screen"): the
-// sheet that asks, the switch in Settings and the trees, places and walks the native side chooses from while the phone is locked. Everything
-// here does nothing unless Native.walkActivity exists and the phone supports Live Activities, so the website and Android are
-// unchanged. Loaded after walk-lockscreen.js; wired by app.js (wireNearbyLockScreen).
+// What is near you on the lock screen of the iPhone or Android app, when not on a walk (spec/spec-native.md "Nearby on the
+// lock screen"): the sheet that asks, the switch in Settings and the trees, places and walks the native side chooses from
+// while the phone is locked. Everything here does nothing unless Native.walkActivity exists and the phone supports the card,
+// so the website is unchanged. Loaded after walk-lockscreen.js; wired by app.js (wireNearbyLockScreen).
 //
 // nearbyLockStart() and nearbyLockStop() are the only places the card is started and stopped.
 

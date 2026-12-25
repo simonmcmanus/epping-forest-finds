@@ -342,20 +342,19 @@ test.describe("a walk on the iPhone lock screen", () => {
     expect((await progressOf(page)).reached).toEqual([1]);
   });
 
-  test("the website and the Android app show none of it", async ({ page, browser }) => {
+  test("the website shows none of it", async ({ page }) => {
     await openWalkPage(page, { shim: false });
     await expect(row(page)).toHaveCount(0);
     await startButton(page).click();
     await expect(page.locator(".walk-stop-panel")).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
-    const context = await browser.newContext({ serviceWorkers: "block" });
-    const android = await context.newPage();
-    await openWalkPage(android, { platform: "android" });
-    await expect(row(android)).toHaveCount(0);
-    await startButton(android).click();
-    await expect(android.locator(".walk-stop-panel")).toBeVisible();
-    await expect(sheet(android)).toHaveCount(0);
-    await context.close();
+  });
+
+  test("the Android app asks about the lock screen on starting a walk, as the iPhone app does", async ({ page }) => {
+    await openWalkPage(page, { platform: "android" });
+    await expect(row(page)).toBeVisible();
+    await startButton(page).click();
+    await expect(sheet(page)).toBeVisible();
   });
 });
 

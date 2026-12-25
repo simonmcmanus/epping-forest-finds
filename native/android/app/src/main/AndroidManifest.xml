@@ -35,6 +35,12 @@
             </intent-filter>
         </activity>
 
+        <!-- The lock-screen cards (spec/spec-native.md "Lock screen on Android"): location runs only while one is up. -->
+        <service
+            android:name=".LockScreenService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -44,12 +50,17 @@
         </provider>
     </application>
 
-    <!-- Permissions: foreground location only, asked from the app's own location step
-         (spec/spec-native.md "Permissions model"). There is deliberately no background location,
-         no foreground service and no notification permission: nothing in the app records a walk. -->
+    <!-- Permissions: foreground location only (spec/spec-native.md "Permissions model"), asked from the app's own
+         location step or as a lock-screen card is turned on. There is deliberately no background location: a card
+         keeps location through a foreground service started from the app, with its own notification. -->
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16: lets the walk and destination cards be a Live Update. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

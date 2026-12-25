@@ -1,15 +1,16 @@
-// A walk on the iPhone's lock screen (spec/spec-native.md "Walk on the lock screen"): the sheet that asks, the row on the walk
+// A walk on the lock screen (spec/spec-native.md "Walk on the lock screen"): the sheet that asks, the row on the walk
 // screen, and the merge of the check-ins the native side made while the phone was locked. Everything here does nothing unless
-// Native.walkActivity exists (the iOS shell with its plugin) and the phone supports Live Activities, so the website is
+// Native.walkActivity exists (the iOS or Android app with its plugin) and the phone supports the card, so the website is
 // unchanged. Loaded after walk-snapshot.js; wired by app.js (wireWalkLockScreen).
 
 const WALK_LOCK_KEY = "ff-walk-lockscreen-v1";
-// The native side ends the activity after this long too (ForestWalkController.swift).
+// The native side ends the card after this long too (ForestWalkController.swift, WalkSession.java).
 const WALK_LOCK_MAX_MS = 4 * 60 * 60 * 1000;
 const WALK_LOCK_SHEET_ID = "walkLockSheet";
 const WALK_LOCK_PROBLEMS = {
   denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
-  failed: "Couldn't start. Check that Live Activities are on for Epping Forest Finds in your phone's Settings.",
+  // Android has no Live Activities: there the card is a notification.
+  failed: `Couldn't start. Check that ${typeof Native !== "undefined" && Native.platform === "android" ? "notifications" : "Live Activities"} are on for Epping Forest Finds in your phone's Settings.`,
 };
 
 let walkLockSupported = false;

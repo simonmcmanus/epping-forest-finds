@@ -2,4 +2,8 @@
 <resources>
     <!-- Must match backgroundColor in native/capacitor.config.json. -->
     <color name="splash_background">#24382f</color>
+    <!-- The lock-screen card's walk bar; done and current are css/base.css's forest green and gold. -->
+    <color name="lockscreen_done">#215a3b</color>
+    <color name="lockscreen_current">#d4a017</color>
+    <color name="lockscreen_todo">#cbcbc3</color>
 </resources>
