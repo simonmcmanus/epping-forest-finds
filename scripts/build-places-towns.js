@@ -4,19 +4,21 @@
 // building's footprint, its parks, pitches, allotments and car parks, and its trees, packed small. places-map/src/detail.js
 // reads it back when a town is gone into. test/places-map-towns.test.js checks the two against each other.
 //
-//   node scripts/build-places-towns.js            all the towns, from the app's data and places-map/data/osm-towns.json.gz
-//   node scripts/build-places-towns.js loughton   only that one
-//   node scripts/build-places-towns.js --fetch    asks OpenStreetMap (Overpass) for that second file again first
+//   node scripts/build-places-towns.js                   all the towns, from the app's data and places-map/data/osm-towns.json.gz
+//   node scripts/build-places-towns.js loughton          only that one
+//   node scripts/build-places-towns.js --fetch           asks OpenStreetMap (Overpass) for that second file again first
+//   node scripts/build-places-towns.js --fetch leyton    asks only for what lies on that town: the rest of the file stays as it is
 //
 // Streets, paths, streams, parks, woods and the veteran trees are the app's own data. Buildings, pitches, allotments,
-// churchyards, school grounds and car parks are OpenStreetMap's, which the app credits. Garden, hedge and street trees,
+// churchyards, school grounds and car parks are OpenStreetMap's, which the app credits, and so is all of it west of where the
+// app's own maps stop, in Walthamstow and Leyton. Garden, hedge and street trees,
 // and those that fill the woods between the recorded ones, are made up, and so are the houses of the few residential
 // streets that have none in OpenStreetMap (they are counted below as made up).
 
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
-const { layout } = require("./build-places-map.js");
+const { engine, layout } = require("./build-places-map.js");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "data/places-map/towns");
@@ -222,9 +224,10 @@ let shared = null;
 async function sources() {
   if (shared) return shared;
   const map = await layout();
-  const { MARKS } = await import("../places-map/src/monuments.js");
+  const { MARKS } = await engine("monuments.js");
   map.spots = MARKS.map((m) => xy([m.x, m.y]));
   map.water = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8")).map((v) => v.o);
+  map.rivers = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/rivers.json"), "utf8"));
   const ways = [];
   const add = (kind, name, line) => ways.push({ kind, name, p: line.map(xy) });
   for (const f of read("local-roads.geojson").features) {
@@ -242,6 +245,7 @@ async function sources() {
   }
   const extra = JSON.parse(zlib.gunzipSync(fs.readFileSync(EXTRA)));
   for (const [kind, flat] of extra.areas) lies(AREAS[kind], pairs(flat));
+  for (const [kind, name, flat] of extra.ways || []) add(kind, name, pairs(flat));
   const trees = fs.readdirSync(path.join(ROOT, "data/trees")).filter((f) => /^chunk-/.test(f)).flatMap((f) => read(`trees/${f}`).trees.map((t) => ({ p: xy([t.location.wgs84.longitude, t.location.wgs84.latitude]), latin: t.latinName || "" })))
     .concat(fs.readdirSync(path.join(ROOT, "data/town-trees")).flatMap((f) => read(`town-trees/${f}`).trees || []).map((t) => ({ p: xy([t.lon, t.lat]), latin: t.species?.latin || "", street: true })));
   shared = { map, ways, areas, trees, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
@@ -393,6 +397,7 @@ async function town(slug) {
   for (const p of rails) taken.line(p, 0.16);
   for (const a of fields) if ([AREAS.pitch, AREAS.parking, AREAS.allotments].includes(a.kind)) taken.fill(a.p);
   for (const v of map.water) taken.fill(v);
+  for (const v of map.rivers) taken.line(v.p, v.w / 2 + 0.04);
   for (const b of [...shapes.map((s) => s.p)]) taken.fill(b);
   for (const h of spaced) {
     const [c, s, l, w] = [Math.cos(h.an), Math.sin(h.an), h.long / 2, h.short / 2];
@@ -511,42 +516,79 @@ const BUILDING = {
   works: /^(industrial|warehouse|hangar|manufacture|depot|train_station|sports_centre|sports_hall)$/,
   hall: /^(school|college|university|church|chapel|hospital|public|civic|library|hall|community_centre|kindergarten|mosque|synagogue|temple|cathedral)$/,
 };
-// Only what lies on or beside the towns, in whole hundred-thousandths of a degree from one point to the next
-async function reduce(elements) {
-  const { towns } = await layout();
-  const boxes = towns.map((t) => boxOf(Array.from({ length: t.poly.length / 2 }, (_, k) => [t.poly[k * 2], t.poly[k * 2 + 1]])));
-  const buildings = [], areas = [];
+// The app's own roads, paths, streams and parks were asked for as far west as this. What lies wholly beyond it comes from here too
+const APP_WEST = -0.035;
+const PATHS = /^(path|footway|cycleway|track|bridleway)$/;
+const STREAMS = /^(river|stream|ditch|drain|canal)$/;
+const OPEN_TAGS = [
+  ["leisure", { park: "park", common: "park", garden: "garden" }],
+  ["landuse", { recreation_ground: "park", meadow: "meadow" }],
+  ["natural", { scrub: "scrub", grassland: "meadow", heath: "heath", wetland: "wetland" }],
+];
+const cut = (p) => { let was = [0, 0]; return p.flatMap(([lon, lat]) => { const q = [Math.round(lon * 1e5), Math.round(lat * 1e5)]; const d = [q[0] - was[0], q[1] - was[1]]; was = q; return d; }); };
+const meet = (a, b) => a[2] > b[0] && a[0] < b[2] && a[3] > b[1] && a[1] < b[3];
+// Only what lies on or beside these towns (all of them, if not said), in whole hundred-thousandths of a degree from one point to the next
+async function reduce(elements, boxes) {
+  boxes ||= (await outlines()).map((t) => t.box);
+  const buildings = [], areas = [], ways = [];
   for (const e of elements) {
-    if (e.type !== "way" || !e.geometry || e.geometry.length < 4) continue;
+    if (e.type !== "way" || !e.geometry || e.geometry.length < 2) continue;
     const p = e.geometry.map((q) => [q.lon, q.lat]);
     const b = boxOf(p.map(xy));
-    if (!boxes.some((o) => b[2] > o[0] && b[0] < o[2] && b[3] > o[1] && b[1] < o[3])) continue;
-    let was = [0, 0];
-    const flat = p.flatMap(([lon, lat]) => { const q = [Math.round(lon * 1e5), Math.round(lat * 1e5)]; const d = [q[0] - was[0], q[1] - was[1]]; was = q; return d; });
-    if (e.tags.building) {
-      const kind = Object.keys(BUILDING).find((k) => BUILDING[k].test(e.tags.building)) || (e.tags.shop ? "shop" : "");
-      buildings.push([kind, Math.round(Number(e.tags["building:levels"]) || 0), flat]);
+    if (!boxes.some((o) => meet(b, o))) continue;
+    const beyond = Math.max(...p.map((q) => q[0])) < APP_WEST;
+    const { highway, waterway, footway } = e.tags;
+    if (highway || (waterway && !e.tags.natural)) {
+      const kind = STREAMS.test(waterway) ? WAYS.stream : PATHS.test(highway) ? WAYS.path : WAY_OF[highway];
+      if (beyond && kind !== undefined && !/^(sidewalk|crossing)$/.test(footway) && e.tags.tunnel !== "yes" && e.tags.tunnel !== "culvert") ways.push([kind, waterway === "river" ? "river" : kind < WAYS.path ? e.tags.name || "" : "", cut(p)]);
       continue;
     }
-    for (const [tag, kinds] of AREA_TAGS) if (kinds[e.tags[tag]]) { areas.push([kinds[e.tags[tag]], flat]); break; }
+    if (p.length < 4) continue;
+    if (e.tags.building) {
+      const kind = Object.keys(BUILDING).find((k) => BUILDING[k].test(e.tags.building)) || (e.tags.shop ? "shop" : "");
+      buildings.push([kind, Math.round(Number(e.tags["building:levels"]) || 0), cut(p)]);
+      continue;
+    }
+    for (const [tag, kinds] of beyond ? [...OPEN_TAGS, ...AREA_TAGS] : AREA_TAGS) if (kinds[e.tags[tag]]) { areas.push([kinds[e.tags[tag]], cut(p)]); break; }
   }
-  return { buildings, areas };
+  return { buildings, areas, ways };
 }
-async function fetchExtra() {
-  const box = "(51.548,-0.030,51.718,0.140)";
-  const of = (parts) => `[out:json][timeout:170];(${parts.map((p) => `way${p}${box};`).join("")});out geom tags;`;
-  const land = await ask(of(AREA_TAGS.map(([tag, kinds]) => `["${tag}"~"^(${Object.keys(kinds).join("|")})$"]`)));
-  save(await reduce([...land, ...(await ask(of(['["building"]'])))]));
+// each town's name and the box round its land
+async function outlines() {
+  return (await layout()).towns.map((t) => ({ slug: t.slug, box: boxOf(Array.from({ length: t.poly.length / 2 }, (_, k) => [t.poly[k * 2], t.poly[k * 2 + 1]])) }));
+}
+async function fetchExtra(only = []) {
+  const all = await outlines();
+  const asked = only.length ? all.filter((t) => only.includes(t.slug)) : all;
+  const found = new Map();
+  for (const { slug, box } of asked) {
+    const lonlat = ([x, y]) => [x / KX / 1000 + 0.035, 51.64 - y / 1000];
+    const [[w, n], [e, s]] = [lonlat([box[0] - 0.5, box[1] - 0.5]), lonlat([box[2] + 0.5, box[3] + 0.5])];
+    const of = (parts, east = e) => `[out:json][timeout:170];(${parts.map((p) => `way${p}(${[s, w, n, east].map((v) => v.toFixed(5))});`).join("")});out geom tags;`;
+    const tagged = (list) => list.map(([tag, kinds]) => `["${tag}"~"^(${Object.keys(kinds).join("|")})$"]`);
+    const queries = [of(tagged(AREA_TAGS)), of(['["building"]'])];
+    if (w < APP_WEST) queries.push(of([...tagged(OPEN_TAGS), '["highway"]', '["waterway"]'], APP_WEST));
+    for (const q of queries) for (const o of await ask(q)) found.set(o.id, o);
+    console.log(`${slug}: ${found.size} things from OpenStreetMap so far`);
+  }
+  const fresh = await reduce([...found.values()], asked.map((t) => t.box));
+  if (!only.length) return save(fresh);
+  // what lies on or beside another town stays exactly as it was
+  const others = all.filter((t) => !only.includes(t.slug)).map((t) => t.box);
+  const theirs = (flat) => { const b = boxOf(pairs(flat).map(xy)); return others.some((o) => meet(b, o)); };
+  const old = JSON.parse(zlib.gunzipSync(fs.readFileSync(EXTRA)));
+  const flatOf = (v) => v[v.length - 1];
+  save(Object.fromEntries(["buildings", "areas", "ways"].map((k) => [k, [...(old[k] || []).filter((v) => theirs(flatOf(v))), ...fresh[k].filter((v) => !theirs(flatOf(v)))]])));
 }
 const save = (extra) => fs.writeFileSync(EXTRA, zlib.gzipSync(JSON.stringify(extra), { level: 9 }));
 
-module.exports = { town, pack, reduce, save, sources, WAYS, AREAS, KIND, TREES };
+module.exports = { town, pack, reduce, save, sources, ask, area, boxOf, inPoly, simpler, simplerRing, xy, WAYS, AREAS, KIND, TREES };
 
 if (require.main === module) {
   (async () => {
     const args = process.argv.slice(2);
-    if (args.includes("--fetch")) await fetchExtra();
     const only = args.filter((a) => !a.startsWith("--"));
+    if (args.includes("--fetch")) await fetchExtra(only);
     fs.mkdirSync(OUT, { recursive: true });
     for (const { slug } of (await sources()).map.towns) {
       if (only.length && !only.includes(slug)) continue;
