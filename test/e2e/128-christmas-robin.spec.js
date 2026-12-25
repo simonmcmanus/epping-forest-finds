@@ -535,6 +535,30 @@ test.describe("with motion", () => {
     });
   }
 
+  test("switching back to Nearby after his perch has moved, the robin flies home from where he is", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    await holdPerformances(page);
+    const perch = await birdBox(page);
+    const { width, height } = page.viewportSize();
+    await page.click("#settingsToggle");
+    await heldPerformance(page, "christmas-robin-leave");
+    const [there] = await birdAt(page, [300]);
+    // The window narrows while Nearby is away, so the panel's right edge, and with it his usual perch, moves left.
+    await page.setViewportSize({ width: width - 80, height });
+
+    await page.click("#nearbyToggle");
+    await page.waitForFunction(() => /^christmas-robin-(return|cross)$/.test(/** @type {any} */ (window).__robinHeld)
+      && /** @type {any} */ (window).__robinHeld !== "christmas-robin-leave");
+    // The arc starts where he is drawn, not a step off in either direction from where the new perch is.
+    const [start, , home] = await birdAt(page, [0, 300, 900]);
+    expect(Math.abs(start.left - there.left)).toBeLessThanOrEqual(3);
+    expect(Math.abs(start.top - there.top)).toBeLessThanOrEqual(8);
+    expect(home.left).toBeLessThan(perch.left - 40);
+    await playPerformance(page);
+    await expectAtRest(page);
+    await expectPerched(page);
+  });
+
   test("tapping the sheet's handle does not bring out a robin that has nowhere to perch", { tag: "@desktop" }, async ({ page }) => {
     test.skip((page.viewportSize()?.width ?? 0) > 760, "only the bottom sheet has a drag handle");
     await openSettled(page);

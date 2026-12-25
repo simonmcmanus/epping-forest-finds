@@ -202,8 +202,8 @@ function christmasRobinReact(out, from, moved, shifted) {
       return;
     }
     // Not gone yet: it comes home from where it is, turned round if that is any way to the right.
-    startFrom(from.x - shifted.x, from.y - shifted.y);
-    christmasRobinPerform("is-returning", from.x - shifted.x < -button.offsetWidth ? ["is-recalled", "is-rightward"] : ["is-recalled"]);
+    startFrom(from.x + shifted.x, from.y - shifted.y);
+    christmasRobinPerform("is-returning", from.x + shifted.x < -button.offsetWidth ? ["is-recalled", "is-rightward"] : ["is-recalled"]);
   } else if (out && was && Math.abs(moved) > 2 && !arriving && !button.classList.contains("is-returning")) {
     christmasRobinEndVisit();
     startFrom(from.x + moved, from.y);
