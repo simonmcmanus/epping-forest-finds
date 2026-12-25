@@ -64,6 +64,13 @@
     "maxTotalBytes": 860000,
     "why": "the whole forest as one picture, shown until the 3D map is there: standing, or flat as the opening begins. A phone or computer downloads one of the twelve, for its screen, theme and visit"
   },
+  "places3dStillTown": {
+    "root": "data/places-map/still",
+    "maxHeight": 1800,
+    "maxFileBytes": 61440,
+    "maxTotalBytes": 2949120,
+    "why": "each town raised by itself as one picture, shown until its live 3D one is there: a visit downloads those of the towns it opens, for its screen and theme"
+  },
   "places3dGround": {
     "root": "data/places-map/ground",
     "maxHeight": 3700,

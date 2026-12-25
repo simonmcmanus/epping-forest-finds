@@ -1631,12 +1631,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
     const slim = slimOf(ppu);
-    fleet.place(() => there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(ppu, far, framed));
+    fleet.place(() => plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(ppu, far, framed));
     rails.narrow(slim, stature.mapped(ppu, far, framed));
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
     opacity(over, fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
   }
+  /* the still picture of a town is without its trains and cows: they are somewhere else by the time the live one comes in over it */
+  let plain = false;
   /* how far down something is that has this much of it left */
   const sunk = (stand) => DOWN * Math.pow(1 - stand, 1.5);
 
@@ -1653,7 +1655,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const own = present(h.town);
       const e = own ? dive.settled : 0;
       const real = stature.cow(ppu, far, framed);
-      const scale = (own ? lerp(real * h.size, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : real * h.size * things3d(h.town)) * h.there;
+      const scale = (own ? lerp(real * h.size, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : real * h.size * things3d(h.town)) * (plain ? 0 : h.there);
       const on = scale > 0.01;
       show(h.mesh, on);
       show(h.shade, on);
@@ -2989,14 +2991,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* where "You" is on the screen, { foot, bubble, rise, cone }, or null */
     you: () => (shown ? kit?.you.spot() : null) || null,
     /* Where the forest is on the screen now, for the still picture of it (scripts/render-places-map-stills.js): the box its framing
-       goes by, without a mouse and with one, and each of these [lon, lat] */
+       goes by, without a mouse and with one, and each of these [lon, lat]. `town`: the same for the raised town, without the room for pins,
+       and the top of its land, which that room is over; `rests`: how far off it is seen from once it is framed */
     lies: (places) => ({
+      rests: rests.dist,
+      town: up && [outline(up, YAW).map((p) => [...pr(...p.slice(0, 3)), p[3]])].map((at) => [...[Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2]))), Math.min(...at.filter((q) => q[2]).map((q) => q[1]))])[0],
       boxes: [true, false].map((still) => {
         const at = (growth ? lying() : edges(still)).map((p) => pr(...p));
         return [Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2])));
       }),
       at: places.map(([lon, lat]) => xy(lon, lat)).map((p) => pr(p[0], heightOf(W.townOf(p) || W.towns[0]), p[1])),
     }),
+    plain() {
+      plain = true;
+      changed();
+    },
     /* where the middle of each of these towns is on the screen now, on the flat land, and whether it has begun to spring up */
     springs: (slugs) => slugs.map(townBy).map((t) => ({ at: pr(t.c[0], FLAT, t.c[1]), up: !growth || growth.t >= t.born })),
     treeSpots: () => {

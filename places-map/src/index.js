@@ -334,6 +334,8 @@ export async function create(host) {
     trees: () => map.treeSpots(),
     woods: (slug) => map.woodSpots(slug),
     lies: (places) => map.lies(places),
+    /* from now on without its trains and cows, for that picture */
+    plain: () => map.plain(),
     springs: (slugs) => map.springs(slugs),
     get state() {
       return { ...map.state, fine, frames: R.info.render.frame };

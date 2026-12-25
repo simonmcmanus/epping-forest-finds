@@ -897,6 +897,7 @@ async function boot() {
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
   // Where /places/ will be a phone's whole screen its sheet goes down now, not when the towns or the 3D map have come.
   if (onTownsPage()) { placesMapOpenSheet(); placesMapStillUp(); }
+  else placesMapStill("none");
   _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
   // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
   _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()

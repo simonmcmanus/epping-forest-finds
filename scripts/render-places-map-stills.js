@@ -2,9 +2,10 @@
 /**
  * Draws the still pictures of the 3D Places map that stand in for it until it is there: data/places-map/still/*.webp, and the
  * numbers and small seeds of them in js/places-map.js (between "stills:start" and "stills:end"). For each screen there are two:
- * `forest`, all of it standing, and `land`, flat and from straight above, which is the first frame of the opening.
+ * `forest`, all of it standing, and `land`, flat and from straight above, which is the first frame of the opening. `town` is each
+ * town raised by itself, as its own page has it, for a phone and for a wider screen.
  *
- *   npm run build:places-map && npm run picture:places-map [-- land] [-- tall]   (all of them, or only those)
+ *   npm run build:places-map && npm run picture:places-map [-- land] [-- tall] [-- town] [-- town loughton phone]   (all of them, or only those)
  *
  * Run it after anything that changes how the whole forest looks or lies: places-map/, its pictures, a town's outline. It opens
  * the app itself with the real engine, so the pictures are the live map's own first frame, wider than any screen shows it.
@@ -21,12 +22,20 @@ const APP = path.join(ROOT, "js/places-map.js");
 const PORT = Number(process.env.PORT || 8127);
 const QUALITY = 0.7;
 // The most a still picture may weigh, as the image budget test has it: one over it is written at a lower quality.
-const MOST = require("./image-budgets.json").places3dStill.maxFileBytes;
+const { places3dStill: { maxFileBytes: MOST }, places3dStillTown: { maxFileBytes: TOWN_MOST } } = require("./image-budgets.json");
 const SEED = { width: 36, quality: 0.5 };
 // How they are named: all of the forest standing, and the flat land that the opening begins with.
 const KINDS = ["forest", "land"];
 const only = process.argv.slice(2);
 const wanted = (name) => KINDS.filter((of) => only.every((word) => word === of || word === name));
+// The towns by themselves: `like` is the screen as above. They are drawn on one so many times as large, for the country round them, and
+// what is kept of that is the town with so much of its own width on each side of it (`round`), all of which runs into the flat tone. On a
+// wide one a town fills the height, so there its upper and its lower part are drawn by themselves, moved by so much of that (`by`).
+const TOWNS = {
+  phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, fine: 1.7, round: 0.12, by: 0 },
+  wide: { like: { width: 1280, height: 800 }, touch: false, larger: 1.3, fine: 0.9, round: 0.12, by: 0.2 },
+};
+const townWanted = (slug, shape) => only.every((word) => word === "town" || word === slug || word === shape);
 // `like`: the screen whose view of the forest this is, seen from as far off. `size`: the screen it is drawn on, `centre` where
 // on that its middle is (shares), and `fine` its pixels to a CSS pixel. `crop` is the part of it that is
 // kept (shares), all of it if not said. The country runs into one flat tone over `edge` of each side.
@@ -49,13 +58,13 @@ function bare(url) {
   throw new Error("not the WebP that was expected");
 }
 
-async function open(browser, { viewport, touch, theme, fine = 1 }) {
+async function open(browser, { viewport, touch, theme, fine = 1, path = "/places/" }) {
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: fine, colorScheme: theme, reducedMotion: "reduce", serviceWorkers: "block" });
   await context.addInitScript(() => { window.__placesMap3dForce = true; });
   const page = await context.newPage();
   await page.route("**/api/cows*", (route) => route.fulfill({ contentType: "application/json", body: "[]" }));
-  await page.goto(`http://localhost:${PORT}/places/`);
-  await page.waitForFunction(() => typeof placesMap3d !== "undefined" && placesMap3d.mode === "forest" && placesMap3d.map.has("forest"), null, { timeout: 120000 });
+  await page.goto(`http://localhost:${PORT}${path}`);
+  await page.waitForFunction((mode) => typeof placesMap3d !== "undefined" && placesMap3d.mode === mode && placesMap3d.map.has(mode), path === "/places/" ? "forest" : `town:${path.split("/")[2]}`, { timeout: 120000 });
   if ((await page.evaluate(() => window.ForestFindsTheme.resolved())) !== theme) throw new Error(`the app is not ${theme}`);
   await page.addStyleTag({ content: "body > *:not(:has(#placesMapStage)), .map-stage > *:not(#placesMapStage), .places-map-3d-names, .places-map-still, .christmas-robin { visibility: hidden !important; } #placesMapStage { z-index: 2147483647 !important; }" });
   return page;
@@ -104,22 +113,21 @@ async function settle(page, name, far) {
   }
 }
 
-async function draw(page, of, name, theme) {
-  const { size, edge, crop = [0, 0, 1, 1] } = SHOTS[name];
-  await pose(page, of);
-  await page.waitForTimeout(600);
-  await still(page);
-  await page.waitForTimeout(300);
-  const at = await lies(page);
-  const png = (await page.locator(".places-map-3d-scene").screenshot({ type: "png" })).toString("base64");
-  const made = await page.evaluate(async ({ png, edge, crop, seed, quality, most }) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${png}`;
-    await image.decode();
+const shot = async (page) => (await page.locator(".places-map-3d-scene").screenshot({ type: "png" })).toString("base64");
+// What is on the screen now, or the `crop` of it (shares), with the country round it running into one tone. `lower`: what is seen `by` so
+// much of the height further down, and the first picture that much further up.
+async function picture(page, { edge, crop, most, png, lower = null, by = 0 }) {
+  return page.evaluate(async ({ png, lower, by, edge, crop, seed, quality, most }) => {
+    const load = async (of) => { const image = Object.assign(new Image(), { src: `data:image/png;base64,${of}` }); await image.decode(); return image; };
+    const image = await load(png);
     const [left, top, right, bottom] = crop.map((v, i) => Math.round(v * (i % 2 ? image.height : image.width)));
     const canvas = Object.assign(document.createElement("canvas"), { width: right - left, height: bottom - top });
     const g = canvas.getContext("2d");
-    g.drawImage(image, -left, -top);
+    g.drawImage(image, -left, -top - by * image.height);
+    if (lower) {
+      const from = Math.round(image.height * (0.5 - by));
+      g.drawImage(await load(lower), 0, from, image.width, image.height - from, -left, from + by * image.height - top, image.width, image.height - from);
+    }
     // The tone of the country: the average of what is round the edge.
     const { width: W, height: H } = canvas;
     const { data } = g.getImageData(0, 0, W, H);
@@ -144,19 +152,95 @@ async function draw(page, of, name, theme) {
     let picture = canvas.toDataURL("image/webp", quality);
     for (let q = quality - 0.04; q > 0.1 && atob(picture.split(",")[1]).length > most; q -= 0.04) picture = canvas.toDataURL("image/webp", q);
     return { tone, width: W, height: H, seed: small.toDataURL("image/webp", seed.quality), picture };
-  }, { png, edge, crop, seed: SEED, quality: QUALITY, most: MOST });
-  const file = `${of}-${name}-${theme}.webp`;
+  }, { png, lower, by, edge, crop, seed: SEED, quality: QUALITY, most });
+}
+function write(file, made) {
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, file), bare(made.picture));
+  console.log(`${file}: ${made.width}x${made.height}, ${Math.round(fs.statSync(path.join(OUT, file)).size / 1024)} KB`);
+}
+
+async function draw(page, of, name, theme) {
+  const { size, edge, crop = [0, 0, 1, 1] } = SHOTS[name];
+  await pose(page, of);
+  await page.waitForTimeout(600);
+  await still(page);
+  await page.waitForTimeout(300);
+  const at = await lies(page);
+  const made = await picture(page, { edge, crop, most: MOST, png: await shot(page) });
+  write(`${of}-${name}-${theme}.webp`, made);
   const [across, down] = [crop[2] - crop[0], crop[3] - crop[1]];
   const share = ([x, y]) => [(x / size.width - crop[0]) / across, (y / size.height - crop[1]) / down].map((v) => Math.round(v * 1e4) / 1e4);
-  console.log(`${file}: ${made.width}x${made.height}, ${Math.round(fs.statSync(path.join(OUT, file)).size / 1024)} KB`);
   return {
     size: [size.width * across, size.height * down].map(Math.round),
     boxes: at.boxes.map(([a, b, c, d]) => [...share([a, b]), ...share([c, d])]),
     towns: Object.fromEntries(at.towns.map((slug, i) => [slug, share(at.at[i])])),
     look: { tone: made.tone, seed: `data:image/webp;base64,${bare(made.seed).toString("base64")}` },
   };
+}
+
+// Every town that is wanted in this shape, by day and at night, one after another on one page.
+async function towns(browser, shape, slugs) {
+  const { like, touch, larger, fine, round, by } = TOWNS[shape];
+  const from = `/places/${slugs[0]}/`;
+  const enter = (page, slug) => page.evaluate(async (slug) => { await placesMap3d.map.prepare(`town:${slug}`); placesMap3d.map.enter({ slug, animate: false }); }, slug);
+  const model = await open(browser, { viewport: like, touch, theme: "light", path: from });
+  const far = {};
+  for (const slug of slugs) {
+    await enter(model, slug);
+    far[slug] = await model.evaluate(() => ({ dist: placesMap3d.map.lies([]).rests, insets: placesMap3d.insets }));
+  }
+  await model.context().close();
+  const size = { width: Math.round(like.width * larger), height: Math.round(like.height * larger) };
+  const page = await open(browser, { viewport: size, touch, theme: "light", fine, path: from });
+  await page.evaluate(() => placesMap3d.map.plain());
+  const made = {};
+  for (const slug of slugs) {
+    await enter(page, slug);
+    // seen from as far off as on the screen it is like, in the middle of this larger one
+    await page.evaluate(({ dist, insets, like }) => {
+      window.placesMapMeasure = () => false;
+      const { width, height } = placesMapStage().getBoundingClientRect();
+      let [w, h] = [like.width - insets.left - insets.right - 16, like.height - insets.top - insets.bottom - 16];
+      for (let i = 0; i < 12; i += 1) {
+        placesMap3d.insets = { left: (width - w) / 2 - 8, right: (width - w) / 2 - 8, top: (height - h) / 2 - 8, bottom: (height - h) / 2 - 8 };
+        placesMap3d.map.resize();
+        const now = placesMap3d.map.lies([]).rests / dist;
+        if (Math.abs(now - 1) < 0.0002) break;
+        w *= now;
+        h *= now;
+      }
+    }, { ...far[slug], like });
+    // The camera stays where it is, and what it shows moves down by this share of the height.
+    const move = (by) => page.evaluate((by) => {
+      const { insets, map } = placesMap3d;
+      const down = by * placesMapStage().clientHeight;
+      placesMap3d.insets = { ...insets, top: insets.top + down, bottom: insets.bottom - down };
+      map.resize();
+      return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }, by);
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.waitForFunction(({ slug, theme }) => {
+        const { moving, sharp, detailed, streets } = placesMap3d.map.state;
+        return window.ForestFindsTheme.resolved() === theme && !moving && sharp === 1 && detailed && streets.some((town) => town.slug === slug && town.there === 1);
+      }, { slug, theme }, { timeout: 60000 });
+      await page.waitForTimeout(300);
+      const { town: [x0, top, x1, y1, land] } = await page.evaluate(() => placesMap3d.map.lies([]));
+      const m = (x1 - x0) * round;
+      const box = [x0 - m, top - m, x1 + m, y1 + m].map(Math.round);
+      await move(by);
+      const png = await shot(page);
+      if (by) await move(-2 * by);
+      const drawn = await picture(page, { edge: m / (box[2] - box[0]), crop: box.map((v, i) => v / (i % 2 ? size.height : size.width)), most: TOWN_MOST, png, lower: by ? await shot(page) : null, by });
+      await move(by);
+      write(`town-${slug}-${shape}-${theme}.webp`, drawn);
+      made[slug] ||= [box[2] - box[0], box[3] - box[1], ...[x0 - box[0], top - box[1], x1 - box[0], y1 - box[1], land - box[1]].map((v) => Math.round(v * 10) / 10)];
+      made[slug].push(drawn.tone);
+    }
+  }
+  await page.context().close();
+  return made;
 }
 
 async function main() {
@@ -175,6 +259,12 @@ async function main() {
         (all[of] ||= {})[name] = { size, boxes, towns, light: look, dark: dark[of].look };
       }
     }
+    const slugs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug);
+    await Promise.all(Object.keys(TOWNS).map(async (shape) => {
+      const mine = slugs.filter((slug) => townWanted(slug, shape));
+      if (!mine.length) return;
+      for (const [slug, row] of Object.entries(await towns(browser, shape, mine))) ((all.town ||= {})[slug] ||= {})[shape] = row;
+    }));
     const lines = (of) => Object.entries(all[of]).map(([name, { size, boxes, towns, light, dark }]) => [
       `    ${name}: {`,
       `      size: ${JSON.stringify(size)}, boxes: ${JSON.stringify(boxes)},`,
@@ -183,7 +273,8 @@ async function main() {
       `      dark: ${JSON.stringify(dark)},`,
       "    },",
     ].join("\n"));
-    fs.writeFileSync(APP, text.replace(table, (_, a, was, b) => `${a}const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}};\n${b}`));
+    fs.writeFileSync(APP, text.replace(table, (_, a, was, b) => `${a}const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night
+  town: {\n${slugs.filter((slug) => all.town?.[slug]).map((slug) => `    ${JSON.stringify(slug)}: ${JSON.stringify(all.town[slug])},\n`).join("")}  },\n};\n${b}`));
   } finally {
     await browser.close();
     server.kill();
