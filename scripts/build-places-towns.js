@@ -48,7 +48,7 @@ const SHOPS = path.join(ROOT, "places-map/data/shops.json");
 const SELLS = new Set(["restaurant", "convenience", "deli", "cafe", "pastry", "bakery", "supermarket", "bar", "butcher", "greengrocer", "confectionery", "chemist", "dry_cleaning"]);
 const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
 // How far a tree of a row stands from the middle of the road beside it at least, by the kind of road, and how far from it any other tree does
-const CLEAR = [0.22, 0.165, 0.14, 0.12, 0.085, 0.05];
+const CLEAR = [0.22, 0.165, 0.14, 0.12, 0.105, 0.05];
 const AGAINST = 0.42;
 
 // ---- shapes ----

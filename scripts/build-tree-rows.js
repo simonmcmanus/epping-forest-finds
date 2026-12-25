@@ -23,9 +23,24 @@ const PICTURES = { th: [544800, 198900, 545900, 199900], wg: [539900, 191300, 54
 const HEIGHTS = [[0, 0xffffff], [1, 0xfdff7d], [5, 0x30c922], [10, 0x1d9142], [62, 0x00734d]];
 
 // `town`, the picture, the kind of tree, and the line, in pixels of that picture (metres east of its left edge and south of its top)
+// The kind at Woodford is the one that most of the app's own recorded street trees along those lines have, horse chestnut, which has no picture
+// of its own on the map: it is drawn as a lime, as everywhere else there. The three rows across the green have none recorded, and are taken to be the same
 const GUIDES = [
   { town: "theydon-bois", in: "th", kind: "oak", at: [[250, 885], [345, 860], [476, 818]] },
-  { town: "theydon-bois", in: "th", kind: "oak", at: [[262, 896], [360, 868], [492, 826]] },
+  { town: "theydon-bois", in: "th", kind: "oak", at: [[262, 896], [360, 868], [492, 826]], half: true },
+  // the avenue across Woodford Green, two rows, and the third beside it
+  { town: "woodford", in: "wg", kind: "lime", at: [[242, 1246], [139, 1462], [36, 1678]] },
+  { town: "woodford", in: "wg", kind: "lime", at: [[256, 1252], [153, 1467], [50, 1682]] },
+  { town: "woodford", in: "wg", kind: "lime", at: [[238, 1336], [198, 1415], [180, 1440], [138, 1531], [127, 1562]] },
+  // the High Road beside that green, west and east of it, and Broadmead Road
+  { town: "woodford", in: "wg", kind: "lime", at: [[127, 1181], [86, 1292]] },
+  { town: "woodford", in: "wg", kind: "lime", at: [[137, 1236], [110, 1308], [95, 1335], [55, 1398], [22, 1458]] },
+  { town: "woodford", in: "wg", kind: "lime", at: [[180, 1205], [236, 1231]] },
+  { town: "woodford", in: "wg", kind: "lime", at: [[148, 1210], [206, 1237]] },
+  // the High Road north of it, towards Buckhurst Hill
+  { town: "woodford", in: "wg", kind: "lime", at: [[229, 1010], [272, 910], [302, 833], [323, 777], [342, 728]] },
+  { town: "woodford", in: "wg", kind: "lime", at: [[351, 703], [367, 657], [387, 603], [403, 545], [414, 495]] },
+  { town: "woodford", in: "wg", kind: "lime", at: [[498, 165], [512, 125], [526, 78]] },
 ];
 // how far to either side of the line a crown may be, how high it is at least, how long a hole may be before the row is broken there, and how
 // far apart its trees are drawn at least, all in metres
@@ -163,7 +178,9 @@ function rowsOf(high, guide) {
   return parts.map((part) => {
     const p = part.filter((_, i) => i % 5 === 0 || i === part.length - 1).map((q) => [q.x, q.y]), l = long(p) - 8;
     const n = Math.max(2, Math.floor(l / APART) + 1);
-    return Array.from({ length: n }, (_, i) => along(p, 4 + (l * i) / (n - 1)).slice(0, 2));
+    // seen from the south, trees that stand opposite those of the other side of a road are one above the other: `half` moves them half a step on
+    const step = l / (n - 1);
+    return Array.from({ length: guide.half ? n - 1 : n }, (_, i) => along(p, 4 + step * (i + (guide.half ? 0.5 : 0))).slice(0, 2));
   });
 }
 
