@@ -29,8 +29,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ForestWidgetPlugin.class);
         registerPlugin(ForestWalkActivityPlugin.class);
 
-        // Reopened from Recents after the process ended, Android hands over the old link again: it was acted on already.
-        if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+        // Reopened or restored from Recents after the process ended, Android hands over the old link again: it was acted
+        // on already. A new link for a restored app arrives through onNewIntent.
+        if (savedInstanceState != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
             setIntent(new Intent(getIntent()).setData(null));
         }
         super.onCreate(savedInstanceState);
