@@ -16,8 +16,8 @@ export const landmark = (ppu, far, town) => share(ppu, far, town, 0.34, 0.66, 0.
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
 /* the railway and its trains, down to their real width */
 export const line = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058);
-/* how much of a town's own streets, houses and trees is there */
-export const fineness = (ppu, far) => smooth(1.6, 2.4, ppu / far);
+/* how far the rest of a town's houses and trees have come up between the first */
+export const fineness = (ppu, far) => smooth(1.4, 2.7, ppu / far);
 /* the few large trees that stand for a wood, until its own come up */
 export const crowns = (ppu, far) => Math.max(0.55, Math.pow(Math.max(1, ppu / far), -0.6));
 
