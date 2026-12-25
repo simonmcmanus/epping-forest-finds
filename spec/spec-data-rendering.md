@@ -1691,7 +1691,7 @@ Every write to `state.viewport` (scale, `tx`, `ty`), grouped by how it moves the
 
 Following a link inside the app (`navigateInApp`: a town's About into one of its category pages, a tab, a neighbouring town) starts the
 panel at its top, whether the new view replaces the old one or is patched into it (`resetInspectorScrollPosition`, js/inspector.js).
-Live refreshes of the open view (GPS, radius, late data) keep the reader's place. Covered by `test/e2e/73-panel-scroll-to-top.spec.js`. A refresh of the Nearby list also waits while a finger or the mouse button is held on a row (`overviewListIsHeld`, `js/inspector.js`), as it waits for a scroll to rest: the row keeps its pressed look, the tap still opens it, and the refresh follows once the press is let go. Covered by `test/e2e/03-selection.spec.js`.
+Live refreshes of the open view (GPS, radius, late data) keep the reader's place. Covered by `test/e2e/73-panel-scroll-to-top.spec.js`. A refresh of the Nearby list also waits while a finger or the mouse button is held on a row (`overviewListIsHeld`, `js/inspector.js`), as it waits for a scroll to rest: the row keeps its pressed look, the tap still opens it, and the refresh follows once that press is let go (another finger does not end it). The first render after boot's loading hold waits the same way, keeping any cue asked for meanwhile; a placeholder row of the loading skeleton holds nothing back. If a release is never reported, the list stops waiting about half a second after the press. Covered by `test/e2e/03-selection.spec.js` and `test/e2e/67-nearby-skeleton.spec.js`.
 
 ## Town category pages (live app)
 

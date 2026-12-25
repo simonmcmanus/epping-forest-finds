@@ -1429,6 +1429,13 @@ function endNearbyHoldForInput() {
 
 function releaseNearbySkeleton({ timedOut = false } = {}) {
   if (!_nearbySkeletonHold) return;
+  // A pressed or scrolling list is not redrawn under the reader, so the whole release waits: the cue and the queued data
+  // refresh stay as they are until the one render can happen.
+  if (isOverviewScreenActive() && overviewListIsBusy()) {
+    clearTimeout(_nearbySkeletonTimer);
+    _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut }), OVERVIEW_SCROLL_REST_MS);
+    return;
+  }
   // Bound reached while the first fix is still on its way: the skeleton gives way to the default (High Beach) list, with the
   // "still looking" line above it and its way out. The list is never blanked for the wait; the fix (or the refusal) redraws
   // it. Boot's own location bound ends nothing more here: the hold is over.
@@ -1498,15 +1505,21 @@ let overviewRefreshNow = false;
 function overviewListIsScrolling() {
   return typeof railScroll === "object" && railScroll.lastScrollAt > 0 && performance.now() - railScroll.lastScrollAt < OVERVIEW_SCROLL_REST_MS;
 }
-// A press on a list row is a tap in progress. Rebuilding the list moves the row's node, which drops its pressed look and
-// loses the click, so a refresh waits for the release as it does for a scroll. The pointer says when the press ends (a
-// touch tap leaves :active on through its own click); :active drops a press whose release never arrived.
-let _overviewListPressed = false;
+// A press on a list row is a tap in progress. Rebuilding the list moves the row, which drops its pressed look and loses the
+// tap, so a refresh waits for the release as it does for a scroll. Only the pointer that pressed the row can end the press.
+// A touch gives the row :active only after a moment (a quick tap, only at the release), so a young press holds without it;
+// after that :active is needed, which bounds the hold when a release never arrives.
+const OVERVIEW_PRESS_GRACE_MS = 500;
+let _overviewListPress = null; // { id, at }
 function noteOverviewListPress(event) {
-  _overviewListPressed = event.type === "pointerdown" && Boolean(event.target.closest?.(".nearest-list"));
+  // The skeleton's placeholder rows open nothing, so a finger on one holds nothing back.
+  if (event.type === "pointerdown" && event.isPrimary && event.target.closest?.(".nearest-list:not(.nearby-skel-list)")) {
+    _overviewListPress = { id: event.pointerId, at: performance.now() };
+  } else if (_overviewListPress?.id === event.pointerId) _overviewListPress = null;
 }
 function overviewListIsHeld() {
-  return _overviewListPressed && Boolean(els.inspectorBody?.querySelector?.(".nearest-list :active"));
+  if (!_overviewListPress) return false;
+  return performance.now() - _overviewListPress.at < OVERVIEW_PRESS_GRACE_MS || Boolean(els.inspectorBody?.querySelector?.(".nearest-list :active"));
 }
 function overviewListIsBusy() {
   return overviewListIsScrolling() || overviewListIsHeld();
