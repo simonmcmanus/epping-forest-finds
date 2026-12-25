@@ -20,7 +20,7 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
     }
 
     struct ContentState: Codable, Hashable {
-        /// The walk's title.
+        /// The walk's title; on the nearby card, the town the person is in, or "Near you".
         var title: String
         /// The large line: the next stop, or what just happened.
         var headline: String
@@ -58,6 +58,10 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var verifyKey: String? = nil
         /// The nearby card is saying a tree has just been verified.
         var verified: Bool? = nil
+        /// The nearby card's town badge, by its name in the widget data; nil outside every town.
+        var townIcon: String? = nil
+        /// Set when nothing matching the filters is within reach: their pictures, over `headline`.
+        var empty: [String]? = nil
         /// What is told about the place just checked in at, or the tree being stood at; optional so older content still decodes.
         var story: String? = nil
     }
