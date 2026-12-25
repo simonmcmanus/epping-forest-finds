@@ -497,3 +497,15 @@ test('a shard that left no results is reported instead of the rest passing for t
   assert.match(section, /\*\*desktop:\*\* 1 failed captures · 1 passed\. Run status: \*\*failed\*\*/);
   assert.match(section, /Shard 2 of 2 left no results/);
 });
+
+// GitHub refuses to start a `pull_request_target` run in a public repository (startup_failure), so stale
+// screenshots would never be cleared. A fork's `pull_request` token cannot write, so forks are skipped.
+test('the stale screenshot reset is started by pushes GitHub will run, and skips forks', () => {
+  const workflows = path.join(__dirname, '..', '.github', 'workflows');
+  for (const file of fs.readdirSync(workflows)) {
+    assert.doesNotMatch(fs.readFileSync(path.join(workflows, file), 'utf8'), /^\s*pull_request_target\s*:/m, file);
+  }
+  const reset = fs.readFileSync(path.join(workflows, 'reset-visual-evidence.yml'), 'utf8');
+  assert.match(reset, /^ {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review\]$/m);
+  assert.match(reset, /^ {4}if: github\.event\.pull_request\.head\.repo\.full_name == github\.repository$/m);
+});
