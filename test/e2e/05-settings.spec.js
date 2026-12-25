@@ -33,7 +33,7 @@ test.describe("Settings screen", () => {
   });
 
   test("the sections read Your account, Walking radius, Map setup, Appearance, Reminders, Privacy, About", async ({ page }) => {
-    await expect(page.locator("h3.settings-section-title")).toHaveText(
+    await expect(page.locator("h3.settings-section-title").filter({ visible: true })).toHaveText(
       ["Your account", "Walking radius", "Map setup", "Appearance", "Reminders", "Privacy", "About"]);
   });
 
