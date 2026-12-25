@@ -912,10 +912,13 @@ async function communityResendLockScreenVerify({ id, target, deviceId, lat, lon,
 // can never mark the visible report "Couldn't send". `place` is { target, lat, lon } for a listed place;
 // without a target it is a missing place (NEW_PLACE, positioned at the reporter's fix). MOVED needs the new
 // position and the form has none, so it stays an issue only.
-async function communityQueuePlaceLedgerReport({ id, status, target, lat, lon }) {
-  if (status === "OPEN_CONFIRMED" || status === "MOVED") return;
+// A confirmation is shown to no one else, so it travels only for a signed-in person, so their other devices show it.
+// `backfill` is one made earlier: where the phone is now says nothing about where it was made, so no fix is sent.
+async function communityQueuePlaceLedgerReport({ id, status, target, lat, lon, backfill = false }) {
+  if (status === "MOVED") return;
+  if (status === "OPEN_CONFIRMED" && !(await communitySignedIn())) return;
   await communityWhenDeviceDecided();
-  const here = typeof hasRealLocation === "function" && hasRealLocation() ? communityFixLatLon() : null;
+  const here = !backfill && typeof hasRealLocation === "function" && hasRealLocation() ? communityFixLatLon() : null;
   const fixLat = here ? Number(here.latitude.toFixed(6)) : undefined;
   const fixLon = here ? Number(here.longitude.toFixed(6)) : undefined;
   const isNew = status === "NEW_PLACE";
@@ -3225,11 +3228,58 @@ function setupCommunityOverlayRefresh() {
   if (communityOverlayRefreshBound) return;
   communityOverlayRefreshBound = true;
   const refreshWhenVisible = () => {
-    if (document.visibilityState !== "hidden" && navigator.onLine) communityLoadOverlay();
+    if (document.visibilityState === "hidden" || !navigator.onLine) return;
+    communityLoadOverlay();
+    communitySyncAccount();
   };
   document.addEventListener("visibilitychange", refreshWhenVisible);
   window.addEventListener("online", refreshWhenVisible);
   setInterval(refreshWhenVisible, COMMUNITY_OVERLAY_REFRESH_INTERVAL_MS);
+}
+
+// What a signed-in person reported on their other devices: pulled at boot, on returning to the app or coming back
+// online, and after signing in from the app. At most once a minute per account and never two at once. Nothing is
+// asked for anyone who is not signed in.
+const COMMUNITY_SYNC_MIN_GAP_MS = 60 * 1000;
+const communitySyncedAt = new Map(); // request scope -> time
+let communitySyncInflight = null;
+
+async function communitySignedIn() {
+  if (communityNativeWithoutSignin()) return false;
+  if (typeof Native !== "undefined" && Native.auth) {
+    await Native.auth.ready;
+    if (!Native.auth.token()) return false;
+  } else if (!communityReadAccount()?.signedIn) return false;
+  if (!(await communityWhenIdentityKnown())) return false;
+  return Boolean(communityReadAccount()?.signedIn) && !communityScopeForeign;
+}
+
+// Resolves true when it pulled. `force` (a sign-in just completed) skips the once-a-minute limit.
+function communitySyncAccount({ force = false } = {}) {
+  if (communitySyncInflight) return force ? communitySyncInflight.then(() => communitySyncAccount({ force })) : communitySyncInflight;
+  communitySyncInflight = (async () => {
+    if (!navigator.onLine || !(await communitySignedIn())) return false;
+    const scope = communityRequestScope();
+    if (!force && Date.now() - (communitySyncedAt.get(scope) || 0) < COMMUNITY_SYNC_MIN_GAP_MS) return false;
+    const [pulled] = await Promise.all([communityRefreshLog(), communityRefreshScore(true)]);
+    return Boolean(pulled);
+  })().catch(() => false).finally(() => { communitySyncInflight = null; });
+  return communitySyncInflight;
+}
+
+// Places confirmed on this device that the account's server copy does not hold (confirmed before confirmations were
+// sent, or before signing in). A place the server already has a report on is left alone, so nothing newer is undone.
+async function communityUploadPlaceConfirmations(reports) {
+  const scope = communityRequestScope();
+  const held = new Set(reports.flatMap((report) => [report.id, report.target]));
+  const queued = new Set((await outboxList()).map((item) => item.id));
+  if (communityRequestScope() !== scope) return;
+  for (const [target, entry] of Object.entries(communityReadLocal())) {
+    if (!target.startsWith("place:") || entry.status !== "OPEN_CONFIRMED" || entry.remote) continue;
+    if (held.has(entry.id) || held.has(target) || queued.has(`${entry.id}-ledger`)) continue;
+    if (!Number.isFinite(entry.lat) || !Number.isFinite(entry.lon)) continue;
+    await communityQueuePlaceLedgerReport({ id: entry.id, status: entry.status, target, lat: entry.lat, lon: entry.lon, backfill: true });
+  }
 }
 
 // The score is kept on the device; opening the app only re-asks the server if it is over an hour
@@ -3569,7 +3619,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("load", () => setTimeout(() => {
     setupCommunityOverlayRefresh();
     communityLoadOverlay();
-    communityRefreshScore(false);
+    communitySyncAccount().then((synced) => synced || communityRefreshScore(false));
   }, 1000));
   // The log shows "Waiting to send" while a report is queued, so redraw it whenever the queue changes
   // (a send finishing included); otherwise it keeps saying so until the screen is reopened.
@@ -3843,10 +3893,11 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   communityWriteLocal(local);
   // A place check scores nothing, so no points celebration looks for a badge: a plaque collection completed by it does.
   if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
-  // Confirming a place scores nothing and is not actionable, so it never leaves the device: it only
-  // hides the check card for that place. Only a report that something is wrong is filed (as an issue,
-  // for a person to review) and can score, once it is confirmed.
-  if (status !== "OPEN_CONFIRMED") {
+  // Confirming a place scores nothing and is not actionable: it hides the check card for that place and, for a
+  // signed-in person only, is kept on the server for their other devices. Only a report that something is wrong
+  // is filed (as an issue, for a person to review) and can score, once it is confirmed.
+  if (status === "OPEN_CONFIRMED") communityQueuePlaceLedgerReport({ id, status, target, lat, lon }).catch(() => {});
+  else {
     outboxAdd({ id, url: COMMUNITY_ISSUE_URL, payload: {
       reportType: "place-check",
       placeCheck: { status, key: target, name, category },
@@ -4189,7 +4240,9 @@ function communityTargetLabel(key, entry) {
     // entries keep their /find/ slug, and any other falls back to the map selection.
     const placeId = key.startsWith("place:id:") ? key.slice("place:".length) : null;
     const href = entry && entry.path ? entry.path : entry && entry.slug ? `/find/${entry.slug}/` : placeId ? `/nearby#place=${placeId}` : null;
-    return { text: (entry && entry.name) || "Place", href, issueUrl: entry && entry.issueUrl };
+    // A report pulled from another device carries no name: it is read from the map.
+    const place = !(entry && entry.name) && placeId && typeof findPlaceByHashKey === "function" ? findPlaceByHashKey(placeId) : null;
+    return { text: (entry && entry.name) || (place && place.name) || "Place", href, issueUrl: entry && entry.issueUrl };
   }
   if (key.startsWith("tree:") && typeof findTreeByHashKey === "function") {
     const tree = findTreeByHashKey(`r${key.slice(5)}`);
@@ -4810,8 +4863,9 @@ async function communityRefreshLog() {
   if (!(await communityWhenIdentityKnown())) return;
   try {
     const scope = communityRequestScope();
-    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`);
-    if (!response.ok) return;
+    communitySyncedAt.set(scope, Date.now()); // the Community screen's pull counts towards communitySyncAccount's limit
+    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`).catch(() => null);
+    if (!response?.ok) { communitySyncedAt.delete(scope); return; }
     const data = await response.json();
     if (communityRequestScope() !== scope) return; // the account changed while it was in flight: not this scope's answer
     const outcomes = {};
@@ -4839,12 +4893,17 @@ async function communityRefreshLog() {
     const olderChanged = communityStoreOlderPaid(merged.local, data.reports);
     if (merged.changed || olderChanged) {
       if (merged.changed) communityWriteLocal(merged.local);
+      communityRefreshSections({ keepOpenForms: true }); // an open tree or place shows it where it is
       communityRefreshStatusSlots();
+      communityLiveAll(".community-place-status-chip-slot").forEach((slot) => communityRefreshPlaceConfirmation(slot.dataset.placeKey));
       communityPointsHudSync();
       communityMarksChanged();
+      if (typeof requestDraw === "function") requestDraw();
       // A list that answers after the screen has drawn (past the skeleton bound) still updates the hero and log.
       if (state.selected && state.selected.type === "community" && !communityServerDataIsPending()) communityRenderContributions();
     }
+    if (Array.isArray(data.reports)) communityUploadPlaceConfirmations(data.reports).catch(() => {});
+    return true;
   } catch {}
 }
 
@@ -4928,7 +4987,7 @@ function communityNativeAuthChanged(event) {
     }
     const refresh = () => {
       if (typeof communityScreenOpen === "function" && communityScreenOpen()) return communityOpenContributions();
-      return communityRefreshAccount();
+      return communityRefreshAccount().then(() => { communitySyncAccount({ force: true }); });
     };
     Promise.resolve(communityAccountInflight).catch(() => {}).then(refresh).catch(() => {}).then(() => {
       if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();

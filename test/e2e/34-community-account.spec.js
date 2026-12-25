@@ -1287,3 +1287,76 @@ test.describe("Community reports during an undecided account switch", () => {
     await page.evaluate(() => window.__adopted);
   });
 });
+
+// What a signed-in person checked on another device must show without them opening Community first.
+test.describe("Reports made on another device", () => {
+  const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
+  const PLACE_KEY = `place:id:${PLACE.id}`;
+  const REPORT = { id: "otherdevicecheck00000001", kind: "place", status: "OPEN_CONFIRMED", target: PLACE_KEY, ts: Date.now() - 60000, lat: PLACE.lat, lon: PLACE.lon, outcome: "pending" };
+
+  // `server.reports` is what the account's log holds; `lists` and `posted` are what the app asked for and sent.
+  async function mockServer(page, { signedIn = true } = {}) {
+    const server = { reports: [], lists: 0, posted: [] };
+    const json = (route, body) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    if (signedIn) await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" })));
+    await page.route(ME_URL, (route) => json(route, signedIn ? { signedIn: true, name: "Sam Walker", account: "acct-sam" } : { signedIn: false }));
+    await page.route(LINK_URL, (route) => json(route, { ok: true }));
+    await page.route("**/api/community/report", (route) => { server.posted.push(route.request().postDataJSON()); return json(route, { ok: true }); });
+    await page.route(OVERLAY_URL, (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.get("list")) { server.lists += 1; return json(route, { generatedAt: 1, reports: server.reports }); }
+      return json(route, query.get("me") ? { points: 0 } : { generatedAt: 1, entries: {} });
+    });
+    return server;
+  }
+  const booted = (page) => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 2500)));
+  const openPlace = (page) => setup(page, `/nearby#place=id:${PLACE.id}`);
+  const marker = (page) => page.locator("#inspectorBody .community-place-confirmed-marker");
+  const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+  test("a place checked elsewhere shows as verified on its page, without opening Community", async ({ page }) => {
+    const server = await mockServer(page);
+    server.reports = [REPORT];
+    await openPlace(page);
+    await expect(marker(page)).toContainText("You have verified this location");
+    await expect(page.locator("#inspectorBody .detail-top-row .community-verified-chip")).toContainText("1");
+  });
+
+  test("returning to the app picks up a place checked elsewhere since, on the page already open", async ({ page }) => {
+    const server = await mockServer(page);
+    await openPlace(page);
+    await expect.poll(() => server.lists).toBe(1);
+    await expect(marker(page)).toHaveCount(0);
+    server.reports = [REPORT];
+    // Past the once-a-minute limit.
+    await page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 61000; });
+    await comeBack(page);
+    await expect(marker(page)).toContainText("You have verified this location");
+    await expect(page.locator("#inspectorBody .detail-top-row .community-verified-chip")).toContainText("1");
+    expect(server.lists).toBe(2);
+    await comeBack(page);
+    await comeBack(page);
+    await booted(page);
+    expect(server.lists, "no more than once a minute").toBe(2);
+  });
+
+  test("a signed-in person's place confirmations reach their account, earlier ones included", async ({ page }) => {
+    const server = await mockServer(page);
+    await page.addInitScript(({ key, lat, lon }) => localStorage.setItem("ff-community-local-v1", JSON.stringify({ [key]: { id: "confirmedbefore000000001", status: "OPEN_CONFIRMED", ts: 1, kind: "place", lat, lon } })), { key: PLACE_KEY, lat: PLACE.lat, lon: PLACE.lon });
+    await openPlace(page);
+    await expect.poll(() => server.posted.length).toBe(1);
+    expect(server.posted[0]).toMatchObject({ id: "confirmedbefore000000001", kind: "place", status: "OPEN_CONFIRMED", target: PLACE_KEY });
+  });
+
+  test("signed out, nothing of one's own is asked for or sent, at launch or on returning", async ({ page }) => {
+    const server = await mockServer(page, { signedIn: false });
+    await page.addInitScript(({ key, lat, lon }) => localStorage.setItem("ff-community-local-v1", JSON.stringify({ [key]: { id: "confirmedbefore000000001", status: "OPEN_CONFIRMED", ts: 1, kind: "place", lat, lon } })), { key: PLACE_KEY, lat: PLACE.lat, lon: PLACE.lon });
+    await openPlace(page);
+    await booted(page);
+    await comeBack(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await booted(page);
+    expect(server.lists).toBe(0);
+    expect(server.posted).toEqual([]);
+  });
+});
