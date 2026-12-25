@@ -2617,6 +2617,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }),
       at: places.map(([lon, lat]) => xy(lon, lat)).map((p) => pr(p[0], heightOf(W.townOf(p) || W.towns[0]), p[1])),
     }),
+    /* where the middle of each of these towns is on the screen now, on the flat land, and whether it has begun to spring up */
+    springs: (slugs) => slugs.map(townBy).map((t) => ({ at: pr(t.c[0], FLAT, t.c[1]), up: !growth || growth.t >= t.born })),
     treeSpots: () => {
       const t = townBy(dive.slug);
       if (!t || !dive.clear || !dive.stay) return [];

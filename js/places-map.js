@@ -186,11 +186,13 @@ function placesMapSync({ rising = false } = {}) {
     // It comes in over the 2D map, so it waits for that map's own camera move to land.
     if (state.viewportAnimationFrame != null) return;
     placesMapShow("forest");
+    const sink = opens ? placesMapWakeOver() : null;
     placesMapAwake();
     s.opened = true;
     if (s.still) {
       placesMapMove(s.map.open({ animate: opens }));
       placesMapStillUnder();
+      if (sink) sink();
     } else {
       placesMapPaint();
       placesMapMove(!opens && placesMapRises() ? s.map.leave(placesMapAgain()) : s.map.open({ animate: opens }));
@@ -982,15 +984,50 @@ function placesMapWakeLand() {
   const { towns } = PLACES_MAP_STILLS.land[still.kind];
   const theme = /-dark\.webp$/.test(still.src) ? "dark" : "light";
   const clumps = Object.assign(new Image(), { src: `${PLACES_MAP_PICTURES}waking/${theme}.webp` });
-  Object.values(towns).sort((a, b) => b[1] - a[1]).forEach(([x, y], i) => {
+  waking.clumps = Object.entries(towns).sort(([, a], [, b]) => b[1] - a[1]).map(([slug, [x, y]], i) => {
     const clump = document.createElement("i");
     clump.className = "places-map-clump";
     clump.style.cssText = `left:${x * 100}%;top:${y * 100}%;background-image:url(${clumps.src});background-position-x:${(i % 3) * 50}%`;
     clump.style.setProperty("--nth", i);
     land.append(clump);
+    return { clump, slug };
   });
-  const there = () => land.classList.add("is-there");
+  const there = () => { land.classList.add("is-there"); waking.there = true; };
   clumps.decode ? clumps.decode().then(there, () => {}) : (clumps.onload = there);
+}
+// The clumps as the towns begin to spring up: they are put over the live map, just as they stand. Each keeps to its place on the
+// land while the camera leans down, and goes into the ground as its own town comes up there with its trees. The answer sets that
+// going, once the live map has begun; null where no clump stands.
+function placesMapWakeOver() {
+  const { still, waking } = placesMap3d;
+  if (!still || !waking || !waking.there) return null;
+  const over = document.createElement("div");
+  over.className = "places-map-waking is-sinking";
+  const { left, top, width, height } = still.el.firstElementChild.style;
+  Object.assign(over.style, { left, top, width, height });
+  const { clumps } = waking;
+  for (const { clump } of clumps) clump.style.transform = getComputedStyle(clump).transform;
+  over.append(...clumps.map(({ clump }) => clump));
+  placesMapStage().append(over);
+  return () => {
+    const { map } = placesMap3d;
+    const slugs = clumps.map(({ slug }) => slug);
+    const from = map.springs(slugs);
+    let left = clumps.length;
+    const step = () => {
+      const s = placesMap3d;
+      if (!left || s.map !== map || s.mode !== "forest") { over.remove(); return; }
+      map.springs(slugs).forEach(({ at, up }, i) => {
+        const { clump } = clumps[i];
+        clump.style.translate = `${at[0] - from[i].at[0]}px ${at[1] - from[i].at[1]}px`;
+        if (!up || clump.sinks) return;
+        clump.sinks = clump.animate({ scale: ["1", "0"] }, { duration: motionToken("--motion-base", 200), easing: "ease-in", fill: "forwards" });
+        clump.sinks.onfinish = () => { left -= 1; };
+      });
+      requestAnimationFrame(step);
+    };
+    step();
+  };
 }
 // Resolves once the forest has begun to come up, or something else is on the screen: what is large and not needed for it can wait
 // for that, though not for ever.

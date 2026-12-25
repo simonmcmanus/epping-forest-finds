@@ -1245,6 +1245,9 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 }
 :root .places-map-waking.is-going .places-map-waking-light { opacity: 0; transition-duration: var(--motion-base); }
 .places-map-waking.is-going .places-map-clump { animation: places-map-sprout var(--motion-base) var(--ease-in-out) reverse forwards; }
+/* Over the live map as its towns spring up: each clump goes into the ground there (placesMapWakeOver, js/places-map.js). */
+.places-map-waking.is-sinking { inset: auto; overflow: visible; }
+.places-map-waking.is-sinking .places-map-clump { visibility: visible; }
 @keyframes places-map-sprout {
   from { transform: scale(0); }
   70% { transform: scale(1.12, 1.18); }

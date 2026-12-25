@@ -308,6 +308,7 @@ export async function create(host) {
     trees: () => map.treeSpots(),
     woods: (slug) => map.woodSpots(slug),
     lies: (places) => map.lies(places),
+    springs: (slugs) => map.springs(slugs),
     get state() {
       return { ...map.state, fine, frames: R.info.render.frame };
     },
