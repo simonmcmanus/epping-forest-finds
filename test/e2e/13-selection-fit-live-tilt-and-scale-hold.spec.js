@@ -57,10 +57,12 @@ async function pitch(page, { heading } = {}) {
  */
 async function selectPlace(page, key) {
   const byKey = key ? `[data-overview-key="${key}"]` : "[data-overview-key]";
-  const row = page.locator(`#inspectorBody [data-overview-type]:not([data-overview-type=cow])${byKey}`).first();
+  const places = "#inspectorBody [data-overview-type]:not([data-overview-type=cow])";
+  const row = page.locator(`${places}${byKey}`).first();
   await expect(row).toBeVisible();
   const selected = await row.getAttribute("data-overview-key");
-  await row.click();
+  // Click by the key just read: the list can re-sort in between, and "the first row" would then be another place.
+  await page.locator(`${places}[data-overview-key="${selected}"]`).first().click();
   await page.waitForFunction(() => Boolean(state.selected));
   return selected;
 }
