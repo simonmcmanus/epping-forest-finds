@@ -306,7 +306,8 @@ test.describe("The 3D Places map's live trains", () => {
     await open(page, "/places/", { motion: true });
     await expectForest(page);
     await expect.poll(() => page.evaluate(() => window.__fake3d.trains.at(-1))).toEqual(["Leytonstone"]);
-    await tab(page, "Walks").click();
+    // The Walks page, which is the 2D map: a phone's forest has its tabs folded away.
+    await page.evaluate(() => navigateInApp("/walks"));
     await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await expect.poll(() => page.evaluate(() => window.__fake3d.trains.at(-1))).toEqual([]);
     expect(asked).toBe(1);
