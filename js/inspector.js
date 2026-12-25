@@ -2883,10 +2883,6 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
     scrollTop += keepPlace();
     if (scroll) scroll.scrollTop = scrollTop;
   };
-  // A refresh in place replaces the lock-screen row (js/nearby-lockscreen.js), whoever asked for it (a later fix, a
-  // held-over redraw): a reader whose focus was on its button keeps it on the new one.
-  const onLockToggle = preserveScroll && Boolean(document.activeElement?.closest?.("[data-nearby-lock-toggle]"));
-  const keepLockFocus = () => { if (onLockToggle) els.inspectorBody.querySelector("[data-nearby-lock-toggle]")?.focus({ preventScroll: true }); };
   // GPS/heading refreshes update the current list in place: the live rail node is kept (patched, not
   // rebuilt) so an open card and the focus inside it survive. Only screen entry starts at the top.
   if (preserveScroll && patchOverviewBody(newHtml, null, { motion: false })) {
@@ -2898,7 +2894,6 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
     settleScroll();
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
-    keepLockFocus();
     return;
   }
   // Replacing the initial Nearby content invalidates its server-rendered stand-in.
@@ -2909,7 +2904,6 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   else _pendingSnapshotScreen = null;
   els.inspectorBody.innerHTML = newHtml;
   restoreStashedOverviewRows();
-  keepLockFocus();
   railAfterInsert();
   // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
   els.inspectorBody.removeAttribute("aria-busy");

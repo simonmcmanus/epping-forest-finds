@@ -4,16 +4,27 @@
 // sending a report, so every entry point is fire-and-forget and swallows its own failures.
 const POINTS_HUD_ID = "navPoints";
 const POINTS_HUD_LAYER_ID = "pointsHudLayer";
-const POINTS_HUD_CHIP_POP_MS = 160;
-const POINTS_HUD_CHIP_FLIGHT_MS = 600;
+// "Leaf pop" (every earn): the coin springs up from the button, hovers with its "+N", then arcs into the total.
+const POINTS_HUD_POP_MS = 750;
+const POINTS_HUD_HOVER_MS = 430;
+const POINTS_HUD_FLIGHT_MS = 520;
+const POINTS_HUD_BURST_AT_MS = 560; // the leaves, ring, shine and chip arrive as the coin reaches the top of its spring
+const POINTS_HUD_RISE_PX = 170;
+const POINTS_HUD_COIN_PX = 92;
+const POINTS_HUD_LEAVES = 11;
+// "Treasure" (a big earn): a veil, a large coin that drops and bounces, rays, then small coins stream into the total.
+const POINTS_HUD_DROP_MS = 850;
+const POINTS_HUD_STREAM_AT_MS = 1950;
+const POINTS_HUD_TREASURE_PX = 168;
+const POINTS_HUD_TREASURE_LEAVES = 17;
+const POINTS_HUD_STREAM_COINS = 8;
+const POINTS_HUD_STREAM_PX = 46;
+const POINTS_HUD_STREAM_STAGGER_MS = 90;
 const POINTS_HUD_COUNT_MS = 450;
 const POINTS_HUD_COUNT_BIG_MS = 700;
-const POINTS_HUD_BUMP_MS = 380;
+const POINTS_HUD_BUMP_MS = 520;
 const POINTS_HUD_RING_MS = 650;
 const POINTS_HUD_PULSE_MS = 360;
-const POINTS_HUD_COINS = 4;
-const POINTS_HUD_BIG_COINS = 6;
-const POINTS_HUD_COIN_STAGGER_MS = 55;
 const POINTS_HUD_HIGHLIGHT_MS = 1200;
 const POINTS_HUD_COIN_SHIMMER_MS = 980;
 const POINTS_HUD_COIN_POP_MS = 520;
@@ -25,14 +36,12 @@ const POINTS_HUD_ANNOUNCE_GAP_MS = 600;
 const POINTS_HUD_ANNOUNCE_CLEAR_MS = 8000;
 const POINTS_HUD_ANNOUNCER_ID = "pointsHudAnnounce";
 const POINTS_HUD_TEXT_ID = "navPointsText";
-// A check worth this much or more (the first-location adventure) gets the bigger burst.
+// A check worth this much or more (the first-location adventure) gets the treasure celebration.
 const POINTS_HUD_BIG_DELTA = 10;
-const POINTS_HUD_PIECES = 40;
-const POINTS_HUD_BIG_PIECES = 60;
 const POINTS_HUD_MAX_PIECES = 80;
 const POINTS_HUD_TONES = ["gold", "green", "cream", "leaf", "gold", "green", "leaf"];
+const POINTS_HUD_LEAF_TONES = ["green", "gold", "leaf"];
 const POINTS_HUD_EDGE_MARGIN = 12;
-const POINTS_HUD_MAX_CONE = (Math.PI * 1.15) / 2;
 
 // --- Pure helpers (no DOM, no storage) ---
 
@@ -95,70 +104,94 @@ function pointsHudCountRetarget(model, now, final) {
   return { from: current, to: Math.max(current, target), final: target, start: now, duration: remaining };
 }
 
-// The "+N" chip's path: it pops where the button was, then arcs (bowing upward) to the points total and
-// shrinks a little on the way. Keyframes for one animation; positions are the chip's centre in viewport pixels.
-function pointsHudFlightKeyframes(from, to) {
-  const duration = POINTS_HUD_CHIP_POP_MS + POINTS_HUD_CHIP_FLIGHT_MS;
-  const popEnd = POINTS_HUD_CHIP_POP_MS / duration;
-  const at = (p, scale, opacity, offset) => ({
-    offset,
-    opacity,
-    transform: `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)})`,
-  });
-  const keyframes = [at(from, 0.6, 0, 0), at(from, 1.15, 1, popEnd * 0.65), at(from, 1, 1, popEnd)];
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const distance = Math.hypot(dx, dy) || 1;
-  let nx = -dy / distance;
-  let ny = dx / distance;
-  if (ny > 0) { nx = -nx; ny = -ny; }
-  const lift = Math.min(90, distance * 0.22) * 2;
-  const cx = (from.x + to.x) / 2 + nx * lift;
-  const cy = (from.y + to.y) / 2 + ny * lift;
+// A transform that centres a node on a point of the viewport, with anything further applied after.
+function pointsHudAt(point, extra = "") {
+  return `translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px) translate(-50%, -50%)${extra ? ` ${extra}` : ""}`;
+}
+
+// Where the leaf pop's coin hovers: straight above the button, held far enough inside the screen for the coin and
+// the chip under it.
+function pointsHudHoverPoint(from, viewport) {
+  const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
+  const half = POINTS_HUD_COIN_PX / 2 + POINTS_HUD_EDGE_MARGIN;
+  return {
+    x: clamp(from.x, half, viewport.width - half),
+    y: clamp(from.y - POINTS_HUD_RISE_PX, half + 18, viewport.height - half - 48),
+  };
+}
+
+// A point `t` (0..1) along the arc from `a` to `b`, bowing up and in from the screen's right edge.
+function pointsHudArcPoint(a, b, t) {
+  const c = { x: (a.x + b.x) / 2 - 80, y: Math.max(POINTS_HUD_EDGE_MARGIN, Math.min(a.y, b.y) - 40) };
+  const u = 1 - t;
+  return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
+}
+
+const pointsHudCoinPose = (point, scale, turn) => pointsHudAt(point, `perspective(600px) scale(${scale.toFixed(3)}) rotateY(${Math.round(turn)}deg)`);
+
+// The leaf pop's coin, one animation from the button to the total: it springs up spinning, settles and hovers, then
+// flies an arc and shrinks into the pill. Its end is the moment the coin lands.
+function pointsHudPopKeyframes(from, hover, to) {
+  const duration = POINTS_HUD_POP_MS + POINTS_HUD_HOVER_MS + POINTS_HUD_FLIGHT_MS;
+  const spring = "cubic-bezier(0.2, 0.8, 0.3, 1)";
+  // No opacity in any coin keyframe: in Chromium it flattens the coin's 3D (see .points-hud-coin).
+  const frame = (ms, point, scale, turn, easing = "linear") => ({ offset: ms / duration, easing, transform: pointsHudCoinPose(point, scale, turn) });
+  const keyframes = [
+    frame(0, from, 0.2, 0, spring),
+    frame(90, { x: from.x + (hover.x - from.x) * 0.3, y: from.y + (hover.y - from.y) * 0.3 }, 0.55, 150, spring),
+    frame(POINTS_HUD_BURST_AT_MS, { x: hover.x, y: hover.y - 18 }, 1.12, 540, "ease-in-out"),
+    frame(POINTS_HUD_POP_MS - 100, { x: hover.x, y: hover.y + 6 }, 0.97, 720, "ease-in-out"),
+    frame(POINTS_HUD_POP_MS, hover, 1, 720),
+    frame(POINTS_HUD_POP_MS + POINTS_HUD_HOVER_MS, hover, 1, 720),
+  ];
   const steps = 8;
   for (let i = 1; i <= steps; i += 1) {
     const t = i / steps;
-    const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-    const u = 1 - e;
-    const p = { x: u * u * from.x + 2 * u * e * cx + e * e * to.x, y: u * u * from.y + 2 * u * e * cy + e * e * to.y };
-    keyframes.push(at(p, 1 - 0.3 * e, 1, popEnd + (1 - popEnd) * t));
+    const eased = (t + t * t) / 2;
+    keyframes.push(frame(POINTS_HUD_POP_MS + POINTS_HUD_HOVER_MS + POINTS_HUD_FLIGHT_MS * t, pointsHudArcPoint(hover, to, eased), 1 - 0.76 * eased, 720 + 360 * t));
   }
+  keyframes[keyframes.length - 1].offset = 1;
   return { keyframes, duration };
 }
 
-// The coins that ride along with the chip: `count` of them leave the button one after another, curve to either
-// side of the chip's line and all reach the points total at the instant the chip does (so each flight is shorter
-// the later it starts). Deterministic, no random numbers. Positions are coin centres in viewport pixels. Each
-// coin makes one gentle 3D tumble so the baked shimmer frame cross-fades over its face as it turns.
-function pointsHudCoinPlan(count, from, to) {
-  const total = POINTS_HUD_CHIP_POP_MS + POINTS_HUD_CHIP_FLIGHT_MS;
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const distance = Math.hypot(dx, dy) || 1;
-  const nx = -dy / distance;
-  const ny = dx / distance;
+// The treasure's small coins: they leave a circle around the big coin one after another and stream into the total.
+// Positions are coin centres in viewport pixels; the delays run from the start of the celebration.
+function pointsHudStreamPlan(from, to) {
   const coins = [];
-  for (let i = 0; i < count; i += 1) {
-    const side = count > 1 ? i / (count - 1) * 2 - 1 : 0; // -1 .. 1
-    const bow = side * Math.min(60, distance * 0.25) + (i % 2 ? 8 : -8);
-    const cx = (from.x + to.x) / 2 + nx * bow;
-    const cy = (from.y + to.y) / 2 + ny * bow;
-    const delay = POINTS_HUD_CHIP_POP_MS * 0.5 + i * POINTS_HUD_COIN_STAGGER_MS;
-    const duration = total - delay;
-    const at = (t, scale, opacity) => {
-      const u = 1 - t;
-      const x = u * u * from.x + 2 * u * t * cx + t * t * to.x;
-      const y = u * u * from.y + 2 * u * t * cy + t * t * to.y;
-      const direction = i % 2 ? 1 : -1;
-      return { offset: t, opacity, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)}) perspective(420px) rotateY(${Math.round(t * 360 * direction)}deg) rotateZ(${Math.round(t * 12 * direction)}deg)` };
-    };
-    const visible = Math.min(0.2, 70 / duration); // fully visible about 70 ms into the flight
-    // The effect easing is linear (an eased timeline would delay the fade-in) and the first segment is linear so the coin is fully visible almost at once.
-    const first = { ...at(0, 0.5, 0), easing: "linear" };
-    const keyframes = [first, ...[at(visible, 1.15, 1), at(0.5, 1, 1), at(0.85, 0.8, 1)].map((k) => ({ ...k, easing: "ease-in-out" })), at(1, 0.5, 0.9)];
-    coins.push({ delay, duration, keyframes });
+  for (let i = 0; i < POINTS_HUD_STREAM_COINS; i += 1) {
+    const angle = (i / POINTS_HUD_STREAM_COINS) * Math.PI * 2;
+    const start = { x: from.x + Math.cos(angle) * 80, y: from.y + Math.sin(angle) * 80 };
+    const keyframes = [];
+    const steps = 8;
+    for (let k = 0; k <= steps; k += 1) {
+      const t = k / steps;
+      const eased = (t + t * t) / 2;
+      keyframes.push({ offset: t, visibility: "visible", transform: pointsHudCoinPose(pointsHudArcPoint(start, to, eased), 1 - 0.5 * eased, 360 * t) });
+    }
+    // Unseen until its turn: the backwards fill would otherwise show it waiting.
+    keyframes[0].visibility = "hidden";
+    keyframes.splice(1, 0, { offset: 0.04, visibility: "visible", transform: keyframes[0].transform });
+    coins.push({ delay: POINTS_HUD_STREAM_AT_MS + i * POINTS_HUD_STREAM_STAGGER_MS, duration: POINTS_HUD_FLIGHT_MS, keyframes });
   }
   return coins;
+}
+
+// The fan of leaves: where each flies, fully determined by its index (no randomness), so an earn always looks the same.
+function pointsHudLeafPlan(count, reach) {
+  const leaves = [];
+  for (let i = 0; i < count; i += 1) {
+    const angle = -Math.PI / 2 + (i / Math.max(1, count - 1) - 0.5) * 2.6;
+    const distance = reach * (0.7 + ((i * 37) % 10) / 20);
+    leaves.push({
+      index: i,
+      tone: POINTS_HUD_LEAF_TONES[i % POINTS_HUD_LEAF_TONES.length],
+      dx: Math.cos(angle) * distance,
+      dy: Math.sin(angle) * distance,
+      spin: (angle * 180) / Math.PI,
+      drift: i % 2 ? 16 : -16,
+    });
+  }
+  return leaves;
 }
 
 const pointsHudFrac = (x) => x - Math.floor(x);
@@ -179,68 +212,6 @@ function pointsHudRoomAlong(angle, ax, ay, width, height, lift) {
   limit(height - m - ay + lift, 0.8 * sin);
   limit(ay - m - lift, -0.8 * sin);
   return Math.max(0, room);
-}
-
-// The confetti: where each piece goes, from the total's centre. Fully determined by its inputs (golden-ratio
-// sequences on the index, no randomness), so a given earn always looks the same and snapshots stay stable.
-// The cone points at the middle of the screen and is trimmed to the directions that have room (on a phone the
-// total is at the bottom right, so the burst goes up and left; on desktop it is at the top right, so down and
-// left), so pieces fan out instead of piling up against an edge; each piece's travel is held inside the screen,
-// with its lift counted in.
-function pointsHudBurstPlan({ points, anchor, viewport }) {
-  const big = Math.floor(Number(points) || 0) >= POINTS_HUD_BIG_DELTA;
-  const count = Math.min(POINTS_HUD_MAX_PIECES, big ? POINTS_HUD_BIG_PIECES : POINTS_HUD_PIECES);
-  const width = Math.max(1, Number(viewport && viewport.width) || 1);
-  const height = Math.max(1, Number(viewport && viewport.height) || 1);
-  const ax = Math.min(width, Math.max(0, Number(anchor && anchor.x) || 0));
-  const ay = Math.min(height, Math.max(0, Number(anchor && anchor.y) || 0));
-  const towardX = width / 2 - ax;
-  const towardY = height / 2 - ay;
-  const base = Math.abs(towardX) < 1 && Math.abs(towardY) < 1 ? -Math.PI / 2 : Math.atan2(towardY, towardX);
-  // The widest arc around that direction in which every direction has room for a decent burst.
-  const minRoom = big ? 170 : 130;
-  const step = Math.PI / 36;
-  const roomAt = (angle) => pointsHudRoomAlong(angle, ax, ay, width, height, 40);
-  const reachEnd = (sign) => {
-    let spread = 0;
-    while (spread + step <= POINTS_HUD_MAX_CONE && roomAt(base + sign * (spread + step)) >= minRoom) spread += step;
-    return spread;
-  };
-  let before = reachEnd(-1);
-  let after = reachEnd(1);
-  if (before + after < Math.PI / 4) { before = Math.PI / 8; after = Math.PI / 8; }
-  const pieces = [];
-  for (let i = 0; i < count; i += 1) {
-    const a = pointsHudFrac(i * 0.6180339887498949 + 0.15);
-    const b = pointsHudFrac(i * 0.7548776662466927 + 0.35);
-    const c = pointsHudFrac(i * 0.5698402909980532 + 0.65);
-    const angle = base - before + a * (before + after);
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const arc = Math.round(18 + a * 22);
-    const room = Math.max(24, pointsHudRoomAlong(angle, ax, ay, width, height, arc));
-    const reach = big ? 150 + b * 150 : 105 + b * 110;
-    const distance = Math.min(reach, room);
-    // The lift is flair: near the top of the screen it is only as much as the screen has room for above the piece.
-    const lift = Math.max(0, Math.min(arc, Math.floor(ay + 0.8 * sin * distance - POINTS_HUD_EDGE_MARGIN)));
-    const shape = i % 3 === 2 ? "dot" : "rect";
-    const size = 5 + c * 5;
-    pieces.push({
-      index: i,
-      shape,
-      tone: POINTS_HUD_TONES[i % POINTS_HUD_TONES.length],
-      width: pointsHudRound(size),
-      height: pointsHudRound(shape === "dot" ? size * 0.8 : size * 0.5),
-      dx: pointsHudRound(cos * distance),
-      dy: pointsHudRound(sin * distance),
-      spin: Math.round((c - 0.5) * 1440),
-      lift,
-      fall: Math.round(30 + b * 40),
-      delay: Math.round(pointsHudFrac(i * 0.41) * 140),
-      duration: Math.round((big ? 1150 : 900) + c * 300),
-    });
-  }
-  return pieces;
 }
 
 // The ring that pulses behind the total grows to 1.9x, but never past the screen's edge: a pill near the top of the
@@ -277,7 +248,7 @@ const pointsHudState = {
   raf: 0,
   releaseCount: null,
   holds: new Set(), // each running part of a celebration; data-celebrating stays while any is held
-  runs: new Set(), // running Web Animations (chip, bump, ring, confetti pieces)
+  runs: new Set(), // running Web Animations (coins, chip, bump, ring, leaves, sparks)
   pieces: 0,
   highlightTimer: 0,
   highlightReleases: [], // every highlight's hold, released together when the highlight clears
@@ -358,7 +329,7 @@ function pointsHudDetach(node) {
 }
 
 // While a celebration runs the nav card drops its backdrop blur (`.is-celebrating`, css/inspector.css): the card is
-// almost opaque, and the confetti pieces are children of it, which a blur would otherwise re-composite every frame.
+// almost opaque, and the sparks and ring are children of it, which a blur would otherwise re-composite every frame.
 function pointsHudSetCelebrating(parts, on) {
   if (on) parts.root.dataset.celebrating = "1";
   else delete parts.root.dataset.celebrating;
@@ -528,7 +499,7 @@ const pointsHudIdentityHeld = () => typeof communityHudIdentityHeld === "functio
 const pointsHudAccountPending = () => typeof communityHudAccountPending === "function" && communityHudAccountPending();
 
 // Re-read the total and who it belongs to, and show it quietly (no chip, no confetti; the one exception is a server
-// score rise that comes with a newly paid adventure reward, which gets the big burst): a score refresh, a sign-in
+// score rise that comes with a newly paid adventure reward, which gets the treasure celebration): a score refresh, a sign-in
 // or out, a report from another tab. A running celebration is respected: points whose chip is still in the air
 // stay out of the number, and a count-up carries on towards the newest total. While the account is being
 // switched (answered, device not yet linked) nothing changes, so one person's face is never shown with another's
@@ -559,7 +530,7 @@ function pointsHudSync() {
       state.paidIds = null;
       state.paidNew = false;
     }
-    // The big burst is for an adventure reward the server has just paid: a new id in the paid list together with a
+    // The treasure celebration is for an adventure reward the server has just paid: a new id in the paid list together with a
     // rise of the server score by a big reward's worth. Any other refresh (several small rewards, another tab)
     // updates quietly. What this device adds on its own is never more than the provisional figure.
     const server = communityReadScore();
@@ -768,10 +739,10 @@ function pointsHudViewport() {
   };
 }
 
-// "+N" pops at the button, flies to the total, and when it lands the total bumps, a ring pulses behind it, the
-// number counts up and confetti bursts behind the digits. `points` is what was earned; the number shown is
-// always the real total (the chip carries the points the number is waiting for). Reduced motion: no chip, no
-// confetti, no bump; the number updates at once and the pill is highlighted briefly.
+// A coin springs from the button (a big earn: a treasure drop and a stream of coins), and when it lands the total
+// squashes, a ring pulses behind it and the number counts up. `points` is what was earned; the number shown is
+// always the real total (the coin carries the points the number is waiting for). Reduced motion: no coin, chip or
+// bump; the number updates at once and the pill is highlighted briefly.
 function pointsHudCelebrate({ points, sourceEl = null } = {}) {
   const n = Math.floor(Number(points));
   if (!(n > 0)) return false;
@@ -909,31 +880,152 @@ function pointsHudFly(parts, { n, add, big, sourceEl, release }) {
     release();
     return;
   }
-  const from = pointsHudSourcePoint(sourceEl, viewport.width, viewport.height);
   const to = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  const chip = document.createElement("span");
-  chip.className = "community-points-chip points-hud-chip";
-  chip.setAttribute("aria-hidden", "true");
-  chip.dataset.pointsChip = String(n);
-  chip.innerHTML = `+${n}${pointsCurrencyIconHtml("community-points-chip-coin", 16)}`;
-  layer.appendChild(chip);
-  const { keyframes, duration } = pointsHudFlightKeyframes(from, to);
-  const animation = pointsHudAnimate(chip, keyframes, { duration, easing: "linear", fill: "both" });
-  pointsHudRun(animation, { node: chip, release, done: () => pointsHudLand({ n, add, big }) });
-  pointsHudCoins(layer, { count: big ? POINTS_HUD_BIG_COINS : POINTS_HUD_COINS, from, to });
+  const landed = () => pointsHudLand({ n, add, big });
+  // The veil never goes over an open dialog (onboarding, setup, a notice, a badge's close look or card): the big
+  // earn then pops like any other. badgeMomentCovering() leaves out the badge card itself, so that is asked too.
+  const covering = (typeof badgeMomentState !== "undefined" && Boolean(badgeMomentState.open))
+    || (typeof badgeMomentCovering === "function" && badgeMomentCovering());
+  if (big && !covering) pointsHudTreasure(layer, { n, viewport, to, landed });
+  else pointsHudLeafPop(layer, { n, to, viewport, from: pointsHudSourcePoint(sourceEl, viewport.width, viewport.height), landed });
+  release();
 }
 
-// Coins travel with the chip and arrive with it. Each removes itself when it finishes or is cancelled.
-function pointsHudCoins(layer, { count, from, to }) {
-  for (const coin of pointsHudCoinPlan(count, from, to)) {
-    const node = document.createElement("span");
-    node.className = "points-hud-coin";
-    node.setAttribute("aria-hidden", "true");
-    node.innerHTML = pointsCurrencyFlightIconHtml("points-hud-flight-coin", 28, `animation-delay:${Math.round(coin.delay)}ms;animation-duration:${Math.round(coin.duration)}ms`);
-    layer.appendChild(node);
-    const animation = pointsHudAnimate(node, coin.keyframes, { duration: coin.duration, delay: coin.delay, easing: "linear", fill: "both" });
-    pointsHudRun(animation, { node, release: pointsHudHold() });
+// One node of the celebration: added to the layer, animated, holding data-celebrating until it is done or cancelled,
+// and removed either way. `done` runs only when it finishes.
+function pointsHudNode(layer, className, keyframes, options, { html = "", done = null, after = null, setup = null } = {}) {
+  const node = document.createElement("span");
+  node.className = className;
+  node.setAttribute("aria-hidden", "true");
+  if (html) node.innerHTML = html;
+  if (setup) setup(node);
+  layer.appendChild(node);
+  const animation = pointsHudAnimate(node, keyframes, { fill: "both", easing: "linear", ...options });
+  const hold = pointsHudHold();
+  pointsHudRun(animation, { node, done, release: () => { if (after) after(); hold(); } });
+  return node;
+}
+
+// The big coin of either celebration, in the walker's level art, shining once `shineAt` ms in.
+function pointsHudHero(layer, className, keyframes, duration, px, shineAt, done = null) {
+  const glint = `animation-delay:${shineAt}ms;animation-duration:${POINTS_HUD_COIN_SHIMMER_MS}ms`;
+  return pointsHudNode(layer, `points-hud-coin ${className}`, keyframes, { duration }, { html: pointsCurrencyFlightIconHtml("points-hud-flight-coin", px, glint), done });
+}
+
+function pointsHudChip(layer, n, { className, text, keyframes, duration, delay, coin = true }) {
+  pointsHudNode(layer, `community-points-chip points-hud-chip${className}`, keyframes, { duration, delay }, {
+    html: `${text}${coin ? pointsCurrencyIconHtml("community-points-chip-coin", 16) : ""}`,
+    setup: (node) => { node.dataset.pointsChip = String(n); },
+  });
+}
+
+function pointsHudRipple(layer, point, delay, scale) {
+  pointsHudNode(layer, "points-hud-ripple", [
+    { offset: 0, opacity: 0, transform: pointsHudAt(point, "scale(0.4)") },
+    { offset: 0.1, opacity: 0.95, transform: pointsHudAt(point, "scale(0.8)") },
+    { offset: 1, opacity: 0, transform: pointsHudAt(point, `scale(${scale})`) },
+  ], { duration: 700, delay, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" });
+}
+
+// The leaves count against the same cap as the badge confetti and the sparks.
+function pointsHudLeaves(layer, point, { count, reach, delay }) {
+  const state = pointsHudState;
+  for (const leaf of pointsHudLeafPlan(count, reach).slice(0, Math.max(0, POINTS_HUD_MAX_PIECES - state.pieces))) {
+    const mid = { x: point.x + leaf.dx, y: point.y + leaf.dy };
+    state.pieces += 1;
+    pointsHudNode(layer, "points-hud-leaf", [
+      { offset: 0, opacity: 0, transform: pointsHudAt(point, "rotate(0deg) scale(0.4)") },
+      { offset: 0.05, opacity: 1, transform: pointsHudAt(point, "rotate(0deg) scale(0.6)") },
+      { offset: 0.45, opacity: 1, transform: pointsHudAt(mid, `rotate(${Math.round(leaf.spin)}deg) scale(1.1)`) },
+      { offset: 1, opacity: 0, transform: pointsHudAt({ x: mid.x + leaf.drift, y: mid.y + 70 }, `rotate(${Math.round(leaf.spin * 2.4)}deg)`) },
+    ], { duration: 1100, delay, easing: "cubic-bezier(0.2, 0.6, 0.4, 1)" }, {
+      setup: (node) => { node.dataset.tone = leaf.tone; },
+      after: () => { state.pieces = Math.max(0, state.pieces - 1); },
+    });
   }
+}
+
+function pointsHudLeafPop(layer, { n, from, to, viewport, landed }) {
+  const hover = pointsHudHoverPoint(from, viewport);
+  const under = (dy) => ({ x: hover.x, y: hover.y + dy });
+  const { keyframes, duration } = pointsHudPopKeyframes(from, hover, to);
+  pointsHudHero(layer, "points-hud-hero", keyframes, duration, POINTS_HUD_COIN_PX, POINTS_HUD_BURST_AT_MS + 80, landed);
+  pointsHudRipple(layer, hover, POINTS_HUD_BURST_AT_MS, 4.75);
+  pointsHudLeaves(layer, hover, { count: POINTS_HUD_LEAVES, reach: 90, delay: POINTS_HUD_BURST_AT_MS });
+  // The chip fades as the coin leaves it.
+  const stay = POINTS_HUD_POP_MS + POINTS_HUD_HOVER_MS - POINTS_HUD_BURST_AT_MS;
+  const fade = stay + POINTS_HUD_FLIGHT_MS / 2;
+  pointsHudChip(layer, n, {
+    className: "",
+    text: `+${n}`,
+    delay: POINTS_HUD_BURST_AT_MS,
+    duration: fade,
+    keyframes: [
+      { offset: 0, opacity: 0, transform: pointsHudAt(under(54), "scale(0.6)") },
+      { offset: 0.2, opacity: 1, transform: pointsHudAt(under(70), "scale(1.1)") },
+      { offset: 0.3, opacity: 1, transform: pointsHudAt(under(68), "scale(1)") },
+      { offset: stay / fade, opacity: 1, transform: pointsHudAt(under(68), "scale(1)") },
+      { offset: 1, opacity: 0, transform: pointsHudAt(under(54), "scale(1)") },
+    ],
+  });
+}
+
+function pointsHudTreasure(layer, { n, viewport, to, landed }) {
+  const stage = { x: viewport.width / 2, y: viewport.height * 0.4 };
+  const at = (dy, extra = "") => pointsHudAt({ x: stage.x, y: stage.y + dy }, extra);
+  const veil = POINTS_HUD_STREAM_AT_MS + 900;
+  pointsHudNode(layer, "points-hud-veil", [
+    { offset: 0, opacity: 0 },
+    { offset: 260 / veil, opacity: 1 },
+    { offset: (POINTS_HUD_STREAM_AT_MS + 200) / veil, opacity: 1 },
+    { offset: 1, opacity: 0 },
+  ], { duration: veil });
+  pointsHudNode(layer, "points-hud-rays", [
+    { offset: 0, opacity: 0, transform: at(0, "scale(0.3) rotate(0deg)") },
+    { offset: 0.2, opacity: 0.8, transform: at(0, "scale(1) rotate(20deg)") },
+    { offset: 0.75, opacity: 0.8, transform: at(0, "scale(1.06) rotate(72deg)") },
+    { offset: 1, opacity: 0, transform: at(0, "scale(1.1) rotate(100deg)") },
+  ], { duration: 2100, delay: 420 });
+  // The big coin drops in, bounces, waits, then breaks up into the stream.
+  const duration = POINTS_HUD_STREAM_AT_MS + 420;
+  const coin = (ms, dy, scale, turn) => ({
+    offset: ms / duration, easing: "ease-in-out",
+    transform: at(dy, `perspective(900px) scale(${scale}) rotateY(${turn}deg)`),
+  });
+  pointsHudHero(layer, "points-hud-hero points-hud-hero--treasure", [
+    coin(0, -stage.y - POINTS_HUD_TREASURE_PX, "1, 1", 0),
+    coin(POINTS_HUD_DROP_MS * 0.5, 8, "1.16, 0.84", 360),
+    coin(POINTS_HUD_DROP_MS * 0.68, -42, "0.94, 1.06", 540),
+    coin(POINTS_HUD_DROP_MS * 0.86, 3, "1.05, 0.95", 720),
+    coin(POINTS_HUD_DROP_MS, 0, "1, 1", 720),
+    coin(POINTS_HUD_STREAM_AT_MS, 0, "1, 1", 720),
+    coin(duration, 0, "0, 0", 720),
+  ], duration, POINTS_HUD_TREASURE_PX, POINTS_HUD_DROP_MS + 60);
+  pointsHudRipple(layer, stage, POINTS_HUD_DROP_MS, 7.5);
+  pointsHudRipple(layer, stage, POINTS_HUD_DROP_MS + 160, 6.25);
+  pointsHudLeaves(layer, stage, { count: POINTS_HUD_TREASURE_LEAVES, reach: 150, delay: POINTS_HUD_DROP_MS });
+  const label = POINTS_HUD_STREAM_AT_MS + 300 - POINTS_HUD_DROP_MS;
+  pointsHudChip(layer, n, {
+    className: " points-hud-chip--treasure",
+    text: `+${pointsCurrencyPhrase(n)}`,
+    coin: false, // the words say it
+    delay: POINTS_HUD_DROP_MS,
+    duration: label,
+    keyframes: [
+      { offset: 0, opacity: 0, transform: at(100, "scale(0.4)") },
+      { offset: 260 / label, opacity: 1, transform: at(128, "scale(1.12)") },
+      { offset: 380 / label, opacity: 1, transform: at(128, "scale(1)") },
+      { offset: 1 - 300 / label, opacity: 1, transform: at(128, "scale(1)") },
+      { offset: 1, opacity: 0, transform: at(128, "scale(1)") },
+    ],
+  });
+  // The first small coin to arrive is the landing: the number then climbs while the rest stream in.
+  pointsHudStreamPlan(stage, to).forEach((plan, i) => {
+    pointsHudNode(layer, "points-hud-coin points-hud-stream", plan.keyframes, { duration: plan.duration, delay: plan.delay }, {
+      html: pointsCurrencyFlightIconHtml("points-hud-flight-coin", POINTS_HUD_STREAM_PX, `animation-delay:${plan.delay}ms;animation-duration:${plan.duration}ms`),
+      done: i === 0 ? landed : null,
+    });
+  });
 }
 
 // The score text swells and glows for a moment. It is called when the chip lands and again when the count-up
@@ -951,7 +1043,7 @@ function pointsHudPulse(parts) {
   pointsHudRun(animation, { release: pointsHudHold() });
 }
 
-// The chip has arrived: the points it carried now count in the number.
+// The coin has arrived: the points it carried now count in the number.
 function pointsHudLand({ n, add, big }) {
   const state = pointsHudState;
   state.owed = Math.max(0, state.owed - add);
@@ -962,7 +1054,6 @@ function pointsHudLand({ n, add, big }) {
   pointsHudBump(parts);
   pointsHudPulse(parts);
   pointsHudRing(parts);
-  pointsHudBurst(parts, n);
   pointsHudCoinMotion(parts, big);
   pointsHudCountTo(pointsHudHeldTarget(), big);
   pointsHudAnnounce(n);
@@ -971,8 +1062,8 @@ function pointsHudLand({ n, add, big }) {
 function pointsHudBump(parts) {
   if (typeof parts.body.animate !== "function") return;
   const animation = parts.body.animate(
-    [{ transform: "scale(1)" }, { transform: "scale(1.25)", offset: 0.4 }, { transform: "scale(1)" }],
-    { duration: POINTS_HUD_BUMP_MS, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+    [{ transform: "scale(1)" }, { transform: "scale(1.28, 0.82)" }, { transform: "scale(0.92, 1.12)" }, { transform: "scale(1.06, 0.96)" }, { transform: "scale(1)" }],
+    { duration: POINTS_HUD_BUMP_MS, easing: "ease-out" },
   );
   pointsHudRun(animation, { release: pointsHudHold() });
 }
@@ -990,7 +1081,7 @@ function pointsHudRing(parts) {
 // The coin motion (the pill's coin; see spec/spec-community.md, "Coin motion"): when a coin lands the pill's coin pops
 // and the baked shimmer frame cross-fades over it; the big adventure reward also flips it over to its reverse and scatters
 // a few gold sparks. Each extra layer is a node added for the moment and removed when it ends (the sparks count against
-// the same piece cap as the confetti); the number, the count-up and the announcement carry the meaning, never this.
+// the same piece cap as the leaves and the badge confetti); the number, the count-up and the announcement carry the meaning, never this.
 function pointsHudSparkPlan(count = POINTS_HUD_SPARKS) {
   const sparks = [];
   for (let i = 0; i < count; i += 1) {
@@ -1052,7 +1143,7 @@ function pointsHudCoinMotion(parts, big) {
   }
 }
 
-// The scatter: a few gold sparks fly out of the coin (only for the big reward), in the same container as the confetti.
+// The scatter: a few gold sparks fly out of the coin (only for the big reward), in the pill's own burst container.
 function pointsHudSparks(parts, slot) {
   const state = pointsHudState;
   if (!parts.burst) return;
@@ -1075,35 +1166,5 @@ function pointsHudSparks(parts, slot) {
     ], { duration: POINTS_HUD_SPARK_MS, delay: spark.delay, easing: "cubic-bezier(0.12, 0.72, 0.32, 1)", fill: "both" });
     const hold = pointsHudHold();
     pointsHudRun(animation, { node, release: () => { state.pieces = Math.max(0, state.pieces - 1); hold(); } });
-  }
-}
-
-// Confetti pieces live inside the pill's own stacking context, above the pill body so none is hidden under it (they are small and brief, and the score stays readable).
-// There is a hard cap on live pieces, and every piece removes itself when it finishes or is cancelled.
-function pointsHudBurst(parts, n) {
-  const state = pointsHudState;
-  if (!parts.burst || typeof document.createElement !== "function") return;
-  const rect = parts.body.getBoundingClientRect();
-  const plan = pointsHudBurstPlan({
-    points: n,
-    anchor: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
-    viewport: pointsHudViewport(),
-  }).slice(0, Math.max(0, POINTS_HUD_MAX_PIECES - state.pieces));
-  if (!plan.length) return;
-  const releaseBurst = pointsHudHold();
-  let live = plan.length;
-  for (const piece of plan) {
-    const node = confettiPieceEl(piece);
-    parts.burst.appendChild(node);
-    state.pieces += 1;
-    const animation = pointsHudAnimate(node, pointsHudPieceKeyframes(piece), { duration: piece.duration, delay: piece.delay, easing: "linear", fill: "both" });
-    pointsHudRun(animation, {
-      node,
-      release: () => {
-        state.pieces = Math.max(0, state.pieces - 1);
-        live -= 1;
-        if (live === 0) releaseBurst();
-      },
-    });
   }
 }

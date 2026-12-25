@@ -1501,10 +1501,13 @@ test("links to other hosts, schemes, ports or with a username are not opened", a
 function fakeForestWatch({ held = [] } = {}) {
   const sent = [];
   const acked = [];
+  const destinations = [];
   let listener = null;
   return {
     sent,
     acked,
+    destinations,
+    destination: async ({ destination }) => { destinations.push(destination && JSON.parse(destination)); },
     // Check-ins the plugin still holds natively, until acknowledged.
     pending: async () => ({ checkIns: held }),
     ack: async (entry) => { acked.push({ ...entry }); },
@@ -1817,6 +1820,64 @@ test("signing out in the app tells the widget at once that this reader is no lon
   assert.deepEqual([last.walksMember, last.activeWalk, last.verifiedTrees], [false, null, []]);
 });
 
+// The Watch app with the real report code, so a tree is verified as the tree card does it. `checkpoints: null` is an app
+// relaunched and not yet asked for the walk's trees.
+const WATCH_TREE = { walk: "royal", order: 1, lat: 51.638, lon: 0.019, feature: { type: "veteran-tree", recordNumber: "12", species: "Oak" } };
+const HOUR = 60 * 60 * 1000;
+function loadWatchReportApp({ checkpoints = [WATCH_TREE], storage } = {}) {
+  const app = loadWatchApp({ storage });
+  const { context } = app;
+  for (const file of ["points-currency.js", "community.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context);
+  context.fetch = () => {};
+  context.fetchMapData = async () => ({ ok: true, json: async () => ({ checkpoints: [WATCH_TREE] }) });
+  Object.assign(context, { communityEnabled: () => true, communityWhenDeviceDecided: async () => {}, communityRefreshStatusSlots() {}, communityRange: () => ({ state: "near" }), outboxAdd: async () => {}, crypto: globalThis.crypto });
+  if (checkpoints) vm.runInContext(`walkCheckpointsData = ${JSON.stringify({ checkpoints })}`, context);
+  const verify = async (number) => {
+    await context.communitySubmitReport({ target: `tree:${number}`, status: "VERIFIED", targetLat: WATCH_TREE.lat, targetLon: WATCH_TREE.lon });
+    await settle();
+  };
+  const later = (ms) => vm.runInContext(`{ const at = Date.now() + ${ms}; Date.now = () => at; }`, context);
+  return { ...app, verify, later, coins: () => app.ForestWatch.sent.map((s) => s.coins) };
+}
+
+test("verifying a coin tree away from the walk screen sends the Watch the walk's new coin count", async () => {
+  const app = loadWatchReportApp();
+  app.context.publishWalkSnapshot(WATCH_WALK);
+  await app.verify("99");
+  assert.equal(app.ForestWatch.sent.length, 1);
+  await app.verify("12");
+  assert.deepEqual(app.coins(), [{ earned: 0, total: 1 }, { earned: 1, total: 1 }]);
+});
+
+test("verifying a tree of a walk left more than 12 hours ago does not bring it back on the Watch", async () => {
+  const app = loadWatchReportApp();
+  app.context.publishWalkSnapshot(WATCH_WALK);
+  app.later(12 * HOUR + 1000);
+  await app.verify("12");
+  assert.equal(app.ForestWatch.sent.length, 1);
+});
+
+test("a coin sent to the Watch does not lengthen the 12 hours the walk is followed for", async () => {
+  const second = { ...WATCH_TREE, order: 2, feature: { ...WATCH_TREE.feature, recordNumber: "13" } };
+  const app = loadWatchReportApp({ checkpoints: [WATCH_TREE, second] });
+  app.context.publishWalkSnapshot(WATCH_WALK);
+  const walkedAt = app.ForestWatch.sent[0].updatedAt;
+  app.later(11 * HOUR);
+  await app.verify("12");
+  assert.equal(app.ForestWatch.sent.at(-1).activeAt, walkedAt);
+  app.later(2 * HOUR);
+  await app.verify("13");
+  assert.equal(app.ForestWatch.sent.length, 2);
+});
+
+test("a tree verified after a relaunch, before the walk's trees have loaded, still sends the Watch its coin", async () => {
+  const before = loadWatchReportApp();
+  before.context.publishWalkSnapshot(WATCH_WALK);
+  const app = loadWatchReportApp({ checkpoints: null, storage: Object.fromEntries(before.store) });
+  await app.verify("12");
+  assert.deepEqual(app.coins(), [{ earned: 1, total: 1 }]);
+});
+
 test("a trail walk is not sent to the Watch, which would check in its start and finish it unwalked", () => {
   const trail = { ...WATCH_WALK, id: "trail", routeKind: "official", stops: [WATCH_WALK.stops[0]] };
   const { context, ForestWatch } = loadWatchApp({ walks: [WATCH_WALK, trail] });
@@ -1824,4 +1885,99 @@ test("a trail walk is not sent to the Watch, which would check in its start and 
   assert.equal(ForestWatch.sent.length, 0);
   context.publishWalkSnapshot(WATCH_WALK);
   assert.deepEqual(ForestWatch.sent.map((s) => s.walkId), ["royal"]);
+});
+
+test("a Watch plugin with no destination call does not stop the app from working", () => {
+  const { send, addListener, pending, ack } = fakeForestWatch();
+  const link = loadNative({ capacitor: withPlugins({ ForestWatch: { send, addListener, pending, ack } }) }).Native.watch;
+  assert.doesNotThrow(() => { link.destination(null); link.destination({ name: "The Owl" }); });
+});
+
+// --- The place being navigated to, on the Watch ------------------------------------------------
+
+// The app's own naming and icon rules over js/watch-destination.js. The selection's target is the item itself, as
+// selectedCompassTarget (js/app.js) gives it for these types; test/e2e/121-apple-watch.spec.js drives the real one.
+function loadDestinationApp({ native = true, platform = "ios" } = {}) {
+  const ForestWatch = fakeForestWatch();
+  const capacitor = fakeCapacitor({ platform });
+  capacitor.Plugins.ForestWatch = ForestWatch;
+  const app = loadNative(native ? { capacitor } : {});
+  const { context } = app;
+  Object.assign(context, {
+    state: { selected: null, userLocation: { latitude: 51.66, longitude: 0.05 } },
+    document: { querySelector: () => null, getElementById: () => null, addEventListener() {} },
+    projectLonLat: () => null,
+    selectedCompassTarget: () => {
+      const { selected } = context.state;
+      if (!selected) return null;
+      if (selected.type === "walk") throw new Error("a walk's target is not to be asked for: asking makes one");
+      return selected.type === "settings" ? null : selected.item;
+    },
+    hasRealLocation: () => Boolean(context.state.userLocation) && !context.state.userLocation.isDefault,
+    canGuideToPlaces: () => true,
+  });
+  context.window.addEventListener = context.window.addEventListener || (() => {});
+  for (const file of ["categories.js", "normalize.js", "router-rules.js", "inspector.js", "town-trees.js", "watch-destination.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context, { filename: file });
+  }
+  const select = (selected) => { context.state.selected = selected; context.watchDestinationSync(); };
+  return { ...app, ForestWatch, select };
+}
+
+const OAK = { commonName: "Pedunculate Oak", latinName: "Quercus robur", latitude: 51.6612345678, longitude: 0.0512345678 };
+const PUB = { name: "The Owl", latitude: 51.655, longitude: 0.041, category: "pub" };
+
+test("the place selected on the iPhone goes to the Watch with its name, position and the app's own icon", () => {
+  const { ForestWatch, select } = loadDestinationApp();
+  select({ type: "tree", item: OAK });
+  const sent = ForestWatch.destinations.at(-1);
+  assert.deepEqual({ ...sent, at: 0 }, { name: "Pedunculate Oak", latitude: 51.661235, longitude: 0.051235, icon: "tree-english-oak", at: 0 });
+  assert.ok(Math.abs(Date.now() - sent.at) < 60000);
+});
+
+test("the Watch is told only when the destination changes, and that there is none once it is deselected or left", () => {
+  const { ForestWatch, select, context } = loadDestinationApp();
+  const { destinations } = ForestWatch;
+  select(null);
+  assert.deepEqual(destinations, [""], "clears what an earlier launch left there");
+  const selected = { type: "landmark", item: PUB };
+  select(selected);
+  context.watchDestinationSync();
+  context.watchDestinationSync();
+  assert.equal(destinations.length, 2);
+  assert.equal(destinations[1].name, "The Owl");
+  assert.equal(destinations[1].icon, "beer");
+  select({ type: "water", item: { name: "Connaught Water", latitude: 51.642, longitude: 0.023 } });
+  assert.deepEqual([destinations[2].name, destinations[2].icon], ["Connaught Water", "ponds"]);
+  select({ type: "cow", item: { serialNo: "12", latitude: 51.65, longitude: 0.04 } });
+  assert.deepEqual([destinations[3].name, destinations[3].icon], ["Cow 12", "cow"]);
+  context.state.selected.item = { serialNo: "12", latitude: 51.651, longitude: 0.04 };
+  context.watchDestinationSync();
+  assert.equal(destinations[4].latitude, 51.651, "a cow that has moved");
+  assert.equal(destinations[4].at, destinations[3].at, "is the same destination, not a new one");
+  select({ type: "settings" });
+  assert.equal(destinations[5], "");
+  select({ type: "walk", walkId: "royal" });
+  select(null);
+  assert.equal(destinations.length, 6);
+});
+
+test("nothing is sent as a destination without a real location, or for a place that cannot be guided to", () => {
+  const { ForestWatch, select, context } = loadDestinationApp();
+  context.state.userLocation = { isDefault: true };
+  select({ type: "tree", item: OAK });
+  context.state.userLocation = { latitude: 51.66, longitude: 0.05 };
+  context.canGuideToPlaces = () => false;
+  select({ type: "tree", item: OAK });
+  context.canGuideToPlaces = () => true;
+  select({ type: "environment", item: { properties: { name: "Deer park" } } });
+  assert.deepEqual(ForestWatch.destinations, [""]);
+});
+
+test("the website and the Android app send no destination", () => {
+  for (const options of [{ native: false }, { platform: "android" }]) {
+    const { ForestWatch, select } = loadDestinationApp(options);
+    select({ type: "tree", item: OAK });
+    assert.deepEqual(ForestWatch.destinations, [], JSON.stringify(options));
+  }
 });

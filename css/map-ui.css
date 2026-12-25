@@ -318,7 +318,7 @@ a.nearest-item {
   .nearest-excluded .nearest-more-btn:active { transform: none; }
 }
 
-/* The same row at the head of the list, when the filters hide something a lot closer than anything listed (js/ahead-hint.js
+/* The same row near the top of the list, when the filters hide something a lot closer than anything listed (js/ahead-hint.js
    filterNudgeRowHtml): the sentence and its button side by side, so it takes little of the sheet; the button wraps below when the sentence would be squeezed. */
 .nearest-hidden-near {
   display: flex;
@@ -962,7 +962,10 @@ a.nearest-item {
   z-index: 2;
   visibility: hidden;
 }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin:not(.is-crowded) { visibility: visible; }
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin:not(.is-crowded, .is-blocked) { visibility: visible; }
+/* Whenever it is off its perch it is on a layer of its own over the panel, the nav bar and the map's controls, so no part
+   of the bird is ever behind them; dialogs and notices stay on top. */
+.map-stage > .christmas-robin:is(.is-arriving, .is-visiting, .is-hopping) { z-index: 11; transform: translateZ(0); }
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
   .map-stage > .christmas-robin {
@@ -971,14 +974,36 @@ a.nearest-item {
   }
 }
 /* Arrival: fly in, then peck twice. Only while on screen, so it waits for the Nearby list. */
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded) .christmas-robin-flight { animation: christmas-robin-fly var(--motion-robin-flight) var(--ease-out) both; }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded) .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-flight) / 8) var(--ease-in-out) 8 alternate; }
-.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded) .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-peck) var(--ease-in-out) var(--motion-robin-flight) 2; }
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-flight { animation: christmas-robin-fly var(--motion-robin-flight) var(--ease-out) both; }
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-flight) / 8) var(--ease-in-out) 8 alternate; }
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded, .is-blocked) .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-peck) var(--ease-in-out) var(--motion-robin-flight) 2; }
 /* The arrival waits while a blocking card (Map setup, the beta welcome, any dialog) is up, so it is not used up unseen. */
 body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving { visibility: hidden !important; }
 body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving span,
 body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving g { animation: none !important; }
 .christmas-robin.is-hopping .christmas-robin-hop { animation: christmas-robin-hop var(--motion-screen) var(--ease-in-out); }
+/* A visit to the panel title: hop across (--robin-visit-x/y, measured by the JS), three pecks, and hop back; the title
+   itself never moves. It faces left, at the lettering (the JS turns it round on the perch first if need be); the button
+   itself stays on the perch. */
+.christmas-robin.is-visiting .christmas-robin-flight {
+  animation: christmas-robin-visit-out var(--motion-robin-hop) linear both,
+    christmas-robin-visit-back var(--motion-robin-hop) linear calc(var(--motion-robin-hop) + var(--motion-robin-visit-peck) * 3) forwards;
+}
+.christmas-robin.is-visiting .christmas-robin-wing {
+  animation: christmas-robin-flap calc(var(--motion-robin-hop) / 4) var(--ease-in-out) 4 alternate,
+    christmas-robin-flap calc(var(--motion-robin-hop) / 4) var(--ease-in-out) calc(var(--motion-robin-hop) + var(--motion-robin-visit-peck) * 3) 4 alternate;
+}
+.christmas-robin.is-visiting .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-visit-peck) var(--ease-in-out) var(--motion-robin-hop) 3; }
+@keyframes christmas-robin-visit-out {
+  0% { transform: none; animation-timing-function: var(--ease-out); }
+  50% { transform: translate(calc(var(--robin-visit-x) / 2), calc(var(--robin-visit-y) / 2 - var(--space-5))); animation-timing-function: var(--ease-in-out); }
+  100% { transform: translate(var(--robin-visit-x), var(--robin-visit-y)); }
+}
+@keyframes christmas-robin-visit-back {
+  0% { transform: translate(var(--robin-visit-x), var(--robin-visit-y)); animation-timing-function: var(--ease-out); }
+  50% { transform: translate(calc(var(--robin-visit-x) / 2), calc(var(--robin-visit-y) / 2 - var(--space-5))); animation-timing-function: var(--ease-in-out); }
+  100% { transform: none; }
+}
 @keyframes christmas-robin-fly {
   0% { opacity: 0; transform: translate(40px, -160px); }
   20% { opacity: 1; }

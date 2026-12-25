@@ -33,7 +33,7 @@
 		<string>location</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Points you to the next stop on your walk and shows how far away it is.</string>
+	<string>Points you to the next stop on your walk, a place picked on your iPhone or what is near you, and shows how far away it is.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Epping Forest Finds does not read your Health data.</string>
 	<key>NSHealthUpdateUsageDescription</key>
