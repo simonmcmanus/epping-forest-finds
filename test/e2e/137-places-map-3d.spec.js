@@ -47,8 +47,12 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
 const stage = (page) => page.locator("#placesMapStage");
 const calls = (page) => page.evaluate(() => window.__fake3d.calls.slice());
 
+// Drawing in software takes nearly all of the time of a 3D frame, and most of these tests read where everything is, how large and how much of it is
+// there, never the picture. For them the engine does all of its work but the last step, the drawing itself. What looks at the picture asks for it: `drawn`.
+const leaveOutDrawing = () => { for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {}; };
+
 // `until`: a page whose engine is held back never finishes loading.
-async function open(page, path, { engine = "fake", force = true, motion = false, hold = false, until = "load" } = {}) {
+async function open(page, path, { engine = "fake", force = true, motion = false, hold = false, until = "load", drawn = false } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
@@ -57,6 +61,7 @@ async function open(page, path, { engine = "fake", force = true, motion = false,
   if (hold) await page.addInitScript(() => { window.__fake3dHold = true; });
   if (engine === "fake") await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
   if (engine === "broken") await page.route(ENGINE, (route) => route.abort());
+  if (engine === "real" && !drawn) await page.addInitScript(leaveOutDrawing);
   await page.goto(path, { waitUntil: until });
   await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
   // The places with a page of their own that stand on a town's land.
@@ -398,8 +403,8 @@ const settled = (page, path) => page.waitForFunction((wanted) => {
   return mode === wanted && !state.viewportAnimationTo && map.state.fade === 1 && !map.state.moving;
 }, modeOf(path));
 
-async function openReal(page, path) {
-  await open(page, path, { engine: "real" });
+async function openReal(page, path, { drawn = false } = {}) {
+  await open(page, path, { engine: "real", drawn });
   await settled(page, path);
   // The 3D view is the engine's own picture: the loading strip comes and goes with data it does not draw from.
   if (modeOf(path).startsWith("near:")) await expect(page.locator("#loadingOverlay")).toBeHidden();
@@ -463,7 +468,7 @@ test.describe("The 3D Places map, real engine", () => {
   };
   for (const [slug, seen, least] of [["walthamstow", "the reservoirs", 0.02], ["leyton", "the river on the marshes", 0.0001], ["waltham-abbey", "the lakes along the Lea", 0.003]]) {
     test(`a tap on ${slug}'s land opens it in 3D, with its own streets and ${seen} @desktop`, async ({ page }) => {
-      await openReal(page, "/places/");
+      await openReal(page, "/places/", { drawn: true });
       const at = await page.evaluate((wanted) => {
         const { centre } = loadedTownBySlug(wanted);
         return placesMap3d.map.lies([[centre.lon, centre.lat]]).at[0];
@@ -483,7 +488,7 @@ test.describe("The 3D Places map, real engine", () => {
   });
 
   test("where a line leaves the map it goes into a painted cloud: nothing of it hangs out below, and no cloud is over the land, a landmark, a name or a sign @desktop", async ({ page, isMobile }) => {
-    await openReal(page, "/places/");
+    await openReal(page, "/places/", { drawn: true });
     if (isMobile) await expect.poll(() => page.evaluate(() => placesMap3d.map.state.names.filter((name) => name.shown === 1).length)).toBe(12);
     const { ends, clouds, land, names, signs, ppu, spots } = await page.evaluate(() => ({ ...placesMap3d.map.state, spots: placesMap3d.map.spots().filter((spot) => spot.seen) }));
     expect(ends).toHaveLength(5);
@@ -669,8 +674,6 @@ test.describe("The 3D Places map, real engine", () => {
       const { map } = placesMap3d;
       const now = performance.now.bind(performance);
       let slow = 0;
-      // What is drawn does not matter here, only that it can be.
-      for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
       performance.now = () => now() + (slow += 7);
       let made = false;
       map.prepare("forest").then(() => { made = true; }, () => { made = true; });
@@ -811,7 +814,7 @@ test.describe("The 3D Places map by day and at night", () => {
   const mean = (list) => list.reduce((sum, v) => sum + v, 0) / list.length;
   const kept = (list) => mean(list.map(({ day, night }) => night.much / day.much));
   const forest = async (page) => {
-    await openReal(page, "/places/");
+    await openReal(page, "/places/", { drawn: true });
     await page.addStyleTag({ content: ".places-map-3d-names { visibility: hidden }" });
     return page.evaluate(() => ({ ...placesMap3d.map.state, spots: placesMap3d.map.spots().filter((spot) => spot.seen) }));
   };
@@ -900,18 +903,18 @@ function expectNoCut(frames, allowed = {}) {
 }
 
 // The app with the real engine still on its way, until `arrive`: what that will find can be set first.
-async function openHeld(page, path) {
+async function openHeld(page, path, { drawn = false } = {}) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.clock.install();
   let arrive;
   const held = new Promise((done) => { arrive = done; });
   await page.route(ENGINE, async (route) => { await held; await route.continue(); });
-  await open(page, path, { engine: "real", motion: true, until: "domcontentloaded" });
+  await open(page, path, { engine: "real", motion: true, until: "domcontentloaded", drawn });
   return { errors, arrive };
 }
-async function openMoving(page, path, { made = null } = {}) {
-  const { errors, arrive } = await openHeld(page, path);
+async function openMoving(page, path, { made = null, drawn = false } = {}) {
+  const { errors, arrive } = await openHeld(page, path, { drawn });
   // The opening has tests of its own; here the forest is simply there, as on any later visit.
   await page.evaluate(() => { placesMap3d.opened = true; });
   arrive();
@@ -1766,7 +1769,7 @@ test.describe("The 3D Places map, moving", () => {
     ["a place in the 3D town", "/places/loughton/", async (page) => { await goTo(page, "/find/st-john-the-baptist-ig10/"); await film(page, atPlace("loughton")); }],
   ]) {
     test(`Places comes back up out of ${from} at once: the camera pulls away and the towns spring up from the first frames, and no frame is left plain`, async ({ page }) => {
-      const errors = await openMoving(page, path, { made: "forest" });
+      const errors = await openMoving(page, path, { made: "forest", drawn: true });
       if (prepare) await prepare(page);
       await page.evaluate(() => navigateInApp("/places/"));
       const frames = [];
@@ -2117,7 +2120,7 @@ test.describe("The 3D Places map, moving on a sharp display", () => {
       const { getContext } = HTMLCanvasElement.prototype;
       HTMLCanvasElement.prototype.getContext = function context(kind, options) { return getContext.call(this, kind, kind === "webgl2" ? { ...options, preserveDrawingBuffer: true } : options); };
     });
-    await openMoving(page, "/places/");
+    await openMoving(page, "/places/", { drawn: true });
     // Turned by the open country beside it, so that no town is pointed at, at 60 ms a frame.
     await page.mouse.move(12, 120);
     await page.mouse.down();
@@ -2875,7 +2878,7 @@ for (const theme of ["light", "dark"]) {
     const suffix = theme === "dark" ? "-dark" : "";
     // The forest and a raised town are the engine's own picture; the app's loading strip comes and goes with data they do not draw from.
     async function openStill(page, path) {
-      await openReal(page, path);
+      await openReal(page, path, { drawn: true });
       if (!modeOf(path).startsWith("near:")) await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
       const still = () => page.evaluate(() => placesMap3d.map.state.frames);
       let before = -1;
@@ -3113,7 +3116,7 @@ test.describe("The 3D town turns into the 2D map", () => {
     test(`the painted land turns into the 2D map everywhere at once, and only then come the pins, ${theme}`, async ({ page }) => {
       test.slow();
       await page.emulateMedia({ colorScheme: theme });
-      const errors = await openMoving(page, "/places/loughton/");
+      const errors = await openMoving(page, "/places/loughton/", { drawn: true });
       await openTrees(page);
       await page.clock.fastForward(FRAME);
       const places = await spread(page);
@@ -3160,7 +3163,7 @@ test.describe("The 3D town turns into the 2D map", () => {
   }
 
   test("the 2D map is there within 0.8 of a second of the tap, its pins upright where they stay, and no other pin is seen after", async ({ page }) => {
-    const errors = await openMoving(page, "/places/loughton/");
+    const errors = await openMoving(page, "/places/loughton/", { drawn: true });
     await openTrees(page);
     let shots = [];
     let bare;
@@ -3190,7 +3193,7 @@ test.describe("The 3D town turns into the 2D map", () => {
   });
 
   test("a finger on the map during the way down has the 2D map under it at once", async ({ page }) => {
-    const errors = await openMoving(page, "/places/loughton/");
+    const errors = await openMoving(page, "/places/loughton/", { drawn: true });
     await openTrees(page);
     await film(page, (at) => at.stage === "falling" && at.p > 0.2);
     const { x, y } = onTheMap(page);
