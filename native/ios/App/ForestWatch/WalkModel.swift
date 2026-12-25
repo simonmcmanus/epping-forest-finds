@@ -1,3 +1,4 @@
+import Accessibility
 import CoreLocation
 import SwiftUI
 import WatchConnectivity
@@ -44,8 +45,13 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
 
     @Published private(set) var screen: WalkScreen = .noWalk
     @Published private(set) var walk = WalkState()
+    /// The finds listed under the screen: "then" under a nearby find, "also near" under a destination or walk stop.
+    @Published private(set) var others: [NearbyOther] = []
     /// The coin moment on screen (CoinMomentView).
     @Published private(set) var reward: CoinReward?
+
+    /// Walking away from the next stop (the "colder" tap).
+    @Published private(set) var further = false
 
     private let location = CLLocationManager()
     private let workout = WorkoutKeeper()
@@ -57,6 +63,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     private var isUpdating = false
     private var inRange = false
     private var target: String?
+    private var news: ScreenNews?
     private var buzzed: Set<String> = []
     /// Earned while the app was not on screen.
     private var waitingReward: CoinReward?
@@ -194,8 +201,52 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         let metres = Geo.distanceMetres(fix.latitude, fix.longitude, stop.lat, stop.lon)
         switch taps.tap(target: "\(snapshot.walkId)#\(stop.stopIndex!)", metres: metres, fix: fix, speed: speed, now: Date()) {
         case .closer?: WKInterfaceDevice.current().play(.click)
-        case .colder?: WKInterfaceDevice.current().play(.directionDown)
+        case .colder?:
+            WKInterfaceDevice.current().play(.directionDown)
+            announce("Further away")
         case nil: break
+        }
+        setFurther(taps.isAway(from: "\(snapshot.walkId)#\(stop.stopIndex!)"))
+    }
+
+    private func setFurther(_ value: Bool) {
+        if value != further { further = value }
+    }
+
+    private func announce(_ text: String) {
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    /// Says so when the screen changes to another kind, never as a distance changes.
+    private func announceChange(to next: WalkScreen) {
+        let heard = WalkModel.newsOf(next)
+        if let text = ScreenNews.say(heard, after: news), isActive { announce(text) }
+        news = heard
+    }
+
+    private static func newsOf(_ screen: WalkScreen) -> ScreenNews {
+        switch screen {
+        case .noWalk: return ScreenNews(kind: "noWalk", text: "No walk yet")
+        case .locationOff, .nearby(.locationOff), .destination(_, .locationOff):
+            return ScreenNews(kind: "locationOff", text: "Location is off")
+        case .preciseLocationOff, .nearby(.preciseLocationOff), .destination(_, .preciseLocationOff):
+            return ScreenNews(kind: "preciseLocationOff", text: "Precise location is off")
+        case .healthOff: return ScreenNews(kind: "healthOff", text: "Health access is off")
+        case .finished: return ScreenNews(kind: "finished", text: "Walk finished")
+        case let .checkedIn(number, total, next, _):
+            return ScreenNews(kind: "checkedIn", text: "Stop \(number) of \(total) reached. Next: \(next)")
+        case let .weakSignal(name): return ScreenNews(kind: "weakSignal", text: "\(name). Waiting for a clearer location fix")
+        case let .arrived(_, name): return ScreenNews(kind: "arrived", text: "You’ve arrived at \(name)")
+        case let .following(_, _, name): return ScreenNews(kind: "following", text: "Walking to \(name)")
+        case .nearby(.nothing): return ScreenNews(kind: "nothing", text: "Nothing close by")
+        case .nearby(.locating): return ScreenNews(kind: "nearbyLocating", text: "Looking for your location")
+        case let .nearby(.find(item, _, _)): return ScreenNews(kind: "find", text: "Near you: \(item.name)")
+        case let .nearby(.arrived(item)): return ScreenNews(kind: "atFind", text: "You’ve arrived at \(item.name)")
+        case let .destination(place, .locating):
+            return ScreenNews(kind: "destinationLocating", text: "\(place.name). Looking for your location")
+        case let .destination(place, .away): return ScreenNews(kind: "destination", text: "Heading to \(place.name)")
+        case let .destination(place, .arrived):
+            return ScreenNews(kind: "atDestination", text: "You’ve arrived at \(place.name)")
         }
     }
 
@@ -262,6 +313,31 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         case .walk: next = makeScreen(following: following)
         }
         if next != screen { screen = next }
+        announceChange(to: next)
+        var away = false
+        if workout.isRunning, let snapshot = walk.snapshot, let position = walk.nextStop {
+            away = taps.isAway(from: "\(snapshot.walkId)#\(walk.stops[position].stopIndex!)")
+        }
+        setFurther(away)
+        let listed = findOthers(next)
+        if listed != others { others = listed }
+    }
+
+    /// What else the iPhone's list has near, where the screen is pointing at something.
+    private func findOthers(_ screen: WalkScreen) -> [NearbyOther] {
+        let now = Date()
+        switch screen {
+        case let .nearby(.find(item, _, _)), let .nearby(.arrived(item)):
+            return NearbyGuide.then(nearby, after: item, fix: fix, now: now)
+        case let .destination(place, .away), let .destination(place, .arrived):
+            return NearbyGuide.alsoNear(nearby, name: place.name, lat: place.latitude, lon: place.longitude, fix: fix, now: now)
+        case .following, .arrived:
+            guard let position = walk.nextStop else { return [] }
+            let stop = walk.stops[position]
+            return NearbyGuide.alsoNear(nearby, name: stop.name, lat: stop.lat, lon: stop.lon, fix: fix, now: now)
+        default:
+            return []
+        }
     }
 
     private func nearbyScreen(_ list: ForestWatchNearby) -> NearbyScreen {
