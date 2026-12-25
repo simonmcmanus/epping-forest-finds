@@ -411,7 +411,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* one town, to stand by itself */
   async function alone3d(t) {
     await Promise.all([town(t.slug), block(t)]);
-    if (!land.small) await detail(t);
+    if (!land.small) await detail(t, true);
     if (t.made) return;
     clearFor(grazing());
     await ready3d([groups[t.i], ...scene.children.filter((o) => !o.isLight && !groups.includes(o) && o !== links)]);
@@ -596,11 +596,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
   /* those that have it, the last one that was asked for first */
   let detailed = [];
-  async function detail(t) {
+  /* `raised`: it stands by itself, or is about to */
+  async function detail(t, raised = up === t) {
     detailed = [t, ...detailed.filter((o) => o !== t)];
     const i = phone() ? 0 : 1;
     /* less finely for one among others in the forest, where the ground close to is painted by itself (closer) */
-    const grain = GROUND_TOWN[i] * (up === t ? 1 : 0.6);
+    const grain = GROUND_TOWN[i] * (raised ? 1 : 0.6);
     if ((t.own.full && t.own.grain >= grain && (t.fine || !t.plan)) || t.own.painting) return;
     t.own.painting = true;
     try {
@@ -613,12 +614,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         for (const k of ['large', 'trees', 'lit']) await shader(t.fine[k]);
         await turn();
       }
-      const full = await paint([a, b, c, d], grain, turn, clamp(grain / size().dpr, far, up === t ? ppuNow() : 1e9), t.plan && t);
+      const full = await paint([a, b, c, d], grain, turn, clamp(grain / size().dpr, far, up === t ? ppuNow() : raised ? area().w / TOWN_WIDE : 1e9), t.plan && t);
       t.own.grain = grain;
+      const again = !!t.own.full;
       forgoGround(t);
       t.own.full = t.own.map.value = full;
       cover(t.own.box.value, [a, b, c, d]);
-      t.arrive = shown && !dive.clear && !calm() ? 0 : 1;
+      /* its streets are up already if this is only a finer painting of them */
+      if (!again) t.arrive = shown && !dive.clear && !calm() ? 0 : 1;
       for (const o of detailed.splice(DETAILED[i])) if (o !== up) forgo(o);
       attended = '';
       changed();

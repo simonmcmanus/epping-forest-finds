@@ -774,6 +774,27 @@ const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 test.describe("The 3D Places map in the reader's hands", () => {
   test.use({ deviceScaleFactor: 1 });
 
+  test("the streets of a town that is opened by its link come up once, and stay up @desktop", async ({ page }) => {
+    const { errors, arrive } = await openHeld(page, "/places/loughton/");
+    await page.evaluate(() => {
+      window.__up = [];
+      const see = () => {
+        const town = placesMap3d.map?.state.streets?.[0];
+        if (town) window.__up.push(town.there);
+        requestAnimationFrame(see);
+      };
+      see();
+    });
+    arrive();
+    await settled(page, "/places/loughton/");
+    // Long enough for the ground to have been painted more finely, where it was painted before the town was there.
+    await page.waitForTimeout(5000);
+    await expect.poll(() => page.evaluate(() => window.__up.at(-1)), { timeout: 20000 }).toBe(1);
+    const fell = await page.evaluate(() => window.__up.filter((there, i) => i && there < window.__up[i - 1] - 0.01));
+    expect(fell).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
   test("a pinch comes right in between the fingers, one finger moves the map, and the pill goes back to all of it", async ({ page }) => {
     const errors = await openMoving(page, "/places/");
     await expect(pill(page)).toBeHidden();
