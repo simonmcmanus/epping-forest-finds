@@ -18,7 +18,7 @@ export function inPoly(x, y, p) {
   }
   return c;
 }
-export const near2 = (x, y, a, b) => {
+const near2 = (x, y, a, b) => {
   const dx = b[0] - a[0],
     dy = b[1] - a[1],
     u = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1);
@@ -95,35 +95,47 @@ export function soft(src, f) {
   }
   return c;
 }
-export function noise(size, cell, seed, lo, hi) {
+/* Soft random blotches that tile. Called with turn() it gives the page the main thread back between rows */
+export async function noise(size, cell, seed, lo, hi, turn) {
   const n = Math.round(size / cell),
     c = cnv(size, size),
     g = c.getContext('2d'),
-    d = g.createImageData(size, size);
-  for (let y = 0; y < size; y++)
+    d = g.createImageData(size, size),
+    sum = new Float32Array(size * size);
+  let a = 0.5,
+    f = n;
+  for (let o = 0; o < 4; o++) {
+    /* the random corners once, not once a pixel */
+    const grid = new Float32Array(f * f);
+    for (let j = 0; j < f; j++) for (let i = 0; i < f; i++) grid[j * f + i] = rnd(i + seed + o * 17, j + seed * 3);
+    const ease = new Float32Array(size),
+      at = new Uint16Array(size);
     for (let x = 0; x < size; x++) {
-      let v = 0,
-        a = 0.5,
-        f = n;
-      for (let o = 0; o < 4; o++) {
-        const X = (x / size) * f,
-          Y = (y / size) * f,
-          ix = Math.floor(X),
-          iy = Math.floor(Y),
-          u = X - ix,
-          w = Y - iy,
-          s = u * u * (3 - 2 * u),
-          t = w * w * (3 - 2 * w),
-          q = (i, j) => rnd((i % f) + seed + o * 17, (j % f) + seed * 3);
-        v += a * lerp(lerp(q(ix, iy), q(ix + 1, iy), s), lerp(q(ix, iy + 1), q(ix + 1, iy + 1), s), t);
-        a /= 2;
-        f *= 2;
-      }
-      const i = (y * size + x) * 4,
-        k = lerp(lo, hi, v / 0.94);
-      d.data[i] = d.data[i + 1] = d.data[i + 2] = k;
-      d.data[i + 3] = 255;
+      const X = (x / size) * f;
+      at[x] = Math.floor(X);
+      const u = X - at[x];
+      ease[x] = u * u * (3 - 2 * u);
     }
+    for (let y = 0; y < size; y++) {
+      if (y % 64 === 63) await turn();
+      const top = at[y] * f,
+        low = ((at[y] + 1) % f) * f,
+        t = ease[y];
+      for (let x = 0; x < size; x++) {
+        const i = at[x],
+          k = (i + 1) % f,
+          s = ease[x];
+        sum[y * size + x] += a * lerp(lerp(grid[top + i], grid[top + k], s), lerp(grid[low + i], grid[low + k], s), t);
+      }
+    }
+    a /= 2;
+    f *= 2;
+    await turn();
+  }
+  for (let i = 0; i < sum.length; i++) {
+    d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = lerp(lo, hi, sum[i] / 0.94);
+    d.data[i * 4 + 3] = 255;
+  }
   g.putImageData(d, 0, 0);
   return c;
 }

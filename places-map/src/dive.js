@@ -13,7 +13,7 @@ const OUT = 0.8;
 /* the longest the hop waits for the app to paint its map at the new place */
 const PATIENCE = 0.7;
 /* no more than one copy of the app's map in this many ms */
-const COPY_EVERY = 100;
+const COPY_EVERY = 200;
 
 /* the app's world is longitude across and mercator degrees down */
 const latitude = (y) => (Math.atan(Math.exp((-y * Math.PI) / 180)) * 360) / Math.PI - 90;
@@ -39,7 +39,6 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     reach: { value: 1e6 },
     from: { value: new T.Vector2() },
     edge: { value: 0 },
-    tone: { value: new T.Color() },
   };
   const sheet = new T.Mesh(
     new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
@@ -51,9 +50,14 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
       blendSrcAlpha: T.ZeroFactor,
       blendDstAlpha: T.OneFactor,
       /* three times the size of the picture, so its softened edge runs on into open country */
-      vertexShader: `varying vec2 u,g;
-        void main(){u=(uv-.5)*3.+.5;vec4 q=modelMatrix*vec4(position,1.);g=q.xz;gl_Position=projectionMatrix*viewMatrix*q;}`,
-      fragmentShader: `uniform sampler2D map;uniform float op,reach,edge;uniform vec2 from;uniform vec3 tone;varying vec2 u,g;
+      vertexShader: `uniform sampler2D map;varying vec2 u,g;flat out vec3 tone;
+        void main(){
+          /* the colour the picture's edge runs on into: the average round its rim */
+          tone=vec3(0.);for(int i=0;i<12;i++){float k=(float(i)+.5)/12.;
+            tone+=texture2D(map,vec2(k,.06)).rgb+texture2D(map,vec2(k,.94)).rgb+texture2D(map,vec2(.06,k)).rgb+texture2D(map,vec2(.94,k)).rgb;}
+          tone/=48.;
+          u=(uv-.5)*3.+.5;vec4 q=modelMatrix*vec4(position,1.);g=q.xz;gl_Position=projectionMatrix*viewMatrix*q;}`,
+      fragmentShader: `uniform sampler2D map;uniform float op,reach,edge;uniform vec2 from;flat in vec3 tone;varying vec2 u,g;
         void main(){
           vec4 c=texture2D(map,clamp(u,.0005,.9995));
           vec2 e=smoothstep(vec2(0.),vec2(.07),u)*smoothstep(vec2(0.),vec2(.07),1.-u);
@@ -72,37 +76,32 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
   /* `drawn` is where the app's camera was when it painted what mapCanvas holds now, `held` what our copy of it shows */
   let drawn = null;
   let held = null;
-  let fresh = false;
   let copied = 0;
-  const tiny = document.createElement('canvas');
-  tiny.width = tiny.height = 8;
-  /* the colour the picture's edge runs on into: the average round its rim */
-  function rim() {
-    const g = tiny.getContext('2d', { willReadFrequently: true });
-    g.drawImage(mapCanvas, 0, 0, 8, 8);
-    const d = g.getImageData(0, 0, 8, 8).data;
-    const sum = [0, 0, 0];
-    let n = 0;
-    for (let i = 0; i < 64; i++) {
-      if (i % 8 && i % 8 !== 7 && i > 7 && i < 56) continue;
-      n++;
-      for (let k = 0; k < 3; k++) sum[k] += d[i * 4 + k];
-    }
-    u.tone.value.setRGB(...sum.map((v) => v / n / 255), T.SRGBColorSpace);
-  }
+  let small = null;
+  const here = () => ({ ...host.viewport() });
+  const same = (a, b) => !!a && !!b && a.scale === b.scale && a.tx === b.tx && a.ty === b.ty;
   let shape = '';
+  /* no finer than this map is drawn itself: a phone's own canvas can have twice as many pixels as that */
   function copy() {
     if (!mapCanvas.width || !mapCanvas.height) return;
-    const now = `${mapCanvas.width}x${mapCanvas.height}`;
+    const { w, dpr } = size();
+    const z = (w * dpr) / mapCanvas.width;
+    if (z < 0.9) {
+      small ||= document.createElement('canvas');
+      const [a, b] = [Math.round(mapCanvas.width * z), Math.round(mapCanvas.height * z)];
+      if (small.width !== a || small.height !== b) Object.assign(small, { width: a, height: b });
+      small.getContext('2d', { alpha: false }).drawImage(mapCanvas, 0, 0, a, b);
+    }
+    map.image = z < 0.9 ? small : mapCanvas;
+    const now = `${map.image.width}x${map.image.height}`;
     if (now !== shape) {
       map.dispose();
       shape = now;
     }
     map.needsUpdate = true;
     R.initTexture(map);
-    held = drawn || { ...host.viewport() };
+    held = drawn || here();
     copied = performance.now();
-    fresh = false;
   }
   function lay(at, { op, reach, edge, from }) {
     const { w, h } = size();
@@ -118,10 +117,10 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
 
   /* ---------- the move ---------- */
   let going = null;
-  function go({ slug, mark, away, from }) {
-    going = { slug, mark, away, p: 0, dir: 1, age: 0, start: { ...view }, from, ready: false, asked: performance.now() };
-    fresh = false;
-    drawn = null;
+  function go({ slug, from }) {
+    going = { slug, mark: null, p: 0, dir: 1, start: { ...view }, from, age: 0, ready: same(drawn, here()), asked: performance.now() };
+    /* the app has just painted the town: take it now, before anything moves */
+    if (going.ready) copy();
   }
   /* straight onto a town page, with no move */
   function stand(slug) {
@@ -131,14 +130,16 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
   function home() {
     if (!going || going.dir < 0) return;
     const half = going.p < 1;
-    if (!half) {
-      copy();
-      rim();
-    }
+    if (!half) copy();
     going.dir = -1;
-    going.back = held && above(held);
+    going.speed = 1;
+    going.back = above(held || drawn || here());
     if (!half) going.start = homeward();
     if (calm()) going.p = 0;
+  }
+  /* changed their mind on the way back: carry on in again from here */
+  function turn() {
+    Object.assign(going, { dir: 1, ready: true, age: 9 });
   }
   function stop() {
     going = null;
@@ -149,15 +150,14 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     if (!going) return;
     const o = going;
     o.age += dt;
-    if (!o.ready && o.dir > 0 && (fresh || performance.now() - o.asked > PATIENCE * 1000)) {
+    if (!o.ready && o.dir > 0 && (same(drawn, here()) || performance.now() - o.asked > PATIENCE * 1000)) {
       copy();
-      rim();
       o.ready = true;
     }
     const landing = o.p < 1;
     if (calm()) o.p = o.dir > 0 && o.ready ? 1 : 0;
     else {
-      o.p = clamp(o.p + (o.dir * dt) / (o.dir > 0 ? IN : OUT), 0, 1);
+      o.p = clamp(o.p + (o.dir * dt * (o.speed || 1)) / (o.dir > 0 ? IN : OUT), 0, 1);
       if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, HOP - 0.02);
     }
     if (o.dir < 0 && o.p <= 0) {
@@ -173,7 +173,8 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
       if (landing) landed(o);
       return;
     }
-    if (fresh && o.dir > 0 && performance.now() - copied > COPY_EVERY) copy();
+    /* the app moved its map since (a panel changed size): show that, but not while the town is falling */
+    if (o.dir > 0 && o.p > DROP && !same(held, drawn) && same(drawn, here()) && performance.now() - copied > COPY_EVERY) copy();
     const { p, start } = o;
     const yaw = Math.round(start.yaw / (2 * Math.PI)) * 2 * Math.PI;
     const e = smooth(0.08, 0.96, p);
@@ -199,28 +200,32 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     go,
     stand,
     home,
+    turn,
     stop,
-    /* the place that was opened from a town page */
-    focus(mark) {
-      if (going) going.mark = mark;
+    /* get the way back over with: something else is waiting to start */
+    hurry() {
+      if (going) going.speed = 2.6;
+    },
+    /* over the app's map: the place opened from a town page, or another town's page */
+    focus(change) {
+      if (going) Object.assign(going, change);
     },
     step,
     above,
     copy() {
       copy();
-      rim();
       return held;
     },
     lay,
     /* the app has painted: the copy on the ground is out of date */
     painted() {
-      drawn = { ...host.viewport() };
-      fresh = true;
+      drawn = here();
     },
     hide() {
       sheet.visible = false;
     },
     dispose() {
+      if (small) small.width = small.height = 0;
       map.dispose();
     },
     get on() {
@@ -244,6 +249,10 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     },
     get age() {
       return going ? going.age : 0;
+    },
+    /* the town is still standing whole: up to here a move can be dropped without anything jumping */
+    get whole() {
+      return !going || going.p <= HOP;
     },
     /* the hop at the start */
     get up() {

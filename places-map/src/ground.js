@@ -3,17 +3,61 @@ import ROADS from '../data/roads.json';
 import WATER from '../data/water.json';
 import { PAD, GW, GH } from './constants.js';
 import { rnd, box, cnv, trace, soft, noise } from './util.js';
-export function ground(W, trees, houses, scale) {
-  const c = cnv(Math.round(GW * scale), Math.round(GH * scale)),
-    g = c.getContext('2d');
-  const world = (q) =>
-    q.setTransform(q.canvas.width / GW, 0, 0, q.canvas.height / GH, (-PAD[0] * q.canvas.width) / GW, (-PAD[1] * q.canvas.height) / GH);
-  world(g);
-  const tint = ['#b9cb7c', '#aec573', '#b4c777', '#bccd80', '#adc271', '#b7c97a', '#b0c474', '#bdce83', '#b3c678'];
+/* The ground is painted and handed to the graphics card a strip at a time, so no one step is long. `scale` is pixels to a
+   map unit, `put(canvas, top)` takes each strip, and turn() lets the page have the main thread back. */
+export async function ground(W, scale, turn, put) {
+  const width = Math.round(GW * scale);
+  const height = Math.round(GH * scale);
+  const forest = await woodland(W, turn);
+  const drifts = await noise(256, 42, 5, 20, 235, turn);
+  const speckle = await noise(256, 8, 9, 40, 215, turn);
+  const deep = Math.ceil(Math.min(height, 260));
+  for (let top = 0; top < height; top += deep) {
+    const c = cnv(width, Math.min(deep, height - top));
+    await strip(W, { c, top, height, forest, drifts, speckle, turn });
+    await turn(true);
+    put(c, top, width, height);
+    /* hand its memory back now, not whenever the browser next tidies up */
+    c.width = c.height = 0;
+    await turn();
+  }
+}
+/* the forest floor, soft at its edge: one small picture for all the strips */
+async function woodland(W, turn) {
+  const c = cnv(Math.round(GW * 5.5), Math.round(GH * 5.5));
+  const f = c.getContext('2d');
+  world(f, c.width, c.height, 0);
+  f.fillStyle = f.strokeStyle = '#2f5a2c';
+  f.lineJoin = 'round';
+  f.lineWidth = 1.3;
+  for (const r of W.forest) {
+    f.beginPath();
+    trace(f, r);
+    f.fill();
+    f.stroke();
+    await turn();
+  }
+  return [soft(c, 4), soft(c, 2)];
+}
+const world = (q, width, height, top) =>
+  q.setTransform(width / GW, 0, 0, height / GH, (-PAD[0] * width) / GW, (-PAD[1] * height) / GH - top);
+
+const TINT = ['#b9cb7c', '#aec573', '#b4c777', '#bccd80', '#adc271', '#b7c97a', '#b0c474', '#bdce83', '#b3c678'];
+const FIELDS = ['#cbd38a', '#a3bd68', '#c9cc86', '#97b562', '#d6d197', '#b6cb7d'];
+
+async function strip(W, { c, top, height, forest, drifts, speckle, turn }) {
+  const { width } = c;
+  const g = c.getContext('2d');
+  world(g, width, height, top);
+  const y0 = PAD[1] + (top / height) * GH;
+  const y1 = PAD[1] + ((top + c.height) / height) * GH;
+  /* is anything between these heights on this strip? */
+  const on = (a, b) => b > y0 && a < y1;
+  const towns = W.towns.filter((t) => on(t.box[1] - 1, t.box[3] + 1));
   g.fillStyle = '#b4c777';
-  g.fillRect(...PAD.slice(0, 2), GW, GH);
-  for (const t of W.towns) {
-    g.fillStyle = g.strokeStyle = tint[t.i % tint.length];
+  g.fillRect(PAD[0], y0 - 1, GW, y1 - y0 + 2);
+  for (const t of towns) {
+    g.fillStyle = g.strokeStyle = TINT[t.i % TINT.length];
     g.lineWidth = 1;
     g.beginPath();
     trace(g, t.poly);
@@ -21,8 +65,7 @@ export function ground(W, trees, houses, scale) {
     g.stroke();
   }
   /* a quilt of fields, each a slightly different green or straw, with a hedge line between them */
-  const hues = ['#cbd38a', '#a3bd68', '#c9cc86', '#97b562', '#d6d197', '#b6cb7d'];
-  for (const t of W.towns) {
+  for (const t of towns) {
     const an = rnd(t.i, 3) * 1.2 - 0.6,
       ca = Math.cos(an),
       sa = Math.sin(an);
@@ -39,10 +82,13 @@ export function ground(W, trees, houses, scale) {
             v = (b + rnd(b, a + t.i) * 0.55) * 5.2;
           return [t.c[0] + u * ca - v * sa, t.c[1] + u * sa + v * ca];
         };
+        const field = [jx(i, j), jx(i + 1, j), jx(i + 1, j + 1), jx(i, j + 1)];
+        const ys = field.map((q) => q[1]);
+        if (!on(Math.min(...ys) - 0.2, Math.max(...ys) + 0.2)) continue;
         g.beginPath();
-        trace(g, [jx(i, j), jx(i + 1, j), jx(i + 1, j + 1), jx(i, j + 1)]);
+        trace(g, field);
         g.globalAlpha = 0.55;
-        g.fillStyle = hues[Math.floor(k * 997) % 6];
+        g.fillStyle = FIELDS[Math.floor(k * 997) % 6];
         g.fill();
         g.globalAlpha = 0.5;
         g.strokeStyle = '#6f9249';
@@ -54,51 +100,41 @@ export function ground(W, trees, houses, scale) {
           g.globalAlpha = 0.16;
           g.strokeStyle = '#5d7d35';
           g.lineWidth = 0.14;
-          const o = jx(i, j);
+          const o = field[0];
+          g.beginPath();
           for (let n = -24; n < 24; n++) {
-            g.beginPath();
             g.moveTo(o[0] + n * 0.55 * ca - 14 * sa * -1, o[1] + n * 0.55 * sa - 14 * ca);
             g.lineTo(o[0] + n * 0.55 * ca - 14 * sa, o[1] + n * 0.55 * sa + 14 * ca);
-            g.stroke();
           }
+          g.stroke();
           g.restore();
         }
       }
     g.restore();
+    await turn();
   }
   g.globalAlpha = 1;
   /* built-up ground under the houses */
-  for (const h of houses) {
-    const q = g.createRadialGradient(h.x, h.y, 0, h.x, h.y, 2);
-    q.addColorStop(0, 'rgba(222,214,184,.75)');
-    q.addColorStop(1, 'rgba(222,214,184,0)');
-    g.fillStyle = q;
-    g.fillRect(h.x - 2, h.y - 2, 4, 4);
-  }
-  /* forest floor, soft at its edge */
-  const fm = cnv(c.width >> 2, c.height >> 2),
-    f = fm.getContext('2d');
-  world(f);
-  f.fillStyle = f.strokeStyle = '#2f5a2c';
-  f.lineJoin = 'round';
-  f.lineWidth = 1.3;
-  for (const r of W.forest) {
-    f.beginPath();
-    trace(f, r);
-    f.fill();
-    f.stroke();
-  }
-  const blur = soft(fm, 4);
+  for (const t of towns)
+    for (const h of t.homes) {
+      if (!on(h.y - 2, h.y + 2)) continue;
+      const q = g.createRadialGradient(h.x, h.y, 0, h.x, h.y, 2);
+      q.addColorStop(0, 'rgba(222,214,184,.75)');
+      q.addColorStop(1, 'rgba(222,214,184,0)');
+      g.fillStyle = q;
+      g.fillRect(h.x - 2, h.y - 2, 4, 4);
+    }
+  await turn();
   g.imageSmoothingQuality = 'high';
   g.globalAlpha = 0.8;
-  g.drawImage(blur, PAD[0], PAD[1], GW, GH);
+  g.drawImage(forest[0], PAD[0], PAD[1], GW, GH);
   g.globalAlpha = 0.55;
-  g.drawImage(soft(fm, 2), PAD[0], PAD[1], GW, GH);
+  g.drawImage(forest[1], PAD[0], PAD[1], GW, GH);
   g.globalAlpha = 1;
   /* main roads, faint: drawn whole on their own sheet first so joins and twin carriageways never show darker */
-  const rm = cnv(c.width, c.height),
+  const rm = cnv(width, c.height),
     rg = rm.getContext('2d');
-  world(rg);
+  world(rg, width, height, top);
   rg.lineCap = rg.lineJoin = 'round';
   for (const [extra, col] of [
     [0.2, '#8d9468'],
@@ -108,15 +144,24 @@ export function ground(W, trees, houses, scale) {
       rg.strokeStyle = col;
       rg.lineWidth = [0.3, 0.42, 0.66][k] + extra;
       rg.beginPath();
-      for (const p of set) p.forEach((q, i) => (i ? rg.lineTo(...q) : rg.moveTo(...q)));
+      for (const p of set) {
+        if (!p.some((q) => on(q[1] - 1, q[1] + 1)) && !on(Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[1])))) continue;
+        p.forEach((q, i) => (i ? rg.lineTo(...q) : rg.moveTo(...q)));
+      }
       rg.stroke();
     });
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 0.5;
-  g.drawImage(rm, PAD[0], PAD[1], GW, GH);
-  g.globalAlpha = 1;
+  g.drawImage(rm, 0, 0);
+  g.restore();
+  rm.width = rm.height = 0;
+  await turn();
   /* village greens: mown stripes, a daisy edge and a pale path round them */
   for (const v of W.greens)
     for (const r of v.rings) {
+      const b = box(r);
+      if (!on(b[1] - 1, b[3] + 1)) continue;
       g.lineJoin = 'round';
       for (const [wd, c] of [
         [1.5, 'rgba(176,201,110,.55)'],
@@ -135,33 +180,17 @@ export function ground(W, trees, houses, scale) {
       g.fillStyle = '#a9d25c';
       g.fill();
       g.clip();
-      const b = box(r);
       g.fillStyle = 'rgba(214,240,140,.6)';
       g.translate(b[0], b[1]);
       g.rotate(-0.75);
       for (let i = -20; i < 30; i += 2) g.fillRect(-20, i * 0.42, 60, 0.42);
       g.restore();
     }
-  /* the herds' meadows */
-  for (const h of W.herds) {
-    g.save();
-    g.beginPath();
-    trace(g, h.town.poly);
-    g.clip();
-    g.translate(...h.q);
-    g.scale(1, 0.85);
-    const r = h.R + 1.5,
-      q = g.createRadialGradient(0, 0, r * 0.45, 0, 0, r);
-    q.addColorStop(0, 'rgba(176,205,108,.95)');
-    q.addColorStop(0.7, 'rgba(168,198,102,.7)');
-    q.addColorStop(1, 'rgba(160,190,98,0)');
-    g.fillStyle = q;
-    g.fillRect(-r, -r, r * 2, r * 2);
-    g.restore();
-  }
   /* ponds */
   g.lineJoin = 'round';
   for (const v of WATER) {
+    const b = box(v.o);
+    if (!on(b[1] - 1, b[3] + 1)) continue;
     const k = Math.min(1, v.r / 1.3);
     g.beginPath();
     trace(g, v.o);
@@ -175,8 +204,7 @@ export function ground(W, trees, houses, scale) {
     g.fill();
     g.save();
     g.clip();
-    const b = box(v.o),
-      q = g.createLinearGradient(b[0], b[1], b[2], b[3]);
+    const q = g.createLinearGradient(b[0], b[1], b[2], b[3]);
     q.addColorStop(0, 'rgba(24,84,116,.55)');
     q.addColorStop(0.6, 'rgba(130,200,218,.4)');
     q.addColorStop(1, 'rgba(220,243,246,.6)');
@@ -193,8 +221,10 @@ export function ground(W, trees, houses, scale) {
     }
     g.restore();
   }
+  await turn();
   /* shadows of every tree and building, falling away from the sun */
   const shade = (x, y, r, a) => {
+    if (!on(y - r, y + r * 1.2)) return;
     g.save();
     g.translate(x + r * 0.42, y + r * 0.06);
     g.rotate(0.12);
@@ -207,14 +237,16 @@ export function ground(W, trees, houses, scale) {
     g.fillRect(-r, -r, r * 2, r * 2);
     g.restore();
   };
-  for (const t of trees) if (!t.bush) shade(t.x, t.y, t.h * 0.5, 0.5);
-  for (const m of W.marks)
-    if (m.q) {
-      shade(m.q[0], m.q[1] - m.H * 0.05, m.H * 0.62, 0.62);
-      shade(m.q[0], m.q[1], m.H * 0.4, 0.5);
-    }
+  for (const t of towns) {
+    for (const q of t.wood) if (!q.bush) shade(q.x, q.y, q.h * 0.5, 0.5);
+    await turn();
+  }
+  for (const m of W.marks) {
+    shade(m.stand[0], m.stand[1] - m.H * 0.05, m.H * 0.62, 0.62);
+    shade(...m.stand, m.H * 0.4, 0.5);
+  }
   /* a worn, lighter lip round each town */
-  for (const t of W.towns) {
+  for (const t of towns) {
     g.save();
     g.beginPath();
     trace(g, t.poly);
@@ -230,24 +262,26 @@ export function ground(W, trees, houses, scale) {
     }
     g.restore();
   }
-  /* grain: large drifts of light and dark, then fine speckle */
-  g.setTransform(1, 0, 0, 1, 0, 0);
+  await turn();
+  /* grain: large drifts of light and dark, then fine speckle, which keeps the size it has at 22 pixels a unit */
   g.globalCompositeOperation = 'soft-light';
-  const n1 = noise(256, 42, 5, 20, 235),
-    n2 = noise(256, 8, 9, 40, 215);
   g.globalAlpha = 0.75;
-  g.drawImage(n1, 0, 0, c.width, c.height);
+  g.drawImage(drifts, PAD[0], PAD[1], GW, GH);
   g.globalAlpha = 0.6;
-  const p2 = g.createPattern(n2, 'repeat');
-  g.fillStyle = p2;
-  g.fillRect(0, 0, c.width, c.height);
+  g.save();
+  g.translate(PAD[0], PAD[1]);
+  g.scale(1 / 22, 1 / 22);
+  g.fillStyle = g.createPattern(speckle, 'repeat');
+  g.fillRect(0, 0, GW * 22, GH * 22);
+  g.restore();
   g.globalCompositeOperation = 'source-over';
   g.globalAlpha = 1;
+  await turn();
   /* tufts and wild flowers */
-  world(g);
   for (let i = 0; i < 9000; i++) {
+    const y = PAD[1] + rnd(i, 2) * GH;
+    if (!on(y - 0.3, y + 0.3)) continue;
     const x = PAD[0] + rnd(i, 1) * GW,
-      y = PAD[1] + rnd(i, 2) * GH,
       k = rnd(i, 3);
     g.fillStyle =
       k < 0.5 ? 'rgba(70,105,42,.35)' : k < 0.9 ? 'rgba(226,232,160,.4)' : k < 0.95 ? 'rgba(255,252,235,.85)' : 'rgba(240,205,90,.8)';
@@ -256,7 +290,6 @@ export function ground(W, trees, houses, scale) {
     g.ellipse(x, y, s, s * (k < 0.9 ? 0.45 : 1), 0, 0, 7);
     g.fill();
   }
-  return { canvas: c, mask: blur };
 }
 /* the cut edge of the land: turf, topsoil, clay with pebbles */
 export function cliffPaint() {

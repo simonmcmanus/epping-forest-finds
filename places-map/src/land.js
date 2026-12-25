@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEPTH, PAD, GW, GH } from './constants.js';
-export function land(t) {
+export async function land(t, turn) {
   const s = new T.Shape(t.poly.map(([x, y]) => new T.Vector2(x, -y)));
   const B = 0.55;
   let g = new T.ExtrudeGeometry(s, {
@@ -14,10 +14,12 @@ export function land(t) {
     bevelSegments: 3,
     curveSegments: 1,
   });
+  await turn();
   g.translate(0, 0, B - DEPTH);
   g.rotateX(-Math.PI / 2);
   const groups = g.groups.slice();
   g = toCreasedNormals(g, 0.9);
+  await turn();
   g.groups = groups;
   const p = g.attributes.position,
     uv = g.attributes.uv,

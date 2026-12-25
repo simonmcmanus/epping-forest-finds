@@ -166,7 +166,18 @@ function arch(rnd) {
   g.fill();
   return c;
 }
-export function railway({ W, groups, links, shift, depth, aniso, rnd, lane }) {
+/* a plain-coloured piece: these are all joined into one shape for each town, so they cost one draw between them */
+function plain(g, colour) {
+  g = g.index ? g.toNonIndexed() : g;
+  g.deleteAttribute('uv');
+  const c = new T.Color(colour);
+  const n = g.attributes.position.count;
+  const a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new T.BufferAttribute(a, 3));
+  return g;
+}
+export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane, turn }) {
   const tex = (c) => {
     const t = new T.CanvasTexture(c);
     t.colorSpace = T.SRGBColorSpace;
@@ -174,33 +185,29 @@ export function railway({ W, groups, links, shift, depth, aniso, rnd, lane }) {
     t.wrapS = t.wrapT = T.RepeatWrapping;
     return t;
   };
-  const L = (o) => new T.MeshLambertMaterial({ side: T.DoubleSide, ...o }),
-    M = {
-      track: L({
-        map: tex(track(rnd, lane)),
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      }),
-      arch: L({ map: tex(arch(rnd)), alphaTest: 0.5 }),
-      brick: L({ color: '#8a583f' }),
-      deck: L({ color: '#a89d8b' }),
-      cope: L({ color: '#dccdae' }),
-      plat: L({ vertexColors: true }),
-    };
-  const done = new Set();
-  const pieces = [];
-  const put = (par, g, m, cast, ro) => {
-    const q = new T.Mesh(g, m);
-    q.receiveShadow = true;
-    q.castShadow = !!cast;
-    if (ro) q.renderOrder = ro;
-    par.add(q);
-    pieces.push(q);
-    return q;
+  const L = (o) => new T.MeshLambertMaterial({ side: T.DoubleSide, ...o });
+  const ties = track(rnd, lane);
+  await turn();
+  const M = {
+    track: L({
+      map: tex(ties),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+    arch: L({ map: tex(arch(rnd)), alphaTest: 0.5 }),
+    plain: L({ vertexColors: true }),
   };
+  await turn();
+  const pieces = [];
+  const parts = new Map();
+  const put = (parent, kind, g) => {
+    if (!parts.has(parent)) parts.set(parent, { track: [], arch: [], plain: [] });
+    parts.get(parent)[kind].push(g);
+  };
+  const done = new Set();
   for (const r of W.routes)
     for (const s of r.runs) {
       if (s.p.length < 2 || (!r.trains && s.t && s.b - s.a < 3.5)) continue;
@@ -211,24 +218,25 @@ export function railway({ W, groups, links, shift, depth, aniso, rnd, lane }) {
       if (done.has(key)) continue;
       done.add(key);
       const par = s.t ? groups[s.t.i] : links;
-      put(par, strip(s.p, WIDE, 0.09, s.a, PER), M.track, false, 1);
+      put(par, 'track', strip(s.p, WIDE, 0.09, s.a, PER));
       if (!s.t && s.b - s.a > 1.2) {
         const w = 1.5;
-        put(par, strip(s.p, w * 2, 0.0, s.a, PER), M.deck, true);
+        put(par, 'plain', plain(strip(s.p, w * 2, 0.0, s.a, PER), '#a89d8b'));
         for (const sd of [-w, w]) {
           const p = shift(s.p, sd);
-          put(par, wall(p, 0.42, -depth, s.a), M.arch, true);
-          put(par, strip(p, 0.26, 0.43, s.a, PER), M.cope);
+          put(par, 'arch', wall(p, 0.42, -depth, s.a));
+          put(par, 'plain', plain(strip(p, 0.26, 0.43, s.a, PER), '#dccdae'));
         }
         for (let d = Math.ceil(s.a / ARCH) * ARCH; d < s.b - (s.b > r.len - 1 ? 3.2 : 0); d += ARCH) {
           const a = W.where(r, d),
             b = W.where(r, d + 0.2);
           const g = new T.BoxGeometry(w * 2 - 0.06, depth - 0.2, 0.72);
-          const m = put(par, g, M.brick, true);
-          m.position.set(a[0], -depth / 2 - 0.2, a[1]);
-          m.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+          g.rotateY(Math.atan2(b[0] - a[0], b[1] - a[1]));
+          g.translate(a[0], -depth / 2 - 0.2, a[1]);
+          put(par, 'plain', plain(g, '#8a583f'));
         }
       }
+      await turn();
     }
   /* short platforms either side of each station, following the bend of the line */
   const seen = [];
@@ -238,8 +246,7 @@ export function railway({ W, groups, links, shift, depth, aniso, rnd, lane }) {
         t = W.townOf(c);
       if (!t || seen.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
       seen.push(c);
-      for (const sd of [-1, 1]) {
-        const bits = [];
+      for (const sd of [-1, 1])
         for (let k = -4; k <= 4; k++) {
           const a = W.where(r, at + k * 0.62 - 0.31),
             b = W.where(r, at + k * 0.62 + 0.31),
@@ -253,21 +260,29 @@ export function railway({ W, groups, links, shift, depth, aniso, rnd, lane }) {
             [0.62, 0.3, 1.72, '#b9b3a6'],
             [0.09, 0.32, 1.44, '#fbf6e6'],
           ]) {
-            const g = new T.BoxGeometry(w, h, 0.68).toNonIndexed(),
-              C = new T.Color(col),
-              n = g.attributes.position.count,
-              a3 = new Float32Array(n * 3);
-            for (let i = 0; i < n; i++) a3.set([C.r, C.g, C.b], i * 3);
-            g.setAttribute('color', new T.BufferAttribute(a3, 3));
+            const g = new T.BoxGeometry(w, h, 0.68);
             g.rotateY(yaw);
             g.translate((a[0] + b[0]) / 2 + nx * o, h / 2, (a[1] + b[1]) / 2 + ny * o);
-            bits.push(g);
+            put(groups[t.i], 'plain', plain(g, col));
           }
         }
-        if (bits.length) put(groups[t.i], mergeGeometries(bits), M.plat, true);
-      }
+      await turn();
+    }
+  for (const [parent, kinds] of parts)
+    for (const [kind, list] of Object.entries(kinds)) {
+      if (!list.length) continue;
+      const q = new T.Mesh(mergeGeometries(list), M[kind]);
+      for (const g of list) g.dispose();
+      q.receiveShadow = true;
+      q.castShadow = kind !== 'track';
+      if (kind === 'track') q.renderOrder = 1;
+      q.visible = false;
+      parent.add(q);
+      pieces.push(q);
+      await turn();
     }
   return {
+    textures: [M.track.map, M.arch.map],
     fade(v) {
       M.track.opacity = v;
     },

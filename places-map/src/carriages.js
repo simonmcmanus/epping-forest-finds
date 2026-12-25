@@ -3,7 +3,7 @@ import * as T from 'three';
 import { toCreasedNormals, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAR, RED, ORANGE } from './constants.js';
 import { clamp, cnv, texture } from './util.js';
-export function carPaint(central, cab) {
+function carPaint(central, cab) {
   /* one side of a carriage, nose to the right */
   const c = cnv(768, 320),
     g = c.getContext('2d'),
@@ -68,7 +68,7 @@ export function carPaint(central, cab) {
   }
   return c;
 }
-export function nosePaint(central) {
+function nosePaint(central) {
   const c = cnv(256, 256),
     g = c.getContext('2d'),
     R = (x, y, w, h, f, r = 0) => {
@@ -151,8 +151,7 @@ export function carModel(central, cab, aniso) {
   );
   const m = new T.Group(),
     body = new T.Mesh(g, mats);
-  body.position.y = 0.34;
-  body.castShadow = true;
+  g.translate(0, 0.34, 0);
   m.add(body);
   const bits = [],
     add = (w, h, l, x, y, z, c) => {
@@ -171,6 +170,5 @@ export function carModel(central, cab, aniso) {
   }
   for (const z of [-L * 0.32, L * 0.32]) add(W * 0.74, 0.42, 0.95, 0, 0.22, z, '#17191d');
   m.add(new T.Mesh(mergeGeometries(bits), ph({ vertexColors: true })));
-  m.scale.setScalar(CAR.K);
   return m;
 }

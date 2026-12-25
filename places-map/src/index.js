@@ -1,17 +1,25 @@
-/* The 3D Places map. The app calls PlacesMap3d.create(host) and gets back a map that opens on the whole forest, moves
-   into the app's own map when a town is chosen, and stands over it as clear glass from then on. The app side is
-   js/places-map.js; spec/spec-data-rendering.md says how the two fit together. */
+/* The 3D Places map. The app calls PlacesMap3d.create(host), then prepare() for the screen it wants, and gets a map that
+   opens on the whole forest, moves into the app's own map when a town is chosen, and stands over it as clear glass from
+   then on. The app side is js/places-map.js; spec/spec-data-rendering.md says how the two fit together. */
 import * as T from 'three';
+import LAYOUT from 'places-map:layout';
 import { MARKS } from './monuments.js';
-import { herdsNow, start } from './map.js';
-import { buildWorld } from './world.js';
+import { start } from './map.js';
 import { font } from './names.js';
+import { pacer, GONE } from './pace.js';
+import { pictures } from './pictures.js';
 
 /* the pictures, all in data/places-map/ */
 export const PICTURES = ['trees', 'cows', ...MARKS.map((m) => m.id)].map((id) => `${id}.webp`);
 
 /* the towns that have land, without starting anything */
-export const landed = () => buildWorld([]).towns.map((t) => t.slug);
+export const landed = () => LAYOUT.towns.map((t) => t.slug);
+
+/* how finely to draw, from best to plainest: the most pixels to a CSS pixel, and at the end no shadows drawn while
+   something moves. A phone that cannot keep up steps down one, between moves, and stays there while the page is open */
+const FINE = [{ dpr: 2 }, { dpr: 1.5 }, { dpr: 1.25 }, { dpr: 1.25, plain: true }];
+const SLOW = 20;
+let fine = 0;
 
 const screen = (cls) => {
   const c = document.createElement('canvas');
@@ -24,92 +32,118 @@ const screen = (cls) => {
 export async function create(host) {
   const canvas = screen('places-map-3d-scene');
   const over = screen('places-map-3d-names');
-  if (!canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' }))
-    throw new Error('WebGL 2 is not available');
-  const loader = new T.TextureLoader();
-  const tex = {};
-  const free = () => {
-    for (const t of Object.values(tex)) t.dispose();
-  };
-  const [pictures] = await Promise.all([
-    Promise.allSettled(
-      PICTURES.map(async (file) => {
-        tex[file.slice(0, -5)] = await loader.loadAsync(host.assetBase + file);
-      }),
-    ),
-    document.fonts?.load(font(20)).catch(() => {}),
-  ]);
-  const missing = pictures.findIndex((p) => p.status === 'rejected');
-  if (missing >= 0) {
-    free();
-    canvas.getContext('webgl2').getExtension('WEBGL_lose_context')?.loseContext();
-    throw new Error(`A picture for the 3D map did not load: ${PICTURES[missing]}`);
-  }
-
-  const R = new T.WebGLRenderer({ canvas, context: canvas.getContext('webgl2'), antialias: true, alpha: true });
+  const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' });
+  if (!context) throw new Error('WebGL 2 is not available');
+  const R = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: true });
   R.setClearColor(0, 0);
   R.shadowMap.enabled = true;
   R.shadowMap.type = T.PCFShadowMap;
-  for (const t of Object.values(tex)) {
-    t.colorSpace = T.SRGBColorSpace;
-    t.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy());
-  }
+  R.shadowMap.autoUpdate = false;
 
-  const box = { w: 0, h: 0, dpr: 1 };
+  let dead = false;
+  let map = null;
+  const turn = pacer({ busy: () => !!host.busy?.() || !!map?.moving, gone: () => dead });
+  const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn });
+
+  /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has */
+  const box = { w: 0, h: 0, dpr: 1, sharp: 1, plain: false };
   function measure() {
     const r = host.stage.getBoundingClientRect();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (!r.width || !r.height || (r.width === box.w && r.height === box.h && dpr === box.dpr)) return false;
-    Object.assign(box, { w: r.width, h: r.height, dpr });
+    const sharp = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(FINE[fine].dpr, sharp);
+    if (!r.width || !r.height || (r.width === box.w && r.height === box.h && dpr === box.dpr && sharp === box.sharp)) return false;
+    Object.assign(box, { w: r.width, h: r.height, dpr, sharp });
     R.setPixelRatio(dpr);
     R.setSize(box.w, box.h, false);
-    over.width = box.w * dpr;
-    over.height = box.h * dpr;
+    over.width = box.w * sharp;
+    over.height = box.h * sharp;
     return true;
   }
   host.stage.append(canvas, over);
   if (!measure()) Object.assign(box, { w: 390, h: 700 });
 
-  const make = () => start({ host, R, canvas, over, tex, size: () => box });
-  let map;
-
-  /* ---------- frames: none at all while nothing is showing ---------- */
+  /* ---------- frames: only as many as what is showing needs, and none at all when nothing changes ---------- */
   let frame = 0;
+  let timer = 0;
   let last = 0;
-  let odd = false;
-  let paused = false;
-  let dead = false;
-  function tick(t) {
-    frame = 0;
-    if (dead || paused) return;
-    odd = !odd;
-    if (map.idle && odd) {
-      frame = requestAnimationFrame(tick);
-      return;
+  /* the display's own time between frames, seen while nothing much is drawn, and how long the last move's took */
+  const pace = { was: 0, display: 16.7, sum: 0, n: 0 };
+  function timing(t, busy) {
+    const ms = t - pace.was;
+    pace.was = t;
+    if (ms <= 0 || ms > 250) return;
+    if (!busy) pace.display += (Math.min(ms, 34) - pace.display) * 0.1;
+    else {
+      pace.sum += ms;
+      pace.n++;
     }
-    const dt = Math.min(0.05, (t - (last || t)) / 1000);
+  }
+  /* never during a move: the change of size would be a stutter of its own */
+  function judge() {
+    const { sum, n } = pace;
+    pace.sum = pace.n = 0;
+    if (n < 24 || sum / n < Math.max(SLOW, pace.display * 1.3) || fine === FINE.length - 1) return;
+    fine++;
+    box.plain = !!FINE[fine].plain;
+    measure();
+  }
+  box.plain = !!FINE[fine].plain;
+
+  function draw(t) {
+    const dt = Math.min(0.12, last ? (t - last) / 1000 : 0);
     last = t;
     let more;
     try {
       more = map.step(dt);
     } catch (error) {
       fail(error);
-      return;
+      return false;
     }
-    if (more) frame = requestAnimationFrame(tick);
-    else {
+    if (!more) {
       last = 0;
-      canvas.style.opacity = over.style.opacity = 0;
       canvas.style.visibility = over.style.visibility = 'hidden';
     }
+    return more;
+  }
+  function tick(t) {
+    frame = 0;
+    if (dead) return;
+    const gap = map.gap();
+    timing(t, gap === 0);
+    if (gap !== 0 && pace.n) judge();
+    if (gap === null) {
+      last = 0;
+      return;
+    }
+    if (last && t - last < gap - 4) return again(gap - (t - last));
+    if (draw(t)) again(map.gap());
+  }
+  function again(wait) {
+    if (frame || timer) return;
+    /* a long wait is slept through, not counted out in frames */
+    if (wait > 50) {
+      timer = setTimeout(() => {
+        timer = 0;
+        frame ||= requestAnimationFrame(tick);
+      }, wait - 20);
+    } else frame = requestAnimationFrame(tick);
+  }
+  function rest() {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    frame = timer = last = pace.was = 0;
   }
   function run() {
-    if (dead || paused || !map.visible) return;
+    if (dead || !map.visible) return;
     canvas.style.visibility = over.style.visibility = '';
-    if (!frame) frame = requestAnimationFrame(tick);
+    if (timer) {
+      clearTimeout(timer);
+      timer = 0;
+    }
+    again(0);
   }
   function fail(error) {
-    if (dead) return;
+    if (dead || error === GONE) return;
     host.onError(error);
   }
   const lost = (e) => {
@@ -117,50 +151,73 @@ export async function create(host) {
     fail(new Error('The 3D map lost its graphics context'));
   };
   canvas.addEventListener('webglcontextlost', lost);
-  /* the opening's first picture is drawn at once, so the change from the app's map is never seen */
+  /* drawn at once, in the same frame as whatever changed: a first picture, or the app's own map moving under this one */
   const now = () => {
+    if (dead || !map.visible) return;
     canvas.style.visibility = over.style.visibility = '';
-    map.step(0);
+    draw(Math.max(last, performance.now()));
+    run();
+  };
+  /* something was touched or has changed: carry on from a rest */
+  const touched = () => {
+    map.touch();
     run();
   };
 
   function destroy() {
     dead = true;
-    cancelAnimationFrame(frame);
+    rest();
     canvas.removeEventListener('webglcontextlost', lost);
     map?.destroy();
-    free();
+    art.dispose();
     R.dispose();
     if (!R.getContext().isContextLost()) R.forceContextLoss();
     canvas.remove();
     over.remove();
   }
 
-  /* the herds have moved since the map was laid out: lay it out again round them */
-  function relay() {
-    if (herdsNow(host, buildWorld([])) === map.layout) return;
-    map.destroy();
-    map = make();
-  }
-
   try {
-    map = make();
+    await document.fonts?.load(font(20)).catch(() => {});
+    await turn();
+    map = start({ host, R, canvas, over, art, size: () => box, turn, wake: (soon) => map && (soon ? now() : run()) });
   } catch (error) {
     destroy();
     throw error;
   }
 
+  const making = new Map();
+  const has = (slug) => !dead && map.has(slug);
   return {
+    /* can this screen be shown now? A town's slug, or nothing for the whole forest */
+    has,
+    /* make what it needs, in short pieces while nothing is moving. Resolves true when it is there */
+    prepare(slug = null, { shown = true } = {}) {
+      if (!slug && shown) map.want();
+      if (has(slug)) return Promise.resolve(true);
+      if (!making.has(slug)) {
+        making.set(
+          slug,
+          map.make(slug).then(
+            () => true,
+            (error) => {
+              making.delete(slug);
+              if (error === GONE) return false;
+              throw error;
+            },
+          ),
+        );
+      }
+      return making.get(slug);
+    },
     open(options) {
       measure();
-      relay();
       const done = map.open(options);
       now();
       return done;
     },
     enter(where) {
       const done = map.enter(where);
-      run();
+      now();
       return done;
     },
     leave() {
@@ -170,29 +227,34 @@ export async function create(host) {
     },
     companion(slug) {
       measure();
-      if (slug && !map.visible) relay();
       map.companion(slug);
+      touched();
+    },
+    /* resolves once it has faded off the screen */
+    hide(options) {
+      const done = map.hide(options);
       run();
+      return done;
     },
     /* the monuments that stand on a town, so the app can leave out their own pins */
     monuments: (slug) => MARKS.filter((m) => m.t === slug).map(({ id, link }) => ({ id, link })),
     hit: (x, y) => map.hit(x, y),
-    hover: (x, y) => map.hover(x, y),
-    mapDrawn: () => map.painted(),
+    hover(x, y) {
+      if (map.hover(x, y)) touched();
+    },
+    /* the app has painted its map */
+    mapDrawn() {
+      if (map.painted()) {
+        map.touch();
+        now();
+      }
+    },
+    /* the app has drawn something, whether or not its map could be seen */
+    fresh: () => map.fresh(),
     resize() {
-      if (!measure()) return map.resized();
+      measure();
       map.resized();
-      if (map.visible) now();
-    },
-    pause() {
-      paused = true;
-      last = 0;
-      cancelAnimationFrame(frame);
-      frame = 0;
-    },
-    resume() {
-      paused = false;
-      run();
+      now();
     },
     destroy,
     get covering() {
@@ -201,8 +263,11 @@ export async function create(host) {
     get slugs() {
       return map.slugs;
     },
-    /* where each monument is drawn now, for tests */
+    /* where each monument is drawn now, and how a move is going, for tests */
     spots: () => map.markSpots(),
     trees: () => map.treeSpots(),
+    get state() {
+      return { ...map.state, fine, frames: R.info.render.frame };
+    },
   };
 }

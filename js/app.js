@@ -2441,7 +2441,7 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   let safeDuration = Math.max(MIN_VIEWPORT_ANIMATION_MS, Number(durationMs) || DEFAULT_VIEWPORT_ANIMATION_MS);
   const cinematic = Boolean(options.cinematic);
   if (!cinematic && viewportAnimationAlreadyHeadedTo(targetViewport)) return "ignored";
-  // Under the 3D forest the 2D camera lands at once: the 3D map makes the move (js/places-map.js).
+  // Under the 3D forest a move into a town lands at once: the 3D map makes the move (js/places-map.js).
   if (typeof placesMapSnap === "function" && placesMapSnap()) {
     stopViewportAnimation();
     state.viewport.scale = targetViewport.scale;
@@ -2449,7 +2449,7 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
     state.viewport.ty = targetViewport.ty;
     requestDraw();
     if (typeof onComplete === "function") onComplete();
-    return;
+    return "snapped";
   }
   // options.deliberate marks a user-triggered move; whether it is big enough for the arc is
   // decided here, once, for every caller. The arc maths below is shared with `cinematic`, but a

@@ -78,13 +78,27 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
   let laid = '';
   let list = [];
   let hits = [];
+  let work = null;
+  let working = '';
   const at = {};
-  function arrange() {
+  /* It is a long sum, so it is done a little at a time while nothing moves, ready for when a town is pointed at.
+     true when every name has its place */
+  function arrange(ms) {
     const { w, h } = size();
     const area = free();
-    const key = [w, h, area.x, area.y, area.w, area.h, to.dist.toFixed(0), to.yaw.toFixed(1), to.x.toFixed(0), to.z.toFixed(0)].join();
-    if (key === laid) return;
+    const key = `${w},${h},${area.x},${area.y},${area.w},${area.h},${Math.round(to.dist)},${Math.round(to.yaw * 10)},${Math.round(to.x)},${Math.round(to.z)}`;
+    if (key === laid) return true;
+    if (key !== working) {
+      working = key;
+      work = places(w, h, area);
+    }
+    const until = performance.now() + ms;
+    while (!work.next().done) if (performance.now() >= until) return false;
     laid = key;
+    work = null;
+    return true;
+  }
+  function* places(w, h, area) {
     aim(probe, to);
     /* what the land, the lines and the buildings cover, on a quarter-size grid with running totals */
     const Q = 4;
@@ -118,7 +132,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
       const up = a[1] - pr(m.q[0], S.hoverLift, m.q[1], probe)[1];
       x.fillRect(a[0] - hh * 0.5, a[1] - hh - up, hh, hh);
     }
+    yield;
     const d = x.getImageData(0, 0, mw, mh).data;
+    yield;
     const sum = new Int32Array((mw + 1) * (mh + 1));
     for (let j = 0; j < mh; j++) {
       let row = 0;
@@ -202,6 +218,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
         }
         done.push({ ...it, ...pick });
         total += pick.cost;
+        yield;
       }
       if (!best || total < best.total) best = { total, done };
     }
@@ -240,8 +257,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
     const on = s.town && pointed() === s.town.slug;
     const big = W.towns.some((t) => t.station === s);
     const want = on && !(!calm() && !big && trainNear(s.p, 3)) ? 1 : 0;
-    s.a = calm() ? want : lerp(s.a ?? 0, want, want ? 0.3 : 0.14);
-    if (s.a < 0.02) return;
+    s.a = calm() ? want : lerp(s.a ?? 0, want, part(want ? 0.3 : 0.14));
+    if (s.a < 0.02) return on;
     const [x, y] = pr(s.p[0], (s.town ? heightOf(s.town) : 0) + 0.3, s.p[1]);
     const r = (big ? 1.5 : 1) * (phone() ? 2.1 : 2.8);
     g.globalAlpha = s.a;
@@ -253,6 +270,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
     g.strokeStyle = s.central ? RED : ORANGE;
     g.stroke();
     g.globalAlpha = 1;
+    return true;
   }
   function pointer(q, P) {
     const { t } = q.it;
@@ -280,7 +298,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
     const { t } = it;
     const { w } = size();
     const hot = pointed() === t.slug;
-    t.big = calm() ? (hot ? 1.1 : 1) : lerp(t.big || 1, hot ? 1.16 : 0.8, 0.28);
+    t.big = calm() ? (hot ? 1.1 : 1) : lerp(t.big || 1, hot ? 1.16 : 0.8, part(0.28));
     const mx = q.x + it.w / 2;
     const my = q.y + it.h / 2;
     const half = (it.w * t.big) / 2 + 4;
@@ -360,29 +378,47 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
     }
   }
 
-  function draw(now, { dpr, labels }) {
+  /* what was drawn last, so that a canvas with nothing new on it is left alone */
+  let drawn = '';
+  let lively = false;
+  /* a share of the way there in a 60th of a second, as the same share of the time since the last frame */
+  let frames = 1;
+  let before = 0;
+  const part = (share) => 1 - Math.pow(1 - share, frames);
+  function draw(now, { dpr, labels, moving }) {
+    frames = clamp(((now - before) * 60) / 1000, 0.25, 6);
+    before = now;
     const { w, h } = size();
+    const on = labels ? pointed() : null;
+    const ready = labels && !moving && arrange(on ? 10 : 3);
+    const key = `${labels},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${leaves.length}`;
+    if (key === drawn && !lively && !leaves.length) return;
+    drawn = key;
+    lively = labels && !!on && !ready;
     const P = dark() ? DARK : LIGHT;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     g.textBaseline = 'middle';
     hits = [];
-    for (const s of W.stations) dot(s);
+    for (const s of W.stations) if (dot(s)) lively = true;
     if (!labels) {
       flying(now);
       return;
     }
-    arrange();
-    const items = list.map((it) => {
+    const items = [];
+    for (const it of list) {
+      const on = pointed() === it.t.slug;
+      const was = it.t.shown ?? 0;
+      it.t.shown = calm() ? +on : lerp(was, +on, part(on ? 0.3 : 0.14));
+      if (on || it.t.shown > 0.02) lively ||= !calm() || was !== it.t.shown;
       const p = (at[it.t.slug] ||= [it.box[0], it.box[1]]);
-      const f = calm() ? 1 : 0.2;
+      const f = calm() || it.t.shown < 0.02 ? 1 : part(0.2);
       p[0] += (it.box[0] - p[0]) * f;
       p[1] += (it.box[1] - p[1]) * f;
-      const on = pointed() === it.t.slug;
-      it.t.shown = calm() ? +on : lerp(it.t.shown ?? 0, +on, on ? 0.3 : 0.14);
-      return { it, x: p[0], y: p[1], at: spot(it.t, cam), a: it.t.shown < 0.02 ? 0 : it.t.shown };
-    });
-    for (const q of items) if (q.a) pointer(q, P);
+      if (it.t.shown < 0.02) continue;
+      items.push({ it, x: p[0], y: p[1], at: spot(it.t, cam), a: it.t.shown });
+    }
+    for (const q of items) pointer(q, P);
     g.globalAlpha = 1;
     for (const t of clouds(cam)) {
       g.font = font(t.fs, 700);
@@ -394,20 +430,25 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
       g.fillStyle = P.cloud;
       g.fillText(t.n, t.x, t.y);
     }
-    for (const q of items) if (q.a) label(q, P);
+    for (const q of items) label(q, P);
     g.globalAlpha = 1;
   }
 
   return {
     draw,
     burst,
+    /* a name is still coming, going or being given its place */
+    get lively() {
+      return lively;
+    },
     forget: () => {
-      laid = '';
+      laid = working = drawn = '';
     },
     townAt: (x, y) => hits.find((i) => inside(x, y, i.box))?.t || null,
     clear: () => {
       leaves = [];
       hits = [];
+      drawn = '';
     },
   };
 }

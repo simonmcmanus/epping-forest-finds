@@ -1,4 +1,5 @@
-/* Cut-out paintings that always face us, sharing the scene's depth so they sit in front of and behind each other. */
+/* Cut-out paintings that always face us, sharing the scene's depth so they sit in front of and behind each other.
+   Pictures are held the right way up (flipY off, so they can be decoded off the main thread) and turned over here. */
 import * as T from 'three';
 export function cutouts(tex, items, o = {}) {
   const geo = new T.InstancedBufferGeometry();
@@ -58,7 +59,7 @@ export function cutouts(tex, items, o = {}) {
       void main(){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
       u=normalize(mix(vec3(0.,1.,0.),u,lean));float q=clamp((seed-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.6)/.55,0.,1.)-1.,gr=grow*(1.+2.7*q*q*q+1.7*q*q)*mix(1.,stay*keep,away);float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
       vec3 a=at.xyz+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
-      vec3 p=a+r*(position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*position.y*at.w*gr*pop*(1.+give+kb);vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+      vec3 p=a+r*(position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*position.y*at.w*gr*pop*(1.+give+kb);vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform sampler2D map;uniform float dim,op,night;varying vec2 vUv;varying float tone,hh;
       void main(){vec4 c=texture2D(map,vUv);${o.cloud ? 'c.a*=op;if(c.a<.004)discard;' : 'float a=c.a;a=clamp((a-.42)/max(fwidth(a),.0001)+.5,0.,1.);if(a<.02)discard;c.a=a;'}
       vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh))*${o.cloud ? '0.+1.' : '1.'};k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.cloud ? 'c.rgb*mix(vec3(1.),vec3(.1,.125,.17),night)' : 'k*mix(vec3(1.),vec3(.17,.24,.38),night)'};gl_FragColor=vec4(k,c.a);

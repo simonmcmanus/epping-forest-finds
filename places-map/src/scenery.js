@@ -1,6 +1,6 @@
 /* Everything that stands still: the light, the country beyond, and each town with its trees, houses, buildings and cows. */
 import * as T from 'three';
-import { DEPTH, GW, GH } from './constants.js';
+import { DEPTH, GW, GH, PAD } from './constants.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
@@ -9,14 +9,19 @@ import { S } from './settings.js';
 import { cnv, lerp, noise, rnd, soft, texture, trace } from './util.js';
 
 /* the colour the country fades to: by day, and at night */
-const HAZE = [new T.Color('#dfe9e2'), new T.Color('#12181a')];
+export const HAZE = [new T.Color('#dfe9e2'), new T.Color('#12181a')];
 const COW = 2.35;
+
+const SUN = [-70, 120, 55];
+const LIT = [4, 0, 14];
+/* how far a shadow runs, across and down the map, for each unit of height */
+export const SLOPE = [(LIT[0] - SUN[0]) / SUN[1], (LIT[2] - SUN[2]) / SUN[1]];
 
 export function lights(scene, phone) {
   const sky = new T.HemisphereLight('#f3f8ff', '#a9b27c', 2);
   const sun = new T.DirectionalLight('#fff0d2', 2.1);
-  sun.position.set(-70, 120, 55);
-  sun.target.position.set(4, 0, 14);
+  sun.position.set(...SUN);
+  sun.target.position.set(...LIT);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -85, right: 85, top: 95, bottom: -95, near: 10, far: 330 });
   sun.shadow.mapSize.setScalar(phone ? 2048 : 4096);
@@ -26,17 +31,25 @@ export function lights(scene, phone) {
   scene.add(sky, sun, sun.target);
   const day = { sky: new T.Color('#f3f8ff'), earth: new T.Color('#a9b27c'), sun: new T.Color('#fff0d2') };
   const dusk = { sky: new T.Color('#6f86b8'), earth: new T.Color('#1d2a24'), sun: new T.Color('#9db6ee') };
-  return (night) => {
+  const set = (night) => {
     sky.color.lerpColors(day.sky, dusk.sky, night);
     sky.groundColor.lerpColors(day.earth, dusk.earth, night);
     sky.intensity = lerp(2, 0.62, night);
     sun.color.lerpColors(day.sun, dusk.sun, night);
     sun.intensity = lerp(2.1, 0.62, night);
   };
+  return {
+    set,
+    /* give the shadow picture's memory back; it is made again the next time it is drawn */
+    release() {
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    },
+  };
 }
 
 /* the country beyond, faint, so the towns stand out from it */
-export function country(scene, aniso) {
+export async function country(scene, aniso, turn) {
   const far = cnv(1024, 1024);
   const g = far.getContext('2d');
   g.fillStyle = '#d5e0cf';
@@ -54,7 +67,7 @@ export function country(scene, aniso) {
   g.drawImage(soft(far, 32), 0, 0, 1024, 1024);
   g.globalCompositeOperation = 'soft-light';
   g.globalAlpha = 0.55;
-  g.drawImage(noise(256, 40, 3, 40, 215), 0, 0, 1024, 1024);
+  g.drawImage(await noise(256, 40, 3, 40, 215, turn), 0, 0, 1024, 1024);
   g.globalAlpha = 1;
   /* its rim melts away, so the haze behind it can be any colour */
   g.globalCompositeOperation = 'destination-out';
@@ -83,9 +96,10 @@ export function country(scene, aniso) {
   plain.renderOrder = -2;
   base.renderOrder = -1;
   scene.add(plain, base);
+  plain.visible = base.visible = false;
   const sky = new T.Color(HAZE[0]);
-  scene.fog = new T.Fog(HAZE[0], 1, 2);
   return {
+    textures: [fields.map],
     light(night) {
       sky.lerpColors(HAZE[0], HAZE[1], night);
       plain.material.color.copy(sky);
@@ -113,92 +127,111 @@ function housePieces() {
   ];
 }
 
-export function towns({ scene, W, tex, trees, houses, ground, cliff, grain, aniso, night }) {
-  const top = texture(ground, aniso);
-  const pieces = housePieces();
-  const blob = new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
-  const shade = new T.MeshBasicMaterial({ color: '#12261a', transparent: true, opacity: 0.3, depthWrite: false });
-  const turn = new T.Quaternion();
-  const matrix = new T.Matrix4();
-  const colour = new T.Color();
-  const UP = new T.Vector3(0, 1, 0);
+/* most herds that can stand on one town: their clearings are drawn by the turf's own shader */
+const MEADOWS = 6;
 
-  return W.towns.map((t) => {
-    const group = new T.Group();
-    const turf = new T.MeshLambertMaterial({ map: top });
+/* one town's block of land and its houses: only wanted in the forest view */
+export async function land3d({ W, groups, small, cliff, grain, turn }) {
+  const pieces = housePieces();
+  const sides = new T.MeshLambertMaterial({ map: cliff });
+  for (const t of W.towns) {
+    const turf = new T.MeshLambertMaterial({ map: small });
+    t.meadows = Array.from({ length: MEADOWS }, () => new T.Vector4());
     turf.onBeforeCompile = (s) => {
       s.uniforms.grain = { value: grain };
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grain;').replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-          vec2 gq=vMapUv*vec2(${GW.toFixed(1)},${GH.toFixed(1)});float gn=texture2D(grain,gq/3.1).r*.6+texture2D(grain,gq/1.13).r*.4;diffuseColor.rgb*=.62+gn*.78;`,
-      );
+      s.uniforms.meadow = { value: t.meadows };
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>\nuniform sampler2D grain;uniform vec4 meadow[${MEADOWS}];`)
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec2 gq=vMapUv*vec2(${GW.toFixed(1)},${GH.toFixed(1)});
+          for(int i=0;i<${MEADOWS};i++){vec4 m=meadow[i];if(m.w<=0.)continue;
+            vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.85;
+            float t=clamp((length(d)/m.z-.45)/.55,0.,1.),a=m.w*(t<.7?mix(.95,.7,t/.7):mix(.7,0.,(t-.7)/.3));
+            vec3 k=mix(vec3(.69,.804,.424),vec3(.643,.776,.4),min(1.,t/.7));
+            diffuseColor.rgb=pow(mix(pow(diffuseColor.rgb,vec3(1./2.2)),k,a),vec3(2.2));}
+          float gn=texture2D(grain,gq/3.1).r*.6+texture2D(grain,gq/1.13).r*.4;diffuseColor.rgb*=.62+gn*.78;`,
+        );
     };
-    t.mesh = new T.Mesh(land(t), [turf, new T.MeshLambertMaterial({ map: cliff })]);
+    t.mesh = new T.Mesh(await land(t, turn), [turf, sides.clone()]);
     t.mesh.castShadow = t.mesh.receiveShadow = true;
     t.mesh.userData.town = t;
-    group.add(t.mesh);
+    t.mesh.visible = false;
+    groups[t.i].add(t.mesh);
+    await turn();
 
-    t.wood = trees.filter((q) => q.t === t);
-    t.trees = cutouts(tex.trees, t.wood, { sway: S.sway, night });
-    t.trees.renderOrder = 2;
-    group.add(t.trees);
-    t.uniforms = [t.trees.material.uniforms];
-
-    const homes = houses.filter((q) => q.t === t);
-    t.solid = homes.length
+    t.solid = t.homes.length
       ? pieces.map(({ geometry, colours }) => {
-          const I = new T.InstancedMesh(geometry, new T.MeshLambertMaterial({ flatShading: true }), homes.length);
-          homes.forEach((q, i) => {
-            const s = 0.72 + q.k * 0.26;
-            matrix.compose(new T.Vector3(q.x, 0, q.y), turn.setFromAxisAngle(UP, q.an), new T.Vector3(s, s, s));
-            I.setMatrixAt(i, matrix);
-            I.setColorAt(i, colour.set(colours[Math.floor(q.k * 997) % 5]));
-          });
+          const I = new T.InstancedMesh(geometry, new T.MeshLambertMaterial({ flatShading: true }), t.homes.length);
+          t.homes.forEach((q, i) => I.setColorAt(i, colour.set(colours[Math.floor(q.k * 997) % 5])));
           I.castShadow = I.receiveShadow = true;
-          group.add(I);
+          I.visible = false;
+          groups[t.i].add(I);
           return I;
         })
       : [];
+    build(t);
+    await turn();
+  }
+}
+const matrix = new T.Matrix4();
+const colour = new T.Color();
+const turn3 = new T.Quaternion();
+const UP = new T.Vector3(0, 1, 0);
+const spot = new T.Vector3();
+const size = new T.Vector3();
+/* put every house in its place; one that is in a herd's way has no size */
+export function build(t) {
+  for (const I of t.solid || []) {
+    t.homes.forEach((q, i) => {
+      matrix.compose(spot.set(q.x, 0, q.y), turn3.setFromAxisAngle(UP, q.an), size.setScalar(q.up ? 0.72 + q.k * 0.26 : 0));
+      I.setMatrixAt(i, matrix);
+    });
+    I.instanceMatrix.needsUpdate = true;
+  }
+  if (!t.meadows) return;
+  t.meadows.forEach((m) => m.set(0, 0, 1, 0));
+}
 
-    for (const m of W.marks.filter((m) => m.t === t.slug)) {
-      const { image } = tex[m.id];
-      m.W = (m.H * image.width) / image.height;
-      m.mesh = cutouts(tex[m.id], [{ x: m.q[0], y: m.q[1], h: m.H, w: m.W, z0: -m.H * 0.012, tone: 1.02 }], { night });
-      m.mesh.renderOrder = 4;
-      m.stand = m.q;
-      m.pop = 1;
-      m.speed = 0;
-      m.near = 1;
-      group.add(m.mesh);
-      t.uniforms.push(m.mesh.material.uniforms);
-    }
+/* one town's trees and buildings, which stand on its own page too */
+export function standing(t, { W, art, sizes, group, night }) {
+  t.trees = cutouts(art.texture('trees'), t.wood, { sway: S.sway, night });
+  t.trees.renderOrder = 2;
+  t.trees.visible = false;
+  group.add(t.trees);
+  t.uniforms = [t.trees.material.uniforms];
+  t.marks = W.marks.filter((m) => m.t === t.slug);
+  for (const m of t.marks) {
+    const [w, h] = sizes[m.id];
+    m.W = (m.H * w) / h;
+    m.mesh = cutouts(art.texture(m.id), [{ x: m.q[0], y: m.q[1], h: m.H, w: m.W, z0: -m.H * 0.012, tone: 1.02 }], { night });
+    m.mesh.renderOrder = 4;
+    m.mesh.visible = false;
+    m.pop = 1;
+    m.speed = 0;
+    group.add(m.mesh);
+    t.uniforms.push(m.mesh.material.uniforms);
+  }
+}
 
-    for (const h of W.herds.filter((h) => h.town === t)) {
-      h.H = COW;
-      h.life = herdLife(h, rnd, 24);
-      h.mesh = cutouts(
-        tex.cows,
-        h.life.cows.map((c) => ({
-          x: c.x,
-          y: c.y,
-          h: COW * c.k,
-          w: (COW * c.k * 4) / 3,
-          z0: -0.03,
-          tone: c.tone,
-          cell: [0, 0, 0.25, 1 / 3],
-        })),
-        { night },
-      );
-      h.shade = new T.InstancedMesh(blob, shade, h.life.cows.length || 1);
-      h.shade.frustumCulled = false;
-      h.mesh.renderOrder = 4;
-      group.add(h.shade, h.mesh);
-      t.uniforms.push(h.mesh.material.uniforms);
-    }
-    scene.add(group);
-    return group;
-  });
+const blob = new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
+const shade = new T.MeshBasicMaterial({ color: '#12261a', transparent: true, opacity: 0.3, depthWrite: false });
+/* one herd, in its clearing. `there` is how much of it is there, 0 to 1 */
+export function pasture(h, { art, group, night }) {
+  h.H = COW;
+  h.life = herdLife(h, rnd, 24, S.cows);
+  h.there = 0;
+  h.mesh = cutouts(
+    art.texture('cows'),
+    h.life.cows.map((c) => ({ x: c.x, y: c.y, h: COW * c.k, w: (COW * c.k * 4) / 3, z0: -0.03, tone: c.tone, cell: [0, 0, 0.25, 1 / 3] })),
+    { night },
+  );
+  h.shade = new T.InstancedMesh(blob, shade, h.life.cows.length || 1);
+  h.shade.frustumCulled = false;
+  h.mesh.renderOrder = 4;
+  h.mesh.visible = h.shade.visible = false;
+  group.add(h.shade, h.mesh);
 }
 
 /* cloud banks where the lines leave the map */
@@ -231,6 +264,7 @@ export function banks({ scene, W, groups, aniso, night }) {
       items.sort((a, b) => a.y - b.y);
       const c = cutouts(puff, items, { cloud: true, solid: small, sway: 0.35, night });
       c.renderOrder = 5;
+      c.visible = false;
       puffs.push(c);
       const own = W.townOf(p);
       (own ? groups[own.i] : scene).add(c);

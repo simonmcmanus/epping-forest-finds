@@ -101,7 +101,8 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
     v = 0,
     goal = 0,
     held = 0,
-    n = 0;
+    n = 0,
+    rest = 0;
   /* the lowest the bubble can sit and still be seen past everything standing nearer the camera */
   function clear(H, px) {
     up.setFromMatrixColumn(cam.matrixWorld, 1);
@@ -149,13 +150,15 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
       floor = -depth;
       root.position.set(at[0], floor + 0.16, at[1]);
       group.add(root);
-      near = things.filter((q) => Math.hypot(q.x - at[0], q.z - at[1]) < 48);
+      near = things().filter((q) => Math.hypot(q.x - at[0], q.z - at[1]) < 48);
     },
-    step(dt, now, px, shown) {
+    /* `still`: nothing near it has moved, so what hides it has not changed either */
+    step(dt, now, px, shown, still) {
       root.visible = !!at && shown > 0.01;
       if (!root.visible) return;
       const H = wide(px) * shown;
-      if (n++ % 5 === 0 || calm()) {
+      rest = still ? rest + 1 : 0;
+      if (rest < 40 && (n++ % 5 === 0 || calm())) {
         const want = clear(wide(px), px),
           t = now / 1000;
         if (Math.abs(want - goal) < STEP * 0.9) held = 0;

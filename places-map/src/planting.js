@@ -1,23 +1,10 @@
-/* Where everything stands: buildings first, then the herds' clearings, the trees, and the houses. */
+/* Where everything stands: buildings first, then the trees and the houses. Worked out once, when the bundle is built
+   (layout.js). A herd's clearing is cut into it as the map runs (meadows.js), because the cows move. */
 import GRID from '../data/tree-kinds.json';
 import HOMES from '../data/houses.json';
 import { PAD, YAW, KINDS } from './constants.js';
 import { rnd, lerp, inPoly, distLine, box } from './util.js';
-export const cellOf = (k) => {
-  const i = KINDS.indexOf(k);
-  return [(i % 4) / 4, i < 4 ? 0.5 : 0, 1 / 4, 0.5];
-};
-export const tree = (k, x, y, h, o = {}) => ({
-  x,
-  y,
-  h: (h * 680) / 664,
-  w: (h * 512) / 664,
-  cell: cellOf(k),
-  flip: rnd(x, y) > 0.5,
-  tone: 0.86 + rnd(y, x) * 0.22,
-  z0: -h * 0.018,
-  ...o,
-});
+const tree = (kind, x, y, h, o = {}) => ({ x, y, h, kind, flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(y, x) * 0.22, ...o });
 
 /* ---------- planting ---------- */
 export function plan(W) {
@@ -102,51 +89,8 @@ export function plan(W) {
       const b = r.b || (r.b = box(r));
       return x > b[0] - pad && x < b[2] + pad && y > b[1] - pad && y < b[3] + pad && (inPoly(x, y, r) || distLine(x, y, r, true) < pad);
     });
-  /* each herd gets a clearing as near as possible to where it really is, clear of buildings, rails and water */
-  for (const h of W.herds) {
-    const free = (x, y) => {
-      const [X, Y] = view(x, y);
-      return (
-        W.townOf([x, y]) === h.town &&
-        distLine(x, y, h.town.poly, true) > 0.9 &&
-        !inWater(x, y, 0.35) &&
-        !W.onGreen(x, y, 0.3) &&
-        !line.some((v) => Math.hypot(v[0] - X, v[1] - Y) < 1.9) &&
-        !placed.some((o) => Math.abs(o.X - X) < o.w + 0.7 && Y > o.Y - o.up * 1.02 && Y < o.Y + 1.1)
-      );
-    };
-    h.ok = free;
-    for (const z of [1, 0.8, 0.62, 0.45]) {
-      if (h.q) break;
-      const R = h.R * z;
-      for (let r = 0; r < 26 && !h.q; r += 0.7)
-        for (let i = 0; i < (r ? 24 : 1); i++) {
-          const x = h.c[0] + Math.cos(i * 0.2618) * r,
-            y = h.c[1] + Math.sin(i * 0.2618) * r;
-          if (!free(x, y)) continue;
-          let all = true;
-          for (let k = 0; k < 12 && all; k++)
-            all = free(x + Math.cos(k * 0.5236) * R * (k % 2 ? 1 : 0.6), y + Math.sin(k * 0.5236) * R * 0.8 * (k % 2 ? 1 : 0.6));
-          if (all) {
-            h.q = [x, y];
-            h.R = R;
-            h.v = view(x, y);
-            break;
-          }
-        }
-    }
-  }
-  W.herds = W.herds.filter((h) => h.q);
-  const meadow = (X, Y, h) =>
-    W.herds.some((m) => {
-      const dx = Math.abs(X - m.v[0]),
-        dy = Y - m.v[1],
-        R = m.R + 0.5;
-      return dx < R + h * 0.26 && dy > -R * 0.8 && dy < R * 0.8 + h * 0.8;
-    });
   const patch = (X, Y) => 0.5 + 0.5 * Math.sin(X * 0.43 + Y * 0.61) * Math.cos(Y * 0.37 - X * 0.19);
   const hides = (X, Y, h) => {
-    if (meadow(X, Y, h)) return true;
     for (const o of placed) {
       const dx = Math.abs(X - o.X),
         dy = Y - o.Y;
@@ -239,7 +183,6 @@ export function plan(W) {
           return;
         if (W.townOf([x, y]) !== m.town || distLine(x, y, m.town.poly, true) < 0.5) return;
         const [X, Y] = [o.X + dx, o.Y + dy];
-        if (meadow(X, Y, h)) return;
         if (line.some((v) => Math.abs(v[0] - X) < h * 0.32 + 1.7 && Y - v[1] > -1.5 && Y - v[1] < h * 0.95 + 1)) return;
         trees.push(tree(k, x, y, h, { t: m.town, ...ex }));
       };
@@ -268,7 +211,6 @@ export function plan(W) {
       const h = 2.1 + rnd(i, sd + 2) * 0.9;
       q(u * o.w * 0.98, 0.35 + rnd(sd, i + 3) * 0.35, h, kinds.find((k) => k === 'oak' || k === 'beech' || k === 'lime') || 'oak', {
         bush: true,
-        z0: -h * 0.43,
       });
     }
   }
@@ -278,7 +220,7 @@ export function plan(W) {
     if (!t) continue;
     const [X, Y] = view(x, y);
     if (distLine(x, y, t.poly, true) < 1.1) continue;
-    if (inForest(x, y, 0.35) || meadow(X, Y, 1.4)) continue;
+    if (inForest(x, y, 0.35)) continue;
     if (inWater(x, y, 0.8) || W.onGreen(x, y, 0.7)) continue;
     if (line.some((p) => Math.hypot(p[0] - X, p[1] - Y) < 1.75) || st.some((p) => Math.hypot(p[0] - X, p[1] - Y) < 2)) continue;
     if (trees.some((q) => q.side && Math.hypot(q.x - x, q.y - y) < 0.7)) continue;

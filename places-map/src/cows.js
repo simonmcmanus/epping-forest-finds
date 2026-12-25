@@ -43,8 +43,8 @@ export const herdKey = (list) =>
     .map((h) => [h.town.slug, h.serials.length ? 'real' : 'field', Math.min(9, h.n), Math.round(h.c[0] / 3), Math.round(h.c[1] / 3)].join())
     .sort()
     .join('|');
-/* one herd's daily business. ok(x,y) says whether a cow may stand there */
-export function herdLife(h, rnd, max) {
+/* one herd's daily business: the first `shown` of a herd of up to `max`. ok(x,y) says whether a cow may stand there */
+export function herdLife(h, rnd, max, shown) {
   const cows = [];
   const free = (x, y, me) => h.ok(x, y) && !cows.some((o) => o !== me && Math.hypot(o.x - x, (o.y - y) * 1.4) < 2);
   const clear = (c, x, y) => [0.15, 0.3, 0.45, 0.6, 0.75, 0.9].every((u) => h.ok(c.x + (x - c.x) * u, c.y + (y - c.y) * u));
@@ -58,7 +58,7 @@ export function herdLife(h, rnd, max) {
     }
     return null;
   };
-  for (let i = 0; i < Math.min(max, h.n); i++) {
+  for (let i = 0; i < Math.min(shown, h.n); i++) {
     const a = i * 2.4,
       r = Math.sqrt((i + 0.4) / Math.min(max, h.n)) * h.R * 0.9;
     let x = h.q[0] + Math.cos(a) * r,

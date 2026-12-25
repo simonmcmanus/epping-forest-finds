@@ -1019,7 +1019,8 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 }
 
 /* The 3D Places map (js/places-map.js): the engine's canvases, over the 2D map and under every panel, bar and card.
-   It takes the pointer only while it is the whole forest; on a town page the 2D map keeps its gestures. */
+   It takes the pointer only while it is the whole forest; on a town page the 2D map keeps its gestures. While it is
+   "leaving" it is still fading off. */
 .places-map-stage {
   position: absolute;
   inset: 0;
