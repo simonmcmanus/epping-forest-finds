@@ -4939,13 +4939,22 @@ function setupInspectorDragResize() {
   }
 
   // A press on the map stops any camera move before its first frame, so when such a press is what lets go of the sheet,
-  // the refit waits for it to lift: a tap still gets the map framed for the new height, a drag or pinch keeps the camera
-  // it has taken. In the capture phase, so a tap that picks something then frames that instead.
+  // the refit waits for it to lift. A tap is answered first, against the map as it is on screen, and the map is framed for
+  // the new height only if the tap started no selection, browse spot or camera move of its own. A drag or pinch keeps the
+  // camera it has taken.
   function refitOnceMapPressLifts() {
-    const lifted = () => {
+    const tapOutcome = () => [state.selected, state.nearbyAnchor, state.viewportAnimationTo,
+      state.viewport.scale, state.viewport.tx, state.viewport.ty];
+    const lifted = (event) => {
       document.removeEventListener("pointerup", lifted, true);
       document.removeEventListener("pointercancel", lifted, true);
-      if (!state.moved && !state.multiTouchOccurred) recenterMap({ animate: true, durationMs: 240 });
+      // Read before the canvas resets them for the next gesture.
+      if (state.moved || state.multiTouchOccurred) return;
+      // This is the capture phase, before the canvas handles the lift; the listener added here runs after it.
+      const before = tapOutcome();
+      document.addEventListener(event.type, () => {
+        if (tapOutcome().every((value, i) => value === before[i])) recenterMap({ animate: true, durationMs: 240 });
+      }, { once: true });
     };
     document.addEventListener("pointerup", lifted, true);
     document.addEventListener("pointercancel", lifted, true);

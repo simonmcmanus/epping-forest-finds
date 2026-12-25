@@ -477,6 +477,45 @@ test.describe("phone", () => {
     await expectFramed(page, "after the tap");
   });
 
+  // The tap is read against the map as it is on screen, before the map is framed again for the sheet.
+  for (const motion of ["reduce", "no-preference"]) {
+    test(`a tap on a pin that lets go of a held sheet opens that place, with motion ${motion === "reduce" ? "reduced" : "on"}`, async ({ page }) => {
+      await open(page, "/nearby/search?q=pub", { motion });
+      await holdSheetAt(page, 0.78);
+      const pin = await page.evaluate(() => {
+        const ratio = pixelRatio();
+        const canvas = els.canvas.getBoundingClientRect();
+        const sheetTop = els.inspector.getBoundingClientRect().top;
+        for (const marker of buildActiveMapMarkers(worldToScreenForOverlay, true)) {
+          if (marker.items.length !== 1) continue;
+          const screen = { x: marker.screenPt.x, y: marker.screenPt.y - 14 * ratio };
+          const x = screen.x / ratio + canvas.left;
+          const y = screen.y / ratio + canvas.top;
+          if (x < 40 || x > canvas.right - 40 || y < 100 || y > sheetTop - 40) continue;
+          if (findClusterHit(screen) || userLocationHit(screen)) continue;
+          const hit = findHit(screen, screenToWorld(screen.x, screen.y));
+          if (!["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type)) continue;
+          /** @type {any} */ (window).tappedPlace = hit.item;
+          return { x, y };
+        }
+        return null;
+      });
+      expect(pin, "a lone pin is painted clear of the sheet").not.toBeNull();
+
+      await page.evaluate(({ x, y }) => {
+        for (const type of ["pointerdown", "pointerup"]) {
+          els.canvas.dispatchEvent(new PointerEvent(type, {
+            pointerId: 91, pointerType: "mouse", isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y,
+          }));
+        }
+      }, pin);
+
+      expect(await page.evaluate(() => Boolean(state.selected) && state.selected.item === /** @type {any} */ (window).tappedPlace), "the tapped place opened").toBe(true);
+      await expect(page.locator("#inspectorDragHandle")).not.toHaveClass(/dragging/);
+      await expectFramed(page, "after the tap", { centred: false });
+    });
+  }
+
   test("a sheet let go because the page lost focus eases the map, and lands it at once if the page is then hidden", async ({ page }) => {
     await open(page, "/find/lidl/", { motion: "no-preference" });
     await holdSheetAt(page, 0.18);
