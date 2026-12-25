@@ -274,6 +274,9 @@ async function town(slug) {
   land.fill(poly);
   const edge = new Mask(reach);
   edge.line([...poly, poly[0]], 0.12);
+  /* a house stands well back from the edge of the land: from far off it is drawn larger than it is, and would hang over */
+  const brink = new Mask(reach);
+  brink.line([...poly, poly[0]], 0.34);
   const near = new Mask(reach);
   near.fill(poly);
   near.line([...poly, poly[0]], 0.3);
@@ -325,7 +328,7 @@ async function town(slug) {
   const homes = [], shapes = [];
   for (const b of buildings) {
     const c = centre(b.p);
-    if (!land.at(...c) || edge.at(...c) || line.at(...c)) continue;
+    if (!land.at(...c) || brink.at(...c) || line.at(...c)) continue;
     const size = Math.abs(area(b.p)) / METRE ** 2;
     if (size < 26 || (b.kind === "shed" && size < 60)) continue;
     if (marks.some((m) => Math.hypot(m[0] - c[0], m[1] - c[1]) < 0.17)) continue;
@@ -356,7 +359,7 @@ async function town(slug) {
       for (; left < l; left += 0.125)
         for (const side of [-1, 1]) {
           const [x, y] = [a[0] + u * left - v * side * 0.15, a[1] + v * left + u * side * 0.15];
-          if (!land.at(x, y) || edge.at(x, y) || line.at(x, y) || open.at(x, y) || street(x, y, 0.13, 5)) continue;
+          if (!land.at(x, y) || brink.at(x, y) || line.at(x, y) || open.at(x, y) || street(x, y, 0.13, 5)) continue;
           const real = [...stand.by(x, y, 1)].some((o) => Math.hypot((o.x ?? o.c[0]) - x, (o.y ?? o.c[1]) - y) < 0.9);
           // a lane by itself has none because there are none
           const built = [...streets.by(x, y, 1)].filter((o) => o.kind === WAYS.residential && Math.hypot((o.a[0] + o.b[0]) / 2 - x, (o.a[1] + o.b[1]) / 2 - y) < 1.2).length > 13;

@@ -12,9 +12,10 @@ function share(ppu, far, town, at, by, least) {
 }
 /* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
 export const landmark = (ppu, far, town) => share(ppu, far, town, 0.34, 0.66, 0.03);
-export const cow = (ppu, far, town) => share(ppu, far, town, 0.32, 0.6, 0.05);
+/* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
+export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
 /* the railway and its trains, down to their real width */
-export const line = (ppu, far, town) => share(ppu, far, town, 0.21, 0.82, 0.058);
+export const line = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058);
 /* how much of a town's own streets, houses and trees is there */
 export const fineness = (ppu, far) => smooth(1.6, 2.4, ppu / far);
 /* the few large trees that stand for a wood, until its own come up */
@@ -27,16 +28,21 @@ export const treeGap = (px) => clamp(8.2 / px, 0.25, 0.7);
 
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
 const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
-const SEEN = [5.8, 5, 4, 3.2, 2, 0.7, 0.6, 0.7];
+const SEEN = [6, 5.6, 4.8, 3.8, 1.25, 0.4, 0.4, 0.7];
 export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / ppu);
 /* half of what a house has to keep clear of: the street it stands on, by its kind */
 export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
 /* how large a tree is from far off and from near, for how far apart they are */
 export const treeSize = (apart) => Math.max(0.3, apart * 1.95);
+/* From far off, 1, the houses of a street are one row of warm roofs along it; from near, 0, each is by itself. By their gap */
+export const rows = (gap) => smooth(0.1, 0.34, gap);
+/* how long and how deep a house is at least, for its gap */
+export const least = (gap) => [gap * (0.76 + 0.26 * rows(gap)), gap * (0.54 - 0.12 * rows(gap))];
 /* how large a house is drawn: its length, its depth, how far it is moved back from the street, and what its height is times */
 export function drawn(long, short, turned, off, road, gap, ppu, out) {
-  const l = Math.max(long, gap * 0.76);
-  const s = Math.max(short, Math.min(gap * 0.54, l));
+  const [len, deep] = least(gap);
+  const l = Math.max(long, len);
+  const s = Math.max(short, Math.min(deep, l));
   const half = (Math.abs(Math.cos(turned)) * l + Math.abs(Math.sin(turned)) * s) / 2;
   out[0] = l;
   out[1] = s;
