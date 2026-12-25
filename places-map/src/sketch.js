@@ -6,7 +6,6 @@ import { homesOf, treesOf } from './plan.js';
 import { box } from './util.js';
 
 const STEP = 0.05;
-export const CELL = 0.33;
 
 export function read(bytes) {
   const all = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -45,7 +44,7 @@ function one(all, bytes, at) {
     });
   const [ways, areas] = [lines(), lines()];
   const [across, down] = [two(), two()];
-  const built = { x: x0, y: y0, across, down, at: (i) => (bytes[at + (i >> 3)] >> (i & 7)) & 1 };
+  const built = { x: x0, y: y0, cell: 0.33, across, down, at: (i) => (bytes[at + (i >> 3)] >> (i & 7)) & 1 };
   return { homes: h, trees: w, shapes: [], ways, areas, built, sketch: true };
 }
 

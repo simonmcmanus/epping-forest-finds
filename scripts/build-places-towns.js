@@ -593,7 +593,7 @@ function sketch(file) {
       u8(...run.slice(1).flatMap(([a, b], k) => [(a - run[k][0]) & 255, (b - run[k][1]) & 255]));
     }
   };
-  flat(joined(way.map((p, i) => ({ kind: wayIs[i], p })).filter((w) => w.kind < 5))
+  flat(runOn(way.map((p, i) => ({ kind: wayIs[i], p })).filter((w) => w.kind < 5))
     .map((w) => ({ kind: w.kind, p: simpler(w.p, w.kind < 4 ? SKETCH.line : SKETCH.small) }))
     .filter((w) => w.kind < 4 || Math.hypot(w.p[0][0] - w.p.at(-1)[0], w.p[0][1] - w.p.at(-1)[1]) > SKETCH.least));
   const land = SKETCHED.map((k) => AREAS[k]);
@@ -620,7 +620,7 @@ function sketch(file) {
   return Buffer.concat(out);
 }
 // ways of a kind that go on from one another are one line
-function joined(list) {
+function runOn(list) {
   const key = (k, [a, b]) => `${k},${a.toFixed(3)},${b.toFixed(3)}`;
   const ends = new Map();
   const out = new Set(list.map((w) => ({ ...w, p: w.p.slice() })));

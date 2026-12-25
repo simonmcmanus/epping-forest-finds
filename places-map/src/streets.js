@@ -4,7 +4,6 @@
 import { box, cnv, rnd, trace } from './util.js';
 import { drawn, houseGap, rows, treeGap, treeSize, wide } from './stature.js';
 import { SLOPE } from './constants.js';
-import { CELL } from './sketch.js';
 
 /* the kinds of area and of way, by number: AREAS and WAYS in scripts/build-places-towns.js */
 const FILL = ['#cdd28b', '#b9d07d', '#a6cf69', '#b9d284', '#97b364', '#ced68c', '#a8925f', '#a5c479', '#c6d194', '#a3cb66', '#4f7a3d', '#cfc8b4', '#8cc452', '#d9bd86', '#b5ad6c', '#a9d25c', '#8fb596'];
@@ -29,9 +28,9 @@ export function lived(plan, reach = BESIDE) {
   const kept = (plan.lived ||= new Map());
   if (kept.has(reach)) return kept.get(reach);
   if (plan.built) {
-    const { x, y, across, down, at } = plan.built;
+    const { x, y, cell, across, down, at } = plan.built;
     const by = (a, b) => {
-      const [i, j, r] = [Math.floor((a - x) / CELL), Math.floor((b - y) / CELL), Math.round(reach / CELL)];
+      const [i, j, r] = [Math.floor((a - x) / cell), Math.floor((b - y) / cell), Math.round(reach / cell)];
       let many = 0;
       for (let v = Math.max(0, j - r); v <= Math.min(down - 1, j + r); v++) for (let u = Math.max(0, i - r); u <= Math.min(across - 1, i + r); u++) many += at(v * across + u);
       return many > 2;
@@ -201,10 +200,10 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
     }
   await turn();
   if (plan.built) {
-    const { x, y, across, down } = plan.built;
+    const { x, y, cell, across, down } = plan.built;
     const c = settled(plan.built, '#ccd094');
     g.imageSmoothingEnabled = true;
-    g.drawImage(c, x, y, across * CELL, down * CELL);
+    g.drawImage(c, x, y, across * cell, down * cell);
     c.width = c.height = 0;
   }
   for (const [colour, list] of greens) {

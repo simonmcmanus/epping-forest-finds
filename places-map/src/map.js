@@ -170,7 +170,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const near = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, at: null, scale: 0, painting: false };
 
   /* the real streets, houses and trees of the towns that are seen from near */
-  const close1 = details({ art, groups, base: host.assetBase, night: cutNight, dusk: night, turn });
+  const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn });
 
   /* ---------- the cows: where they are now, and the clearings they stand in ---------- */
   const { clearing, stands: fits } = meadows(W);
@@ -1657,7 +1657,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (sinks) t.sink = lerp(t.sink || 0, 1, 1 - Math.exp(-0.9 * dt));
       else if (!t.near) t.sink = lerp(t.sink || 0, 0, 1 - Math.exp(-5 * dt));
       const coarse = (1 - 0.5 * (t.sink || 0)) * (1 - smooth(0, 0.55, t.near) * (1 - (near ? dive.settled : 0)));
-      close1.show(t, { there: t.near * Math.min(1, stand), ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0) });
+      close1.show(t, { there: t.near * Math.min(1, stand), ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: lerp(1, stature.line(ppu, far, framed), sober) });
       if (t.meadows) t.herdsShade?.forEach((w, i) => (t.meadows[i].w = w * (1 - t.near * 0.3)));
       u.grow.value = (near || stand) * coarse * (clear ? 1 : lerp(1, stature.crowns(ppu, far), sober));
       u.keep.value = keep(k);
