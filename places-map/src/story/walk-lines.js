@@ -102,8 +102,8 @@ const inTheWay = (dx, dy, size) => {
   const [ahead, side] = [(dx * ws + dy * wc) / size, (dx * wc - dy * ws) / size];
   return Math.abs(side) < 1.1 && ahead > -0.7 && ahead < 2.3;
 };
-/* How far along a walk it comes by a tree of this size at (x, y), or never. Its points are kept by the square of the ground they
-   are in, so only those round a tree are gone through */
+/* What a walk comes by. `meets`: is any of it near this piece of the land? `at`: how far along it is when it comes by a tree of this size
+   at (x, y), or never. Its points are kept by the square of the ground they are in, so only those round a tree are gone through */
 export const NEVER = 1e6;
 const SQUARE = 2.6;
 export function passing({ runs }) {
@@ -116,16 +116,20 @@ export function passing({ runs }) {
     if (!squares.has(k)) squares.set(k, []);
     squares.get(k).push(p);
   }
-  return (x, y, size) => {
-    let first = NEVER;
-    if (x < l - SQUARE || x > r + SQUARE || y < t - SQUARE || y > b + SQUARE) return first;
-    const at = key(x, y);
-    for (const over of [-1e4, 0, 1e4])
-      for (const up of [-1, 0, 1]) {
-        const near = squares.get(at + over + up);
-        if (near) for (const p of near) if (p[2] < first && inTheWay(x - p[0], y - p[1], size)) first = p[2];
-      }
-    return first;
+  const meets = (o) => o[0] < r + SQUARE && o[2] > l - SQUARE && o[1] < b + SQUARE && o[3] > t - SQUARE;
+  return {
+    meets,
+    at(x, y, size) {
+      let first = NEVER;
+      if (!meets([x, y, x, y])) return first;
+      const at = key(x, y);
+      for (const over of [-1e4, 0, 1e4])
+        for (const up of [-1, 0, 1]) {
+          const near = squares.get(at + over + up);
+          if (near) for (const p of near) if (p[2] < first && inTheWay(x - p[0], y - p[1], size)) first = p[2];
+        }
+      return first;
+    },
   };
 }
 

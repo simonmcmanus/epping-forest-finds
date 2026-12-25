@@ -121,7 +121,7 @@ export function makeWay(mesh, by) {
   const were = s.open;
   s.open = false;
   for (let i = 0; i < at.count; i++) {
-    const d = by(at.getX(i), at.getZ(i), s.near ? 0.42 : 1);
+    const d = by.at(at.getX(i), at.getZ(i), s.near ? 0.42 : 1);
     if (d === NEVER) continue;
     path.array[i] = d;
     s.open = true;
@@ -265,13 +265,21 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     return busy;
   }
 
-  /* every tree that has come into the scene since the last frame, and those of every town for a walk that has just begun */
+  /* Every tree that has come into the scene since the last frame, and those along a walk that has just been picked: one lot of them a frame, as
+     there is time enough before its line begins */
   function trees() {
+    let { by } = strolls;
     for (const t of W.towns) {
       for (const [mesh, near] of [[t.trees, false], [t.far?.trees, false], [t.fine?.trees, true]]) {
         if (!mesh) continue;
         if (!mesh.userData.story) dress(mesh, near, trod);
-        if (strolls.by && mesh.userData.story.by !== strolls.by) makeWay(mesh, strolls.by);
+        const { story: s } = mesh.userData;
+        if (!by || s.by === by) continue;
+        if (!s.open && !by.meets(t.box)) s.by = by;
+        else {
+          makeWay(mesh, by);
+          by = null;
+        }
       }
     }
   }

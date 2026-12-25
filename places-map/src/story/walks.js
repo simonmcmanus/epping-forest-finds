@@ -20,10 +20,15 @@ const POP = 0.42;
 /* It lies close to the ground, or from the camera's slant it would be beside its street. Trees have made way this far behind its head */
 const HIGH = 0.03;
 const ROOM = 1.5;
-/* half as wide as its colour is, and its pale edge, in pixels */
-const [INK, EDGE] = [4, 6.3];
-/* the colours of the walks are for a pale ground, and at night they are lighter */
-const PALE = 0.3;
+/* Half as wide as its colour is, and its pale edge, in pixels, with so much of that on a phone. The ribbon has room for its shadow, and for
+   its head, which is larger */
+const [INK, EDGE] = [4.6, 7.1];
+const SLIM = 0.8;
+const REACH = 14;
+/* and how much of it is seen through what stands in front of it */
+const THROUGH = 0.7;
+/* the colours of the walks are for a pale ground, and at night they glow a little */
+const GLOW = [1.4, 0.04];
 const FONT = '700 52px "Roboto Slab", serif';
 /* a pin's picture is this large, and the pin in it */
 const SHEET = 112;
@@ -44,11 +49,14 @@ function pin(n, colour, dusk) {
   g.arc(mid, mid, r, 0, 7);
   g.fill();
   g.shadowColor = 'transparent';
-  g.strokeStyle = g.fillStyle = dusk ? `#${new T.Color(colour).lerp(new T.Color('#fff'), PALE).getHexString()}` : colour;
+  const ring = new T.Color(colour);
+  if (dusk) ring.multiplyScalar(GLOW[0]).addScalar(GLOW[1]);
+  g.strokeStyle = ring.getStyle();
   g.lineWidth = 10;
   g.beginPath();
   g.arc(mid, mid, r - 5, 0, 7);
   g.stroke();
+  g.fillStyle = dusk ? LOOK[1][1] : colour;
   g.font = FONT;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -78,7 +86,7 @@ function ribbon({ runs }) {
   return g.setIndex(index);
 }
 const inking = (uniforms, under) => new T.ShaderMaterial({
-  uniforms: { ...uniforms, share: { value: under ? 0.6 : 1 } },
+  uniforms: { ...uniforms, share: { value: under ? THROUGH : 1 } },
   depthTest: !under,
   transparent: true,
   depthWrite: false,
@@ -92,8 +100,8 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
   /* it goes on a little past its ends, which are round */
   vertexShader: `attribute vec2 side;attribute vec4 along;uniform float unit;varying vec3 at;varying vec2 ends;
     void main(){
-      float end=along.x==along.z?-1.:along.x==along.w?1.:0.,far=12.*unit;
-      at=vec3(along.y*12.,along.x+end*far,position.y);ends=along.zw;
+      float end=along.x==along.z?-1.:along.x==along.w?1.:0.,far=${REACH}.*unit;
+      at=vec3(along.y*${REACH}.,along.x+end*far,position.y);ends=along.zw;
       vec2 p=position.xz+(side+vec2(side.y,-side.x)*along.y*end)*far;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,${HIGH},p.y,1.);
     }`,
@@ -107,9 +115,9 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
         float pale=smoothstep(${EDGE}+.5,${EDGE}-.5,off);
         c=mix(vec3(.03,.06,.02),cream,pale);a=max(pale,smoothstep(${EDGE}+3.4,${EDGE}-.5,off)*.42);
       }else{
-        c=mix(ink,mix(ink,vec3(1.),${PALE})*.8,night);a=smoothstep(${INK.toFixed(1)}+.5,${INK.toFixed(1)}-.5,off);
-        float f=fract(at.y/unit/15.-now*.9)-.5;
-        c=mix(c,cream,smoothstep(2.3,1.5,length(vec2(f*15.*.62,x))));
+        c=mix(ink,min(ink*${GLOW[0]}+${GLOW[1]},1.),night);a=smoothstep(${INK}+.5,${INK}-.5,off);
+        float f=fract(at.y/unit/16.-now*.9)-.5;
+        c=mix(c,cream,smoothstep(2.6,1.8,length(vec2(f*16.*.62,x))));
       }
       a*=on*share;
       if(a<.01)discard;
@@ -124,7 +132,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone }) {
   let want = -1;
   /* seconds since that one was asked for */
   let asked = 0;
-  /* the walk that there is: { id, route, by, age, on, marks }, the first of its marks for each of its pins and then its badge */
+  /* the walk that there is: { id, route, by, age, on, dusk, marks }, with a mark for each of its pins and then one for its badge */
   let now = null;
   let sheet = null;
   let lines = [];
@@ -139,33 +147,35 @@ export function walks({ W, scene, base, night, changed, cam, size, phone }) {
     if (!routes.has(id)) routes.set(id, list[id] ? laid(W, list[id]) : null);
     return routes.get(id);
   }
-  /* a picture that keeps its size on the screen, over all else. `d`: how far along the walk it comes up */
-  function mark(at, d, order, draw) {
+  /* a picture that keeps its size on the screen, over all else. It is made as it comes up, so they are not all made in one frame */
+  function picture({ at, order, draw }) {
     const map = new T.CanvasTexture(draw());
     map.colorSpace = T.SRGBColorSpace;
     const o = new T.Sprite(new T.SpriteMaterial({ map, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false }));
     o.position.set(at[0], HIGH, at[1]);
     o.renderOrder = order;
-    o.visible = false;
     scene.add(o);
-    now.marks.push({ o, d, draw, age: 0 });
+    return o;
   }
   function badge() {
     const { id, route: { start } } = now;
     if (!sheet || !start) return;
     const n = list[id].badge ?? id;
-    mark(start, 0, 40, () => {
+    const draw = () => {
       const [c, g] = canvas(BADGE + 8);
       g.drawImage(sheet, (n % ACROSS) * BADGE, Math.floor(n / ACROSS) * BADGE, BADGE, BADGE, 4, 2, BADGE, BADGE);
       return c;
-    });
+    };
+    now.marks.push({ at: start, d: 0, order: 40, draw, age: 0 });
   }
   function begin(id) {
-    now = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0, marks: [] };
+    const { colour } = list[id];
+    const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0 };
+    it.marks = it.route.pins.map(({ at, d, n }) => ({ at, d, order: 60 - n, draw: () => pin(n, colour, it.dusk), age: 0 }));
+    now = it;
     const g = ribbon(now.route);
     for (const o of lines) o.geometry = g;
-    u.ink.value.set(list[id].colour);
-    for (const { at, d, n } of now.route.pins) mark(at, d, 60 - n, () => pin(n, list[id].colour, now.dusk));
+    u.ink.value.set(colour);
     badge();
   }
   function end() {
@@ -175,6 +185,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone }) {
       o.geometry = nothing;
     }
     for (const { o } of now.marks) {
+      if (!o) continue;
       o.removeFromParent();
       o.material.map.dispose();
       o.material.dispose();
@@ -197,6 +208,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone }) {
     let busy = false;
     now.marks.forEach((m, i) => {
       if (head < m.d - 0.01 || now.age <= 0) return;
+      m.o ||= picture(m);
       m.age += dt;
       const isPin = i < pins.length;
       const full = isPin ? (wide * SHEET) / DISC : (SIGN * (BADGE + 8)) / BADGE;
@@ -207,6 +219,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone }) {
       const q = Math.min(1, m.age / POP) - 1;
       m.o.scale.setScalar(Math.max(1e-4, 1 + 2.7 * q * q * q + 1.7 * q * q) * full * px);
       m.o.material.opacity = now.on * there;
+      if (!isPin) m.o.material.color.setScalar(1 - 0.25 * night.value);
       m.o.visible = there > 0;
       busy ||= m.age < POP;
     });
@@ -262,17 +275,17 @@ export function walks({ W, scene, base, night, changed, cam, size, phone }) {
       const px = (2 * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
       if (night.value > 0.5 !== !!now.dusk) {
         now.dusk = 1 - now.dusk;
-        for (const { o, draw } of now.marks) Object.assign(o.material.map, { image: draw(), needsUpdate: true });
+        for (const { o, draw } of now.marks) if (o) Object.assign(o.material.map, { image: draw(), needsUpdate: true });
       }
       u.on.value = now.on * there;
       u.head.value = drawn * long;
       u.going.value = 1 - smooth(DRAWN, DRAWN + 0.4, now.age);
-      u.unit.value = dist * px * (phone() ? 0.86 : 1);
+      u.unit.value = dist * px * (phone() ? SLIM : 1);
       if (!calm) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);
       return stand(t, there, u.head.value, px) || now.id !== want || now.on < 1 || now.age < DRAWN + 0.4;
     },
-    objects: () => [...lines, ...(now?.marks.map(({ o }) => o) || [])],
+    objects: () => [...lines, ...(now?.marks.flatMap(({ o }) => o || []) || [])],
     dispose() {
       dead = true;
       end();

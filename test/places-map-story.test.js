@@ -26,9 +26,9 @@ function handed() {
   return [...list, { at: [1, 50], line: [[1, 50], [1.001, 50.001]] }];
 }
 
-// A phone and a small desktop, with what the page's words leave clear of each, and the map's own camera over the land: how it is
+// A phone, a small desktop and a phone on its side, with what the page's words leave clear of each, and the map's own camera over the land: how it is
 // aimed and how it fits points into that clear part (`aim`, `pr` and `fit` in map.js).
-const SCREENS = [[390, 844, { left: 0, right: 0, top: 8, bottom: 380 }], [1280, 720, { left: 540, right: 10, top: 16, bottom: 10 }]];
+const SCREENS = [[390, 844, { left: 0, right: 0, top: 8, bottom: 380 }], [1280, 720, { left: 540, right: 10, top: 16, bottom: 10 }], [844, 390, { left: 350, right: 10, top: 10, bottom: 10 }]];
 function lens([w, h, insets]) {
   const cam = new T.PerspectiveCamera(24, w / h, 1, 1400);
   const clear = [insets.left + 8, insets.top + 8, w - insets.right - 8, h - insets.bottom - 8];

@@ -112,7 +112,12 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const { left = 0, right = 0, top = 0, bottom = 0 } = room() || {};
     const px = (2 * Math.tan((cam.fov * Math.PI) / 360)) / h;
     const least = ROUND / Math.min(w - left - right, h - top - bottom) / px;
-    const way = runs.flat().map((p) => [p[0], 0, p[1]]);
+    /* the outermost points of its way are enough to go by */
+    const way = Array.from({ length: 24 }, (_, i) => {
+      const [c, s] = [Math.cos((i * Math.PI) / 12), Math.sin((i * Math.PI) / 12)];
+      const [x, y] = runs.flat().reduce((a, b) => (b[0] * c + b[1] * s > a[0] * c + a[1] * s ? b : a));
+      return [x, 0, y];
+    });
     const pin = PIN[phone() ? 1 : 0];
     const over = badgeOver(o, SIGN, pin);
     let v = { dist: least };
@@ -174,7 +179,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const key = JSON.stringify([o, insets, w, h]);
     if (!framings.has(key)) {
       if (framings.size > 60) framings.clear();
-      framings.set(key, within(insets, () => (walked ? round(walked, o.yaw ?? YAW, o.pitch ?? tilt(), o.share) : fit(sights(o), o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])))));
+      framings.set(key, within(insets, () => (walked ? round.bind(null, walked) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95]))));
     }
     return framings.get(key);
   }
@@ -188,8 +193,10 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const v = t > 0 ? view(...b, (r) => (second = r)) : u;
     for (const k of PARTS) to[k] = lerp(u[k], v[k], t);
     to.dist = u.dist * Math.pow(v.dist / u.dist, t);
-    /* a long way between two close views is made higher up */
-    const gap = Math.hypot(u.x - v.x, u.z - v.z) / Math.max(u.dist, v.dist);
+    /* a long way between two close views is made higher up. From one walk to another it is as long as it is on the narrow side of a phone */
+    const { w, h } = size();
+    const narrow = 'walk' in a[0] && 'walk' in b[0] ? Math.min(1, w / h) : 1;
+    const gap = Math.hypot(u.x - v.x, u.z - v.z) / (Math.max(u.dist, v.dist) * narrow);
     to.dist *= 1 + Math.sin(Math.PI * t) * Math.min(1.1, Math.max(0, gap - 0.35) * 0.8);
     const share = (k) => (a[0][k] ? 1 - t : 0) + (b[0][k] ? t : 0);
     return {
