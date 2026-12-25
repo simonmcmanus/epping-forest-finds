@@ -198,9 +198,9 @@
       "type": "pond / water folklore area",
       "area": "Chingford / Warren Hill area",
       "coordinates": {
-        "latitude": 51.63,
-        "longitude": 0.0285,
-        "accuracy": "approximate"
+        "latitude": 51.637951,
+        "longitude": 0.025396,
+        "accuracy": "OSM mapped point"
       },
       "folklore_summary": "Epping Forest ghost-story sources often group the Forest's ponds with drowning or water-spirit stories. Connaught Water is a known, mappable pond; the specific 'Suicide Pool' legend is harder to pin to a verified location.",
       "confidence": "high",
@@ -238,7 +238,8 @@
           "type": "official_or_heritage_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/31690521"
     },
     {
       "id": "suicide-pool-unknown-location",
@@ -1169,9 +1170,9 @@
         "historic building"
       ],
       "coordinates": {
-        "latitude": 51.6318,
-        "longitude": 0.0078,
-        "accuracy": "approximate"
+        "latitude": 51.6344635,
+        "longitude": 0.0185061,
+        "accuracy": "OSM mapped point"
       },
       "location_description": "Beside Queen Elizabeth's Hunting Lodge at Chingford.",
       "story": "Butler's Retreat is part of the Forest's shift from royal hunting landscape to popular public recreation, remembered as one of the retreats and refreshment places serving visitors and day-trippers.",
@@ -1194,7 +1195,8 @@
           "type": "official_or_heritage_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/305923353"
     },
     {
       "name": "Barn Hoppitt Ancient Trees",
@@ -1542,9 +1544,9 @@
         "Chingford"
       ],
       "coordinates": {
-        "latitude": 51.6318,
-        "longitude": 0.0078,
-        "accuracy": "approximate"
+        "latitude": 51.6344635,
+        "longitude": 0.0185061,
+        "accuracy": "OSM mapped point"
       },
       "location_description": "Butler's Retreat, 12 Ranger's Road, Chingford, beside Queen Elizabeth's Hunting Lodge.",
       "story": "Butler's Retreat is listed or reported as an additional Epping Forest filming location for Wake Up Dead Man: A Knives Out Mystery.",
@@ -1590,7 +1592,8 @@
           "type": "film_tv_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "coordinate_source": "https://www.openstreetmap.org/way/305923353"
     },
     {
       "name": "Epping Forest Generic Screen Location",
