@@ -547,7 +547,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const crownOf = (t, i) => {
     if (t.near >= 0.5) return 0;
     const { wood, tall } = t.sketch.trees;
-    const large = tall[i] * like().crowns * stature.giants(ppu, far);
+    const large = tall[i] * like().crowns * stature.giants(ppu, held);
     /* those of the open land are a little smaller than the woods' (detail.js) */
     return wood[i] ? Math.max(stature.treeSize(like().trees), large) : large * 0.74;
   };
@@ -1687,8 +1687,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       stay.needsUpdate = true;
     });
   }
+  /* What the live woods go by: how far off all of the forest is seen from. While a town is up it stays what it was, or the panel that comes with
+     the town, which leaves less room for the forest, would make its trees shrink before it has sprung up */
+  let held = 0;
   /* what stands on the land, with the app's map under it or not */
   function settle(dt, k) {
+    held = !held || calm() ? far : up ? held : lerp(held, far, 1 - Math.exp(-6 * dt));
     const { on, slug, clear } = dive;
     const there = on ? 1 - dive.gone : 1;
     for (const t of W.towns) {
@@ -1719,7 +1723,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const there1 = t.near * Math.min(1, stand);
       t.huge = calm() || !fade || t.huge === undefined ? 1 - there1 : clamp(1 - there1, t.huge - dt / LINGER, t.huge + dt / LINGER);
       if (Math.abs(t.huge - 1 + there1) > 0.001) stir = 1;
-      close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), like: like(), giant: stature.giants(ppu, far) });
+      close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), like: like(), giant: stature.giants(ppu, held) });
       if (t.grazed) t.grazed.near.value = t.near;
       u.grow.value = (near || grown) * coarse * (clear ? 1 : stature.crowns(ppu, far));
       u.keep.value = keep(k);

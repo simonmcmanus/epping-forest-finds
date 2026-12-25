@@ -89,6 +89,8 @@ export async function painting({ index, base, tile = 660, over = 2 }) {
     m.fragmentShader = m.fragmentShader.replace('gl_FragColor=vec4(k,c.a);', `gl_FragColor=vec4(k/vec3(${E.map((v) => v.toFixed(5)).join()}),c.a);`);
     const [at, gap] = [g.attributes.at, g.attributes.gap];
     const high = m.uniforms.bulk.value;
+    /* those that stand live and larger than life are painted as the rest are */
+    for (let i = 0; i < gap.count; i++) gap.setY(i, 0);
     for (let i = 0; i < gap.count; i++) if (gap.getX(i) >= m.uniforms.apart.value) t.keeps(at.getX(i), at.getZ(i), high * at.getW(i)) ? trees++ : gap.setX(i, 0);
     houses += t.drawn.houses;
   }
