@@ -209,7 +209,7 @@ export const LANDMARKS = [
     k: 'pub',
     link: '/nearby#place=id:manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills',
   },
-  /* where the station's own building is in OpenStreetMap, on the town side of the line */
+  /* where the station's own building is in OpenStreetMap, on the town side of the line. `along`: its foot lies along that line (beside.js) */
   {
     id: 'station-loughton',
     t: 'loughton',
@@ -217,6 +217,7 @@ export const LANDMARKS = [
     x: 0.05515,
     y: 51.6416,
     k: 'station',
+    along: 'main',
     link: '/nearby#place=id:node/6353329614',
   },
 ];

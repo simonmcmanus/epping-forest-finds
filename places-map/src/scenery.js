@@ -192,6 +192,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, tur
     const turf = new T.MeshLambertMaterial({ map: blank });
     t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: { value: 0 }, of: '' };
     t.feet = Array.from({ length: FEET }, () => new T.Vector4());
+    t.lies = Array.from({ length: FEET }, () => new T.Vector2(1, 0));
     t.close = { value: 0 };
     t.own = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 } };
     turf.onBeforeCompile = (s) => {
@@ -200,6 +201,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, tur
       s.uniforms.grazedBox = t.grazed.box;
       s.uniforms.grazedNear = t.grazed.near;
       s.uniforms.foot = { value: t.feet };
+      s.uniforms.lies = { value: t.lies };
       s.uniforms.dusk = dusk;
       s.uniforms.sharp = sharp.map;
       s.uniforms.share = sharp.share;
@@ -217,7 +219,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, tur
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,grazedBox,foot[${FEET}];
+          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,grazedBox,foot[${FEET}];uniform vec2 lies[${FEET}];
           /* The painting of all the land is made smaller as it is, and only then turned into light, as the live houses and trees are. Of two sizes of
              it the larger is taken for longer, or its roofs would run into the streets */
           vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
@@ -246,9 +248,9 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, tur
           /* the pastures the herds are in, a fresher green than the ground round them */
           float graze=texture2D(grazed,(vec2(gq.x+${PAD[0].toFixed(1)},${PAD[3].toFixed(1)}-gq.y)-grazedBox.xy)*grazedBox.zw).r*mix(.8,.4,grazedNear);
           diffuseColor.rgb=pow(mix(pow(diffuseColor.rgb,vec3(1./2.2)),vec3(.69,.804,.424),graze),vec3(2.2));
-          /* the shadow at the foot of a building, which goes and shrinks with it */
+          /* the shadow at the foot of a building, which goes, shrinks and lies with it */
           for(int i=0;i<${FEET};i++){vec4 m=foot[i];if(m.w<=0.)continue;
-            vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x-m.z*.3,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.5;
+            vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);d=vec2(dot(d,lies[i])-m.z*.3,dot(d,vec2(-lies[i].y,lies[i].x))/.5);
             float k=1.-clamp(length(d)/m.z,0.,1.);diffuseColor.rgb*=1.-m.w*k*k*(3.-2.*k);}
           float gn=texture2D(grain,gq/3.1).r*.6+texture2D(grain,gq/1.13).r*.4;diffuseColor.rgb*=.62+gn*.78;`,
         );

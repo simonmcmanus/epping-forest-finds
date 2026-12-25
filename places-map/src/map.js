@@ -19,6 +19,7 @@ import { hands } from './hands.js';
 import { guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
+import { clear, sides, turned } from './beside.js';
 import { details } from './detail.js';
 import * as stature from './stature.js';
 import { shore } from './shore.js';
@@ -58,6 +59,8 @@ const SINK = 0.42;
 const RISE = 0.2;
 const RIPPLE = [2.4, 1.9];
 const BESIDE = 26;
+/* a building goes over the railway in this long */
+const HOP = 0.3;
 /* back to all of it from wherever the reader has gone */
 const HOME = 0.7;
 /* nearer to a group of the app's pins, which then take up this share of the width and height that no panel covers */
@@ -1468,6 +1471,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* ---------- the pieces that follow the camera ---------- */
   let hover = null;
+  /* the town whose row in the app's list is pointed at: it is up as if the mouse were on it */
+  let listed = null;
   let hoverAt = 0;
   let dwelt = null;
   let press = null;
@@ -1526,7 +1531,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     going = null;
     /* it is seen from far off still, however ready its streets are */
     if (t && !at && !(t.near > 0.05)) t.arrive = 0;
-    hover = press = one = caught = null;
+    hover = listed = press = one = caught = null;
     forget();
     if (!t) kit?.fleet.keepTo(null);
     for (const o of W.towns) {
@@ -1859,6 +1864,22 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* the size a monument keeps over the app's map */
   const kept = (m, k) => (MONUMENT[phone() ? 0 : 1] * Math.sqrt(m.H / 10.4)) / (m.H * k);
+  /* Where a building has its foot, and which way that lies: near its real place or on it (`home`), and clear of the railway for how
+     large it is (beside.js). Most of them face us, `yaw` being which way we look */
+  for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
+  /* `dt`: one that is planned on the other side of a line goes over the rails in one hop when it is time, and never rests on them */
+  function stood(m, home, big, yaw, px, dt = 1e3) {
+    const at = [lerp(m.stand[0], m.p[0], home), lerp(m.stand[1], m.p[1], home)];
+    const own = m.along && m.rails.near.find((l) => l.n === m.along);
+    const turn = own ? turned(own.heading, yaw) : 0;
+    const foot = [Math.cos(yaw + turn), -Math.sin(yaw + turn)];
+    const to = (all) => clear(all, at, foot, (m.W * big) / 2, slimOf(px), stature.train(px, far, framed));
+    const over = m.rails.over(at) ? 1 : 0;
+    m.over = calm() || m.over === undefined ? over : clamp(m.over + (over ? 1 : -1) * (dt / HOP), 0, 1);
+    if (!m.over || m.over === 1) return { q: to(m.over ? m.rails.far : m.rails.near), turn, foot };
+    const [a, b] = [to(m.rails.near), to(m.rails.far)];
+    return { q: [0, 1].map((i) => lerp(a[i], b[i], smooth(0, 1, m.over))), turn, foot };
+  }
   /* how big a building is to be */
   function wanted(m, small) {
     if (!art.ready(m.id)) return 0;
@@ -1935,13 +1956,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       /* from near it is at its real size, or not far off that, in its real place */
       m.size = lerp(stature.landmark(ppu, far, framed), 1, e);
       const home = Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
-      m.q[0] = lerp(m.stand[0], m.p[0], home);
-      m.q[1] = lerp(m.stand[1], m.p[1], home);
+      /* over the app's map all of them face us on their real places */
+      const { q, turn, foot } = stood(m, home, m.size * Math.max(m.pop, 0), view.yaw, ppu, dt);
+      m.q[0] = lerp(q[0], m.p[0], e);
+      m.q[1] = lerp(q[1], m.p[1], e);
+      m.turn = turn * (1 - e);
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
       m.mesh.position.y = Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e);
       const u = m.mesh.material.uniforms;
       u.pop.value = Math.max(0, m.pop) * m.size;
+      u.heading.value.set(Math.cos(m.turn), Math.sin(m.turn));
+      if (turn) m.town.lies?.[m.order].set(...foot);
       u.give.value = clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       u.lean.value = lean();
       u.away.value = e;
@@ -2225,6 +2251,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     scene.fog.far = view.dist + Math.max(view.dist, room) * 0.75;
     stray();
     if (grip.busy || gliding) for (const t of nearby().slice(0, 1)) close1.load(t).catch(ignore);
+    if (listed && listed !== hover && !up && !opening && !grip.busy && live() && settledIn()) point(townBy(listed));
     if (hover && dwelt !== hover && !up && live() && now - hoverAt > DWELL) hasten(townBy((dwelt = hover)));
     attend(moving());
     if (whole) {
@@ -2306,6 +2333,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     shoot(x, y);
     return ray.intersectObject(t.mesh)[0]?.point || null;
   };
+  /* is a point of the screen on a building's picture, `w` wide and `h` tall over its foot at `a`? The foot of one that is turned is not
+     level, and its picture is that much narrower */
+  const onto = (m, x, y, a, w, h) => {
+    const k = Math.cos(m.turn || 0);
+    return inside(x, y + Math.tan(m.turn || 0) * Math.sin(view.pitch) * (x - a[0]), [a[0] - (w * k) / 2, a[1] - h, w * k, h]);
+  };
   /* In the forest the building in front wins. Over the app's map each has a finger-sized area, which can overlap
      another's, so there the nearest wins */
   const nearest = [...W.marks].sort((a, b) => b.v.Y - a.v.Y);
@@ -2324,9 +2357,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const least = on || up || close() ? (phone() ? 44 : 32) : 0;
       const hh = Math.max(raw, least);
       const ww = Math.max((hh * m.W) / m.H, least * 0.9);
-      if (!inside(x, y, [a[0] - ww / 2, a[1] - hh, ww, hh])) continue;
+      if (!onto(m, x, y, a, ww, hh)) continue;
       /* on a raised town the front one wins where its own picture is; where only the room a finger is given reaches, the nearest */
-      if (!on && inside(x, y, [a[0] - (raw * m.W) / m.H / 2, a[1] - raw, (raw * m.W) / m.H, raw])) return m;
+      if (!on && onto(m, x, y, a, (raw * m.W) / m.H, raw)) return m;
       const d = Math.hypot(x - a[0], y - a[1] + raw / 2);
       if (d < near) {
         near = d;
@@ -2397,7 +2430,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         if (m.t !== t.slug) continue;
         const a = pr(m.q[0], yy, m.q[1]);
         const hh = a[1] - crown(m.q, yy, m.H * m.size * 1.08)[1];
-        if (y <= a[1] && y >= a[1] - hh && Math.abs(x - a[0]) <= (hh * m.W) / m.H / 2) return true;
+        if (onto(m, x, y, a, (hh * m.W) / m.H, hh)) return true;
       }
     }
     return false;
@@ -2554,6 +2587,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         return;
       }
       if (e.pointerType !== 'mouse' || grip.size || opening) return;
+      listed = null;
       /* a building that has just grown keeps hold until the pointer has really moved */
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
@@ -2618,7 +2652,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const glass = (on) => {
     canvas.style.pointerEvents = on ? 'none' : 'auto';
     if (on) cursor('');
-    hover = press = one = caught = null;
+    hover = listed = press = one = caught = null;
     forget();
     grip.clear();
   };
@@ -2971,6 +3005,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (m) return { kind: 'place', link: m.link, id: m.id };
       const c = cowAt(x, y);
       return c ? { kind: 'cow', serial: c.cow.serial } : null;
+    },
+    /* a row of the app's list of towns is pointed at, or null: none is any more */
+    point(slug) {
+      if (!slug && listed && listed === hover) point(null);
+      listed = slug;
     },
     hover(x, y) {
       const before = one;

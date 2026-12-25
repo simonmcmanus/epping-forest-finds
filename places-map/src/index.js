@@ -304,6 +304,11 @@ export async function create(host) {
     hover(x, y) {
       if (map.hover(x, y)) touched();
     },
+    /* the town whose row in the app's list the mouse or the keyboard is on rises as it does under the mouse, until null */
+    point(slug) {
+      map.point(slug);
+      touched();
+    },
     /* the app has painted its map */
     mapDrawn() {
       if (map.painted()) now();

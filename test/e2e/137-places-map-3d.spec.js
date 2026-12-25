@@ -40,7 +40,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false, spread: (at, out) => out.fill(160) },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
     hit: () => fake.hit,
-    hover() {}, mapDrawn() {}, fresh() {}, resize() {},
+    hover() {}, point() {}, mapDrawn() {}, fresh() {}, resize() {},
     destroy() { fake.calls.push("destroy"); canvas.remove(); },
   };
   return map;
@@ -4409,6 +4409,90 @@ test.describe("The edge of a raised town from close to", () => {
     await second(page);
     const now = await look(page);
     expect([now.at, now.dist, now.visiting]).toEqual([still.at, still.dist, true]);
+    expect(errors).toEqual([]);
+  });
+});
+
+// On a laptop the list of towns stands beside the map: pointing at a town in it is pointing at the town.
+test.describe("The 3D Places map, a town pointed at in the list", () => {
+  test.use({ deviceScaleFactor: 1 });
+  const row = (page, slug) => page.locator(`.forest-about [data-forest-town="${slug}"]`);
+  // How high each town stands that is not flat on the ground.
+  const heights = (page) => page.evaluate(() => Object.fromEntries(placesMap3d.map.state.towns.filter((town) => Math.abs(town.y) > 0.4).map((town) => [town.slug, Math.round(town.y * 10) / 10])));
+  const risen = async (page) => Object.keys(await heights(page));
+  const moveOn = async (page, ms) => { for (let i = 0; i < ms / 50; i += 1) await page.clock.fastForward(50); };
+
+  test("the town whose row the mouse is on rises as it does under the mouse on the map, and comes down when that leaves @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "there is nothing to point with on a phone");
+    const errors = await openMoving(page, "/places/");
+    await settle(page);
+    // On the map itself first, for how far that lifts it, and that its name comes.
+    const at = await page.evaluate(() => { const { centre } = loadedTownBySlug("epping"); return placesMap3d.map.place(centre.lon, centre.lat); });
+    await page.mouse.move(...at);
+    await moveOn(page, 1500);
+    const { epping } = await heights(page);
+    expect(epping).toBeGreaterThan(3);
+    const named = (await page.evaluate(() => placesMap3d.map.state.names)).length;
+    await page.mouse.move(4, 300);
+    await moveOn(page, 1500);
+    expect(await risen(page)).toEqual([]);
+
+    await row(page, "epping").hover();
+    await moveOn(page, 1500);
+    expect(Object.keys(await heights(page))).toEqual(["epping"]);
+    expect((await heights(page)).epping).toBeCloseTo(epping, 1);
+    expect((await page.evaluate(() => placesMap3d.map.state.names)).length).toBe(named);
+
+    // Over the gap between two rows it stays up, and the next row's town takes its place.
+    const [above, below] = [await row(page, "epping").boundingBox(), await row(page, "buckhurst-hill").boundingBox()];
+    await page.mouse.move(above.x + above.width / 2, (above.y + above.height + below.y) / 2);
+    await moveOn(page, 100);
+    expect((await heights(page)).epping).toBeGreaterThan(epping * 0.9);
+    await row(page, "buckhurst-hill").hover();
+    await moveOn(page, 1500);
+    expect(await risen(page)).toEqual(["buckhurst-hill"]);
+
+    // The mouse on the map wins, and off both of them nothing is up.
+    await page.mouse.move(...at, { steps: 4 });
+    await moveOn(page, 1500);
+    expect(await risen(page)).toEqual(["epping"]);
+    await row(page, "buckhurst-hill").hover();
+    await moveOn(page, 1500);
+    await page.mouse.move(4, 300);
+    await moveOn(page, 1500);
+    expect(await risen(page)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test("the keyboard's focus on a row lifts its town too, and a click takes that town on up without letting it down @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "there is nothing to point with on a phone");
+    const errors = await openMoving(page, "/places/");
+    await settle(page);
+    await row(page, "loughton").focus();
+    await page.keyboard.press("Tab");
+    const second = await page.evaluate(() => document.activeElement.dataset.forestTown);
+    expect(second).toBeTruthy();
+    await moveOn(page, 1500);
+    expect(await risen(page)).toEqual([second]);
+
+    await row(page, "loughton").hover();
+    await moveOn(page, 1500);
+    const { loughton } = await heights(page);
+    await page.mouse.down();
+    await page.mouse.up();
+    let least = Infinity;
+    for (let i = 0; i < 60 && !raised("loughton")(await look(page)); i += 1) {
+      await page.clock.fastForward(50);
+      least = Math.min(least, (await heights(page)).loughton || 0);
+    }
+    expect(raised("loughton")(await look(page))).toBe(true);
+    expect(least).toBeGreaterThan(loughton * 0.9);
+    // On the town's own page a row is a neighbour's, and nothing happens on the map for it.
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+    const stands = await heights(page);
+    await page.locator(".town-neighbour").first().hover();
+    await moveOn(page, 1000);
+    expect(await heights(page)).toEqual(stands);
     expect(errors).toEqual([]);
   });
 });
