@@ -15,15 +15,18 @@ export const S = {
   lift: 10.5,
   kick: 27.3,
   pop: 1.45,
+  /* the building pointed at in a town by itself, on top of that */
+  townOne: 1.22,
   trees: 0.9625,
   leaves: 30,
-  dim: 1.25,
   /* springs: stiffness, and bounce as a percentage */
   townStiff: 190,
   townBounce: 60.9,
   markStiff: 210,
   markBounce: 63,
   squash: 1.05,
+  /* the hop a building gives when it has nowhere to go */
+  markKick: 9,
   /* the wind, and the ripple a tap sends through the trees (seconds a unit, fade per second, wobble) */
   sway: 0.055 * 1.75,
   ripple: [0.022, 1000 / 240, 15],

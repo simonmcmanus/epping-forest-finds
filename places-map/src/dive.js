@@ -1,16 +1,16 @@
-/* The way from the forest into the app's own map, and back.
-   The land springs up under the tap, then drops. As it lands the app's map bursts out from that spot, laid flat on the
-   ground, while the camera rises to look straight down with north at the top, exactly over what the app's own camera
-   shows. From then on this canvas is clear glass over the app's map. All of it follows one number, p, both ways. */
+/* The way from the 3D map into the app's own map, and back.
+   The town drops, and as it lands the app's map bursts out from under it, laid flat on the ground, while the camera
+   rises to look straight down with north at the top, exactly over what the app's own camera shows. From then on this
+   canvas is clear glass over the app's map. All of it follows one number, p, both ways. */
 import * as T from 'three';
 import { KX, clamp, lerp, smooth, xy } from './util.js';
 
-/* the hop lasts until HOP and the town has landed by DROP; the whole move takes IN seconds, or OUT on the way back */
-const HOP = 0.27;
-const DROP = 0.43;
-const IN = 1;
+/* the town has landed by DROP, and the map begins to show at SHEET. The whole move takes IN seconds, or OUT on the way back */
+const DROP = 0.22;
+const SHEET = 0.11;
+const IN = 0.73;
 const OUT = 0.8;
-/* the longest the hop waits for the app to paint its map at the new place */
+/* the longest it waits for the app to paint its map at the new place, in seconds */
 const PATIENCE = 0.7;
 /* no more than one copy of the app's map in this many ms */
 const COPY_EVERY = 200;
@@ -39,6 +39,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     reach: { value: 1e6 },
     from: { value: new T.Vector2() },
     edge: { value: 0 },
+    small: { value: 0 },
   };
   const sheet = new T.Mesh(
     new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
@@ -57,11 +58,11 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
             tone+=texture2D(map,vec2(k,.06)).rgb+texture2D(map,vec2(k,.94)).rgb+texture2D(map,vec2(.06,k)).rgb+texture2D(map,vec2(.94,k)).rgb;}
           tone/=48.;
           u=(uv-.5)*3.+.5;vec4 q=modelMatrix*vec4(position,1.);g=q.xz;gl_Position=projectionMatrix*viewMatrix*q;}`,
-      fragmentShader: `uniform sampler2D map;uniform float op,reach,edge;uniform vec2 from;flat in vec3 tone;varying vec2 u,g;
+      fragmentShader: `uniform sampler2D map;uniform float op,reach,edge,small;uniform vec2 from;flat in vec3 tone;varying vec2 u,g;
         void main(){
           vec4 c=texture2D(map,clamp(u,.0005,.9995));
           vec2 e=smoothstep(vec2(0.),vec2(.07),u)*smoothstep(vec2(0.),vec2(.07),1.-u);
-          float a=op*(1.-smoothstep(reach*.88,reach,distance(g,from)));
+          float a=op*(1.-smoothstep(reach*.88,reach,distance(g,from)))*mix(1.,e.x*e.y,small);
           if(a<.003)discard;
           gl_FragColor=vec4(mix(tone,c.rgb,mix(1.,e.x*e.y,edge)),a);
           #include <colorspace_fragment>
@@ -103,7 +104,8 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     held = drawn || here();
     copied = performance.now();
   }
-  function lay(at, { op, reach, edge, from }) {
+  /* `small`, 0 to 1: the picture is of less than the town (a place, close up), so it only covers its own piece of the ground */
+  function lay(at, { op, reach, edge, from, small: s = 0 }) {
     const { w, h } = size();
     const c = above(at);
     sheet.visible = op > 0;
@@ -112,21 +114,25 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     u.op.value = op;
     u.reach.value = reach;
     u.edge.value = edge;
+    u.small.value = s;
     if (from) u.from.value.set(...from);
   }
 
   /* ---------- the move ---------- */
   let going = null;
-  function go({ slug, from }) {
-    going = { slug, mark: null, p: 0, dir: 1, start: { ...view }, from, age: 0, ready: same(drawn, here()), asked: performance.now() };
-    /* the app has just painted the town: take it now, before anything moves */
+  /* `stay`: the town's trees, buildings and cows stay on, small, over the app's map. `mark` is the building whose page is opening. `span` is how big the
+     town is, in map units */
+  function go({ slug, from, span = 0, stay = false, mark = null }) {
+    going = { slug, mark, stay, span, p: 0, dir: 1, start: { ...view }, from, ready: same(drawn, here()), asked: performance.now() };
+    /* the app has just painted where this goes: take it now, before anything moves */
     if (going.ready) copy();
   }
-  /* straight onto a town page, with no move */
-  function stand(slug) {
-    going = { slug, mark: null, p: 1, dir: 1, age: 0, start: { ...view }, from: [0, 0], ready: true };
+  /* straight onto the app's map, with no move */
+  function stand(slug, { stay = true, from = [0, 0], span = 0 } = {}) {
+    going = { slug, mark: null, stay, span, p: 1, dir: 1, start: { ...view }, from, ready: true };
     sheet.visible = false;
   }
+  /* back up: `start` is where the camera ends */
   function home() {
     if (!going || going.dir < 0) return;
     const half = going.p < 1;
@@ -139,7 +145,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
   }
   /* changed their mind on the way back: carry on in again from here */
   function turn() {
-    Object.assign(going, { dir: 1, ready: true, age: 9 });
+    Object.assign(going, { dir: 1, ready: true });
   }
   function stop() {
     going = null;
@@ -149,7 +155,6 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
   function step(dt) {
     if (!going) return;
     const o = going;
-    o.age += dt;
     if (!o.ready && o.dir > 0 && (same(drawn, here()) || performance.now() - o.asked > PATIENCE * 1000)) {
       copy();
       o.ready = true;
@@ -158,7 +163,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     if (calm()) o.p = o.dir > 0 && o.ready ? 1 : 0;
     else {
       o.p = clamp(o.p + (o.dir * dt * (o.speed || 1)) / (o.dir > 0 ? IN : OUT), 0, 1);
-      if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, HOP - 0.02);
+      if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, SHEET);
     }
     if (o.dir < 0 && o.p <= 0) {
       Object.assign(view, o.start);
@@ -177,8 +182,8 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     if (o.dir > 0 && o.p > DROP && !same(held, drawn) && same(drawn, here()) && performance.now() - copied > COPY_EVERY) copy();
     const { p, start } = o;
     const yaw = Math.round(start.yaw / (2 * Math.PI)) * 2 * Math.PI;
-    const e = smooth(0.08, 0.96, p);
-    const t = smooth(0.16, 0.9, p);
+    const e = smooth(0, 0.95, p);
+    const t = smooth(0, 0.87, p);
     view.dist = start.dist * Math.pow(goal.dist / start.dist, e);
     view.x = lerp(start.x, goal.x, e);
     view.z = lerp(start.z, goal.z, e);
@@ -188,11 +193,15 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     if (!held) return;
     const { w, h } = size();
     const far = (Math.max(w, h) / goal.k) * 1.9;
+    /* seen close up at the far end, the map comes up as a patch of the ground it is over, and grows as the camera goes in */
+    const close = o.span ? 1 - smooth(0.8, 1.5, Math.min(w, h) / goal.k / o.span) : 0;
+    const middle = close > 0.5 ? [goal.x, goal.z] : o.from;
     lay(held, {
-      op: smooth(DROP - 0.08, DROP, p),
-      reach: far * Math.pow(smooth(DROP - 0.08, 0.92, p), 1.6),
-      edge: 1 - smooth(0.86, 1, p),
-      from: o.from,
+      small: close * (1 - smooth(0.9, 1, p)),
+      op: smooth(SHEET, DROP, p),
+      reach: far * Math.pow(smooth(SHEET, 0.89, p), 1.6),
+      edge: 1 - smooth(0.81, 1, p),
+      from: middle,
     });
   }
 
@@ -247,33 +256,30 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     get p() {
       return going ? going.p : 0;
     },
-    get age() {
-      return going ? going.age : 0;
+    /* its things are small over the app's map at the far end of this move; if not, there is nothing of them there */
+    get stay() {
+      return !!going?.stay;
     },
-    /* the town is still standing whole: up to here a move can be dropped without anything jumping */
-    get whole() {
-      return !going || going.p <= HOP;
-    },
-    /* the hop at the start */
-    get up() {
-      return !!going && going.dir > 0 && !calm() && going.p < HOP;
+    /* the app's map is not over it yet, or any more */
+    get bare() {
+      return !going || going.p < DROP;
     },
     /* how much of the town's height is left as it falls */
     get fall() {
-      const v = clamp((this.p - HOP) / (DROP - HOP), 0, 1);
+      const v = clamp(this.p / DROP, 0, 1);
       return 1 - v * v;
     },
     /* how far things have moved to where they stand on the app's map */
     get settled() {
-      return smooth(HOP, 0.88, this.p);
+      return smooth(0, 0.84, this.p);
     },
-    /* how far everything that is only in the forest view has gone */
+    /* how far everything that is only in the 3D view has gone */
     get gone() {
-      return smooth(HOP, 0.55, this.p);
+      return smooth(0, 0.38, this.p);
     },
-    /* the names and leaves fade as the hop ends */
-    get names() {
-      return this.up ? 1 - smooth(0.19, 0.27, this.p) : going ? 0 : 1;
+    /* how much of the town's own things is left where they do not stay */
+    get remains() {
+      return !going || going.stay ? 1 : 1 - smooth(0.45, 0.92, going.p);
     },
     /* the app's pixels to a map unit, now or where this move is going */
     get k() {

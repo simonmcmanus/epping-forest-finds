@@ -1,6 +1,7 @@
 /* The map as it runs: the layout worked out when the bundle was built (layout.js), and the herds, which move. */
 import LAYOUT from 'places-map:layout';
 import WATER from '../data/water.json';
+import PANES from '../data/panes.json';
 import { MARKS } from './monuments.js';
 import { KINDS } from './constants.js';
 import { box, clamp, distLine, inPoly, xy } from './util.js';
@@ -80,7 +81,7 @@ export function buildWorld() {
   }
   const marks = MARKS.map((m, i) => {
     const [x, y, H, X, Y, w, up] = LAYOUT.marks[m.id];
-    return { ...m, p: xy(m.x, m.y), order: MARKS.slice(0, i).filter((o) => o.t === m.t).length, stand: [x, y], q: [x, y], H, v: { X, Y, w, up }, town: towns.find((t) => t.slug === m.t) };
+    return { ...m, panes: PANES[m.id], p: xy(m.x, m.y), order: MARKS.slice(0, i).filter((o) => o.t === m.t).length, stand: [x, y], q: [x, y], H, v: { X, Y, w, up }, town: towns.find((t) => t.slug === m.t) };
   });
   return {
     towns,

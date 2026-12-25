@@ -3,18 +3,22 @@ import ROADS from '../data/roads.json';
 import WATER from '../data/water.json';
 import { PAD, GW, GH } from './constants.js';
 import { rnd, box, cnv, trace, soft, noise } from './util.js';
-/* The ground is painted and handed to the graphics card a strip at a time, so no one step is long. `scale` is pixels to a
-   map unit, `put(canvas, top)` takes each strip, and turn() lets the page have the main thread back. */
-export async function ground(W, scale, turn, put) {
-  const width = Math.round(GW * scale);
-  const height = Math.round(GH * scale);
-  const forest = await woodland(W, turn);
-  const drifts = await noise(256, 42, 5, 20, 235, turn);
-  const speckle = await noise(256, 8, 9, 40, 215, turn);
+/* what every painting of it uses, made once */
+export const brushes = async (W, turn) => ({
+  forest: await woodland(W, turn),
+  drifts: await noise(256, 42, 5, 20, 235, turn),
+  speckle: await noise(256, 8, 9, 40, 215, turn),
+});
+/* The ground is painted and handed to the graphics card a strip at a time, so no one step is long. `area` is the part of
+   it to paint, west, north, east and south, and `scale` pixels to a map unit; `put(canvas, top)` takes each strip, and
+   turn() lets the page have the main thread back. */
+export async function ground(W, { area, scale, brush, turn }, put) {
+  const width = Math.round((area[2] - area[0]) * scale);
+  const height = Math.round((area[3] - area[1]) * scale);
   const deep = Math.ceil(Math.min(height, 260));
   for (let top = 0; top < height; top += deep) {
     const c = cnv(width, Math.min(deep, height - top));
-    await strip(W, { c, top, height, forest, drifts, speckle, turn });
+    await strip(W, { c, top, area, height, brush, turn });
     await turn(true);
     put(c, top, width, height);
     /* hand its memory back now, not whenever the browser next tidies up */
@@ -26,7 +30,7 @@ export async function ground(W, scale, turn, put) {
 async function woodland(W, turn) {
   const c = cnv(Math.round(GW * 5.5), Math.round(GH * 5.5));
   const f = c.getContext('2d');
-  world(f, c.width, c.height, 0);
+  lie(f, PAD, c.width, c.height, 0);
   f.fillStyle = f.strokeStyle = '#2f5a2c';
   f.lineJoin = 'round';
   f.lineWidth = 1.3;
@@ -39,21 +43,26 @@ async function woodland(W, turn) {
   }
   return [soft(c, 4), soft(c, 2)];
 }
-const world = (q, width, height, top) =>
-  q.setTransform(width / GW, 0, 0, height / GH, (-PAD[0] * width) / GW, (-PAD[1] * height) / GH - top);
+/* map units on a sheet of this size that covers `area`, from `top` pixels down it */
+function lie(q, area, width, height, top) {
+  const [x, y] = [width / (area[2] - area[0]), height / (area[3] - area[1])];
+  q.setTransform(x, 0, 0, y, -area[0] * x, -area[1] * y - top);
+}
 
 const TINT = ['#b9cb7c', '#aec573', '#b4c777', '#bccd80', '#adc271', '#b7c97a', '#b0c474', '#bdce83', '#b3c678'];
 const FIELDS = ['#cbd38a', '#a3bd68', '#c9cc86', '#97b562', '#d6d197', '#b6cb7d'];
 
-async function strip(W, { c, top, height, forest, drifts, speckle, turn }) {
+async function strip(W, { c, top, area, height, brush, turn }) {
+  const { forest, drifts, speckle } = brush;
   const { width } = c;
   const g = c.getContext('2d');
-  world(g, width, height, top);
-  const y0 = PAD[1] + (top / height) * GH;
-  const y1 = PAD[1] + ((top + c.height) / height) * GH;
+  lie(g, area, width, height, top);
+  const tall = area[3] - area[1];
+  const y0 = area[1] + (top / height) * tall;
+  const y1 = area[1] + ((top + c.height) / height) * tall;
   /* is anything between these heights on this strip? */
   const on = (a, b) => b > y0 && a < y1;
-  const towns = W.towns.filter((t) => on(t.box[1] - 1, t.box[3] + 1));
+  const towns = W.towns.filter((t) => on(t.box[1] - 1, t.box[3] + 1) && t.box[2] > area[0] && t.box[0] < area[2]);
   g.fillStyle = '#b4c777';
   g.fillRect(PAD[0], y0 - 1, GW, y1 - y0 + 2);
   for (const t of towns) {
@@ -134,7 +143,7 @@ async function strip(W, { c, top, height, forest, drifts, speckle, turn }) {
   /* main roads, faint: drawn whole on their own sheet first so joins and twin carriageways never show darker */
   const rm = cnv(width, c.height),
     rg = rm.getContext('2d');
-  world(rg, width, height, top);
+  lie(rg, area, width, height, top);
   rg.lineCap = rg.lineJoin = 'round';
   for (const [extra, col] of [
     [0.2, '#8d9468'],
@@ -283,6 +292,7 @@ async function strip(W, { c, top, height, forest, drifts, speckle, turn }) {
     if (!on(y - 0.3, y + 0.3)) continue;
     const x = PAD[0] + rnd(i, 1) * GW,
       k = rnd(i, 3);
+    if (x < area[0] - 0.3 || x > area[2] + 0.3) continue;
     g.fillStyle =
       k < 0.5 ? 'rgba(70,105,42,.35)' : k < 0.9 ? 'rgba(226,232,160,.4)' : k < 0.95 ? 'rgba(255,252,235,.85)' : 'rgba(240,205,90,.8)';
     const s = k < 0.9 ? 0.1 + rnd(i, 4) * 0.13 : 0.07;

@@ -1,6 +1,6 @@
 /* The 3D Places map. The app calls PlacesMap3d.create(host), then prepare() for the screen it wants, and gets a map that
-   opens on the whole forest, moves into the app's own map when a town is chosen, and stands over it as clear glass from
-   then on. The app side is js/places-map.js; spec/spec-data-rendering.md says how the two fit together. */
+   opens on the whole forest, goes in on the town that is chosen until it stands by itself, falls from there into the
+   app's own map, and can stand over that as clear glass. The app side is js/places-map.js; spec/spec-data-rendering.md says how the two fit together. */
 import * as T from 'three';
 import LAYOUT from 'places-map:layout';
 import { MARKS } from './monuments.js';
@@ -77,8 +77,11 @@ export async function create(host) {
   const quality = keeper();
   box.plain = !!FINE[fine].plain;
 
+  /* nothing was on its way anywhere when the last frame was drawn */
+  let rested = true;
   function draw(t) {
-    const dt = Math.min(0.12, last ? (t - last) / 1000 : 0);
+    /* frames are far apart at rest, and a move does not begin with all of that time at once */
+    const dt = Math.min(rested && map.moving ? 0.034 : 0.12, last ? (t - last) / 1000 : 0);
     last = t;
     let more;
     try {
@@ -87,6 +90,7 @@ export async function create(host) {
       fail(error);
       return false;
     }
+    rested = !map.moving;
     if (!more) {
       last = 0;
       canvas.style.visibility = over.style.visibility = 'hidden';
@@ -184,44 +188,44 @@ export async function create(host) {
   }
 
   const making = new Map();
-  const has = (slug) => !dead && map.has(slug);
+  const has = (screen) => !dead && map.has(screen);
+  /* a move, or a picture, that begins in the frame it is asked for */
+  const at = (what) => (options) => {
+    measure();
+    const done = map[what](options);
+    now();
+    return done;
+  };
   return {
-    /* can this screen be shown now? A town's slug, or nothing for the whole forest */
+    /* Can this screen be shown now? "forest"; "town:<slug>", that town raised by itself; or "near:<slug>", its trees,
+       buildings and cows small over the app's map */
     has,
     /* make what it needs, in short pieces while nothing is moving. Resolves true when it is there */
-    prepare(slug = null) {
-      if (has(slug)) return Promise.resolve(true);
-      if (!making.has(slug)) {
+    prepare(screen) {
+      if (has(screen)) return Promise.resolve(true);
+      if (!making.has(screen)) {
         making.set(
-          slug,
-          map.make(slug).then(
-            () => true,
+          screen,
+          map.make(screen).then(
+            () => {
+              making.delete(screen);
+              return true;
+            },
             (error) => {
-              making.delete(slug);
+              making.delete(screen);
               if (error === GONE) return false;
               throw error;
             },
           ),
         );
       }
-      return making.get(slug);
+      return making.get(screen);
     },
-    open(options) {
-      measure();
-      const done = map.open(options);
-      now();
-      return done;
-    },
-    enter(where) {
-      const done = map.enter(where);
-      now();
-      return done;
-    },
-    leave() {
-      const done = map.leave();
-      now();
-      return done;
-    },
+    /* each resolves true when its move is over, and false when another took its place */
+    open: at('open'),
+    enter: at('enter'),
+    drop: at('drop'),
+    leave: at('leave'),
     companion(slug) {
       const wiped = measure();
       map.companion(slug);

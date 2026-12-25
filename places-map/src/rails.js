@@ -202,30 +202,26 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   };
   await turn();
   const pieces = [];
-  const parts = new Map();
-  const put = (parent, kind, g) => {
-    if (!parts.has(parent)) parts.set(parent, { track: [], arch: [], plain: [] });
-    parts.get(parent)[kind].push(g);
-  };
   const done = new Set();
-  for (const r of W.routes)
-    for (const s of r.runs) {
-      if (s.p.length < 2 || (!r.trains && s.t && s.b - s.a < 3.5)) continue;
-      const key = [s.p[0], s.p[s.p.length - 1]]
-        .flat()
-        .map((v) => v.toFixed(0))
-        .join();
-      if (done.has(key)) continue;
-      done.add(key);
-      const par = s.t ? groups[s.t.i] : links;
-      put(par, 'track', strip(s.p, WIDE, 0.09, s.a, PER));
-      if (!s.t && s.b - s.a > 1.2) {
+  /* the stretches of line on this town, or with no town the ones that cross the country between them */
+  async function lines(town, put) {
+    for (const r of W.routes)
+      for (const s of r.runs) {
+        if (s.t !== town || s.p.length < 2 || (!r.trains && s.t && s.b - s.a < 3.5)) continue;
+        const key = [s.p[0], s.p[s.p.length - 1]]
+          .flat()
+          .map((v) => v.toFixed(0))
+          .join();
+        if (done.has(key)) continue;
+        done.add(key);
+        put('track', strip(s.p, WIDE, 0.09, s.a, PER));
+        if (s.t || s.b - s.a <= 1.2) continue;
         const w = 1.5;
-        put(par, 'plain', plain(strip(s.p, w * 2, 0.0, s.a, PER), '#a89d8b'));
+        put('plain', plain(strip(s.p, w * 2, 0.0, s.a, PER), '#a89d8b'));
         for (const sd of [-w, w]) {
           const p = shift(s.p, sd);
-          put(par, 'arch', wall(p, 0.42, -depth, s.a));
-          put(par, 'plain', plain(strip(p, 0.26, 0.43, s.a, PER), '#dccdae'));
+          put('arch', wall(p, 0.42, -depth, s.a));
+          put('plain', plain(strip(p, 0.26, 0.43, s.a, PER), '#dccdae'));
         }
         for (let d = Math.ceil(s.a / ARCH) * ARCH; d < s.b - (s.b > r.len - 1 ? 3.2 : 0); d += ARCH) {
           const a = W.where(r, d),
@@ -233,56 +229,63 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
           const g = new T.BoxGeometry(w * 2 - 0.06, depth - 0.2, 0.72);
           g.rotateY(Math.atan2(b[0] - a[0], b[1] - a[1]));
           g.translate(a[0], -depth / 2 - 0.2, a[1]);
-          put(par, 'plain', plain(g, '#8a583f'));
+          put('plain', plain(g, '#8a583f'));
         }
+        await turn();
       }
-      await turn();
-    }
-  /* short platforms either side of each station, following the bend of the line */
-  const seen = [];
-  for (const r of W.routes)
-    for (const at of r.stops) {
-      const c = W.where(r, at),
-        t = W.townOf(c);
-      if (!t || seen.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
-      seen.push(c);
-      for (const sd of [-1, 1])
-        for (let k = -4; k <= 4; k++) {
-          const a = W.where(r, at + k * 0.62 - 0.31),
-            b = W.where(r, at + k * 0.62 + 0.31),
-            l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          if (l < 0.2) continue;
-          const nx = (-(b[1] - a[1]) / l) * sd,
-            ny = ((b[0] - a[0]) / l) * sd,
-            yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
-          if (W.townOf([a[0] + nx * 2.7, a[1] + ny * 2.7]) !== t) continue;
-          for (const [w, h, o, col] of [
-            [0.62, 0.3, 1.72, '#b9b3a6'],
-            [0.09, 0.32, 1.44, '#fbf6e6'],
-          ]) {
-            const g = new T.BoxGeometry(w, h, 0.68);
-            g.rotateY(yaw);
-            g.translate((a[0] + b[0]) / 2 + nx * o, h / 2, (a[1] + b[1]) / 2 + ny * o);
-            put(groups[t.i], 'plain', plain(g, col));
+  }
+  /* short platforms either side of each of its stations, following the bend of the line */
+  function platforms(t, put) {
+    const seen = [];
+    for (const r of W.routes)
+      for (const at of r.stops) {
+        const c = W.where(r, at);
+        if (W.townOf(c) !== t || seen.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
+        seen.push(c);
+        for (const sd of [-1, 1])
+          for (let k = -4; k <= 4; k++) {
+            const a = W.where(r, at + k * 0.62 - 0.31),
+              b = W.where(r, at + k * 0.62 + 0.31),
+              l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (l < 0.2) continue;
+            const nx = (-(b[1] - a[1]) / l) * sd,
+              ny = ((b[0] - a[0]) / l) * sd,
+              yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+            if (W.townOf([a[0] + nx * 2.7, a[1] + ny * 2.7]) !== t) continue;
+            for (const [w, h, o, col] of [
+              [0.62, 0.3, 1.72, '#b9b3a6'],
+              [0.09, 0.32, 1.44, '#fbf6e6'],
+            ]) {
+              const g = new T.BoxGeometry(w, h, 0.68);
+              g.rotateY(yaw);
+              g.translate((a[0] + b[0]) / 2 + nx * o, h / 2, (a[1] + b[1]) / 2 + ny * o);
+              put('plain', plain(g, col));
+            }
           }
-        }
-      await turn();
-    }
-  for (const [parent, kinds] of parts)
-    for (const [kind, list] of Object.entries(kinds)) {
-      if (!list.length) continue;
-      const q = new T.Mesh(mergeGeometries(list), M[kind]);
-      for (const g of list) g.dispose();
-      q.receiveShadow = true;
-      q.castShadow = kind !== 'track';
-      if (kind === 'track') q.renderOrder = 1;
-      q.visible = false;
-      parent.add(q);
-      pieces.push(q);
-      await turn();
-    }
+      }
+  }
   return {
     textures: [M.track.map, M.arch.map],
+    /* one town's railway, or with no town the viaducts between them */
+    async lay(town) {
+      const kinds = { track: [], arch: [], plain: [] };
+      const put = (kind, g) => kinds[kind].push(g);
+      await lines(town, put);
+      if (town) platforms(town, put);
+      await turn();
+      for (const [kind, list] of Object.entries(kinds)) {
+        if (!list.length) continue;
+        const q = new T.Mesh(mergeGeometries(list), M[kind]);
+        for (const g of list) g.dispose();
+        q.receiveShadow = true;
+        q.castShadow = kind !== 'track';
+        if (kind === 'track') q.renderOrder = 1;
+        q.visible = false;
+        (town ? groups[town.i] : links).add(q);
+        pieces.push(q);
+        await turn();
+      }
+    },
     fade(v) {
       M.track.opacity = v;
     },

@@ -9,12 +9,14 @@ import { SLOPE } from './scenery.js';
 import { clamp } from './util.js';
 
 const CARS = 3;
+/* seconds a train is out of sight at the edge of a town that stands alone */
+const AWAY = 1.6;
 const LENGTH = CARS * CAR.S;
 
 /* laid flat on the track along the light (scenery.js) */
 const FLAT = new T.Matrix4().set(1, SLOPE[0], 0, 0, 0, 0, 0, 0, 0, SLOPE[1], 1, 0, 0, 0, 0, 1);
 
-export async function trains({ W, scene, aniso, night, liftAt, turn }) {
+export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn }) {
   const fleet = [];
   const cars = { 'true-true': 0, 'true-false': 0, 'false-true': 0, 'false-false': 0 };
   for (const r of W.routes) {
@@ -43,6 +45,17 @@ export async function trains({ W, scene, aniso, night, liftAt, turn }) {
     await turn();
   }
   const each = Object.values(kinds);
+  /* the stretch of each line that a town standing alone has, and how far past it a train waits before it comes back */
+  const span = (r, t) => {
+    const own = r.runs.filter((s) => s.t === t);
+    return own.length ? [Math.min(...own.map((s) => s.a)), Math.max(...own.map((s) => s.b))] : null;
+  };
+  const OFF = LENGTH / 2 + 0.6;
+  let only = null;
+  const over = (r, d) => {
+    for (const s of r.runs) if (d >= s.a && d <= s.b) return s.t;
+    return null;
+  };
   const at = new T.Matrix4();
   const lay = new T.Matrix4();
   const spin = new T.Quaternion();
@@ -71,14 +84,15 @@ export async function trains({ W, scene, aniso, night, liftAt, turn }) {
     for (const f of fleet) {
       const { r } = f;
       const half = LENGTH / 2;
+      if (only && !f.span) continue;
       f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
       if (f.dwell > 0) {
         f.dwell -= dt;
         f.v = 0;
         continue;
       }
-      const lo = r.startOpen ? -half - 2 : half + 0.4;
-      const hi = r.len + half + 2;
+      const lo = f.span ? f.span[0] - OFF : r.startOpen ? -half - 2 : half + 0.4;
+      const hi = f.span ? f.span[1] + OFF : r.len + half + 2;
       let next = 99;
       for (const s of r.stops) {
         const far = (s - f.d) * f.dir;
@@ -95,10 +109,10 @@ export async function trains({ W, scene, aniso, night, liftAt, turn }) {
         f.d = at;
         f.dwell = S.trainStop;
       } else if (f.d >= hi) {
-        Object.assign(f, { d: hi, dir: -1, lane: -1, dwell: 2.6 });
+        Object.assign(f, { d: hi, dir: -1, lane: -1, dwell: f.span ? AWAY : 2.6 });
       } else if (f.d <= lo) {
-        Object.assign(f, { d: lo, dir: 1, dwell: r.startOpen ? 2.6 : 2.2 });
-        if (r.startOpen) f.lane = 1;
+        Object.assign(f, { d: lo, dir: 1, dwell: f.span ? AWAY : r.startOpen ? 2.6 : 2.2 });
+        if (r.startOpen || f.span) f.lane = 1;
       }
     }
   }
@@ -111,20 +125,42 @@ export async function trains({ W, scene, aniso, night, liftAt, turn }) {
     return [p[0] + ((b[1] - a[1]) / l) * lane * CAR.lane, p[1] - ((b[0] - a[0]) / l) * lane * CAR.lane];
   }
 
-  /* grown(k) is how much of carriage k is there, 0 to 1: they appear one by one in the opening and shrink away on a town page */
-  function place(grown) {
+  /* The trains of one town that stands alone keep to its own stretch of line: `t`, or null for the whole railway. Those
+     elsewhere come round to its ends, which is only done once they are out of sight. */
+  function keepTo(t) {
+    if (t === only) return;
+    only = t;
+    const share = new Map();
+    for (const f of fleet) {
+      f.span = t && span(f.r, t);
+      if (!f.span) continue;
+      const [a, b] = f.span;
+      if (f.d > a - OFF && f.d < b + OFF) continue;
+      const n = share.get(f.r) || 0;
+      share.set(f.r, n + 1);
+      const dir = f.d < a ? 1 : -1;
+      Object.assign(f, { d: dir > 0 ? a - OFF : b + OFF, dir, lane: dir, v: 0, dwell: 0.3 + n * 2.2 });
+    }
+  }
+
+  /* grown(k) is how much of carriage k is there, 0 to 1: they appear one by one in the opening and shrink away over the
+     app's map. stands(town) is how much of a town is, or with null of the country between them */
+  function place(grown, stands) {
     let any = false;
     for (const f of fleet) {
       for (let k = 0; k < CARS; k++) {
         const c = f.cars[k];
         const d = f.d + ((CARS - 1) / 2 - k) * CAR.S;
-        const z = grown(k);
+        let z = grown(k) * stands(over(f.r, d));
+        /* in and out of the cloud at the end of its line */
+        if (z && f.span) z *= clamp(Math.min(d - f.span[0], f.span[1] - d) / CAR.S + 0.35, 0, 1);
         c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4);
         any ||= c.visible;
         const q = CAR.L * CAR.K * 0.34;
         const a = onTrack(f.r, d + q, f.lane);
         const b = onTrack(f.r, d - q, f.lane);
-        const y = c.visible ? (liftAt(W.where(f.r, d + q)) + liftAt(W.where(f.r, d - q))) / 2 : 0;
+        /* one that keeps to a town rides at its height, also where its line runs out over the edge */
+        const y = c.visible && f.span ? heightOf(only) : c.visible ? (liftAt(W.where(f.r, d + q)) + liftAt(W.where(f.r, d - q))) / 2 : 0;
         c.x = (a[0] + b[0]) / 2;
         c.z = (a[1] + b[1]) / 2;
         spot.set(c.x, y + BED + 0.02, c.z);
@@ -150,8 +186,8 @@ export async function trains({ W, scene, aniso, night, liftAt, turn }) {
   const near = (p, far) => fleet.some((f) => f.cars.some((c) => c.visible && Math.hypot(c.x - p[0], c.z - p[1]) < far));
   /* lit windows at night */
   const light = () => {
-    for (const { parts } of each) for (const m of parts) for (const q of [].concat(m.material)) q.emissive.setScalar(0.012 + night.value * 0.07);
+    for (const { parts } of each) for (const m of parts) for (const q of [].concat(m.material)) q.emissive.setScalar(q.emissiveMap ? 0.07 + night.value * 0.85 : 0.012 + night.value * 0.07);
   };
-  const textures = each.flatMap(({ parts }) => parts.flatMap((m) => [].concat(m.material).flatMap((q) => q.map || [])));
-  return { drive, place, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]) };
+  const textures = each.flatMap(({ parts }) => parts.flatMap((m) => [].concat(m.material).flatMap((q) => [q.map, q.emissiveMap].filter(Boolean))));
+  return { drive, place, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]) };
 }

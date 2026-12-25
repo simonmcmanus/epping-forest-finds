@@ -3,6 +3,48 @@ import * as T from 'three';
 import { toCreasedNormals, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAR, RED, ORANGE } from './constants.js';
 import { clamp, cnv, texture } from './util.js';
+/* where its doors are along one side, and its windows between them: left edge and width */
+const DOORS = { true: [90, 300, 500], false: [90, 342, 594] };
+const GAPS = {
+  true: [
+    [14, 60],
+    [190, 96],
+    [400, 84],
+  ],
+  false: [
+    [14, 60],
+    [192, 132],
+    [444, 132],
+    [696, 58],
+  ],
+};
+/* what shines at night: the windows, over a faint light on all of the rest */
+const FAINT = '#686868';
+const LAMP = '#ffdc96';
+function glow(w, h, shine) {
+  const c = cnv(w, h);
+  const g = c.getContext('2d');
+  g.fillStyle = FAINT;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = LAMP;
+  g.beginPath();
+  shine(g);
+  g.fill();
+  return c;
+}
+const sideGlow = (cab) =>
+  glow(768, 320, (g) => {
+    for (const x of DOORS[cab]) for (const d of [8, 48]) g.roundRect(x + d, 116, 28, 74, 7);
+    for (const [x, w] of GAPS[cab]) g.roundRect(x, 116, w, 80, 9);
+  });
+const noseGlow = () =>
+  glow(256, 256, (g) => {
+    for (const x of [38, 218]) {
+      g.moveTo(x + 17, 182);
+      g.arc(x, 182, 17, 0, 7);
+    }
+    g.roundRect(112, 14, 32, 14, 3);
+  });
 function carPaint(central, cab) {
   /* one side of a carriage, nose to the right */
   const c = cnv(768, 320),
@@ -23,8 +65,7 @@ function carPaint(central, cab) {
   R(0, 250, 768, 70, central ? '#1a3f9e' : '#262a31');
   R(0, 244, 768, 8, central ? '#0d2a72' : ORANGE);
   if (!central) R(0, 78, 768, 14, ORANGE);
-  const doors = cab ? [90, 300, 500] : [90, 342, 594];
-  for (const x of doors) {
+  for (const x of DOORS[cab]) {
     R(x - 4, 92, 92, 196, '#3b1210', 6);
     R(x, 96, 84, 190, main, 5);
     R(x + 40, 96, 4, 190, 'rgba(60,0,0,.65)');
@@ -33,19 +74,7 @@ function carPaint(central, cab) {
     R(x + 11, 119, 8, 66, 'rgba(190,220,240,.35)', 4);
     R(x + 51, 119, 8, 66, 'rgba(190,220,240,.35)', 4);
   }
-  const gaps = cab
-    ? [
-        [14, 60],
-        [190, 96],
-        [400, 84],
-      ]
-    : [
-        [14, 60],
-        [192, 132],
-        [444, 132],
-        [696, 58],
-      ];
-  for (const [x, w] of gaps) {
+  for (const [x, w] of GAPS[cab]) {
     R(x - 4, 112, w + 8, 88, '#aab2bd', 12);
     R(x, 116, w, 80, '#182635', 9);
     const s = g.createLinearGradient(x, 116, x + w, 196);
@@ -145,8 +174,8 @@ export function carModel(central, cab, aniso) {
   g.addGroup(cap.start + half, half, frontFirst ? 2 : 1);
   const ph = (o) => new T.MeshPhongMaterial({ shininess: 60, specular: 0x50555c, emissive: 0x1c1e20, ...o });
   mats.push(
-    ph({ map: texture(carPaint(central, cab), aniso) }),
-    cab ? ph({ map: texture(nosePaint(central), aniso) }) : ph({ color: '#2b2f36' }),
+    ph({ map: texture(carPaint(central, cab), aniso), emissiveMap: texture(sideGlow(cab), aniso) }),
+    cab ? ph({ map: texture(nosePaint(central), aniso), emissiveMap: texture(noseGlow(), aniso) }) : ph({ color: '#2b2f36' }),
     ph({ color: '#2b2f36' }),
   );
   const m = new T.Group(),

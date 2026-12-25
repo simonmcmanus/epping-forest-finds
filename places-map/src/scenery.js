@@ -10,8 +10,10 @@ import { cnv, lerp, noise, rnd, soft, texture, trace } from './util.js';
 
 /* the colour the country fades to: by day, and at night */
 export const HAZE = [new T.Color('#dfe9e2'), new T.Color('#12181a')];
+const FIELDS = [new T.Color('#c9d6bd'), new T.Color('#222e2c')];
 const COW = 2.35;
 
+const UP = new T.Vector3(0, 1, 0);
 const SUN = [-70, 120, 55];
 const LIT = [4, 0, 14];
 /* how far a shadow runs, across and down the map, for each unit of height */
@@ -29,17 +31,38 @@ export function lights(scene, phone) {
   sun.shadow.normalBias = 0.06;
   sun.shadow.radius = 4;
   scene.add(sky, sun, sun.target);
+  /* the shadows cover the whole map, or are drawn sharper for one town standing alone: `area`, west to south, and its height */
+  const wide = { left: -85, right: 85, top: 95, bottom: -95 };
+  const eye = new T.Matrix4();
+  const spot = new T.Vector3();
+  const focus = (area, high = 0) => {
+    const c = sun.shadow.camera;
+    Object.assign(c, wide);
+    if (area) {
+      eye.lookAt(sun.position, sun.target.position, UP).setPosition(sun.position).invert();
+      const seen = [1e9, 1e9, -1e9, -1e9];
+      for (const x of [area[0], area[2]])
+        for (const z of [area[1], area[3]])
+          for (const y of [-DEPTH, high]) {
+            spot.set(x, y, z).applyMatrix4(eye);
+            [seen[0], seen[1], seen[2], seen[3]] = [Math.min(seen[0], spot.x), Math.min(seen[1], spot.y), Math.max(seen[2], spot.x), Math.max(seen[3], spot.y)];
+          }
+      Object.assign(c, { left: seen[0] - 2, bottom: seen[1] - 2, right: seen[2] + 2, top: seen[3] + 2 });
+    }
+    c.updateProjectionMatrix();
+  };
   const day = { sky: new T.Color('#f3f8ff'), earth: new T.Color('#a9b27c'), sun: new T.Color('#fff0d2') };
-  const dusk = { sky: new T.Color('#6f86b8'), earth: new T.Color('#1d2a24'), sun: new T.Color('#9db6ee') };
+  const dusk = { sky: new T.Color('#7389b8'), earth: new T.Color('#24322b'), sun: new T.Color('#a3b9ea') };
   const set = (night) => {
     sky.color.lerpColors(day.sky, dusk.sky, night);
     sky.groundColor.lerpColors(day.earth, dusk.earth, night);
-    sky.intensity = lerp(2, 0.62, night);
+    sky.intensity = lerp(2, 0.95, night);
     sun.color.lerpColors(day.sun, dusk.sun, night);
-    sun.intensity = lerp(2.1, 0.62, night);
+    sun.intensity = lerp(2.1, 1, night);
   };
   return {
     set,
+    focus,
     /* give the shadow picture's memory back; it is made again the next time it is drawn */
     release() {
       sun.shadow.map?.dispose();
@@ -99,9 +122,15 @@ export async function country(scene, aniso, turn) {
   scene.add(plain, base);
   plain.visible = base.visible = false;
   const sky = new T.Color(HAZE[0]);
+  const tone = new T.Color(FIELDS[0]);
   return {
     textures: [fields.map],
+    /* the colour of the fields as they are lit now: a town that sinks among them fades into it */
+    tone,
     light(night) {
+      tone.lerpColors(FIELDS[0], FIELDS[1], night);
+      /* darker than the land, so its shape shows */
+      fields.color.setScalar(1 - night * 0.5);
       sky.lerpColors(HAZE[0], HAZE[1], night);
       plain.material.color.copy(sky);
       scene.fog.color.copy(sky);
@@ -130,27 +159,49 @@ function housePieces() {
 
 /* most herds that can stand on one town: their clearings are drawn by the turf's own shader */
 const MEADOWS = 6;
+/* and most buildings: at night each lights the ground round it */
+const LAMPS = 3;
 
-/* each town's block of land and its houses: only wanted in the forest view. `sharp` is the fine painting of the ground,
-   and how much of it shows over the small one */
-export async function land3d({ W, groups, small, sharp, cliff, grain, turn }) {
-  const pieces = housePieces();
+/* Each town's block of land and its houses: only wanted in the 3D view. The ground's painting is one picture of all of it
+   (`map` small, `sharp` a finer one that comes up through it by `share`), and one finer still of a town on its own
+   (t.own, where `box` is the part of the whole it covers). */
+export function lands({ groups, blank, sharp, cliff, grain, turn }) {
+  /* one pair for all the houses there are */
+  const pieces = housePieces().map((p) => ({ ...p, material: new T.MeshLambertMaterial({ flatShading: true }) }));
   const sides = new T.MeshLambertMaterial({ map: cliff });
-  for (const t of W.towns) {
-    const turf = new T.MeshLambertMaterial({ map: small });
+  async function make(t) {
+    const turf = new T.MeshLambertMaterial({ map: blank });
     t.meadows = Array.from({ length: MEADOWS }, () => new T.Vector4());
+    t.lamps = Array.from({ length: LAMPS }, () => new T.Vector4());
+    t.own = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 } };
     turf.onBeforeCompile = (s) => {
       s.uniforms.grain = { value: grain };
       s.uniforms.meadow = { value: t.meadows };
+      s.uniforms.lamp = { value: t.lamps };
       s.uniforms.sharp = sharp.map;
       s.uniforms.share = sharp.share;
+      s.uniforms.own = t.own.map;
+      s.uniforms.ownBox = t.own.box;
+      s.uniforms.ownShare = t.own.share;
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform sampler2D grain,sharp;uniform float share;uniform vec4 meadow[${MEADOWS}];`)
+        .replace(
+          '#include <common>',
+          `#include <common>\nuniform sampler2D grain,sharp,own;uniform float share,ownShare;uniform vec4 ownBox,meadow[${MEADOWS}],lamp[${LAMPS}];`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `for(int i=0;i<${LAMPS};i++){vec4 m=lamp[i];if(m.w<=0.)continue;
+            vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.75;
+            float t=1.-clamp(length(d)/m.z,0.,1.);
+            totalEmissiveRadiance+=(diffuseColor.rgb*vec3(2.1,1.1,.42)+vec3(.15,.075,.02))*m.w*t*t*(3.-2.*t);}`,
+        )
         .replace(
           '#include <map_fragment>',
           `vec4 turf=vec4(0.);
-          if(share<1.)turf=texture2D(map,vMapUv);
-          if(share>0.)turf=mix(turf,texture2D(sharp,vMapUv),share);
+          if(ownShare<1.){
+            if(share<1.)turf=texture2D(map,vMapUv);
+            if(share>0.)turf=mix(turf,texture2D(sharp,vMapUv),share);}
+          if(ownShare>0.)turf=mix(turf,texture2D(own,(vMapUv-ownBox.xy)*ownBox.zw),ownShare);
           diffuseColor*=turf;
           vec2 gq=vMapUv*vec2(${GW.toFixed(1)},${GH.toFixed(1)});
           for(int i=0;i<${MEADOWS};i++){vec4 m=meadow[i];if(m.w<=0.)continue;
@@ -169,8 +220,8 @@ export async function land3d({ W, groups, small, sharp, cliff, grain, turn }) {
     await turn();
 
     t.solid = t.homes.length
-      ? pieces.map(({ geometry, colours }) => {
-          const I = new T.InstancedMesh(geometry, new T.MeshLambertMaterial({ flatShading: true }), t.homes.length);
+      ? pieces.map(({ geometry, colours, material }) => {
+          const I = new T.InstancedMesh(geometry, material, t.homes.length);
           t.homes.forEach((q, i) => I.setColorAt(i, colour.set(colours[Math.floor(q.k * 997) % 5])));
           I.castShadow = I.receiveShadow = true;
           I.visible = false;
@@ -181,11 +232,18 @@ export async function land3d({ W, groups, small, sharp, cliff, grain, turn }) {
     build(t);
     await turn();
   }
+  return {
+    make,
+    /* at night there is somebody in */
+    light(night) {
+      pieces[0].material.emissive.setRGB(0.3 * night, 0.17 * night, 0.055 * night);
+      pieces[1].material.emissive.setRGB(0.03 * night, 0.026 * night, 0.026 * night);
+    },
+  };
 }
 const matrix = new T.Matrix4();
 const colour = new T.Color();
 const turn3 = new T.Quaternion();
-const UP = new T.Vector3(0, 1, 0);
 const spot = new T.Vector3();
 const size = new T.Vector3();
 /* put every house in its place; one that is in a herd's way has no size */
@@ -212,7 +270,7 @@ export function standing(t, { W, art, sizes, group, night }) {
   for (const m of t.marks) {
     const [w, h] = sizes[m.id];
     m.W = (m.H * w) / h;
-    m.mesh = cutouts(art.texture(m.id), [{ x: m.q[0], y: m.q[1], h: m.H, w: m.W, z0: -m.H * 0.012, tone: 1.02 }], { night });
+    m.mesh = cutouts(art.texture(m.id), [{ x: m.q[0], y: m.q[1], h: m.H, w: m.W, z0: -m.H * 0.012, tone: 1.02 }], { night, panes: m.panes || [] });
     m.mesh.renderOrder = 4;
     m.mesh.visible = false;
     m.pop = 1;
@@ -241,41 +299,66 @@ export function pasture(h, { art, group, night }) {
   group.add(h.shade, h.mesh);
 }
 
-/* cloud banks where the lines leave the map */
-export function banks({ scene, W, groups, aniso, night }) {
+/* Cloud banks where the lines leave the map, and small ones at the edges of a town that stands alone. `stands(town)`,
+   given to each frame, is how much of a town is there, or with null of the country between them. */
+export function banks({ scene, W, groups, ends, aniso, night }) {
   const puff = texture(cloudPaint(), aniso);
-  const ends = [];
   const puffs = [];
-  for (const r of W.routes) {
-    if (r.n === 'roding') continue;
-    const at = [];
-    if (r.n !== 'wanstead') at.push([r.len - 1, 1]);
-    if (r.startOpen) at.push([0, 0.62]);
-    for (const [d, z] of at) {
-      const p = W.where(r, d);
-      const small = z < 1;
-      ends.push({ p, small });
-      const items = [];
-      for (let i = 0; i < 11; i++) {
-        const a = i * 2.4;
-        const rr = (0.4 + i * 0.5) * z;
-        items.push({
-          x: p[0] + Math.cos(a) * rr,
-          y: p[1] + Math.sin(a) * rr * 0.8 + 0.6,
-          h: (5.6 + rnd(i, 2) * 2.4) * z,
-          w: (9 + rnd(i, 3) * 3.4) * z,
-          z0: small ? 0.25 : -2.6 * z,
-          flip: i % 2,
-        });
-      }
-      items.sort((a, b) => a.y - b.y);
-      const c = cutouts(puff, items, { cloud: true, solid: small, sway: 0.35, night });
-      c.renderOrder = 5;
-      c.visible = false;
-      puffs.push(c);
-      const own = W.townOf(p);
-      (own ? groups[own.i] : scene).add(c);
+  /* `z` is its size; `low` sinks a big one round the end of the viaduct */
+  function bank(p, z, town, low) {
+    const items = [];
+    for (let i = 0; i < 11; i++) {
+      const a = i * 2.4;
+      const rr = (0.4 + i * 0.5) * z;
+      items.push({
+        x: p[0] + Math.cos(a) * rr,
+        y: p[1] + Math.sin(a) * rr * 0.8 + 0.6,
+        h: (5.6 + rnd(i, 2) * 2.4) * z,
+        w: (9 + rnd(i, 3) * 3.4) * z,
+        z0: low ? -2.6 * z : 0.25,
+        flip: i % 2,
+      });
     }
+    items.sort((a, b) => a.y - b.y);
+    const mesh = cutouts(puff, items, { cloud: true, solid: !low, sway: 0.35, night });
+    mesh.renderOrder = 5;
+    mesh.visible = false;
+    (town ? groups[town.i] : scene).add(mesh);
+    const c = { mesh, town };
+    puffs.push(c);
+    return c;
   }
-  return { ends, puffs };
+  return {
+    puffs,
+    texture: puff,
+    forest() {
+      for (const r of W.routes) {
+        if (r.n === 'roding') continue;
+        const at = [];
+        if (r.n !== 'wanstead') at.push([r.len - 1, false]);
+        if (r.startOpen) at.push([0, true]);
+        for (const [d, small] of at) {
+          const p = W.where(r, d);
+          ends.push({ p, small });
+          bank(p, small ? 0.62 : 1, W.townOf(p) || null, !small);
+        }
+      }
+    },
+    /* only there while the town is by itself */
+    edges(t) {
+      const seen = [];
+      for (const r of W.routes) {
+        if (!r.trains) continue;
+        for (const s of r.runs) {
+          if (s.t !== t) continue;
+          for (const d of [s.a, s.b]) {
+            const p = W.where(r, d);
+            if (d < 1 || seen.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) continue;
+            seen.push(p);
+            bank(p, 0.42, t, false).alone = true;
+          }
+        }
+      }
+    },
+  };
 }

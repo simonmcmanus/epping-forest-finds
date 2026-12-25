@@ -1,6 +1,12 @@
 /* Cut-out paintings that always face us, sharing the scene's depth so they sit in front of and behind each other.
-   Pictures are held the right way up (flipY off, so they can be decoded off the main thread) and turned over here. */
+   Pictures are held the right way up (flipY off, so they can be decoded off the main thread) and turned over here.
+   `panes` makes it a building: at night it is floodlit from the ground and its windows are lit (data/panes.json). */
 import * as T from 'three';
+const PANES = 16;
+const panesOf = (list) => Array.from({ length: PANES }, (_, i) => new T.Vector4(...(list[i] || [2, 2, 2, 2])));
+/* the light of the night on a painting: moonlight on the trees and cows, floodlights on a building */
+const MOON = 'k*mix(vec3(1.),vec3(.34,.43,.5),night)';
+const FLOOD = `mix(k,mix(k*mix(1.12,.8,smoothstep(0.,1.,hh))/mix(.72,1.06,smoothstep(0.,.45,hh))*vec3(1.02,.87,.68),vec3(1.,.63,.2)*1.08,glass()),night)`;
 export function cutouts(tex, items, o = {}) {
   const geo = new T.InstancedBufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3));
@@ -39,6 +45,7 @@ export function cutouts(tex, items, o = {}) {
       give: { value: 0 },
       op: { value: 1 },
       night: o.night || { value: 0 },
+      ...(o.panes ? { panes: { value: panesOf(o.panes) } } : {}),
     },
     transparent: !!o.cloud,
     depthWrite: !o.cloud,
@@ -61,8 +68,11 @@ export function cutouts(tex, items, o = {}) {
       vec3 a=at.xyz+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
       vec3 p=a+r*(position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*position.y*at.w*gr*pop*(1.+give+kb);vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform sampler2D map;uniform float dim,op,night;varying vec2 vUv;varying float tone,hh;
-      void main(){vec4 c=texture2D(map,vUv);${o.cloud ? 'c.a*=op;if(c.a<.004)discard;' : 'float a=c.a;a=clamp((a-.42)/max(fwidth(a),.0001)+.5,0.,1.);if(a<.02)discard;c.a=a;'}
-      vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh))*${o.cloud ? '0.+1.' : '1.'};k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.cloud ? 'c.rgb*mix(vec3(1.),vec3(.1,.125,.17),night)' : 'k*mix(vec3(1.),vec3(.17,.24,.38),night)'};gl_FragColor=vec4(k,c.a);
+      ${o.panes ? `uniform vec4 panes[${PANES}];vec4 c;
+      float glass(){float w=0.;for(int i=0;i<${PANES};i++){vec4 p=panes[i];w=max(w,step(p.x,vUv.x)*step(vUv.x,p.z)*step(p.y,vUv.y)*step(vUv.y,p.w));}
+        return w*smoothstep(.13,.04,dot(c.rgb,vec3(.3,.59,.11)));}` : 'vec4 c;'}
+      void main(){c=texture2D(map,vUv);${o.cloud ? 'c.a*=op;if(c.a<.004)discard;' : 'float a=c.a;a=clamp((a-.42)/max(fwidth(a),.0001)+.5,0.,1.);if(a<.02)discard;c.a=a;'}
+      vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh))*${o.cloud ? '0.+1.' : '1.'};k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.cloud ? 'c.rgb*mix(vec3(1.),vec3(.16,.19,.25),night)' : o.panes ? FLOOD : MOON};gl_FragColor=vec4(k,c.a);
 #include <colorspace_fragment>
       }`,
   });
