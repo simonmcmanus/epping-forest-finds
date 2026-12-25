@@ -512,9 +512,13 @@ test.describe("The 3D Places map, real engine", () => {
         });
       }, [shot.toString("base64"), points.map((at) => [at[0] + x * ppu, at[1] + y * ppu, width * ppu, height * ppu].map(Math.round))]);
     };
-    // The very end of each line is under cloud, all round.
+    // The very end of each line is under cloud, all round, once the names and their pointers over it are out of the way.
+    await page.addStyleTag({ content: ".places-map-3d-names { visibility: hidden }" });
     for (const { cloud } of await count(ends, [-1.5, -0.8, 3, 1.6])) expect(cloud).toBeGreaterThan(0.85);
-    for (const { brick } of await count(ends, [-3, 0, 6, 5.5])) expect(brick).toBe(0);
+    // Under the one beyond Wanstead is the land itself, with its trees and houses.
+    const open = ends.filter(([x, y]) => !land.some((ring) => within([x, y + 5.5 * ppu], ring)));
+    expect(open).toHaveLength(4);
+    for (const { brick } of await count(open, [-3, 0, 6, 5.5])) expect(brick).toBe(0);
   });
 
   // How tall a town's buildings are against its land.
