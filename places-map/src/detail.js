@@ -356,6 +356,7 @@ async function lamps(ways, poly, uniforms, turn, beside) {
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(at, 3));
+  /* a little nearer to the camera than it stands, or the ground in front of it would cut the lower half of its glow off */
   const m = new T.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -365,7 +366,7 @@ async function lamps(ways, poly, uniforms, turn, beside) {
     blendDst: T.OneFactor,
     blendSrcAlpha: T.ZeroFactor,
     blendDstAlpha: T.OneFactor,
-    vertexShader: `uniform float dusk,come,size;varying float much;void main(){much=position.y*dusk*come;gl_Position=projectionMatrix*modelViewMatrix*vec4(position.x,.05,position.z,1.);gl_PointSize=much>0.01?size*(.6+.4*position.y):0.;}`,
+    vertexShader: `uniform float dusk,come,size;varying float much;void main(){much=position.y*dusk*come;vec4 at=modelViewMatrix*vec4(position.x,.05,position.z,1.);at.xyz*=1.-.24/length(at.xyz);gl_Position=projectionMatrix*at;gl_PointSize=much>0.01?size*(.6+.4*position.y):0.;}`,
     fragmentShader: `varying float much;void main(){float d=1.-min(1.,length(gl_PointCoord-.5)*2.);if(d<=0.)discard;gl_FragColor=vec4(vec3(1.,.62,.24)*(d*d*.42+pow(d,9.)*1.1)*much,0.);}`,
   });
   return new T.Points(g, m);

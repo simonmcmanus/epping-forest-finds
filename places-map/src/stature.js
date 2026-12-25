@@ -15,7 +15,7 @@ export const landmark = (ppu, far, town) => share(ppu, far, town, 0.34, 0.66, 0.
 /* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.6, 0.98, 0.05);
 /* the railway and its trains, down to their real width */
-export const line = (ppu, far, town) => share(ppu, far, town, 0.47, 1.12, 0.058);
+export const line = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058);
 /* how much of a town's own streets, houses and trees is there */
 export const fineness = (ppu, far) => smooth(1.6, 2.4, ppu / far);
 /* the few large trees that stand for a wood, until its own come up */
