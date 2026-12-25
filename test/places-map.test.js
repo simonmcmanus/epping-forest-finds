@@ -21,7 +21,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   const calls = [];
   const moves = [];
   const timers = new Map();
+  const listeners = [];
   let timerId = 0;
+  let arrive = null;
   // What the engine has made so far: a town's own page takes less than the whole forest.
   const made = new Set();
   const map = {
@@ -30,7 +32,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     prepare: async (slug) => {
       calls.push(["prepare", slug]);
       if (missing || (!slug && forest === "missing")) throw new Error("a picture did not arrive");
-      if (!slug && forest === "later") return new Promise(() => {});
+      if (!slug && forest === "later") {
+        await new Promise((resolve, reject) => { arrive = (error) => (error ? reject(error) : resolve()); });
+      }
       made.add(slug);
       return true;
     },
@@ -44,7 +48,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     monuments: (slug) => (slug === "loughton" ? [{ id: "hall", link: "/find/hall/" }] : []),
     hit: () => null,
     hover: () => {},
-    fresh: () => {},
+    fresh: () => { calls.push(["fresh"]); },
   };
   for (const name of ["resize", "destroy", "companion", "mapDrawn"]) map[name] = (...args) => { calls.push([name, ...args]); };
   for (const name of ["open", "enter", "leave"]) {
@@ -72,11 +76,13 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     state: { dataLoaded: true, townChoosing: false, townSlug: null, walksPage: false, viewportAnimationFrame: null, selected: null, viewport: { scale: 200, tx: 20, ty: 40 }, cows: [], userLocation: null },
     els: {
       canvas: { style: {}, addEventListener: () => {} },
-      inspector: { getBoundingClientRect: () => ({ left: 0, top: 400, width: 400, height: 400 }), classList: { contains: () => false } },
+      inspector: { getBoundingClientRect: () => ({ left: 0, top: 800 - context.panel, width: 400, height: context.panel }), classList: { contains: (name) => name === "minimized" && context.panel < 100 } },
       mapStage: stage,
     },
     document: {
       currentScript: null,
+      visibilityState: "visible",
+      addEventListener: (type, run) => listeners.push([type, run]),
       getElementById: () => stage,
       createElement: (tag) => (tag === "canvas"
         ? { getContext: () => (webgl2 ? { RENDERER: 1, getExtension: (name) => (name === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL: 2 } : null), getParameter: () => renderer } : null) }
@@ -90,7 +96,10 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     prefersReducedMotion: () => calm,
     tiltActive: () => false,
     navigationMapRotationDegrees: () => 0,
-    bestVisibleCanvasRect: () => ({ x: 0, y: 0, width: 800, height: 800 }),
+    // As the app's own: what the panel covers is held until it is dropped.
+    bestVisibleCanvasRect: () => ({ x: 0, y: 0, width: 800, height: 2 * (800 - (context.held = context.held ?? context.panel)) }),
+    dropFrameOverlapRect: () => { context.held = undefined; },
+    panel: 400,
     pixelRatio: () => 2,
     mapEmojiScale: () => 1,
     aheadPinScale: () => 1,
@@ -129,6 +138,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   };
   vm.createContext(context);
   vm.runInContext(SOURCE, context);
+  vm.runInContext("wirePlacesMap3d()", context);
   const run = (code) => vm.runInContext(code, context);
   // A draw: what the renderer does after each frame, then everything it sets going.
   const settle = async () => {
@@ -137,13 +147,16 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     for (const [id, timer] of [...timers]) if (timer.ms < 1000) { timers.delete(id); timer.run(); }
     for (let i = 0; i < 6; i += 1) await tick();
   };
-  // The town's page has been up long enough for the forest behind it to be made.
-  const linger = async () => { [...timers.values()].find((timer) => timer.ms === 3000).run(); await tick(); await tick(); };
   const show = async (url) => { context.goTo(url); await settle(); };
+  // Into a town from the forest, which is there to go back to.
+  const enter = async (slug) => { await show("/places/"); await land(); context.chooseTown(slug); await settle(); };
+  // Everything that was waiting for time to pass, however long.
+  const wait = async () => { for (const [id, timer] of [...timers]) { timers.delete(id); timer.run(); } await tick(); await tick(); };
+  const comeBack = async () => { listeners.filter(([type]) => type === "visibilitychange").forEach(([, run]) => run()); await settle(); };
   // Copied out of the vm realm so deep equality compares values.
   const moved = () => JSON.parse(JSON.stringify(calls.filter(([name]) => ["open", "enter", "leave", "companion", "hide"].includes(name))));
   const land = async () => { moves.forEach((move) => move.resolve()); await tick(); await tick(); };
-  return { context, calls, map, moves, timers, run, settle, show, linger, moved, land, stage, host: () => host };
+  return { context, calls, map, moves, timers, run, settle, show, enter, wait, comeBack, moved, land, stage, host: () => host, arrive: (error) => arrive(error) };
 }
 
 test("the 3D map is used with WebGL2 on real hardware, and stays 2D otherwise", async () => {
@@ -223,30 +236,74 @@ test("leaving the forest for any other screen paints the 2D map before the fores
   }
 });
 
-test("a town page needs only its own land; the forest behind it is made once the page has been up a while", async () => {
-  const app = harness({ forest: "later" });
+test("a town page opened directly never has the forest made behind it, however long it is up", async () => {
+  const app = harness();
   await app.show("/places/loughton/");
   assert.equal(app.stage.dataset.mode, "town");
+  await app.wait();
+  await app.settle();
   assert.deepEqual(app.calls.filter(([name]) => name === "prepare"), [["prepare", "loughton"]]);
-  await app.linger();
-  assert.deepEqual(app.calls.filter(([name]) => name === "prepare").at(-1), ["prepare", null]);
-  // Places before it is there: the 2D towns map, with nothing of the town's left over it.
+  assert.equal(app.stage.dataset.mode, "town");
+});
+
+test("from a town page opened directly, Places is the 2D towns map until the forest is there, which then comes with no opening", async () => {
+  const app = harness({ forest: "later" });
+  await app.show("/places/loughton/");
   app.run("placesMapLeave()");
   await app.show("/places/");
   await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
   assert.equal(app.run("placesMapCovering()"), false);
+  assert.deepEqual(app.calls.filter(([name]) => name === "prepare").at(-1), ["prepare", null]);
+  app.arrive();
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "forest");
+  assert.deepEqual(app.moved(), [["companion", "loughton"], ["hide", {}], ["open", { animate: false }]]);
 });
 
-test("a forest that cannot be made behind a town page leaves that page's companion alone", async () => {
-  const app = harness({ forest: "missing" });
+test("a forest that cannot be made for a reader who has gone on to another screen takes nothing from it", async () => {
+  for (const url of ["/places/loughton/", "/nearby"]) {
+    const app = harness({ forest: "later" });
+    await app.show("/places/");
+    await app.show(url);
+    app.arrive(new Error("a picture did not arrive"));
+    await app.settle();
+    await app.show("/places/loughton/");
+    assert.equal(app.stage.dataset.mode, "town", url);
+    assert.equal(app.calls.some(([name]) => name === "destroy"), false, url);
+  }
+});
+
+test("a forest that takes longer to make than the 3D map is kept for is still shown", async () => {
+  const app = harness({ forest: "later" });
   await app.show("/places/loughton/");
-  await app.linger();
-  assert.equal(app.stage.dataset.mode, "town");
-  assert.equal(app.calls.some(([name]) => name === "destroy"), false);
+  await app.show("/nearby");
   await app.show("/places/");
+  await app.wait();
+  assert.equal(app.calls.some(([name]) => name === "destroy"), false);
+  app.arrive();
   await app.settle();
-  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.stage.dataset.mode, "forest");
+});
+
+test("a town page has the engine look at the cows again each time the app draws", async () => {
+  const app = harness();
+  await app.show("/places/loughton/");
+  app.calls.length = 0;
+  await app.settle();
+  assert.deepEqual(app.calls.filter(([name]) => name === "fresh"), [["fresh"]]);
+});
+
+test("the forest is framed again round a panel made small, though the 2D map under it is not painted", async () => {
+  const app = harness();
+  await app.show("/places/");
+  app.map.covering = true;
+  assert.equal(app.host().insets().bottom, 400);
+  app.context.panel = 60;
+  app.run("placesMap3d.measuredAt = -Infinity");
+  await app.settle();
+  assert.equal(app.host().insets().bottom, 60);
+  assert.equal(app.calls.some(([name]) => name === "resize"), true);
 });
 
 test("a tap on a town opens its page with one haptic tick and the move in, then the companion stays", async () => {
@@ -308,22 +365,19 @@ test("the engine is told where the pins and clusters were last painted, in CSS p
 
 test("from a town back to the forest plays the move backwards, keeping the town picture until it lands", async () => {
   const app = harness();
-  await app.show("/places/loughton/");
-  await app.linger();
-  assert.deepEqual(app.moved(), [["companion", "loughton"]]);
+  await app.enter("loughton");
   app.run("placesMapLeave()");
   app.context.goTo("/places/");
   assert.equal(app.run("placesMapCovering()"), true);
   await app.settle();
-  assert.deepEqual(app.moved().map(([name]) => name), ["companion", "leave"]);
+  assert.deepEqual(app.moved().map(([name]) => name), ["open", "enter", "leave"]);
   await app.land();
   assert.equal(app.run("placesMapCovering()"), false);
 });
 
 test("a town with no move back still ends on the forest", async () => {
   const app = harness();
-  await app.show("/places/loughton/");
-  await app.linger();
+  await app.enter("loughton");
   app.run("placesMapLeave()");
   app.context.goTo("/places/");
   app.moves.at(-1).resolve(false);
@@ -347,8 +401,7 @@ test("any other way out of a town page fades the 3D map off", async () => {
 
 test("Back and Forward in quick succession end on the screen the app is on", async () => {
   const app = harness();
-  await app.show("/places/loughton/");
-  await app.linger();
+  await app.enter("loughton");
   app.run("placesMapLeave()");
   app.context.goTo("/places/");
   await app.show("/places/loughton/");
@@ -406,6 +459,35 @@ test("a lost context, or turning 3D view off, removes the 3D map", async () => {
   await off.settle();
   assert.equal(off.calls.filter(([name]) => name === "destroy").length, 1);
   assert.equal(off.stage.dataset.mode, "hidden");
+});
+
+test("a graphics context lost in the background is asked for once more when the page is back, and not again", async () => {
+  const app = harness();
+  const lose = async () => { app.host().onError(Object.assign(new Error("context lost"), { lost: true })); await app.settle(); };
+  const created = () => app.calls.filter(([name]) => name === "create").length;
+  await app.show("/places/");
+  await lose();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(created(), 1);
+  await app.comeBack();
+  assert.equal(app.stage.dataset.mode, "forest");
+  await lose();
+  await app.comeBack();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(created(), 2);
+  // Some phones only say so once the page is back.
+  const late = harness();
+  await late.show("/places/");
+  await late.comeBack();
+  late.host().onError(Object.assign(new Error("context lost"), { lost: true }));
+  await late.settle();
+  assert.equal(late.stage.dataset.mode, "forest");
+  // Any other failure would only fail again.
+  const broken = harness();
+  await broken.show("/places/");
+  broken.host().onError(new Error("a mistake in the drawing"));
+  await broken.comeBack();
+  assert.equal(broken.stage.dataset.mode, "hidden");
 });
 
 test("the GPU memory is given back after a while away, and the 3D map is made again on return", async () => {

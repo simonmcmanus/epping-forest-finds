@@ -12,8 +12,8 @@
 const PLACES_MAP_SCRIPT = typeof document !== "undefined" && document.currentScript ? document.currentScript.getAttribute("src") : "js/places-map.js";
 // How long the person is away from Places and the town pages before the GPU memory is given back.
 const PLACES_MAP_RELEASE_MS = 60000;
-// How long a town's page has been up before the forest is made ready behind it.
-const PLACES_MAP_IDLE_MS = 3000;
+// How soon after the page is back in view a lost graphics context still counts as lost while it was away.
+const PLACES_MAP_BACK_MS = 5000;
 const PLACES_MAP_SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|basic render/i;
 
 const placesMap3d = {
@@ -24,7 +24,9 @@ const placesMap3d = {
   opened: false, move: 0, leaving: false, forced: false, under: "",
   // The click that is about to change the screen: the engine's move follows once the app has changed it.
   tap: null,
-  release: 0, idle: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, marks: null,
+  // The graphics context was lost, and whether the one more try has been made; when the page last came back into view.
+  lost: false, retried: false, backAt: -Infinity,
+  release: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, marks: null,
   // The markers the 2D map last painted: the engine clears its trees from over them.
   painted: [],
   // Pointers down anywhere on the page.
@@ -72,6 +74,7 @@ function placesMapSync() {
   s.tap = null;
   if (!map3dPreferenceOn()) { placesMapRemove(); return; }
   const screen = placesMapScreen();
+  placesMapKeep(screen !== "none");
   if (!s.map) {
     if (screen !== "none") placesMapLoad();
     return;
@@ -113,15 +116,24 @@ function placesMapSync() {
   requestDraw();
 }
 
+// The GPU memory is given back once neither the forest nor a town's page has been the screen for a while. While one is,
+// even one whose 3D is still being made, nothing is taken away.
+function placesMapKeep(wanted) {
+  const s = placesMap3d;
+  if (!wanted && s.map) { s.release = s.release || setTimeout(placesMapRemove, PLACES_MAP_RELEASE_MS); return; }
+  clearTimeout(s.release);
+  s.release = 0;
+}
+
 // Has the engine make what a screen needs (a town's slug, or null for the forest), then shows it if it is still wanted.
-function placesMapPrepare(slug, options) {
+function placesMapPrepare(slug) {
   const { map } = placesMap3d;
-  map.prepare(slug, options).then((made) => {
+  map.prepare(slug).then((made) => {
     if (made && placesMap3d.map === map) placesMapSchedule();
   }, () => {
     if (placesMap3d.map !== map) return;
-    // The forest behind a town page: that page is whole without it, and it is asked for again when Places is opened.
-    if (placesMap3d.mode.startsWith("town:")) return;
+    // The reader has gone on to another screen, which may be whole without it. It is asked for again when it is wanted.
+    if (placesMapScreen() !== (slug ? `town:${slug}` : "forest")) return;
     // Something did not arrive. The 2D map is already there; nothing to tell the reader.
     placesMap3d.failed = true;
     placesMapRemove();
@@ -131,17 +143,15 @@ function placesMapPrepare(slug, options) {
 function placesMapShow(mode) {
   const s = placesMap3d;
   const stage = placesMapStage();
-  clearTimeout(s.release);
-  clearTimeout(s.idle);
   s.mode = mode;
   s.move += 1;
   s.leaving = false;
   s.marks = null;
   stage.dataset.mode = mode.startsWith("town:") ? "town" : mode;
   if (mode.startsWith("town:")) {
-    if (typeof s.map.monuments === "function") s.marks = new Set(s.map.monuments(mode.slice("town:".length)).map((mark) => mark.link));
-    // The way back to the forest is made ready once the town's page has been up, and still, for a moment.
-    if (!s.map.has(null)) s.idle = setTimeout(() => { if (s.map && s.mode === mode) placesMapPrepare(null, { shown: false }); }, PLACES_MAP_IDLE_MS);
+    s.marks = new Set(s.map.monuments(mode.slice("town:".length)).map((mark) => mark.link));
+    // The opening is for a reader who starts at Places. One who comes there from a town's page finds the forest standing.
+    s.opened = true;
   }
   s.size = "";
   placesMapMeasure();
@@ -163,9 +173,6 @@ function placesMapHide(tap) {
   stage.dataset.mode = "leaving";
   const gone = () => { if (move === s.move) stage.dataset.mode = "hidden"; };
   Promise.resolve(s.map.hide({ link: tap ? tap.link : undefined })).then(gone, gone);
-  clearTimeout(s.release);
-  clearTimeout(s.idle);
-  s.release = setTimeout(placesMapRemove, PLACES_MAP_RELEASE_MS);
   requestDraw();
 }
 
@@ -174,8 +181,8 @@ function placesMapRemove() {
   if (!s.map) return;
   const map = s.map;
   if (s.mode !== "hidden") placesMapHide();
-  clearTimeout(s.release);
   s.map = null;
+  placesMapKeep(false);
   s.move += 1;
   map.destroy();
   placesMapStage().dataset.mode = "hidden";
@@ -254,6 +261,8 @@ function placesMapMeasure() {
   if (size === s.size) return false;
   s.size = size;
   const dpr = pixelRatio();
+  // The panel's footprint is held from one paint of the 2D map to the next, and under the forest there are none.
+  dropFrameOverlapRect();
   const free = bestVisibleCanvasRect({ assumeInspectorOpen: !els.inspector.classList.contains("minimized") });
   s.insets = {
     left: free.x / dpr,
@@ -281,8 +290,24 @@ function placesMapHost() {
     cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cow.serialNo })),
     onTown: (slug, at) => placesMapOpenTown(slug, at),
     busy: placesMapBusy,
-    onError: () => { placesMap3d.failed = true; placesMapRemove(); },
+    onError: (error) => {
+      const s = placesMap3d;
+      s.failed = true;
+      s.lost = Boolean(error && error.lost);
+      placesMapRemove();
+      // A phone takes the context from a page in the background, and may only say so once the page is back.
+      if (performance.now() - s.backAt < PLACES_MAP_BACK_MS) placesMapRetry();
+    },
   };
+}
+
+// One more try after a lost context. A device that loses it again keeps the 2D map.
+function placesMapRetry() {
+  const s = placesMap3d;
+  if (!s.lost || s.retried) return;
+  s.retried = true;
+  s.failed = false;
+  placesMapSchedule();
 }
 
 function placesMapOpenTown(slug, at) {
@@ -312,7 +337,6 @@ async function placesMapBuild() {
       const map = await window.PlacesMap3d.create(placesMapHost());
       if ((loadedTowns() || []).every((town) => map.slugs.includes(town.slug))) {
         s.map = map;
-        s.release = setTimeout(placesMapRemove, PLACES_MAP_RELEASE_MS);
       } else {
         s.failed = true;
         map.destroy();
@@ -399,6 +423,11 @@ function wirePlacesMap3d() {
     observer.observe(placesMapStage());
   }
   if (window.ForestFindsTheme) window.ForestFindsTheme.onChange(() => { if (placesMap3d.map) placesMap3d.map.resize(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    placesMap3d.backAt = performance.now();
+    placesMapRetry();
+  });
   // A download that failed for want of signal is worth one more go when it comes back.
   window.addEventListener("online", () => { if (!placesMap3d.map) { placesMap3d.failed = false; placesMapSchedule(); } });
 }

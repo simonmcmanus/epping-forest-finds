@@ -1015,8 +1015,11 @@ function drawFrame() {
       && typeof tiltBetaInMotion === "function" && tiltBetaInMotion()) {
     startCompassSmoothing();
   }
-  // Wholly hidden under the 3D Places map: nothing here would be seen.
-  if (typeof placesMapCovering === "function" && placesMapCovering()) return;
+  // Wholly hidden under the 3D Places map: nothing here would be seen. The panel's footprint is still read afresh.
+  if (typeof placesMapCovering === "function" && placesMapCovering()) {
+    if (typeof dropFrameOverlapRect === "function") dropFrameOverlapRect();
+    return;
+  }
   if (typeof prepareCanvasForDraw === "function") prepareCanvasForDraw();
   // Before any pin is painted: a marker pause whose transition has gone must not hide the pins.
   if (typeof reconcileMarkerPauses === "function") reconcileMarkerPauses();
