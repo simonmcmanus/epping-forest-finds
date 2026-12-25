@@ -1044,8 +1044,8 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 }
 
 /* The 3D Places map (js/places-map.js): the engine's canvases, over the 2D map and under every panel, bar and card.
-   It takes the pointer only while it is the whole forest; on a town page the 2D map keeps its gestures. While it is
-   "leaving" it is still fading off. */
+   It takes the pointer only while it is all there is to see, the whole forest or one town raised by itself; over the 2D map
+   that keeps its gestures. While it is "leaving" it is still fading off. */
 .places-map-stage {
   position: absolute;
   inset: 0;
@@ -1054,4 +1054,5 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   pointer-events: none;
 }
 .places-map-stage[data-mode="hidden"] { visibility: hidden; }
-.places-map-stage[data-mode="forest"] { pointer-events: auto; touch-action: none; }
+.places-map-stage[data-mode="forest"],
+.places-map-stage[data-mode="town"] { pointer-events: auto; touch-action: none; }

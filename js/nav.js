@@ -2099,8 +2099,7 @@ function setupSearchAndNavHandlers() {
     const chipLink = event.target.closest("a[data-town-chip]");
     if (chipLink && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      navigateInApp(chipLink.getAttribute("href"));
-      setOverviewFilters([chipLink.dataset.townChip], { persist: false });
+      openTownChip(chipLink.getAttribute("href"), chipLink.dataset.townChip);
       return;
     }
     // Any plain in-app link rendered into the inspector (nearbySectionsHtml's category/
@@ -2120,6 +2119,12 @@ function setupSearchAndNavHandlers() {
     if (!button) return;
     focusOverviewItem(button.dataset.overviewType, button.dataset.overviewKey);
   });
+}
+
+// A town's Nearby list with one chip on (its Trees tile, and the trees of its 3D picture).
+function openTownChip(href, chip) {
+  navigateInApp(href);
+  setOverviewFilters([chip], { persist: false });
 }
 
 // Re-reads state.nearestTree (the loading/status "nearest tree" readout) from whatever the
