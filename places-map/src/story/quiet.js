@@ -5,6 +5,9 @@ export const leader = () => ({ has: () => false, drive: () => {}, hold: () => {}
 export const story = () => ({
   on: false,
   names: 1,
+  asleep: false,
+  waking: false,
+  called: () => 1,
   ready: () => {},
   unrest: () => {},
   dress: () => {},

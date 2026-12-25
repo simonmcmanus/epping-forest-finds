@@ -257,22 +257,46 @@ nothing on them is held back or faded any more. Without JavaScript, or if `story
 load, the walks card has its three tiles as plain names and lengths, and none of
 its buttons.
 
-**The still before the 3D.** A device that will draw the forest, and does not ask
-for reduced motion, shows the flat land the opening begins from instead,
-`/data/places-map/still/land-{phone,tall,wide}-{light,dark}.webp`; if the 3D
-fails, the standing forest comes back. Either picture lies where the 3D's first
-frame has the land, so nothing jumps as the 3D takes its place: `story.css` puts it
-in the room that `clear(0)` in `story.js` gives the opening, as large as the engine
-makes it there. On a wide screen with reduced motion the 3D appears turned, which
-the picture is not.
+**The still before the 3D.** The page opens on the whole forest, standing, on
+every device: the same picture where the 3D is going to come. As it arrives it
+grows up from its foot with a light spring in about half a second (CSS only, not
+with reduced motion). It is the first picture asked for. `story.css` puts it in
+the room that `clear(0)` in `story.js` gives the opening. The flat `land-*`
+pictures in the same folder are the app's, and this page never shows them.
 
-**When it starts.** After the page has loaded and the browser is idle (at most
-3 seconds later), and only if the device passes the same checks as the app's
-3D map (`supported()` in `story.js`). The camera's room is made before the first
-paint, so nothing jumps when the forest takes over from the still. The land lies
-flat and then town after town springs up, unless reduced motion is on or the
-reader has already scrolled more than a screen and a half down, when the forest
-appears complete.
+**When it starts.** The page's head checks the device as the app's 3D map does
+(`supported()` in `index.html`: no data saving, WebGL 2, no software drawing),
+makes room for the camera before the first paint, and asks for `forest-3d.js` at
+once, at low priority. `story.js` starts it as soon as the page has been painted,
+without waiting for the page to finish loading, and asks for the painted ground,
+the trees, the clouds and the cows meanwhile. The forest is shown once all that
+stands in the still is there. The lists of the later stops (`grid.json`,
+`towns.json`, `walks.json`) and the tagged oak's painting come after that, and
+nothing waits for them: a stop has its signs or figures as soon as its list is
+there, and one that does not come is asked for again when it is next wanted.
+
+**It takes over unseen, and wakes.** The first 3D frame has the land exactly
+where the still has it (`asStill()` in `story.js`) and fades in over it in 0.3
+seconds. Then the forest wakes up, once, in about a second and a half
+(`places-map/src/story/wave.js`): from the south to the north each town hops a
+little, its trees ripple and its name comes out, and the trains set off. On a wide
+screen the camera turns meanwhile to where the opening rests. There is none of it
+with reduced motion, or for a reader who has scrolled on: the camera takes them
+from the still's view to their stop.
+
+**The keyboard.** With the 3D up, Down, Space and Page Down go to the next stage,
+and Up, Shift with Space and Page Up to the one before. The stages are the stops
+in their order. The page glides to where the stage's card waits (at once with
+reduced motion), and where stops share a card its tab is picked as well. A press
+on the way goes one further, and a key that is held down goes on a stage every
+0.7 seconds. From between two stages the card that is on comes into view first,
+and a card taller than the screen is read to its end before the next stage. From
+the sign-up on the keys are the browser's own, and Up from just below it comes
+back to it. The keys are left alone with Ctrl, Alt or Meta, in a field, a select, an open
+dialog or the cookie banner; Space on a button, a link or a summary; and the
+arrows in the row of the other walks. “Scroll to explore” is a link to the first
+stage that does the same, 44px to press, and without the script a plain link down
+the page. Focus stays where it is, and the status line gives the stage's heading.
 
 **The camera goes by itself.** A beat is reached when its top has come above a
 line 70% down the screen where the card is under the forest, and 55% down where
@@ -354,8 +378,8 @@ takes it away.
 the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
 files, and its still pictures) and `assets/home/forest-3d.js`, a bundle of its
 own made from the same source as the app's 3D map. It runs nothing under `/js/`
-or `/css/`. The 3D files are fetched only once the 3D starts: after the page has
-loaded, never with data saving, without WebGL2 or on software drawing.
+or `/css/`. The 3D files are never asked for with data saving, without WebGL2 or
+on software drawing.
 `forest-3d.js` is built, never edited by hand.
 
 **A head start for the app.** Once the 3D is up and the reader has gone past the
@@ -395,7 +419,7 @@ click. `prefers-reduced-motion: reduce` turns all of it off.
 **The opening** is set as the approved prototype has it. The header (the brand
 mark and name, and “The Ledger” → `/reports/`) lies over the top of the story,
 each link at least 44px high. On wide screens the words are at the left, the
-forest has the rest, and “Scroll to explore” is plain bold text at the foot. On
+forest has the rest, and “Scroll to explore” looks like plain bold text at the foot. On
 a phone the headline is all that is seen of the words, and the forest begins
 right under it and goes down to the cue, which is a pill there.
 
@@ -577,14 +601,13 @@ The grid is 2 columns on phones, 4 from 640px and 5 from 1000px. Badge PNGs are
 160px copies in `assets/home/badges/<id>.png`. The closing call-to-action panel is flanked
 by a coin and (from 760px) a badge. No animation is added.
 
-**What the story costs** (measured on a plain local server, uncompressed,
-390px and 1440px wide): about 940 KB by the time the page has loaded, of which
-the still picture is about 80 KB and the walk badge sheet about 200 KB. Once the
-3D has started it is about 4.1 MB in all: `forest-3d.js` is 1.2 MB (about a
-third of that compressed), the tagged oak 400 KB, and the rest the forest's
-pictures and land files. Pictures on the cards are `loading="lazy"`, the walk
-badge sheet is a background fetched for its stop, and the story's JSON and 3D
-files are fetched only once the 3D starts.
+**What the story costs** (compressed, as a host sends it): the first paint needs
+the still picture (about 85 KB), the fonts and the styles. Until the 3D shows it is
+2.7 MB on a phone and 3.0 MB on a wide screen, of which `forest-3d.js` is 380 KB,
+the painted ground 340 or 600 KB and the twenty-six buildings 1.2 MB. The lists of
+the later stops (26 KB) and the tagged oak (240 KB with its tag) come after. Every
+picture below the opening is `loading="lazy"`, and the walk badge sheet is a
+background fetched for its stop.
 
 - Homepage CSS, JavaScript and images live together in `assets/home/`.
   `index.html` references only that directory for local runtime assets, apart from
