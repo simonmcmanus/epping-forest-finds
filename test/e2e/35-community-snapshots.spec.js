@@ -870,15 +870,24 @@ test.describe("Nearby row clue snapshots", () => {
     await shoot(page, row, "nearby-clue-new-walker.png");
   });
 
-  // A row held down (a finger's press looks the same as the mouse's), shot as its list slot so the sink around it
-  // shows. Motion is on for these, because the pressed row sinks only for visitors who allow it.
+  // A row held down, shot as its list slot so the sink around it shows. Motion is on for these, because the pressed row
+  // sinks only for visitors who allow it. The pressed styles are switched on in the browser's style engine rather than
+  // with a held mouse button: a real press goes to whatever is under the pointer when it lands, so a row that shifted
+  // after the pointer was placed was never pressed, however long the test then waited. A real held press on a row is
+  // covered by 02-overview and 03-selection.
   async function holdDown(page, row, motion = "no-preference") {
     await page.emulateMedia({ reducedMotion: motion });
     await expect(row).toBeVisible();
-    // Data still arriving redraws the list, which would move the row from under the pointer before it is pressed.
+    // Data still arriving redraws the list, which would replace the row after it has been marked as pressed.
     await waitForNearbyListStable(page);
-    await row.hover();
-    await page.mouse.down();
+    await row.scrollIntoViewIfNeeded();
+    await row.evaluate((el) => el.setAttribute("data-held", ""));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root } = await cdp.send("DOM.getDocument");
+    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-held]" });
+    await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover", "active"] });
     await expect.poll(() => row.evaluate((el) => el.matches(":active"))).toBe(true);
     return row.locator("xpath=..");
   }
