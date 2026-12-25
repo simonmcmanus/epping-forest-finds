@@ -3085,8 +3085,9 @@ test.describe("The 3D town turns into the 2D map", () => {
     for (let i = 3; i < data.length; i += 16) sum += data[i];
     return sum / 255 / (data.length / 16);
   });
-  // The waymarked trails are lines that the 2D map shows, here with the trees and their groups.
-  const openTrails = (page) => page.evaluate(() => { navigateInApp("/places/loughton/nearby/"); setOverviewFilters(["trees", "waymarked_trails"], { persist: false }); });
+  // What goes this way today, a walk or a cow, brings one pin or none. It is the same way for everything, so here the town's trees are
+  // sent on it, with all of their groups.
+  const openFlat = (page) => page.evaluate(() => { PLACES_MAP_FLAT.add("trees"); document.querySelector('#inspectorBody a[data-town-chip="trees"]').click(); });
   const middleOf = (list, share = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))];
   // How much of the clear part of the map, or of the pins on it, differs between two pictures of it.
   const differs = (page, [a, b], { pins = false } = {}) => page.evaluate(async ({ pictures, pins }) => {
@@ -3124,7 +3125,7 @@ test.describe("The 3D town turns into the 2D map", () => {
       test.slow();
       await page.emulateMedia({ colorScheme: theme });
       const errors = await openMoving(page, "/places/loughton/");
-      await openTrails(page);
+      await openFlat(page);
       await page.clock.fastForward(FRAME);
       const places = await spread(page);
       const frames = [];
@@ -3171,7 +3172,7 @@ test.describe("The 3D town turns into the 2D map", () => {
 
   test("the 2D map is there within 0.8 of a second of the tap, its pins upright where they stay, and no other pin is seen after", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
-    await openTrails(page);
+    await openFlat(page);
     let shots = [];
     let bare;
     let time = 0;
@@ -3201,7 +3202,7 @@ test.describe("The 3D town turns into the 2D map", () => {
 
   test("a finger on the map during the way down has the 2D map under it at once", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
-    await openTrails(page);
+    await openFlat(page);
     await film(page, (at) => at.stage === "falling" && at.p > 0.2);
     const { x, y } = onTheMap(page);
     const before = await page.evaluate(() => state.viewport.tx);
