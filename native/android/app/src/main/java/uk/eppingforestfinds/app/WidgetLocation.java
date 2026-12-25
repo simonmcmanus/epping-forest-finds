@@ -29,9 +29,16 @@ final class WidgetLocation {
                 Math.min(location.getTime(), System.currentTimeMillis()), false);
     }
 
-    /** Keeps the newest position the phone already has. Call only while something of the app's is on screen. */
+    /**
+     * Keeps the newest position the phone already has, for a widget on the home screen; with location refused, forgets
+     * the one held. Call only while something of the app's is on screen.
+     */
     static void saveLastKnown(Context context) {
-        if (!allowed(context)) return;
+        if (!allowed(context)) {
+            StateStore.clearFix(context);
+            return;
+        }
+        if (ForestWidgetProvider.widgets(context).length == 0) return;
         LocationManager manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
         if (manager == null) return;
         Location best = null;

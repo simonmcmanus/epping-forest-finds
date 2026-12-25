@@ -88,7 +88,7 @@ final class ForestWidgetRenderer {
             input.nearbyRows = clamp((room - 120) / 36, 1, 6);
             input.alsoRows = clamp((room - 202) / 36, 0, 4);
         } else {
-            input.nearbyRows = clamp((room - 60) / 31, 1, 3);
+            input.nearbyRows = clamp((room - 68) / 31, 1, 3);
             input.alsoRows = room >= 155 ? 1 : 0;
         }
         if (data == null) data = WidgetData.load(source, input.locationAllowed ? input.fix : null);
@@ -167,7 +167,9 @@ final class ForestWidgetRenderer {
 
         boolean medium = !large;
         boolean card = model.kind == WidgetModel.Kind.NOTHING_MATCHES || model.kind == WidgetModel.Kind.LOCATION_OFF;
-        WidgetModel.Banner banner = medium && !(card && room(height) >= 147) ? null : model.banner;
+        // "Nothing matches" has its nearest row above the card, so the card needs more room.
+        int cardRoom = model.rows.isEmpty() || model.kind == WidgetModel.Kind.LOCATION_OFF ? 147 : 165;
+        WidgetModel.Banner banner = medium && !(card && room(height) >= cardRoom) ? null : model.banner;
         banner(views, banner);
 
         show(views, R.id.widget_also, large && target != null && !model.rows.isEmpty());
@@ -178,6 +180,8 @@ final class ForestWidgetRenderer {
             if (rows > 0 && model.rows.get(0).twoLines) rows = Math.min(rows, room(height) >= 165 ? 2 : 1);
             if (model.kind == WidgetModel.Kind.LOCATION_OFF && banner != null) rows = 0;
             if (model.kind == WidgetModel.Kind.DESTINATION || walking) rows = Math.min(rows, input.alsoRows);
+            // The walk's progress bar takes the room "Also near" would need.
+            if (walking && room(height) < 162) rows = 0;
         }
         for (int i = 0; i < rows; i++) {
             views.addView(R.id.widget_rows, row(model.rows.get(i), large, medium && target != null));
