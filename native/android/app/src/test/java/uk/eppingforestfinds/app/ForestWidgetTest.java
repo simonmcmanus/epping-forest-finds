@@ -428,6 +428,23 @@ public class ForestWidgetTest {
     }
 
     @Test
+    public void leavingTheAppDoesNotReplaceTheLivePosition() {
+        long now = System.currentTimeMillis();
+        at(LAT, LON, now - MINUTE, true);
+        at(1, 1, now, false);
+        assertTrue(StateStore.fix(app).live);
+        assertEquals(LAT, StateStore.fix(app).lat, 0);
+    }
+
+    @Test
+    public void aNewerPositionReplacesALiveOneTwoMinutesOld() {
+        long now = System.currentTimeMillis();
+        at(LAT, LON, now - 2 * MINUTE, true);
+        at(1, 1, now, false);
+        assertEquals(1, StateStore.fix(app).lat, 0);
+    }
+
+    @Test
     public void theAppSavesWhereItWasOnlyWithPermission() {
         Shadows.shadowOf(AppWidgetManager.getInstance(app)).createWidget(ForestWidgetProvider.class, R.layout.widget_loading);
         keepsLastKnown();

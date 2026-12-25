@@ -593,7 +593,11 @@ final class LockScreenController {
         if (!listening) return;
         listening = false;
         LocationManager manager = ContextCompat.getSystemService(app, LocationManager.class);
-        if (manager != null) LocationManagerCompat.removeUpdates(manager, locationListener);
+        try {
+            if (manager != null) LocationManagerCompat.removeUpdates(manager, locationListener);
+        } catch (SecurityException revoked) {
+            // Location has been taken away, so nothing is being delivered anyway.
+        }
         AlarmManager alarms = ContextCompat.getSystemService(app, AlarmManager.class);
         if (alarms != null) alarms.cancel(expiryAlarm());
         armedUntil = 0;

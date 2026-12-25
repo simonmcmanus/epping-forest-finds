@@ -79,7 +79,9 @@ public final class Format {
 
     public static String joined(List<String> words, String last) {
         if (words.size() < 2) return words.isEmpty() ? "" : words.get(0);
-        return String.join(", ", words.subList(0, words.size() - 1)) + " " + last + " " + words.get(words.size() - 1);
+        StringBuilder text = new StringBuilder(words.get(0));
+        for (String word : words.subList(1, words.size() - 1)) text.append(", ").append(word);
+        return text + " " + last + " " + words.get(words.size() - 1);
     }
 
     /** The name as the design writes it: no "Blue Plaque: " prefix, and a tagged tree as "Beech, tag 9931". */
