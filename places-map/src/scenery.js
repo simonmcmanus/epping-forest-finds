@@ -162,7 +162,7 @@ const ROOM = 0.34;
    rounded rim is drawn in with it, so that the turf goes on to the wall, and the cut earth is a thin band that melts away at its foot */
 const DRAWN_IN = 'attribute vec2 rim;uniform vec2 lip;';
 const DRAW_IN = '#include <begin_vertex>\ntransformed.xz+=rim*(1.-lip.x);transformed.y*=lip.x;';
-export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, turn }) {
+export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, lip, turn }) {
   const edge = () => {
     const m = new T.MeshLambertMaterial({ map: cliff, transparent: true });
     m.onBeforeCompile = (s) => {
@@ -211,6 +211,9 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, tur
       s.uniforms.near = near.map;
       s.uniforms.nearBox = near.box;
       s.uniforms.nearShare = t.close;
+      s.uniforms.fore = fore.map;
+      s.uniforms.foreBox = fore.box;
+      s.uniforms.foreShare = fore.share;
       s.uniforms.lip = lip;
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${DRAWN_IN}`)
@@ -219,7 +222,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, tur
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,grazedBox,foot[${FEET}];uniform vec2 lies[${FEET}];
+          `#include <common>\nuniform sampler2D grain,sharp,own,near,fore,grazed;uniform float share,ownShare,nearShare,foreShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,foreBox,grazedBox,foot[${FEET}];uniform vec2 lies[${FEET}];
           /* The painting of all the land is made smaller as it is, and only then turned into light, as the live houses and trees are. Of two sizes of
              it the larger is taken for longer, or its roofs would run into the streets */
           vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
@@ -240,7 +243,10 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, tur
             lamps=dusk*(1.-ownShare)*(1.-nearShare)*smoothstep(.05,.17,seen.x-seen.y)*step(.86,fract(sin(dot(floor(room),vec2(12.9,78.2)))*4375.5))*smoothstep(.5,.2,length(in1));}
           if(ownShare>0.)turf=mix(turf,texture2D(own,(vMapUv-ownBox.xy)*ownBox.zw),ownShare);
           if(nearShare>0.){vec2 q=(vMapUv-nearBox.xy)*nearBox.zw,e=smoothstep(vec2(0.),vec2(.03),q)*smoothstep(vec2(0.),vec2(.03),1.-q);
-            turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);}
+            turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);
+            /* and what one looks at, finer still: it goes over into that one along its edge */
+            if(foreShare>0.){q=(vMapUv-foreBox.xy)*foreBox.zw;e=smoothstep(vec2(0.),vec2(.14),q)*smoothstep(vec2(0.),vec2(.14),1.-q);
+              turf=mix(turf,texture2D(fore,q),nearShare*foreShare*e.x*e.y);}}
           /* water is the bluest there is, and the light of the night is blue: without this it would shine out of the dark land */
           turf.rgb*=mix(vec3(1.),vec3(1.05,.84,.56),dusk*smoothstep(.02,.16,turf.b-turf.r*1.15));
           diffuseColor*=turf;

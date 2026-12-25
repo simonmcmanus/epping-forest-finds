@@ -119,6 +119,12 @@ const CLOSE = 0.62;
 const PAUSE = 180;
 const FINEST = 640;
 const PATCH = [2.4e6, 5e6];
+/* The ground round the middle of the view and in front of it is then painted once more at the grain of the screen itself, up to this, with this
+   many pixels in all, where that is so much finer. It begins this far down the clear part of the screen */
+const SHARPEST = 1400;
+const SPOTTED = [2e6, 4e6];
+const FINER = 1.3;
+const FROM = 0.3;
 const LARGE = 6;
 /* Towns that have their real streets and houses at one time: [phone, wider]. They come up over this long, in seconds, once
    they are there */
@@ -215,7 +221,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* a finer painting still of the ground in view, seen close to: `at` is what it covers, at `scale` */
   /* how much of the land's depth is seen, and how near that is (`thinning`) */
   const lip = { value: new T.Vector2(1, 0) };
-  const near = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, come: { value: 0 }, at: null, scale: 0, painting: false };
+  const patch = () => ({ map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, come: { value: 0 }, at: null, scale: 0, painting: false });
+  /* and `fore` is one of what is looked at in that view */
+  const [near, fore] = [patch(), patch()];
 
   /* the real streets, houses and trees of the towns that are seen from near */
   const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wet: W.inWater });
@@ -371,7 +379,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     paints.push(grain, cliff);
     await turn();
     brush = await brushes(W, turn);
-    const blocks = lands({ groups, blank, sharp: land.sharp, near, cliff, grain, dusk: night, lip, turn });
+    const blocks = lands({ groups, blank, sharp: land.sharp, near, fore, cliff, grain, dusk: night, lip, turn });
     const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn });
     const sky = banks({ scene, W, groups, ends, art, night: cutNight });
     await turn();
@@ -806,12 +814,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* it turns with the reader, or is about to: what is in view now is not what is in a moment */
   const turning = () => !!visit && !!told && told.heading !== null && !visit.free;
   /* the ground in the clear part of the screen, and a little round it */
-  function inView(more) {
+  function inView(more, from = 0) {
     const a = area();
     const b = [1e9, 1e9, -1e9, -1e9];
     const v = goal();
     const mid = v === view ? off : middle();
-    for (const [x, y] of [[a.x, a.y], [a.x + a.w, a.y], [a.x, a.y + a.h], [a.x + a.w, a.y + a.h]]) {
+    for (const [x, y] of [[a.x, a.y + a.h * from], [a.x + a.w, a.y + a.h * from], [a.x, a.y + a.h], [a.x + a.w, a.y + a.h]]) {
       const p = floor(x, y, v, [0, 0], mid);
       [b[0], b[1], b[2], b[3]] = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])];
     }
@@ -829,16 +837,42 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* pixels of the scene to a map unit in the middle of the view */
   const grainOf = () => size().dpr * ppuOf(goal());
   /* the finer painting there is will do for what is in view now: one made for here, at this scale, would have its streets much the same width */
-  const serves = (scale) => !!near.at && near.scale > scale * 0.9 && within(inView(0), near.at) && near.plans === plans() && near.rim === !!up;
+  const serves = (o, at, scale) => !!o.at && o.scale > scale * 0.9 && within(at, o.at) && o.plans === plans() && o.rim === !!up;
   /* the towns whose streets are known */
   const plans = () => W.towns.filter((t) => t.fine).map((t) => t.i).join();
   const looking = () => shown === 1 && !dive.on && !!kit;
-  function dropNear() {
-    if (!near.at) return;
-    near.map.value.dispose();
-    near.map.value = blank;
-    near.share.value = near.come.value = 0;
-    near.at = null;
+  function drop(o) {
+    if (!o.at) return;
+    o.map.value.dispose();
+    o.map.value = blank;
+    o.share.value = o.come.value = 0;
+    o.at = null;
+  }
+  const dropNear = () => [near, fore].forEach(drop);
+  /* paints this much of the ground for `o` and lays it on the land once it is all there. `seen()`: is it still what is looked at? */
+  async function lay(o, at, scale, seen) {
+    o.painting = true;
+    const [known, rimmed] = [plans(), !!up];
+    /* moved on from while it was being painted: there is no use for it any more */
+    const watch = async (whole) => {
+      await (goal() === view && !turning() ? turn(whole) : turn.along(whole));
+      if (!looking() || !seen()) throw STALE;
+    };
+    try {
+      const full = await paint(at, scale, { on: watch, rim: rimmed });
+      const before = o.at && within(inView(-0.1, o === near ? 0 : FROM), o.at);
+      drop(o);
+      cover(o.box.value, at);
+      Object.assign(o, { at, scale, plans: known, rim: rimmed });
+      o.map.value = full;
+      o.come.value = before ? 1 : 0;
+    } catch (error) {
+      if (error !== STALE) throw error;
+    } finally {
+      o.painting = false;
+      attended = '';
+      changed();
+    }
   }
   async function closer() {
     const i = phone() ? 0 : 1;
@@ -849,30 +883,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* the houses that are painted on the land from far off go with this, so every town in it has to be live. Round a raised one there are no others */
     if (W.towns.some((t) => (!up || t === up) && !t.fine && t.box[0] < at[2] && t.box[2] > at[0] && t.box[1] < at[3] && t.box[3] > at[1] && insight(t))) return;
     const scale = Math.min(FINEST, grainOf(), Math.sqrt(PATCH[i] / ((at[2] - at[0]) * (at[3] - at[1]))));
-    if (near.painting || serves(scale)) return;
-    near.painting = true;
-    const known = plans();
-    /* moved on from while it was being painted: there is no use for it any more */
-    const watch = async (whole) => {
-      await (goal() === view && !turning() ? turn(whole) : turn.along(whole));
-      if (!looking() || !within(inView(-0.1), at) || scale < Math.min(FINEST, grainOf()) * 0.4) throw STALE;
-    };
-    try {
-      const rimmed = !!up;
-      const full = await paint(at, scale, { on: watch, rim: rimmed });
-      const before = near.at && within(inView(-0.1), near.at);
-      dropNear();
-      cover(near.box.value, at);
-      Object.assign(near, { at, scale, plans: known, rim: rimmed });
-      near.map.value = full;
-      near.come.value = before ? 1 : 0;
-    } catch (error) {
-      if (error !== STALE) throw error;
-    } finally {
-      near.painting = false;
-      attended = '';
-      changed();
-    }
+    if (near.painting || fore.painting) return;
+    if (!serves(near, inView(0), scale)) return lay(near, at, scale, () => within(inView(-0.1), at) && scale >= Math.min(FINEST, grainOf()) * 0.4);
+    /* the whole view has it: now what one looks at, unless the view is still on its way or turns with the reader */
+    const grain = Math.min(SHARPEST, grainOf());
+    if (grain < near.scale * FINER) return drop(fore);
+    if (gliding || turning()) return;
+    const [a, b, c, d] = inView(0.14, FROM);
+    /* with more of it than there are pixels for, half of that comes off its size and half off its grain */
+    const less = Math.min(1, Math.sqrt(Math.sqrt(SPOTTED[i] / ((c - a) * (d - b))) / grain));
+    const [x, y] = [((c - a) * (1 - less)) / 2, ((d - b) * (1 - less)) / 2];
+    const part = [a + x, b + y, c - x, d - y];
+    const inner = [a + x * 1.5 + (c - a) * 0.1, b + y * 1.5 + (d - b) * 0.1, c - x * 1.5 - (c - a) * 0.1, d - y * 1.5 - (d - b) * 0.1];
+    if (serves(fore, inner, grain * less)) return;
+    return lay(fore, part, grain * less, () => within(inView(-0.2, FROM), [a, b, c, d]) && Math.min(SHARPEST, grainOf()) < grain * 1.6);
   }
   /* the large paintings of what is in view, where it is drawn bigger than the small ones are */
   let large = [];
@@ -2258,6 +2282,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (near.at) {
       finer(near.come);
       near.share.value = near.come.value * (up ? 1 : smooth(1.4, 2.1, ppuNow() / far));
+      if (fore.at) finer(fore.come);
+      fore.share.value = fore.come.value;
     }
     for (const t of W.towns) if (t.close) t.close.value = t.fine ? near.share.value : 0;
     thinning();
@@ -2323,7 +2349,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       unsettled ||
       W.towns.some((t) => t.changing) ||
       W.herds.some((h) => h.there !== (h.going ? 0 : 1)) ||
-      (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || (!!near.at && near.come.value < 1)));
+      (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || [near, fore].some((o) => o.at && o.come.value < 1)));
     /* with no movement wanted, only until everything is in its place */
     if (calm()) return settling || !rested || !!told || (!dive.clear && kit.label.lively) ? REST : null;
     return dive.clear && !settling && !one && performance.now() - touched > QUIET_AFTER ? QUIET : REST;
@@ -3206,6 +3232,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         you: api.you(),
         /* pixels of the finer painting of the ground in view to a map unit */
         near: near.at ? near.scale : 0,
+        /* and of the one of what is looked at in it */
+        nearest: fore.at ? fore.scale : 0,
         /* the towns that have their real streets and houses, and how much of them there is */
         streets: W.towns.filter((t) => t.fine).map((t) => ({ slug: t.slug, there: t.near })),
         /* pixels to a map unit */
@@ -3228,7 +3256,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       dive.dispose();
       tale.dispose();
       const gone = new Set(paints);
-      for (const t of [land.small, land.full, near.at && near.map.value, ...W.towns.map((o) => o.own?.full)]) if (t) gone.add(t);
+      for (const t of [land.small, land.full, near.at && near.map.value, fore.at && fore.map.value, ...W.towns.map((o) => o.own?.full)]) if (t) gone.add(t);
       scene.traverse((o) => {
         if (o.geometry) gone.add(o.geometry);
         if (o.isInstancedMesh) gone.add(o);
