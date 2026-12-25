@@ -1,4 +1,4 @@
-// The place being navigated to (spec/spec-native.md "Apple Watch", "Wear OS", "A picked place on the lock screen"): told to
+// The place being navigated to (spec/spec-native.md "Apple Watch", "Wear OS", "Lock screen on Android"): told to
 // the Apple Watch or Wear OS watch, the lock screen and the widget. Sends nothing outside the app shells, so the website is
 // unchanged. app.js calls watchDestinationSync() on every fix and selection change. Only the place is sent; the reader's
 // position never is.
@@ -44,10 +44,14 @@ function lockFollowsWalk(walk) {
   return typeof walkLockFollowing === "function" && walkLockFollowing(walk);
 }
 
-// Started and not finished: its next stop is the walk itself, followed or not. A trail walk is never one.
+// The one walk the widget shows as under way, followed or not, so its next stop is the walk itself there: the walk
+// sent to it (widgetActiveWalk, js/widget-state.js), for a member, started under 24 hours ago (GuideMode on Android).
+const WALK_UNDER_WAY_MS = 24 * 3600000;
+
 function walkUnderWay(walk) {
-  const progress = !walk.routeKind && walkProgressOf(walk);
-  return Boolean(progress) && progress.reached.length > 0 && !progress.completedAt;
+  if (walk.routeKind || typeof widgetActiveWalk !== "function" || !widgetMember()) return false;
+  const active = widgetActiveWalk();
+  return Boolean(active) && active.id === walk.id && Date.now() - active.startedAt <= WALK_UNDER_WAY_MS;
 }
 
 // The stop being navigated to on a walk screen, unless it is the next stop of a walk that `follows` says is followed
@@ -98,7 +102,7 @@ function guideSelection(follows) {
 const guideRound = (degrees) => Math.round(degrees * 1e6) / 1e6;
 
 /**
- * The place being navigated to (never the next stop of a walk under way or followed), or null: { type, name, latitude, longitude, icon, path, at }. `icon` names a picture in the
+ * The place being navigated to (never the next stop of a walk the widget or lock screen already shows), or null: { type, name, latitude, longitude, icon, path, at }. `icon` names a picture in the
  * widget's data and `path` opens the place. Needs no Watch; the reader's position is never in it.
  */
 function guideDestination() {
