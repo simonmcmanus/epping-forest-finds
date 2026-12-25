@@ -1162,6 +1162,17 @@ function placesMapLinks(item) {
   return [placePagePath(item), item.findSlug && `/find/${item.findSlug}/`, `/nearby#place=${placeHashKey(item)}`];
 }
 
+// The town whose row in the list on /places the mouse or the keyboard is on (setTownHover, js/app.js) rises on the 3D map as it does
+// under the mouse there. Between two rows it stays up for a moment, so that the next is gone to with nothing coming down between.
+const PLACES_MAP_ROW_MS = 140;
+function placesMapPoint(slug) {
+  const s = placesMap3d;
+  clearTimeout(s.pointing);
+  const to = () => { if (s.map) s.map.point(s.mode === "forest" ? slug : null); };
+  if (slug) to();
+  else s.pointing = setTimeout(to, PLACES_MAP_ROW_MS);
+}
+
 function wirePlacesMap3d() {
   const hover = (event) => {
     const s = placesMap3d;

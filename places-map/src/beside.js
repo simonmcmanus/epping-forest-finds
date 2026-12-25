@@ -7,7 +7,7 @@ import { clamp, smooth } from './util.js';
 
 /* A flat painting must not be seen from its edge: it is never turned further than this from facing the camera. Where the line runs
    straight away from us it comes round to face us again within so much of a turn, and goes over to its other side */
-const MOST = (40 * Math.PI) / 180;
+const MOST = (26 * Math.PI) / 180;
 const ROUND = (24 * Math.PI) / 180;
 /* how far from the middle of the line a platform reaches (streets.js), and how far along it from the station, for the line's width */
 const PLATFORM = [2.7, 3];

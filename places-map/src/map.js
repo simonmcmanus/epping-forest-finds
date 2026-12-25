@@ -1424,6 +1424,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* ---------- the pieces that follow the camera ---------- */
   let hover = null;
+  /* the town whose row in the app's list is pointed at: it is up as if the mouse were on it */
+  let listed = null;
   let hoverAt = 0;
   let dwelt = null;
   let press = null;
@@ -1482,7 +1484,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     going = null;
     /* it is seen from far off still, however ready its streets are */
     if (t && !at && !(t.near > 0.05)) t.arrive = 0;
-    hover = press = one = caught = null;
+    hover = listed = press = one = caught = null;
     forget();
     if (!t) kit?.fleet.keepTo(null);
     for (const o of W.towns) {
@@ -2193,6 +2195,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     scene.fog.far = view.dist + Math.max(view.dist, room) * 0.75;
     stray();
     if (grip.busy || gliding) for (const t of nearby().slice(0, 1)) close1.load(t).catch(ignore);
+    if (listed && listed !== hover && !up && !opening && !grip.busy && live() && settledIn()) point(townBy(listed));
     if (hover && dwelt !== hover && !up && live() && now - hoverAt > DWELL) hasten(townBy((dwelt = hover)));
     attend(moving());
     if (whole) {
@@ -2528,6 +2531,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         return;
       }
       if (e.pointerType !== 'mouse' || grip.size || opening) return;
+      listed = null;
       /* a building that has just grown keeps hold until the pointer has really moved */
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
@@ -2592,7 +2596,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const glass = (on) => {
     canvas.style.pointerEvents = on ? 'none' : 'auto';
     if (on) cursor('');
-    hover = press = one = caught = null;
+    hover = listed = press = one = caught = null;
     forget();
     grip.clear();
   };
@@ -2945,6 +2949,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (m) return { kind: 'place', link: m.link, id: m.id };
       const c = cowAt(x, y);
       return c ? { kind: 'cow', serial: c.cow.serial } : null;
+    },
+    /* a row of the app's list of towns is pointed at, or null: none is any more */
+    point(slug) {
+      if (!slug && listed && listed === hover) point(null);
+      listed = slug;
     },
     hover(x, y) {
       const before = one;

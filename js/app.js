@@ -5671,6 +5671,7 @@ function setTownHover(slug, { deferDraw = false } = {}) {
   if (state.townHover === next) return;
   state.townHover = next;
   syncTownHoverRows();
+  if (typeof placesMapPoint === "function") placesMapPoint(next);
   clearTimeout(townHoverDrawTimer);
   townHoverDrawTimer = 0;
   if (!deferDraw) { requestDraw(); return; }
@@ -5693,6 +5694,15 @@ function setupTownHoverRows() {
     if (event.pointerType !== "mouse" || !state.townChoosing) return;
     const row = rowOf(event);
     if (row && !row.contains(event.relatedTarget)) setTownHover(null, { deferDraw: true });
+  });
+  // The keyboard's focus on a row does the same.
+  document.addEventListener("focusin", (event) => {
+    const row = state.townChoosing && rowOf(event);
+    if (row && row.matches(":focus-visible")) setTownHover(row.dataset.forestTown, { deferDraw: true });
+  });
+  document.addEventListener("focusout", (event) => {
+    const row = state.townChoosing && rowOf(event);
+    if (row && row.dataset.forestTown === state.townHover) setTownHover(null, { deferDraw: true });
   });
 }
 
