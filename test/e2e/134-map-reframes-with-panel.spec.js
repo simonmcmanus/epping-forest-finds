@@ -520,19 +520,18 @@ test.describe("phone", () => {
     await open(page, "/find/lidl/", { motion: "no-preference" });
     await holdSheetAt(page, 0.18);
     // An iOS call banner or Control Centre: the page is blurred but still on screen.
-    const eased = await page.evaluate(() => {
+    // Blur and hide in one evaluate: the eased move runs on real time and could otherwise land in between.
+    const { eased, landed } = await page.evaluate(() => {
       const before = state.viewport.scale;
       window.dispatchEvent(new Event("blur"));
-      return { moving: state.viewportAnimationTo != null, jumped: state.viewport.scale !== before };
-    });
-    expect(eased, "the map moves there over frames rather than snapping").toEqual({ moving: true, jumped: false });
-    const landed = await page.evaluate(() => {
-      const target = state.viewportAnimationTo.scale;
+      const eased = { moving: state.viewportAnimationTo != null, jumped: state.viewport.scale !== before };
+      const target = state.viewportAnimationTo?.scale;
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
       document.dispatchEvent(new Event("visibilitychange"));
       delete (/** @type {any} */ (document)).visibilityState;
-      return { moving: state.viewportAnimationTo != null, short: Math.abs(state.viewport.scale / target - 1) };
+      return { eased, landed: { moving: state.viewportAnimationTo != null, short: Math.abs(state.viewport.scale / target - 1) } };
     });
+    expect(eased, "the map moves there over frames rather than snapping").toEqual({ moving: true, jumped: false });
     expect(landed.moving, "no move is left in flight on a hidden page").toBe(false);
     expect(landed.short).toBeLessThan(0.001);
     await expectFramed(page, "back on the page");
