@@ -13,11 +13,15 @@ const NEARBY_LOCK_SHEET_ID = "nearbyLockSheet";
 const NEARBY_LOCK_TREES = 300;
 const NEARBY_LOCK_PLACES_PER_FILTER = 15;
 const NEARBY_LOCK_WALKS = 10;
-// Live data: where it will be later is not known, so the card does not list it.
-const NEARBY_LOCK_LIVE_FILTERS = new Set(["cows", "events"]);
 const NEARBY_LOCK_STATION_FILTERS = new Set(["underground", "national_rail"]);
 const NEARBY_LOCK_REACH_METRES = 5000;
 const NEARBY_LOCK_REFRESH_MS = 5000;
+// The card's "No … within 30 min": each filter's noun (js/categories.js) unless that reads badly in the line. Named while
+// they are few and the line is short, else "Nothing in your filters".
+const NEARBY_LOCK_NOUNS = { pubs: "pubs", ponds_streams: "ponds or streams" };
+const NEARBY_LOCK_EMPTY_NAMES = 3;
+const NEARBY_LOCK_EMPTY_CHARACTERS = 44;
+const NEARBY_LOCK_EMPTY_ICONS = 4;
 
 let nearbyLockSupported = false;
 let nearbyLockProblem = ""; // why the last "turn on" did not take
@@ -107,9 +111,6 @@ function nearbyLockMaybeAsk() {
   if (document.visibilityState !== "visible") return;
   // badgeMomentCovering() leaves out the badge or rank card itself.
   if (badgeMomentCovering() || document.getElementById(BADGE_MOMENT_ID)) return;
-  // Not for filters the card can do nothing with (the walk row counts where walks are asked for).
-  const inputs = nearbyLockInputs();
-  if (nearbyLockNothingListable(inputs) && !(inputs.walksOn && inputs.walksMember)) return;
   openLockScreenSheet({
     id: NEARBY_LOCK_SHEET_ID,
     title: "Show what is near you on your lock screen?",
@@ -149,15 +150,24 @@ function nearbyLockPlaceName(name, filter) {
   return name.replace(/^Blue Plaque: /, "");
 }
 
-// The nearest places and water of each filter that is on, once each, nearest first. `path` is where the app shows it.
+// The nearest places, water and cows of each filter that is on, once each, nearest first. `path` is where the app shows it.
 function nearbyLockPlaces(here, filters) {
   const found = new Map();
   for (const filter of filters) {
     const entries = inRadiusEntriesForFilterKey(filter, here.latitude, here.longitude, NEARBY_LOCK_REACH_METRES);
     for (const { type, item, metres } of entries.slice(0, NEARBY_LOCK_PLACES_PER_FILTER)) {
+      // A cow is where the app last saw it (it refreshes every five minutes while open); nothing is fetched for the card.
+      if (type === "cow") {
+        const path = `/nearby#${routeParam("cow", cowKey(item))}`;
+        found.set(path, { metres, place: { kind: filter, path, lat: item.latitude, lon: item.longitude, name: "Cow", icon: filterKindIconSlug(filter) } });
+        continue;
+      }
       const water = type === "water";
       const path = `/nearby#${routeParam(water ? "water" : "place", water ? waterHashKey(item) : placeHashKey(item))}`;
       if (found.has(path)) continue;
+      // An event carries its end, so the locked phone can drop it; one that ended since the map loaded is left out.
+      const times = !water && isEventCategory(item) ? eventTimeWindow(item) : null;
+      if (times && times.ends < Date.now()) continue;
       // The filter the app names it under, when that one is on.
       const label = water ? filter : placeLabelFilterKey(item);
       const kind = filters.includes(label) ? label : filter;
@@ -168,6 +178,7 @@ function nearbyLockPlaces(here, filters) {
           name: nearbyLockPlaceName(water ? item.name : placeTitle(item), kind),
           icon: (!water && placeIconSlug(item)) || filterKindIconSlug(kind),
           ...(NEARBY_LOCK_STATION_FILTERS.has(kind) ? { station: true } : {}),
+          ...(times ? { ends: times.ends } : {}),
         },
       });
     }
@@ -193,8 +204,7 @@ function nearbyLockInputs() {
   return {
     here,
     treesOn: filters.includes("trees"),
-    placeFilters: filters.filter((key) => key !== "trees" && !NEARBY_LOCK_LIVE_FILTERS.has(key) && !WALK_FILTER_KEYS.has(key)),
-    walksOn: filters.some((key) => WALK_FILTER_KEYS.has(key)),
+    placeFilters: filters.filter((key) => key !== "trees" && !WALK_FILTER_KEYS.has(key)),
     walksMember: widgetMember(),
     coins: typeof communityEnabled === "function" && communityEnabled(),
     withinMetres: Math.round(walkingDistanceToMetres(state.walkingDistanceMinutes)),
@@ -254,20 +264,44 @@ function nearbyLockTakeVerified() {
   return nearbyLockTakeQueue;
 }
 
-// Filters such as cows and events only: nothing the card can list, however far the reader walks.
-function nearbyLockNothingListable({ treesOn, placeFilters }) {
-  return !treesOn && !placeFilters.length;
+// What the card says when nothing is within reach: the pictures of the filters that are on and a line naming them.
+// Undefined with no filter to name.
+function nearbyLockEmpty({ here, treesOn, placeFilters, withinMetres, verified }) {
+  const on = FILTER_SUBFILTERS.map((subfilter) => subfilter.key)
+    .filter((key) => (key === "trees" ? treesOn : placeFilters.includes(key)));
+  // Never "no cows" before the app has had any positions.
+  const known = on.filter((key) => key !== "cows" || state.cowLastUpdatedAt != null);
+  if (!on.length) return undefined;
+  if (!known.length) return { icons: [FILTER_SUBFILTERS_BY_KEY.get("cows").icon], text: "No cow positions yet" };
+  // Trees this person has verified are left off the card, so they are not "no trees".
+  const verifiedNear = treesOn && here && verified.size && state.trees.some((tree) => treeIsTagged(tree) &&
+    verified.has(communityTreeTarget(tree)) && distanceMetres(here.latitude, here.longitude, tree.latitude, tree.longitude) <= withinMetres);
+  const nouns = known.map((key) => (key === "trees" && verifiedNear ? "unverified trees" : NEARBY_LOCK_NOUNS[key] || FILTER_SUBFILTERS_BY_KEY.get(key).nouns[1]));
+  const within = `within ${formatWalkingRadius(withinMetres / walkingDistanceToMetres(1))}`;
+  const named = `No ${nouns.length > 1 ? `${nouns.slice(0, -1).join(", ")} or ${nouns[nouns.length - 1]}` : nouns[0]} ${within}`;
+  const short = nouns.length === 1 || (nouns.length <= NEARBY_LOCK_EMPTY_NAMES && named.length <= NEARBY_LOCK_EMPTY_CHARACTERS);
+  return {
+    icons: known.slice(0, NEARBY_LOCK_EMPTY_ICONS).map((key) => FILTER_SUBFILTERS_BY_KEY.get(key).icon),
+    text: short ? named : `Nothing in your filters ${within}`,
+  };
+}
+
+// Nothing the card lists is within reach of `here`, by the native side's rule (ForestNearbyController.swift finds): the
+// walking radius, stations further. False while either half is not known.
+function nearbyLockNothingInReach({ trees, places, withinMetres }, here) {
+  if (!here || !trees || !places) return false;
+  return !trees.concat(places).some((find) => distanceMetres(here.latitude, here.longitude, find.lat, find.lon) <=
+    (find.station ? Math.max(NEARBY_LOCK_REACH_METRES, withinMetres) : withinMetres));
 }
 
 /**
- * { v, coins, withinMetres, trees, places, walks }. A tree's coins are what a verify of it pays, left out when that is
- * nothing or this person cannot earn coins. `nothing` is set when the filters give it no tree or place to list. A list that is null is not known yet (no position, or nothing loaded), so the
+ * { v, coins, withinMetres, trees, places, walks, empty }. A tree's coins are what a verify of it pays, left out when that is
+ * nothing or this person cannot earn coins. A list that is null is not known yet (no position, or nothing loaded), so the
  * native side keeps what it has; [] is nothing to show (filtered off, or no walks for this person).
  */
 function nearbyLockList(inputs = nearbyLockInputs()) {
   const { here, treesOn, placeFilters, walksMember, coins, withinMetres, verified } = inputs;
   const list = { v: 2, coins, withinMetres, trees: null, places: null, walks: null };
-  if (nearbyLockNothingListable(inputs)) list.nothing = true;
   const verify = nearbyLockVerifyContext(coins);
   if (verify) list.verify = verify;
   if (!treesOn) list.trees = [];
@@ -294,13 +328,17 @@ function nearbyLockList(inputs = nearbyLockInputs()) {
   else if (here && state.landmarks.length) list.places = nearbyLockPlaces(here, placeFilters);
   if (!walksMember) list.walks = [];
   else if (here && loadedWalks()) list.walks = nearbyLockWalks(here);
+  const empty = nearbyLockNothingInReach(list, here) && nearbyLockEmpty(inputs);
+  if (empty) list.empty = empty;
   return list;
 }
 
 function nearbyLockKeyOf({ here, treesOn, placeFilters, walksMember, coins, withinMetres, verified }) {
   // What a tree pays moves with the shared overlay, this device's reports and the adventure.
   const pays = coins && [communityOverlay.generatedAt, Object.entries(communityReadLocal()).filter(([, entry]) => entry && !entry.failed).map(([target]) => target).sort(), nearbyLockAdventureTarget()];
-  const loaded = [state.trees.length, state.landmarks.length, state.waterFeatures.length, (walksMember && loadedWalks() || []).length];
+  // Cows move: each refresh the app makes is a new list while they are on.
+  const loaded = [state.trees.length, state.landmarks.length, state.waterFeatures.length, (walksMember && loadedWalks() || []).length,
+    placeFilters.includes("cows") && state.cowLastUpdatedAt];
   return JSON.stringify([here && here.latitude.toFixed(3), here && here.longitude.toFixed(3), loaded, treesOn, placeFilters, walksMember, coins, withinMetres, [...verified].sort(), pays, nearbyLockVerifyContext(coins)]);
 }
 
