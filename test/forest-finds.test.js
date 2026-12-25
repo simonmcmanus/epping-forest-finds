@@ -5907,6 +5907,22 @@ test("?radius= is clamped to the slider's own bounds, and a missing or invalid v
   app.location.search = "";
 });
 
+test("a place's Nearest cards count each thing within the walk once, whichever categories it is in, and nothing further off", () => {
+  resetData(app);
+  const savedWalkingDistanceMinutes = app.state.walkingDistanceMinutes;
+  app.state.walkingDistanceMinutes = 5;
+  const metres = app.walkingDistanceToMetres(5);
+  const north = (share) => 51.65 + (metres * share) / 111320;
+  const pub = { findSlug: "the-forresters", latitude: 51.65, longitude: 0.05, category: "pub", categoryTags: ["pub", "restaurant"] };
+  app.state.landmarks.push(pub, { latitude: north(0.5), longitude: 0.05, category: "restaurant" }, { latitude: north(1.2), longitude: 0.05, category: "pub" });
+  app.state.trees.push(...[0.2, 0.6, 0.97, 1.05, 30].map((share, i) => ({ latitude: north(share), longitude: 0.05, id: `t${i}` })));
+  const text = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters" }).replace(/<[^>]*>/g, " ");
+  assert.match(text, /3 trees within 5 min walk of The Forresters/);
+  assert.match(text, /5 locations within 5 min walk of The Forresters/, "three trees and two places, one of them in two categories");
+  app.state.walkingDistanceMinutes = savedWalkingDistanceMinutes;
+  resetData(app);
+});
+
 test("following a Nearest or Related link from a place keeps the reader's own walking radius, not the 30-minute landing default", () => {
   resetData(app);
   const savedWalkingDistanceMinutes = app.state.walkingDistanceMinutes;

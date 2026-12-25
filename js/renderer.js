@@ -1187,15 +1187,14 @@ function drawRaisedTownPins() {
       drawMapMarkers(ctx, changing.going.markers, placesMapToScreen, true, { allowSelectionExit: true, markerOpacity: () => 1 - changing.share });
     }
     drawMapMarkers(ctx, markers, placesMapToScreen, true, changing ? { markerOpacity: (_, __, marker) => (changing.coming.has(marker) ? changing.share : 1) } : {});
-    drawFilterTransitionPins(ctx, placesMapToScreen);
   } else {
     placesMapAsOpen(() => {
-      if (placesMapGuides()) drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute);
+      if (placesMapGuides()) { drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute); placesMapBehindYou(ctx); }
       if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
     });
   }
   drawLandingPins(ctx);
-  if (changing || filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
+  if (changing || crowdWorking() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
 }
 
 // Draws pins once where nobody sees them: what a group of thousands of trees has to work out for its face is done before
@@ -3489,6 +3488,24 @@ const SELECTED_ROUTE_LOST_JOIN_SEARCHES = 3;
 // within ROUTE_OWN_BUILDING_METRES of its own house, a thin building blocked when both ends are that close) lives
 // in connectorBlockedByRings (js/routing.js), shared with scripts/compute-walk-routes.js. Buildings that have not
 // loaded yet block nothing. `fromWalker` is the stricter form for a connector that starts at a person, not a pin.
+// The buildings within about two kilometres of one end of a connector, by their first corner. Up to 40 connectors are tried from
+// the same end, and the shape of every building of the forest had to be worked out for the first of them.
+let _buildingsAround = [];
+function buildingsAround(buildings, latitude, longitude, to) {
+  if (!(Math.abs(to.latitude - latitude) < 0.01 && Math.abs(to.longitude - longitude) < 0.015)) return buildings;
+  const kept = _buildingsAround.find((one) => one.of === buildings && one.count === buildings.length
+    && Math.abs(one.latitude - latitude) < 0.002 && Math.abs(one.longitude - longitude) < 0.003);
+  if (kept) return kept.near;
+  const near = buildings.filter(({ geometry }) => {
+    let corner = geometry && geometry.coordinates;
+    while (Array.isArray(corner) && Array.isArray(corner[0])) corner = corner[0];
+    return !corner || (Math.abs(corner[1] - latitude) < 0.02 && Math.abs(corner[0] - longitude) < 0.03);
+  });
+  // Both ends of a route are kept.
+  _buildingsAround = [{ of: buildings, count: buildings.length, latitude, longitude, near }, ..._buildingsAround].slice(0, 2);
+  return near;
+}
+
 function routeConnectorBlocked(a, b, fromWalker = false) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
@@ -3497,9 +3514,10 @@ function routeConnectorBlocked(a, b, fromWalker = false) {
     minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
   };
   // World x is degrees of longitude, so a metre is 1 / (111320 * cos(latitude)) of it.
-  const metresToWorld = 1 / (111320 * Math.cos(unprojectPoint(a).latitude * Math.PI / 180));
+  const { latitude, longitude } = unprojectPoint(a);
+  const metresToWorld = 1 / (111320 * Math.cos(latitude * Math.PI / 180));
   const rings = [];
-  for (const feature of environmentFeaturesInView(buildings, view)) {
+  for (const feature of environmentFeaturesInView(buildingsAround(buildings, latitude, longitude, unprojectPoint(b)), view)) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
     for (const polygon of geometry.polygons) rings.push(polygon[0]);
   }
@@ -4136,36 +4154,53 @@ function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
   return markers;
 }
 
-// --- Thousands of pins on the raised 3D town ---------------------------------------------------------------------
+// --- The pins on the raised 3D town ------------------------------------------------------------------------------
 //
-// Loughton has 12,506 trees, and groupMapMarkers takes a phone most of a second for them. On the raised town more than CROWD_PLACES
+// Loughton has 12,506 trees, and groupMapMarkers takes a phone most of a second for them. On the raised town all pins, few or many,
 // are grouped here instead, by the same rules: a pin that touches no other stays by itself, pins that touch are one group, a group
-// is cut along cells of the land, and no face lies over another. What makes it quick enough to do in a frame:
+// is cut along cells of the land, and no face lies over another. What makes it quick, and calm to look at:
 //  - where a place is on the land is worked out once, and one matrix puts them all on the screen (map.flat and map.spread);
 //  - places within an eighth of a cell of each other (a "speck") are together without being compared;
-//  - only the cells in sight are looked at, and always whole ones, so a group has the same number and place wherever it is seen from.
-const CROWD_PLACES = 500;
+//  - only the cells in sight are looked at, and always whole ones, so a group has the same number and place wherever it is seen from;
+//  - they are worked out for the view that the map is going to rest in, once, a few ms in each frame on the way there (crowdMarkers).
 // A cell is this many faces wide or up to 1.4 times that, and less where the reader is nearly as near as the map goes: there a group is
 // to be a few trees and no more.
 const CROWD_CELL_FACES = 1;
 const CROWD_STREET_FACES = 0.8;
 const CROWD_STREET_NEARER = 1.25;
 const CROWD_SPECKS = 8;
-// While the map moves the groups stay as they are, unless it has come nearer or gone further off by more than this.
-const CROWD_REGROUP_SCALE = 1.35;
+// In the reader's hand the groups stay as they are, unless the map has come nearer or gone further off by more than this, or the finger
+// has rested for this long. Land that comes into sight meanwhile gets its own: looked for each time the map has been moved this far, in
+// screens.
+const CROWD_REGROUP_SCALE = 2;
 const CROWD_REST_MS = 90;
+const CROWD_HELD_MS = 250;
+const CROWD_MORE_SCREENS = 0.25;
 const CROWD_MERGE_ROUNDS = 8;
-// Groups that change come up and go over this long.
+// Groups that change come up and go over this long. On a flight of the map's own the old ones go as it begins and the new ones come as it
+// lands; pins that drop on to the town begin to this long before that.
 const CROWD_CHANGE_MS = 180;
+const CROWD_LAND_MS = 260;
+// What the working out may take of one frame.
+const CROWD_PIECE_MS = 4;
 
-function crowdedLookup(lookup) {
-  return Boolean(lookup) && !lookup.ahead && MARKER_LOOKUP_TYPES.reduce((sum, type) => sum + (lookup[type] ? lookup[type].size : 0), 0) > CROWD_PLACES;
+function crowdedLookup(lookup) { return Boolean(lookup) && !lookup.ahead; }
+
+// Works on, until it is done or the time is up: then undefined, and the next frame carries on.
+function crowdWorked(work, until = Infinity) {
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+    if (performance.now() >= until) return undefined;
+  }
 }
 
 // The places of a lookup on the land: `flat` puts [lon, lat] pairs there.
 function crowdField(lookup, flat) {
   const items = [], types = [], kinds = [], places = [];
   for (const type of MARKER_LOOKUP_TYPES) {
+    // A trail is a line on the ground, which the 3D town leaves to the 2D map.
+    if (type === "path") continue;
     for (const item of (lookup && lookup[type]) || []) {
       if (!item.point) continue;
       const { longitude, latitude } = Number.isFinite(item.longitude) && Number.isFinite(item.latitude) ? item : unprojectPoint(item.point);
@@ -4179,7 +4214,7 @@ function crowdField(lookup, flat) {
 }
 
 // Those places in cells 2^(step / 2) map units wide: { kind, cx, cz, members, specks }. Kept, as each step is come by again and again.
-function crowdGrid(field, step) {
+function* crowdGrid(field, step) {
   const known = field.grids.get(step);
   if (known) return known;
   const width = Math.pow(2, step / 2);
@@ -4187,6 +4222,7 @@ function crowdGrid(field, step) {
   const cells = [];
   const { land, kinds } = field;
   for (let i = 0; i < field.items.length; i += 1) {
+    if (i % 400 === 399) yield;
     const cx = Math.floor(land[i * 2] / width), cz = Math.floor(land[i * 2 + 1] / width);
     const key = clusterWorldCellKey(kinds[i], cx, cz);
     let cell = byKey.get(key);
@@ -4270,14 +4306,15 @@ function crowdFaces(nearer) { return nearer < CROWD_STREET_NEARER ? CROWD_STREET
 
 // The groups and pins of the part of a crowd that is in sight. `view`: { spread, scale: pixels to a map unit, lean: how much of its
 // depth the land keeps, nearer: how many times nearer the map still goes, lone: the scale of a lone pin, width, height }, in CSS
-// pixels. `step`: the cells that are in use, kept while they nearly fit. Returns { step, groups: [{ members, anchor, kind, count }] }.
-function groupCrowd(field, view, step = null) {
+// pixels, and `step` where the cells are to be those of another view. `step`: the cells that are in use, kept while they nearly fit. Returns { step, groups: [{ members, anchor, kind, count }] }.
+function groupCrowd(field, view, step = null) { return crowdWorked(crowdGroups(field, view, step)); }
+function* crowdGroups(field, view, step = null) {
   const faces = crowdFaces(view.nearer);
   const wide = MARKER_REACH_X + MARKER_PIN_K * 1.2;
   const ideal = 2 * Math.log2(Math.max(wide, MARKER_REACH_Y / Math.max(0.3, view.lean)) * faces / view.scale);
   const keeps = Number.isFinite(step) && step >= ideal - CLUSTER_CELL_HYSTERESIS && step <= ideal + 1 + CLUSTER_CELL_HYSTERESIS;
-  const now = keeps ? step : Math.ceil(ideal);
-  const grid = crowdGrid(field, now);
+  const now = view.step ?? (keeps ? step : Math.ceil(ideal));
+  const grid = yield* crowdGrid(field, now);
   const middles = view.spread(grid.centres, grid.screen);
   const { lone } = view;
   const threshold = MARKER_OVERLAP_THRESHOLD_CSS_PX;
@@ -4288,6 +4325,7 @@ function groupCrowd(field, view, step = null) {
   for (const cell of grid.cells) {
     const [x, y] = [middles[cell.id * 2], middles[cell.id * 2 + 1]];
     if (!(x > -reach && x < view.width + reach && y > -reach && y < view.height + reach)) continue;
+    yield;
     const specks = crowdSpecks(field, grid, cell);
     const at = view.spread(cell.land, cell.screen);
     for (const speck of specks) { speck.x = at[speck.id * 2]; speck.y = at[speck.id * 2 + 1]; }
@@ -4306,7 +4344,7 @@ function groupCrowd(field, view, step = null) {
       found.push(group);
     }
   }
-  return { step: now, groups: crowdApart(field, grid, found, view) };
+  return { step: now, groups: yield* crowdApart(field, grid, found, view) };
 }
 
 // A group whose face would lie over another's stands on another of its places instead, the nearest that is clear of them all. Null
@@ -4330,7 +4368,7 @@ function crowdAside(field, grid, mark, stand, view) {
 
 // Those groups with no face over another: the largest stay where they are, and one that would lie over a larger one steps aside, or is
 // part of it.
-function crowdApart(field, grid, found, view) {
+function* crowdApart(field, grid, found, view) {
   const threshold = MARKER_OVERLAP_THRESHOLD_CSS_PX;
   const land = new Float64Array(found.length * 2);
   const place = (list) => {
@@ -4344,6 +4382,7 @@ function crowdApart(field, grid, found, view) {
     const stand = [];
     let merged = false;
     for (const mark of place(list).sort((a, b) => b.count - a.count || a.group.first - b.group.first)) {
+      yield;
       let over = null, deep = threshold;
       const unit = mark.count > 1 ? 1 : view.lone;
       for (const other of stand) {
@@ -4376,46 +4415,126 @@ function crowdApart(field, grid, found, view) {
   return list;
 }
 
-// The crowd on the raised town now: { map, field, set }, `set` being what is painted: its markers, where they stand on the land, and
-// how the camera saw a few of the places when they were grouped. `change`: what is coming and what is going since then.
+// The pins on the raised town now: { map, field, set, job }, `set` being what is painted: { markers, land, screen, field, key, size, scale },
+// its markers, where they stand on the land and which view they are the groups of (`key`, null while they are only some of them). `job`:
+// the groups of another view, being worked out, and once they are (`job.set`) for as long as they are not due. `change`: what is coming
+// and what is going since they last changed.
 let _crowd = null;
 let _crowdChange = null;
 
+// The groups of the pins, and how they change without being restless:
+//  - the map is on its way by itself (a tap on a group, a place that is left, the pill): the view it ends in is known (map.ahead), so the
+//    groups are those of that view. The old ones that are not among them go as it begins, and the new ones come as it lands;
+//  - it is in the reader's hand, or gliding: they stay as they are and keep to their places, and land that comes into sight gets its own;
+//  - it is at rest: those of the view it rests in, however the reader came to it.
 function crowdMarkers(lookup) {
-  const { map } = placesMap3d;
+  const s = placesMap3d;
+  const { map } = s;
+  const { lens, ahead } = map;
+  const now = performance.now();
   if (!_crowd || _crowd.map !== map || _crowd.field.lookup !== lookup) {
-    const field = crowdField(lookup, map.flat);
-    const probes = [0, field.items.length >> 1, field.items.length - 1].flatMap((i) => [field.land[i * 2], field.land[i * 2 + 1]]);
-    _crowd = { map, field, probes: Float64Array.from(probes), seen: new Float64Array(probes.length), step: _crowd ? _crowd.step : null, set: null, before: _crowd && _crowd.map === map ? _crowd.set || _crowd.before : null };
+    _crowd = { map, field: crowdField(lookup, map.flat), set: _crowd && _crowd.map === map ? _crowd.set : null, job: null, at: "", since: now };
   }
   const crowd = _crowd;
-  const { set } = crowd;
+  const { field } = crowd;
   const dpr = pixelRatio();
   const lone = mapEmojiScale();
-  map.spread(crowd.probes, crowd.seen);
   const size = `${state.canvasLogicalWidth},${state.canvasLogicalHeight},${dpr},${lone.toFixed(2)}`;
-  if (set) {
-    if (set.size === size && crowd.seen.every((at, k) => Object.is(at, set.seen[k]))) return set.markers;
-    const lens = map.lens;
-    const nearer = lens.scale / set.scale;
-    if ((lens.moving || placesMap3d.fingers.size) && nearer < CROWD_REGROUP_SCALE && nearer > 1 / CROWD_REGROUP_SCALE) {
-      putCrowd(set, map, dpr);
-      armProjectedRegroup(CROWD_REST_MS);
-      return set.markers;
+  if (lens.key !== crowd.at) Object.assign(crowd, { at: lens.key, since: now });
+  const view = ahead || lens;
+  const isOf = (set) => Boolean(set) && set.field === field && set.size === size;
+  // They have just come on to the town: what stood there before is not to be seen again, unless it is what is wanted.
+  if (s.fresh) {
+    s.fresh = false;
+    if (!isOf(crowd.set) || crowd.set.key !== view.key) crowd.set = null;
+  }
+  // Pins that drop on to the town do so as it lands, not while it is still on its way.
+  if (ahead && s.dropAt > now) s.dropAt = Math.max(s.dropAt, now + ahead.left - CROWD_LAND_MS);
+  const busy = !ahead && (lens.moving || s.fingers.size > 0) && now - crowd.since < CROWD_HELD_MS;
+  const near = (scale) => scale / lens.scale < CROWD_REGROUP_SCALE && lens.scale / scale < CROWD_REGROUP_SCALE;
+  const held = busy && isOf(crowd.set) && near(crowd.set.scale);
+  const begin = (more) => {
+    const seen = { ...view, lone, step: more ? crowd.set.step : null, width: state.canvasLogicalWidth / dpr, height: state.canvasLogicalHeight / dpr };
+    crowd.job = { key: view.key, field, size, scale: view.scale, more, set: null, work: crowdWork(field, seen, size) };
+  };
+  if (held) {
+    if (crowd.job && !crowd.job.more) crowd.job = null;
+    const { at } = crowd.set;
+    const gone = Math.hypot(lens.at[0] - at[0], lens.at[1] - at[1]) * lens.scale;
+    if (!crowd.job && gone > Math.min(state.canvasLogicalWidth, state.canvasLogicalHeight) / dpr * CROWD_MORE_SCREENS) begin(true);
+    armProjectedRegroup(CROWD_REST_MS);
+  } else if (isOf(crowd.set) && crowd.set.key === view.key) crowd.job = null;
+  else if (!isOf(crowd.job) || crowd.job.more || (crowd.job.key !== view.key && !(busy && near(crowd.job.scale)))) begin(false);
+  const { job } = crowd;
+  if (job && !job.set) job.set = crowdWorked(job.work, prefersReducedMotion() ? Infinity : performance.now() + CROWD_PIECE_MS) || null;
+  if (job && job.set) {
+    if (job.more) {
+      crowd.set = moreCrowd(crowd.set, job.set);
+      crowd.job = null;
+    } else if (ahead && crowd.set && ahead.left > CROWD_CHANGE_MS) {
+      if (crowd.set.key !== null) crowd.set = lessCrowd(crowd.set, job.set);
+    } else {
+      if (crowd.set) changeCrowd(crowd.set, job.set);
+      // They were not there yet when they were to begin to drop.
+      else if (s.dropAt && s.dropAt < now) s.dropAt = now;
+      crowd.set = job.set;
+      crowd.job = null;
     }
   }
-  const { scale, lean, nearer } = map.lens;
-  const { step, groups } = groupCrowd(crowd.field, {
-    spread: map.spread, scale, lean, nearer, lone, width: state.canvasLogicalWidth / dpr, height: state.canvasLogicalHeight / dpr,
-  }, crowd.step);
-  crowd.step = step;
-  const land = new Float64Array(groups.length * 2);
-  groups.forEach((group, k) => { land[k * 2] = crowd.field.land[group.anchor * 2]; land[k * 2 + 1] = crowd.field.land[group.anchor * 2 + 1]; });
-  crowd.set = { markers: groups.map((group) => crowdMarker(crowd.field, group)), land, screen: new Float64Array(land.length), scale, size, seen: crowd.seen.slice() };
+  if (!crowd.set) return [];
   putCrowd(crowd.set, map, dpr);
-  changeCrowd(set || crowd.before, crowd.set);
-  crowd.before = null;
   return crowd.set.markers;
+}
+
+// Whether there is more to do in the next frame.
+function crowdWorking() { return Boolean(_crowd && _crowd.job && !_crowd.job.set); }
+
+// The set of one view, in pieces: its groups, and then what each has to work out for its face, which for thousands of trees takes a while.
+function* crowdWork(field, view, size) {
+  const { step, groups } = yield* crowdGroups(field, view);
+  const land = new Float64Array(groups.length * 2);
+  const markers = [];
+  for (const [k, group] of groups.entries()) {
+    yield;
+    land[k * 2] = field.land[group.anchor * 2];
+    land[k * 2 + 1] = field.land[group.anchor * 2 + 1];
+    const marker = crowdMarker(field, group);
+    if (group.members.length > 1) {
+      clusterKindsByCategory(marker);
+      yield;
+      clusterHasHighValueTree(marker);
+    }
+    markers.push(marker);
+  }
+  return { field, key: view.key, size, step, scale: view.scale, at: view.at, markers, cells: groups.map(crowdCells), land, screen: new Float64Array(land.length) };
+}
+// The cells that a group is made of.
+function crowdCells({ id }) { return id.split("+").map((part) => parseInt(part, 10)); }
+
+// Some of a set: those of its markers that `keeps` says.
+function someCrowd(set, keeps, rest) {
+  const on = set.markers.flatMap((marker, k) => (keeps(marker, k) ? [k] : []));
+  return { ...set, ...rest, markers: on.map((k) => set.markers[k]), cells: on.map((k) => set.cells[k]), land: Float64Array.from(on.flatMap((k) => [set.land[k * 2], set.land[k * 2 + 1]])), screen: new Float64Array(on.length * 2) };
+}
+// What stands on the same place in another set, a group where a group is and a pin where a pin is.
+function crowdStands({ markers }) {
+  const on = new Map(markers.map((marker) => [marker.worldPt, marker.items.length > 1]));
+  return (marker) => on.get(marker.worldPt) === marker.items.length > 1;
+}
+// The map has set off: those that are not in the set it is going to go now.
+function lessCrowd(set, next) {
+  const stands = crowdStands(next);
+  const going = set.markers.filter((marker) => !stands(marker));
+  _crowdChange = going.length ? { at: performance.now(), coming: new Set(), going: { markers: cloneMarkersForReuse(going) } } : null;
+  return someCrowd(set, stands, { key: null });
+}
+// The map has been moved on: those of the land that has come into sight since, beside the ones that stand there, which stay as they are.
+function moreCrowd(set, seen) {
+  const known = new Set(set.cells.flat());
+  const more = someCrowd(seen, (_, k) => !seen.cells[k].some((cell) => known.has(cell)));
+  if (more.markers.length) _crowdChange = { at: performance.now(), coming: new Set(more.markers), going: { markers: [] } };
+  const land = Float64Array.from([...set.land, ...more.land]);
+  return { ...set, key: null, at: seen.at, markers: [...set.markers, ...more.markers], cells: [...set.cells, ...more.cells], land, screen: new Float64Array(land.length) };
 }
 
 // Its markers where the camera sees them now.
@@ -4428,12 +4547,8 @@ function putCrowd(set, map, dpr) {
 // place of go.
 function changeCrowd(before, now) {
   _crowdChange = null;
-  if (!before || prefersReducedMotion()) return;
-  const same = (from) => {
-    const on = new Map(from.map((marker) => [marker.worldPt, marker.items.length > 1]));
-    return (marker) => on.get(marker.worldPt) === marker.items.length > 1;
-  };
-  const [stood, stands] = [same(before.markers), same(now.markers)];
+  if (prefersReducedMotion()) return;
+  const [stood, stands] = [crowdStands(before), crowdStands(now)];
   const coming = new Set(now.markers.filter((marker) => !stood(marker)));
   const going = before.markers.filter((marker) => !stands(marker));
   if (coming.size || going.length) _crowdChange = { at: performance.now(), coming, going: { markers: cloneMarkersForReuse(going) } };

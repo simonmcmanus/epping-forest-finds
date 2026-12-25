@@ -6,11 +6,11 @@
 // /places/ itself asks for what the 3D map begins on; the app's hooks call in once boot() has begun. The screen is read from the app's state after each draw,
 // so every way of arriving or leaving settles the same way:
 //   forest          /places/ (state.townChoosing), also behind Settings, Feedback and an empty Search opened over it
-//   town:<slug>     a town's About page: that town raised by itself, in 3D. With a category chosen, or only some filters on,
-//                   the same town with the app's own pins on it ("pinned")
+//   town:<slug>     a town's About page: that town raised by itself, in 3D. With a category chosen, or on its Nearby tab, the
+//                   same town with the app's own pins on it ("pinned")
 //   place:<slug>:<key>  a place's own page, opened from that raised town: the camera goes down to it in the streets
-//   near:<slug>     its Nearby tab with Everything showing: the live 2D map, with the town's buildings, trees and cows
-//                   standing small over it (the "companion")
+//   near:<slug>     the live 2D map, with the town's buildings, trees and cows standing small over it (the "companion"). No
+//                   screen is this any more
 //                   Settings, Feedback and an empty Search opened over a raised town or such a place leave it there behind them
 //   none            anything else: the 2D map alone. From a raised town the engine falls into it ("falling"), if what has
 //                   opened is a view of the map; otherwise it fades off
@@ -53,11 +53,13 @@ const placesMap3d = {
   tap: null,
   // The screen the last sync saw, and whether the reader has used its map or panel since it came: a town page that opened on
   // the 2D map only turns into the 3D town while they have not.
-  screen: "", touched: false, retry: 0,
+  screen: "", page: "", touched: false, retry: 0,
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
   before: null, sheet: null,
   // When the graphics context was last lost in front of the reader, and when the page last came back into view.
   lostAt: -Infinity, backAt: -Infinity,
+  // The turn of the camera that the panel's arrows were last drawn for, and the timer for when it rests.
+  turned: NaN, turning: 0, turns: false,
   // What was open before Places: the town, and whether it was a view of the map at all.
   came: null,
   // The still picture of the forest, while it stands in for the 3D one: { el, of, kind, src, going, and where it is }.
@@ -70,7 +72,8 @@ const placesMap3d = {
   // that has just been opened keeps its pin until the town has fallen into the 2D map, and for as long as the town stays up behind
   // its page. `spot`: where that pin is, which stays there when the others drop in round it again. `place`: what is open there, and
   // `behind`: Settings or the like was over it when the pin was last drawn.
-  pinned: false, dropAt: 0, choice: "", old: null, held: false, spot: null, place: null, behind: false,
+  // `fresh`: they have just come (js/renderer.js, crowdMarkers).
+  pinned: false, fresh: false, dropAt: 0, choice: "", old: null, held: false, spot: null, place: null, behind: false,
   // On the way down into the 2D map: { markers }, its own pins. They are not in the picture of it that the land turns into, but
   // come up over that, upright, where it has them; under a town's small buildings only once the 2D map itself is there.
   landing: null,
@@ -80,6 +83,11 @@ const placesMap3d = {
   flat: "",
   // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
   away: null, pill: null,
+  // The way to the place that is open, as the 3D map was last told it (placesMapGuide), and since when, and from where, the reader has left
+  // alone a map that they had moved away from it (placesMapWalkedOn).
+  guide: null, nudge: null,
+  // A sensor has said how the phone is held (placesMapLean).
+  lifts: false,
   // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
   aside: "",
   // Pointers down anywhere on the page.
@@ -120,18 +128,29 @@ function placesMapScreen() {
   if (placesMapUnder()) return placesMap3d.mode;
   if (!isOverviewScreenActive()) return placesMapPlace() || "none";
   if (state.townChoosing) return "forest";
+  const group = placesMapGroup();
+  if (group) return group;
   const route = townCategoryRoute(window.location.pathname);
   const match = /^\/places\/([a-z0-9-]+)\/(nearby\/?)?$/.exec(window.location.pathname);
   const slug = route ? route.townSlug : match && state.townSlug === match[1] ? match[1] : null;
   if (!slug || state.walksPage || !loadedTownBySlug(slug)) return "none";
   if (match && !match[2]) return `town:${slug}`;
-  if (!route && everythingFilterKeys().every((key) => state.overviewFilters.includes(key))) return `near:${slug}`;
   return placesMapPinnable() ? `town:${slug}` : "none";
 }
-// A category page, or a town's Nearby tab with only some filters on, is the raised town with the pins of what was chosen. Not
-// what the 2D map shows better, nor a group of pins that was opened on it.
+// A category page, or a town's Nearby tab with everything or only some filters on, is the raised town with the pins of what was
+// chosen. The 2D map is for lines on the ground alone (with others chosen too, those have their pins here), and for a group of
+// pins that was opened on it.
 function placesMapPinnable() {
-  return !state.nearbyAnchor && !state.clusterExpanded && !state.overviewFilters.some((key) => PLACES_MAP_FLAT.has(key));
+  const chosen = state.overviewFilters;
+  return !state.nearbyAnchor && !state.clusterExpanded && !(chosen.length && chosen.every((key) => PLACES_MAP_FLAT.has(key)));
+}
+// A group of pins that the raised town could be come no nearer to, and whose places are listed now: the town stays as it is, with
+// their pins. Null for one that was opened on the 2D map.
+function placesMapGroup() {
+  const { mode } = placesMap3d;
+  if (!state.clusterExpanded || !placesMapTown(mode)) return null;
+  const town = loadedTownBySlug(placesMapSlug(mode));
+  return town && state.clusterExpanded.items.every((item) => pointInTown(town, item.longitude, item.latitude)) ? `town:${town.slug}` : null;
 }
 // Whether the raised town that is the screen has pins on it: any address of a town but its own page.
 function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.location.pathname); }
@@ -207,7 +226,10 @@ function placesMapSync({ rising = false } = {}) {
   s.tap = null;
   if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
-  if (screen !== s.screen) { s.screen = screen; s.touched = false; }
+  // Another page of the same town is a new screen too: its Nearby tab, or a category.
+  const page = `${screen} ${window.location.pathname}`;
+  if (page !== s.page) Object.assign(s, { page, touched: false });
+  s.screen = screen;
   if (screen !== "forest") s.came = placesMapHere();
   placesMapKeep(screen !== "none");
   if (screen !== "none" && !s.map) placesMapLoad();
@@ -334,6 +356,10 @@ function placesMapPrepare(screen, part = screen) {
 function placesMapMark(mode) {
   const { still } = placesMap3d;
   placesMapStage().dataset.mode = still && (mode === "hidden" || mode === "leaving") ? (still.going ? "leaving" : "still") : mode;
+  // The arrows of the panel point as seen on the map that is showing.
+  const town = mode === "town" || mode === "place";
+  if (town !== placesMap3d.turns) placesMapArrows();
+  placesMap3d.turns = town;
 }
 
 function placesMapShow(mode) {
@@ -442,17 +468,19 @@ function placesMapPinTown(standing) {
   }
   if (on !== s.pinned || choice !== s.choice) {
     const still = prefersReducedMotion();
-    // A chip that is turned on or off brings its own pins and takes its own away (js/renderer.js).
+    // A chip that is turned on or off: the groups that stay stand, and the others go and come softly (changeCrowd, js/renderer.js). Not
+    // each of its places as a pin of its own, as on the 2D map: here they were in groups, and there can be thousands of them.
     const chip = on && s.pinned && filterPinTransitionActive();
-    s.old = s.pinned && !still && !chip ? { markers: cloneMarkersForReuse(s.painted), at: performance.now() } : null;
+    // The 2D map that the town comes up out of may have had these pins already: those go as it sets off.
+    const there = on && !standing && s.painted.length > 0 && s.flat === choice;
+    s.old = (s.pinned || there) && !still && !chip ? { markers: cloneMarkersForReuse(s.painted), at: performance.now() } : null;
     if (!at) s.held = s.pinned && s.mode === "falling" && hasRealSelection() && Boolean(state.selected.item && state.selected.item.point);
     // It has been there all along, so it does not fade in at its place on the 2D map.
     if (s.held) state.selectionTransition.startedAt = null;
-    // The 2D map that the town comes up out of may have had these pins already.
-    const there = !standing && s.painted.length > 0 && s.flat === choice;
-    s.dropAt = !on || still || chip || there ? 0 : performance.now() + (standing ? 0 : PLACES_MAP_DROP_LATER_MS);
+    s.dropAt = !on || still || chip ? 0 : performance.now() + (standing ? 0 : PLACES_MAP_DROP_LATER_MS);
+    s.fresh = on && !chip;
     // The filters changed on the way here, for a map that showed none of these pins.
-    if (on !== s.pinned) forgetFilterPins();
+    if (on || s.pinned) forgetFilterPins();
     s.pinned = on;
     s.choice = choice;
     requestDraw();
@@ -487,6 +515,54 @@ function placesMapPinsOver() {
 // With a place open on the raised town, a reader who is given directions has the walking route there too, on the town's own land:
 // beyond its edge there is nothing for it to lie on. In pieces, where it goes off that land and comes back.
 function placesMapGuides() { return placesMap3d.mode.startsWith("place:") && canGuideToPlaces(); }
+// "You" stands on the 3D map, which is under this canvas: the route begins at the edge of its dot and goes behind its bubble.
+function placesMapBehindYou(ctx) {
+  const { map } = placesMap3d;
+  const you = map.you && map.you();
+  if (!you) return;
+  const [x, y] = you.foot;
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.scale(pixelRatio(), pixelRatio());
+  ctx.beginPath();
+  ctx.ellipse(x, y, 13, 13 * map.lens.lean, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (you.bubble) {
+    const [left, top, width, height] = you.bubble;
+    ctx.beginPath();
+    ctx.roundRect(left, top, width, height * 0.78, height * 0.36);
+    ctx.moveTo(left + width * 0.32, top + height * 0.7);
+    ctx.lineTo(x, top + height);
+    ctx.lineTo(left + width * 0.68, top + height * 0.7);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+// Which way a place lies from the reader on the 3D town, in degrees from straight up the screen, for the arrows of the panel. Null while
+// the 2D map is what shows. A place or a reader behind the camera has no point on the screen: then it is the way over the ground.
+function placesMapArrowAngle({ latitude, longitude }) {
+  const { map, mode } = placesMap3d;
+  if (!map || !placesMapTown(mode) || !Number.isFinite(map.lens?.yaw) || !state.userLocation) return null;
+  const here = state.userLocation;
+  const [from, to] = [map.place(here.longitude, here.latitude), map.place(longitude, latitude)];
+  if (from && to && Math.hypot(to[0] - from[0], to[1] - from[1]) > 1) return normalizeDegrees((Math.atan2(to[0] - from[0], from[1] - to[1]) * 180) / Math.PI);
+  return normalizeDegrees(bearingDegrees(here.latitude, here.longitude, latitude, longitude) + (map.lens.yaw * 180) / Math.PI);
+}
+// They turn with the camera: as it turns by a degree or more, and once more when it has come to rest.
+function placesMapArrowsTurn(now) {
+  const s = placesMap3d;
+  const yaw = placesMapTown(s.mode) ? s.map?.lens?.yaw : NaN;
+  if (!Number.isFinite(yaw)) return;
+  clearTimeout(s.turning);
+  if (!now) s.turning = setTimeout(() => placesMapArrowsTurn(true), PLACES_MAP_SETTLED_MS);
+  if (!now && Math.abs(yaw - s.turned) < Math.PI / 180) return;
+  s.turned = yaw;
+  placesMapArrows();
+}
+function placesMapArrows() {
+  updateOverviewDirectionArrows({ snap: true });
+  updateCompassOverlay({ snap: true });
+}
 const placesMapOnLand = new WeakMap();
 function placesMapRoute(points) {
   const slug = placesMapSlug(placesMap3d.mode);
@@ -507,6 +583,38 @@ function placesMapRoute(points) {
     last = on;
   }
   return runs;
+}
+// How far the phone is lifted, as the 2D map leans back with it: 0 lying flat to 1. Null without a sensor that says so.
+function placesMapLean() {
+  const s = placesMap3d;
+  s.lifts = s.lifts || state.tiltBetaSensor > 0;
+  if (!s.lifts) return null;
+  return Math.min(1, tiltRotateXDeg() / (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()));
+}
+// What the 3D map needs to show the reader the way to the place that is open, as the 2D map does; it asks once a frame. `you`: where
+// they are, null when that is not on this town's land. `way`: what is drawn of the route after them, up to the place, the same array for as
+// long as it is the same route. `heading`: what the map is turned to in degrees, as the 2D map would be just now, or null without a
+// trusted compass, and `lean`: how far back it leans (placesMapLean). Null with no directions to give. Behind Settings and the like it stays as it was.
+function placesMapGuide() {
+  const s = placesMap3d;
+  if (!placesMapGuides()) return null;
+  const target = selectedCompassTarget();
+  if (placesMapUnder() || !target || !target.point) return s.guide;
+  const { point, longitude, latitude } = state.userLocation;
+  const slug = placesMapSlug(s.mode);
+  const points = selectedRoutePoints(target);
+  const now = { slug, n: points.length, next: points[1], last: points.at(-1) };
+  if (!s.guide || Object.keys(now).some((key) => s.guide.of[key] !== now[key])) {
+    const on = placesMapRoute(points.slice(1)).flat();
+    s.guide = { of: now, way: (on.length ? on : [target.point]).map((at) => { const to = unprojectPoint(at); return [to.longitude, to.latitude]; }) };
+  }
+  s.guide = {
+    ...s.guide,
+    you: point && pointInTown(loadedTownBySlug(slug), longitude, latitude) ? [longitude, latitude] : null,
+    heading: selectedNavigationHeadingUpActive() ? state.compassHeading : null,
+    lean: placesMapLean(),
+  };
+  return s.guide;
 }
 // The pins that are going, where they are now, and how much of them there still is.
 function placesMapOldPins() {
@@ -747,14 +855,26 @@ function placesMapHomePill() {
   const { map, mode, away } = placesMap3d;
   if (!map || !away || !placesMapRaised(mode)) return null;
   // With a place open it leads back to that, in the words the 2D map has for it.
-  if (mode.startsWith("place:")) return { name: "Back to the place", go: () => map.home() };
+  if (mode.startsWith("place:")) return { name: recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
   return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home() };
 }
 function placesMapStrayed(from) {
   placesMap3d.away = from;
+  placesMap3d.nudge = from && placesMapGuides() && state.userLocation ? newWalkOnNudge() : null;
   syncWalkBackButton();
   placesMapMeasurePill();
+}
+// A reader who has moved the map away from the way to a place, then left the screen alone and walked on, has it back with them, by the 2D
+// map's own rule (recentreIfWalkedOn, js/nav.js). Asked with each fix.
+function placesMapWalkedOn({ latitude, longitude, accuracy }) {
+  const s = placesMap3d;
+  if (!s.nudge || !s.map || !placesMapGuides()) return;
+  const { nudge } = s;
+  const metres = distanceMetres(nudge.latitude, nudge.longitude, latitude, longitude);
+  nudge.fixes = walkedOnSinceNudge(metres, Math.max(Number(nudge.accuracy) || 0, Number(accuracy) || 0)) ? nudge.fixes + 1 : 0;
+  if (nudge.fixes < WALK_ON_FIXES || performance.now() - nudge.at < WALK_ON_QUIET_MS || s.fingers.size || state.inspectorDragging) return;
+  s.map.home();
 }
 function placesMapMeasurePill() {
   const s = placesMap3d;
@@ -776,6 +896,7 @@ function placesMapHost() {
     pin: placesMapPin,
     // On the way into the 2D map there is nothing on the overlay until its pins come.
     onMoved: () => {
+      placesMapArrowsTurn();
       const { landing, pinned, held, old, dropAt, map } = placesMap3d;
       if (placesMapPinsOver() && (!landing || pinned || held || old || dropAt || map.melted >= PLACES_MAP_LANDING_AT)) drawOverlay();
     },
@@ -786,12 +907,15 @@ function placesMapHost() {
     dark: () => Boolean(window.ForestFindsTheme) && window.ForestFindsTheme.resolved() === "dark",
     calm: prefersReducedMotion,
     you: () => (hasRealLocation() ? { lon: state.userLocation.longitude, lat: state.userLocation.latitude } : null),
+    // Which way the phone faces, in degrees from north, while the 2D map would show it (drawUserRadarOverlay, js/renderer.js).
+    facing: () => (hasRealLocation() && state.userInMapArea && Number.isFinite(state.compassHeading) ? normalizeDegrees(state.compassHeading) : null),
     // Many collars have no serial number: such a cow is known by where it stands, as in her own address (cowKey, js/app.js).
     cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cowKey(cow).replace("cow:", "") })),
     pastures: () => state.cowPastures,
     onTown: (slug, at) => placesMapOpenTown(slug, at),
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,
+    guide: placesMapGuide,
     pill: () => placesMap3d.pill,
     // The Christmas robin stands over the map, on the edge of a phone's sheet.
     robin: christmasRobinPerch,
@@ -1067,6 +1191,8 @@ function wirePlacesMap3d() {
   for (const type of ["pointerdown", "wheel"]) document.addEventListener(type, land, { capture: true, passive: true });
   const { fingers } = placesMap3d;
   document.addEventListener("pointerdown", (event) => fingers.add(event.pointerId), { capture: true, passive: true });
+  // Any use of the screen starts the wait for a reader who walks on again (placesMapWalkedOn).
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "wheel", "keydown"]) document.addEventListener(type, () => { if (placesMap3d.nudge && state.userLocation) placesMap3d.nudge = newWalkOnNudge(); }, { capture: true, passive: true });
   for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (event) => { fingers.delete(event.pointerId); placesMapAheadAgain(); }, { capture: true, passive: true });
   // The panel can change size with no map repaint of its own (a drag, a rotation). The picture follows once it has settled, as
   // the 2D map does; a new screen size is taken at once.
