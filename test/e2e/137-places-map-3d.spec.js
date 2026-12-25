@@ -695,7 +695,7 @@ function expectNoCut(frames, allowed = {}) {
   frames.slice(1).forEach((now, i) => {
     const was = frames[i];
     if (!now.slug && !was.slug) expect(Math.abs(Math.log(now.dist / was.dist)), `the camera: ${frames.map((at) => Math.round(at.dist))}`).toBeLessThan(allowed.camera || 0.2);
-    for (const town of Object.keys(now.there)) expect(Math.abs(now.there[town] - was.there[town]), `${town}: ${frames.map((at) => at.there[town].toFixed(2))}`).toBeLessThan(0.4);
+    for (const town of Object.keys(now.there)) expect(Math.abs(now.there[town] - was.there[town]), `${town}: ${frames.map((at) => at.there[town].toFixed(2))}`).toBeLessThan(0.6);
   });
 }
 
@@ -801,6 +801,63 @@ test.describe("The 3D Places map, moving", () => {
     expect(await sameMap(page)).toBe(true);
     expect(errors).toEqual([]);
   });
+
+  // The share of the clear part of the map that is one flat colour: 0 where every bit of it has something to see.
+  const plain = async (page) => {
+    const [left, top, right, bottom] = await page.evaluate(`(${clearPart})()`);
+    const shot = await page.screenshot({ clip: { x: left, y: top, width: right - left, height: bottom - top } });
+    return page.evaluate(async (png) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+      let flat = 0;
+      let all = 0;
+      for (let y = 0; y < height - 16; y += 8) for (let x = 0; x < width - 16; x += 8) {
+        const i = (y * width + x) * 4;
+        const differs = [8, 16].some((d) => [i + d * 4, i + d * width * 4].some((j) => Math.abs(data[i] - data[j]) + Math.abs(data[i + 1] - data[j + 1]) + Math.abs(data[i + 2] - data[j + 2]) > 9));
+        all += 1;
+        if (!differs) flat += 1;
+      }
+      return flat / all;
+    }, shot.toString("base64"));
+  };
+  for (const [from, path, prepare] of [
+    ["a town in 3D", "/places/loughton/", null],
+    ["a town's map", "/places/loughton/nearby/", null],
+    ["a place", "/places/loughton/", async (page) => { await goTo(page, "/find/st-john-the-baptist-ig10/"); await film(page, gone); }],
+  ]) {
+    test(`Places comes back up out of ${from} at once: the camera pulls away and the towns spring up from the first frames, and no frame is left plain`, async ({ page }) => {
+      const errors = await openMoving(page, path, { made: "forest" });
+      if (prepare) await prepare(page);
+      await page.evaluate(() => navigateInApp("/places/"));
+      const frames = [];
+      const share = [];
+      while (!frames.length || !onForest(frames.at(-1))) {
+        await page.clock.fastForward(FRAME);
+        frames.push(await look(page));
+        share.push(await plain(page));
+        expect(frames.length).toBeLessThan(60);
+      }
+      expect(frames.every((at) => at.opacity === 1 && at.mode === "forest")).toBe(true);
+      // Away in the second frame, and as good as there in 0.8 of a second.
+      expect(frames[1].dist).toBeGreaterThan(frames[0].dist * 1.02);
+      expect(frames[Math.ceil(900 / FRAME)].dist).toBeGreaterThan(frames.at(-1).dist * 0.98);
+      // Everything within a fifth of a second, the nearest first, and past its size before it settles.
+      const up = (id, from) => frames.findIndex((at) => (at.marks[id] || 0) > from);
+      expect(up("church-buckhurst-hill", 0.3) * FRAME).toBeLessThan(200);
+      expect(up("temple", 0.3) * FRAME).toBeLessThan(400);
+      expect(up("temple", 0.3)).toBeGreaterThanOrEqual(up("church-buckhurst-hill", 0.3));
+      expect(Math.max(...frames.map((at) => at.marks["church-buckhurst-hill"] || 0))).toBeGreaterThan(1.1);
+      // The country round the whole forest is half of the picture, and it is never plainer than that on the way there.
+      expect(Math.max(...share), share.map((now) => now.toFixed(2)).join()).toBeLessThan(0.55);
+      expect(await sameMap(page)).toBe(true);
+      expect(errors).toEqual([]);
+    });
+  }
 
   test("a building tapped on a raised town shrinks to its pin as the town falls into the map, and Back brings the town up again", async ({ page }) => {
     await openMoving(page, "/places/loughton/");

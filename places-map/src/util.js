@@ -6,6 +6,8 @@ export const smooth = (a, b, v) => {
   v = clamp((v - a) / (b - a), 0, 1);
   return v * v * (3 - 2 * v);
 };
+/* a move's way from 0 to 1: it sets off at once and comes to rest softly */
+export const ease = (u) => 1 - Math.pow(1 - u, 3) * (1 + 3 * u * 0.55);
 export const rnd = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
 export const KX = Math.cos((51.65 * Math.PI) / 180),
   xy = (lon, lat) => [(lon - 0.035) * KX * 1000, (51.64 - lat) * 1000];

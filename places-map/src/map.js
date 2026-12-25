@@ -16,7 +16,7 @@ import { trains } from './trains.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { font, inside, names } from './names.js';
-import { clamp, distLine, inPoly, lerp, noise, rnd, shift, smooth, texture, xy } from './util.js';
+import { clamp, distLine, ease, inPoly, lerp, noise, rnd, shift, smooth, texture, xy } from './util.js';
 
 /* the fade on and off where there is no move to carry the change, in seconds */
 const FADE = 0.3;
@@ -40,11 +40,14 @@ const GROUND_SMALL = 5;
 const GROUND_TOWN = [24, 40];
 const SHARPEN = 0.4;
 /* One town by itself. The camera takes this long to go in on it and to come back, and each of the other towns this long
-   to sink into the ground, the further off the later (ms a map unit), all in seconds but the last */
+   to sink into the ground or to come up out of it, the further off the later (`RIPPLE`, ms a map unit, going and coming;
+   those within BESIDE units come up at once). All in seconds but those */
 const INTO = 0.95;
-const BACK = 0.85;
+const BACK = 0.76;
 const SINK = 0.42;
-const RIPPLE = 2.4;
+const RISE = 0.2;
+const RIPPLE = [2.4, 1.9];
+const BESIDE = 26;
 /* how far they go down: out of sight with whatever stands on them */
 const DOWN = DEPTH + 1.4;
 /* the names, and the clouds at its edges, take this long to go or come */
@@ -107,13 +110,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const links = new T.Group();
   links.visible = false;
   scene.add(links);
-  /* `stand` is how much of a town is there, 0 once it has sunk away, and `wait` the ms until it starts to change */
-  const anim = W.towns.map(() => ({ y: 0, v: 0, dim: 0, glow: 0, top: null, stand: 1, wait: 0 }));
+  /* `stand` is how much of a town's land is there, 0 once it has sunk away, `out` how far what stands on it has sprung up
+     (past 1 and back), and `wait` the ms until they start to change */
+  const anim = W.towns.map(() => ({ y: 0, v: 0, dim: 0, glow: 0, top: null, stand: 1, out: 1, speed: 0, rising: false, wait: 0 }));
   const heightOf = (t) => groups[t.i].position.y;
   /* the same of the viaducts between them */
   const bridge = { stand: 1, wait: 0 };
   const risen = (stand) => smooth(0, 0.75, stand);
-  const stands = (t) => risen(t ? anim[t.i].stand : bridge.stand);
+  /* how much there is of what stands on a town, and with null of what is between them */
+  const things3d = (t) => (t ? anim[t.i].out : risen(bridge.stand)) * (dive.on && (dive.out === null || !t) ? 1 - dive.gone : 1);
+  const stands = (t) => Math.min(1, t ? anim[t.i].out : risen(bridge.stand));
   const windy = [];
   const paints = [];
   /* `stale`: some of the land has moved, so its shadows have to be drawn again */
@@ -604,7 +610,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function flying(dt) {
     flight.t += dt;
     const u = Math.min(1, flight.t / flight.secs);
-    const e = 1 - Math.pow(1 - u, 3) * (1 + 3 * u * 0.55);
+    const e = ease(u);
     const { from } = flight;
     for (const k of PARTS) view[k] = lerp(from[k], to[k], e);
     view.dist = from.dist * Math.pow(to.dist / from.dist, e);
@@ -664,6 +670,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* a town, or the country between them, is still on its way up or down */
   let staging = false;
   /* The others drop away in a ripple from the one that was chosen, or come back up round it. `now`: at once, unseen */
+  const later = (o, [x, y]) => Math.max(0, Math.hypot(o.c[0] - x, o.c[1] - y) - BESIDE) * RIPPLE[1];
   function stage(t, at) {
     const hub = t || up;
     up = t;
@@ -672,8 +679,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (!t) kit?.fleet.keepTo(null);
     for (const o of W.towns) {
       const a = anim[o.i];
-      a.wait = at || o === hub || !hub ? 0 : Math.hypot(o.c[0] - hub.c[0], o.c[1] - hub.c[1]) * RIPPLE;
-      if (at) Object.assign(a, { stand: !t || o === t ? 1 : 0, y: 0, v: 0 });
+      a.wait = at || o === hub || !hub ? 0 : t ? Math.hypot(o.c[0] - hub.c[0], o.c[1] - hub.c[1]) * RIPPLE[0] : later(o, hub.c);
+      a.rising = false;
+      if (at) {
+        const there = !t || o === t ? 1 : 0;
+        Object.assign(a, { stand: there, out: there, speed: 0, y: 0, v: 0 });
+      }
     }
     bridge.wait = at ? 0 : 60;
     if (at) {
@@ -684,6 +695,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     kit?.lamp.focus(at && t ? t.box : null, S.lift + 16);
     staging = !at;
     land.stale = true;
+  }
+  /* Out of the app's map: the land is there under it, and everything on it is still to spring up, the nearest to `hub` first */
+  function buried(hub) {
+    for (const t of up ? [up] : W.towns) {
+      Object.assign(anim[t.i], { out: 0, speed: 0, rising: false, wait: up ? 0 : later(t, hub) });
+      for (const m of t.marks || []) if (!dive.stay || t.slug !== dive.slug) Object.assign(m, { pop: 0, speed: 0 });
+    }
+    staging = true;
   }
   /* a move of the 3D view's own is over: it is where it is going to stay */
   function arrived() {
@@ -729,6 +748,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const K = OPENING.length / 5200;
     const p = (a, b) => smooth(a * K, b * K, introT);
     const early = introT < OPENING.length;
+    /* a town's own share of this is in `stands` on the way out of the app's map */
     const there = dive.on ? 1 - dive.gone : 1;
     for (const t of W.towns) if (t.uniforms) t.uniforms[0].seed.value = (introT - landAt(t)) / 1000;
     const rise = -DEPTH * 1.6 * (1 - p(2300, 3100)) - sunk(bridge.stand);
@@ -778,7 +798,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       done ||= h.going && !h.there;
       const own = present(h.town);
       const e = own ? dive.settled : 0;
-      const scale = (own ? lerp(1, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : stands(h.town) * (dive.on ? 1 - dive.gone : 1)) * h.there;
+      const scale = (own ? lerp(1, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : things3d(h.town)) * h.there;
       const on = scale > 0.01 && (dive.clear || introT > landAt(h.town));
       show(h.mesh, on);
       show(h.shade, on && (dive.clear || introT > landAt(h.town) + 760));
@@ -839,34 +859,58 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const damp = (stiff, bounce) => 2 * Math.sqrt(stiff) * (1 - bounce / 100);
   const townDamp = damp(S.townStiff, S.townBounce);
   const markDamp = damp(S.markStiff, S.markBounce);
+  const outDamp = damp(S.outStiff, S.outBounce);
   /* how lively the liveliest thing on the land still is */
   let stir = 0;
   function lifting(dt) {
     const f = calm() ? 1 : 1 - Math.pow(0.012, dt);
     staging = false;
+    /* up out of the ground quickly and down into it slowly. True once it has begun */
     const change = (a, goal) => {
-      if (a.stand === goal) return;
       if (calm()) a.wait = 0;
       a.wait -= dt * 1000;
-      if (a.wait <= 0) a.stand = calm() ? goal : clamp(a.stand + (Math.sign(goal - a.stand) * dt) / SINK, 0, 1);
-      staging ||= a.stand !== goal;
+      if (a.wait > 0) return false;
+      a.stand = calm() ? goal : clamp(a.stand + (goal ? dt / RISE : -dt / SINK), 0, 1);
+      return true;
     };
-    change(bridge, up ? 0 : 1);
+    /* what stands on a town springs up as its land comes, with a hop, or goes down with it */
+    const spring = (a, goal) => {
+      if (a.stand === goal && a.out === goal) return;
+      staging = true;
+      if (!change(a, goal)) return;
+      if (calm()) a.out = goal;
+      else if (goal) {
+        if (!a.rising) Object.assign(a, { rising: true, v: a.v + S.outKick });
+        for (let n = 0; n < 4; n++) {
+          a.speed += (((1 - a.out) * S.outStiff - a.speed * outDamp) * dt) / 4;
+          a.out = Math.max(0, a.out + (a.speed * dt) / 4);
+        }
+        if (Math.abs(1 - a.out) + Math.abs(a.speed) * 0.05 < 0.004) a.out = 1;
+      } else {
+        a.out += (Math.min(a.out, risen(a.stand)) - a.out) * (1 - Math.exp(-40 * dt));
+        if (!a.stand) a.out = 0;
+      }
+      if (a.out === goal && a.stand === goal) Object.assign(a, { rising: false, speed: 0 });
+    };
+    if (bridge.stand !== (up ? 0 : 1)) {
+      staging = true;
+      change(bridge, up ? 0 : 1);
+    }
     W.towns.forEach((t, i) => {
       const a = anim[i];
       const mine = up === t;
       const was = groups[i].position.y;
-      change(a, !up || mine ? 1 : 0);
+      spring(a, !up || mine ? 1 : 0);
       /* into the app's map it goes with the move; coming back it springs up once the map is off it */
       const falls = dive.on && t.slug === dive.slug && !dive.back;
-      const goal = mine ? (dive.on && !dive.bare ? 0 : S.lift) : (!up && !dive.on && hover === t.slug ? S.hoverLift : 0) - (press === t.slug ? S.press : 0);
+      const goal = mine ? (dive.on && !dive.bare && dive.out === null ? 0 : S.lift) : (!up && !dive.on && hover === t.slug ? S.hoverLift : 0) - (press === t.slug ? S.press : 0);
       if (!falls) a.top = null;
       if (falls) {
         a.top ??= a.y / Math.max(dive.fall, 0.3);
         a.y = a.top * dive.fall;
         a.v = 0;
       } else if (calm()) a.y = goal;
-      else if (dive.on && !(mine && dive.back)) {
+      else if (dive.on && dive.out === null && !(mine && dive.back)) {
         a.v = 0;
         a.y += (goal - a.y) * (1 - Math.exp(-9 * dt));
       } else {
@@ -889,7 +933,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!t.mesh) return;
       const [turf, side] = t.mesh.material;
       /* the last of it fades into the country round it as it goes down */
-      const faint = 1 - smooth(0, 0.45, a.stand);
+      const faint = 1 - smooth(0, a.rising ? 0.2 : 0.45, a.stand);
       const lit = a.glow * (1 - night.value * 0.55);
       turf.emissive.setRGB(0.13 * lit, 0.12 * lit, 0.03 * lit).lerp(kit.beyond.tone, faint);
       side.emissive.setRGB(0.1 * lit, 0.07 * lit, 0.03 * lit).lerp(kit.beyond.tone, faint);
@@ -907,6 +951,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* how big a building is to be */
   function wanted(m, small) {
     const mine = up === m.town;
+    if (dive.out !== null) return anim[m.town.i].rising || anim[m.town.i].out === 1 ? (mine ? S.pop : 1) : 0;
     if (dive.clear || (dive.on && !(dive.back && dive.bare))) {
       if (m.t !== dive.slug) return 0;
       if (dive.mark) return dive.mark === m ? small * 0.35 : 0;
@@ -914,7 +959,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     if (introT < landAt(m.town) + OPENING.marks) return 0;
     if (mine) return dive.on || now - upAt > m.order * 70 ? S.pop * (m === one ? S.townOne : 1) : 1;
-    if (up || anim[m.town.i].stand < 0.5) return 0;
+    if (up || !(anim[m.town.i].rising || anim[m.town.i].out === 1)) return 0;
     if (dive.on) return 1;
     if (m === one) return S.hoverOne;
     return hover === m.t && now - hoverAt > m.order * S.hoverGap ? S.hoverPop : 1;
@@ -1062,7 +1107,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       t.here = on ? (own && !clear ? 1 : toward(t.here || 0, own ? 1 : 0, dt)) : 0;
       if (t.here > 0 && t.here < 1) stir = 1;
       const near = present(t);
-      const stand = clear ? 0 : stands(t) * there;
+      const stand = clear ? 0 : things3d(t);
       const { stand: a } = anim[t.i];
       show(groups[t.i], near > 0 || (!clear && a > 0));
       if (!t.ready || (clear && !near)) continue;
@@ -1088,7 +1133,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
     }
     if (!kit) return;
-    kit.rails.show(!clear && there > 0.01);
+    kit.rails.show(!clear && (there > 0.01 || dive.out !== null));
     kit.beyond.show(!clear);
   }
 
@@ -1183,7 +1228,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       kit.you.step(dt, now, px, here * (dive.on ? 1 - dive.gone : smooth(2130, 2480, introT)), still);
     }
     render(whole);
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : smooth(0, 1, 1 - alone), moving: !still || fingers.size > 0 });
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || fingers.size > 0 });
     if (finished && shown && !flight && !staging && !dive.on && !opening && !after) arrived();
     return true;
   }
@@ -1224,11 +1269,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let paintedAt = '';
   const render = (whole) => {
     seenAt = dive.clear ? `${view.x},${view.z},${view.dist}` : '';
-    /* a slow phone draws them again only once everything has come to rest */
-    if (whole && land.stale && !(size().plain && land.shaded && moving())) {
-      R.shadowMap.needsUpdate = land.shaded = true;
+    /* in every second frame while the towns come and go, and on a slow phone only once everything has come to rest */
+    if (whole && land.stale && !(size().plain && land.shaded && moving()) && !(land.late && staging)) {
+      R.shadowMap.needsUpdate = land.shaded = land.late = true;
       land.stale = false;
-    }
+    } else land.late = false;
     R.render(scene, cam);
   };
 
@@ -1653,9 +1698,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         dive.stop();
         dive.stand(slug, { stay: false, from: t.c, span: spanOf(t) });
         Object.assign(view, dive.above(host.viewport()));
-        for (const m of t.marks) Object.assign(m, { pop: 0, speed: 0 });
       }
       fade = 1;
+      if (dive.clear) buried(t.c);
       dive.home();
       return landing();
     },
@@ -1675,9 +1720,23 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       return landing();
     },
-    /* back to the whole forest */
+    /* Is the app's map, as it is now, a view of this land? Then the forest can come up out of it */
+    get over() {
+      const { x, z } = dive.above(host.viewport());
+      return all && x > PAD[0] && x < PAD[2] && z > PAD[1] && z < PAD[3];
+    },
+    /* back to the whole forest: from a town, or up out of the app's map whatever that is showing */
     leave() {
-      if (!all || !shown) return Promise.resolve(false);
+      if (!all || (!shown && (calm() || !api.over))) return Promise.resolve(false);
+      if (!shown) {
+        const v = dive.above(host.viewport());
+        const far = (t) => Math.hypot(t.c[0] - v.x, t.c[1] - v.z);
+        const t = W.townOf([v.x, v.z]) || W.towns.reduce((a, b) => (far(b) < far(a) ? b : a));
+        dive.stop();
+        dive.stand(t.slug, { stay: false, from: [v.x, v.z] });
+        Object.assign(view, v);
+        eye = '';
+      }
       if (!up && !after && (!dive.on || dive.back)) return finished ? landing() : Promise.resolve(true);
       if (dive.back || (dive.on && !dive.clear)) {
         glass(false);
@@ -1691,7 +1750,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       land.wanted = true;
       shown = fade = 1;
       if (dive.on) {
+        const { x, z } = dive.above(host.viewport());
         stage(null, true);
+        buried([x, z]);
         dive.home();
       } else if (up) {
         stage(null);

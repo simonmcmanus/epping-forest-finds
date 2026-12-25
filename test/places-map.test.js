@@ -28,6 +28,8 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   const made = new Set();
   const map = {
     covering: false,
+    // The 2D map shows this land.
+    over: true,
     has: (screen) => made.has("forest") || made.has(screen) || made.has(screen.replace("near:", "town:")),
     prepare: async (screen) => {
       calls.push(["prepare", screen]);
@@ -203,9 +205,44 @@ test("the forest grows out of the 2D map the first time, after painting it, and 
   assert.equal(app.stage.dataset.mode, "leaving");
   await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
+  // Any later time it comes up out of the 2D map.
   await app.show("/places/");
-  assert.deepEqual(app.moved().filter(([name]) => name === "open")[1][1], { animate: false });
+  assert.deepEqual(app.moved().at(-1)[0], "leave");
 });
+
+test("from any view of the 2D map the forest comes up out of the picture that is there before the camera leaves it", async () => {
+  const app = harness();
+  await app.show("/places/");
+  await app.show("/nearby");
+  await app.land();
+  // openTownPicker, before it frames the forest and before the address changes.
+  app.run("placesMapLeave()");
+  assert.deepEqual(app.moved().at(-1)[0], "leave");
+  assert.equal(app.stage.dataset.mode, "forest");
+  app.context.goTo("/places/");
+  assert.equal(app.run("placesMapSnap()"), true);
+  assert.equal(app.run("placesMapCovering()"), true);
+  await app.settle();
+  assert.equal(app.moved().filter(([name]) => name === "leave").length, 1);
+});
+
+for (const [why, change] of [
+  ["the 2D map is somewhere else", (app) => { app.map.over = false; }],
+  ["it is turned or tilted", (app) => { app.context.navigationMapRotationDegrees = () => 30; }],
+  ["the reader wants no movement", (app) => { app.context.prefersReducedMotion = () => true; }],
+]) {
+  test(`the forest fades in over the 2D towns map when ${why}`, async () => {
+    const app = harness();
+    await app.show("/places/");
+    await app.show("/nearby");
+    await app.land();
+    change(app);
+    app.run("placesMapLeave()");
+    assert.equal(app.moved().some(([name]) => name === "leave"), false);
+    await app.show("/places/");
+    assert.deepEqual(app.moved().at(-1), ["open", { animate: false }]);
+  });
+}
 
 test("with reduced motion the forest has no opening", async () => {
   const app = harness({ calm: true });
@@ -314,7 +351,7 @@ test("a town does not come up out of a 2D map that is still moving", async () =>
   assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]]);
 });
 
-test("from a town page opened directly, Places is the 2D towns map until the forest is there, which then comes with no opening", async () => {
+test("from a town page opened directly, Places is the 2D towns map until the forest is there, which then comes up out of it with no opening", async () => {
   const app = harness({ forest: "later" });
   await app.show("/places/loughton/");
   app.run("placesMapLeave()");
@@ -326,7 +363,7 @@ test("from a town page opened directly, Places is the 2D towns map until the for
   app.arrive();
   await app.settle();
   assert.equal(app.stage.dataset.mode, "forest");
-  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }], ["hide", {}], ["open", { animate: false }]]);
+  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }], ["hide", {}], ["leave", null]]);
 });
 
 test("a town's Nearby tab keeps its small buildings with everything showing, and has nothing over it with a filter on", async () => {

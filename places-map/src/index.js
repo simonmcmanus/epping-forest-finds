@@ -260,6 +260,9 @@ export async function create(host) {
     get covering() {
       return !dead && map.covering;
     },
+    get over() {
+      return !dead && map.over;
+    },
     get slugs() {
       return map.slugs;
     },

@@ -25,6 +25,10 @@ export const S = {
   markStiff: 210,
   markBounce: 63,
   squash: 1.05,
+  /* a town coming up out of the ground: its hop, and the spring of what stands on it */
+  outKick: 20,
+  outStiff: 230,
+  outBounce: 58,
   /* the hop a building gives when it has nowhere to go */
   markKick: 9,
   /* the wind, and the ripple a tap sends through the trees (seconds a unit, fade per second, wobble) */

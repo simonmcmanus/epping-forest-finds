@@ -122,13 +122,13 @@ function placesMapSync({ rising = false } = {}) {
   if (s.mode === screen) { s.map.fresh(); if (placesMapMeasure()) s.map.resize(); return; }
   if (screen === "forest") {
     if (s.mode !== "hidden") { placesMapLeave(); return; }
-    // The opening grows out of the 2D map, so it waits for that map's own camera move to land.
+    // It comes in over the 2D map, so it waits for that map's own camera move to land.
     if (state.viewportAnimationFrame != null) return;
+    const animate = !s.opened && !prefersReducedMotion();
     placesMapShow("forest");
     placesMapPaint();
-    const animate = !s.opened && !prefersReducedMotion();
     s.opened = true;
-    placesMapMove(s.map.open({ animate }));
+    placesMapMove(!animate && placesMapRises() ? s.map.leave() : s.map.open({ animate }));
     return;
   }
   if (screen.startsWith("near:")) {
@@ -267,11 +267,13 @@ function placesMapMove(promise) {
   Promise.resolve(promise).then(done, done);
 }
 
-// From a town back to the whole forest. Called by openTownPicker before the 2D camera or canvas change, and the 2D
-// canvas is not repainted until the move lands, so the engine has the town picture and camera to move from.
+// From a town, or any view of the 2D map, back to the whole forest. Called by openTownPicker before the 2D camera or canvas
+// change, and the 2D canvas is not repainted until the move lands, so the engine has that picture and camera to move from.
 function placesMapLeave() {
   const s = placesMap3d;
-  if (!s.map || s.mode === "hidden" || s.mode === "forest" || !map3dPreferenceOn() || !s.map.has("forest")) return;
+  if (!s.map || s.mode === "forest" || !map3dPreferenceOn() || !s.map.has("forest")) return;
+  // Up out of whatever the 2D map is showing.
+  if (s.mode === "hidden" && !(s.opened && placesMapRises())) return;
   s.size = "";
   placesMapMeasure();
   const moved = s.map.leave();
@@ -279,6 +281,9 @@ function placesMapLeave() {
   s.leaving = true;
   placesMapMove(moved);
 }
+
+// The forest can spring up out of the 2D map: that is a view of the same land, looked straight down on.
+function placesMapRises() { return !prefersReducedMotion() && placesMapFlat() && placesMap3d.map.over; }
 
 // The 2D map's part: it is not painted while the 3D map hides it. On the way into a town it already has that town's
 // picture (placesMapPaint), so it is painted again only if its camera has moved since.
