@@ -143,9 +143,10 @@ export function walks({ W, scene, base, night, changed, cam, size, phone }) {
   const trod = new T.Vector2();
   const V = new T.Vector3();
 
+  /* The page may look at a walk before it has handed them over. There is nothing to remember of it then */
   function route(id) {
-    if (!routes.has(id)) routes.set(id, list[id] ? laid(W, list[id]) : null);
-    return routes.get(id);
+    if (!routes.has(id) && list[id]) routes.set(id, laid(W, list[id]));
+    return routes.get(id) || null;
   }
   /* a picture that keeps its size on the screen, over all else. It is made as it comes up, so they are not all made in one frame */
   function picture({ at, order, draw }) {

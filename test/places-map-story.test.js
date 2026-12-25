@@ -61,13 +61,17 @@ function lens([w, h, insets]) {
   return { cam, clear, aim, pr, fit };
 }
 
-// The walks over the land on one of these screens, as the page shows them there. `go(i)` has the camera at a walk, `stroll(i)` picks it,
-// `after(seconds)` lets time go by, and `drawn()` is what there is to see: the points of its line, and its marks as places on the screen, the
-// badge first, each with how large it is there.
-async function strolling(t, screen) {
+// What the story asks of a page: canvases, and pictures that are there at once.
+function inPage(t) {
   globalThis.document = { createElement: paper };
   globalThis.Image = class { decode() { return Promise.resolve(); } };
   t.after(() => { delete globalThis.document; delete globalThis.Image; });
+}
+// The walks over the land on one of these screens, as the page shows them there. `go(i)` has the camera at a walk, `stroll(i)` picks it,
+// `after(seconds)` lets time go by, and `drawn()` is what there is to see: the points of its line, and its marks as places on the screen, the
+// badge first, each with how large it is there. `late`: the page has yet to hand its walks over, with `take()`.
+async function strolling(t, screen, late = false) {
+  inPage(t);
   const [W, { walks }, { stops }] = await Promise.all([forest(), engine("story/walks.js"), engine("story/stops.js")]);
   const [w, h, insets] = screen;
   const { cam, clear, aim, pr, fit } = lens(screen);
@@ -79,7 +83,8 @@ async function strolling(t, screen) {
     everything: () => W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])),
   });
   const list = handed();
-  strolls.take(list);
+  const take = () => strolls.take(list);
+  if (!late) take();
   await new Promise(setImmediate);
   const look = (i) => ({ walk: i, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] });
   const seen = (a, b = a, far = 0) => {
@@ -106,7 +111,7 @@ async function strolling(t, screen) {
     }).sort((a, b) => b[2] - a[2]);
     return { line, marks };
   };
-  return { W, list, clear, pr, look, seen, strolls, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
+  return { W, list, clear, pr, look, seen, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
 }
 const landOf = (W, { line }) => line.map(([lon, lat]) => [(lon - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - lat) * 1000]);
 /* a map unit is 111 m */
@@ -132,6 +137,19 @@ test("only the walk that is picked is drawn, on its own streets and paths, and i
     after(0.4);
     assert.deepEqual(drawn(), { line: [], marks: [] }, "none once it is let go");
   }
+});
+
+test("a reader who is at the walks before their routes have come is taken to the first of them once they have", async (t) => {
+  const { look, seen, take, stroll, after, drawn, go } = await strolling(t, SCREENS[0], true);
+  const whole = seen({});
+  stroll(0);
+  after(1);
+  assert.deepEqual(seen(look(0)), whole, "all of the forest until then");
+  take();
+  assert.ok(seen(look(0)).dist < whole.dist / 2.5, "the camera goes to the walk");
+  go(0);
+  after(1);
+  assert.ok(drawn().line.length > 100, "and it is drawn");
 });
 
 test("a walk draws itself from its start to its end, and each stop's pin comes up as it is passed", async (t) => {
