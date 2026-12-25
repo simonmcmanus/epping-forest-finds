@@ -393,6 +393,8 @@ test.describe("Community sign-in: history, account switching, storage", () => {
       return [deviceId];
     };
     await page.route(ME_URL, (route) => route.fulfill(json(me)));
+    // Unstubbed, the local server's 401 asks who is signed in again, and that redraw drops the one-time note.
+    await page.route("**/api/community/leaderboard", (route) => route.fulfill(json({ rows: [] })));
     await page.route(LINK_URL, (route) => {
       const { deviceId } = route.request().postDataJSON();
       if (owners[deviceId] && owners[deviceId] !== me.account) return route.fulfill(json({ error: "This device is already linked to another account." }, 409));
@@ -1295,5 +1297,306 @@ test.describe("Community reports during an undecided account switch", () => {
     expect(await page.evaluate((id) => localStorage.getItem("ff-community-local-v1") !== null || localStorage.getItem(`ff-community-local-v1:${id}`) !== null, PREVIOUS_DEVICE)).toBe(false);
     state.releases.forEach((release) => release());
     await page.evaluate(() => window.__adopted);
+  });
+});
+
+// What a signed-in person checked on another device must show without them opening Community first.
+test.describe("Reports made on another device", () => {
+  const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
+  const PLACE_KEY = `place:id:${PLACE.id}`;
+  // As the server lists a confirmation: it was sent with no walker position.
+  const REPORT = { id: "otherdevicecheck00000001", kind: "place", status: "OPEN_CONFIRMED", target: PLACE_KEY, ts: Date.now() - 60000, outcome: "pending" };
+  const EARLIER = { [PLACE_KEY]: { id: "confirmedbefore000000001", status: "OPEN_CONFIRMED", ts: 1, kind: "place", lat: PLACE.lat, lon: PLACE.lon } };
+
+  test.use({ permissions: ["geolocation"], geolocation: { latitude: PLACE.lat, longitude: PLACE.lon, accuracy: 5 } });
+
+  // `server.reports` is what the account's log holds; `lists` and `posted` are what the app asked for and sent.
+  async function mockServer(page, { signedIn = true, meDown = false } = {}) {
+    const server = { reports: [], lists: 0, scores: 0, overlays: 0, points: 0, posted: [], hang: 0, fail: 0, signedIn };
+    const json = (route, body) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    if (signedIn) await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" })));
+    await page.route(ME_URL, (route) => meDown ? route.abort() : json(route, server.signedIn ? { signedIn: true, name: "Sam Walker", account: "acct-sam" } : { signedIn: false }));
+    await page.route(LINK_URL, (route) => json(route, { ok: true }));
+    await page.route("https://api.github.com/**", (route) => json(route, { total_count: 0, items: [] }));
+    await page.route("**/api/community/report", (route) => { server.posted.push(route.request().postDataJSON()); return json(route, { ok: true }); });
+    await page.route(OVERLAY_URL, (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.get("list")) {
+        server.lists += 1;
+        if (server.hang > 0) { server.hang -= 1; return undefined; } // never answered
+        if (server.fail > 0) { server.fail -= 1; return route.fulfill({ status: 500, body: "" }); }
+        return json(route, { generatedAt: 1, reports: server.reports });
+      }
+      if (query.get("me")) { server.scores += 1; return json(route, { points: server.points }); }
+      server.overlays += 1;
+      return json(route, { generatedAt: 1, entries: {} });
+    });
+    return server;
+  }
+  // Boot has started its own sync once the refresh listeners are bound; this then waits for any sync under way.
+  const synced = async (page) => {
+    await page.waitForFunction(() => communityOverlayRefreshBound);
+    await page.evaluate(() => communitySyncAccount());
+  };
+  const openPlace = (page) => setup(page, `/nearby#place=id:${PLACE.id}`);
+  const marker = (page) => page.locator("#inspectorBody .community-place-confirmed-marker");
+  const later = (page) => page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 5 * 60 * 1000 + 1000; });
+  const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const confirm = async (page) => {
+    await page.locator("#inspectorBody [data-action='community-place-choose'][data-status='OPEN_CONFIRMED']").click();
+    await expect(page.getByText("Confirmed. Thanks, that's one more checked.").first()).toBeAttached();
+  };
+  const queued = (page) => page.evaluate(async () => (await outboxList()).filter((item) => item.id.endsWith("-ledger")).length);
+  const flushed = (page) => page.evaluate(() => outboxFlush());
+
+  test("a place checked elsewhere shows as verified on its page, without opening Community", async ({ page }) => {
+    const server = await mockServer(page);
+    server.reports = [REPORT];
+    await openPlace(page);
+    await expect(marker(page)).toContainText("You have verified this location");
+    const chip = page.locator("#inspectorBody .detail-top-row .community-verified-chip");
+    await expect(chip).toContainText("1");
+    await chip.click();
+    const detail = page.locator("#inspectorBody #communityPlaceStatusDetail");
+    await expect(detail).toContainText("You reported");
+    await expect(detail).not.toContainText("on this device");
+  });
+
+  test("a place checked elsewhere is marked at the place on the Community map", async ({ page }) => {
+    const server = await mockServer(page);
+    server.reports = [REPORT];
+    await setup(page, "/community");
+    await expect.poll(() => page.evaluate((key) => Object.values(activeIconLookup()).flatMap((set) => [...set])
+      .filter((item) => item.key === key)
+      .map((item) => {
+        const place = findPlaceByHashKey(key.slice(6));
+        return item.latitude === Number(place.latitude) && item.longitude === Number(place.longitude);
+      }), PLACE_KEY)).toEqual([true]);
+  });
+
+  // What this page reads after another tab has deleted the account (removed) or found it signed out.
+  for (const [name, stored] of [["deleted", null], ["signed out of", { signedIn: false }]]) {
+    test(`once the account is ${name} in another tab, this one neither pulls its reports nor sends a check for it`, async ({ page }) => {
+      const server = await mockServer(page);
+      await openPlace(page);
+      await synced(page);
+      const before = server.lists;
+      server.reports = [REPORT];
+      await page.evaluate((value) => {
+        if (value) localStorage.setItem("ff-community-account-v1", JSON.stringify(value));
+        else localStorage.removeItem("ff-community-account-v1");
+      }, stored);
+      await later(page);
+      await comeBack(page);
+      await page.evaluate(() => communitySyncAccount({ force: true }));
+      expect(server.lists).toBe(before);
+      await expect(marker(page)).toHaveCount(0);
+      await confirm(page);
+      await waitForFrames(page, 20);
+      expect(await queued(page)).toBe(0);
+      expect(server.posted).toHaveLength(0);
+    });
+  }
+
+  test("returning to the app picks up a place checked elsewhere since, on the page already open", async ({ page }) => {
+    const server = await mockServer(page);
+    await openPlace(page);
+    await synced(page);
+    expect(server.lists).toBe(1);
+    await expect(marker(page)).toHaveCount(0);
+    server.reports = [REPORT];
+    // Past the five-minute limit.
+    await later(page);
+    await comeBack(page);
+    await expect(marker(page)).toContainText("You have verified this location");
+    await expect(page.locator("#inspectorBody .detail-top-row .community-verified-chip")).toContainText("1");
+    await synced(page);
+    expect(server.lists).toBe(2);
+    await comeBack(page);
+    await comeBack(page);
+    await synced(page);
+    expect(server.lists, "no more than once every five minutes").toBe(2);
+  });
+
+  test("reloading or relaunching within five minutes does not ask for the reports again", async ({ page }) => {
+    await page.clock.install();
+    const server = await mockServer(page);
+    server.reports = [REPORT];
+    await openPlace(page);
+    await synced(page);
+    expect(server.lists).toBe(1);
+    await page.reload();
+    await synced(page);
+    await expect(marker(page), "what was pulled is still shown").toContainText("You have verified this location");
+    expect(server.lists).toBe(1);
+    await page.clock.fastForward("05:01");
+    await page.reload();
+    await synced(page);
+    expect(server.lists).toBe(2);
+  });
+
+  test("a report list that failed does not hold off the next launch", async ({ page }) => {
+    const server = await mockServer(page);
+    server.fail = 1;
+    server.reports = [REPORT];
+    await openPlace(page);
+    await synced(page);
+    await page.reload();
+    await expect(marker(page)).toContainText("You have verified this location");
+  });
+
+  test("an app left open refreshes the public overlay but does not ask for the account's reports again", async ({ page }) => {
+    await page.clock.install();
+    const server = await mockServer(page);
+    await openPlace(page);
+    await synced(page);
+    const overlays = server.overlays;
+    await page.clock.fastForward("16:00");
+    await expect.poll(() => server.overlays).toBeGreaterThan(overlays);
+    await waitForFrames(page, 20);
+    expect(server.lists).toBe(1);
+  });
+
+  test("the coins are asked for again only when the reports have changed", async ({ page }) => {
+    const server = await mockServer(page);
+    await openPlace(page);
+    await synced(page);
+    expect(server.scores).toBe(1);
+    await later(page);
+    await comeBack(page);
+    await synced(page);
+    expect(server.lists).toBe(2);
+    expect(server.scores, "nothing new, so no score request").toBe(1);
+    server.reports = [REPORT];
+    server.points = 7;
+    await later(page);
+    await comeBack(page);
+    await expect(page.locator("#navPointsText")).toHaveText("7 coins");
+    expect(server.scores).toBe(2);
+  });
+
+  test("coins that could not be fetched after a change are asked for at the next launch", async ({ page }) => {
+    const server = await mockServer(page);
+    server.reports = [REPORT];
+    server.points = 7;
+    let down = true;
+    let refused = 0;
+    await openPlace(page);
+    await synced(page);
+    await page.route(/\/api\/community\/overlay\?me=[^&]*$/, (route) => {
+      if (!down) return route.fallback();
+      refused += 1;
+      return route.fulfill({ status: 500, body: "" });
+    });
+    server.reports = [REPORT, { ...REPORT, id: "otherdevicecheck00000002", outcome: "confirmed" }];
+    server.points = 9;
+    await later(page);
+    await comeBack(page);
+    await expect.poll(() => refused).toBe(1);
+    await waitForFrames(page, 20);
+    down = false;
+    await page.reload();
+    await expect(page.locator("#navPointsText")).toHaveText("9 coins");
+  });
+
+  test("signing out and back in asks for the reports straight away", async ({ page }) => {
+    const server = await mockServer(page);
+    await openPlace(page);
+    await synced(page);
+    server.signedIn = false;
+    await page.reload();
+    await page.waitForFunction(() => communityReadAccount()?.signedIn === false);
+    server.signedIn = true;
+    server.reports = [REPORT];
+    await page.reload();
+    await expect(marker(page)).toContainText("You have verified this location");
+  });
+
+  test("a report list that never answers is given up, so returning to the app still picks up new checks", async ({ page }) => {
+    const server = await mockServer(page);
+    server.hang = 1;
+    await openPlace(page);
+    await synced(page);
+    server.reports = [REPORT];
+    await comeBack(page);
+    await expect(marker(page)).toContainText("You have verified this location");
+  });
+
+  test("a report list slower than the sync waits for still shows when it arrives", async ({ page }) => {
+    const server = await mockServer(page);
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(/\/api\/community\/overlay\?me=[^&]*&list=1/, async (route) => {
+      await held;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, reports: [REPORT] }) });
+    });
+    await openPlace(page);
+    await synced(page); // the sync has stopped waiting
+    await expect(marker(page)).toHaveCount(0);
+    release();
+    await expect(marker(page)).toContainText("You have verified this location");
+  });
+
+  test("signed in, confirming a place sends one report with the place's position and none of the walker's", async ({ page }) => {
+    const server = await mockServer(page);
+    await openPlace(page);
+    await synced(page);
+    await page.waitForFunction(() => hasRealLocation());
+    await confirm(page);
+    await expect.poll(() => server.posted.length).toBe(1);
+    await flushed(page);
+    expect(server.posted).toHaveLength(1);
+    expect(server.posted[0]).toMatchObject({ kind: "place", status: "OPEN_CONFIRMED", target: PLACE_KEY });
+    expect(Number.isFinite(server.posted[0].targetLat)).toBe(true);
+    for (const field of ["lat", "lon", "accuracy"]) expect(server.posted[0]).not.toHaveProperty(field);
+  });
+
+  test("signed in, a confirmation is still sent when the sign-in check cannot be reached", async ({ page }) => {
+    const server = await mockServer(page, { meDown: true });
+    await openPlace(page);
+    await synced(page);
+    await confirm(page);
+    await expect.poll(() => server.posted.length).toBe(1);
+  });
+
+  test("a place confirmed offline is sent once when the connection returns", async ({ page, context }) => {
+    const server = await mockServer(page);
+    await openPlace(page);
+    await synced(page);
+    await context.setOffline(true);
+    await confirm(page);
+    await expect.poll(() => queued(page)).toBe(1);
+    expect(server.posted).toEqual([]);
+    await context.setOffline(false);
+    await expect.poll(() => server.posted.length).toBe(1);
+    await expect.poll(() => queued(page)).toBe(0);
+    await flushed(page);
+    expect(server.posted).toHaveLength(1);
+  });
+
+  test("a place confirmed earlier on this device is not uploaded", async ({ page }) => {
+    const server = await mockServer(page);
+    await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), EARLIER);
+    await openPlace(page);
+    await synced(page);
+    await flushed(page);
+    expect(server.lists).toBe(1);
+    expect(await queued(page)).toBe(0);
+    expect(server.posted).toEqual([]);
+  });
+
+  test("signed out, nothing of one's own is asked for or sent: at launch, on returning or on confirming", async ({ page }) => {
+    const server = await mockServer(page, { signedIn: false });
+    await openPlace(page);
+    await synced(page);
+    await comeBack(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await synced(page);
+    await confirm(page);
+    await synced(page);
+    await flushed(page);
+    expect(server.lists).toBe(0);
+    expect(await queued(page)).toBe(0);
+    expect(server.posted).toEqual([]);
   });
 });

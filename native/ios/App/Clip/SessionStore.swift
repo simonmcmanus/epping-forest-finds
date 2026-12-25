@@ -16,6 +16,24 @@ enum SessionStore {
         kSecAttrAccount as String: "native",
     ]
 
+    private static let freshSignInKey = "ff-clip-fresh-sign-in"
+
+    /// Set by signing out, deleting the account or a session that ended: the next sign-in must not use what Safari
+    /// remembers, which would sign them straight back in (or make the deleted account again). Cleared by that sign-in.
+    static var needsFreshSignIn: Bool {
+        get { UserDefaults.standard.bool(forKey: freshSignInKey) }
+        set { UserDefaults.standard.set(newValue, forKey: freshSignInKey) }
+    }
+
+    private static let wipePendingKey = "ff-clip-wipe-pending"
+
+    /// Set before the token is forgotten and cleared once the web view's data has gone, so a removal the process
+    /// did not live to finish is finished at the next launch.
+    static var wipePending: Bool {
+        get { UserDefaults.standard.bool(forKey: wipePendingKey) }
+        set { UserDefaults.standard.set(newValue, forKey: wipePendingKey) }
+    }
+
     static func load() -> ClipSession? {
         var search = query
         search[kSecReturnData as String] = true
@@ -24,10 +42,7 @@ enum SessionStore {
         guard SecItemCopyMatching(search as CFDictionary, &found) == errSecSuccess,
               let data = found as? Data,
               let session = try? JSONDecoder().decode(ClipSession.self, from: data) else { return nil }
-        if session.isExpired {
-            clear()
-            return nil
-        }
+        // An expired one too: ClipModel ends it, and says so.
         return session
     }
 

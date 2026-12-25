@@ -92,7 +92,7 @@ function validateReport(r) {
       if (!normalizeTag(r.tagNumber)) return "a new tree needs its tag number";
       if (!Number.isFinite(r.accuracy) || r.accuracy > NEW_TREE_MAX_ACCURACY_METRES) return "location is not accurate enough";
     }
-  } else if (typeof r.target !== "string" || !/^(tree|place):\S{1,74}$/.test(r.target)) {
+  } else if (typeof r.target !== "string" || !/^(tree|place):\S{1,120}$/.test(r.target)) {
     return "bad target";
   } else if (r.kind === "tree" && (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon))) {
     // The server holds no trusted tree position, so the 10 m check needs the one the reporter sent.
