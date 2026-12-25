@@ -8,13 +8,30 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const SOURCE = fs.readFileSync(path.join(__dirname, "..", "js", "places-map.js"), "utf8");
-const TOWNS = [{ slug: "loughton" }, { slug: "epping" }];
+// Bounds on a flat land where the 2D map is one pixel a unit.
+const TOWNS = [{ slug: "loughton", bounds: [100, 200, 140, 240] }, { slug: "epping", bounds: [300, 60, 340, 100] }];
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 function deferred() {
   let resolve;
   const promise = new Promise((done) => { resolve = done; });
   return { promise, resolve };
+}
+
+// As much of an element as the still picture needs.
+function element(animations) {
+  const el = {
+    style: {}, children: [], parent: null, runs: {},
+    setAttribute() {},
+    append(child) { el.children.push(child); child.parent = el; },
+    prepend(child) { el.children.unshift(child); child.parent = el; },
+    replaceChildren(...children) { el.children = children; },
+    remove() { el.parent.children = el.parent.children.filter((child) => child !== el); },
+    addEventListener(type, run) { el.runs[type] = run; },
+    animate(frames, options) { const animation = { frames, ...options }; animations.push(animation); return animation; },
+    get firstElementChild() { return el.children[0]; },
+  };
+  return el;
 }
 
 function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forced = false, setting = true, calm = false, slugs = ["loughton", "epping"], fails = false, forest = "ready", town = "ready", missing = false } = {}) {
@@ -42,6 +59,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     },
     hide: (options) => {
       calls.push(["hide", JSON.parse(JSON.stringify(options || {}))]);
+      map.covering = false;
       const move = deferred();
       moves.push(move);
       return move.promise;
@@ -52,17 +70,22 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     hover: () => {},
     fresh: () => { calls.push(["fresh"]); },
   };
-  for (const name of ["resize", "destroy", "companion", "mapDrawn"]) map[name] = (...args) => { calls.push([name, ...args]); };
+  for (const name of ["resize", "destroy", "companion", "mapDrawn", "slim"]) map[name] = (...args) => { calls.push([name, ...args]); };
   for (const name of ["open", "enter", "leave", "drop"]) {
     map[name] = (arg) => {
       calls.push([name, arg]);
       const move = deferred();
+      // Once it is all there, nothing under it can be seen.
+      map.covering = false;
+      if (name !== "drop") move.promise.then(() => { if (moves.at(-1) === move) map.covering = true; });
       moves.push(move);
       return move.promise;
     };
   }
   const rect = { left: 0, top: 0, width: 400, height: 800 };
-  const stage = { dataset: {}, getBoundingClientRect: () => rect, replaceChildren: () => {} };
+  const animations = [];
+  const stage = Object.assign(element(animations), { dataset: {}, getBoundingClientRect: () => rect });
+  const frames = [];
   const scroller = { scrollTop: 0, addEventListener: (type, run) => listeners.push([type, run]) };
   let host = null;
   const context = {
@@ -71,7 +94,16 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     URL,
     setTimeout: (run, ms) => { timers.set(++timerId, { run, ms }); return timerId; },
     clearTimeout: (id) => timers.delete(id),
-    requestAnimationFrame: (run) => setImmediate(run),
+    requestAnimationFrame: (run) => frames.push(run),
+    Image: class {},
+    matchMedia: () => ({ matches: false }),
+    clamp: (value, low, high) => Math.min(high, Math.max(low, value)),
+    projectLonLat: (x, y) => ({ x, y }),
+    worldToScreen: ({ x, y }) => ({ x: 2 * x, y: 2 * y }),
+    screenToWorld: (x, y) => ({ x: x / 2, y: y / 2 }),
+    unprojectPoint: ({ x, y }) => ({ longitude: x, latitude: y }),
+    townForPoint: () => TOWNS[0],
+    loadedTownBySlug: (slug) => TOWNS.find((town) => town.slug === slug) || null,
     requestDraw: () => calls.push(["requestDraw"]),
     draw: () => calls.push(["paint"]),
     settleMapDetail: () => {},
@@ -89,12 +121,13 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
       getElementById: () => stage,
       createElement: (tag) => (tag === "canvas"
         ? { getContext: () => (webgl2 ? { RENDERER: 1, getExtension: (name) => (name === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL: 2 } : null), getParameter: () => renderer } : null) }
-        : {}),
+        : element(animations)),
       head: { appendChild: () => { throw new Error("the fake engine is already on the page"); } },
     },
     loadedTowns: () => TOWNS,
     isOverviewScreenActive: () => !context.state.selected && !context.searching,
     walkScreen: () => null,
+    onTownsPage: () => context.location.pathname === "/places/",
     secondaryScreenActive: () => context.searching,
     everythingFilterKeys: () => ["trees", "pubs"],
     isBottomSheetLayout: () => false,
@@ -154,8 +187,11 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   // A draw: what the renderer does after each frame, then everything it sets going.
   const settle = async () => {
     run("placesMapDrew()");
-    for (let i = 0; i < 6; i += 1) await tick();
-    for (const [id, timer] of [...timers]) if (timer.ms < 1000) { timers.delete(id); timer.run(); }
+    for (let round = 0; round < 3; round += 1) {
+      for (let i = 0; i < 6; i += 1) await tick();
+      frames.splice(0).forEach((frame) => frame());
+      for (const [id, timer] of [...timers]) if (timer.ms < 1000) { timers.delete(id); timer.run(); }
+    }
     for (let i = 0; i < 6; i += 1) await tick();
   };
   const show = async (url) => { context.goTo(url); await settle(); };
@@ -167,7 +203,13 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   const comeBack = async () => { listeners.filter(([type]) => type === "visibilitychange").forEach(([, run]) => run()); await settle(); };
   // Copied out of the vm realm so deep equality compares values.
   const moved = () => JSON.parse(JSON.stringify(calls.filter(([name]) => ["open", "enter", "leave", "drop", "companion", "hide"].includes(name))));
-  const land = async () => { moves.forEach((move) => move.resolve()); await tick(); await tick(); };
+  const land = async () => {
+    moves.forEach((move) => move.resolve());
+    await tick();
+    animations.splice(0).forEach((animation) => animation.onfinish && animation.onfinish());
+    frames.splice(0).forEach((frame) => frame());
+    await tick();
+  };
   return { context, calls, map, moves, timers, run, settle, show, enter, wait, comeBack, moved, land, stage, host: () => host, scroller, uses, arrive: (error) => arrive(error) };
 }
 
@@ -195,11 +237,15 @@ test("nothing is loaded on Nearby", async () => {
   assert.deepEqual(app.calls.filter(([name]) => name === "create"), []);
 });
 
-test("the first time the forest has its opening, over the 2D map as it was last painted, and is simply there afterwards", async () => {
+test("the first time the forest has its opening, over its still picture and never the 2D map, and is simply there afterwards", async () => {
   const app = harness();
-  await app.show("/places/");
-  const order = app.calls.map(([name]) => name).filter((name) => ["paint", "mapDrawn", "open"].includes(name));
-  assert.deepEqual(order, ["paint", "mapDrawn", "open"]);
+  app.context.goTo("/places/");
+  app.run("placesMapDrew()");
+  await tick();
+  assert.equal(app.stage.dataset.mode, "still");
+  assert.equal(app.run("placesMapCovering()"), true);
+  await app.settle();
+  assert.equal(app.calls.some(([name]) => name === "paint"), false);
   assert.deepEqual(app.moved()[0][1], { animate: true });
   assert.equal(app.stage.dataset.mode, "forest");
   await app.land();
@@ -266,7 +312,11 @@ test("an opening whose forest cannot be finished gives way to the 2D map", async
   await app.show("/places/");
   app.arrive(new Error("a picture did not arrive"));
   await app.settle();
+  // Painted before anything fades off it.
+  assert.equal(app.calls.some(([name]) => name === "paint"), true);
+  await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("placesMapCovering()"), false);
   assert.equal(app.calls.some(([name]) => name === "destroy"), true);
 });
 
@@ -279,7 +329,7 @@ test("with reduced motion the forest has no opening", async () => {
 test("the 2D map is not painted while the forest hides it, and its camera lands at once", async () => {
   const app = harness();
   await app.show("/places/");
-  app.map.covering = true;
+  await app.land();
   assert.equal(app.run("placesMapCovering()"), true);
   assert.equal(app.run("placesMapSnap()"), true);
   app.map.covering = false;
@@ -407,19 +457,22 @@ test("a town does not come up out of a 2D map that is still moving", async () =>
   assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]]);
 });
 
-test("from a town page opened directly, Places is the 2D towns map until the forest is there, which then comes up out of it with no opening", async () => {
+test("from a town page opened directly, Places is a still picture of the forest until the forest is there, which then comes in over it with no opening", async () => {
   const app = harness({ forest: "later" });
   await app.show("/places/loughton/");
   app.run("placesMapLeave()");
   await app.show("/places/");
   await app.land();
-  assert.equal(app.stage.dataset.mode, "hidden");
-  assert.equal(app.run("placesMapCovering()"), false);
+  assert.equal(app.stage.dataset.mode, "still");
+  assert.equal(app.run("placesMapCovering()"), true);
+  assert.equal(app.run("placesMapSnap()"), true);
   assert.deepEqual(app.calls.filter(([name]) => name === "prepare").at(-1), ["prepare", "forest"]);
   app.arrive();
   await app.settle();
   assert.equal(app.stage.dataset.mode, "forest");
-  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }], ["hide", {}], ["leave", { again: false }]]);
+  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }], ["hide", {}], ["open", { animate: false }]]);
+  await app.land();
+  assert.deepEqual(app.stage.children, []);
 });
 
 test("a town's Nearby tab keeps its small buildings with everything showing, and has nothing over it with a filter on", async () => {
@@ -446,6 +499,7 @@ test("a forest that cannot be made for a reader who has gone on to another scree
     await app.show(url);
     app.arrive(new Error("a picture did not arrive"));
     await app.settle();
+    await app.land();
     await app.show("/places/loughton/");
     assert.equal(app.stage.dataset.mode, "town", url);
     assert.equal(app.calls.some(([name]) => name === "destroy"), false, url);
@@ -551,6 +605,7 @@ test("from a town back to the forest plays the move backwards, keeping the town 
   await app.settle();
   assert.deepEqual(app.moved().map(([name]) => name), ["open", "enter", "leave"]);
   await app.land();
+  app.map.covering = false;
   assert.equal(app.run("placesMapCovering()"), false);
 });
 
@@ -641,60 +696,101 @@ test("a town the 3D map has no land for, or pictures that do not arrive, leave t
   }
 });
 
-test("a lost context, or turning 3D view off, removes the 3D map", async () => {
+test("a mistake in the drawing, or turning 3D view off, removes the 3D map", async () => {
   const lost = harness();
   await lost.show("/places/");
-  lost.host().onError(new Error("context lost"));
+  lost.host().onError(new Error("a mistake in the drawing"));
   await lost.settle();
+  await lost.land();
   assert.equal(lost.calls.filter(([name]) => name === "destroy").length, 1);
   assert.equal(lost.stage.dataset.mode, "hidden");
   const off = harness();
   await off.show("/places/");
   off.context.setting = false;
   await off.settle();
+  await off.land();
   assert.equal(off.calls.filter(([name]) => name === "destroy").length, 1);
   assert.equal(off.stage.dataset.mode, "hidden");
+  // Also while only its still picture is there.
+  const early = harness({ forest: "later" });
+  await early.show("/places/loughton/");
+  early.run("placesMapLeave()");
+  await early.show("/places/");
+  assert.equal(early.stage.dataset.mode, "still");
+  early.context.setting = false;
+  await early.settle();
+  await early.land();
+  assert.equal(early.stage.dataset.mode, "hidden");
+  assert.equal(early.run("placesMapCovering()"), false);
 });
 
-test("a graphics context lost in the background is asked for once more when the page is back, and not again", async () => {
+test("a graphics context lost while the page was away is always made again, and the still picture is there meanwhile", async () => {
   const app = harness();
-  const lose = async () => { app.host().onError(Object.assign(new Error("context lost"), { lost: true })); await app.settle(); };
+  const lose = () => app.host().onError(Object.assign(new Error("context lost"), { lost: true }));
   const created = () => app.calls.filter(([name]) => name === "create").length;
   await app.show("/places/");
-  await lose();
-  assert.equal(app.stage.dataset.mode, "hidden");
-  assert.equal(created(), 1);
-  await app.comeBack();
-  assert.equal(app.stage.dataset.mode, "forest");
-  await lose();
-  await app.comeBack();
-  assert.equal(app.stage.dataset.mode, "hidden");
-  assert.equal(created(), 2);
-  // Some phones only say so once the page is back.
-  const late = harness();
-  await late.show("/places/");
-  await late.comeBack();
-  late.host().onError(Object.assign(new Error("context lost"), { lost: true }));
-  await late.settle();
-  assert.equal(late.stage.dataset.mode, "forest");
-  // Any other failure would only fail again.
-  const broken = harness();
-  await broken.show("/places/");
-  broken.host().onError(new Error("a mistake in the drawing"));
-  await broken.comeBack();
-  assert.equal(broken.stage.dataset.mode, "hidden");
+  await app.land();
+  for (const times of [2, 3, 4]) {
+    app.context.document.visibilityState = "hidden";
+    await app.comeBack();
+    assert.equal(app.stage.children.length, 1, "the still picture waits under the forest");
+    // Some phones only say so once the page is back.
+    if (times % 2) lose();
+    app.context.document.visibilityState = "visible";
+    app.comeBack();
+    if (times % 2 === 0) lose();
+    assert.equal(app.stage.dataset.mode, "still");
+    assert.equal(app.run("placesMapCovering()"), true);
+    await app.settle();
+    assert.equal(app.stage.dataset.mode, "forest");
+    assert.equal(created(), times);
+    await app.land();
+  }
 });
 
-test("the GPU memory is given back after a while away, and the 3D map is made again on return", async () => {
+test("a graphics context lost in front of the reader is made again once, and a device that loses that too has the 2D map", async () => {
+  const app = harness();
+  const lose = async () => { app.host().onError(Object.assign(new Error("context lost"), { lost: true })); await app.settle(); await app.land(); };
+  await app.show("/places/");
+  await app.land();
+  await lose();
+  assert.equal(app.stage.dataset.mode, "forest");
+  await lose();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("placesMapCovering()"), false);
+  assert.equal(app.calls.filter(([name]) => name === "create").length, 2);
+});
+
+test("the 3D map is kept for ten minutes away, its large pictures given back when the page is left, and made again on return after that", async () => {
   const app = harness();
   await app.show("/places/");
   await app.show("/nearby");
-  const release = [...app.timers.values()].find((timer) => timer.ms === 60000);
-  assert.ok(release, "a release is waiting");
-  release.run();
+  await app.land();
+  assert.deepEqual([...app.timers.values()].map((timer) => timer.ms), [600000]);
+  app.context.document.visibilityState = "hidden";
+  await app.comeBack();
+  assert.equal(app.calls.filter(([name]) => name === "slim").length, 1);
+  app.context.document.visibilityState = "visible";
+  await app.show("/places/");
+  assert.equal(app.calls.filter(([name]) => name === "create").length, 1);
+  await app.show("/nearby");
+  await app.wait();
   assert.equal(app.calls.filter(([name]) => name === "destroy").length, 1);
   await app.show("/places/");
   assert.equal(app.calls.filter(([name]) => name === "create").length, 2);
+});
+
+test("a tap on the still picture opens the town it is on, and one beside the forest opens nothing", async () => {
+  const app = harness({ forest: "later" });
+  await app.show("/places/loughton/");
+  app.run("placesMapLeave()");
+  await app.show("/places/");
+  const [still] = app.stage.children;
+  const at = JSON.parse(app.run("JSON.stringify(placesMapStillTown(placesMap3d.still, 'epping'))"));
+  still.runs.click({ clientX: 2, clientY: 2 });
+  assert.deepEqual(app.calls.filter(([name]) => name === "chooseTown"), []);
+  still.runs.click({ clientX: at.x + 4, clientY: at.y - 6 });
+  assert.deepEqual(app.calls.filter(([name]) => name === "chooseTown"), [["chooseTown", "epping"]]);
 });
 
 test("the engine is told where the panel is, and the live camera, in CSS pixels", async () => {

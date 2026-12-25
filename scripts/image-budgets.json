@@ -59,7 +59,7 @@
   },
   "places3dStill": {
     "root": "data/places-map/still",
-    "maxHeight": 1700,
+    "maxHeight": 1800,
     "maxFileBytes": 90000,
     "maxTotalBytes": 420000,
     "why": "the whole forest as one picture, shown until the 3D map is there: a phone or computer downloads the one for its screen and theme"

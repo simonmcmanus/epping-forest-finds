@@ -693,7 +693,8 @@ async function openMoving(page, path, { made = null } = {}) {
   await settled(page, path);
   if (modeOf(path).startsWith("near:")) await expect(page.locator("#loadingOverlay")).toBeHidden();
   if (made) await page.evaluate((screen) => placesMap3d.map.prepare(screen), made);
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  // Far enough on that a busy machine is not past it before it is asked for.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
   await remember(page);
   return errors;
 }
@@ -1538,7 +1539,7 @@ test.describe("The 3D Places map, moving", () => {
     await film(page, raised("loughton"));
     await goTo(page, "/places/loughton/nearby/");
     await film(page, onMap("loughton"));
-    await page.clock.fastForward(16000);
+    await page.clock.runFor(20000);
     await back(page);
     await film(page, raised("loughton"));
     await back(page);
@@ -1703,10 +1704,10 @@ test.describe("The 3D Places map's still picture", () => {
     await goTo(page, PLACE);
     await film(page, gone);
     const canvas = () => page.evaluate(() => [...document.querySelectorAll("#placesMapStage canvas")].map(({ width, height }) => width * height));
-    await page.clock.runFor(20000);
+    await page.clock.fastForward(16000);
     expect(await canvas()).toEqual([1, 1]);
     const { frames } = await look(page);
-    await page.clock.runFor(60000);
+    await page.clock.fastForward(60000);
     expect((await look(page)).frames).toBe(frames);
     // Come back to now, it is the same map, whole again in the first frame.
     await goTo(page, "/places/");

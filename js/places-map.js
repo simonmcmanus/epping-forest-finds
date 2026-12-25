@@ -116,7 +116,7 @@ function placesMapSync({ rising = false } = {}) {
   s.scheduled = false;
   const tap = s.tap;
   s.tap = null;
-  if (!map3dPreferenceOn()) { placesMapRemove(); return; }
+  if (!map3dPreferenceOn()) { placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
   if (screen !== s.screen) { s.screen = screen; s.touched = false; }
   if (screen !== "forest") s.came = placesMapHere();
@@ -527,6 +527,8 @@ function placesMapLoad() {
   const s = placesMap3d;
   if (s.loading || s.failed || !placesMapSupported()) return;
   s.loading = true;
+  // A town's page is one Back away from the forest: the picture of that is here by then.
+  if (!s.still) Object.assign(new Image(), { fetchPriority: "low", src: placesMapStillLook(placesMapStillBox().kind).src });
   // On its way at once, and only run then.
   if (!window.PlacesMap3d) {
     const early = document.createElement("link");
@@ -721,15 +723,17 @@ function placesMapStillBox() {
   const wide = fit("wide");
   return stage.height / wide.land > PLACES_MAP_STILL_FAR ? fit("tall") : wide;
 }
+function placesMapStillLook(kind) {
+  const theme = window.ForestFindsTheme && window.ForestFindsTheme.resolved() === "dark" ? "dark" : "light";
+  return { ...PLACES_MAP_STILLS[kind][theme], src: `./data/places-map/still/forest-${kind}-${theme}.webp` };
+}
 // Puts it where the 3D forest is going to be, in the reader's theme.
 function placesMapStillPlace() {
   const { still } = placesMap3d;
   if (!still) return;
   const box = placesMapStillBox();
-  const theme = window.ForestFindsTheme && window.ForestFindsTheme.resolved() === "dark" ? "dark" : "light";
-  const { tone, seed } = PLACES_MAP_STILLS[box.kind][theme];
+  const { src, tone, seed } = placesMapStillLook(box.kind);
   const picture = still.el.firstElementChild;
-  const src = `./data/places-map/still/forest-${box.kind}-${theme}.webp`;
   if (still.src !== src) {
     still.src = src;
     still.el.style.backgroundColor = tone;
@@ -805,6 +809,8 @@ function placesMapStillOff(screen) {
   const s = placesMap3d;
   const { still } = s;
   if (!still || still.going) return;
+  // Under the 3D map there is nothing of it to see.
+  if (s.mode !== "hidden" && s.map && s.map.covering) { placesMapStillGone(); return; }
   still.going = true;
   placesMapPaint();
   if (s.mode === "hidden") placesMapMark("hidden");

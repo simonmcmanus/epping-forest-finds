@@ -443,10 +443,11 @@ After adding or regenerating any image, run
 (it also refreshes the icon inventory; a second run changes nothing).
 `test/image-budget.test.js` fails until it has been run for an image over budget
 or one that replaces art with a kept original. The 3D Places map's WebP pictures
-(`data/places-map/`) have budgets of their own there (`places3d`, and
-`places3dClose` for the large ones in `data/places-map/close/`, in
-`scripts/image-budgets.json`: height, bytes each and bytes together); they are
-prepared by hand, and `npm run build:places-map` follows any change to them. The app screenshots and the
+(`data/places-map/`) have budgets of their own there (`places3d`,
+`places3dClose` for the large ones in `data/places-map/close/` and
+`places3dStill` for the still pictures in `data/places-map/still/`, in
+`scripts/image-budgets.json`: height, bytes each and bytes together). The still
+ones are drawn by `npm run picture:places-map`; the others are prepared by hand, and `npm run build:places-map` follows any change to them. The app screenshots and the
 homepage hero are prepared separately and are out of scope. Town badges are
 sized by width (the number in the name), so their rules allow a longest side of
 up to 1.75x that width.
