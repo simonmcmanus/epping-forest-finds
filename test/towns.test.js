@@ -165,12 +165,12 @@ test("when borders overlap, the first town in file order wins", () => {
   assert.equal(townForPoint(both, 0.2, 51.65), null, "in neither");
 });
 
-test("data/towns.json holds the nine v1 towns in precedence order", () => {
+test("data/towns.json holds the v1 towns in precedence order", () => {
   const towns = loadTowns(ROOT);
   assert.deepEqual(towns.map((t) => t.slug), V1_TOWN_SLUGS);
   assert.deepEqual(V1_TOWN_SLUGS, [
     "loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford",
-    "woodford", "wanstead", "leytonstone", "high-beach",
+    "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey", "high-beach",
   ]);
   const highBeach = towns.find((t) => t.slug === "high-beach");
   assert.equal(highBeach.parish, false);
@@ -178,7 +178,7 @@ test("data/towns.json holds the nine v1 towns in precedence order", () => {
   assert.deepEqual(highBeach.border[0], highBeach.border[highBeach.border.length - 1], "a closed ring");
   assert.ok(highBeach.border.length > 100, "a real ward outline, not a hand-built circle");
   assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "the centre point is in High Beach");
-  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "high-beach"];
+  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey", "high-beach"];
   for (const town of towns) {
     // The ONS ward unions, High Beach included, are areas, not parishes.
     assert.equal(town.parish, !wardUnions.includes(town.slug), `${town.slug} parish flag`);
@@ -223,16 +223,18 @@ test("only a real polygon claims OpenStreetMap, and approximate shapes claim no 
     else if (town.borderQuality === "ons_ward_union") {
       assert.match(town.borderSource, /ONS/, `${town.slug}: attribution`);
       assert.match(town.borderSource, /Open Government Licence/, `${town.slug}: licence`);
-      assert.doesNotMatch(town.borderSource, /ODbL|OpenStreetMap/, `${town.slug}: not claiming OpenStreetMap`);
+      // Leyton and Leytonstone meet along an OpenStreetMap road line, so they alone credit it too.
+      if (["leyton", "leytonstone"].includes(town.slug)) assert.match(town.borderSource, /Whipps Cross Road.*OpenStreetMap.*ODbL/, `${town.slug}: road line attribution`);
+      else assert.doesNotMatch(town.borderSource, /ODbL|OpenStreetMap/, `${town.slug}: not claiming OpenStreetMap`);
     } else assert.ok(!/ODbL|OpenStreetMap|ONS|Ordnance/i.test(town.borderSource), `${town.slug}: no invented source`);
   }
 });
 
-test("Chingford, Woodford, Wanstead, Leytonstone and High Beach have real ONS ward borders and no longer read as approximate", () => {
+test("Chingford, Woodford, Wanstead, Leytonstone, Walthamstow, Leyton, Waltham Abbey and High Beach have real ONS ward borders and no longer read as approximate", () => {
   const towns = loadTowns(ROOT);
   const { townAboutMarkup, townCategoryCountLine } = require("../js/towns.js");
   const escape = (value) => String(value);
-  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "high-beach"]) {
+  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey", "high-beach"]) {
     const town = towns.find((t) => t.slug === slug);
     assert.equal(town.borderQuality, "ons_ward_union", `${slug} border quality`);
     assert.equal(town.parish, false, `${slug} is a ward union, not a parish`);
@@ -248,21 +250,110 @@ test("Chingford, Woodford, Wanstead, Leytonstone and High Beach have real ONS wa
   }
 });
 
-test("Leytonstone covers the whole of Leytonstone: the Leytonstone, Cann Hall, Grove Green and Cathall wards, as one outline", () => {
+test("Leytonstone covers the Leytonstone, Cann Hall and Cathall wards, and Grove Green is in Leyton", () => {
   const towns = loadTowns(ROOT);
   const leytonstone = towns.find((t) => t.slug === "leytonstone");
   // One point well inside each ward, away from the shared edges.
-  const wards = { "Leytonstone": [0.009, 51.5683], "Cann Hall": [0.011, 51.5574], "Grove Green": [-0.004, 51.5643], "Cathall": [-0.0015, 51.5586] };
-  for (const [ward, [lon, lat]] of Object.entries(wards)) {
-    assert.equal(townForPoint(towns, lon, lat).slug, "leytonstone", `${ward} ward is in Leytonstone`);
+  const wards = {
+    "Leytonstone": [0.009, 51.5683, "leytonstone"], "Cann Hall": [0.011, 51.5574, "leytonstone"], "Cathall": [-0.0015, 51.5586, "leytonstone"],
+    "Grove Green": [-0.004, 51.5643, "leyton"], "Leyton": [-0.012, 51.5585, "leyton"], "Lea Bridge": [-0.02, 51.565, "leyton"],
+  };
+  for (const [ward, [lon, lat, slug]] of Object.entries(wards)) {
+    assert.equal(townForPoint(towns, lon, lat)?.slug, slug, `${ward} ward is in ${slug}`);
   }
-  // Neighbouring towns' wards stay theirs: Wanstead Village, Leyton (Lea Bridge Road) and Forest (Whipps Cross Road, Walthamstow side).
+  // Neighbouring areas stay theirs: Wanstead Village, and the Forest ward south-west of Whipps Cross Road, which is Leyton's.
   assert.equal(townForPoint(towns, 0.0295, 51.5795).slug, "wanstead");
-  assert.equal(townForPoint(towns, -0.0200, 51.5650), null, "Leyton is not Leytonstone");
-  assert.equal(townForPoint(towns, 0.0, 51.5790), null, "the Forest ward (Walthamstow side) is not Leytonstone");
-  assert.equal(leytonstone.border.length - 1, 51, "one outline of the four wards, shared edges dissolved");
-  assert.deepEqual(leytonstone.bounds, [-0.011188, 51.549923, 0.021523, 51.575302]);
+  assert.equal(townForPoint(towns, 0.0, 51.5790).slug, "leyton", "south-west of the road is not Leytonstone");
+  assert.deepEqual(leytonstone.bounds, [-0.010842, 51.549923, 0.021523, 51.583809]);
   assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
+});
+
+test("Waltham Abbey's church and town centre are in Waltham Abbey, and High Beach stays High Beach", () => {
+  const towns = loadTowns(ROOT);
+  assert.equal(townForPoint(towns, -0.0034, 51.6875).slug, "waltham-abbey", "the abbey church and market");
+  assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "High Beach ward is not part of the town");
+  const town = towns.find((t) => t.slug === "waltham-abbey");
+  assert.equal(town.story.links[0].id, "manual/waltham-abbey-church", "the story links to the abbey church");
+});
+
+// Metres of `town`'s border that run within 30 m of `other`'s: how much edge the two share on the ground.
+function sharedBorderMetres(town, other) {
+  const metres = ([lon, lat]) => [lon * 111320 * Math.cos((51.6 * Math.PI) / 180), lat * 110540];
+  const ring = other.border.map(metres);
+  const near = ([x, y]) => ring.slice(1).some(([bx, by], i) => {
+    const [ax, ay] = ring[i];
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
+    return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) <= 30;
+  });
+  const points = town.border.map(metres);
+  let shared = 0;
+  points.slice(1).forEach(([bx, by], i) => {
+    const [ax, ay] = points[i];
+    const length = Math.hypot(bx - ax, by - ay);
+    const steps = Math.ceil(length / 10);
+    for (let k = 0; k < steps; k += 1) {
+      const at = (k + 0.5) / steps;
+      if (near([ax + (bx - ax) * at, ay + (by - ay) * at])) shared += length / steps;
+    }
+  });
+  return shared;
+}
+
+test("each southern town's About tab lists as neighbouring places exactly the towns it shares a border with", () => {
+  const towns = loadTowns(ROOT);
+  for (const slug of ["woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey"]) {
+    const town = towns.find((t) => t.slug === slug);
+    const touching = towns.filter((other) => other !== town && sharedBorderMetres(town, other) > 100).map((other) => other.slug);
+    assert.deepEqual([...town.neighbours].sort(), touching.sort(), slug);
+  }
+});
+
+test("Hollow Pond and Leyton Flats are in Leytonstone, and Whipps Cross Hospital stays in Leyton", () => {
+  const towns = loadTowns(ROOT);
+  const slugAt = (lon, lat) => townForPoint(towns, lon, lat)?.slug;
+  assert.equal(slugAt(0.0125, 51.5769), "leytonstone", "Hollow Pond");
+  assert.equal(slugAt(0.0095, 51.579), "leytonstone", "Leyton Flats, north-east of Whipps Cross Road");
+  assert.equal(slugAt(0.0034702, 51.5774342), "leyton", "Whipps Cross Hospital");
+  assert.equal(slugAt(0.0, 51.579), "leyton", "the streets south-west of the road");
+  // The two towns meet along the road, with no unnamed strip between them and no ground claimed by both.
+  const both = towns.filter((town) => town.slug === "leyton" || town.slug === "leytonstone");
+  const wrong = [];
+  for (let lon = 0.004; lon <= 0.013; lon += 0.0002) {
+    for (let lat = 51.575; lat <= 51.58; lat += 0.0001) {
+      if (both.filter((town) => pointInTown(town, lon, lat)).length !== 1) wrong.push([lon, lat]);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("Leyton Midland Road station is in Leyton", () => {
+  const towns = loadTowns(ROOT);
+  const station = loadPlaces(RULES, ROOT).find((place) => place.category === "station" && place.name === "Leyton Midland Road");
+  assert.equal(townForPoint(towns, Number(station.longitude), Number(station.latitude))?.slug, "leyton");
+});
+
+test("the National Rail and Underground filters list the stations in and beside the new towns", () => {
+  const towns = loadTowns(ROOT);
+  const places = loadPlaces(RULES, ROOT);
+  const listed = (key) => new Set(places.filter((place) => RULES.matchesPlaceFilter(place, key)).map((place) => place.name));
+  const rail = listed("national_rail");
+  const underground = listed("underground");
+  for (const name of ["St James Street", "Blackhorse Road", "Lea Bridge", "Waltham Cross", "Walthamstow Central"]) {
+    assert.ok(rail.has(name), `${name} is under National Rail`);
+  }
+  for (const name of ["Walthamstow Central", "Blackhorse Road", "Leyton"]) assert.ok(underground.has(name), `${name} is under Underground`);
+  assert.ok(!rail.has("Leyton"), "Leyton is on the Underground only");
+  // The Royal Gunpowder Mills visitor railway is not a passenger service.
+  for (const name of ["Powdermill Cut", "Long Walk", "Royal Gunpowder Mills Railway"]) assert.ok(!rail.has(name), `${name} is not a station`);
+
+  const townOf = (name) => {
+    const station = places.find((place) => place.category === "station" && place.name === name);
+    return townForPoint(towns, station.longitude, station.latitude)?.slug;
+  };
+  assert.deepEqual(
+    ["St James Street", "Blackhorse Road", "Walthamstow Central", "Lea Bridge", "Leyton"].map(townOf),
+    ["walthamstow", "walthamstow", "walthamstow", "leyton", "leyton"],
+  );
 });
 
 test("the Willow Trail start (Connaught Water) resolves to High Beach through the town lookup", () => {
@@ -381,8 +472,8 @@ test("the walk and activity icons are registered 256x256 transparent PNGs", () =
     assert.equal(png.readUInt32BE(20), 256, `${name} height`);
     assert.equal(pngPixels(png).data[3], 0, `${name} has a transparent background`);
   }
-  // "leyton" alone would also match the live town-leytonstone, so name each future icon exactly.
-  for (const later of ["leyton", "abridge", "waltham-abbey"]) {
+  // Each future icon is named exactly.
+  for (const later of ["abridge"]) {
     for (const name of [later, `town-${later}`, `town-${later}-sign`]) {
       assert.ok(!(name in paths), `${name} stays out of the live icon registry until the town launches`);
     }
@@ -735,7 +826,7 @@ test("the map camera frames the same area as before the ward-union borders", () 
   }
   // Leytonstone's old frame, widened to take in its southern wards so its town page shows the whole town.
   const ley = loadTowns().find((t) => t.slug === "leytonstone");
-  assert.deepEqual(ley.cameraBounds, [-0.013125, 51.549923, 0.032644, 51.583625]);
+  assert.deepEqual(ley.cameraBounds, [-0.013125, 51.549923, 0.032644, 51.583809]);
   assert.ok(ley.cameraBounds[0] <= ley.bounds[0] && ley.cameraBounds[1] <= ley.bounds[1] && ley.cameraBounds[2] >= ley.bounds[2] && ley.cameraBounds[3] >= ley.bounds[3], "Leytonstone's camera frame covers all of its bounds");
   assert.ok(extent.every(Number.isFinite));
 });

@@ -3,7 +3,7 @@
 // Pure: no DOM, no state. js/nav.js builds the facts and asks (mapGesturePolicyNow); it holds the gesture mechanics.
 //
 //   zoom   "radius": a pinch or wheel resizes the walking radius (with or without a fix); "camera": it zooms the map.
-//   takes  true: every gesture is a free pan from the first touch while the anchored camera allows it (no drag first).
+//   takes  true: every gesture is a free pan as soon as it moves, while the anchored camera allows it (no drag first).
 //   resumes true: Recentre returns to the walker, so a pan that interrupted heading-up following may end by itself once
 //          they have walked on (walkedOnSinceNudge below).
 // Where a screen's Recentre goes back to is the screen's own framing (mapHomePill, js/app.js), not held here.

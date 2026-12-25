@@ -138,7 +138,7 @@
 
   function tokenGroup(name) {
     if (/status|^--ok-|warn|surface-warning|reported-amber|tint-ok|amber-line|moved-line|error-ink|recover-ink/.test(name)) return "Status";
-    if (/^--walk-(map|route)/.test(name)) return "Walk map";
+    if (/^--walk-(map|route|crease)/.test(name)) return "Walk map";
     if (/^--tile-/.test(name) || /verified-green/.test(name)) return "Tile";
     if (/surface|^--(panel|paper|hover-surface|divider-soft|rail-on-bg|tint-disc|disc-idle|card-hover-bg|action-hover-bg|disabled-bg)|tree-guide-frame|tree-guide-photo-rule|current-soft/.test(name)) return "Surface";
     if (/^--(ink|muted|line|chip-outline|chip-ink|on-fill|disabled-line|tint-hairline|tint-border|edge-|border-|nav-active-ink|cta-ink|c-hairline)|chip-outline/.test(name)) return "Ink and lines";
@@ -220,7 +220,7 @@
   function christmasRobinDemo() {
     const figure = demo("christmas-robin", {
       title: "Perched robin (tap to hop and turn round)", html: "",
-      classes: [".christmas-robin", ".christmas-snow", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-snow-fall", "--snow-flake"],
+      classes: [".christmas-robin", ".christmas-snow", "--motion-robin-flight", "--motion-robin-peck", "--motion-robin-hop", "--motion-robin-visit-peck", "--motion-robin-leave", "--motion-robin-return", "--motion-snow-fall", "--snow-flake"],
       source: "js/christmas-robin.js; css/map-ui.css",
       note: "In the app it flies in once a session to the Nearby panel while snow falls for about four seconds. Every now and then it hops to the panel title, pecks it and hops back. With reduced motion it is already perched and there is no snow.",
     });
@@ -241,8 +241,10 @@
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"],
       ["--motion-robin-flight", "the Christmas robin flying in to the Nearby panel", "--ease-out"],
       ["--motion-robin-peck", "one of the robin's two pecks on landing", "--ease-in-out"],
-      ["--motion-robin-hop", "the robin hopping to the panel title, and back", "--ease-out"],
+      ["--motion-robin-hop", "the robin hopping to the panel title and back, or along the panel edge", "--ease-out"],
       ["--motion-robin-visit-peck", "one of the robin's three pecks at the title", "--ease-in-out"],
+      ["--motion-robin-leave", "the robin crouching and flying off as its panel goes", "--ease-in-out"],
+      ["--motion-robin-return", "the robin swooping back in and landing", "--ease-out"],
       ["--motion-snow-fall", "one snowflake falling over the map at Christmas", "linear"],
       ["--motion-entrance", "the first-load map spreading out from the reader, with the walking ring growing", "--ease-in-out"],
       ["--motion-stagger", "the gap between pieces or list rows that arrive one after another on first load", "--ease-out"]];
@@ -415,12 +417,24 @@
     const cards = chosen.map((walk, i) => walkCardMarkup(walk, WALK_PROGRESS[i], walkSummaryText(walk, undefined, 80), esc, {
       colour: walkColourFor(walk, walks), iconHtml: icon(walk.icon, "app-icon"), coinTotal: i === 1 ? 3 : 0, coinIconHtml: coinIcon(),
     })).join("");
-    demo("walk-tile", {
+    const figure = demo("walk-tile", {
       title: "Not started, in progress, complete",
       html: `<ul class="walk-list" style="max-width:420px;margin:0 auto">${cards}</ul>`,
       classes: [".walk-card", ".walk-card-map", ".walk-card-foot", ".walk-card-title", ".walk-card-meta", ".walk-card-chips", ".walk-progress-ring", ".walk-card-icon"],
       source: "js/walks.js walkCardMarkup(), walkMapPreviewSvg(), walkProgressMarkup()",
-      note: "Real walks from data/walks.json. The map preview is the route alone (no backdrop), as on first paint in the app.",
+      note: "Real walks from data/walks.json. The map preview is the route alone (no backdrop), as on first paint in the app. The entrance (\"unfold the map\", li.is-entering) plays once as a card is first seen; reduced motion keeps every card still.",
+    });
+    if (!figure) return;
+    figure.querySelector(".ds-stage").insertAdjacentHTML("beforeend", '<button type="button" class="button button-ghost button-small" data-ds-walk-replay>Play the entrance</button>');
+    figure.querySelector("[data-ds-walk-replay]").addEventListener("click", () => {
+      figure.querySelectorAll(".walk-list > li").forEach((card, order) => {
+        unholdWalkCard(card);
+        void card.offsetWidth; // so the animations start again
+        prepareWalkRoute(card);
+        card.style.setProperty("--walk-order", order);
+        card.style.setProperty("--walk-hinge", `-${card.querySelector(".walk-card-map").offsetHeight}px`);
+        card.classList.add("is-entering");
+      });
     });
   }
 
@@ -634,6 +648,24 @@
       html: frame(`<div style="display:grid;gap:var(--space-4)">${items.map(([label, cls, html]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(label)} ${code(cls)}</span>${html}</div>`).join("")}</div>`, { cls: "" }),
       classes: items.map((i) => i[1]), source: "css/base.css .button, .button-ghost, .button-small; css/inspector.css; css/onboarding.css",
       note: "One button: 12px corners, at least 44px tall, weight 800. Gold (<code>.button</code>) is the primary action, <code>.button-ghost</code> the quiet one, <code>.button-small</code> the size for lists, cards and settings rows. Other classes on a button are hooks for place and size only. The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here.",
+    });
+  }
+
+  function treePhotos() {
+    // Without the data-tree-* hooks, so the demo's buttons open nothing.
+    const still = (html) => html.replace(/ data-tree-[a-z-]+(="[^"]*")?/g, "");
+    const thumb = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="240" height="180" fill="#cfdde0"/><circle cx="120" cy="50" r="70" fill="#5e8550"/><rect x="105" y="60" width="30" height="120" fill="#6b5a4a"/></svg>')}`;
+    const section = (photos) => still(treePhotosSectionHtml("demo", "Common Beech", { photos }));
+    demo("tree-photos", {
+      title: "Section on a tree's page: none yet, and with photos",
+      html: frame(`<div class="tree-detail">${section([])}${section([{ id: "a", takenAt: Date.UTC(2026, 9, 12, 12), thumb }, { id: "b", takenAt: Date.UTC(2026, 11, 24, 12), thumb }])}</div>`, { cls: "" }),
+      classes: [".tree-photos", ".tree-photo-grid", ".tree-photo", ".tree-photo-date", ".tree-photos-text"], source: "js/tree-photos.js treePhotosSectionHtml(); css/tree-photos.css",
+    });
+    demo("tree-photos", {
+      title: "Camera and photo dialog",
+      html: `<dialog class="tree-camera" open style="position:static;height:420px"><div class="tree-camera-top"><button type="button" class="button button-ghost button-small">Cancel</button><h4 class="tree-camera-title">Common Beech</h4></div><div class="tree-camera-view">${TREE_PHOTO_OUTLINE}<p class="tree-camera-hint">Stand back until the trunk fits between the lines</p></div><div class="tree-camera-bar"><button type="button" class="button button-ghost button-small tree-camera-toggle">Hide old</button><button type="button" class="tree-camera-shutter" aria-label="Take photo"></button></div></dialog>`,
+      classes: [".tree-camera", ".tree-camera-top", ".tree-camera-view", ".tree-camera-outline", ".tree-camera-hint", ".tree-camera-bar", ".tree-camera-shutter", ".tree-camera-message"], source: "js/tree-photos.js; css/tree-photos.css",
+      note: "A native modal dialog filling the screen, dark in both themes. In the app the live camera fills the view behind the outline; the review and photo screens put two <code>.button</code>s in the bar.",
     });
   }
 
@@ -1159,6 +1191,7 @@
     buttons();
     listCta();
     sheetsModals(towns);
+    treePhotos();
     headings();
     shieldsBadges(towns, walks);
     icons(await load("/design-system/icon-inventory.json"));

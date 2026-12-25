@@ -151,6 +151,21 @@ test.describe("a walk on the iPhone lock screen", () => {
     });
   }
 
+  test("the lock screen is handed the story told on arriving at each stop and tree checkpoint", async ({ page }) => {
+    await openWalkPage(page);
+    await startFollowing(page);
+    const [{ snapshot }] = await calls(page, "start");
+    const facts = await page.evaluate((id) => loadedWalkById(id).stops.map((stop) => stop.fact || ""), FOREST);
+    const stops = snapshot.items.filter((item) => item.kind === "stop" && item.story);
+    expect(stops.length).toBeGreaterThan(0);
+    for (const item of stops) expect(facts[item.stopIndex].replace(/\s+/g, " ")).toContain(item.story.replace(/[.…]$/, ""));
+    // A tree tells what the register says of it.
+    const trees = snapshot.items.filter((item) => item.kind === "checkpoint" && item.coin);
+    expect(trees.length).toBeGreaterThan(0);
+    for (const item of trees) expect(item.story).toMatch(/\d(\.\d)? m round\./);
+    for (const item of snapshot.items) expect((item.story || "").length).toBeLessThanOrEqual(140);
+  });
+
   test("Turn on and Turn off keep keyboard focus on the row's button", async ({ page }) => {
     await openWalkPage(page);
     await row(page).getByRole("button", { name: "Turn on" }).click();

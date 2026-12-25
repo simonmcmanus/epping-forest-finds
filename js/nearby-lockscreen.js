@@ -283,8 +283,11 @@ function nearbyLockList(inputs = nearbyLockInputs()) {
       .map(({ tree }) => {
         const target = communityTreeTarget(tree);
         const pays = coins ? nearbyLockCoins(target, local, adventure) : 0;
+        // Told when standing at it.
+        const story = treeAlertsTreeStory(tree);
         return { key: treeHashKey(tree), target, name: tree.commonName || "Veteran tree", tag: treeTagLabel(tree), lat: tree.latitude, lon: tree.longitude,
-          ...(pays ? { coins: pays } : {}), ...(pays && target === adventure ? { adventure: true } : {}) };
+          ...(pays ? { coins: pays } : {}), ...(pays && target === adventure ? { adventure: true } : {}),
+          ...(story ? { story } : {}) };
       });
   }
   if (!placeFilters.length) list.places = [];

@@ -4,7 +4,7 @@
 // No network access: roads come from data/local-roads.geojson, buildings from
 // data/local-environment-buildings.geojson.
 
-const STREET_SUFFIX = /\b(road|street|hill|lane|way|avenue|close|drive|path|hoppett|crescent|rise|walk|grove|uplands|gardens|place|row|green|court|square|terrace|view|park|mews|alley|broadway)$/;
+const STREET_SUFFIX = /\b(road|street|hill|lane|way|avenue|close|drive|path|hoppett|crescent|rise|walk|grove|uplands|gardens|place|row|green|court|square|terrace|view|park|mews|alley|broadway|end|approach)$/;
 const POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i;
 const DEFAULT_THRESHOLD_M = 50;
 const DEFAULT_BUILDING_THRESHOLD_M = 25;
@@ -131,9 +131,14 @@ function streetCandidatesFromAddress(address) {
   for (let i = parts.length - 1; i >= 0; i--) {
     // "311 High Road / formerly 2 Traps Hill": the current address is the first alternative.
     let part = parts[i].split(/\s\/\s/)[0].trim();
-    part = part.replace(/^\d+[a-z]?(\s*[-–/]\s*\d+[a-z]?)?\s+/i, '');
-    const norm = normaliseStreetName(part);
-    if (!norm || !STREET_SUFFIX.test(norm)) continue;
+    const unnumbered = part.replace(/^\d+[a-z]?(\s*[-–/]\s*\d+[a-z]?)?\s+/i, '');
+    const norm = normaliseStreetName(unnumbered);
+    if (!norm) continue;
+    if (!STREET_SUFFIX.test(norm)) {
+      // A part led by a house number names a street even without a street word ("28 Bushwood").
+      if (unnumbered !== part && !out.includes(norm)) out.push(norm);
+      continue;
+    }
     const words = norm.split(' ');
     for (let k = 0; k < words.length - 1; k++) {
       const cand = words.slice(k).join(' ');
@@ -148,11 +153,23 @@ function houseNumberFromAddress(address) {
   return m ? m[1] : null;
 }
 
+// The district words an address carries ("Leytonstone" in "High Road, Leytonstone E11").
+function localitiesFromAddress(address) {
+  return String(address || '').split(',')
+    .map(part => normaliseStreetName(part.replace(POSTCODE, '').trim().replace(/\b[A-Z]{1,2}\d[A-Z\d]?$/i, '')))
+    .filter(part => part && !/\d/.test(part) && !STREET_SUFFIX.test(part));
+}
+
 // Find the street an address names in the roads data. { street, distanceM } or null.
+// The roads data names some streets with their district ("High Road Leytonstone"), which is tried
+// before the bare name so that a same-named street elsewhere is not measured instead.
 function streetDistanceForAddress(index, address, lat, lon) {
+  const localities = localitiesFromAddress(address);
   for (const cand of streetCandidatesFromAddress(address)) {
-    const d = distanceToStreetMetres(index, cand, lat, lon);
-    if (d !== null) return { street: cand, distanceM: d };
+    for (const street of [...localities.map(locality => `${cand} ${locality}`), cand]) {
+      const d = distanceToStreetMetres(index, street, lat, lon);
+      if (d !== null) return { street, distanceM: d };
+    }
   }
   return null;
 }

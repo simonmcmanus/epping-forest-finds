@@ -267,6 +267,22 @@ test.describe("Nearby: something missing from here", () => {
     expect(community).toHaveLength(0);
   });
 
+  test("a Tree tag typed with the printed leading zero is refused as already on the map", async ({ page }) => {
+    const sent = await captureReports(page);
+    const community = [];
+    await page.route("**/api/community/report", (route) => { community.push(1); route.fulfill({ status: 200, body: "{}" }); });
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    const known = await page.evaluate(() => String((state.trees.find((t) => t.tagNumber != null && /^[1-9]\d*$/.test(String(t.tagNumber).trim())) || {}).tagNumber));
+    await toggle(page).click();
+    await tagField(page).fill(`0${known}`);
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator("#nearbyMissingTagError")).toContainText("already on the map");
+    await waitForFrames(page, 20);
+    expect(sent).toHaveLength(0);
+    expect(community).toHaveLength(0);
+  });
+
   test("the report names the active category filter", async ({ page }) => {
     const sent = await captureReports(page);
     await setup(page);

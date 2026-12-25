@@ -589,6 +589,8 @@ globalThis.__forestFindsTest = {
   walkCheckpointCoinTotalFor,
   walkCheckpointVerifyHtml,
   releaseStrandedAnimationFrames,
+  ensureLocationGlideLoop,
+  deferAnimatedNearbyRefit,
   setOverviewFilters,
   loadStoredOverviewFilters,
   saveFilterState,
@@ -658,6 +660,7 @@ globalThis.__forestFindsTest = {
   nearbyListHeading,
   syncNearbyListHeading,
   refreshNearbyListForHeading,
+  wideFramingViewport,
   HEADS_UP_BEHIND_PENALTY,
   HEADS_UP_REORDER_DEGREES,
   walkingDistanceToMetres,
@@ -1268,6 +1271,8 @@ globalThis.__forestFindsTest = {
   communityMapMarks,
   communityMarkLocation,
   communityFindAddedTree,
+  communityKnownTreeForTag,
+  communityTagUnusable,
   COMMUNITY_MOVED_COPY,
   communityHighValueKind,
   communityHighValueNote,
@@ -1319,6 +1324,9 @@ globalThis.__forestFindsTest = {
 
   vm.runInContext(script, context, { filename: "js/app.js" });
   const api = context.__forestFindsTest;
+  // Runs a snippet in the app's context and interrupts it after `ms`, so a test of a loop that must end fails
+  // rather than hanging the whole run.
+  api.runWithTimeout = (source, ms) => vm.runInContext(source, context, { timeout: ms });
 
   // boot() is stripped from the source these tests run, so do the two things it does to the
   // router: give the landing entry a depth, and declare boot over -- until then the router
@@ -1995,6 +2003,97 @@ function withRotatedMarkerFixture(run) {
     app.swapGlobalFunction("clearTimeout", realClear);
   }
 }
+
+test("lowering a raised phone re-places the map pins each frame but only regroups them now and then, and settles them at the final zoom", () => {
+  const before = app.state.aheadTransition;
+  try {
+    withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
+      for (const [name, toScreen] of [["rotated", rotated], ["flat", app.worldToScreen]]) {
+        app.dropProjectedMarkerCache();
+        app.state.aheadTransition = null;
+        app.state.viewport.scale = 2;
+        const start = counts.buildMapMarkers;
+        let ms = name === "flat" ? 20000 : 0;
+        at(ms);
+        app.buildActiveMapMarkers(toScreen, false);
+        app.state.aheadTransition = { anchorOnly: false };
+        for (let frame = 1; frame <= 66; frame += 1) {
+          at(ms + frame * 16);
+          app.state.viewport.scale = 2 - frame / 100;
+          const shown = app.buildActiveMapMarkers(toScreen, false);
+          for (const marker of shown) assert.deepEqual({ ...marker.screenPt }, { ...toScreen(marker.worldPt) }, `${name}: each pin stays on its ground`);
+        }
+        const during = counts.buildMapMarkers - start - 1;
+        assert.ok(during > 0 && during <= 8, `${name}: ${during} regroups over 66 frames of the ease`);
+        // The landing frame: the ease is over before it draws.
+        app.state.aheadTransition = null;
+        app.state.viewport.scale = 1.2;
+        at(ms + 67 * 16);
+        app.buildActiveMapMarkers(toScreen, false);
+        app.buildActiveMapMarkers(toScreen, false);
+        assert.equal(counts.buildMapMarkers - start - 1, during + 1, `${name}: regrouped once at the final zoom`);
+        // An ease cut short (a drag takes the camera) goes back to regrouping on any change of zoom.
+        app.state.aheadTransition = { anchorOnly: true };
+        app.state.viewport.scale = 1.1;
+        at(ms + 68 * 16);
+        app.buildActiveMapMarkers(toScreen, false);
+        assert.equal(counts.buildMapMarkers - start - 1, during + 2, `${name}: an interrupted ease regroups for the zoom it stopped at`);
+      }
+    });
+  } finally {
+    app.state.aheadTransition = before;
+    app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  }
+});
+
+test("while the map's zoom glides to follow the walker the pins move with it but only regroup now and then, and settle at the final zoom", () => {
+  const before = app.state.headingUpScaleEasing;
+  try {
+    withRotatedMarkerFixture(({ rotated, at, counts, armed }) => {
+      for (const [name, toScreen, ms] of [["rotated", rotated, 0], ["flat", app.worldToScreen, 20000]]) {
+        const draw = () => app.buildActiveMapMarkers(toScreen, false);
+        app.dropProjectedMarkerCache();
+        app.state.headingUpScaleEasing = false;
+        app.state.viewport.scale = 2;
+        const start = counts.buildMapMarkers;
+        at(ms);
+        draw();
+        app.state.headingUpScaleEasing = true;
+        for (let frame = 1; frame <= 66; frame += 1) {
+          at(ms + frame * 16);
+          app.state.viewport.scale = 2 - frame / 100;
+          for (const marker of draw()) assert.deepEqual({ ...marker.screenPt }, { ...toScreen(marker.worldPt) }, `${name}: each pin stays on its ground`);
+        }
+        const during = counts.buildMapMarkers - start - 1;
+        assert.ok(during > 0 && during <= 8, `${name}: ${during} regroups over 66 frames of the glide`);
+        // The glide has converged: the latch drops and the zoom stays where its last frame left it.
+        app.state.headingUpScaleEasing = false;
+        at(ms + 67 * 16);
+        draw();
+        draw();
+        assert.equal(counts.buildMapMarkers - start - 1, during + 1, `${name}: regrouped once at the final zoom`);
+        // A latch left on (a drag took the camera mid-glide) only delays a new zoom's regroup until the trailing redraw.
+        app.dropProjectedMarkerCache();
+        app.state.headingUpScaleEasing = true;
+        at(ms + 2000);
+        draw();
+        const held = counts.buildMapMarkers;
+        app.state.viewport.scale = 1.1;
+        at(ms + 2016);
+        draw();
+        assert.equal(counts.buildMapMarkers, held, `${name}: not regrouped on the frame the zoom changed`);
+        const trailing = armed.at(-1);
+        at(ms + 2016 + trailing.ms);
+        trailing.fn();
+        draw();
+        assert.equal(counts.buildMapMarkers, held + 1, `${name}: regrouped for the zoom on screen`);
+      }
+    });
+  } finally {
+    app.state.headingUpScaleEasing = before;
+    app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  }
+});
 
 test("a rotated redraw after a slow build waits four times the build cost before regrouping again, not just 150 ms", () => {
   withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
@@ -7331,6 +7430,32 @@ test("without a compass heading the nearby list is ordered by plain distance", (
   assert.equal(app.headsUpSortedEntries(entries), entries, "and the memoized array is handed straight back");
 });
 
+test("turning with a long list shows the same rows as sorting all of it, scoring only the finds close enough to reach them", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.overviewFilters = ["trees"];
+  let seed = 11;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let i = 0; i < 400; i += 1) {
+    app.state.trees.push({ id: `t${i}`, commonName: `Tree ${i}`, ...makePoint(app, (next() - 0.5) * 0.008, (next() - 0.5) * 0.013) });
+  }
+  for (const heading of [0, 90, 200, 315]) {
+    app.state.compassHeading = heading;
+    app.syncNearbyListHeading();
+    const entries = app.overviewItemsForActiveFilter();
+    const origin = app.nearbyOrigin();
+    const full = Array.from(entries, (entry, index) => ({ entry, index, score: app.headsUpScore(entry, origin, app.nearbyListHeading()) }))
+      .sort((a, b) => (a.score - b.score) || (a.index - b.index));
+    withCountedCalls(["headsUpScore"], (counts) => {
+      const sorted = app.headsUpSortedEntries(entries);
+      const rows = (list) => Array.from(list).slice(0, app.state.nearestItemsCount).map((entry) => entry.item.id).join();
+      assert.equal(rows(sorted), rows(full.map((scored) => scored.entry)), `heading ${heading}: the rows of a full sort`);
+      assert.equal(new Set(sorted).size, entries.length, "nothing is lost from the list");
+      assert.ok(counts.headsUpScore < entries.length / 2, `${counts.headsUpScore} of ${entries.length} finds scored`);
+    });
+  }
+});
+
 test("heads-up ordering never mutates the memoized nearby item list the map also reads", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -11573,6 +11698,26 @@ test("backgrounding the page drops lost fingers and drag flags during a free pan
   assert.equal(app.state.multiTouchOccurred, false);
   app.endFreePan();
   app.state.freePanPivotRelease = null;
+});
+
+test("a pinch that spreads and carries its middle past the tap slop in one sample pans only by what is past it", () => {
+  setUpWheelNearby(app);
+  const landed = { x: 100, y: 100 };
+  const moved = { x: 160, y: 100 };
+  try {
+    app.startFreePanPinch("gesture", landed, 1);
+    assert.equal(app.state.freePanPinch.waiting, true, "sanity: resting fingers have not taken the map yet");
+    const slop = 10 * app.pixelRatio();
+    const ground = app.screenToWorld(landed.x + slop, landed.y);
+    app.applyFreePanPinch(1.5, moved);
+    const now = app.worldToScreen(ground);
+    assert.ok(Math.hypot(now.x - moved.x, now.y - moved.y) < 1e-6,
+      `the ground a slop along the way is under the fingers' middle, not ${Math.hypot(now.x - moved.x, now.y - moved.y)}px off`);
+  } finally {
+    app.endAllZoomGestures({ dropPointers: true });
+    app.endFreePan();
+    app.state.freePanPivotRelease = null;
+  }
 });
 
 test("a repeated gesturestart during a Safari free-pan pinch re-bases it from the current camera", () => {
@@ -21463,6 +21608,8 @@ test("the public /contribute page lists every rank with its threshold and its ow
     assert.ok(c[1].startsWith("/assets/home/") && fs.existsSync(path.join(__dirname, "..", c[1])), `${c[2]} picture is the page's own file`);
   }
   assert.ok(!/data\/icons\//.test(html), "the page does not reference the app's icons");
+  const fan = /<div class="coin-fan">([\s\S]*?)<\/div>/.exec(html)[1];
+  assert.equal(JSON.stringify([...fan.matchAll(/src="([^"]+)"/g)].map((m) => m[1])), JSON.stringify(cards.map((c) => c[1])), "the hero fan shows the same coins in the same order");
 });
 
 test("every rank's coin has all five sizes on disk and a picture that fails to load falls back to the generic coin", () => {
@@ -30836,7 +30983,7 @@ test("walking near town trees fetches only the cells the ring touches, never the
   });
 });
 
-test("a ring well away from the four towns asks for no town tree file", async () => {
+test("a ring well away from the six towns asks for no town tree file", async () => {
   const fetched = [];
   await withTownTreeData(fetched, async () => {
     app.townTreeEntriesWithin(51.70, 0.05, 400);
@@ -31783,6 +31930,388 @@ test("a comment GitHub accepted but answered with a server error is erased along
     assert.deepEqual([...summary.issues.redacted].sort((a, b) => a - b), [7, 41]);
     assert.deepEqual(summary.issues.photosToCheck, []);
   });
+});
+
+// The Nearby list under a fast turn: the clock and the trailing timer are driven by hand.
+let headingClockRuns = 0;
+function withHeadingClock(run) {
+  const clock = app.performance;
+  const realNow = clock.now;
+  // Each test starts well after the last one, as the page's monotonic clock would.
+  headingClockRuns += 1;
+  let now = Date.now() + headingClockRuns * 1e6;
+  const timers = [];
+  const renders = [];
+  clock.now = () => now;
+  const realSet = app.swapGlobalFunction("setTimeout", (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; });
+  const realSelect = app.swapGlobalFunction("selectOverview", () => renders.push({ at: now, heading: app.state.nearbyListHeading }));
+  const advance = (ms) => {
+    const end = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      timers.splice(timers.indexOf(due), 1);
+      now = due.at;
+      due.fn();
+    }
+    now = end;
+  };
+  const turnTo = (heading) => { app.state.compassHeading = heading; app.refreshNearbyListForHeading(); };
+  try {
+    resetData(app);
+    app.state.userLocation = makePoint(app, 0, 0);
+    run({ advance, turnTo, renders, timers });
+  } finally {
+    advance(10000);
+    clock.now = realNow;
+    app.swapGlobalFunction("setTimeout", realSet);
+    app.swapGlobalFunction("selectOverview", realSelect);
+  }
+}
+
+test("turning quickly re-orders the Nearby list at most once every 400ms and ends on the final heading", () => {
+  withHeadingClock(({ advance, turnTo, renders, timers }) => {
+    turnTo(0);
+    assert.equal(renders.length, 1, "the first turn after a quiet spell is immediate");
+    // 4 seconds of fast turning: 30 degrees every 100ms.
+    for (let step = 1; step <= 40; step += 1) {
+      advance(100);
+      turnTo((step * 30) % 360);
+    }
+    advance(1000);
+    for (let i = 1; i < renders.length; i += 1) {
+      assert.ok(renders[i].at - renders[i - 1].at >= 400, `re-sorts ${renders[i].at - renders[i - 1].at}ms apart`);
+    }
+    assert.ok(renders.length <= 12, `${renders.length} re-sorts in 4s of turning`);
+    assert.equal(renders.at(-1).heading, (40 * 30) % 360, "the list ends ordered by where the reader now faces");
+    assert.equal(timers.length, 0, "nothing is left waiting");
+  });
+});
+
+test("a turn after a quiet spell re-orders the Nearby list at once, and a turn taken back waits for nothing", () => {
+  withHeadingClock(({ advance, turnTo, renders, timers }) => {
+    turnTo(0);
+    advance(2000);
+    turnTo(90);
+    assert.equal(renders.length, 2);
+    advance(100);
+    turnTo(180);
+    turnTo(95);
+    advance(1000);
+    assert.equal(renders.length, 2, "facing the listed way again by the time it is due, nothing is re-drawn");
+    assert.equal(timers.length, 0);
+  });
+});
+
+test("a re-sort still waiting when the reader leaves the Nearby list does not redraw over the screen they went to", () => {
+  withHeadingClock(({ advance, turnTo, renders }) => {
+    turnTo(0);
+    advance(100);
+    turnTo(90);
+    app.state.selected = { type: "tree", item: { id: "t", ...makePoint(app, 0.001, 0) } };
+    advance(1000);
+    assert.equal(renders.length, 1);
+  });
+  app.state.selected = null;
+});
+
+test("walking about well inside the forest does not measure the whole outline again on every GPS fix", () => {
+  resetData(app);
+  useSmallForest(app);
+  let measured = 0;
+  const real = app.swapGlobalFunction("getMinDistanceToRing", (...args) => { measured += 1; return real(...args); });
+  try {
+    for (let step = 0; step < 50; step += 1) withRealFix(app, 51.6672 + step * 0.00002, 0.0375);
+    assert.equal(app.isFarFromForest(), false);
+    assert.equal(measured, 1, `${measured} full measurements for 50 fixes within a few hundred metres`);
+  } finally {
+    app.swapGlobalFunction("getMinDistanceToRing", real);
+  }
+});
+
+test("walking away from the forest and back still changes the far-away verdict at the 1,250 m line", () => {
+  resetData(app);
+  useSmallForest(app);
+  const north = 51.668;
+  const at = (metres) => { withRealFix(app, north + metres / 111320, 0.0375); return app.isFarFromForest(); };
+  for (let metres = 0; metres <= 3000; metres += 10) {
+    assert.equal(at(metres), app.distanceToForestMetres(north + metres / 111320, 0.0375) > app.FAR_FROM_FOREST_METRES, `walking out, ${metres} m`);
+  }
+  for (let metres = 3000; metres >= 0; metres -= 10) {
+    assert.equal(at(metres), app.distanceToForestMetres(north + metres / 111320, 0.0375) > app.FAR_FROM_FOREST_METRES, `walking back, ${metres} m`);
+  }
+});
+
+test("a newly loaded forest outline is measured afresh", () => {
+  resetData(app);
+  useSmallForest(app);
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.isFarFromForest(), false);
+  app.state.layers = [{ key: "forest", data: { features: [{ geometry: { type: "Polygon", coordinates: [[[0.2, 51.75], [0.201, 51.75], [0.201, 51.751], [0.2, 51.75]]] } }] } }];
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.isFarFromForest(), true);
+});
+
+test("the framing search for a picked place ends even when the camera scale is not a number, so the page cannot hang", () => {
+  resetData(app);
+  for (const scales of ["NaN, 1", "1, NaN", "NaN, NaN", "Infinity, 1"]) {
+    assert.doesNotThrow(() => app.runWithTimeout(
+      `wideFramingViewport({ x: 0, y: 0 }, { x: 1000, y: 1000 }, { x: 50, y: 50 }, 50, { x: 0, y: 0, width: 100, height: 100 }, ${scales})`,
+      2000,
+    ), `scales ${scales}`);
+  }
+});
+
+// A forest outline that failed to download lands as an empty layer (js/loader.js): there is nothing to measure against.
+function useFailedForestOutline(app) {
+  app.state.layers = [{ key: "forest", data: { type: "FeatureCollection", features: [] } }];
+}
+
+test("a forest outline that failed to download does not put a visitor standing in the forest far from it", () => {
+  resetData(app);
+  useFailedForestOutline(app);
+  assert.equal(app.distanceToForestMetres(51.6675, 0.0375), null, "there is no outline to measure from");
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.isFarFromForest(), false);
+  withRealFix(app, 51.508, -0.1281);
+  assert.equal(app.isFarFromForest(), true, "many miles away is still far, outline or not");
+});
+
+test("Find my nearest tree still gets an answer when the forest outline failed to download", () => {
+  resetData(app);
+  useFailedForestOutline(app);
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.runWithTimeout("betaTreeWishFromFix()", 1000), app.state.userLocation, "with no tree near to settle it, the fix itself is used");
+});
+
+// The frames the app asks for are held here until the test runs them.
+function withHeldFrames(run) {
+  const queue = new Map();
+  let lastId = 5000;
+  const realRequest = app.swapGlobalFunction("requestAnimationFrame", (callback) => { lastId += 1; queue.set(lastId, callback); return lastId; });
+  const realCancel = app.swapGlobalFunction("cancelAnimationFrame", (id) => { queue.delete(id); });
+  const runFrame = () => {
+    const due = [...queue.values()];
+    queue.clear();
+    due.forEach((callback) => callback(app.performance.now()));
+  };
+  try {
+    run({ queue, runFrame });
+  } finally {
+    app.releaseStrandedAnimationFrames();
+    app.swapGlobalFunction("requestAnimationFrame", realRequest);
+    app.swapGlobalFunction("cancelAnimationFrame", realCancel);
+    resetHeadingSource(app);
+  }
+}
+
+// A loop whose requested frame will never run: its handle stays parked and the request goes overdue.
+function strandFrame(loop, handle) {
+  app.state[loop] = handle;
+  app.state[`${loop}RequestedAt`] = app.performance.now() - (app.ANIMATION_FRAME_WEDGED_MS + 1000);
+}
+
+for (const [source, reading] of [
+  ["the phone's own compass events", "onDeviceOrientation({ type: \"deviceorientationabsolute\", alpha: 270, absolute: true })"],
+  ["the iPhone app's native heading", "onNativeHeading({ accuracy: 5, trueHeading: 90 })"],
+]) {
+  test(`a new direction from ${source} restarts a map and compass left still by a dropped frame`, () => {
+    resetData(app);
+    resetHeadingSource(app);
+    withHeldFrames(({ runFrame }) => {
+      strandFrame("animationFrame", 42);
+      strandFrame("compassAnimationFrame", 43);
+      app.runWithTimeout(reading, 1000);
+      runFrame();
+      assert.notEqual(app.state.animationFrame, 42, "the map can paint again");
+      assert.notEqual(app.state.compassAnimationFrame, 43, "and the compass turns again");
+    });
+  });
+}
+
+test("many direction readings while a frame is overdue ask for only one extra look", () => {
+  resetData(app);
+  resetHeadingSource(app);
+  withHeldFrames(({ queue, runFrame }) => {
+    strandFrame("animationFrame", 42);
+    strandFrame("compassAnimationFrame", 43);
+    for (let i = 0; i < 30; i += 1) app.runWithTimeout("onNativeHeading({ accuracy: 5, trueHeading: 90 })", 1000);
+    assert.equal(queue.size, 1);
+    runFrame(); // the look itself, so the next test's reading can ask for one
+  });
+});
+
+// Each loop that only its own frame keeps going: how it starts, and what running again does.
+const DEMAND_LOOPS = [
+  ["the camera refit waiting its turn", "alignHeadingUpNavigationViewport", () => app.deferAnimatedNearbyRefit({ animate: true })],
+  ["the location dot gliding to a new fix", "advanceLocationGlide", () => { app.state.locationGlide = {}; app.ensureLocationGlideLoop(); }],
+  ["the zoom settling while the compass calibrates", "navigationAnchorActive", () => { app.state.compassHeading = null; app.startCalibrationViewportSync(); }],
+];
+
+for (const [what, work, start] of DEMAND_LOOPS) {
+  for (const [how, recover] of [
+    ["the watchdog", () => assert.equal(app.recoverWedgedAnimationFrames(app.performance.now() + 60000), true)],
+    ["coming back to the app", () => app.releaseStrandedAnimationFrames()],
+  ]) {
+    test(`${what} carries on after its frame is dropped, once ${how} looks`, () => {
+      resetData(app);
+      resetHeadingSource(app);
+      withHeldFrames(({ queue, runFrame }) => {
+        let ran = 0;
+        const real = app.swapGlobalFunction(work, () => { ran += 1; return false; });
+        const draw = app.swapGlobalFunction("requestDraw", () => {}); // only the loop's own frame may do the work
+        try {
+          start();
+          queue.clear(); // the frame never runs
+          recover();
+          runFrame();
+          assert.equal(ran, 1);
+        } finally {
+          app.swapGlobalFunction(work, real);
+          app.swapGlobalFunction("requestDraw", draw);
+          app.stopCalibrationViewportSync();
+          app.state.locationGlide = null;
+          runFrame();
+        }
+      });
+    });
+  }
+}
+
+test("the watchdog leaves a waiting camera refit and location glide whose frames are not overdue", () => {
+  resetData(app);
+  resetHeadingSource(app);
+  withHeldFrames(({ queue, runFrame }) => {
+    const real = app.swapGlobalFunction("alignHeadingUpNavigationViewport", () => false);
+    try {
+      app.deferAnimatedNearbyRefit({ animate: true });
+      app.state.locationGlide = {};
+      app.ensureLocationGlideLoop();
+      const waiting = [...queue.keys()];
+      strandFrame("animationFrame", 42);
+      app.recoverWedgedAnimationFrames();
+      for (const id of waiting) assert.ok(queue.has(id), "still the same request");
+    } finally {
+      app.state.locationGlide = null;
+      runFrame();
+      app.swapGlobalFunction("alignHeadingUpNavigationViewport", real);
+    }
+  });
+});
+
+test("restarting a compass left still by a dropped frame leaves a camera move that is still running", () => {
+  resetData(app);
+  withHeldFrames(() => {
+    strandFrame("compassAnimationFrame", 43);
+    const move = { scale: 1, tx: 10, ty: 20 };
+    app.state.viewportAnimationFrame = 11;
+    app.state.viewportAnimationFrameRequestedAt = app.performance.now();
+    app.state.viewportAnimationTo = move;
+    assert.equal(app.recoverWedgedAnimationFrames(), true);
+    assert.notEqual(app.state.compassAnimationFrame, 43);
+    assert.equal(app.state.viewportAnimationFrame, 11);
+    assert.equal(app.state.viewportAnimationTo, move, "the camera still lands where it was going");
+    app.state.viewportAnimationTo = null;
+  });
+});
+
+test("a camera move whose frame is only late because the page was busy is not cut short by a direction reading", () => {
+  resetData(app);
+  resetHeadingSource(app);
+  withHeldFrames(({ queue, runFrame }) => {
+    const move = { scale: 1, tx: 10, ty: 20 };
+    // The frame is still queued and about to run: it was asked for long ago only because the page was busy since.
+    queue.set(11, () => { app.state.viewportAnimationFrameRequestedAt = app.performance.now(); });
+    strandFrame("viewportAnimationFrame", 11);
+    app.state.viewportAnimationTo = move;
+    // The compass loop is running, so the reading starts no second one.
+    app.state.compassAnimationFrame = 43;
+    app.state.compassAnimationFrameRequestedAt = app.performance.now();
+    app.runWithTimeout("onNativeHeading({ accuracy: 5, trueHeading: 90 })", 1000);
+    assert.ok([...queue.keys()].some((id) => id !== 11), "the reading queued a look behind the late frame");
+    runFrame();
+    assert.equal(app.state.viewportAnimationTo, move);
+    app.state.viewportAnimationTo = null;
+  });
+});
+
+// --- Leading zeros: a tag is printed "04404" on the tree and stored as 4404 in the register ---
+
+const zeroDevice = (letter) => `device-${letter.repeat(4)}_padpadpadpadpadpadpadpad`;
+const zeroTreeReport = (tagNumber, letter, overrides = {}) => communityReport({
+  status: "NEW_TREE", target: undefined, tagNumber, accuracy: 8, deviceId: zeroDevice(letter), ...overrides,
+});
+
+test("a tag typed with its printed leading zeros is recognised as the tree already on the map", () => {
+  const app = loadAppForTests();
+  app.state.trees = [{ recordNumber: 9, tagNumber: "4404", commonName: "Beech" }];
+  assert.equal(app.communityKnownTreeForTag("04404")?.recordNumber, 9);
+  assert.equal(app.communityKnownTreeForTag(" 004404 ")?.recordNumber, 9);
+  assert.equal(app.communityKnownTreeForTag("44040"), undefined);
+  assert.equal(app.communityTagUnusable("0000"), true, "zeros alone name no tree");
+  assert.equal(app.findTreeByHashKey("04404")?.recordNumber, 9, "an old-style link with the zero opens it");
+});
+
+test("searching a tag with its printed leading zeros finds the tree", () => {
+  const app = loadAppForTests();
+  app.state.trees = [{ recordNumber: 9, tagNumber: "4404", commonName: "Beech", latitude: 51.65, longitude: 0.04 }];
+  for (const query of ["04404", "004404", "beech 04404", "0440"]) {
+    assert.equal(app.searchMapFeatures(query)[0]?.item.recordNumber, 9, query);
+  }
+  assert.equal(app.searchMapFeatures("04405").length, 0);
+});
+
+test("two walkers who type the same new tag with and without leading zeros found one tree", () => {
+  const state = communityConsensus.computeCommunityState([zeroTreeReport("04821", "a"), zeroTreeReport("4821", "b")]);
+  assert.deepEqual(Object.keys(state.overlay), ["new:tree:tag:4821"]);
+  assert.equal(state.overlay["new:tree:tag:4821"].s, "new-confirmed");
+  assert.equal(state.overlay["new:tree:tag:4821"].tag, "4821");
+});
+
+test("a new tree whose zero-padded tag the register already holds earns no register reward", () => {
+  const register = { hasRecord: () => true, record: () => null, hasTag: (tag) => tag === "4821" };
+  const absent = { ...register, hasTag: () => false };
+  const report = zeroTreeReport("04821", "a", { ts: 1 });
+  assert.equal(communityValidation.validateAgainstRegister([report], register, 1000, register).length, 0);
+  const [paid] = communityValidation.validateAgainstRegister([report], register, 1000, absent);
+  assert.equal(paid.target, "new:tree:tag:4821");
+});
+
+test("coins already paid under a zero-padded tag are not paid a second time", () => {
+  const { mergePaidCoins } = require("../netlify/functions/lib/community-coins");
+  const device = zeroDevice("a");
+  const stored = [{ d: device, k: "newTree|new:tree:tag:04821", p: 1, n: 1 }, { d: device, k: "register|new:tree:tag:04821|NEW_TREE", p: 10, n: 1 }];
+  const state = communityConsensus.computeCommunityState(
+    [zeroTreeReport("04821", "a")],
+    [{ kind: "register", deviceId: device, target: "new:tree:tag:04821", status: "NEW_TREE" }],
+  );
+  const merged = mergePaidCoins(stored, state.paidItems, (id) => id);
+  assert.equal(merged.reduce((total, entry) => total + entry.p, 0), 11);
+});
+
+test("a device's own log keeps one entry for a new tree however many zeros its reports typed", () => {
+  const app = loadAppForTests();
+  const local = { "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1, name: "Tree 04821" } };
+  const merged = app.communityMergeRemoteReports(local, [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }]).local;
+  assert.deepEqual(Object.keys(merged), ["new:04821"]);
+});
+
+test("a device holding both spellings of a tag keeps each report once when the log refreshes", () => {
+  const app = loadAppForTests();
+  const local = {
+    "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1, name: "Tree 04821" },
+    "new:4821": { id: "report-zero-0002", status: "NEW_TREE", ts: 2, name: "Tree 4821" },
+  };
+  const merged = app.communityMergeRemoteReports(local, [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }]).local;
+  assert.deepEqual(Object.values(merged).map((entry) => entry.id).sort(), ["report-zero-0001", "report-zero-0002"]);
+});
+
+test("restoring a report typed without the zero does not add a second row beside the device's own", async () => {
+  const app = loadAppForTests({ localStorage: { "ff-community-local-v1": JSON.stringify({ "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1 } }) } });
+  app.navigator.onLine = true;
+  app.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => ({ generatedAt: 1, reports: [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }] }) }));
+  await app.communityAdoptServerReports("restored-device-1");
+  assert.deepEqual(Object.keys(app.communityReadLocal()), ["new:04821"]);
 });
 
 // Account deletion holds against a report being filed, or retried, while or after its device is deleted.

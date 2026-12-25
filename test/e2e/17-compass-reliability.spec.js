@@ -237,6 +237,56 @@ test.describe("compass reliability", () => {
     ).toBe(false);
   });
 
+  // Both of these look again within a few frames, long before the 10 second watchdog could.
+  for (const { when, loops } of [
+    { when: "the next compass reading", loops: ["animationFrame", "compassAnimationFrame"] },
+    { when: "a finger on the map", loops: ["animationFrame"] },
+  ]) {
+    test(`a map left still by a dropped frame moves again at ${when}`, async ({ page }) => {
+      const result = await page.evaluate(async ({ touch, dropped }) => {
+        const fire = (heading) => window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", {
+          alpha: 360 - heading, beta: 0, gamma: 0, absolute: true,
+        }));
+        const frames = async (count) => {
+          for (let i = 0; i < count; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+        };
+        for (let i = 0; i < 6; i += 1) { fire(90); await frames(1); }
+        // Real queued frames, dropped: they will never run, and have been waiting longer than any busy page would make them.
+        requestDraw();
+        for (const loop of dropped) {
+          cancelAnimationFrame(state[loop]);
+          state[`${loop}RequestedAt`] = performance.now() - (ANIMATION_FRAME_WEDGED_MS + 1000);
+        }
+        const originalDraw = draw;
+        let paints = 0;
+        draw = function countingDraw(...args) { paints += 1; return originalDraw.apply(this, args); };
+        try {
+          if (touch) {
+            const box = els.canvas.getBoundingClientRect();
+            const press = (type) => els.canvas.dispatchEvent(new PointerEvent(type, {
+              pointerId: 61, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true,
+              clientX: box.left + box.width / 2, clientY: box.top + box.height / 5,
+            }));
+            press("pointerdown");
+            await frames(3);
+            press("pointercancel");
+          } else {
+            fire(180);
+            // Waits for the turn itself, however many frames a busy runner takes over it.
+            const deadline = performance.now() + 10000;
+            while (!(state.compassHeading > 100 && paints > 0) && performance.now() < deadline) await frames(1);
+          }
+          return { paints, heading: state.compassHeading };
+        } finally {
+          draw = originalDraw;
+        }
+      }, { touch: when === "a finger on the map", dropped: loops });
+
+      expect(result.paints, "the map paints again").toBeGreaterThan(0);
+      if (when === "the next compass reading") expect(result.heading, "the compass turns to the new direction").toBeGreaterThan(100);
+    });
+  }
+
   test("directions resume after a compass frame fails while new readings keep arriving", async ({ page }) => {
     const result = await page.evaluate(async () => {
       const fire = (heading) => window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", {
