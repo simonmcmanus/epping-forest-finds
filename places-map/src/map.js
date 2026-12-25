@@ -10,7 +10,7 @@ import { buildWorld } from './world.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
-import { banks, country, HAZE, lands, lights, pasture, standing } from './scenery.js';
+import { banks, country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
 import { railway } from './rails.js';
 import { trains } from './trains.js';
 import { youMarker } from './you.js';
@@ -168,14 +168,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* the real streets, houses and trees of the towns that are seen from near */
   const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn });
 
-  /* ---------- the cows: where they are now, and the clearings they stand in ---------- */
-  const { clearing, stands: fits } = meadows(W);
+  /* ---------- the cows: where they are now, and the pastures they stand in ---------- */
+  const { clearing, stands: fits, chart } = meadows(W);
   let herded = null;
   let herding = false;
   let herdsMissed = false;
   let herdsDue = 0;
   let herdsAt = -1e9;
-  const seen = () => herds(host.cows(), { xy, distLine, towns: W.towns, townOf: W.townOf });
+  let herdsMade = 0;
+  const seen = () => herds(host.cows(), host.pastures?.());
   /* the trees that are in a herd's way go, and those of an old one come back */
   function clearFor(list, towns = W.towns) {
     for (const t of towns) {
@@ -185,8 +186,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         q.goal = free(q, q.h) ? 1 : 0;
         if (!fade) q.up = q.goal;
       }
-      t.meadows?.forEach((m, i) => (own[i] ? m.set(own[i].q[0], own[i].q[1], own[i].R + 1.5, 1) : m.set(0, 0, 1, 0)));
-      t.herdsShade = t.meadows?.map((m) => m.w);
+      if (t.grazed && t.grazed.of !== own.map((h) => h.id).join()) {
+        const { map, box } = own.length ? chart(own) : { map: nowhere, box: [0, 0, 0, 0] };
+        if (t.grazed.map.value !== nowhere) t.grazed.map.value.dispose();
+        t.grazed.map.value = map;
+        t.grazed.box.value.set(...box);
+        t.grazed.of = own.map((h) => h.id).join();
+      }
+      t.keeps = own.length ? (x, y, high) => fits(own, x, y, high) : null;
       t.changing = !!t.trees;
     }
     land.stale = true;
@@ -216,6 +223,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       if (placed.length) await art.load(['cows']);
       for (const h of placed) {
+        h.id = ++herdsMade;
         pasture(h, { art, group: groups[h.town.i], night: cutNight });
         await turn();
       }
@@ -506,11 +514,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (foreseen) return;
     foreseen = true;
     await turn(true);
-    for (const t of new Map(W.towns.map((o) => [o.meadows.length, o])).values())
-      for (const o of await close1.samples(t)) {
-        await shader(o);
-        await turn();
-      }
+    for (const o of await close1.samples(W.towns[0])) {
+      await shader(o);
+      await turn();
+    }
   }
   function warm(parts) {
     const was = [];
@@ -1326,12 +1333,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const own = present(h.town);
       const e = own ? dive.settled : 0;
       const real = lerp(1, stature.cow(ppu, far, framed), sober);
-      const scale = (own ? lerp(real, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : real * things3d(h.town)) * h.there;
+      const scale = (own ? lerp(real * h.size, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : real * h.size * things3d(h.town)) * h.there;
       const on = scale > 0.01;
       show(h.mesh, on);
       show(h.shade, on);
       if (!on) continue;
-      if (!calm()) h.life.step(dt, view.yaw);
+      if (calm()) h.life.draw(real);
+      else h.life.step(dt, view.yaw, real);
       h.dx = (h.c[0] - h.q[0]) * e;
       h.dy = (h.c[1] - h.q[1]) * e;
       h.scale = scale;
@@ -1347,11 +1355,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
           c.frame = 8;
         }
         c.big = calm() ? (mine ? 1.7 : 1) : lerp(c.big || 1, mine ? 1.7 : 1, 1 - Math.exp(-14 * dt));
-        const H = h.H * c.k * c.big * scale;
-        at.setXYZW(i, c.x + h.dx, -0.03, c.y + h.dy, H);
+        c.there = Math.max(e, h.life.there(c, real));
+        const H = h.H * c.k * c.big * scale * c.there;
+        at.setXYZW(i, c.q[0] + h.dx, -0.013 * H, c.q[1] + h.dy, H);
         more.setXYZ(i, (H * 4) / 3, c.tone, c.face);
         cell.setXYZW(i, (c.frame % 4) / 4, 1 - (Math.floor(c.frame / 4) + 1) / 3, 0.25, 1 / 3);
-        h.shade.setMatrixAt(i, matrix.makeScale(H * 0.52, 1, H * 0.2).setPosition(c.x + h.dx + 0.1 * scale, 0.07, c.y + h.dy - 0.02 * scale));
+        h.shade.setMatrixAt(i, matrix.makeScale(H * 0.52, 1, H * 0.2).setPosition(c.q[0] + h.dx + 0.1 * scale, 0.07 * scale, c.q[1] + h.dy - 0.02 * scale));
       }
       at.needsUpdate = more.needsUpdate = cell.needsUpdate = h.shade.instanceMatrix.needsUpdate = true;
       h.mesh.geometry.instanceCount = h.shade.count = n;
@@ -1661,7 +1670,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       t.near = own1 * t.arrive;
       const coarse = 1 - t.near * (1 - (near ? dive.settled : 0));
       close1.show(t, { there: t.near * Math.min(1, stand), ppu: far * Math.pow(ppu / far, sober), dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: lerp(stature.RAILS, stature.line(ppu, far, framed), sober) });
-      if (t.meadows) t.herdsShade?.forEach((w, i) => (t.meadows[i].w = w * (1 - t.near * 0.3)));
+      if (t.grazed) t.grazed.near.value = t.near;
       u.grow.value = (near || stand) * coarse * (clear ? 1 : lerp(1, stature.crowns(ppu, far), sober));
       u.keep.value = keep(k);
       if (clear) for (const q of t.uniforms) q.dim.value = 0;
@@ -1915,8 +1924,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (h.going || !h.mesh.visible || !h.serials.length || (dive.on && h.town.slug !== dive.slug) || (up && h.town !== up)) continue;
       const yy = heightOf(h.town);
       for (const c of h.life.cows) {
-        if (c.serial === null || c.serial === undefined) continue;
-        const q = [c.x + h.dx, c.y + h.dy];
+        if (c.serial === null || c.serial === undefined || c.there < 0.5) continue;
+        const q = [c.q[0] + h.dx, c.q[1] + h.dy];
         const a = pr(q[0], yy, q[1]);
         const hh = Math.max((dive.on || up) && phone() ? 28 : 14, a[1] - crown(q, yy, h.H * c.k * h.scale)[1]);
         const d = Math.hypot(x - a[0], (y - a[1] + hh / 2) * 1.2);
@@ -2158,6 +2167,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
   };
   listeners.pointercancel = listeners.pointerup;
+  /* a trackpad's pinch, which is no wheel in Safari but three events of its own */
+  for (const [type, is] of [['gesturestart', { starts: true }], ['gesturechange', {}], ['gestureend', { over: true }]])
+    listeners[type] = (e) => {
+      e.preventDefault();
+      if (live()) takeOver();
+      if (!live() || !settledIn()) return;
+      const { left, top } = canvas.getBoundingClientRect();
+      if (grip.pinched(e.clientX - left, e.clientY - top, e.scale, ((e.rotation || 0) * Math.PI) / 180, is)) api.home();
+    };
   const hears = Object.entries(listeners).map(([n, f]) => [
     n,
     (e) => {
@@ -2165,7 +2183,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       changed();
     },
   ]);
-  for (const [n, f] of hears) canvas.addEventListener(n, f, { passive: n !== 'wheel' && n !== 'contextmenu' });
+  for (const [n, f] of hears) canvas.addEventListener(n, f, { passive: !/^(wheel|contextmenu|gesture)/.test(n) });
 
   const glass = (on) => {
     canvas.style.pointerEvents = on ? 'none' : 'auto';

@@ -443,7 +443,9 @@ function placesMapHost() {
     dark: () => Boolean(window.ForestFindsTheme) && window.ForestFindsTheme.resolved() === "dark",
     calm: prefersReducedMotion,
     you: () => (hasRealLocation() ? { lon: state.userLocation.longitude, lat: state.userLocation.latitude } : null),
-    cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cow.serialNo })),
+    // Many collars have no serial number: such a cow is known by where it stands, as in her own address (cowKey, js/app.js).
+    cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cowKey(cow).replace("cow:", "") })),
+    pastures: () => state.cowPastures,
     onTown: (slug, at) => placesMapOpenTown(slug, at),
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,

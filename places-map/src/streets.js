@@ -362,6 +362,8 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
   for (let i = 0; i < w.n; i++) {
     if (i % 400 === 399) await some();
     if (w.gap[i] < apart || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
+    /* none for a tree that a herd has had cleared away */
+    if (t.keeps && !t.keeps(w.x[i], w.y[i], treeSize(apart))) continue;
     const [x, y] = [w.x[i] + r * 0.42, w.y[i]];
     g.moveTo(x + r, y);
     g.ellipse(x, y, r, r * 0.5, 0.1, 0, 7);

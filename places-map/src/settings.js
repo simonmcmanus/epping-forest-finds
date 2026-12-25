@@ -41,8 +41,6 @@ export const S = {
   trainSpeed: 21,
   trainPull: 14,
   trainStop: 1.3,
-  /* most cows drawn in one herd */
-  cows: 9,
 };
 
 /* The opening (opening.js), in seconds, radians and map units */

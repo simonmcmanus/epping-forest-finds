@@ -1,4 +1,4 @@
-/* Fingers, a mouse and a wheel on the 3D map: the ground under them goes with them.
+/* Fingers, a mouse, a trackpad and a wheel on the 3D map: the ground under them goes with them.
    One finger moves it, two pinch, turn and tilt it, and a double tap, or a wheel, comes nearer to the point it is on. Let go
    of, it glides on and slows down, and past the edge of the land or the nearest and furthest it goes it gives a little
    and comes back. It knows nothing of towns or taps on them (map.js): it moves `view`, once a frame, and says what a
@@ -34,6 +34,8 @@ const TILTS = 0.005;
 /* let go of this much further off than it rests at, it goes back to where it rests */
 const PULLED = 1.04;
 const TURNS = 0.006;
+/* a trackpad's pinch in Safari that has said nothing for this long is over: its end can go missing, in ms */
+const SILENT = 1500;
 /* the finger that is left after a pinch moves nothing for this long: it is mostly on its way up too, in ms */
 const LAST = 110;
 
@@ -43,6 +45,8 @@ const LAST = 110;
 export function hands({ view, edges, pitch, ground, size, tan, calm }) {
   const fingers = new Map();
   let pair = null;
+  /* a pinch on a trackpad, as Safari tells of it: how far it has gone since it began, and how much of that the map has */
+  let pinch = null;
   /* what is left of the last push: ground units, the logarithm of the distance, and radians, all a second */
   const speed = { x: 0, z: 0, d: 0, yaw: 0 };
   /* the point of the screen it went about, or with `about` false the middle of what is in view */
@@ -187,7 +191,17 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
     felt(dt);
     pair.twist ||= Math.abs(pair.turned) > TWIST;
   }
+  function squeeze(p, dt) {
+    about = true;
+    spot(p.x, p.y);
+    [FROM[0], FROM[1]] = at;
+    change(p.did / p.scale, p.twist ? p.turn - p.turned : 0, 0);
+    felt(dt);
+    [p.did, p.turned] = [p.scale, p.turn];
+    p.twist ||= Math.abs(p.turn - p.from) > TWIST;
+  }
   function apply(dt) {
+    if (pinch) return squeeze(pinch, dt);
     const [a, b] = fingers.values();
     if (b) two(a, b, dt);
     else if (a) one(a, dt);
@@ -272,6 +286,29 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
     zooming = { goal, rate };
   }
 
+  /* Let go of: it glides on. True for one that was pushed out past the whole of it: that is where it goes, straight */
+  function letGo(glides) {
+    edges(view, E);
+    outside = true;
+    if (glides && view.dist > E.far * PULLED) {
+      still();
+      return true;
+    }
+    if (!glides) {
+      still();
+      return false;
+    }
+    const fast = Math.hypot(speed.x, speed.z) / px();
+    if (fast > FASTEST) {
+      speed.x *= FASTEST / fast;
+      speed.z *= FASTEST / fast;
+    }
+    speed.d = clamp(speed.d, -2.6, 2.6);
+    speed.yaw = clamp(speed.yaw, -2, 2);
+    gliding = true;
+    return false;
+  }
+
   return {
     /* `stops`: something else was moving it until now. 'stopped' when it was still moving, and this touch only stopped it; 'again' when it is the second tap of two */
     down(id, x, y, { touch = true, turns = false, stops = false } = {}) {
@@ -280,6 +317,7 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
         take();
       }
       free();
+      pinch = null;
       const again = touch && !fingers.size && !!last && now() - last.t < AGAIN && Math.hypot(x - last.x, y - last.y) < BESIDE;
       last = null;
       for (const f of fingers.values()) Object.assign(f, { moved: true, taps: false });
@@ -312,24 +350,7 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
       const glides = !cancelled && f.moved && !calm() && !(holdTill && now() > holdTill);
       pair = null;
       holdTill = 0;
-      /* pushed out past the whole of it: that is where it goes, straight */
-      edges(view, E);
-      if (glides && view.dist > E.far * PULLED) {
-        still();
-        outside = true;
-        return { whole: true };
-      }
-      if (glides) {
-        const fast = Math.hypot(speed.x, speed.z) / px();
-        if (fast > FASTEST) {
-          speed.x *= FASTEST / fast;
-          speed.z *= FASTEST / fast;
-        }
-        speed.d = clamp(speed.d, -2.6, 2.6);
-        speed.yaw = clamp(speed.yaw, -2, 2);
-        gliding = true;
-      } else still();
-      outside = true;
+      if (letGo(glides)) return { whole: true };
       if (f.moved || cancelled || !f.taps || stopped) return null;
       if (f.again) {
         nearer(f.x, f.y, 1 / TWICE, SOFTLY);
@@ -339,14 +360,38 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
       if (!held) last = { x: f.x, y: f.y, t: now() };
       return { held };
     },
+    /* A trackpad's pinch in Safari: how much larger it has made things, and how far it has turned them in radians, both since it
+       began. A phone sends the same beside its touches, and there the touches count: with a finger down this is nothing.
+       `over` ends it, and is true for one that went out past the whole of it */
+    pinched(x, y, scale, turn, { starts = false, over = false } = {}) {
+      if (fingers.size || !(scale > 0)) {
+        pinch = null;
+        return false;
+      }
+      if (starts || (!pinch && !over)) {
+        take();
+        free();
+        pinch = { did: scale, turned: turn, from: turn, twist: false };
+      }
+      if (!pinch) return false;
+      Object.assign(pinch, { x, y, scale, turn, t: now() });
+      if (!over) return false;
+      squeeze(pinch, 0);
+      pinch = null;
+      return letGo(!calm());
+    },
     wheel(x, y, pixels, pinched) {
-      if (fingers.size) return;
+      if (fingers.size || pinch) return;
       if (!zooming) take();
       nearer(x, y, Math.exp(clamp(pixels, -900, 900) * (pinched ? PINCH : WHEEL)), QUICK);
     },
     /* one frame of it. False when there was nothing to do */
     step(dt) {
-      if (fingers.size) {
+      if (pinch && now() - pinch.t > SILENT) {
+        pinch = null;
+        letGo(false);
+      }
+      if (fingers.size || pinch) {
         apply(dt);
         return true;
       }
@@ -361,13 +406,14 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
     /* the camera is being moved by something else: the pointers that are down carry on from where they are then */
     wait() {
       for (const f of fingers.values()) settle(f);
+      if (pinch) [pinch.did, pinch.turned] = [pinch.scale, pinch.turn];
       free();
       outside = false;
       take();
     },
     clear() {
       fingers.clear();
-      pair = last = null;
+      pair = pinch = last = null;
       free();
       outside = stopped = false;
     },
@@ -386,7 +432,7 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
     },
     /* on its way somewhere, or in somebody's hands */
     get busy() {
-      return fingers.size > 0 || gliding || !!zooming || outside;
+      return fingers.size > 0 || !!pinch || gliding || !!zooming || outside;
     },
     /* how long to wait for the second tap of two, in ms */
     AGAIN: 230,

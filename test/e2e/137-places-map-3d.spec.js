@@ -1125,6 +1125,89 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect((await look(page)).dist).toBeCloseTo(whole.dist, 0);
   });
 
+  // Safari on a Mac tells of a trackpad's pinch in three events of its own, with how far it has gone since it began.
+  async function trackpad(page, [x, y], steps) {
+    const send = (type, [scale, rotation = 0]) => page.evaluate(([name, at, scale1, rotation1]) => {
+      const event = new Event(name, { bubbles: true, cancelable: true });
+      document.elementFromPoint(...at).dispatchEvent(Object.assign(event, { clientX: at[0], clientY: at[1], scale: scale1, rotation: rotation1 }));
+      return event.defaultPrevented;
+    }, [type, [x, y], scale, rotation]);
+    const kept = [await send("gesturestart", [1])];
+    const seen = [];
+    for (const step of steps) {
+      kept.push(await send("gesturechange", step));
+      await page.clock.fastForward(17);
+      seen.push(await look(page));
+    }
+    kept.push(await send("gestureend", steps.at(-1)));
+    expect(kept.every(Boolean), "the page itself does not zoom").toBe(true);
+    return seen;
+  }
+  const upTo = (scale, rotation = 0, n = 8) => Array.from({ length: n }, (_, i) => [1 + ((scale - 1) * (i + 1)) / n, (rotation * (i + 1)) / n]);
+
+  for (const [where, path, id] of [["the forest", "/places/", "pub-kings-oak"], ["a raised town", "/places/loughton/", "lopping-hall"]]) {
+    test(`a trackpad's pinch in Safari comes nearer to what is under the pointer on ${where}, and turns it once past a small angle @desktop`, async ({ page }) => {
+      const errors = await openMoving(page, path);
+      const whole = await look(page);
+      const { at, top } = (await spotsOf(page))[id];
+      const spot = middle(at, top);
+      const seen = await trackpad(page, spot, upTo(1.6, 4));
+      // As much nearer as the fingers have gone apart, evenly, and not turned by a hand that is only not quite steady.
+      expect(whole.dist / seen.at(-1).dist).toBeCloseTo(1.6, 1);
+      seen.slice(1).forEach((now, i) => expect(now.dist).toBeLessThan(seen[i].dist));
+      expect(seen.at(-1).yaw).toBeCloseTo(whole.yaw, 3);
+      expect(apart((await spotsOf(page))[id].at, at), "it is still under the pointer").toBeLessThan(40);
+      const turned = await trackpad(page, spot, upTo(1.02, 40));
+      expect(turned.at(-1).yaw - seen.at(-1).yaw).toBeGreaterThan(0.4);
+      expect((await look(page)).slug).toBe(whole.slug);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("a trackpad's pinch in Safari goes no nearer than fingers do, and out past all of the forest it is all there again @desktop", async ({ page }) => {
+    await openMoving(page, "/places/");
+    const whole = await look(page);
+    const { x, y } = onTheMap(page);
+    await trackpad(page, [x, y], upTo(100, 0, 5));
+    await film(page, (now) => !now.moving, 200);
+    const { dist, room } = await look(page);
+    expect(dist).toBeCloseTo(room[0], 0);
+    for (let i = 0; i < 3; i += 1) await trackpad(page, [x, y], upTo(0.1, 0, 5));
+    await film(page, (now) => !now.moving, 200);
+    expect((await look(page)).dist).toBeCloseTo(whole.dist, 0);
+  });
+
+  test("a phone sends Safari's pinch beside its fingers, and it counts once", async ({ page }) => {
+    await openMoving(page, "/places/");
+    const steps = along([[180, 300], [210, 300]], [[150, 300], [240, 300]], 8);
+    const pinched = async (safari) => {
+      const touch = await page.context().newCDPSession(page);
+      const send = (type, points) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+      const tell = (type, scale) => safari && page.evaluate(([name, scale1]) => document.elementFromPoint(195, 300).dispatchEvent(Object.assign(new Event(name, { bubbles: true, cancelable: true }), { clientX: 195, clientY: 300, scale: scale1, rotation: 0 })), [type, scale]);
+      await send("touchStart", steps[0]);
+      await tell("gesturestart", 1);
+      for (const step of steps.slice(1)) {
+        await send("touchMove", step);
+        await tell("gesturechange", (step[1][0] - step[0][0]) / 30);
+        await page.clock.fastForward(17);
+      }
+      // the fingers' last move can reach the page a frame later than it was sent
+      for (let i = 0; i < 4; i += 1) await page.clock.fastForward(17);
+      const { dist } = await look(page);
+      await send("touchEnd", []);
+      await tell("gesturechange", 3.4);
+      await tell("gestureend", 3.4);
+      await film(page, (now) => !now.moving, 200);
+      const rested = await look(page);
+      await page.evaluate(() => { placesMap3d.map.home(); });
+      await film(page, (now) => !now.moving, 200);
+      return [dist, rested.dist];
+    };
+    const [alone, beside] = [await pinched(false), await pinched(true)];
+    expect(beside[0] / alone[0]).toBeCloseTo(1, 1);
+    expect(beside[1] / alone[1]).toBeCloseTo(1, 0);
+  });
+
   test("a map pushed off the edge of the land comes back to it", async ({ page }) => {
     await openMoving(page, "/places/");
     await comeIn(page, [180, 300], 4);
