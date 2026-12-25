@@ -784,22 +784,25 @@ test.describe("The 3D Places map in the reader's hands", () => {
       const seen = [];
       for (let i = 0; i < n; i += 1) {
         await page.clock.fastForward(17);
-        seen.push(await page.evaluate(() => placesMap3d.map.state.towns.find((town) => town.slug === "loughton")));
-        if (over(seen)) break;
+        seen.push(await page.evaluate(() => {
+          const { towns, streets, moving } = placesMap3d.map.state;
+          const mine = (town) => town.slug === "loughton";
+          return { ...towns.find(mine), all: streets.find(mine)?.there === 1, moving };
+        }));
+        if (over(seen.at(-1))) break;
       }
       return seen;
     };
-    const atRest = (seen) => seen.length > 60 && seen.at(-1).apart === seen.at(-30).apart;
     await tapTown(page);
-    const inward = await frames(260, atRest);
+    const inward = await frames(300, (now) => now.all);
     expect(inward[0].houses).toBeGreaterThan(150);
-    expect(inward.at(-1).houses).toBeGreaterThan(1200);
+    expect(inward.at(-1).houses).toBeGreaterThan(inward[0].houses * 2.5);
     inward.slice(1).forEach((now, i) => {
       expect(now.houses, `frame ${i + 1}`).toBeGreaterThanOrEqual(inward[i].houses);
       expect(now.apart / inward[i].apart, `frame ${i + 1}: from ${inward[i].apart} to ${now.apart}`).toBeGreaterThan(0.85);
     });
     await page.evaluate(() => history.back());
-    const outward = await frames(260, atRest);
+    const outward = await frames(300, (now) => !now.moving);
     expect(outward.at(-1).houses).toBe(inward[0].houses);
     outward.slice(1).forEach((now, i) => expect(now.houses, `frame ${i + 1} back`).toBeGreaterThanOrEqual(inward[0].houses));
     expect(errors).toEqual([]);
@@ -1709,16 +1712,19 @@ test.describe("The 3D Places map from close to on a sharp display", () => {
     expect(asked).toEqual([]);
   });
 
-  test("the large trees that stand for a wood where a town's own cannot be fetched have their large picture once it rests by them, and a building that is drawn no larger than its own does not", async ({ page }) => {
+  test("the few trees that a town has where its own cannot be fetched have their large picture once it rests right by them, and a building that is drawn no larger than its own does not", async ({ page }) => {
     const asked = largeOnes(page);
     await page.route("**/places-map/towns/*.bin", (route) => route.abort());
     await openMoving(page, "/places/");
     expect(asked).toEqual([]);
-    await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 16);
+    const { at } = (await spotsOf(page))["lopping-hall"];
+    await comeIn(page, at, 16);
     await film(page, (now) => !now.moving, 200, 17);
-    expect(asked).toEqual([]);
     await page.clock.resume();
     await restsWithin(page, 30);
+    expect(asked).toEqual([]);
+    await comeIn(page, at, 6);
+    await restsWithin(page, 10);
     expect(asked).toEqual(["trees"]);
   });
 });

@@ -136,7 +136,7 @@ test("houses, trees and streets draw in evenly from the whole forest down to the
   for (const dpr of [1, 2]) {
     let was = null;
     for (let ppu = 2.5; ppu < 230; ppu *= 1.01) {
-      const now = [least(houseGap(ppu * dpr))[0], treeSize(treeGap(ppu * dpr)), ...[1, 2, 3, 4].map((kind) => wide(kind, ppu))];
+      const now = [least(houseGap(ppu * dpr, ppu))[0], treeSize(treeGap(ppu * dpr, ppu)), ...[1, 2, 3, 4].map((kind) => wide(kind, ppu))];
       if (was) now.forEach((v, i) => assert.ok(v <= was[i] * 1.0001 && v > was[i] * 0.97, `number ${i} at ${ppu.toFixed(1)}: ${was[i]} to ${v}`));
       was = now;
     }

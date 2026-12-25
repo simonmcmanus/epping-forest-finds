@@ -509,8 +509,8 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
         const few = Math.max(gap, least);
         return fine ? few * Math.pow(gap / few, there) : few;
       };
-      const gap = from(houseGap(px), first ? FIRST.homes : 0);
-      const apart = from(treeGap(px), first ? FIRST.trees : 0);
+      const gap = from(houseGap(px, ppu), first ? FIRST.homes : 0);
+      const apart = from(treeGap(px, ppu), first ? FIRST.trees : 0);
       const { shared } = t;
       shared.gap.value = gap;
       shared.herd.value = 1 - there;

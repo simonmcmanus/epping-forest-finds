@@ -21,16 +21,19 @@ export const fineness = (ppu, far) => smooth(1.4, 2.7, ppu / far);
 /* the few large trees that stand for a wood, until its own come up */
 export const crowns = (ppu, far) => Math.max(0.55, Math.pow(Math.max(1, ppu / far), -0.6));
 
+/* From further off than this, in pixels to a map unit, streets are only smaller, as all the rest is: the ground is then one
+   picture at every distance */
+export const PICTURE = 6.5;
+
 /* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
-   `px`: pixels of the scene to a map unit */
-export const houseGap = (px) => clamp(6.6 / px, 0.043, 1);
-export const treeGap = (px) => clamp(8.2 / px, 0.25, 1.25);
+   `px`: pixels of the scene to a map unit, `ppu` pixels of the page. A plain screen has no fewer of them than a sharp one has
+   with a town or more in view */
+export const houseGap = (px, ppu) => clamp(6.6 / px, 0.043, clamp(3.3 / ppu, 0.5, 1));
+export const treeGap = (px, ppu) => clamp(8.2 / px, 0.25, clamp(4.1 / ppu, 0.7, 1.25));
 
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
 const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
 const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
-/* from further off than this they are only smaller, as all the rest is: the ground is then one picture at every distance */
-export const PICTURE = 8;
 export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / Math.max(PICTURE, ppu));
 /* half of what a house has to keep clear of: the street it stands on, by its kind */
 export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;

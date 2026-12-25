@@ -536,7 +536,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* how tall one of the first trees of a town stands now, if it is there at all */
   const crownOf = (t, i) => {
-    const apart = stature.treeGap(ppu * size().dpr);
+    const apart = stature.treeGap(ppu * size().dpr, ppu);
     return t.near < 0.5 && t.sketch.trees.gap[i] > apart * 1.1 ? stature.treeSize(apart) : 0;
   };
   /* what can stand in front of "You" */
@@ -757,7 +757,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       .slice(0, LARGE)
       .map((m) => m.id);
     const want = [...seen];
-    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(Math.max(FIRST.trees, stature.treeGap(k))), COW_TALL * stature.cow(ppuNow(), far, framed)];
+    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(Math.max(FIRST.trees, stature.treeGap(k, ppuNow()))), COW_TALL * stature.cow(ppuNow(), far, framed)];
     if (trees * k > (SIZES.trees[1] / 2) * 1.2) want.push('trees');
     if (W.herds.length && cows * k > (SIZES.cows[1] / 3) * 1.2) want.push('cows');
     large = [...seen, ...large.filter((id) => !seen.includes(id))];
