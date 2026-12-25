@@ -8,10 +8,24 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
-const { bundle, engine, layout, OUTPUT } = require("../scripts/build-places-map.js");
+const { bundle, engine, layout, OUTPUT, HOME_OUTPUT } = require("../scripts/build-places-map.js");
 
 test("the committed 3D Places map is what its sources and the towns data build", async () => {
   assert.ok(fs.readFileSync(OUTPUT, "utf8") === (await bundle()), "out of date: run npm run build:places-map and commit js/places-map-3d.js");
+});
+
+test("the homepage's committed copy of the map is what the same sources build", async () => {
+  assert.ok(fs.readFileSync(HOME_OUTPUT, "utf8") === (await bundle({ home: true })), "out of date: run npm run build:places-map and commit assets/home/forest-3d.js");
+});
+
+test("only the homepage's copy of the map can tell the story, so the app carries none of it", () => {
+  const story = (file, name) => {
+    const context = vm.createContext({ console });
+    vm.runInContext(`${fs.readFileSync(file, "utf8")};globalThis.api = ${name};`, context);
+    return [...context.api.STORY];
+  };
+  assert.deepEqual(story(OUTPUT, "PlacesMap3d"), []);
+  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "tag", "point", "herdsAt", "ahead"]);
 });
 
 test("every picture the 3D Places map loads is served, and none is left over", () => {

@@ -5,6 +5,7 @@ import * as T from 'three';
 import LAYOUT from 'places-map:layout';
 import { MARKS } from './monuments.js';
 import { start } from './map.js';
+import { hosted, storyApi } from 'places-map:story';
 import { font } from './names.js';
 import { pacer, GONE } from './pace.js';
 import { pictures } from './pictures.js';
@@ -15,6 +16,9 @@ export const PICTURES = ['clouds.webp', ...['trees', 'cows', ...MARKS.map((m) =>
 
 /* the towns that have land, without starting anything */
 export const landed = () => LAYOUT.towns.map((t) => t.slug);
+
+/* what a caller can ask of the story: nothing in the app's copy */
+export const STORY = Object.keys(storyApi({}, () => {}));
 
 /* how finely to draw, from best to plainest: the most pixels to a CSS pixel, and at the end no shadows drawn while
    something moves. A phone that cannot keep up steps down one, between moves, and stays there while the page is open */
@@ -31,7 +35,8 @@ const screen = (cls) => {
   return c;
 };
 
-export async function create(host) {
+export async function create(given) {
+  const host = hosted(given);
   const canvas = screen('places-map-3d-scene');
   const over = screen('places-map-3d-names');
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' });
@@ -244,6 +249,7 @@ export async function create(host) {
     open: at('open'),
     enter: at('enter'),
     drop: at('drop'),
+    ...storyApi(map.tale, touched),
     leave: at('leave'),
     /* back to all of the forest, or of the raised town, from wherever the reader has gone in it */
     home: at('home'),

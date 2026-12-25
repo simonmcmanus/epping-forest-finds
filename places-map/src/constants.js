@@ -23,3 +23,6 @@ export const KINDS = ['beech', 'oak', 'hornbeam', 'holly', 'birch', 'lime', 'pla
 export const SUN = [-70, 120, 55],
   LIT = [4, 0, 14],
   SLOPE = [(LIT[0] - SUN[0]) / SUN[1], (LIT[2] - SUN[2]) / SUN[1]];
+/* the homepage's tagged oak (story/): tag 6664, an English oak 4.65 m round at a path junction above Loughton, and how tall
+   it is drawn among the large trees and among the real ones */
+export const TAGGED = { lon: 0.0428472, lat: 51.665398, H: 5.6, near: 1.3 };

@@ -1,0 +1,435 @@
+/* The homepage's story over the same map: the camera goes where the page has been scrolled to, signs say what is there,
+   the walks are drawn on the land, and one tagged tree can be found. Only the homepage's bundle has this; the app's has
+   quiet.js in its place (scripts/build-places-map.js). map.js, trains.js and index.js call it. */
+import * as T from 'three';
+import { cutouts } from '../cutouts.js';
+import { TAGGED } from '../constants.js';
+import { clamp, lerp, xy } from '../util.js';
+import { gather, signs } from './signs.js';
+import { stops } from './stops.js';
+import { walks } from './walks.js';
+
+const BASE = '/assets/home/story/';
+/* the tagged oak's picture, and the tag that beats on it */
+const OAK = { w: 460, h: 597, tag: 250 };
+
+/* What the page hands over, made whole: it has no 2D map, and the insets can be asked for at a stop we are not at */
+export function hosted(host) {
+  let clear = null;
+  return {
+    viewport: () => ({ scale: 1, tx: 0, ty: 0 }),
+    you: () => null,
+    cows: () => [],
+    onTown: () => {},
+    onOpen: () => {},
+    ...host,
+    mapCanvas: host.mapCanvas || Object.assign(document.createElement('canvas'), { width: 0, height: 0 }),
+    insets: () => clear || host.insets(),
+    within(insets, what) {
+      const was = clear;
+      clear = insets;
+      try {
+        return what();
+      } finally {
+        clear = was;
+      }
+    },
+  };
+}
+
+/* what the page can ask of the story, on top of the map's own */
+export const storyApi = (tale, touched) => ({
+  look(o) {
+    const next = tale.look(o);
+    touched();
+    return next;
+  },
+  light(...a) {
+    tale.light(...a);
+    touched();
+  },
+  walks(list) {
+    tale.walks(list);
+    touched();
+  },
+  stroll(id) {
+    tale.stroll(id);
+    touched();
+  },
+  tag: () => tale.tag(),
+  point(slug) {
+    tale.point(slug);
+    touched();
+  },
+  herdsAt: () => tale.herds(),
+  ahead: (slugs) => tale.ahead(slugs),
+});
+
+/* one train goes where the page has been scrolled to */
+export function leader(fleet) {
+  let led = null;
+  return {
+    has: (f) => f === led?.f,
+    drive(dt) {
+      if (led) led.f.d += (led.d - led.f.d) * (1 - Math.exp(-7 * dt));
+    },
+    /* `o`: the line, how far along it and which way, or null to let it run on. `still`: with no movement wanted */
+    hold(o, still) {
+      const f = o && fleet.find((v) => v.r.n === o.r.n);
+      if (led && led.f !== f) Object.assign(led.f, { v: 0, dwell: 0.6 });
+      led = f ? { f, d: o.d } : null;
+      if (!f) return;
+      f.dir = f.lane = o.way;
+      if (still || Math.abs(f.d - o.d) > 25) f.d = o.d;
+    },
+  };
+}
+
+/* the room in front of the tagged tree is kept clear: `near` among the real trees, otherwise among the large ones */
+const [ox, oy] = xy(TAGGED.lon, TAGGED.lat);
+export function inFront(x, y, near) {
+  const [s, c] = [Math.sin(0.4), Math.cos(0.4)];
+  const [dx, dy] = [x - ox, y - oy];
+  const [ahead, side] = [dx * s + dy * c, dx * c - dy * s];
+  const k = near ? TAGGED.near : TAGGED.H * 0.62;
+  return Math.abs(side) < k * 0.75 && ahead > -0.12 * k && ahead < k * 1.7;
+}
+/* does a tree this far from a path stand on it, or between it and us? */
+const [ws, wc] = [Math.sin(-0.45), Math.cos(-0.45)];
+const onPath = (dx, dy) => {
+  const [ahead, side] = [dx * ws + dy * wc, dx * wc - dy * ws];
+  return Math.abs(side) < 1.1 && ahead > -0.7 && ahead < 2.3;
+};
+
+/* Teaches a town's trees (cutouts.js) to make way: for the tagged oak (`room`), and beside the walks, shrinking as far out
+   as the walks have been drawn (`path` against `trod`) */
+export function dress(mesh, near, trod) {
+  const { geometry, material } = mesh;
+  const at = geometry.attributes.at;
+  const room = Float32Array.from({ length: at.count }, (_, i) => (inFront(at.getX(i), at.getZ(i), near) ? 0 : 1));
+  geometry.setAttribute('room', new T.InstancedBufferAttribute(room, 1));
+  geometry.setAttribute('path', new T.InstancedBufferAttribute(new Float32Array(at.count).fill(1e6), 1));
+  material.uniforms.trod = trod;
+  material.vertexShader = material.vertexShader
+    .replace('void main(){', 'attribute float path,room;uniform vec2 trod;\n      void main(){')
+    .replace('float gr=grow*', 'float gr=room*(1.-.72*trod.y*smoothstep(0.,7.,trod.x-path))*grow*');
+  material.needsUpdate = true;
+  mesh.userData.story = { near, pathed: false };
+}
+
+/* trees are everywhere and ponds are few, so each has signs of its own, and a pond's steps aside for a tree's */
+function wild(W, all, R, phone) {
+  const pond = (p) => p[3].includes('pond');
+  const placed = gather(all.filter((p) => !pond(p)), R * 1.35, phone ? 9 : 16);
+  for (const s of gather(all.filter(pond), R * 1.35, phone ? 8 : 14)) {
+    const free = [[0, 0], [1, 0], [-1, 0], [0, 0.8], [0, -0.8], [1, 0.8], [-1, 0.8]]
+      .map(([x, y]) => ({ ...s, x: s.x + x * R * 0.7, y: s.y + y * R * 0.7 }))
+      .find((v) => W.townOf([v.x, v.y]) && placed.every((o) => Math.abs(o.x - v.x) > R * 0.85 || Math.abs(o.y - v.y) > R * 0.6));
+    if (free) placed.push(free);
+  }
+  return placed;
+}
+
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, night, changed, tilt, dive, point, ready, up, detail, reframe }) {
+  const base = host.storyBase || BASE;
+  const home = W.townOf([ox, oy]);
+  const view = stops({ W, size, phone, tilt, fit, within: host.within, everything, arrived: () => home.arrive });
+  const trod = { value: new T.Vector2() };
+  let looking = null;
+  let fleet = null;
+  let lead = null;
+  let strolls = null;
+  let rising = false;
+  let riding = null;
+  /* how tall the tagged tree was when the view was last worked out: it comes down to size as its town's streets arrive */
+  let aimedAt = 0;
+  let restKey = '';
+  let dead = false;
+  let now = 0;
+  /* how much of the way in it is to the train, the cows and the tag */
+  let part = { rail: 0, herd: 0, tag: 0 };
+  const loose = () => !looking || !!host.free?.();
+
+  /* ---------- the tagged oak, and its tag, which beats while the tree is being read ---------- */
+  let oak = null;
+  let beat = null;
+  const loader = new T.TextureLoader();
+  const load = (name) => loader.loadAsync(`${base}${name}`).then((t) => Object.assign(t, { colorSpace: T.SRGBColorSpace }));
+  async function plantOak() {
+    const [painting, ...faces] = await Promise.all(['oak-tagged.webp', 'tag-ring.webp', 'tag-6664.webp'].map(load));
+    if (dead) return [painting, ...faces].forEach((t) => t.dispose());
+    Object.assign(painting, { flipY: false, anisotropy: 4 });
+    oak = cutouts(painting, [{ x: ox, y: oy, h: 1, w: OAK.w / OAK.h, z0: 0 }], { night });
+    oak.renderOrder = 3;
+    const [ring, tag] = faces.map((map, i) => {
+      const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+      s.renderOrder = 60 + i;
+      s.visible = false;
+      return s;
+    });
+    groups[home.i].add(oak, ring, tag);
+    beat = { ring, tag, on: 0, at: null, w: 1 };
+    changed();
+  }
+  /* true while the tag is coming or going. The beat itself goes at the map's own pace at rest */
+  function pulse(dt) {
+    if (!oak) return false;
+    const H = view.oakTall();
+    const there = dive.on ? 0 : 1;
+    const { at: place, more } = oak.geometry.attributes;
+    place.setXYZW(0, ox, -0.017 * H, oy, H * there);
+    more.setX(0, ((H * OAK.w) / OAK.h) * there);
+    place.needsUpdate = more.needsUpdate = true;
+    oak.visible = there > 0;
+    const goal = looking ? part.tag * there : 0;
+    beat.on = calm() ? goal : lerp(beat.on, goal, 1 - Math.exp(-6 * dt));
+    if (Math.abs(beat.on - goal) < 0.01) beat.on = goal;
+    const { ring, tag, on } = beat;
+    ring.visible = tag.visible = on > 0;
+    if (!on) return beat.on !== goal;
+    /* where the painted tag is on the painted tree, which leans back to face us */
+    const wide = (H * OAK.w) / OAK.h;
+    beat.w = (wide * OAK.tag * 1.2) / 1380;
+    const e = cam.matrixWorld.elements;
+    const lean = 0.55;
+    const along = new T.Vector3(e[4] * lean, 1 - lean + e[5] * lean, e[6] * lean).normalize();
+    beat.at = new T.Vector3(ox, -0.017 * H, oy).addScaledVector(along, H * 0.1993).addScaledVector(new T.Vector3(e[0], e[1], e[2]), -0.0348 * wide);
+    const f = calm() ? 0.5 : (now / 1.7) % 1;
+    const swell = calm() ? 0.6 : f < 0.5 ? Math.sin(f * 2 * Math.PI) ** 2 : 0;
+    const set = (s, k) => {
+      s.position.copy(beat.at);
+      s.scale.set(beat.w * k, (beat.w * k * s.material.map.image.height) / s.material.map.image.width, 1);
+      s.material.color.setScalar(1 - 0.3 * night.value);
+    };
+    set(tag, 1 + on * (0.1 + 0.45 * swell));
+    tag.material.opacity = Math.min(1, on * 3);
+    set(ring, 1.3 + f * 2.4);
+    ring.material.opacity = calm() ? 0 : on * (1 - f) ** 1.5 * 0.9;
+    return beat.on !== goal;
+  }
+
+  /* ---------- signs that say what is where ---------- */
+  let lit = null;
+  /* what was asked for before there was anything to draw it in */
+  let listed = null;
+  let picked = -1;
+  let flags = [];
+  let asked = 0;
+  let dusk = 0;
+  async function mark() {
+    const mine = ++asked;
+    for (const f of flags) f.going = true;
+    changed();
+    const [key, points, only, whole] = lit || [];
+    if (!key || !fleet) return;
+    const inland = points
+      .map(([lon, lat, n, icon]) => [...xy(lon, lat), n, icon])
+      .filter(([x, y]) => {
+        const t = W.townOf([x, y]);
+        return t && (!only || t.slug === only);
+      });
+    const wide = (whole ? 1 : clamp(to.dist / 210, 0.2, 1)) * (only ? (phone() ? 0.6 : 0.95) : key === 'history' ? (phone() ? 0.85 : 0.7) : 1);
+    const R = (phone() ? 17 : 12) * wide;
+    const list = key === 'wild' ? wild(W, inland, R, phone()) : gather(inland, R, (phone() ? 18 : 30) * (key === 'history' ? 1.6 : 1));
+    dusk = night.value > 0.5 ? 1 : 0;
+    const f = await signs(list, (s) => groups[W.townOf([s.x, s.y])?.i] || scene, only ? 1.2 : 5, dusk);
+    if (dead || mine !== asked) return f.drop();
+    flags.push({ ...f, age: 0, on: 1 });
+    changed();
+  }
+  const relight = () => mark().catch(host.onError);
+  function flagging(dt, there) {
+    if (lit && flags.length && (night.value > 0.5 ? 1 : 0) !== dusk) {
+      dusk = 1 - dusk;
+      relight();
+    }
+    let busy = false;
+    /* a card 108 px tall in its picture is this tall on the screen */
+    const px = ((phone() ? 40 : 46) / 108 / size().h) * 2 * Math.tan((cam.fov * Math.PI) / 360);
+    for (const f of flags) {
+      f.age += calm() ? 9 : dt;
+      if (f.going) f.on = calm() ? 0 : Math.max(0, f.on - dt / 0.22);
+      busy = f.step(f.age, f.on * there, px) || (f.going && f.on > 0) || busy;
+      if (!f.on) f.drop();
+    }
+    flags = flags.filter((f) => f.on);
+    return busy;
+  }
+
+  /* every tree that has come into the scene since the last frame */
+  function trees() {
+    for (const t of W.towns) {
+      for (const [mesh, near] of [[t.trees, false], [t.far?.trees, false], [t.fine?.trees, true]]) {
+        if (!mesh) continue;
+        if (!mesh.userData.story) dress(mesh, near, trod);
+        if (mesh.userData.story.pathed || !strolls?.built) continue;
+        mesh.userData.story.pathed = true;
+        const { at, path } = mesh.geometry.attributes;
+        for (let i = 0; i < at.count; i++) path.array[i] = strolls.beside(at.getX(i), at.getZ(i), onPath);
+        path.needsUpdate = true;
+      }
+    }
+  }
+
+  const objects = () => [oak, beat?.ring, beat?.tag, ...(strolls?.objects() || []), ...flags.flatMap((f) => f.objects())].filter(Boolean);
+
+  return {
+    get on() {
+      return !!looking;
+    },
+    get rising() {
+      return rising;
+    },
+    /* how much of the towns' names is wanted */
+    get names() {
+      return looking && !dive.on ? (looking.names ?? 1) : 1;
+    },
+    /* the scene is there to put things in */
+    ready(kit) {
+      fleet = kit.fleet;
+      lead = fleet.lead;
+      strolls = walks({ W, scene, base, night, changed });
+      plantOak().catch(host.onError);
+      if (listed) {
+        strolls.show(listed);
+        strolls.pick(picked);
+      }
+      if (lit) relight();
+    },
+    /* the page has moved: `o` is { mix, names } or null for the plain map. Gives the station the followed train comes to */
+    look(o) {
+      looking = o;
+      canvas.style.touchAction = loose() ? 'none' : 'pan-y';
+      if (!o) {
+        part = { rail: 0, herd: 0, tag: 0 };
+        riding = null;
+        lead?.hold(null);
+      }
+      if (!reframe()) return null;
+      return riding?.next || null;
+    },
+    /* the view the map rests at is worked out clear of the page's `rest` insets, once for each size of them */
+    rested(work) {
+      const { w, h } = size();
+      const insets = host.rest?.() || null;
+      const key = `${w},${h},${JSON.stringify(insets)}`;
+      if (key === restKey) return false;
+      host.within(insets, work);
+      restKey = key;
+      return true;
+    },
+    unrest() {
+      restKey = '';
+    },
+    aim(to) {
+      aimedAt = view.oakTall();
+      const found = view.aim(to, looking.mix);
+      part = found.part;
+      riding = found.riding;
+      lead?.hold(riding, calm());
+    },
+    /* the whole forest, sunk, to come up out of the ground from the middle outwards. `ms` to a map unit */
+    bury(anim, bridge, [x, y], ms = 15) {
+      for (const t of W.towns) Object.assign(anim[t.i], { stand: 0, out: 0, speed: 0, rising: false, wait: 200 + Math.hypot(t.c[0] - x, t.c[1] - y) * ms });
+      Object.assign(bridge, { stand: 0, wait: 900 });
+      rising = true;
+    },
+    /* a herd that the story has come to see is large enough to be looked at: `real` is its share of its full size, `px`
+       what the whole of that takes on the screen */
+    cows: (real, px) => (part.herd ? lerp(real, Math.max(0.2, (phone() ? 64 : 84) / px), part.herd) : real),
+    /* and the train is drawn smaller than from far off, among the streets */
+    rails: (slim) => lerp(slim, 0.6, part.rail),
+    /* on the homepage a drag or a wheel is the page's own: only a tap, and a mouse's pointing, are for the map */
+    guard(listeners, tap) {
+      let from = null;
+      const wrap = (name, page) => {
+        const own = listeners[name];
+        listeners[name] = (e) => (loose() ? own(e) : page?.(e, own));
+      };
+      wrap('pointerdown', (e) => {
+        from = [e.offsetX, e.offsetY];
+      });
+      wrap('pointerup', (e) => {
+        const still = from && Math.hypot(e.offsetX - from[0], e.offsetY - from[1]) < 8;
+        from = null;
+        if (still) tap(e.offsetX, e.offsetY);
+      });
+      wrap('pointercancel', () => {
+        from = null;
+      });
+      wrap('pointermove', (e, own) => (host.still?.() ? listeners.pointerleave(e) : own(e)));
+      for (const name of ['wheel', 'contextmenu', 'gesturestart', 'gesturechange', 'gestureend']) wrap(name);
+    },
+    light(key, points, only = null, whole = false) {
+      lit = [key, points, only, whole];
+      relight();
+    },
+    /* `list`: [{ name, at: [lon, lat], line: [[lon, lat, gap]], badge }], or null for none. Each with a route on the land
+       is given `near`, `colour` and `shown` */
+    walks(list) {
+      listed = list;
+      strolls?.show(list);
+      changed();
+    },
+    stroll(id) {
+      picked = id;
+      strolls?.pick(id);
+    },
+    /* where the tag and the foot of its tree are on the stage, and how wide the tag is there */
+    tag() {
+      if (!beat?.at || !beat.tag.visible) return null;
+      const { w, h } = size();
+      const on = (v) => {
+        const q = v.clone().project(cam);
+        return [((q.x + 1) / 2) * w, ((1 - q.y) / 2) * h];
+      };
+      const e = cam.matrixWorld.elements;
+      const mid = on(beat.at);
+      return { at: mid, foot: on(new T.Vector3(ox, 0, oy)), wide: Math.abs(on(beat.at.clone().addScaledVector(new T.Vector3(e[0], e[1], e[2]), beat.w))[0] - mid[0]) };
+    },
+    /* where the herds are, for choosing one to visit */
+    herds: () => W.herds.filter((h) => !h.going).map((h) => ({ at: h.c, q: h.q, t: h.town.slug, n: h.life.cows.length, real: h.serials.length })),
+    point(slug) {
+      point(slug);
+    },
+    /* the streets of the towns that the page comes to next, while nothing is moving */
+    async ahead(slugs) {
+      for (const slug of slugs) if (ready() && !up() && !dead) await detail(slug).catch(() => {});
+    },
+    /* true while something of its own is on its way. `there`: how much of the forest is, `dist`: how far off the camera is,
+       `staging`: land is still coming up or going down */
+    step(dt, there, dist, staging) {
+      now += dt;
+      if (rising && !staging) rising = false;
+      if (looking && looking.mix.slice(0, 2).some(([o]) => o.tagged) && view.oakTall() !== aimedAt) {
+        reframe();
+        changed();
+      }
+      const unit = (2 * dist * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
+      const tagged = pulse(dt);
+      const flagged = flagging(dt, rising ? 0 : there);
+      const walked = strolls?.step(dt, rising ? 0 : there, unit * (phone() ? 0.72 : 1), calm());
+      if (strolls) trod.value.copy(strolls.trod);
+      trees();
+      return tagged || flagged || !!walked;
+    },
+    /* what only this draws goes back to the graphics card, and is sent again when it is next drawn */
+    release() {
+      for (const o of objects()) {
+        const m = o.material;
+        for (const v of [m.map, m.uniforms?.map?.value]) v?.dispose();
+        m.dispose();
+        if (o.isMesh) o.geometry.dispose();
+      }
+    },
+    dispose() {
+      dead = true;
+      this.release();
+      strolls?.dispose();
+      for (const f of flags) f.drop();
+      flags = [];
+      for (const o of [oak, beat?.ring, beat?.tag]) o?.removeFromParent();
+      oak = beat = null;
+    },
+  };
+}

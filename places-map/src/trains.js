@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { carModel } from './carriages.js';
 import { thin } from './clouds.js';
+import { leader } from 'places-map:story';
 import { CAR, BED, SLOPE } from './constants.js';
 import { rise } from './rails.js';
 import { S } from './settings.js';
@@ -89,8 +90,12 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
      slower over the ground */
   let slim = 1;
   let big = 1;
+  /* on the homepage one of them is led (story/) */
+  const lead = leader(fleet);
   function drive(dt) {
+    lead.drive(dt);
     for (const f of fleet) {
+      if (lead.has(f)) continue;
       const { r } = f;
       const half = LENGTH / 2;
       if (only && !f.span) continue;
@@ -237,6 +242,6 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     get running() {
       return fleet.flatMap((f) => f.cars.filter((c) => c.visible));
     },
-    drive, place, keepTo, wait, go, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
+    drive, place, lead, keepTo, wait, go, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
   };
 }

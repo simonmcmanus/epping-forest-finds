@@ -19,6 +19,7 @@ import { hands } from './hands.js';
 import * as journey from './opening.js';
 import { font, inside, names } from './names.js';
 import { details, FIRST } from './detail.js';
+import { story } from 'places-map:story';
 import * as stature from './stature.js';
 import { clamp, distLine, ease, inPoly, lerp, noise, rnd, shift, smooth, texture, xy } from './util.js';
 
@@ -354,6 +355,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     await sheet;
     kit = { lamp, beyond, blocks, rails, sky, fleet, you, label };
+    tale.ready(kit);
     nightWas = -1;
   }
   const base = () => (kitting ||= basics());
@@ -800,7 +802,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
           .slice(0, DETAILED[phone() ? 0 : 1])
           .map((o) => o.t);
   async function arrivals() {
-    for (const t of nearby().reverse()) if (looking()) await detail(t);
+    /* on the homepage the one in the middle comes first */
+    for (const t of tale.on ? nearby() : nearby().reverse()) if (looking()) await detail(t);
   }
 
   /* the app's map shows none of the land: what only the 3D view needs goes back while that is all there is */
@@ -813,6 +816,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   function release() {
     land.wanted = false;
+    tale.release();
     if (land.full) {
       land.sharp.map.value = land.small;
       land.sharp.share.value = 0;
@@ -943,7 +947,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (!always()) return [0.98, 0.97];
     return [clamp((phone() ? 2.61 : 2.35) - 666 / w, 0.4, 0.87), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
   };
+  /* on the homepage the view is where the page has been scrolled to (story/), and `rests` where it starts from */
   function frame() {
+    if (!tale.on || up) {
+      tale.unrest();
+      return resting();
+    }
+    if (!tale.rested(resting)) Object.assign(to, rests);
+    tale.aim(to);
+  }
+  function resting() {
     Object.assign(rests, up ? fit(outline(up, YAW), YAW, TOWN_TILT, [0.95, 0.94]) : fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()));
     room = rests.dist;
     farOff = up ? fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()).dist : room;
@@ -1309,13 +1322,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(c.mesh, op.value > 0);
     }
     if (!calm()) fleet.drive(dt);
-    const slim = lerp(stature.RAILS, stature.line(ppu, far, framed), sober);
+    const slim = tale.rails(lerp(stature.RAILS, stature.line(ppu, far, framed), sober));
     fleet.place(() => there, stands, slim, stature.train(slim));
     rails.narrow(slim);
     rails.fade(there);
-    const names = opening && opening.t < OPENING.at[3] - OPENING.names ? 0 : 1;
+    const names = (opening && opening.t < OPENING.at[3] - OPENING.names) || tale.rising ? 0 : 1;
     veil = calm() ? 1 : clamp(veil + (names ? dt / OPENING.names : -1), 0, 1);
-    opacity(over, veil * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
+    opacity(over, veil * tale.names * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
   }
   /* how far down something is that has this much of it left */
   const sunk = (stand) => DOWN * Math.pow(1 - stand, 1.5);
@@ -1332,7 +1345,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       done ||= h.going && !h.there;
       const own = present(h.town);
       const e = own ? dive.settled : 0;
-      const real = lerp(1, stature.cow(ppu, far, framed), sober);
+      const real = tale.cows(lerp(1, stature.cow(ppu, far, framed), sober), h.H * h.size * ppu);
       const scale = (own ? lerp(real * h.size, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : real * h.size * things3d(h.town)) * h.there;
       const on = scale > 0.01;
       show(h.mesh, on);
@@ -1705,7 +1718,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let gliding = false;
   const eyeNow = () => `${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y}`;
   function follow(dt) {
-    const f = calm() ? 1 : 1 - Math.exp(-S.follow * dt);
+    const f = calm() ? 1 : 1 - Math.exp(-(host.follow?.() ?? S.follow) * dt);
     let left = Math.abs(to.dist - view.dist);
     for (const k of PARTS) left = Math.max(left, Math.abs(to[k] - view[k]) * (k === 'yaw' || k === 'pitch' ? 60 : 1));
     if (left < 0.02) Object.assign(view, to);
@@ -1792,6 +1805,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     } else opacity(over, 0);
     graze(dt, k);
     aim(cam, view, off);
+    if (whole && tale.step(dt, (dive.on ? 1 - dive.gone : 1) * (up ? 1 - alone : 1), view.dist, staging)) stir = Math.max(stir, 0.03);
     regrass(dt);
     const { share } = land.sharp;
     const finer = (q) => {
@@ -2029,6 +2043,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function point(t, x, y) {
     const slug = t?.slug || null;
     if (slug === hover) return;
+    host.onPoint?.(slug);
     hover = slug;
     hoverAt = now;
     dwelt = null;
@@ -2155,7 +2170,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       waiting = { act: tap.act, timer: setTimeout(carryOn, grip.AGAIN) };
     },
     pointerleave() {
-      if (live() && !grip.size) hover = one = caught = null;
+      if (live() && !grip.size) {
+        hover = one = caught = null;
+        host.onPoint?.(null);
+      }
     },
     wheel(e) {
       e.preventDefault();
@@ -2176,6 +2194,24 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const { left, top } = canvas.getBoundingClientRect();
       if (grip.pinched(e.clientX - left, e.clientY - top, e.scale, ((e.rotation || 0) * Math.PI) / 180, is)) api.home();
     };
+  const tale = story({
+    W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive,
+    everything: () => edges(),
+    tilt: () => S.tilt + (phone() ? 0.08 : 0),
+    point: (slug) => live() && point(townBy(slug)),
+    ready: () => all,
+    up: () => !!up,
+    detail: (slug) => detail(townBy(slug), false),
+    /* the page has moved: false until there is something to move over */
+    reframe: () => {
+      if (kit && !up) frame();
+      return !!kit;
+    },
+  });
+  tale.guard(listeners, (x, y) => {
+    const t = live() && settledIn() ? townAt(x, y) : null;
+    if (t) choose(t, x, y);
+  });
   const hears = Object.entries(listeners).map(([n, f]) => [
     n,
     (e) => {
@@ -2223,6 +2259,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
 
   const api = {
+    tale,
     slugs: W.towns.map((t) => t.slug),
     /* Make what a screen needs, or say whether it is there: "opening", what the way out over the forest begins on;
        "forest", all of it; "town:<slug>" with that town raised by itself, or
@@ -2272,11 +2309,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       stage(null, true);
       glass(false);
       standHere();
+      tale.unrest();
       frame();
       Object.assign(off, middle());
       checkHerds();
       shown = 1;
       eye = '';
+      if (animate === 'rise' && tale.bury && !calm()) {
+        /* all of it is seen from where it rests, and comes up out of the ground */
+        Object.assign(view, to);
+        tale.bury(anim, bridge, [rests.x, rests.z]);
+        staging = true;
+        veil = 0;
+        refine();
+        return landing();
+      }
       if (animate && !calm()) {
         begin();
         return landing();
@@ -2574,6 +2621,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       for (const [n, f] of hears) canvas.removeEventListener(n, f);
       finish(false);
       dive.dispose();
+      tale.dispose();
       const gone = new Set(paints);
       for (const t of [land.small, land.full, near.at && near.map.value, ...W.towns.map((o) => o.own?.full)]) if (t) gone.add(t);
       scene.traverse((o) => {
