@@ -22,25 +22,41 @@ const PICTURES = { th: [544800, 198900, 545900, 199900], wg: [539900, 191300, 54
 // the colours of the picture and the heights they stand for, in metres, with straight lines between
 const HEIGHTS = [[0, 0xffffff], [1, 0xfdff7d], [5, 0x30c922], [10, 0x1d9142], [62, 0x00734d]];
 
-// `town`, the picture, the kind of tree, and the line, in pixels of that picture (metres east of its left edge and south of its top)
+// The picture, the kind of tree, and the line, in pixels of that picture (metres east of its left edge and south of its top)
 // The kind at Woodford is the one that most of the app's own recorded street trees along those lines have, horse chestnut, which has no picture
-// of its own on the map: it is drawn as a lime, as everywhere else there. The three rows across the green have none recorded, and are taken to be the same
+// of its own on the map: it is drawn as a lime, as everywhere else there. The three rows across the green have none recorded, and are taken to be the same.
+// At Buckhurst Hill hardly any are recorded: they are drawn as limes too, as the map draws the trees along any main road that it knows no more of
 const GUIDES = [
-  { town: "theydon-bois", in: "th", kind: "oak", at: [[250, 885], [345, 860], [476, 818]] },
-  { town: "theydon-bois", in: "th", kind: "oak", at: [[262, 896], [360, 868], [492, 826]], half: true },
+  { in: "th", kind: "oak", at: [[250, 885], [345, 860], [476, 818]] },
+  { in: "th", kind: "oak", at: [[262, 896], [360, 868], [492, 826]], half: true },
   // the avenue across Woodford Green, two rows, and the third beside it. The first is moved four metres aside, so that there is a way between them
-  { town: "woodford", in: "wg", kind: "lime", at: [[242, 1246], [139, 1462], [36, 1678]], aside: 4 },
-  { town: "woodford", in: "wg", kind: "lime", at: [[256, 1252], [153, 1467], [50, 1682]] },
-  { town: "woodford", in: "wg", kind: "lime", at: [[238, 1336], [198, 1415], [180, 1440], [138, 1531], [127, 1562]] },
+  { in: "wg", kind: "lime", at: [[242, 1246], [139, 1462], [36, 1678]], aside: 4 },
+  { in: "wg", kind: "lime", at: [[256, 1252], [153, 1467], [50, 1682]] },
+  { in: "wg", kind: "lime", at: [[238, 1336], [198, 1415], [180, 1440], [138, 1531], [127, 1562]] },
   // the High Road beside that green, west and east of it, and Broadmead Road
-  { town: "woodford", in: "wg", kind: "lime", at: [[127, 1181], [86, 1292]] },
-  { town: "woodford", in: "wg", kind: "lime", at: [[137, 1236], [110, 1308], [95, 1335], [55, 1398], [22, 1458]] },
-  { town: "woodford", in: "wg", kind: "lime", at: [[180, 1205], [236, 1231]] },
-  { town: "woodford", in: "wg", kind: "lime", at: [[148, 1210], [206, 1237]] },
+  { in: "wg", kind: "lime", at: [[127, 1181], [86, 1292]] },
+  { in: "wg", kind: "lime", at: [[137, 1236], [110, 1308], [95, 1335], [55, 1398], [22, 1458]] },
+  { in: "wg", kind: "lime", at: [[148, 1210], [206, 1237]] },
   // the High Road north of it, towards Buckhurst Hill
-  { town: "woodford", in: "wg", kind: "lime", at: [[229, 1010], [272, 910], [302, 833], [323, 777], [342, 728]] },
-  { town: "woodford", in: "wg", kind: "lime", at: [[351, 703], [367, 657], [387, 603], [403, 545], [414, 495]] },
-  { town: "woodford", in: "wg", kind: "lime", at: [[498, 165], [512, 125], [526, 78]] },
+  { in: "wg", kind: "lime", at: [[229, 1010], [272, 910], [302, 833], [323, 777], [342, 728]] },
+  { in: "wg", kind: "lime", at: [[351, 703], [367, 657], [387, 603], [403, 545], [414, 495]] },
+  { in: "wg", kind: "lime", at: [[498, 165], [512, 125], [526, 78]] },
+  // Buckhurst Hill: the High Road from Church Road down to Monkhams, its west side and then its east side
+  { in: "bh", kind: "lime", apart: 17, at: [[351, 893], [340, 927], [328, 955]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[310, 1008], [289, 1063]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[227, 1195], [213, 1238]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[137, 1417], [128, 1463]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[388, 828], [367, 900], [346, 972], [340, 1015]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[316, 1042], [309, 1060]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[270, 1135], [252, 1180]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[163, 1410], [152, 1445], [142, 1475], [135, 1498]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[125, 1540], [92, 1593]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[60, 1633], [17, 1697]] },
+  // and Epping New Road, west and east
+  { in: "bh", kind: "lime", apart: 17, at: [[190, 385], [170, 492]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[165, 507], [152, 580], [143, 650]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[210, 378], [188, 470]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[168, 590], [163, 640], [152, 690]] },
 ];
 // how far to either side of the line a crown may be, how high it is at least, how long a hole may be before the row is broken there, and how
 // far apart its trees are drawn at least, all in metres
@@ -167,7 +183,7 @@ function rowsOf(high, guide) {
   const line = onCrowns(high, onCrowns(high, guide.at, guide.band || BAND).filter((_, i, l) => i % 10 === 0 || i === l.length - 1).map((q) => [q.x, q.y]), 5);
   const parts = [];
   let [first, last] = [-1, -1];
-  const done = () => { if (last - first > APART * 2) parts.push(line.slice(first, last + 1)); };
+  const done = () => { if (last - first > (guide.apart || APART) * 2) parts.push(line.slice(first, last + 1)); };
   line.forEach((q, s) => {
     if (!q.there) return;
     if (first < 0) first = s;
@@ -181,7 +197,7 @@ function rowsOf(high, guide) {
     // one that runs away from us has its trees further apart, or on the screen they would close up into a hedge
     const [a, b] = [p[0], p.at(-1)];
     const away = Math.abs(b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const n = Math.max(2, Math.floor(l / (APART * (1 + AWAY * away))) + 1);
+    const n = Math.max(2, Math.floor(l / ((guide.apart || APART) * (1 + AWAY * away))) + 1);
     // seen from the south, trees that stand opposite those of the other side of a road are one above the other: `half` moves them half a step on
     const step = l / (n - 1);
     return Array.from({ length: guide.half ? n - 1 : n }, (_, i) => {
@@ -211,9 +227,9 @@ if (require.main === module) {
     const args = process.argv.slice(2), from = args[args.indexOf("--from") + 1];
     if (!args.includes("--fetch") && !args.includes("--from")) throw new Error("--fetch, or --from with a folder of pictures");
     const found = Object.fromEntries(Object.entries(await pictures(args.includes("--from") ? from : null)).map(([k, v]) => [k, heights(v)]));
-    const rows = GUIDES.flatMap((g) => rowsOf(found[g.in], g).map((p) => ({ town: g.town, kind: g.kind, at: p.map(([x, y]) => lonlat([PICTURES[g.in][0] + x, PICTURES[g.in][3] - y]).map((v) => Number(v.toFixed(6)))) })));
+    const rows = GUIDES.flatMap((g) => rowsOf(found[g.in], g).filter((p) => p.length > 2).map((p) => ({ kind: g.kind, at: p.map(([x, y]) => lonlat([PICTURES[g.in][0] + x, PICTURES[g.in][3] - y]).map((v) => Number(v.toFixed(6)))) })));
     const text = JSON.stringify({ from: "Contains Environment Agency information © Environment Agency and database right: Vegetation Object Model 2022, Open Government Licence v3. Made by scripts/build-tree-rows.js", rows });
-    fs.writeFileSync(OUT, `${text.replace(/\{"town"/g, '\n{"town"')}\n`);
-    for (const r of rows) console.log(`${r.town}: ${r.at.length} trees (${r.kind}), ${Math.round(Math.hypot(...grid(r.at[0]).map((v, i) => v - grid(r.at.at(-1))[i])))} m`);
+    fs.writeFileSync(OUT, `${text.replace(/\{"kind"/g, '\n{"kind"')}\n`);
+    for (const r of rows) console.log(`${r.at.length} trees (${r.kind}), ${Math.round(Math.hypot(...grid(r.at[0]).map((v, i) => v - grid(r.at.at(-1))[i])))} m`);
   })().catch((error) => { console.error(error.message); process.exitCode = 1; });
 }

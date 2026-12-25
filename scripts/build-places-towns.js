@@ -51,6 +51,8 @@ const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
 // How far a tree of a row stands from the middle of the road beside it at least, by the kind of road, and how far from it any other tree does
 const CLEAR = [0.22, 0.165, 0.14, 0.12, 0.105, 0.05];
 const AGAINST = 0.42;
+// from the nearest all of a row's trees are there: the page asks for this much between them then (rowGap, stature.js), and a little more
+const LINED = 0.188;
 
 // ---- shapes ----
 const rnd = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
@@ -260,7 +262,7 @@ async function sources() {
   for (const [kind, name, flat] of extra.ways || []) add(kind, name, pairs(flat));
   const trees = fs.readdirSync(path.join(ROOT, "data/trees")).filter((f) => /^chunk-/.test(f)).flatMap((f) => read(`trees/${f}`).trees.map((t) => ({ p: xy([t.location.wgs84.longitude, t.location.wgs84.latitude]), latin: t.latinName || "" })))
     .concat(fs.readdirSync(path.join(ROOT, "data/town-trees")).flatMap((f) => read(`town-trees/${f}`).trees || []).map((t) => ({ p: xy([t.lon, t.lat]), latin: t.species?.latin || "", street: true })));
-  const rows = JSON.parse(fs.readFileSync(ROWS, "utf8")).rows.map((r) => ({ town: r.town, kind: TREES.indexOf(r.kind), p: r.at.map(xy) }));
+  const rows = JSON.parse(fs.readFileSync(ROWS, "utf8")).rows.map((r) => ({ kind: TREES.indexOf(r.kind), p: r.at.map(xy) }));
   const sells = JSON.parse(fs.readFileSync(SHOPS, "utf8")).map(([lon, lat]) => xy([lon / 1e5, lat / 1e5]));
   shared = { map, ways, areas, trees, rows, sells, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
   return shared;
@@ -430,7 +432,7 @@ async function town(slug) {
   for (const v of map.water) { built.fill(v); built.line([...v, v[0]], 0.14); }
   for (const b of shapes) built.fill(b.p);
   for (const h of spaced) built.line([[-0.5, 0], [0.5, 0]].map(([u]) => [h.x + Math.cos(h.an) * h.long * u, h.y + Math.sin(h.an) * h.long * u]), h.short / 2 + 0.03);
-  const rowed = rows.filter((r) => r.town === slug).flatMap(({ p, kind }) => {
+  const rowed = rows.flatMap(({ p, kind }) => {
     const placed = p.map(([x, y]) => {
       const s = street(x, y, 0.3, WAYS.service);
       const clear = s ? CLEAR[s.kind] : 0;
@@ -439,9 +441,11 @@ async function town(slug) {
     const [a, b] = [placed[0], placed.at(-1)];
     const far = Math.hypot(b[0] - a[0], b[1] - a[1]);
     /* those of a row that runs away from us stand further apart (scripts/build-tree-rows.js), and are no larger for it */
-    const apart = far / (placed.length - 1) / (1 + (AWAY * Math.abs(b[1] - a[1])) / far);
+    const apart = Math.max(LINED, far / (placed.length - 1) / (1 + (AWAY * Math.abs(b[1] - a[1])) / far));
     const middle = placed.length >> 1;
-    return placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ([4, 2, 1].map((n) => n * 2).find((n) => (k - middle) % n === 0) || 1) })).filter((q) => !street(q.x, q.y, 0.06, WAYS.service) && !built.at(q.x, q.y));
+    const stands = placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ([4, 2, 1].map((n) => n * 2).find((n) => (k - middle) % n === 0) || 1) })).map((q) => land.at(q.x, q.y) && !edge.at(q.x, q.y) && !street(q.x, q.y, 0.06, WAYS.service) && !built.at(q.x, q.y) && q);
+    /* one or two by themselves are no row */
+    return stands.filter((q, k) => q && [0, 1, 2].some((n) => [0, 1, 2].every((m) => stands[k - n + m])));
   });
   // no other tree stands in a row or against it, and on a green with rows there are none but those that are known
   const beside = new Near(0.5);
