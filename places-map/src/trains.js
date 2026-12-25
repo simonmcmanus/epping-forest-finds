@@ -36,7 +36,7 @@ export async function trains({ W, scene, aniso, night, liftAt, turn }) {
     const shade = new T.InstancedMesh(model.children[0].geometry, dark, cars[kind]);
     shade.renderOrder = 2;
     for (const m of [...parts, shade]) {
-      m.frustumCulled = false;
+      m.frustumCulled = m.visible = false;
       scene.add(m);
     }
     kinds[kind] = { parts, shade };

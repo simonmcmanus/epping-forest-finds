@@ -29,7 +29,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     has: (slug) => made.has(null) || made.has(slug),
     prepare: async (slug) => {
       calls.push(["prepare", slug]);
-      if (missing) throw new Error("a picture did not arrive");
+      if (missing || (!slug && forest === "missing")) throw new Error("a picture did not arrive");
       if (!slug && forest === "later") return new Promise(() => {});
       made.add(slug);
       return true;
@@ -236,6 +236,17 @@ test("a town page needs only its own land; the forest behind it is made once the
   await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
   assert.equal(app.run("placesMapCovering()"), false);
+});
+
+test("a forest that cannot be made behind a town page leaves that page's companion alone", async () => {
+  const app = harness({ forest: "missing" });
+  await app.show("/places/loughton/");
+  await app.linger();
+  assert.equal(app.stage.dataset.mode, "town");
+  assert.equal(app.calls.some(([name]) => name === "destroy"), false);
+  await app.show("/places/");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "hidden");
 });
 
 test("a tap on a town opens its page with one haptic tick and the move in, then the companion stays", async () => {

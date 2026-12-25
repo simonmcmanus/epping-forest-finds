@@ -243,6 +243,30 @@ test.describe("The 3D Places map, real engine", () => {
     });
   }
 
+  test("a town page carries on while the forest is made behind it", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    await page.evaluate(async () => {
+      const { map } = placesMap3d;
+      const now = performance.now.bind(performance);
+      let slow = 0;
+      // What is drawn does not matter here, only that it can be.
+      for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
+      performance.now = () => now() + (slow += 7);
+      let made = false;
+      map.prepare(null, { shown: false }).then(() => { made = true; }, () => { made = true; });
+      // As on a slow phone: every piece of the work takes its full time, and a frame is drawn after each.
+      while (!made && placesMap3d.map) {
+        map.resize();
+        await new Promise((next) => {
+          const { port1, port2 } = new MessageChannel();
+          port1.onmessage = next;
+          port2.postMessage(0);
+        });
+      }
+    });
+    expect(await page.evaluate(() => [placesMap3d.failed, placesMap3d.mode, placesMap3d.map.has(null)])).toEqual([false, "town:loughton", true]);
+  });
+
   test("a Central line station's name carries its red ring and blue bar @desktop", async ({ page }) => {
     await openReal(page, "/places/");
     const at = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);

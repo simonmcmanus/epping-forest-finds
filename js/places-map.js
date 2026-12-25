@@ -120,6 +120,8 @@ function placesMapPrepare(slug, options) {
     if (made && placesMap3d.map === map) placesMapSchedule();
   }, () => {
     if (placesMap3d.map !== map) return;
+    // The forest behind a town page: that page is whole without it, and it is asked for again when Places is opened.
+    if (placesMap3d.mode.startsWith("town:")) return;
     // Something did not arrive. The 2D map is already there; nothing to tell the reader.
     placesMap3d.failed = true;
     placesMapRemove();

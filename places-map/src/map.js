@@ -168,9 +168,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function raise(t) {
     if (!raised.has(t)) {
       const work = async () => {
-        standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight });
-        windy.push(t.uniforms[0].time);
-        t.changing = true;
+        /* there already if a picture did not arrive the last time */
+        if (!t.trees) {
+          standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight });
+          windy.push(t.uniforms[0].time);
+          t.changing = true;
+        }
         await turn();
         await art.load(['trees', ...t.marks.map((m) => m.id)]);
         await R.compileAsync(groups[t.i], cam, scene);
@@ -793,7 +796,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.keep.value = clamp(4.1 * 0.42 * k, TREE[phone() ? 0 : 1], TREE[2]) / (4.1 * k);
       if (clear) for (const q of t.uniforms) q.dim.value = 0;
       show(t.trees, near > 0 || there > 0.01);
-      if (!t.mesh) continue;
+      /* a town page is drawn while the land is still being made behind it */
+      if (!t.solid) continue;
       show(t.mesh, !clear);
       const tall = Math.max(0.001, there);
       for (const I of t.solid) {
