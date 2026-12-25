@@ -84,8 +84,9 @@ const placesMap3d = {
   // Pointers down anywhere on the page.
   fingers: new Set(),
   // What has been asked for before the engine was there to do it (placesMapAsk): the script, the files of the pictures by their
-  // address until the engine takes them, and how much of the wait is over. `ahead`: the idle fetching of a visit has had its turn.
-  script: null, asked: new Map(), here: 0, ahead: false, coming: null,
+  // address until the engine takes them, and how much of the wait is over. `unsent`: a script that could not be downloaded.
+  // `ahead`: the idle fetching of a visit has had its turn.
+  script: null, unsent: null, asked: new Map(), here: 0, ahead: false, coming: null,
   // The one timer that looks whether to fetch ahead, and the address it last looked on ("" if a finger or a move was in the way).
   looking: 0, looked: "",
   // What says that the forest is on its way (placesMapWake): { land, pill, timers }. `woken`: who waits for that to be over.
@@ -813,8 +814,10 @@ function placesMapLoadScript() {
     script.onerror = () => { script.remove(); reject(new Error("the 3D map did not load")); };
     document.head.appendChild(script);
   }));
-  s.script.catch(() => { s.script = null; });
-  return s.script;
+  // One that did not come is not asked for again, by this or by what comes after it, until the signal is back (wirePlacesMap3d).
+  const { script } = s;
+  script.catch(() => { s.unsent = script; });
+  return script;
 }
 
 // What the forest begins on is asked for in one go, the script with the pictures, as soon as Places is going to be shown, and
@@ -1054,7 +1057,14 @@ function wirePlacesMap3d() {
   });
   placesMapAheadSoon();
   // A download that failed for want of signal is worth one more go when it comes back.
-  window.addEventListener("online", () => { if (!placesMap3d.map && !placesMap3d.loading) { placesMap3d.failed = false; placesMapSchedule(); placesMapAheadSoon(); } });
+  window.addEventListener("online", () => {
+    const s = placesMap3d;
+    if (s.map || s.loading) return;
+    s.failed = false;
+    if (s.script && s.script === s.unsent) s.script = null;
+    placesMapSchedule();
+    placesMapAheadSoon();
+  });
 }
 
 // --- The sheet -------------------------------------------------------------------------------------------------------

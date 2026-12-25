@@ -1181,6 +1181,32 @@ for (const [why, options, most] of [
   });
 }
 
+test("a script that does not arrive is asked for once, and once more when the signal is back", async () => {
+  const app = harness();
+  app.context.PlacesMap3d = undefined;
+  let asked = 0;
+  app.context.document.head.appendChild = (el) => {
+    if (el.rel === "preload") return;
+    asked += 1;
+    el.parent = { children: [el] };
+    queueMicrotask(() => el.onerror());
+  };
+  // The early request of a page that opens on Places, which has failed before the app is there to ask.
+  app.context.goTo("/places/");
+  app.run("placesMapAsk()");
+  for (let i = 0; i < 6; i += 1) await tick();
+  assert.equal(asked, 1);
+  await app.settle();
+  await app.land();
+  await app.show("/places/loughton/");
+  await app.show("/places/");
+  assert.equal(asked, 1);
+  assert.equal(app.stage.dataset.mode, "hidden");
+  app.uses("online");
+  await app.settle();
+  assert.equal(asked, 2);
+});
+
 test("once what Places begins on has been fetched ahead, the app is not woken for it again", async () => {
   const app = harness();
   app.context.PlacesMap3d = undefined;
