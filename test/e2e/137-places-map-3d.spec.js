@@ -3226,3 +3226,69 @@ test.describe("The 3D town turns into the 2D map", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// Settings, Feedback and an empty Search have nothing of their own on the map: what is in 3D stays there behind them.
+test.describe("A raised town behind Settings", () => {
+  const PANELS = [
+    [(page) => page.locator("#settingsToggle").click(), "Settings"],
+    [(page) => page.evaluate(() => navigateInApp("/feedback")), "Feedback"],
+    [(page) => page.locator("#searchToggle").click(), "Search"],
+  ];
+
+  test("Settings, Feedback and an empty Search leave a raised town as it is, by itself, with pins and with a place open @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    await expectTownPage(page, "loughton");
+    const place = await page.evaluate(() => placePagePath(placesOf("loughton")[0]));
+    for (const [path, mode] of [["/places/loughton/", "town"], ["/places/loughton/pubs/", "town"], [place, "place"]]) {
+      await page.evaluate((to) => { if (window.location.pathname !== to) navigateInApp(to); }, path);
+      await expect(stage(page)).toHaveAttribute("data-mode", mode);
+      await waitForFrames(page, 5);
+      const before = await calls(page);
+      for (const [show, title] of PANELS) {
+        await show(page);
+        await expect(page.locator("#inspectorTitle")).toHaveText(title);
+        await expect(page).not.toHaveURL(new RegExp(`${path}$`));
+        await waitForFrames(page, 5);
+        await expect(stage(page)).toHaveAttribute("data-mode", mode);
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`${path}$`));
+        await waitForFrames(page, 5);
+        await expect(stage(page)).toHaveAttribute("data-mode", mode);
+      }
+      expect(await calls(page), path).toEqual(before);
+    }
+    // What Search finds is on the 2D map.
+    await page.locator("#searchToggle").click();
+    await page.locator("#mapSearchInput").fill("oak");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+  });
+
+  test("the pins of a town stay on it behind Settings, go with it, and open their places from there", async ({ page }) => {
+    await openReal(page, "/places/theydon-bois/pubs/");
+    await settle(page);
+    const before = await pinsOf(page);
+    expectOnTheirPlaces(before);
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+    await waitForFrames(page, 10);
+    const behind = await pinsOf(page);
+    expectOnTheirPlaces(behind, "behind Settings");
+    expect(behind.map((pin) => pin.at.map(Math.round))).toEqual(before.map((pin) => pin.at.map(Math.round)));
+    // The town can still be come nearer to, and they go with it.
+    const one = behind.findIndex((pin) => pin.count === 1 && pin.free);
+    expect(one, "a pin of one place that a finger can get at").toBeGreaterThan(-1);
+    const dist = () => page.evaluate(() => placesMap3d.map.state.dist);
+    const far = await dist();
+    await page.mouse.move(...behind[one].at);
+    await page.mouse.wheel(0, -240);
+    await expect.poll(dist).toBeLessThan(far * 0.9);
+    await settled(page, "/places/theydon-bois/pubs/");
+    await waitForFrames(page, 5);
+    const moved = await pinsOf(page);
+    expectOnTheirPlaces(moved, "moved");
+    expect(Math.max(...moved.map((pin, i) => apart(pin.at, before[i].at)))).toBeGreaterThan(10);
+    await page.mouse.click(...moved[one].face);
+    await expect(page).toHaveURL(new RegExp(`${moved[one].link}$`));
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+  });
+});
