@@ -7,6 +7,7 @@
 import * as T from 'three';
 import { STANDS } from './opening.js';
 import { OPENING } from './settings.js';
+import { lerp, smooth } from './util.js';
 const PANES = 16;
 const panesOf = (list) => Array.from({ length: PANES }, (_, i) => new T.Vector4(...(list[i] || [2, 2, 2, 2])));
 /* the light of the night on a painting: moonlight on the trees and cows, and on a building a little more of it, not as blue
@@ -93,4 +94,15 @@ export function cutouts(tex, items, o = {}) {
   const m = new T.Mesh(geo, mat);
   m.frustumCulled = false;
   return m;
+}
+/* How tall one of a town's own trees is drawn now, in map units, with the wind's and a shove's part in it: the sum that is in the shader
+   above, for who asks what is on the screen */
+export function high(mesh, i) {
+  const { at, gap } = mesh.geometry.attributes;
+  const u = mesh.material.uniforms;
+  const own = u.bulk.value * smooth(u.apart.value, u.apart.value * 1.18, gap.getX(i));
+  const size = u.grow.value * lerp(own, Math.max(own, gap.getY(i) * u.giant.value.x), u.giant.value.y);
+  const since = u.kick.value - Math.hypot(at.getX(i) - u.from.value.x, at.getZ(i) - u.from.value.y) * u.rip.value.x;
+  const kick = since > 0 ? u.amp.value * Math.exp(-since * u.rip.value.y) * Math.sin(since * u.rip.value.z) * (1 + 0.4 * u.giant.value.y) : 0;
+  return at.getW(i) * size * (1 + kick);
 }

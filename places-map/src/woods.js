@@ -56,7 +56,7 @@ export function woods(file) {
         const [u, v] = unview(U, V);
         if (main.some((r) => on(r.box, u, v, 1) && distLine(u, v, r.p) < r.half * 0.8)) return true;
         if (W.stations.some((s) => Math.hypot(s.p[0] - u, s.p[1] - v) < 1.3)) return true;
-        if (water.some((r) => on(r.box, u, v, 0) && inPoly(u, v, r.o))) return true;
+        if (water.some((r) => on(r.box, u, v, 0.15) && (inPoly(u, v, r.o) || distLine(u, v, r.o, true) < 0.15))) return true;
         if (W.onGreen(u, v, 0.05)) return true;
         /* crowns lean over the railway in places, so that it goes through trees and yet can be followed */
         if (patch(X, Y) < 0.66 && line.some((q) => Math.hypot(q[0] - u, q[1] - v) < 0.55)) return true;
@@ -70,7 +70,7 @@ export function woods(file) {
       if (!w.wood[i] || w.gap[i] < APART) continue;
       const [x, y] = [w.x[i], w.y[i]];
       /* the further apart the taller, so that a wood has large trees and smaller ones between */
-      const most = lerp(0.74, 1.06, smooth(APART, 1.25, w.gap[i]));
+      const most = lerp(0.84, 1.06, smooth(APART, 1.25, w.gap[i]));
       const k = TRIED.find((v) => !hides(x, y, v * most * TALL, 2));
       found.push({ i, x, y, tall: k ? k * most : 0 });
     }

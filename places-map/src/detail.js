@@ -2,7 +2,7 @@
    scripts/build-places-towns.js). It is fetched when the town is gone into, and comes up out of the ground in place of the
    few houses and large trees that stand for it from far off. streets.js paints its ground. */
 import * as T from 'three';
-import { cutouts } from './cutouts.js';
+import { cutouts, high } from './cutouts.js';
 import { BAYS, HOUSES, PAINTED, SHEET, SHOPS, SIDES, STRIP, WINDOW, laid } from './fronts.js';
 import { GONE } from './pace.js';
 import { S } from './settings.js';
@@ -642,6 +642,13 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       f.large.scale.y = Math.max(0.001, tall * (1.1 + Math.min(1.1, 7 / near)));
       f.lit.material.uniforms.come.value = smooth(0.5, 1, there);
       f.lit.material.uniforms.size.value = Math.max(5, Math.min(90, ppu * 0.42)) * dpr;
+    },
+    /* the trees of its woods that are on the screen now, how tall each is drawn, and whether it is one of those that are there from far off */
+    woods(t) {
+      const mesh = [t.fine?.trees, t.far?.trees].find((o) => o?.visible);
+      if (!mesh) return [];
+      const { at, gap } = mesh.geometry.attributes;
+      return Array.from({ length: gap.count }, (_, i) => ({ x: at.getX(i), y: at.getZ(i), high: high(mesh, i), first: gap.getY(i) > 0 })).filter((q) => q.high > 0.02);
     },
     /* its memory goes back */
     drop(t) {

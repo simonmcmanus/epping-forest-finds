@@ -2603,6 +2603,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const at = dive.above(host.viewport());
       return t.wood.flatMap((v, i) => (stay.getX(i) * v.up > 0.02 ? [treeBox(t, v, stay.getX(i), at)] : []));
     },
+    /* the trees of a town's woods and open land: where each stands on the screen, how tall it is there and on the land, and whether it is one of
+       those that are there from far off */
+    woodSpots: (slug) => close1.woods(townBy(slug)).map(({ x, y, high, first }) => {
+      const [foot, top] = [pr(x, heightOf(townBy(slug)), y), crown([x, y], heightOf(townBy(slug)), high)];
+      return { at: foot, tall: foot[1] - top[1], high, first, from: [x, y] };
+    }),
     /* where each building stands on the screen, foot and top */
     markSpots: () =>
       W.marks.map((m) => ({

@@ -235,7 +235,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       return [a[0] - high * 0.3, a[1] - high * 0.9, high * 0.6, high * 0.9];
     });
     const puffs = every ? ends.map((e) => pr(e.p[0], 0, e.p[1], probe)).map(([px, py]) => [px - 16, py - 10, 32, 20]) : [];
-    const past = (e, a) => (every ? 60 * [...stand, ...puffs].filter((b) => through(e, a, b)).length + 200 * fixed.filter((b) => through(e, a, b)).length : 0);
+    const past = (e, a) => (every ? 60 * [...stand, ...puffs].filter((b) => through(e, a, b)).length + 1400 * fixed.filter((b) => through(e, a, b)).length : 0);
 
     /* Place the names in several orders, each as near its town as it can get, and keep the best set. Where all of them
        stay, a long pointer over the land counts for more, and there are more orders to choose from */

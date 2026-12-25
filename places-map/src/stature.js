@@ -38,7 +38,7 @@ export const PICTURE = 6.5;
    its width the railway has there */
 export const PAINTED = [
   { name: 'phone', scale: 14, pitch: S.tilt + 0.08, homes: 0.5, trees: 0.5, roads: 6, crowns: 2.4, rails: 0.3 },
-  { name: 'wide', scale: 20, pitch: S.tilt, homes: 0.38, trees: 0.34, roads: 8.5, crowns: 2, rails: 0.25 },
+  { name: 'wide', scale: 20, pitch: S.tilt, homes: 0.38, trees: 0.34, roads: 8.5, crowns: 2, rails: 0.245 },
 ];
 /* The live trees of the woods are larger than life with all of the forest in view. As it is come nearer to they stay much as large on the
    screen, until the town's own trees are there, each of which they have become by then */
