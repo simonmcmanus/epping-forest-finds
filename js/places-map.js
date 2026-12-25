@@ -6,11 +6,11 @@
 // /places/ itself asks for what the 3D map begins on; the app's hooks call in once boot() has begun. The screen is read from the app's state after each draw,
 // so every way of arriving or leaving settles the same way:
 //   forest          /places/ (state.townChoosing), also behind Settings, Feedback and an empty Search opened over it
-//   town:<slug>     a town's About page: that town raised by itself, in 3D. With a category chosen, or only some filters on,
-//                   the same town with the app's own pins on it ("pinned")
+//   town:<slug>     a town's About page: that town raised by itself, in 3D. With a category chosen, or on its Nearby tab, the
+//                   same town with the app's own pins on it ("pinned")
 //   place:<slug>:<key>  a place's own page, opened from that raised town: the camera goes down to it in the streets
-//   near:<slug>     its Nearby tab with Everything showing: the live 2D map, with the town's buildings, trees and cows
-//                   standing small over it (the "companion")
+//   near:<slug>     the live 2D map, with the town's buildings, trees and cows standing small over it (the "companion"). No
+//                   screen is this any more
 //                   Settings, Feedback and an empty Search opened over a raised town or such a place leave it there behind them
 //   none            anything else: the 2D map alone. From a raised town the engine falls into it ("falling"), if what has
 //                   opened is a view of the map; otherwise it fades off
@@ -125,13 +125,14 @@ function placesMapScreen() {
   const slug = route ? route.townSlug : match && state.townSlug === match[1] ? match[1] : null;
   if (!slug || state.walksPage || !loadedTownBySlug(slug)) return "none";
   if (match && !match[2]) return `town:${slug}`;
-  if (!route && everythingFilterKeys().every((key) => state.overviewFilters.includes(key))) return `near:${slug}`;
   return placesMapPinnable() ? `town:${slug}` : "none";
 }
-// A category page, or a town's Nearby tab with only some filters on, is the raised town with the pins of what was chosen. Not
-// what the 2D map shows better, nor a group of pins that was opened on it.
+// A category page, or a town's Nearby tab with everything or only some filters on, is the raised town with the pins of what was
+// chosen. The 2D map is for lines on the ground alone (with others chosen too, those have their pins here), and for a group of
+// pins that was opened on it.
 function placesMapPinnable() {
-  return !state.nearbyAnchor && !state.clusterExpanded && !state.overviewFilters.some((key) => PLACES_MAP_FLAT.has(key));
+  const chosen = state.overviewFilters;
+  return !state.nearbyAnchor && !state.clusterExpanded && !(chosen.length && chosen.every((key) => PLACES_MAP_FLAT.has(key)));
 }
 // Whether the raised town that is the screen has pins on it: any address of a town but its own page.
 function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.location.pathname); }
