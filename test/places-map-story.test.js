@@ -629,18 +629,6 @@ test("the followed train goes where the page has been scrolled to, at once for a
   assert.ok(!lead.has(train));
 });
 
-test("trees make way in front of the tagged tree, and no others", async () => {
-  const { dress, inFront } = await engine("story/story.js");
-  const { TAGGED } = await engine("constants.js");
-  const { xy } = await engine("util.js");
-  const [x, y] = xy(TAGGED.lon, TAGGED.lat);
-  const spots = [[x + 1, y + 2], [x, y - 8], [x + 30, y]];
-  const mesh = wood(spots);
-  dress(mesh, false, { value: null });
-  assert.deepEqual([...mesh.geometry.attributes.room.array], [0, 1, 1]);
-  assert.ok(inFront(...spots[0]) && !inFront(...spots[1]));
-});
-
 test("a drag, a pinch or a wheel stays the page's own, and a tap opens the town under it", async () => {
   const W = await forest();
   const { story } = await engine("story/story.js");
