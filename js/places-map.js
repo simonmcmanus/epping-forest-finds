@@ -80,6 +80,11 @@ const placesMap3d = {
   flat: "",
   // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
   away: null, pill: null,
+  // The way to the place that is open, as the 3D map was last told it (placesMapGuide), and since when, and from where, the reader has left
+  // alone a map that they had moved away from it (placesMapWalkedOn).
+  guide: null, nudge: null,
+  // A sensor has said how the phone is held (placesMapLean).
+  lifts: false,
   // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
   aside: "",
   // Pointers down anywhere on the page.
@@ -508,6 +513,38 @@ function placesMapRoute(points) {
   }
   return runs;
 }
+// How far the phone is lifted, as the 2D map leans back with it: 0 lying flat to 1. Null without a sensor that says so.
+function placesMapLean() {
+  const s = placesMap3d;
+  s.lifts = s.lifts || state.tiltBetaSensor > 0;
+  if (!s.lifts) return null;
+  return Math.min(1, tiltRotateXDeg() / (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()));
+}
+// What the 3D map needs to show the reader the way to the place that is open, as the 2D map does; it asks once a frame. `you`: where
+// they are, null when that is not on this town's land. `way`: what is drawn of the route after them, up to the place, the same array for as
+// long as it is the same route. `heading`: what the map is turned to in degrees, as the 2D map would be just now, or null without a
+// trusted compass, and `lean`: how far back it leans (placesMapLean). Null with no directions to give. Behind Settings and the like it stays as it was.
+function placesMapGuide() {
+  const s = placesMap3d;
+  if (!placesMapGuides()) return null;
+  const target = selectedCompassTarget();
+  if (placesMapUnder() || !target || !target.point) return s.guide;
+  const { point, longitude, latitude } = state.userLocation;
+  const slug = placesMapSlug(s.mode);
+  const points = selectedRoutePoints(target);
+  const now = { slug, n: points.length, next: points[1], last: points.at(-1) };
+  if (!s.guide || Object.keys(now).some((key) => s.guide.of[key] !== now[key])) {
+    const on = placesMapRoute(points.slice(1)).flat();
+    s.guide = { of: now, way: (on.length ? on : [target.point]).map((at) => { const to = unprojectPoint(at); return [to.longitude, to.latitude]; }) };
+  }
+  s.guide = {
+    ...s.guide,
+    you: point && pointInTown(loadedTownBySlug(slug), longitude, latitude) ? [longitude, latitude] : null,
+    heading: selectedNavigationHeadingUpActive() ? state.compassHeading : null,
+    lean: placesMapLean(),
+  };
+  return s.guide;
+}
 // The pins that are going, where they are now, and how much of them there still is.
 function placesMapOldPins() {
   const { old } = placesMap3d;
@@ -753,8 +790,20 @@ function placesMapHomePill() {
 }
 function placesMapStrayed(from) {
   placesMap3d.away = from;
+  placesMap3d.nudge = from && placesMapGuides() && state.userLocation ? newWalkOnNudge() : null;
   syncWalkBackButton();
   placesMapMeasurePill();
+}
+// A reader who has moved the map away from the way to a place, then left the screen alone and walked on, has it back with them, by the 2D
+// map's own rule (recentreIfWalkedOn, js/nav.js). Asked with each fix.
+function placesMapWalkedOn({ latitude, longitude, accuracy }) {
+  const s = placesMap3d;
+  if (!s.nudge || !s.map || !placesMapGuides()) return;
+  const { nudge } = s;
+  const metres = distanceMetres(nudge.latitude, nudge.longitude, latitude, longitude);
+  nudge.fixes = walkedOnSinceNudge(metres, Math.max(Number(nudge.accuracy) || 0, Number(accuracy) || 0)) ? nudge.fixes + 1 : 0;
+  if (nudge.fixes < WALK_ON_FIXES || performance.now() - nudge.at < WALK_ON_QUIET_MS || s.fingers.size || state.inspectorDragging) return;
+  s.map.home();
 }
 function placesMapMeasurePill() {
   const s = placesMap3d;
@@ -792,6 +841,7 @@ function placesMapHost() {
     onTown: (slug, at) => placesMapOpenTown(slug, at),
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,
+    guide: placesMapGuide,
     pill: () => placesMap3d.pill,
     // The Christmas robin stands over the map, on the edge of a phone's sheet.
     robin: christmasRobinPerch,
@@ -1067,6 +1117,8 @@ function wirePlacesMap3d() {
   for (const type of ["pointerdown", "wheel"]) document.addEventListener(type, land, { capture: true, passive: true });
   const { fingers } = placesMap3d;
   document.addEventListener("pointerdown", (event) => fingers.add(event.pointerId), { capture: true, passive: true });
+  // Any use of the screen starts the wait for a reader who walks on again (placesMapWalkedOn).
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "wheel", "keydown"]) document.addEventListener(type, () => { if (placesMap3d.nudge && state.userLocation) placesMap3d.nudge = newWalkOnNudge(); }, { capture: true, passive: true });
   for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (event) => { fingers.delete(event.pointerId); placesMapAheadAgain(); }, { capture: true, passive: true });
   // The panel can change size with no map repaint of its own (a drag, a rotation). The picture follows once it has settled, as
   // the 2D map does; a new screen size is taken at once.

@@ -3496,3 +3496,228 @@ test.describe("The 3D Places map with a town's trees", () => {
     });
   }
 });
+
+// A place opened from the raised town by a reader who is given directions to it: the 3D town shows them the way as the 2D map does.
+test.describe("The 3D Places map shows the way to a place", () => {
+  const PUB = { page: "/find/the-plume-of-feathers/", name: "The Plume of Feathers", latitude: 51.655241, longitude: 0.066412 };
+  // So many metres from it, in a direction from north.
+  const off = (metres, degrees) => {
+    const turn = (degrees * Math.PI) / 180;
+    return { latitude: PUB.latitude + (Math.cos(turn) * metres) / 111195, longitude: PUB.longitude + (Math.sin(turn) * metres) / (111195 * Math.cos((PUB.latitude * Math.PI) / 180)), accuracy: 5 };
+  };
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: off(250, 270) });
+
+  // Where everything is on the screen now: the reader, the route as it is drawn, the pub, and the part of the map that is clear.
+  const way = (page) => page.evaluate(`(() => {
+    const { map } = placesMap3d;
+    const at = (point) => { const { longitude, latitude } = unprojectPoint(point); return map.place(longitude, latitude); };
+    const { away, moving, dist, yaw, led } = map.state;
+    return {
+      you: map.place(state.userLocation.longitude, state.userLocation.latitude), pub: map.place(state.selected.item.longitude, state.selected.item.latitude),
+      line: placesMapRoute(selectedRoutePoints(selectedCompassTarget())).flat().map(at), routed: !selectedRouteIsFallback(selectedCompassTarget()),
+      box: (${clearPart})(), away, moving, dist, yaw, led, heading: state.compassHeading,
+    };
+  })()`);
+  // "You" and the pin stand about 50 pixels over their points.
+  function expectInView({ you, pub, line, box: [left, top, right, bottom] }, what, by = 1) {
+    const inside = ([x, y], tall) => x > left - by && x < right + by && y < bottom + by && y - tall > top - by;
+    expect({ you: inside(you, 50), pub: inside(pub, 48), line: line.every((point) => inside(point, 0)) }, `${what}: ${JSON.stringify({ you, pub, box: [left, top, right, bottom] })}`).toEqual({ you: true, pub: true, line: true });
+  }
+  // The phone is turned: the app's own smoothing takes it from there.
+  const face = (page, degrees) => page.evaluate((to) => {
+    state.compassHeadingTarget = to;
+    if (!Number.isFinite(state.compassHeading)) state.compassHeading = to;
+    state.compassLastEventAt = performance.now();
+    startCompassSmoothing();
+  }, degrees);
+  const still = async (page, heading, frames = 60, ms = 33) => {
+    for (let i = 0; i < frames; i += 1) {
+      if (heading !== undefined) await face(page, heading);
+      await page.clock.fastForward(ms);
+    }
+  };
+  async function openWay(page, { heading, path = "/places/loughton/pubs/" } = {}) {
+    const errors = await openMoving(page, path);
+    await page.waitForFunction(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && state.buildingsLoaded; });
+    if (heading !== undefined) await face(page, heading);
+    await goTo(page, PUB.page);
+    await still(page, heading);
+    return errors;
+  }
+
+  test("80, 250 and 900 metres from a pub, the reader, all of the way and the pub are in the clear part of the map @desktop", async ({ page, context, isMobile }) => {
+    const errors = await openWay(page);
+    const seen = [];
+    for (const [metres, from] of [[250, 270], [80, 200], [900, 225]]) {
+      await context.setGeolocation(off(metres, from));
+      await page.waitForFunction(([latitude]) => Math.abs(state.rawUserLocation.latitude - latitude) < 1e-6, [off(metres, from).latitude]);
+      await still(page, undefined, 60, 50);
+      const now = await way(page);
+      expect(now.routed, "a real route").toBe(true);
+      expectInView(now, `${metres} m`);
+      expect(now.away).toBe(false);
+      seen.push(now);
+    }
+    // The nearer the reader is, the nearer it is seen, but never so near that the street is not.
+    expect(seen[1].dist).toBeLessThanOrEqual(seen[0].dist);
+    expect(seen[2].dist).toBeGreaterThan(seen[0].dist * (isMobile ? 1.5 : 1.05));
+    expect(errors).toEqual([]);
+  });
+
+  test("the town turns round the reader with the phone: a full circle leaves them where they are on the screen, with all of the way in view and nothing coming or going", async ({ page }) => {
+    const errors = await openWay(page, { heading: 90 });
+    const start = await way(page);
+    expectInView(start, "at first");
+    expect(Math.abs(start.yaw + Math.PI / 2), "what is ahead is at the top").toBeLessThan(0.02);
+    const [left, , right] = start.box;
+    const frames = [];
+    for (let i = 1; i <= 240; i += 1) {
+      await face(page, (90 + i * 3) % 360);
+      await page.clock.fastForward(50);
+      const now = await way(page);
+      expectInView(now, `turned by ${i * 3}`, 8);
+      expect(Math.abs(now.you[0] - (left + right) / 2), `across, turned by ${i * 3}`).toBeLessThan(3);
+      frames.push(now);
+    }
+    const range = (list, of) => Math.max(...list.map(of)) - Math.min(...list.map(of));
+    // Once they have turned away from where they first looked it goes a little further off, once, and then nothing but the turn changes.
+    const steady = frames.slice(60);
+    expect(range(steady, ({ you }) => you[1])).toBeLessThan(4);
+    expect(range(steady, ({ dist }) => Math.log(dist))).toBeLessThan(0.02);
+    expect(frames.every((now, i) => !i || now.dist > frames[i - 1].dist - 0.02), "never in and out").toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test("it follows a reader who walks to the pub: \"You\" glides, all of the way stays in view, and it comes nearer in the end without going back and forth", async ({ page, context }) => {
+    const errors = await openWay(page, { heading: 90 });
+    const frames = [];
+    const start = await way(page);
+    // Along the way itself, 14 metres a fix and a fix a second.
+    const steps = await page.evaluate(() => {
+      const route = selectedRoutePoints(selectedCompassTarget()).map(unprojectPoint);
+      const out = [];
+      let left = 14;
+      for (let i = 1; i < route.length && out.length < 28; i += 1) {
+        const [a, b] = [route[i - 1], route[i]];
+        const long = distanceMetres(a.latitude, a.longitude, b.latitude, b.longitude);
+        for (let at = left; at <= long && out.length < 28; at += 14) out.push({ latitude: a.latitude + ((b.latitude - a.latitude) * at) / long, longitude: a.longitude + ((b.longitude - a.longitude) * at) / long, accuracy: 5 });
+        left = 14 - ((long - left) % 14);
+      }
+      return out;
+    });
+    for (const step of steps) {
+      await context.setGeolocation(step);
+      await page.waitForFunction((latitude) => Math.abs(state.rawUserLocation.latitude - latitude) < 1e-6, step.latitude);
+      for (let i = 0; i < 12; i += 1) {
+        await face(page, 90);
+        await page.clock.fastForward(84);
+        const now = await way(page);
+        expectInView(now, `after ${frames.length} frames`, 8);
+        frames.push(now);
+      }
+    }
+    const [left, , right] = start.box;
+    for (const now of frames) expect(Math.abs(now.you[0] - (left + right) / 2)).toBeLessThan(5);
+    // Nothing jumps: the pub moves over the screen by a few pixels in a twelfth of a second at most.
+    frames.slice(1).forEach((now, i) => expect(apart(now.pub, frames[i].pub), `frame ${i}`).toBeLessThan(18));
+    const farthest = Math.max(...frames.map(({ dist }) => dist));
+    expect(farthest).toBeLessThan(start.dist * 1.35);
+    expect(frames.at(-1).dist, `${frames.filter((_, i) => i % 12 === 0).map(({ dist }) => Math.round(dist * 10) / 10)}`).toBeLessThan(farthest * 0.9);
+    expect(errors).toEqual([]);
+  });
+
+  test("a drag takes the map: it neither turns nor follows until the pill brings it back, or the reader walks on", async ({ page, context }) => {
+    const errors = await openWay(page, { heading: 90 });
+    await expect(pill(page)).toBeHidden();
+    const { x, y } = onTheMap(page);
+    await fingers(page, along([[x, y]], [[x - 90, y + 30]]));
+    await still(page, 90, 60);
+    await expect(pill(page)).toBeVisible();
+    const held = await way(page);
+    expect(held.led).toBe(false);
+    await still(page, 180, 40);
+    const turned = await way(page);
+    expect(turned.yaw).toBeCloseTo(held.yaw, 3);
+    expect(apart(turned.pub, held.pub)).toBeLessThan(2);
+    // One tap, one move, to where it would be by now: turned to the south.
+    await pill(page).click();
+    const frames = [];
+    for (let i = 0; i < 40; i += 1) {
+      await face(page, 180);
+      await page.clock.fastForward(33);
+      frames.push(await way(page));
+    }
+    const there = frames.at(-1);
+    expect(there.led).toBe(true);
+    expect(Math.abs(Math.sin((there.yaw + Math.PI) / 2)), "the south is ahead").toBeLessThan(0.01);
+    expectInView(there, "back");
+    await expect(pill(page)).toBeHidden();
+
+    // Left alone for long enough and walked on from, it comes back by itself; standing still it does not.
+    await fingers(page, along([[x, y]], [[x + 80, y + 20]]));
+    await still(page, 180, 12);
+    await expect(pill(page)).toBeVisible();
+    await still(page, 180, 44, 250);
+    await expect(pill(page)).toBeVisible();
+    for (const metres of [215, 205, 195]) {
+      await context.setGeolocation(off(metres, 270));
+      await page.waitForFunction((longitude) => Math.abs(state.rawUserLocation.longitude - longitude) < 1e-6, off(metres, 270).longitude);
+      await still(page, 180, 30);
+    }
+    await expect(pill(page)).toBeHidden();
+    expectInView(await way(page), "walked on");
+    expect(errors).toEqual([]);
+  });
+
+  test("a finger that only rests on the map holds it for that long and does not take it, and with the phone lying still nothing moves", async ({ page }) => {
+    await openWay(page, { heading: 90 });
+    // On its pin, where a tap does nothing else.
+    const [x, foot] = (await way(page)).pub;
+    const y = foot - 25;
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 0 }] });
+    await still(page, 90, 6);
+    const under = await way(page);
+    await still(page, 110, 30);
+    expect((await way(page)).yaw, "held").toBeCloseTo(under.yaw, 3);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await still(page, 110, 60);
+    const now = await way(page);
+    expect(Math.abs(now.yaw + (110 * Math.PI) / 180)).toBeLessThan(0.02);
+    expect([now.led, now.away, now.moving]).toEqual([true, false, false]);
+    await expect(pill(page)).toBeHidden();
+  });
+
+  test("a reader who is not on this town's land has the place in the middle with the end of the way to it, and it turns with them", async ({ page, context }) => {
+    // In Buckhurst Hill, two kilometres and more to the south.
+    await context.setGeolocation({ latitude: 51.6262, longitude: 0.0466, accuracy: 5 });
+    const errors = await openWay(page, { heading: 0 });
+    const now = await way(page);
+    expect(await page.evaluate(() => placesMap3d.guide.you), "not on this land").toBe(null);
+    const [left, top, right, bottom] = now.box;
+    expect(Math.abs(now.pub[0] - (left + right) / 2)).toBeLessThan(2);
+    expect(now.pub[1] - 48).toBeGreaterThan(top);
+    expect(now.pub[1]).toBeLessThan(bottom);
+    const metres = await page.evaluate(([a, b]) => ((b - a) / placesMap3d.map.state.ppu) * 111, [left, right]);
+    expect(metres, "no more than about twice as far off as the place by itself").toBeLessThan(850);
+    await still(page, 90, 60);
+    const turned = await way(page);
+    expect(Math.abs(turned.yaw + Math.PI / 2)).toBeLessThan(0.02);
+    expect(Math.abs(turned.pub[0] - (left + right) / 2)).toBeLessThan(2);
+    expect(errors).toEqual([]);
+  });
+
+  test("with reduced motion the view cuts to the way, and turns with the phone all the same", async ({ page }) => {
+    await openReal(page, "/places/loughton/pubs/");
+    await page.waitForFunction(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && state.buildingsLoaded; });
+    const town = await page.evaluate(() => placesMap3d.map.state.dist);
+    await goTo(page, PUB.page);
+    await page.waitForFunction(() => placesMap3d.map.state.led);
+    const cut = await way(page);
+    expect(cut.dist, "no way there").toBeLessThan(town / 2);
+    expectInView(cut, "at once");
+    await face(page, 90);
+    await expect.poll(async () => Math.abs((await way(page)).yaw + Math.PI / 2)).toBeLessThan(0.02);
+    expectInView(await way(page), "turned");
+  });
+});

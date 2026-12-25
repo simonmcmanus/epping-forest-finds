@@ -148,6 +148,12 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
         return;
       }
       if (at && at[0] === spot[0] && at[1] === spot[1] && ground === group) return;
+      /* on the way from one fix to the next, which is a walk and not another place */
+      if (at && ground === group && Math.hypot(spot[0] - at[0], spot[1] - at[1]) < 0.5) {
+        at = spot;
+        root.position.set(at[0], floor + 0.16, at[1]);
+        return;
+      }
       at = spot;
       ground = group;
       floor = -depth;
