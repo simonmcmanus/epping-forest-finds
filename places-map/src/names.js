@@ -101,7 +101,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
 
   /* ---------- choosing a place for every name ---------- */
   /* what is drawn for each town: `base` is the spot on the ground its middle keeps to, and `next` one it is to go to */
-  const tags = W.towns.map((t) => ({ t, base: null, next: null, left: true, w: 0, h: 0, fs: 0, lines: [], shown: 0, big: 1, x: 0, y: 0, at: [0, 0], near: 0, on: false }));
+  const tags = W.towns.map((t) => ({ t, base: null, next: null, left: true, w: 0, h: 0, fs: 0, lines: [], shown: 0, big: 1, hot: 0, top: 0, x: 0, y: 0, at: [0, 0], near: 0, on: false }));
   const byNear = [...tags];
   /* the places already worked out, by view */
   const known = new Map();
@@ -465,6 +465,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     g.globalAlpha = 1;
     return true;
   }
+  /* With a mouse a name goes as it is: its colours, its size and its pointer stay as they had come (`top`, of what is there of
+     it), and all of it fades by this much. One that is pointed at again on its way out comes back the same way */
+  const going = (q) => (q.a < q.top ? smooth(0.2, 1, q.a / q.top) : 1);
   function pointer(q, P) {
     const { t, at } = q;
     const { w, h } = size();
@@ -472,12 +475,12 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     if (at[0] < -10 || at[0] > w + 10 || at[1] < -10 || at[1] > h + 10) return;
     if (tags.some((o) => (o === q || o.shown > 0.5) && at[0] > o.x - 4 && at[0] < o.x + o.w + 4 && at[1] > o.y - 4 && at[1] < o.y + o.h + 4)) return;
     const far = tip([q.x, q.y, q.w, q.h], at, t);
-    g.globalAlpha = Math.min(1, q.a * 2);
+    g.globalAlpha = Math.min(1, q.top * 2) * going(q);
     g.lineCap = 'round';
     g.strokeStyle = P.halo;
     g.lineWidth = 4.5;
     g.beginPath();
-    g.moveTo(lerp(at[0], far[0], q.a), lerp(at[1], far[1], q.a));
+    g.moveTo(lerp(at[0], far[0], q.top), lerp(at[1], far[1], q.top));
     g.lineTo(at[0], at[1]);
     g.stroke();
     g.strokeStyle = P.line;
@@ -540,14 +543,20 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const { t } = q;
     const { w } = size();
     const hot = pointed() === t.slug;
-    q.big = calm() ? (hot ? 1.1 : 1) : lerp(q.big, hot ? HOT : always() ? 1 : 0.8, part(0.28));
+    /* green at once when it is pointed at. Where the names stay it turns back softly */
+    if (hot) q.hot = 1;
+    else if (always()) q.hot = calm() || q.hot < 0.02 ? 0 : lerp(q.hot, 0, part(0.2));
+    if (hot || always()) q.big = calm() ? (hot ? 1.1 : 1) : lerp(q.big, hot ? HOT : 1, part(0.28));
     if (Math.abs(q.big - 1) < 0.004 && !hot) q.big = 1;
     const half = (q.w * q.big) / 2 + 4;
     const mx = q.big > 1 ? clamp(q.x + q.w / 2, half, w - half) : q.x + q.w / 2;
     const my = q.y + q.h / 2;
     const [wide, high] = [(q.w + EDGE * 2) * q.big, (q.h + EDGE * 2) * q.big];
-    g.globalAlpha = smooth(0.35, 0.9, q.a);
-    g.drawImage(sprite(q, side([q.x, q.y, q.w, q.h], q.at), hot, dpr), mx - wide / 2, my - high / 2, wide, high);
+    const there = smooth(0.35, 0.9, q.top) * going(q);
+    for (const green of [false, true]) {
+      g.globalAlpha = there * (green ? q.hot : q.hot < 1);
+      if (g.globalAlpha) g.drawImage(sprite(q, side([q.x, q.y, q.w, q.h], q.at), green, dpr), mx - wide / 2, my - high / 2, wide, high);
+    }
     /* never less than a finger wide or high */
     const [fw, fh] = [Math.max(q.w, always() ? 44 : 0), Math.max(q.h, always() ? 44 : 0)];
     if (q.a > 0.6) hits.push({ t, box: [q.x - (fw - q.w) / 2, q.y - (fh - q.h) / 2, fw, fh] });
@@ -627,7 +636,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     hits = [];
     for (const s of W.stations) if (dot(s)) lively = true;
     if (!labels) {
-      for (const q of tags) q.shown = 0;
+      for (const q of tags) q.shown = q.top = q.hot = 0;
       flying(now);
       return;
     }
@@ -644,8 +653,11 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const want = q.on && q.base && !q.next && (always() || on === q.t.slug) ? 1 : 0;
       q.shown = calm() ? want : lerp(q.shown, want, part(want ? 0.3 : 0.14));
       if (Math.abs(q.shown - want) < 0.01) q.shown = want;
-      if (q.shown !== want || q.next || (want && on === q.t.slug) || (q.shown && q.big !== 1 && always())) lively ||= !calm() || !!q.next;
+      if (q.shown !== want || q.next || (want && on === q.t.slug) || (q.shown && (q.big !== 1 || q.hot) && always())) lively ||= !calm() || !!q.next;
       q.a = q.shown * labels;
+      q.top = always() || q.shown <= 0.02 ? q.a : Math.max(q.top, q.a);
+      /* the next time it grows out of its place again */
+      if (q.shown <= 0.02) Object.assign(q, { hot: 0, big: always() ? 1 : 0.8 });
     }
     for (const q of tags) if (q.shown > 0.02) pointer(q, P);
     g.globalAlpha = labels;

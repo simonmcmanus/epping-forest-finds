@@ -4,6 +4,7 @@ import { DEPTH, GW, GH, LIT, PAD, SUN } from './constants.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
+import { MARKS } from './monuments.js';
 import { S } from './settings.js';
 import { cnv, lerp, noise, rnd, soft, texture, trace } from './util.js';
 
@@ -150,7 +151,7 @@ export async function country(scene, aniso, turn) {
 export const nowhere = new T.DataTexture(new Uint8Array(4), 1, 1);
 nowhere.needsUpdate = true;
 /* most buildings of a town: each has a shadow at its foot */
-const FEET = 4;
+const FEET = Math.max(...MARKS.map((m) => MARKS.filter((o) => o.t === m.t).length));
 /* the painted roofs are lit at night in places this far apart, in map units */
 const ROOM = 0.34;
 

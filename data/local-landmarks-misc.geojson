@@ -7564,6 +7564,41 @@
         "distanceToForestBoundaryMetres": 754.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-forest-town-hall",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0135249,
+          51.5911956
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-forest-town-hall",
+        "osmType": "way",
+        "osmId": 12164834,
+        "name": "Waltham Forest Town Hall",
+        "category": "townhall",
+        "categoryLabel": "Town Hall",
+        "amenity": "townhall",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://www.walthamforest.gov.uk/council-and-elections/about-us/council-offices",
+        "description": "Grade II listed civic building with a tall copper clock tower, designed by Philip Dalton Hepworth and built in 1937\u201342 as Walthamstow Town Hall.",
+        "phone": "+44 20 8496 3000",
+        "address": "Forest Road, Walthamstow, London E17 4JF",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1201.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

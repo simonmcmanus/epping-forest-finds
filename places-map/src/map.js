@@ -1176,7 +1176,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       v.dist = dist;
       aim(probe, v, mid);
       const foot = pr(p[0], S.lift, p[1], probe);
-      const tall = m ? foot[1] - crown(p, S.lift, m.H * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE) * TOWN_POP, probe)[1] : PIN;
+      const tall = m ? foot[1] - crown(p, S.lift, m.H * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life) * TOWN_POP, probe)[1] : PIN;
       return { v, tall };
     };
     let ppu = a.w / SPOT[phone() ? 0 : 1];
@@ -1195,7 +1195,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* where it turns round: the reader, or the place while they are not on this land */
   const turnsRound = () => (told?.you ? xy(...told.you) : visit.p);
   /* how high the place stands over its point on the screen, from this far: its pin, or all of its painted building */
-  const tallOf = (far0) => (visit.m ? (visit.m.H * stature.landmark(size().h / (2 * TAN * far0), far, area().w / TOWN_WIDE) * TOWN_POP * size().h) / (2 * TAN * far0) : PIN);
+  const tallOf = (far0) => (visit.m ? (visit.m.H * stature.landmark(size().h / (2 * TAN * far0), far, area().w / TOWN_WIDE, visit.m.life) * TOWN_POP * size().h) / (2 * TAN * far0) : PIN);
   /* The end of a way that begins off this land: as much of it as lies near the place */
   const ending = (way) => {
     const i = way.findLastIndex((q) => Math.hypot(q[0] - visit.p[0], q[1] - visit.p[1]) > REACH[0]);
@@ -1941,7 +1941,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(stature.landmark(ppu, far, framed), 1, e);
+      m.size = lerp(stature.landmark(ppu, far, framed, m.life), 1, e);
       const home = Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       /* over the app's map all of them face us on their real places */
       const { q, turn, foot } = stood(m, home, m.size * Math.max(m.pop, 0), view.yaw, ppu, dt);
