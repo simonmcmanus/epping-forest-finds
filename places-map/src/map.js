@@ -93,6 +93,10 @@ const LOOK = 700;
 const DOWN = DEPTH + 1.4;
 /* on the way into the app's map: what is left of the height of a town's houses once it has fallen, so that the ground is not empty before it melts */
 const ROOFS = 0.05;
+/* From close to only a thin lip of the land's cut edge is seen, about this many pixels of the page high: [phone, wider], and how many times nearer
+   than a town by itself rests that is so from */
+const LIP = [27, 28];
+const THIN = 2.5;
 /* and where the land lies as the opening begins: level with the country round it */
 const FLAT = -DEPTH + 0.05;
 /* the names, and the clouds at its edges, take this long to go or come */
@@ -200,6 +204,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   paints.push(blank);
   const land = { stale: true, full: null, small: null, wanted: false, painting: false, sharp: { map: { value: blank }, share: { value: 0 } } };
   /* a finer painting still of the ground in view, seen close to: `at` is what it covers, at `scale` */
+  /* how much of the land's depth is seen, and how near that is (`thinning`) */
+  const lip = { value: new T.Vector2(1, 0) };
   const near = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, come: { value: 0 }, at: null, scale: 0, painting: false };
 
   /* the real streets, houses and trees of the towns that are seen from near */
@@ -355,7 +361,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     paints.push(grain, cliff);
     await turn();
     brush = await brushes(W, turn);
-    const blocks = lands({ groups, blank, sharp: land.sharp, near, cliff, grain, dusk: night, turn });
+    const blocks = lands({ groups, blank, sharp: land.sharp, near, cliff, grain, dusk: night, lip, turn });
     const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn });
     const sky = banks({ scene, W, groups, ends, art, night: cutNight });
     await turn();
@@ -1279,6 +1285,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     framed = lerp(framed, area().w / TOWN_WIDE, f);
     ppu = ppuNow();
   }
+  /* From where a town by itself rests, and on the forest as near as that, the edge of the land is drawn in, evenly with the camera */
+  function thinning() {
+    const rest = Math.max(framed, up ? lerp(framed, ppuOf(rests), alone) : 0);
+    const k = clamp(Math.log(ppuNow() / rest) / Math.log(THIN), 0, 1);
+    const tall = DEPTH * ppuNow() * Math.cos(view.pitch);
+    lip.value.set(clamp(Math.pow(LIP[phone() ? 0 : 1] / tall, smooth(0, 1, k)), 0, 1), k);
+  }
   /* the view a place was opened from, seen from close to: Back goes there */
   let resume = null;
   const homeward = () => {
@@ -1626,7 +1639,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const clouded = growth ? smooth(...OPENING.clouds, growth.t) : 1;
     for (const c of sky.puffs) {
       const { op } = c.mesh.material.uniforms;
-      op.value = there * clouded * (!c.alone ? stands(c.town) * (up ? 1 : bridge.stand) : c.town === up ? smooth(0.4, 1, alone) : 0);
+      op.value = there * clouded * (!c.alone ? stands(c.town) * (up ? 1 : bridge.stand) : c.town === up ? smooth(0.4, 1, alone) * smooth(0.45, 0.05, lip.value.y) : 0);
       show(c.mesh, op.value > 0);
     }
     if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
@@ -2167,6 +2180,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       near.share.value = near.come.value * (up ? 1 : smooth(1.4, 2.1, ppuNow() / far));
     }
     for (const t of W.towns) if (t.close) t.close.value = t.fine ? near.share.value : 0;
+    thinning();
     gliding = eyeNow() !== eye;
     const still = !gliding && stir < 0.02;
     eye = eyeNow();
@@ -3038,6 +3052,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         towns: W.towns.map((t) => ({ slug: t.slug, there: stands(t), y: heightOf(t), ...t.drawn })),
         /* the edge of a town's land on the screen: the raised one's, or every one's in the forest */
         land: (up ? [up] : W.towns).map((t) => t.poly.filter((_, i) => i % 3 === 0).map((p) => pr(p[0], heightOf(t), p[1]))),
+        /* and the foot of its cut edge there */
+        foot: (up ? [up] : W.towns).map((t) => t.poly.filter((_, i) => i % 3 === 0).map((p) => pr(p[0], heightOf(t) - DEPTH * lip.value.x, p[1]))),
         /* how far along the opening is, in seconds, or null once it is over or the reader has the camera */
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
