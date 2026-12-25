@@ -593,6 +593,8 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
     load,
     far,
     build,
+    /* the painted fronts are going to be near enough to be seen */
+    ask: () => comeCloser(ASKED + 1, true),
     /* One of each thing that a town is made of, never seen, for the graphics card to make their shaders by. They stay: it
        keeps a shader for as long as something uses it */
     async samples(like) {

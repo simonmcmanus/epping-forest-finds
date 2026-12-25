@@ -246,7 +246,10 @@ export async function create(host) {
     enter: at('enter'),
     drop: at('drop'),
     leave: at('leave'),
-    /* back to all of the forest, or of the raised town, from wherever the reader has gone in it */
+    /* down to one place in the raised town, { lon, lat, links }, or along the ground from the last one. `enter` that town again goes back to
+       where the reader was before */
+    visit: at('visit'),
+    /* back to all of the forest, or of the raised town, from wherever the reader has gone in it, or to the place that has been gone down to */
     home: at('home'),
     companion(slug) {
       const wiped = measure();
