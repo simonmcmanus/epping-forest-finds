@@ -165,6 +165,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
   let facing = 0;
+  /* on the ground those that made way for it have no shadow, and the tagged tree has a larger one */
+  for (const t of W.towns) t.shade = (x, y) => (Math.abs(x - ox) > 3 || Math.abs(y - oy) > 3 || !glade.value ? 1 : [1.7, 0, 1][room(x, y, true, facing) * 2]);
   let looking = null;
   let fleet = null;
   let lead = null;
