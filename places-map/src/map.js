@@ -68,6 +68,9 @@ const CROWDED = 2.8;
 const CROWD_TIME = 0.75;
 /* how far such a pin stands up from its place, in pixels of the page */
 const PIN = 48;
+/* A raised town has this much more room above its land than its margin, with pins on it or not, so that it need not move when they come: a group with
+   its number on it stands up 52 pixels from its place. No more than this share of the height that no panel covers */
+const PINS = [43, 0.14];
 /* Down to one place in the raised town: this much of its land across the clear part of the screen, in map units, [phone, wider], and how
    long the way takes, to it and back, or along the ground from one to the next for each screen of it. A landmark of the town is seen
    whole, with no more than this share of the height that is clear */
@@ -1035,7 +1038,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     out[1] = v.z + cy * cp * v.dist + (deep * cy - across * sy) * far;
     return out;
   }
-  /* the view that puts all these points in the clear part of the screen, filling this share of it and as far to the right of its middle */
+  /* the view that puts all these points in the clear part of the screen, each with as many pixels above it as its fourth number says, filling this
+     share of it and as far to the right of its middle */
   function fit(points, yaw, pitch, share) {
     const { h } = size();
     const a = area();
@@ -1045,8 +1049,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       aim(probe, v);
       let b = [1e9, 1e9, -1e9, -1e9];
       for (const p of points) {
-        const q = pr(...p, probe);
-        b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])];
+        const q = pr(p[0], p[1], p[2], probe);
+        b = [Math.min(b[0], q[0]), Math.min(b[1], q[1] - (p[3] || 0)), Math.max(b[2], q[0]), Math.max(b[3], q[1])];
       }
       const k = Math.max((b[2] - b[0]) / (a.w * share[0]), (b[3] - b[1]) / (a.h * share[1]));
       const per = (2 * v.dist * Math.tan((cam.fov * Math.PI) / 360)) / h;
@@ -1070,9 +1074,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const a = 0.55;
     const [x, y, z] = [-Math.sin(yaw) * Math.sin(TOWN_TILT) * a, Math.cos(TOWN_TILT) * a + 1 - a, -Math.cos(yaw) * Math.sin(TOWN_TILT) * a];
     const big = (0.55 * TOWN_POP * (always() ? 1 : S.townOne)) / Math.hypot(x, y, z);
+    const pins = Math.min(PINS[0], area().h * PINS[1]);
     return [
     ...t.poly.filter((_, i) => i % 4 === 0).flatMap((p) => [
       [p[0], S.lift + TREETOP, p[1]],
+      [p[0], S.lift, p[1], pins],
       [p[0], S.lift - DEPTH, p[1]],
     ]),
     ...t.marks.flatMap((m) =>
