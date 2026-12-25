@@ -1,6 +1,6 @@
 package uk.eppingforestfinds.core;
 
-/** One reading of where the phone is. Held in memory only: a position is never stored or sent. */
+/** One reading of where the phone is. Never sent. What is kept for the widget is the app's StateStore's, on the phone. */
 public final class Fix {
     /** A tree or stop is reached within this (ForestWalkController.swift). */
     public static final double AT_METRES = 10;
