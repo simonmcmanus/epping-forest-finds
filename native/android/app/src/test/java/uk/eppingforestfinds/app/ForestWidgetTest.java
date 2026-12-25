@@ -137,7 +137,13 @@ public class ForestWidgetTest {
             if (child.getVisibility() != View.VISIBLE) continue;
             String text = child instanceof TextView ? " \"" + ((TextView) child).getText() + "\"" : "";
             assertTrue(what + ": cut off" + text + " " + child, child.getBottom() <= group.getHeight());
-            if (child instanceof TextView) assertTrue(what + ": squashed" + text, child.getHeight() >= ((TextView) child).getLineHeight() - 4);
+            if (child instanceof TextView) {
+                TextView shown = (TextView) child;
+                assertTrue(what + ": squashed" + text, shown.getHeight() >= shown.getLineHeight() - 4);
+                // Every line it lays out is drawn, not only the first.
+                int lines = Math.min(shown.getLayout() == null ? 0 : shown.getLayout().getLineCount(), shown.getMaxLines());
+                if (lines > 1) assertTrue(what + ": lost a line" + text, shown.getHeight() >= shown.getLayout().getLineBottom(lines - 1));
+            }
             assertFits(what, child);
         }
     }
@@ -457,6 +463,50 @@ public class ForestWidgetTest {
         everyState("names", new int[][] {{170, 170}, {250, 180}, {352, 180}, {352, 390}});
     }
 
+    @Test
+    public void atHugeTextShortMediumWidgetsClipNothing() throws IOException {
+        for (float scale : new float[] {1.6f, 2f}) {
+            RuntimeEnvironment.setFontScale(scale);
+            everyState("short-huge-" + scale, new int[][] {{250, 140}, {250, 160}, {352, 140}});
+        }
+    }
+
+    @Test
+    public void onANarrowMediumWidgetNothingMatchesSaysWhyInFull() throws IOException {
+        state("\"pubs\",\"cafes\"", true, "");
+        at(51.668, 0.03, NOW, false);
+        View view = view(250, 180);
+        save(view, "narrow-nothing");
+        assertFits("narrow nothing", view);
+        String why = "No pubs or cafés within 500 m";
+        assertWhole("narrow nothing", textView(view, why));
+        assertWhole("narrow nothing", textView(view, texts(view).contains("as of 10:42") ? "as of 10:42" : " · as of 10:42"));
+    }
+
+    @Test
+    public void onANarrowMediumWidgetAnApproximateDistanceKeepsTheTag() throws IOException {
+        member("");
+        StateStore.saveFix(app, LAT, LON, 500, NOW, false);
+        View view = view(250, 180);
+        save(view, "narrow-approximate");
+        assertFits("narrow approximate", view);
+        says(view, "about 470 m");
+        View tag = textView(view, "English Oak, tag 15606");
+        assertWhole("narrow approximate", tag != null ? tag : textView(view, "Oak 15606"));
+    }
+
+    /** All of the text is drawn: no ellipsis and no line lost. */
+    private static void assertWhole(String what, View view) {
+        assertNotNull(what, view);
+        TextView text = (TextView) view;
+        String said = what + ": cut \"" + text.getText() + "\"";
+        android.text.Layout layout = text.getLayout();
+        int lines = Math.min(layout.getLineCount(), text.getMaxLines());
+        for (int i = 0; i < lines; i++) assertEquals(said, 0, layout.getEllipsisCount(i));
+        assertEquals(said, text.getText().length(), layout.getLineEnd(lines - 1));
+        assertTrue(said, text.getHeight() >= layout.getLineBottom(lines - 1));
+    }
+
     /** Draws each state at each size, asserting that nothing is clipped and no tag or walk name is cut short. */
     private void everyState(String name, int[][] sizes) throws IOException {
         String visited = ",\"visits\":{\"id:camp\":{\"count\":1,\"lastAt\":" + (NOW - MINUTE) + "}}";
@@ -472,6 +522,15 @@ public class ForestWidgetTest {
                 save(view, what);
                 assertFits(what, view);
                 if (name.equals("names")) assertNamesWhole(what, view);
+                // Where to go and how far are read whole, however large the text.
+                if (name.startsWith("short-huge") && (each[0].equals("walk") || each[0].equals("destination"))) {
+                    boolean walk = each[0].equals("walk");
+                    assertWhole(what, textView(view, walk ? "Willingale plaque" : "Loughton Camp"));
+                    String far = null;
+                    for (String text : texts(view)) if (text.contains(" min")) far = text;
+                    assertNotNull(what, far);
+                    assertWhole(what, textView(view, far));
+                }
             }
         }
     }
