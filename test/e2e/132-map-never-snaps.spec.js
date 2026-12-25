@@ -34,7 +34,12 @@ async function openFacing(page, path, { pitch = 0, motion = "no-preference", com
   // A walk page is flat however the phone is held (laysFlat).
   if (pitch && !laysFlat) await expect.poll(() => page.evaluate(() => tiltRotateXDeg()), { timeout: 20000 }).toBeGreaterThan(40);
   // A walking route arrives seconds after the place opens and reframes it: wait for it, so each test sees only its own change.
-  if (await page.evaluate(() => Boolean(selectedCompassTarget()))) await page.waitForFunction(() => state.routingGraphReady, null, { timeout: 30000 });
+  if (await page.evaluate(() => Boolean(selectedCompassTarget()))) {
+    await page.waitForFunction(() => state.routingGraphReady, null, { timeout: 30000 });
+    // The follow may not have run since the route arrived, and "not easing" would then pass before its zoom to the
+    // route's fit has begun, leaving that ease to be recorded as the test's own change: run it now, so settle waits it out.
+    if (compass) await page.evaluate(() => { alignHeadingUpNavigationViewport({ follow: true }); });
+  }
   await settle(page);
 }
 
