@@ -69,6 +69,8 @@ const placesMap3d = {
   // On the way down into the 2D map: { markers }, its own pins. They are not in the picture of it that the land turns into, but
   // come up over that, upright, where it has them; under a town's small buildings only once the 2D map itself is there.
   landing: null,
+  // When it last landed there.
+  landedAt: -Infinity,
   // The choice that the pins the 2D map last painted were of.
   flat: "",
   // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
@@ -349,6 +351,7 @@ function placesMapLanded({ there = false } = {}) {
   const s = placesMap3d;
   if (!s.landing) return;
   if (there && !s.dropAt) s.dropAt = performance.now();
+  s.landedAt = performance.now();
   s.landing = null;
   placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
   requestDraw();
@@ -440,6 +443,8 @@ function placesMapPinDrop(point) {
   const left = Math.pow(1 - Math.max(0, t), 3);
   return { alpha: 1 - left, lift: left * PLACES_MAP_DROP_PX };
 }
+// How much there is, just after the landing, of the shades under the groups of pins on the 2D map (js/renderer.js).
+function placesMapShades() { return Math.min(1, (performance.now() - placesMap3d.landedAt) / motionToken("--motion-base", 200)); }
 function placesMapPinsLater() { return placesMap3d.pinned ? PLACES_MAP_DROP_LATER_MS : PLACES_MAP_LANDING_LATER_MS; }
 function placesMapPinsMoving() {
   const { dropAt, old } = placesMap3d;
@@ -578,7 +583,7 @@ function placesMapDrew() {
     placesMapLandingMarkers();
     s.under = placesMapCamera();
     s.map.mapDrawn();
-    if (!s.landing && s.dropAt && placesMapPinsMoving()) requestDraw();
+    if (!s.landing && (placesMapShades() < 1 || (s.dropAt && placesMapPinsMoving()))) requestDraw();
   }
   placesMapSchedule();
 }

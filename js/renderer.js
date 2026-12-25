@@ -7224,7 +7224,9 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   const outside = ringOutsideSet();
   // Not on the raised 3D town, whose ground is a painting of its own.
   const raised = typeof placesMapToScreen === "function" && toScreen === placesMapToScreen;
-  if (!raised) drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching, outside);
+  // On a map that a 3D town has just turned into they come in softly: they were not on the town.
+  const come = typeof placesMapShades === "function" ? placesMapShades() : 1;
+  if (!raised) drawGroupFootprints(ctx, markers, visible, reveal * come, tilted, toScreen, options, reaching, outside);
   for (let markerIndex = 0; markerIndex < visible.length; markerIndex += 1) {
     const marker = visible[markerIndex];
     const transitionOpacity = options.markerOpacity
