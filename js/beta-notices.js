@@ -83,7 +83,7 @@ function showSigninFailedNotice() {
 function betaWelcomeName() {
   try {
     const name = String(localStorage.getItem(BETA_NAME_KEY) || "").trim();
-    if ([...name].length > BETA_NAME_MAX || !/^[\p{L}\p{M} '’.\-\u2010\u2011]+$/u.test(name) || !/\p{L}/u.test(name) || /\.\p{L}\p{M}*\p{L}/u.test(name) || /[\u115F\u1160\u3164\uFFA0]/.test(name)) return "";
+    if ([...name].length > BETA_NAME_MAX || !/^[\p{L}\p{M} '’.\-\u2010\u2011]+$/u.test(name) || !/\p{L}/u.test(name) || /\.\p{L}\p{M}*\p{L}/u.test(name) || /\p{Default_Ignorable_Code_Point}/u.test(name)) return "";
     return name;
   } catch { return ""; }
 }

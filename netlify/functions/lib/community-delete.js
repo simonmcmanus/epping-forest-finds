@@ -8,7 +8,7 @@
 // account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
 // device, the reward records (`validations`), its paid-coin ledger entries (and a `deleted-coins/<device>` tombstone that stops a rebuild under way, or started moments later, from paying it again), and the device's entry in its score shard. The snapshot is then
 // rebuilt, so the overlay and scores no longer include it. With `includeAccount`, the name on each beta invite the account
-// used is removed too; the invite stays used and access is unchanged.
+// used, and any leaderboard name they chose, is removed too; the invite stays used and access is unchanged.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
 // hold no device id (only an opaque reporter reference), but their text is the person's. An issue is not
@@ -25,7 +25,7 @@ const { dailyKeyHash } = require("./report-rate-limit");
 const { PAID_COINS_KEY, writeTombstones } = require("./community-coins");
 const { updateKey, readLatest } = require("./community-store");
 const { reporterRef, refSecret, lastReporterRef } = require("./reporter-ref");
-const { eraseBetaNames } = require("./beta-access");
+const { eraseBetaNames, testerNameKey } = require("./beta-access");
 const { writeDeviceTombstones, deviceHash } = require("./deleted-devices");
 const { SESSION_MS } = require("./auth-session");
 const { accountKey } = require("./community-account");
@@ -191,7 +191,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
   if (includeAccount && account) {
     for (const login of self ? (await mergedAccounts(store, account, self.logins)).merged : [account]) {
       const hash = dailyKeyHash(login);
-      for (const prefix of [`accounts/${hash}-`, `accounts/beta-try-${hash}-`]) {
+      for (const prefix of [`accounts/${hash}-`, `accounts/beta-try-${hash}-`, `accounts/beta-name-${hash}-`]) {
         for (const key of await listAll(store, prefix)) { await store.delete(key); summary.counters += 1; }
       }
     }
@@ -338,12 +338,14 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
   if (includeAccount && account) {
     for (const key of await listAll(store, `accountdevices/${account}/`)) if (!keepRecord(key.slice(`accountdevices/${account}/`.length))) await store.delete(key);
     const { merged, aliasKeys, aliases } = await mergedAccounts(store, account, self ? self.logins : []);
-    // The names on their beta invites, while the aliases still say which logins were theirs.
+    // Their chosen name and the names on their beta invites, while the aliases still say which logins were theirs.
     const leaving = Boolean(self) && !holdOwn;
     summary.invites = await eraseBetaNames(store, merged, { release: leaving });
     if (leaving) {
       for (const login of merged) {
         await store.delete(`beta-user/${login}`);
+        // Again now the grant is gone: a save that was still allowed a moment ago must not outlive the account.
+        await store.delete(testerNameKey(login));
         for (const key of await listAll(store, `accountdevices/${login}/`)) await store.delete(key);
       }
       leftLogins = [...merged];
