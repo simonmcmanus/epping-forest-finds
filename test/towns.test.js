@@ -299,7 +299,7 @@ function sharedBorderMetres(town, other) {
 
 test("each southern town's About tab lists as neighbouring places exactly the towns it shares a border with", () => {
   const towns = loadTowns(ROOT);
-  for (const slug of ["woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate"]) {
+  for (const slug of ["woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "waltham-abbey"]) {
     const town = towns.find((t) => t.slug === slug);
     const touching = towns.filter((other) => other !== town && sharedBorderMetres(town, other) > 100).map((other) => other.slug);
     assert.deepEqual([...town.neighbours].sort(), touching.sort(), slug);
