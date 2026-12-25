@@ -2036,6 +2036,55 @@ test("lowering a raised phone re-places the map pins each frame but only regroup
   }
 });
 
+test("while the map's zoom glides to follow the walker the pins move with it but only regroup now and then, and settle at the final zoom", () => {
+  const before = app.state.headingUpScaleEasing;
+  try {
+    withRotatedMarkerFixture(({ rotated, at, counts, armed }) => {
+      for (const [name, toScreen, ms] of [["rotated", rotated, 0], ["flat", app.worldToScreen, 20000]]) {
+        const draw = () => app.buildActiveMapMarkers(toScreen, false);
+        app.dropProjectedMarkerCache();
+        app.state.headingUpScaleEasing = false;
+        app.state.viewport.scale = 2;
+        const start = counts.buildMapMarkers;
+        at(ms);
+        draw();
+        app.state.headingUpScaleEasing = true;
+        for (let frame = 1; frame <= 66; frame += 1) {
+          at(ms + frame * 16);
+          app.state.viewport.scale = 2 - frame / 100;
+          for (const marker of draw()) assert.deepEqual({ ...marker.screenPt }, { ...toScreen(marker.worldPt) }, `${name}: each pin stays on its ground`);
+        }
+        const during = counts.buildMapMarkers - start - 1;
+        assert.ok(during > 0 && during <= 8, `${name}: ${during} regroups over 66 frames of the glide`);
+        // The glide has converged: the latch drops and the zoom stays where its last frame left it.
+        app.state.headingUpScaleEasing = false;
+        at(ms + 67 * 16);
+        draw();
+        draw();
+        assert.equal(counts.buildMapMarkers - start - 1, during + 1, `${name}: regrouped once at the final zoom`);
+        // A latch left on (a drag took the camera mid-glide) only delays a new zoom's regroup until the trailing redraw.
+        app.dropProjectedMarkerCache();
+        app.state.headingUpScaleEasing = true;
+        at(ms + 2000);
+        draw();
+        const held = counts.buildMapMarkers;
+        app.state.viewport.scale = 1.1;
+        at(ms + 2016);
+        draw();
+        assert.equal(counts.buildMapMarkers, held, `${name}: not regrouped on the frame the zoom changed`);
+        const trailing = armed.at(-1);
+        at(ms + 2016 + trailing.ms);
+        trailing.fn();
+        draw();
+        assert.equal(counts.buildMapMarkers, held + 1, `${name}: regrouped for the zoom on screen`);
+      }
+    });
+  } finally {
+    app.state.headingUpScaleEasing = before;
+    app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  }
+});
+
 test("a rotated redraw after a slow build waits four times the build cost before regrouping again, not just 150 ms", () => {
   withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
     let clock = 0;
