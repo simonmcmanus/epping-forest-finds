@@ -80,7 +80,10 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 72,115 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.
+> A free, offline map of 24,906 veteran trees, forest paths, pubs and grazing cattle, from Epping in the north to Leyton in the south.
+
+On screens under 900px wide, or under 560px high, the forest has its room: it is
+not seen there, and a screen reader still reads it.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
@@ -220,7 +223,7 @@ the story, and the map does the rest by itself.
 
 | Stop | What the card holds | Button goes to |
 | --- | --- | --- |
-| Hero | Headline (§3.1), sub-line (§3.2), the Ledger link, the sign-up note (§8) and a “Scroll to explore” cue. No “Open the map” button (owner's decision, 25 Dec 2026). | Latest Ledger; `#signup` |
+| Hero | Headline (§3.1), sub-line (§3.2) and a “Scroll to explore” cue, over the whole forest with its towns' names. No button (owner's decision, 25 Dec 2026): the header has “The Ledger” | none |
 | Nature | Trees, ponds and streams, with a tile for each | `/nearby/nature/` |
 | Food | Places to eat and drink: restaurants, cafés, pubs and bars | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
@@ -249,14 +252,19 @@ chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
 (nature, food, history, filter groups) or plain figures (towns, tree types and
 ages), the tag look-up is shown already filled in, and with JavaScript any walk can
 still be picked to see its stops. A failure after the 3D has started removes it and
-returns the page to this state. Without JavaScript, or if `story.js` does not
+returns the page to this state, on the cards as they are laid out by then, and
+nothing on them is held back or faded any more. Without JavaScript, or if `story.js` does not
 load, the walks card has its three tiles as plain names and lengths, and none of
 its buttons.
 
 **The still before the 3D.** A device that will draw the forest, and does not ask
 for reduced motion, shows the flat land the opening begins from instead,
 `/data/places-map/still/land-{phone,tall,wide}-{light,dark}.webp`; if the 3D
-fails, the standing forest comes back.
+fails, the standing forest comes back. Either picture lies where the 3D's first
+frame has the land, so nothing jumps as the 3D takes its place: `story.css` puts it
+in the room that `clear(0)` in `story.js` gives the opening, as large as the engine
+makes it there. On a wide screen with reduced motion the 3D appears turned, which
+the picture is not.
 
 **When it starts.** After the page has loaded and the browser is idle (at most
 3 seconds later), and only if the device passes the same checks as the app's
@@ -316,8 +324,8 @@ buttons move it. A walk without a tile has its stops in `walks.json`, which the
 card fetches when one is picked without the 3D. The row is left out on screens
 lower than 700px.
 
-**What changes with it.** Tiles that can show their kind become toggle buttons:
-pressing one lights only that kind, and the tree types and ages pull the camera
+**What changes with it.** Tiles that can show their kind become toggle buttons,
+with a line along the foot that fills when one is pressed: pressing one lights only that kind, and the tree types and ages pull the camera
 back over the whole forest. Signs say what is where. On the filters stop,
 pointing at a town gives that town's figures. The longhorns are placed where the
 cow feed (`/api/cows`) last reported them, or on the engine's own pastures.
@@ -359,7 +367,12 @@ simply shown. Cards lift 3px with a deeper shadow on hover (pointer devices
 only), the tag photo scales 3%, and buttons nudge up on hover and press down on
 click. `prefers-reduced-motion: reduce` turns all of it off.
 
-The header brand mark and name sit over the top of the story.
+**The opening** is set as the approved prototype has it. The header (the brand
+mark and name, and “The Ledger” → `/reports/`) lies over the top of the story,
+each link at least 44px high. On wide screens the words are at the left, the
+forest has the rest, and “Scroll to explore” is plain bold text at the foot. On
+a phone the headline is all that is seen of the words, and the forest begins
+right under it and goes down to the cue, which is a pill there.
 
 ### The rest of the page, in order
 
@@ -1329,10 +1342,9 @@ own picture is the forest still (§5).
 
 ## 8. The call to action
 
-The map is open to everyone. The hero has no button into the map (owner's
-decision, 25 Dec 2026): it has the Ledger link and the line “Free to use, with no
-account needed. Want the weekly Ledger by email? Sign up below.” (“Sign up
-below” links to `#signup`). Every later stop has a button into the map, and the
+The map is open to everyone. The hero has no button at all (owner's decision,
+25 Dec 2026): the Ledger is in the header, and the sign-up at the end of the
+story (`#signup`). Every later stop has a button into the map, and the
 story ends with “No need to wait for the map”, “It’s free, and open to everyone
 today.” and “Open the map” → `/nearby`.
 
@@ -1350,7 +1362,7 @@ weekly Ledger and news about the app, and that they can unsubscribe from any
 email.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
-side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §12) so the hero's headline, sub-line and Ledger link stay visible above it on first load.
+side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §12) so the hero's headline and the forest stay visible above it on first load.
 
 ## 9. Mailing list
 

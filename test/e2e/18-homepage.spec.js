@@ -70,7 +70,7 @@ test.describe("the marketing homepage", () => {
     }
   });
 
-  test("keyboard focus rings reach 3:1 against the page, the dark hero and the footer", async ({ page }) => {
+  test("keyboard focus rings reach 3:1 against the header, the dark panels and the footer", async ({ page }) => {
     await page.goto("/");
     const ratios = await page.evaluate(() => {
       const parse = (css) => {
@@ -89,7 +89,7 @@ test.describe("the marketing homepage", () => {
         }
         return { r: 255, g: 255, b: 255, a: 1 };
       };
-      const targets = [".hero-stop a", ".site-head a", ".join a, .join button", ".site-foot a", ".cta-panel a, .cta-panel button", ".inventory-details summary"];
+      const targets = [".site-head a", ".join a, .join button", ".site-foot a", ".cta-panel a, .cta-panel button", ".inventory-details summary"];
       return targets.map((sel) => {
         // The first one actually shown (the inventory summaries are hidden where the groups are always open).
         const el = [...document.querySelectorAll(sel)].find((n) => n.getClientRects().length);
@@ -219,7 +219,6 @@ test.describe("the marketing homepage", () => {
       await page.keyboard.press("Enter");
       await expect(stories.locator('a[href="/nearby/legends/"]')).toBeVisible();
       await expect(stories.locator('[data-inventory-key="literature"]')).toBeHidden();
-      await expect(page.locator(".hero-stop .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
     } finally { await context.close(); }
   });
 
@@ -261,11 +260,10 @@ test.describe("the marketing homepage", () => {
     } finally { await context.close(); }
   });
 
-  test("keeps the hero to the Ledger link and every later stop to a way into the map", async ({ page }) => {
+  test("keeps the opening to its words, with the Ledger in the header, and every later stop to a way into the map", async ({ page }) => {
     await page.goto("/");
-    const hero = page.locator(".hero-stop");
-    await expect(hero.getByRole("link", { name: "Open the map" })).toHaveCount(0);
-    await expect(hero.getByRole("link", { name: "Read the latest Ledger →" })).toBeVisible();
+    await expect(page.locator(".hero-stop").locator("a, button")).toHaveCount(0);
+    await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toHaveAttribute("href", "/reports/");
     for (const [stop, href] of [["nature", "/nearby/nature/"], ["food", "/nearby/food/"], ["history", "/nearby/history/"], ["train", "/nearby/transport/"],
       ["woodford", "/places/woodford/"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["tag", "/nearby/trees/"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
       await expect(page.locator(`.stop[data-stop="${stop}"] a[href="${href}"]`).first(), stop).toBeVisible();
@@ -278,9 +276,8 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
 
     await expect(page.locator("h1")).toHaveText("Your guide to Epping Forest.No Signal Necessary.");
-    const trees = formatCount(readCounts(require("node:path").join(__dirname, "..", "..")).trees);
-    await expect(page.getByText(trees, { exact: false }).first()).toBeVisible();
-    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, open to everyone. Find ${trees} notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.`);
+    const trees = formatCount(readCounts(require("node:path").join(__dirname, "..", "..")).veteranTrees);
+    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of ${trees} veteran trees, forest paths, pubs and grazing cattle, from Epping in the north to Leyton in the south.`);
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#find-trees")).toContainText("Search veteran trees by tag, common or Latin name");
     await expect(page.locator(".signup-intro")).toContainText("agree to receive emails from us: news about the app");
@@ -319,7 +316,11 @@ test.describe("the marketing homepage", () => {
     const brandWidth = parseFloat(await page.locator(".brand-mark").evaluate(el => getComputedStyle(el).width));
     expect(brandWidth).toBeGreaterThanOrEqual(36);
     const headerOnOneLine = await page.locator(".site-head").evaluate(head =>
-      [...head.querySelectorAll(".brand span, .head-link")].every(el => el.getClientRects().length === 1 && el.getBoundingClientRect().height < 32));
+      [...head.querySelectorAll(".brand span, .head-link")].every(el => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        return words.getClientRects().length === 1;
+      }));
     expect(headerOnOneLine).toBe(true);
     await expect(page.locator(".hero-intro > :first-child")).toHaveJSProperty("tagName", "H1");
     await expect(page.locator(".hero-stop .eyebrow")).toHaveCount(0);
@@ -538,8 +539,7 @@ test.describe("the marketing homepage", () => {
   test("snapshot: homepage hero with access links", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    const hero = page.locator(".hero-stop");
-    await expect(hero.getByRole("link", { name: "Read the latest Ledger →" })).toBeVisible();
+    await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toBeVisible();
     await expect.poll(() => page.locator(".story-still img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
     await expect(page).toHaveScreenshot("homepage-hero-access-links.png");
   });
@@ -573,14 +573,8 @@ test.describe("the marketing homepage", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
-  test("says the map is free and open, and offers the weekly Ledger by email", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator(".cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
-    const signUp = page.locator(".cta-note").getByRole("link", { name: "Sign up below", exact: true });
-    // The link must be readable on the dark hero: it takes the note's own colour.
-    await expect(signUp).toHaveCSS("color", await page.locator(".cta-note").evaluate((el) => getComputedStyle(el).color));
-    await signUp.click();
-    await expect(page).toHaveURL(/#signup$/);
+  test("offers the weekly Ledger by email at the end of the story", async ({ page }) => {
+    await page.goto("/#signup");
     await expect(page.locator("#signupForm")).toBeInViewport();
     await expect(page.locator("main")).not.toContainText(/launch news|early tester|when they launch/i);
     await expect(page.locator(".signup-intro")).toContainText("the weekly Epping Forest Ledger");
@@ -799,7 +793,6 @@ test.describe("the marketing homepage", () => {
     await expect(preview).not.toContainText("A family day out.");
     await expect(page.locator("#latestLedgerLink")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
     await expect(page.locator(".ledger-archive-link")).toHaveAttribute("href", "/reports/");
-    await expect(page.locator(".hero-ledger-link")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
     await expect(page.getByRole("link", { name: "See a sample" })).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
     for (const [title, section] of [["The Belgian Brewer", "businesses"], ["Water mains replacement", "road"], ["Apple Day", "event"]]) {
       await expect(preview.getByRole("link", { name: title })).toHaveAttribute("href", `/reports/epping-forest-ledger-2026-10-11.html#${section}`);
