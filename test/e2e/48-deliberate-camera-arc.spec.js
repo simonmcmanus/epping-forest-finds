@@ -2,7 +2,7 @@
 // Deliberate, user-triggered camera moves that cover real distance get the cinematic zoom-out arc;
 // small moves and continuous camera work (GPS follow, drag return) stay a plain ease.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForNearbyListStable } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -53,6 +53,28 @@ const FIND_LARGEST_GROUP = `(() => {
   }
   return null;
 })()`;
+
+// Taps the largest group badge once the browse point has landed, finding and tapping it in one page step. The browse
+// slide ends on its own clock, before the draw that puts the camera on the far point, and until then the map is still
+// framed (or grouped) for where the user stands, with no group to find. Fails if no badge is ever tappable there.
+async function tapLargestGroup(page) {
+  await waitForNearbyListStable(page);
+  const found = await page.waitForFunction(`(() => {
+    if (state.nearbyOriginTransition || state.viewportAnimationTo || markerGroupingPaused()) return null;
+    const group = ${FIND_LARGEST_GROUP};
+    if (!group) return null;
+    const rect = (els.mapStage || els.canvas).getBoundingClientRect();
+    const dpr = pixelRatio();
+    const at = { clientX: rect.left + (group.point.x - state.canvasInsetX) / dpr, clientY: rect.top + (group.point.y - state.canvasInsetY) / dpr };
+    els.canvas.setPointerCapture = () => {};
+    els.canvas.releasePointerCapture = () => {};
+    for (const type of ["pointerdown", "pointerup"]) {
+      els.canvas.dispatchEvent(new PointerEvent(type, { ...at, pointerId: 2001, bubbles: true, cancelable: true, pointerType: "touch" }));
+    }
+    return group;
+  })()`, null, { polling: "raf" });
+  return found.jsonValue();
+}
 
 // Every frame of the move that is actually painted: the camera's scale plus where the user and the
 // selected place are drawn. It hooks the end of the app's own draw (postDraw) rather than running its
@@ -222,9 +244,7 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
     await waitForUiToSettle(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
-    const group = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_LARGEST_GROUP}; })()`);
-    expect(group, "a group badge is on screen from the far browse point").not.toBeNull();
-    await tapCanvasPoint(page, group.point);
+    const group = await tapLargestGroup(page);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(group.count);
     await waitForUiToSettle(page);
 
@@ -267,9 +287,7 @@ test.describe("A far selection from an expanded group, held up (heading-up)", ()
     await waitForUiToSettle(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
-    const group = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_LARGEST_GROUP}; })()`);
-    expect(group, "a group badge is on screen from the far browse point").not.toBeNull();
-    await tapCanvasPoint(page, group.point);
+    const group = await tapLargestGroup(page);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(group.count);
     await waitForUiToSettle(page);
 
