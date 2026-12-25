@@ -85,6 +85,17 @@ test("visit history: indoor GPS jitter between two neighbours stamps only one of
   assert.deepEqual(s.at(48, 5 * MIN), ["id:next"], "NEXT counts once the phone has left the first");
 });
 
+test("visit history: sitting in a pub counts it, though a plaque just walked past has not been left yet", () => {
+  const { places } = require("../data/boot-places.json");
+  const [pub, plaque] = ["way/816156003", "folklore-62"].map((id) => places.find((place) => place.id === id));
+  const storage = fakeStorage();
+  const tracker = visits.createVisitTracker(storage);
+  const at = (f, now) => tracker.onFix(f, [pub, plaque], { key, kind: "place", now: T0 + now });
+  assert.deepEqual(at(fix(plaque, 0, 10), 0), ["id:folklore-62"], "walking past the plaque");
+  // 18 m south of the pub's pin: about 45 m from the plaque, so it is not left, but it no longer explains the fix.
+  assert.deepEqual(at(fix(pub, -18, 35), MIN), ["id:way/816156003"]);
+});
+
 test("visit history: a place within 10 m still counts while the phone is inside another, as before", () => {
   const s = street();
   s.at(12, 0);

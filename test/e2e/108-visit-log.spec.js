@@ -224,9 +224,8 @@ test.describe("standing at a place", () => {
     await context.setGeolocation(FAR);
     await setup(page, PLACE_HASH);
     await expect(page.locator("#inspectorBody .place-detail--landmark")).toBeVisible();
-    // Only this place is left in the list's reach, so no nearer neighbour can take the stamp.
-    await page.evaluate((id) => { state.landmarks = state.landmarks.filter((place) => String(place.id) === id); }, String(PLACE.id));
-    await moveTo(page, context, 20, 35);
+    // South of the pin, where this place is much nearer than any neighbour.
+    await moveTo(page, context, -20, 35);
     await expect(page.locator(LINE)).toContainText("First visit here");
     expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
   });

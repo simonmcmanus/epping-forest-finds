@@ -221,7 +221,8 @@ function visitCell(lat, lon) {
  * is a real one.
  *
  * For places, when none is within VISIT_RADIUS_METRES, the nearest within VISIT_PLACE_NEAR_METRES counts instead, but not
- * while the phone has yet to leave some other place, so jitter between neighbours cannot stamp a second one.
+ * while another place it has yet to leave is still within VISIT_PLACE_NEAR_METRES of the fix, so jitter between neighbours
+ * cannot stamp a second one.
  *
  * One stay is one visit. A place with no visit yet counts at once. A place already logged counts again only when the phone
  * has been outside its leave distance since (leave and return) AND VISIT_MIN_GAP_MS has passed since its last visit,
@@ -276,7 +277,9 @@ function createVisitTracker(storage) {
       else if (!nearest || distance < nearest.distance) nearest = { place, key, distance };
     }
     if (close.length || !nearest) return close;
-    const stayingElsewhere = !seen.get(nearest.key)?.inside && [...seen.values()].some((info) => info.isPlace && info.inside);
+    // Another place already counted blocks the wider reach only while it could still explain where the phone is now.
+    const stayingElsewhere = !seen.get(nearest.key)?.inside && [...seen.values()].some((info) => info.isPlace && info.inside
+      && visitDistanceMetres(latitude, longitude, info.latitude, info.longitude) <= VISIT_PLACE_NEAR_METRES);
     return stayingElsewhere ? [] : [nearest];
   }
 
