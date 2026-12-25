@@ -124,9 +124,11 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
   g.fillRect(t.box[0] - 1, t.box[1] - 1, t.box[2] - t.box[0] + 2, t.box[3] - t.box[1] + 2);
 
   /* ---------- the land ---------- */
+  /* what can be seen in the view that it is for */
+  const shown = Math.min(px, ppu * Math.min(2, globalThis.devicePixelRatio || 1));
   /* lines across an area, `step` apart, each `thick`: mown grass, a ploughed field, rows of beans */
   const striped = (b, an, step, thick, colour, stones) => {
-    if (step * px < 2.4) return;
+    if (step * Math.min(px, shown * 1.5) < 2.4) return;
     const [cx, cy, r] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, Math.hypot(b[2] - b[0], b[3] - b[1]) / 2];
     g.save();
     g.clip();
@@ -188,7 +190,6 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
     }
   };
   /* 1 when the whole town is in view, and its small streets, gardens and shadows are to be quieter; 0 from near */
-  const shown = Math.min(px, ppu * Math.min(2, globalThis.devicePixelRatio || 1));
   const calm = rows(houseGap(shown));
   /* every garden, in greens of its own; from far off they are all one soft green, for the pale streets to show against */
   const greens = ['#ccd79a', '#bdd083', '#d5d9a8', '#b4c97b'].map((c) => [mixed(c, '#ccd094', calm * 0.88), []]);

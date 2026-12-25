@@ -20,7 +20,8 @@ export function buildWorld() {
   const towns = LAYOUT.towns.map((t, i) => {
     const poly = points(t.poly);
     /* `reach`: how far its land goes from its middle */
-    return { slug: t.slug, name: t.name, i, sketch: plans[i], poly, box: box(poly), c: t.c, reach: Math.max(...poly.map((p) => Math.hypot(p[0] - t.c[0], p[1] - t.c[1]))) };
+    let sketch;
+    return { slug: t.slug, name: t.name, i, get sketch() { return (sketch ||= plans[i]()); }, poly, box: box(poly), c: t.c, reach: Math.max(...poly.map((p) => Math.hypot(p[0] - t.c[0], p[1] - t.c[1]))) };
   });
   const stations = LAYOUT.stations.map(([n, x, y, central, t]) => ({ n, p: [x, y], central: !!central, town: towns[t] || null }));
   LAYOUT.towns.forEach((t, i) => (towns[i].station = stations[t.station]));

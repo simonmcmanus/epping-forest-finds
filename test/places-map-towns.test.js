@@ -49,7 +49,7 @@ test("what is packed comes back out as it was", async () => {
 });
 
 // The piece of the bundle that all the towns are drawn from while the whole forest is in view.
-const fromFar = async () => (await import("../places-map/src/sketch.js")).read(new Uint8Array(forest(slugs)));
+const fromFar = async () => (await import("../places-map/src/sketch.js")).read(new Uint8Array(forest(slugs))).map((plan) => plan());
 
 test("from far off a town is the first houses and forest trees of its own file, each just as it is there", async () => {
   const { FIRST } = await import("../places-map/src/detail.js");

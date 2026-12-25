@@ -776,7 +776,36 @@ const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 test.describe("The 3D Places map in the reader's hands", () => {
   test.use({ deviceScaleFactor: 1 });
 
-  // The large trees and houses that stand for a town from far off must not stand there waiting for the real ones.
+  // The houses seen from far off are the first of those seen from near, so there is never a moment without any, and none is
+  // swapped for others: each draws in as its neighbours come up between.
+  test("a town has its houses in every frame of the way in and of the way back, more of them and closer together the nearer it is", async ({ page }) => {
+    const errors = await openMoving(page, "/places/", { made: "forest" });
+    const frames = async (n, over) => {
+      const seen = [];
+      for (let i = 0; i < n; i += 1) {
+        await page.clock.fastForward(17);
+        seen.push(await page.evaluate(() => placesMap3d.map.state.towns.find((town) => town.slug === "loughton")));
+        if (over(seen)) break;
+      }
+      return seen;
+    };
+    const atRest = (seen) => seen.length > 60 && seen.at(-1).apart === seen.at(-30).apart;
+    await tapTown(page);
+    const inward = await frames(260, atRest);
+    expect(inward[0].houses).toBeGreaterThan(150);
+    expect(inward.at(-1).houses).toBeGreaterThan(1200);
+    inward.slice(1).forEach((now, i) => {
+      expect(now.houses, `frame ${i + 1}`).toBeGreaterThanOrEqual(inward[i].houses);
+      expect(now.apart / inward[i].apart, `frame ${i + 1}: from ${inward[i].apart} to ${now.apart}`).toBeGreaterThan(0.85);
+    });
+    await page.evaluate(() => history.back());
+    const outward = await frames(260, atRest);
+    expect(outward.at(-1).houses).toBe(inward[0].houses);
+    outward.slice(1).forEach((now, i) => expect(now.houses, `frame ${i + 1} back`).toBeGreaterThanOrEqual(inward[0].houses));
+    expect(errors).toEqual([]);
+  });
+
+  // They must not be waited for with nothing changing on the screen.
   test("a town that is tapped has its streets coming up before the camera has landed on it @desktop", async ({ page }) => {
     const errors = await openMoving(page, "/places/", { made: "forest" });
     await tapTown(page);

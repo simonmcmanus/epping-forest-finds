@@ -544,7 +544,7 @@ const save = (extra) => fs.writeFileSync(EXTRA, zlib.gzipSync(JSON.stringify(ext
 // It holds the first houses and forest trees of each file, just as they are there, so that what is seen from far off is what
 // is seen from near, only fewer of them. Its streets and land are simplified, and the ground people have built on is a grid.
 // It goes into the bundle (scripts/build-places-map.js): the first painting of the ground needs it, and it can never fail to come.
-const SKETCH = { homes: 0.78, trees: 0.8, line: 0.12, small: 0.2, land: 0.16, least: 0.6, cell: 0.33, step: 0.05 };
+const SKETCH = { homes: 0.78, trees: 0.8, line: 0.12, small: 0.24, land: 0.2, least: 0.8, cell: 0.33, step: 0.05 };
 const SKETCHED = ["farmland", "grass", "park", "golf", "wood", "pitch", "churchyard", "heath", "school", "allotments", "meadow", "wetland", "scrub", "green"];
 const areaOf = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
 function sketch(file) {
@@ -588,8 +588,9 @@ function sketch(file) {
         const n = Math.ceil(Math.max(Math.abs(a - c), Math.abs(b - d)) / 127) || 1;
         for (let k = 1; k <= n; k++) run.push([Math.round(c + ((a - c) * k) / n), Math.round(d + ((b - d) * k) / n)]);
       }
-      u8(kind);
-      u16(run.length, ...run[0].map((v) => v & 65535));
+      if (run.length > 255) throw new Error("A line of more than 255 points from far off");
+      u8(kind, run.length);
+      u16(...run[0].map((v) => v & 65535));
       u8(...run.slice(1).flatMap(([a, b], k) => [(a - run[k][0]) & 255, (b - run[k][1]) & 255]));
     }
   };

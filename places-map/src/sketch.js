@@ -6,10 +6,15 @@ import { box } from './util.js';
 
 const STEP = 0.05;
 
+/* one to call for each town: it is read when it is first wanted, so that no one step is long */
 export function read(bytes) {
   const all = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const plans = [];
-  for (let from = 0; from < bytes.length; from += 4 + all.getUint32(from, true)) plans.push(one(all, bytes, from + 4));
+  for (let from = 0; from < bytes.length; ) {
+    const at = from + 4;
+    plans.push(() => one(all, bytes, at));
+    from = at + all.getUint32(from, true);
+  }
   return plans;
 }
 function one(all, bytes, at) {
@@ -34,7 +39,7 @@ function one(all, bytes, at) {
   const lines = () =>
     Array.from({ length: two() }, () => {
       const kind = bytes[at++];
-      const n = two();
+      const n = bytes[at++];
       let [x, y] = [all.getInt16(at, true), all.getInt16(at + 2, true)];
       at += 4;
       const p = [[x0 + x * STEP, y0 + y * STEP]];
@@ -48,4 +53,9 @@ function one(all, bytes, at) {
 }
 
 /* as it comes in the bundle */
-export const sketches = (text) => read(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
+export function sketches(text) {
+  const letters = atob(text);
+  const bytes = new Uint8Array(letters.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = letters.charCodeAt(i);
+  return read(bytes);
+}
