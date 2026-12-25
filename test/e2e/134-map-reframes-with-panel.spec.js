@@ -477,6 +477,28 @@ test.describe("phone", () => {
     await expectFramed(page, "after the tap");
   });
 
+  test("a sheet let go because the page lost focus eases the map, and lands it at once if the page is then hidden", async ({ page }) => {
+    await open(page, "/find/lidl/", { motion: "no-preference" });
+    await holdSheetAt(page, 0.18);
+    // An iOS call banner or Control Centre: the page is blurred but still on screen.
+    const eased = await page.evaluate(() => {
+      const before = state.viewport.scale;
+      window.dispatchEvent(new Event("blur"));
+      return { moving: state.viewportAnimationTo != null, jumped: state.viewport.scale !== before };
+    });
+    expect(eased, "the map moves there over frames rather than snapping").toEqual({ moving: true, jumped: false });
+    const landed = await page.evaluate(() => {
+      const target = state.viewportAnimationTo.scale;
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      delete (/** @type {any} */ (document)).visibilityState;
+      return { moving: state.viewportAnimationTo != null, short: Math.abs(state.viewport.scale / target - 1) };
+    });
+    expect(landed.moving, "no move is left in flight on a hidden page").toBe(false);
+    expect(landed.short).toBeLessThan(0.001);
+    await expectFramed(page, "back on the page");
+  });
+
   test("the walk is reframed in one eased move when the drag is released", async ({ page }) => {
     await open(page, "/walks/turpins-trail", { motion: "no-preference" });
     await page.clock.install();

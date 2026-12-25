@@ -4951,8 +4951,23 @@ function setupInspectorDragResize() {
     document.addEventListener("pointercancel", lifted, true);
   }
 
-  // The page is going away with the sheet held: fitted at once, as a move still in flight then is dropped on return.
-  const finishResizeUnseen = () => finishResize(null, { animate: false });
+  // A blur with the page still on screen (a call banner, Control Centre) is seen, so the fit eases.
+  let blurRefit = null;
+  const finishResizeBlurred = () => {
+    if (!state.inspectorDragging) return;
+    finishResize(null);
+    blurRefit = state.viewportAnimationTo;
+  };
+
+  // The page is going away: a sheet still held is fitted at once, and so is the ease a blur began just before, as a move
+  // still in flight then is dropped on return.
+  const finishResizeUnseen = () => {
+    finishResize(null, { animate: false });
+    if (!blurRefit || state.viewportAnimationTo !== blurRefit) return;
+    stopViewportAnimation();
+    Object.assign(state.viewport, { scale: blurRefit.scale, tx: blurRefit.tx, ty: blurRefit.ty });
+    requestDraw();
+  };
 
   dragHandle.addEventListener("pointerdown", (event) => {
     if (!isBottomSheetLayout()) return;
@@ -4984,7 +4999,7 @@ function setupInspectorDragResize() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") finishResizeUnseen();
   });
-  window.addEventListener("blur", finishResizeUnseen);
+  window.addEventListener("blur", finishResizeBlurred);
   window.addEventListener("pagehide", finishResizeUnseen);
   document.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || !state.inspectorDragging || event.pointerType !== state.inspectorDragStart.pointerType) return;
