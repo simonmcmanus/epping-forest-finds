@@ -25,7 +25,7 @@ export function buildWorld() {
     let sketch;
     return { slug: t.slug, name: t.name, i, get sketch() { return (sketch ||= plans[i]()); }, poly, box: box(poly), c: t.c, reach: Math.max(...poly.map((p) => Math.hypot(p[0] - t.c[0], p[1] - t.c[1]))) };
   });
-  const stations = LAYOUT.stations.map(([n, x, y, central, t]) => ({ n, p: [x, y], central: !!central, town: towns[t] || null }));
+  const stations = LAYOUT.stations.map(([n, x, y, central, t, dist]) => ({ n, p: [x, y], central: !!central, town: towns[t] || null, dist }));
   LAYOUT.towns.forEach((t, i) => (towns[i].station = stations[t.station]));
   const townOf = (p) =>
     towns.find((t) => p[0] >= t.box[0] && p[0] <= t.box[2] && p[1] >= t.box[1] && p[1] <= t.box[3] && inPoly(...p, t.poly));

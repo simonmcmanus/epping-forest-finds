@@ -1,0 +1,123 @@
+// Epping Forest Finds — real Central line trains for the 3D Places map (spec/spec-data-rendering.md, "3D Places map").
+// Asked of TfL straight from the browser while that map is on screen (js/places-map.js). TfL predicts arrivals rather than
+// giving positions, so the engine works out where each train is from the next station it is due at.
+//
+// A classic script loaded before js/places-map.js (see app.html). It does nothing until a poller is started.
+(function (root) {
+  const URL_CENTRAL = "https://api.tfl.gov.uk/Line/central/Arrivals";
+  const EVERY_MS = 45000;
+  const GIVE_UP_MS = 20000;
+  // A prediction older than this says nothing about where a train is now.
+  const STALE_S = 120;
+
+  // [{ id, station, seconds, east }]: for each train the next station it is due at, and in how many seconds. `east` is
+  // undefined where the platform does not say.
+  function estimate(arrivals, now) {
+    if (!Array.isArray(arrivals)) return [];
+    const next = new Map();
+    for (const item of arrivals) {
+      const { vehicleId, stationName, timeToStation, platformName, timestamp } = item || {};
+      if (!vehicleId || typeof stationName !== "string" || !Number.isFinite(timeToStation)) continue;
+      const age = Math.max(0, (now - Date.parse(timestamp)) / 1000) || 0;
+      if (age > STALE_S) continue;
+      const seconds = Math.max(0, timeToStation - age);
+      const had = next.get(vehicleId);
+      if (had && had.seconds <= seconds) continue;
+      const way = /(east|west)bound/i.exec(platformName || "");
+      next.set(vehicleId, {
+        id: vehicleId,
+        station: stationName.replace(/ Underground Station$/, ""),
+        seconds,
+        east: way ? way[1].toLowerCase() === "east" : undefined,
+      });
+    }
+    return [...next.values()];
+  }
+
+  // The arrivals, or null however it fails. Nothing about the reader goes with the request: no cookies and no page address.
+  async function fetchCentralArrivals({ fetch, signal }) {
+    try {
+      const response = await fetch(URL_CENTRAL, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!response.ok) return null;
+      const arrivals = await response.json();
+      return Array.isArray(arrivals) ? arrivals : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // `start` while the map is on screen, `stop` when it is not. `onTrains` is given the trains, or [] when there is nothing
+  // live to go by. Nothing is asked while the page is hidden or offline, or for a reader who saves data.
+  function poller({
+    onTrains,
+    fetch = (...args) => root.fetch(...args),
+    now = () => Date.now(),
+    setTimeout = (run, ms) => root.setTimeout(run, ms),
+    clearTimeout = (id) => root.clearTimeout(id),
+    document = root.document,
+    window = root,
+    navigator = root.navigator,
+  }) {
+    let wanted = false;
+    let timer = 0;
+    // The request in the air, or the wait for the next one: null when neither.
+    let round = null;
+    let live = false;
+
+    const tell = (list) => {
+      if (!list.length && !live) return;
+      live = list.length > 0;
+      onTrains(list);
+    };
+    // An automated browser asks only when a test sets __ffLiveTrainsOn, so that screenshots do not move with the timetable.
+    const may = () => wanted && document.visibilityState === "visible" && navigator.onLine !== false
+      && !(navigator.connection && navigator.connection.saveData) && (!navigator.webdriver || window.__ffLiveTrainsOn === true);
+
+    function quiet() {
+      if (round) round.abort();
+      round = null;
+      clearTimeout(timer);
+      timer = 0;
+    }
+    async function ask() {
+      const mine = new AbortController();
+      round = mine;
+      const late = setTimeout(() => mine.abort(), GIVE_UP_MS);
+      const arrivals = await fetchCentralArrivals({ fetch, signal: mine.signal });
+      clearTimeout(late);
+      if (round !== mine) return;
+      tell(estimate(arrivals, now()));
+      timer = setTimeout(ask, EVERY_MS);
+    }
+    function check() {
+      if (!may()) {
+        quiet();
+        tell([]);
+      } else if (!round) ask();
+    }
+    const listen = (how) => {
+      document[how]("visibilitychange", check);
+      window[how]("online", check);
+      window[how]("offline", check);
+    };
+
+    return {
+      start() {
+        if (wanted) return;
+        wanted = true;
+        listen("addEventListener");
+        check();
+      },
+      stop() {
+        if (!wanted) return;
+        wanted = false;
+        listen("removeEventListener");
+        check();
+      },
+    };
+  }
+
+  const api = { estimate, fetchCentralArrivals, poller };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.TflLiveTrains = api;
+})(typeof window !== "undefined" ? window : globalThis);

@@ -30,7 +30,15 @@ export function layout() {
       runs: r.runs.map((s) => [town(s.t), r.p.indexOf(s.p[0]), s.p.length]),
     })),
     /* 1 for one with the Underground's sign, 0 for the Overground's */
-    stations: W.stations.map((s) => [s.n, cut(s.p[0]), cut(s.p[1]), s.central || s.tube ? 1 : 0, town(s.town)]),
+    stations: W.stations.map((s) => [
+      s.n,
+      cut(s.p[0]),
+      cut(s.p[1]),
+      s.central || s.tube ? 1 : 0,
+      town(s.town),
+      /* how far along each line it stops on, by the line's name */
+      Object.fromEntries(Object.entries(s.dist || {}).map(([n, d]) => [n, cut(d)])),
+    ]),
     /* where each building stands, its height, and its foot as the planting saw it: half its width, and its height */
     marks: Object.fromEntries(W.marks.map((m) => [m.id, [m.q[0], m.q[1], m.H, m.v.X, m.v.Y, m.v.w, m.v.up].map((v) => cut(v))])),
     greens: W.greens.map((v) => v.rings.map(line)),

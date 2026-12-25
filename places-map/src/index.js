@@ -294,6 +294,11 @@ export async function create(host) {
       map.hop(links);
       touched();
     },
+    /* the real Central line trains, [{ id, station, seconds, east }] (js/tfl-live-trains.js) */
+    live(list) {
+      map.live(list);
+      touched();
+    },
     hit: (x, y) => map.hit(x, y),
     hover(x, y) {
       if (map.hover(x, y)) touched();

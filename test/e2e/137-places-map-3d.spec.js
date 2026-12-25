@@ -18,7 +18,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
   let made;
   const making = new Promise((done) => { made = done; });
   let ready = !window.__fake3dHold;
-  const fake = window.__fake3d = { calls: [], host, monuments: [], hit: null, tapped: null, finish() { ready = true; made(true); } };
+  const fake = window.__fake3d = { calls: [], trains: [], host, monuments: [], hit: null, tapped: null, finish() { ready = true; made(true); } };
   let town = null;
   const show = (on) => { canvas.style.pointerEvents = on ? "auto" : "none"; canvas.style.opacity = on ? "1" : "0"; map.covering = on; };
   canvas.addEventListener("click", () => (town ? host.onOpen({ slug: town, ...fake.tapped }) : host.onTown("loughton", { x: 1, y: 1 })));
@@ -38,6 +38,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     place: () => [180, 160], nearer: () => false, hop() {},
     flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), lens: { scale: 8, lean: 0.7, nearer: 10, moving: false },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
+    live(list) { fake.trains.push(list.map((train) => train.station)); },
     hit: () => fake.hit,
     hover() {}, mapDrawn() {}, fresh() {}, resize() {},
     destroy() { fake.calls.push("destroy"); canvas.remove(); },
@@ -290,6 +291,28 @@ test.describe("The 3D Places map", () => {
 });
 
 // A phone's sheet on /places/: down to one line wherever the 3D map is going to be used.
+test.describe("The 3D Places map's live trains", () => {
+  test("TfL is asked while the forest is in 3D, and not once the 2D map is showing @desktop", async ({ page }) => {
+    let asked = 0;
+    await page.route("https://api.tfl.gov.uk/**", (route) => {
+      asked++;
+      return route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        contentType: "application/json",
+        body: JSON.stringify([{ vehicleId: "001", stationName: "Leytonstone Underground Station", timeToStation: 60, platformName: "Westbound - Platform 1", timestamp: new Date().toISOString() }]),
+      });
+    });
+    await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
+    await open(page, "/places/", { motion: true });
+    await expectForest(page);
+    await expect.poll(() => page.evaluate(() => window.__fake3d.trains.at(-1))).toEqual(["Leytonstone"]);
+    await tab(page, "Walks").click();
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect.poll(() => page.evaluate(() => window.__fake3d.trains.at(-1))).toEqual([]);
+    expect(asked).toBe(1);
+  });
+});
+
 test.describe("The 3D Places map's sheet on a phone", () => {
   const sheet = (page) => page.evaluate(() => {
     const { height } = els.inspector.getBoundingClientRect();

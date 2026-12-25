@@ -13,6 +13,7 @@ import { brushes, cliffPaint, ground } from './ground.js';
 import { banks, country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
 import { railway } from './rails.js';
 import { trains } from './trains.js';
+import { targetsFor } from './live.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
@@ -326,6 +327,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* What every 3D view has: the sky, the country beyond, the trains, the names. Null until it is there */
   let kit = null;
   let kitting = null;
+  /* the real trains as the app last said, for when there are trains to steer */
+  let real = [];
   let brush = null;
   /* the signs at the ends of the lines */
   const ends = [];
@@ -384,6 +387,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       R.initTexture(t);
     }
     kit = { lamp, beyond, blocks, rails, sky, fleet, you, label };
+    fleet.steer(targetsFor(W, real));
     nightWas = -1;
   }
   const base = () => (kitting ||= basics());
@@ -2741,6 +2745,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     hop(links) {
       if (!calm()) for (const m of W.marks) if (m.town === up && links.includes(m.link)) m.speed += S.markKick;
+    },
+    /* where the real trains are, as `targetsFor` takes it (live.js); none, and they all pretend */
+    live(list) {
+      real = list;
+      kit?.fleet.steer(targetsFor(W, real));
     },
     /* off the screen, over the app's own next move. `link` is the page being opened: its building shrinks towards its pin */
     hide({ link } = {}) {

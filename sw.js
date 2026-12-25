@@ -98,6 +98,7 @@ const APP_SHELL = [
   "./js/beta-notices.js",
   "./js/report.js",
   "./js/town-sheet.js",
+  "./js/tfl-live-trains.js",
   "./js/places-map.js",
   "./js/town-entrance.js",
   "./js/walk-confetti.js",

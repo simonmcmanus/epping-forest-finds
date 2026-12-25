@@ -44,7 +44,8 @@ const PLACES_MAP_HELD_PX = 52;
 const PLACES_MAP_SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|basic render/i;
 
 const placesMap3d = {
-  map: null, loading: false, failed: false, supported: null, scheduled: false,
+  // `trains`: what asks TfL for the real ones, once it has been needed.
+  map: null, trains: null, loading: false, failed: false, supported: null, scheduled: false,
   // "hidden", "falling", or the screen it is showing.
   mode: "hidden",
   // `leaving`: the move from a town back to the forest is under way. `under`: the camera of the 2D map's last paint.
@@ -334,6 +335,19 @@ function placesMapPrepare(screen, part = screen) {
 function placesMapMark(mode) {
   const { still } = placesMap3d;
   placesMapStage().dataset.mode = still && (mode === "hidden" || mode === "leaving") ? (still.going ? "leaving" : "still") : mode;
+  placesMapLive();
+}
+
+// The real Central line trains are asked for (js/tfl-live-trains.js) while the forest or a raised town is on screen: the
+// only views with trains in them. Not with reduced motion, where no train moves.
+function placesMapLive() {
+  const s = placesMap3d;
+  if (!s.map || !placesMapRaised(s.mode) || prefersReducedMotion()) {
+    if (s.trains) s.trains.stop();
+    return;
+  }
+  if (!s.trains && window.TflLiveTrains) s.trains = window.TflLiveTrains.poller({ onTrains: (list) => { if (s.map && s.map.live) s.map.live(list); } });
+  if (s.trains) s.trains.start();
 }
 
 function placesMapShow(mode) {
