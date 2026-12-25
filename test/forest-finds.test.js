@@ -26051,6 +26051,11 @@ test("a badge with no artwork keeps its line icon, and the glint wraps the pictu
   assert.match(sheen, /<img class="x" src="data\/icons\/badges\/first-check-192\.png"/);
 });
 
+test("the Plaque completist card says every plaque on the map was checked", () => {
+  const card = app.badgeMomentContent({ kind: "badge", id: "plaque-completist" }, 1);
+  assert.equal(card.body, "You've checked every plaque on the map.");
+});
+
 test("the new-badge card shows the badge artwork, and a patch card keeps its icon", () => {
   const card = app.badgeMomentContent({ kind: "badge", id: "plaque-completist" }, 1);
   assert.match(card.visualHtml, /<img[^>]+plaque-completist-192\.png/);
