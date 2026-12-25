@@ -267,7 +267,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
       spot.set([h.x[i], h.y[i], h.long[i], h.short[i]], i * 4);
       how.set([h.an[i], h.gap[i], h.from[i], h.off[i]], i * 4);
       look.set([rnd(h.x[i], h.y[i]), h.kind[i], (h.levels[i] || STOREYS[h.kind[i]]) * STOREY, h.road[i]], i * 4);
-      if (i % 1000 === 999) await turn();
+      if (i % 250 === 249) await turn();
     }
     g.setAttribute('spot', new T.InstancedBufferAttribute(spot, 4));
     g.setAttribute('how', new T.InstancedBufferAttribute(how, 4));
@@ -281,7 +281,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
       const [x, y] = [w.x[i], w.y[i]];
       const k = (w.wood[i] ? 1 : 0.72) * (0.86 + rnd(y, x) * 0.32);
       items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(x + 3, y) * 0.22, gap: w.gap[i] });
-      if (i % 1000 === 999) await turn();
+      if (i % 250 === 249) await turn();
     }
     const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, spread: t.meadows, hub: t.c });
     trees.renderOrder = 2;

@@ -776,6 +776,39 @@ const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 test.describe("The 3D Places map in the reader's hands", () => {
   test.use({ deviceScaleFactor: 1 });
 
+  // The large trees and houses that stand for a town from far off must not stand there waiting for the real ones.
+  test("a town that is tapped has its streets coming up before the camera has landed on it @desktop", async ({ page }) => {
+    const errors = await openMoving(page, "/places/", { made: "forest" });
+    await tapTown(page);
+    const seen = [];
+    for (let i = 0; i < 260; i += 1) {
+      await page.clock.fastForward(17);
+      seen.push(await page.evaluate(() => {
+        const { state } = placesMap3d.map;
+        return { up: state.up, dist: state.dist, there: state.streets.find((town) => town.slug === "loughton")?.there || 0 };
+      }));
+      if (seen.at(-1).there === 1) break;
+    }
+    const inward = seen.filter((at) => at.up === "loughton");
+    // The first frame that shows the camera where it stays.
+    const landed = inward.findIndex((at) => Math.abs(at.dist - inward.at(-1).dist) < 0.01);
+    expect(landed).toBeGreaterThan(20);
+    expect(inward[5].there, "the town is seen from far off as it springs up").toBe(0);
+    expect(inward[landed].there, `${inward.map((at) => at.there.toFixed(2))}`).toBeGreaterThan(0.4);
+    expect(inward.at(-1).there).toBe(1);
+    inward.slice(1).forEach((at, i) => expect(at.there).toBeGreaterThanOrEqual(inward[i].there));
+    expect(errors).toEqual([]);
+  });
+
+  test("a press on a town that turns into a drag leaves none of it being made", async ({ page }) => {
+    const errors = await openMoving(page, "/places/", { made: "forest" });
+    const [x, y] = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);
+    await fingers(page, along([[x, y - 8]], [[x + 90, y + 60]]));
+    for (let i = 0; i < 90; i += 1) await page.clock.fastForward(17);
+    expect(await page.evaluate(() => [placesMap3d.map.state.up, placesMap3d.map.state.streets])).toEqual([null, []]);
+    expect(errors).toEqual([]);
+  });
+
   test("the streets of a town that is opened by its link come up once, and stay up @desktop", async ({ page }) => {
     const { errors, arrive } = await openHeld(page, "/places/loughton/");
     await page.evaluate(() => {

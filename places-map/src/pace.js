@@ -1,7 +1,7 @@
 /* Sharing the main thread. The map is made in short pieces: turn() is awaited between them and, once a piece has run
    long enough, hands the page back before the next. Nothing is made while the page is busy with a move or a touch. */
 const PIECE = 6;
-/* What a move is waiting for is made during it, one piece after each frame has been drawn: as long as is left of the frame,
+/* What a move is waiting for is made during it, one piece after each frame has been drawn: until this far into the frame,
    and never less than the second of these */
 const WITHIN = [11, 2.5];
 
@@ -29,14 +29,15 @@ export function pacer({ busy, gone }) {
     if (gone()) throw GONE;
     from = performance.now();
   }
-  turn.along = async (whole = false) => {
+  /* `least`: never less than this, for when hardly anything moves yet */
+  turn.along = async (whole = false, least = WITHIN[1]) => {
     if (!busy()) return turn(whole);
     if (!whole && performance.now() < until) return;
     const at = await frame();
     await task();
     if (gone()) throw GONE;
     from = performance.now();
-    until = Math.max(at + WITHIN[0], from + WITHIN[1]);
+    until = Math.max(at + WITHIN[0], from + least);
   };
   return turn;
 }

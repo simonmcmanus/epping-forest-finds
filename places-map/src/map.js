@@ -629,7 +629,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      if nothing comes of that */
   async function detail(t, raised = up === t, early = false) {
     const on = async (whole) => {
-      await (sought(t) ? turn.along(whole) : turn(whole));
+      await (sought(t) ? turn.along(whole, flight ? undefined : 8) : turn(whole));
       if (early && !sought(t)) throw CHANGED;
     };
     if (early && t.own.painting) return;
@@ -652,7 +652,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         await on();
       }
       const ppu = !raised ? 1e9 : up === t && !flight && !staging ? ppuNow() : landing1(t);
-      const full = await paint([a, b, c, d], grain, on, clamp(grain / size().dpr, far, ppu), t.plan && t, sought(t) ? 120 : undefined);
+      const full = await paint([a, b, c, d], grain, on, clamp(grain / size().dpr, far, ppu), t.plan && t, up === t && !flight && !staging ? undefined : 120);
       t.own.grain = grain;
       const again = !!t.own.full;
       forgoGround(t);
