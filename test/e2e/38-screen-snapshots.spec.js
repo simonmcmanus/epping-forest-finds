@@ -866,7 +866,8 @@ test.describe("Painted place snapshots", () => {
     await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [] } }));
     // The category's page: nothing but the statue on the map and in the list, so its pin stands alone and its row is on the screen.
     await setup(page, "/nearby/monuments/");
-    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "node/3590858249"));
+    // The trees too: the list says how many results the category leaves out.
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && state.landmarks.some((p) => p.id === "node/3590858249"));
     const row = page.locator("#inspectorBody .nearest-item", { hasText: "Sir Winston Churchill" });
     await expect(row).toBeVisible();
     await paintingIsThere(page, row.locator(".nearest-icon img"));
