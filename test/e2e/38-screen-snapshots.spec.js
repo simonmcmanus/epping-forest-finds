@@ -446,7 +446,10 @@ test.describe("Tree nudge snapshot", () => {
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0);
     if (highValue) giveEntries(await page.evaluate(() => ({ [communityTreeTarget(state.trees[0])]: { s: "verified", n: 1, t: 1 } })));
     if (highValue) await page.waitForFunction(() => communityOverlay.generatedAt > 0);
-    await page.evaluate((count) => {
+    // Asked once, and only with the list at rest: while it scrolls (the first-location adventure's cue scrolls its row
+    // into view at boot) the cue is not drawn, and the app asks again only on a later GPS fix, which never comes here.
+    await page.waitForFunction((count) => {
+      if (overviewListIsScrolling()) return false;
       // This snapshot covers the proximity nudge on its own, not the first-location adventure.
       localStorage.setItem("ff-tree-adventure-seen-v1", "1");
       const adventure = document.getElementById("adventureBanner");
@@ -465,6 +468,7 @@ test.describe("Tree nudge snapshot", () => {
       _overviewItemsCache = null;
       state.overviewFilters = [];
       communityNudgeCheck();
+      return true;
     }, neighbours);
     await expect(page.locator("#inspectorBody .nearest-item.is-cue .nearest-cue")).toContainText("You're really close");
     if (highValue) {
