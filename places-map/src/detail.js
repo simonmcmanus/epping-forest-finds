@@ -60,7 +60,7 @@ export function unpack(buffer) {
 }
 
 /* the nearest together that the first houses and trees of a town are: SKETCH in scripts/build-places-towns.js */
-const FIRST = { homes: 0.78, trees: 0.8 };
+export const FIRST = { homes: 0.78, trees: 0.8 };
 
 /* storeys, where the map does not say: house, shop, works, hall */
 const STOREYS = [2, 3, 2.4, 2.6];
@@ -503,8 +503,12 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
       for (const k of ['homes', 'large', 'trees']) if (f) f[k].visible = on && fine;
       if (f) f.lit.visible = on && fine && dusk.value > 0.01;
       if (first) first.homes.visible = first.trees.visible = on && !fine;
+      t.drawn = null;
       if (!on) return;
-      const from = (gap, least) => (fine ? Math.exp(Math.log(Math.max(gap, least)) * (1 - there) + Math.log(gap) * there) : gap);
+      const from = (gap, least) => {
+        const few = Math.max(gap, least);
+        return fine ? few * Math.pow(gap / few, there) : few;
+      };
       const gap = from(houseGap(px), first ? FIRST.homes : 0);
       const apart = from(treeGap(px), first ? FIRST.trees : 0);
       const { shared } = t;
@@ -522,6 +526,7 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
       u.bulk.value = treeSize(apart);
       u.lean.value = lean;
       u.sway.value = breeze ? S.sway * (fine ? 0.6 : 1) : 0;
+      t.drawn = { houses: now.homes.geometry.instanceCount, apart: gap };
       if (!fine) return;
       f.large.scale.y = Math.max(0.001, tall * smooth(0.1, 0.7, there) * (1.1 + Math.min(1.1, 7 / ppu)));
       f.lit.material.uniforms.come.value = smooth(0.5, 1, there);

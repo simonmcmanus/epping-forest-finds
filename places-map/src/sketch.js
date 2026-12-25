@@ -1,7 +1,6 @@
 /* The whole forest from far off: the first houses and trees of every town, its streets and its land made simpler, and the
    ground that is built on. scripts/build-places-towns.js cuts it from the towns' own files, and it comes in the bundle.
    Each is a `plan` like one of those files (detail.js), so that both are drawn and painted by the same hands. */
-import FOREST from 'places-map:forest';
 import { homesOf, treesOf } from './plan.js';
 import { box } from './util.js';
 
@@ -48,4 +47,5 @@ function one(all, bytes, at) {
   return { homes: h, trees: w, shapes: [], ways, areas, built, sketch: true };
 }
 
-export const sketches = () => read(Uint8Array.from(atob(FOREST), (c) => c.charCodeAt(0)));
+/* as it comes in the bundle */
+export const sketches = (text) => read(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));

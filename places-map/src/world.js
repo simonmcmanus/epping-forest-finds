@@ -1,5 +1,6 @@
 /* The map as it runs: the layout worked out when the bundle was built (layout.js), and the herds, which move. */
 import LAYOUT from 'places-map:layout';
+import FOREST from 'places-map:forest';
 import { sketches } from './sketch.js';
 import WATER from '../data/water.json';
 import PANES from '../data/panes.json';
@@ -15,7 +16,7 @@ const points = (flat) => {
 const cells = KINDS.map((_, i) => [(i % 4) / 4, i < 4 ? 0.5 : 0, 1 / 4, 0.5]);
 
 export function buildWorld() {
-  const plans = sketches();
+  const plans = sketches(FOREST);
   const towns = LAYOUT.towns.map((t, i) => {
     const poly = points(t.poly);
     /* `reach`: how far its land goes from its middle */

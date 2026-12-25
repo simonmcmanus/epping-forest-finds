@@ -18,7 +18,7 @@ import { dives } from './dive.js';
 import { hands } from './hands.js';
 import * as journey from './opening.js';
 import { font, inside, names } from './names.js';
-import { details } from './detail.js';
+import { details, FIRST } from './detail.js';
 import * as stature from './stature.js';
 import { clamp, distLine, ease, inPoly, lerp, noise, rnd, shift, smooth, texture, xy } from './util.js';
 
@@ -759,7 +759,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       .slice(0, LARGE)
       .map((m) => m.id);
     const want = [...seen];
-    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : TREE_TALL, COW_TALL * stature.cow(ppuNow(), far, framed)];
+    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(Math.max(FIRST.trees, stature.treeGap(k))), COW_TALL * stature.cow(ppuNow(), far, framed)];
     if (trees * k > (SIZES.trees[1] / 2) * 1.2) want.push('trees');
     if (W.herds.length && cows * k > (SIZES.cows[1] / 3) * 1.2) want.push('cows');
     large = [...seen, ...large.filter((id) => !seen.includes(id))];
@@ -1645,19 +1645,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.sway.value = calm() ? 0 : S.sway;
       u.away.value = near ? dive.settled : 0;
       u.lean.value = lean();
-      /* the real streets come up as it is come near to, and the few large trees and houses that stood for them go */
+      /* the rest of its houses and trees come up between the first as it is come near to, and the clumps round its landmarks go */
       const own1 = t.fine && !clear ? (up === t ? Math.max(alone, stature.fineness(ppu, far)) : stature.fineness(ppu, far)) * sober : 0;
       const inward = up === t && !!flight && !flight.home;
       if (!t.fine || !t.own?.full) t.arrive = 0;
       else if (calm() || !fade) t.arrive = 1;
       else if (!inward || flight.t > flight.secs * COMES || t.arrive) t.arrive = Math.min(1, t.arrive + dt / COME);
       t.near = own1 * t.arrive;
-      /* they never stand still while the streets are not there yet, unless those cannot be had */
-      const sinks = up === t && !t.arrive && t.own?.painting && !t.own.missing && !calm() && !(inward && flight.t < flight.secs * COMES);
-      if (sinks) t.sink = lerp(t.sink || 0, 1, 1 - Math.exp(-0.9 * dt));
-      else if (!t.near) t.sink = lerp(t.sink || 0, 0, 1 - Math.exp(-5 * dt));
-      const coarse = (1 - 0.5 * (t.sink || 0)) * (1 - smooth(0, 0.55, t.near) * (1 - (near ? dive.settled : 0)));
-      close1.show(t, { there: t.near * Math.min(1, stand), ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: lerp(1, stature.line(ppu, far, framed), sober) });
+      const coarse = 1 - smooth(0, 0.55, t.near) * (1 - (near ? dive.settled : 0));
+      close1.show(t, { there: t.near * Math.min(1, stand), ppu: far * Math.pow(ppu / far, sober), dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: lerp(1, stature.line(ppu, far, framed), sober) });
       if (t.meadows) t.herdsShade?.forEach((w, i) => (t.meadows[i].w = w * (1 - t.near * 0.3)));
       u.grow.value = (near || stand) * coarse * (clear ? 1 : lerp(1, stature.crowns(ppu, far), sober));
       u.keep.value = keep(k);
@@ -2503,8 +2499,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         clear: dive.clear,
         stay: dive.stay,
         up: up?.slug || null,
-        /* how much of each town is there, and how high it stands */
-        towns: W.towns.map((t) => ({ slug: t.slug, there: stands(t), y: heightOf(t) })),
+        /* how much of each town is there, how high it stands, how many houses are drawn on it and how far apart they are at least */
+        towns: W.towns.map((t) => ({ slug: t.slug, there: stands(t), y: heightOf(t), ...t.drawn })),
         /* the edge of a town's land on the screen: the raised one's, or every one's in the forest */
         land: (up ? [up] : W.towns).map((t) => t.poly.filter((_, i) => i % 3 === 0).map((p) => pr(p[0], heightOf(t), p[1]))),
         /* how far along the opening is, in seconds, or null */
