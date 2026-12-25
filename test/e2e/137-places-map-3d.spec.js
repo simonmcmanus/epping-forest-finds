@@ -4496,3 +4496,112 @@ test.describe("The 3D Places map, a town pointed at in the list", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("The 3D Places map, the name of a town that is left", () => {
+  test.use({ deviceScaleFactor: 1 });
+  // The pill of a town's name while the town is pointed at, and of one that is only there.
+  const PILLS = { light: { pointed: [31, 74, 40], plain: [255, 254, 250] }, dark: { pointed: [226, 188, 84], plain: [24, 29, 35] } };
+  // Each name as it is painted now. `strong`: how much of it is there. `look`: the colour of its pill, from 0 plain to 1 pointed at. `large`: how
+  // many pixels it takes. Most of what is inside a name is its pill, so the middle one of all of them is always that.
+  const named = (page, colours) => page.evaluate(({ pointed, plain }) => {
+    const canvas = document.querySelector(".places-map-3d-names");
+    const read = (x, y, w, h) => { const { data } = canvas.getContext("2d").getImageData(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); return Array.from({ length: data.length / 4 }, (_, i) => data.subarray(i * 4, i * 4 + 4)); };
+    const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1];
+    const way = pointed.map((c, i) => c - plain[i]);
+    const whole = way.reduce((sum, c) => sum + c * c, 0);
+    return Object.fromEntries(placesMap3d.map.state.names.map(({ slug, box: [x, y, w, h] }) => {
+      const inside = read(x, y, w, h);
+      const strong = middle(inside.map((dot) => dot[3]));
+      const look = middle(inside.filter((dot) => Math.abs(dot[3] - strong) <= 2 + strong * 0.05).map((dot) => way.reduce((sum, c, k) => sum + c * (dot[k] - plain[k]), 0) / whole));
+      const large = read(x - w * 0.1, y - h * 0.1, w * 1.2, h * 1.2).filter((dot) => dot[3] >= strong * 0.9).length;
+      return [slug, { look, large, strong: strong / 255 }];
+      // Of less than this there is no telling the colour.
+    }).filter(([, { strong }]) => strong > 0.05));
+  }, colours);
+  // What is painted in every frame of so long.
+  async function watch(page, colours, ms = 700) {
+    const frames = [];
+    for (let t = 0; t < ms; t += 17) {
+      await page.clock.fastForward(17);
+      frames.push(await named(page, colours));
+    }
+    return frames;
+  }
+  const seenOf = (frames, slug) => frames.map((names) => names[slug]).filter(Boolean);
+
+  for (const theme of ["light", "dark"]) {
+    test(`with a mouse it goes as it was, in the colours and the size of a town that is pointed at, in the ${theme} @desktop`, async ({ page, isMobile }) => {
+      test.skip(isMobile, "there is nothing to point with on a phone");
+      await page.emulateMedia({ colorScheme: theme });
+      const errors = await openMoving(page, "/places/");
+      await settle(page);
+      const colours = PILLS[theme];
+      const at = (slug) => page.evaluate((wanted) => { const { centre } = loadedTownBySlug(wanted); return placesMap3d.map.place(centre.lon, centre.lat); }, slug);
+      const [epping, loughton] = [await at("epping"), await at("loughton")];
+      const away = () => page.mouse.move(4, 300);
+      const pointAt = async (spot) => { await page.mouse.move(...spot); return (await watch(page, colours, 900)); };
+      const there = (await pointAt(epping)).at(-1).epping;
+      expect(there.look).toBeGreaterThan(0.9);
+      expect(there.strong).toBe(1);
+
+      // Every frame from when the pointer leaves until there is nothing of it.
+      const goes = (frames, slug) => {
+        const seen = seenOf(frames, slug);
+        expect(seen.length, `${slug}: frames in which it fades`).toBeGreaterThan(4);
+        expect(seen.filter(({ strong }) => strong < 0.9).length, `${slug}: it fades`).toBeGreaterThan(2);
+        expect(frames.at(-1)[slug], `${slug}: gone in the end`).toBeUndefined();
+        for (const { look, strong } of seen) expect(look, `${slug}: the colour of its pill with ${strong} of it there`).toBeGreaterThan(0.8);
+        return seen;
+      };
+      await away();
+      for (const { large, strong } of goes(await watch(page, colours), "epping")) expect(large / there.large, `its size with ${strong} of it there`).toBeGreaterThan(0.9);
+
+      // From one town straight to the next: the one goes, the other comes, and neither is ever plain.
+      await pointAt(epping);
+      await page.mouse.move(...loughton);
+      const change = await watch(page, colours);
+      goes(change, "epping");
+      for (const { look } of seenOf(change, "loughton")) expect(look, "the next town's name as it comes").toBeGreaterThan(0.8);
+      expect(change.at(-1).loughton.strong).toBe(1);
+
+      // Back on a town whose name is still going: it comes back as it went.
+      await away();
+      const start = await watch(page, colours, 80);
+      expect(start.at(-1).loughton.strong).toBeLessThan(0.9);
+      await page.mouse.move(...loughton);
+      const again = await watch(page, colours);
+      for (const { look } of [...seenOf(start, "loughton"), ...seenOf(again, "loughton")]) expect(look, "a name that comes back").toBeGreaterThan(0.8);
+      expect(again.at(-1).loughton.strong).toBe(1);
+      await away();
+      goes(await watch(page, colours), "loughton");
+
+      // And the same from the list of towns.
+      await page.locator('.forest-about [data-forest-town="epping"]').hover();
+      expect((await watch(page, colours, 900)).at(-1).epping.look).toBeGreaterThan(0.9);
+      await away();
+      goes(await watch(page, colours), "epping");
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("on a phone, where it stays, it turns back softly once the finger has gone on to move the map", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "with a mouse the names come and go");
+    const errors = await openMoving(page, "/places/");
+    await settle(page);
+    const colours = PILLS.light;
+    await expect.poll(async () => { await page.clock.fastForward(100); return (await named(page, colours)).loughton?.strong; }).toBe(1);
+    expect((await named(page, colours)).loughton.look).toBeLessThan(0.1);
+    const [x, y, w, h] = await page.evaluate(() => placesMap3d.map.state.names.find(({ slug }) => slug === "loughton").box);
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, points) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([px, py]) => ({ x: px, y: py, id: 0 })) });
+    await send("touchStart", [[x + w / 2, y + h / 2]]);
+    const held = await watch(page, colours, 300);
+    expect(held.at(-1).loughton.look).toBeGreaterThan(0.9);
+    await send("touchMove", [[x + w / 2, y + h / 2 + 14]]);
+    const looks = [held.at(-1), ...(await watch(page, colours, 900))].map((names) => names.loughton.look);
+    await send("touchEnd", []);
+    expect(looks.at(-1)).toBeLessThan(0.1);
+    looks.slice(1).forEach((look, i) => expect(looks[i] - look, `frame ${i + 1} of the way back`).toBeLessThan(0.4));
+    expect(errors).toEqual([]);
+  });
+});
