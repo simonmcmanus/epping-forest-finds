@@ -17,7 +17,9 @@ test("every walk with a route on the land is given a colour of its own", async (
   const W = await forest();
   const { layWalks } = await engine("story/walk-lines.js");
   const list = [...real.map(({ route = [] }) => ({ line: route })), { line: [] }, { line: [[1, 50], [1.001, 50.001]] }];
+  list.push({ at: [list[0].line[0][0], list[0].line[0][1]], line: [] });
   layWalks(W, list);
+  assert.equal(list.pop().near, true);
   const shown = list.filter((walk) => walk.shown);
   assert.ok(shown.length >= 20, `${shown.length} walks are on the land`);
   assert.equal(new Set(shown.map((walk) => walk.colour)).size, shown.length);

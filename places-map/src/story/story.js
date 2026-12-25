@@ -365,7 +365,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       relight();
     },
     /* `list`: [{ name, at: [lon, lat], line: [[lon, lat, gap]], badge }], or null for none. Each with a route on the land
-       is given `colour` and `shown` */
+       is given `near`, `colour` and `shown` */
     walks(list) {
       listed = list;
       strolls?.show(list);

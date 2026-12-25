@@ -222,9 +222,11 @@ export function colours(own) {
   return given.map((c) => c && hex(c));
 }
 
-/* All of it for a list of walks: each gets `shown` (it has a route on the land) and, if so, `colour` */
+/* All of it for a list of walks: each gets `near` (it starts on the land), `shown` (it has a route on the land) and, if so,
+   `colour` */
 export function layWalks(W, list) {
   const { net, own } = network(list.map((w) => stretches(W, w.line)));
+  for (const w of list) w.near = !!(w.at && W.townOf(xy(...w.at)));
   lanes(net, own);
   colours(own).forEach((colour, i) => {
     list[i].shown = own[i].length > 0;
