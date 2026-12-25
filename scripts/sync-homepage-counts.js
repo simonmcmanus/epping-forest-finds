@@ -3,7 +3,8 @@
 
 /**
  * Rewrites the dataset sizes quoted on the marketing homepage (and in
- * spec-marketing.md, which quotes the same figures) from the real data.
+ * spec-marketing.md, which quotes the same figures) from the real data, and
+ * through scripts/build-home-story.js the scroll story's figures and files.
  *
  * scripts/count-datasets.js reads the numbers and test/home-counts.test.js
  * fails when the page has drifted from them. Between the two there was
@@ -31,6 +32,7 @@ const path = require("node:path");
 
 const { readCounts, formatCount, FEATURE_FILES, TREE_INDEX } = require("./count-datasets.js");
 const { buildInventory } = require("./report/map-inventory.js");
+const story = require("./build-home-story.js");
 
 const ROOT = path.join(__dirname, "..");
 const HOMEPAGE = path.join(ROOT, "index.html");
@@ -127,6 +129,8 @@ function sync({ check = false, root = ROOT } = {}) {
     stale.push(path.relative(root, file.path));
     if (!check) fs.writeFileSync(file.path, after);
   }
+  // The scroll story's figures and data files. A stand-in root, as a test's, has no story to build.
+  if (root === ROOT) stale.push(...story.sync({ check }).stale.filter((file) => !stale.includes(file)));
   return { counts, stale };
 }
 

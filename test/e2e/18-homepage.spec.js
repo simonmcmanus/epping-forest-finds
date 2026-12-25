@@ -89,7 +89,7 @@ test.describe("the marketing homepage", () => {
         }
         return { r: 255, g: 255, b: 255, a: 1 };
       };
-      const targets = [".hero a, .hero button", ".site-head a", ".site-foot a", ".cta-panel a, .cta-panel button", ".inventory-details summary"];
+      const targets = [".hero-stop a", ".site-head a", ".join a, .join button", ".site-foot a", ".cta-panel a, .cta-panel button", ".inventory-details summary"];
       return targets.map((sel) => {
         // The first one actually shown (the inventory summaries are hidden where the groups are always open).
         const el = [...document.querySelectorAll(sel)].find((n) => n.getClientRects().length);
@@ -219,7 +219,7 @@ test.describe("the marketing homepage", () => {
       await page.keyboard.press("Enter");
       await expect(stories.locator('a[href="/nearby/legends/"]')).toBeVisible();
       await expect(stories.locator('[data-inventory-key="literature"]')).toBeHidden();
-      await expect(page.locator(".hero .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
+      await expect(page.locator(".hero-stop .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
     } finally { await context.close(); }
   });
 
@@ -261,16 +261,15 @@ test.describe("the marketing homepage", () => {
     } finally { await context.close(); }
   });
 
-  test("offers one filled call to action in the hero, with the Ledger link secondary", async ({ page }) => {
+  test("keeps the hero to the Ledger link and every later stop to a way into the map", async ({ page }) => {
     await page.goto("/");
-    const hero = page.locator(".hero .cta-btn");
-    await expect(hero).toHaveCount(2);
-    const none = await transparent(page);
-    const filled = await hero.evaluateAll((buttons, none) =>
-      buttons.filter((button) => getComputedStyle(button).backgroundColor !== none).length, none);
-    expect(filled).toBe(1);
-    await expect(hero.filter({ hasText: "Open the map" })).toHaveCSS("background-color", await token(page, "surface"));
-    await expect(hero.filter({ hasText: "Read the latest Ledger" })).toHaveCSS("background-color", await transparent(page));
+    const hero = page.locator(".hero-stop");
+    await expect(hero.getByRole("link", { name: "Open the map" })).toHaveCount(0);
+    await expect(hero.getByRole("link", { name: "Read the latest Ledger →" })).toBeVisible();
+    for (const [stop, href] of [["nature", "/nearby/nature/"], ["food", "/nearby/food/"], ["history", "/nearby/history/"], ["train", "/nearby/transport/"],
+      ["woodford", "/places/woodford/"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["tag", "/nearby/trees/"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
+      await expect(page.locator(`.stop[data-stop="${stop}"] a[href="${href}"]`).first(), stop).toBeVisible();
+    }
   });
 
   test("explains what the app is without needing JavaScript", async ({ browser }) => {
@@ -284,8 +283,8 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, open to everyone. Find ${trees} notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.`);
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#find-trees")).toContainText("Search veteran trees by tag, common or Latin name");
-    await expect(page.locator(".signup-intro")).toContainText("you agree to receive emails from Epping Forest Finds");
-    await expect(page.locator(".hero").getByRole("link", { name: "Open the map" })).toHaveAttribute("href", "/nearby");
+    await expect(page.locator(".signup-intro")).toContainText("agree to receive emails from us: news about the app");
+    await expect(page.locator('.join-stop').getByRole("link", { name: "Open the map" })).toHaveAttribute("href", "/nearby");
 
     await context.close();
   });
@@ -306,19 +305,10 @@ test.describe("the marketing homepage", () => {
   test("states the offline promise, the trees and the cattle", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { name: /Works where your phone doesn’t/i })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Get to know the old trees/i })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Follow the longhorns/i })).toBeVisible();
-    await expect(page.locator(".hero + .counts + .ledger + .signup + .pillars + #find-trees")).toHaveCount(1);
-    await expect(page.locator("#find-trees + #community")).toHaveCount(1);
-    for (const card of await page.locator(".pillars article").all()) {
-      const centred = await card.evaluate(el => {
-        const cardRect = el.getBoundingClientRect();
-        const iconRect = el.querySelector("img").getBoundingClientRect();
-        return Math.abs(iconRect.x + iconRect.width / 2 - cardRect.x - cardRect.width / 2) < 1;
-      });
-      expect(centred).toBe(true);
-    }
+    await expect(page.getByRole("heading", { name: "No signal? Here’s the plan" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Meet the veteran trees" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Track the longhorns live" })).toBeVisible();
+    await expect(page.locator(".story + .home-rest > .counts + .ledger + #find-trees + #community")).toHaveCount(1);
   });
 
   test("groups the map inventory like the app filters and uses the oak-leaf brand mark", { tag: "@desktop" }, async ({ page }) => {
@@ -331,8 +321,8 @@ test.describe("the marketing homepage", () => {
     const headerOnOneLine = await page.locator(".site-head").evaluate(head =>
       [...head.querySelectorAll(".brand span, .head-link")].every(el => el.getClientRects().length === 1 && el.getBoundingClientRect().height < 32));
     expect(headerOnOneLine).toBe(true);
-    await expect(page.locator(".hero-copy > :first-child")).toHaveJSProperty("tagName", "H1");
-    await expect(page.locator(".hero .eyebrow")).toHaveCount(0);
+    await expect(page.locator(".hero-intro > :first-child")).toHaveJSProperty("tagName", "H1");
+    await expect(page.locator(".hero-stop .eyebrow")).toHaveCount(0);
     // Counts come from the data, as the sync script writes them, so a data
     // change does not need this spec edited by hand.
     const inventory = buildInventory();
@@ -465,7 +455,7 @@ test.describe("the marketing homepage", () => {
     test(`the homepage is ${scheme}, with readable text, for a visitor whose colour scheme is ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/");
-      await page.getByRole("button", { name: "Sign up for updates" }).click(); // the error message is text too
+      await page.getByRole("button", { name: "Join the waiting list" }).click(); // the error message is text too
       await expect(page.locator("#formMsg")).toContainText("Please enter your email address.");
       await page.locator("#email").blur();
       const seen = await readContrast(page);
@@ -545,21 +535,13 @@ test.describe("the marketing homepage", () => {
     expect(await photo.evaluate((img) => /** @type {HTMLImageElement} */ (img).currentSrc)).toMatch(/tree-tag-example-(560|813)\.webp$/);
   });
 
-  test("hero offers everyone a way to open the map", async ({ page }) => {
-    await page.goto("/");
-    const link = page.locator(".hero").getByRole("link", { name: "Open the map", exact: true });
-    await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute("href", "/nearby");
-    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(24);
-    await expect(page.locator("main")).not.toContainText(/invite|waitlist|\bbeta\b|\btrial\b|keep me in the loop/i);
-  });
-
   test("snapshot: homepage hero with access links", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.locator(".hero").getByRole("link", { name: "Open the map" })).toBeVisible();
-    await expect.poll(() => page.locator(".hero img").first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
-    await expect(page.locator(".hero")).toHaveScreenshot("homepage-hero-access-links.png");
+    const hero = page.locator(".hero-stop");
+    await expect(hero.getByRole("link", { name: "Read the latest Ledger →" })).toBeVisible();
+    await expect.poll(() => page.locator(".story-still img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect(page).toHaveScreenshot("homepage-hero-access-links.png");
   });
 
   test("snapshot: homepage what's on the map counts", async ({ page }) => {
@@ -601,52 +583,37 @@ test.describe("the marketing homepage", () => {
     await expect(page).toHaveURL(/#signup$/);
     await expect(page.locator("#signupForm")).toBeInViewport();
     await expect(page.locator("main")).not.toContainText(/launch news|early tester|when they launch/i);
-    await expect(page.locator(".signup-intro")).toContainText("weekly Epping Forest Ledger updates");
-    await expect(page.getByRole("button", { name: "Sign up for updates" })).toBeVisible();
-    await expect(page.locator("#signupConsent")).toHaveText("By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.");
+    await expect(page.locator(".signup-intro")).toContainText("the weekly Epping Forest Ledger");
+    await expect(page.getByRole("button", { name: "Join the waiting list" })).toBeVisible();
+    await expect(page.locator("#signupConsent")).toHaveText("By choosing “Join the waiting list”, you join the Epping Forest Finds beta waiting list and agree to receive emails from us: news about the app, and the weekly Epping Forest Ledger.");
     await expect(page.locator("#signup input[type=checkbox]")).toHaveCount(0);
   });
 
-  test("highlights the map inventory then the Ledger before signup", async ({ page }) => {
+  test("lists the map inventory then the Ledger below the story, each section under its own icon", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".signup-intro")).toContainText("weekly Epping Forest Ledger updates.");
-    await expect(page.locator("#signupConsent")).toContainText("weekly Epping Forest Ledger updates.");
-    await expect(page.locator(".hero + .counts + .ledger + .signup")).toHaveCount(1);
-    await expect(page.locator(".signup .card-icon")).toHaveAttribute("src", "assets/home/mail.png");
+    await expect(page.locator(".home-rest > .counts + .ledger")).toHaveCount(1);
     await expect(page.locator(".ledger .card-icon")).toHaveAttribute("src", "assets/home/ledger.png");
     await expect(page.locator(".tag-copy .card-icon")).toHaveAttribute("src", "assets/home/tree-tag.png");
     await expect(page.locator(".offline-how .card-icon")).toHaveAttribute("src", "assets/home/offline.png");
     await expect(page.locator(".faq .card-icon")).toHaveAttribute("src", "assets/home/faq.png");
-    await expect(page.locator("#signupEntry .eyebrow")).toHaveCount(0);
-    // Icons remain centred beside their headings; only the Ledger has an eyebrow.
-    const iconAlignment = await page.locator(".signup .card-head, .ledger .card-head").evaluateAll(heads => heads.map(head => {
+    // The icon stays centred beside its heading, under the eyebrow.
+    const alignment = await page.locator(".ledger .card-head").evaluate(head => {
       const icon = head.querySelector(".card-icon").getBoundingClientRect();
       const heading = head.querySelector("h2").getBoundingClientRect();
-      const eyebrow = head.previousElementSibling?.getBoundingClientRect();
+      const eyebrow = head.previousElementSibling.getBoundingClientRect();
       return {
         besideTitle: icon.right <= heading.left,
         centredOnTitle: Math.abs(icon.top + icon.height / 2 - (heading.top + heading.height / 2)) < 1,
-        flushWithEyebrow: eyebrow ? Math.abs(icon.left - eyebrow.left) < 1 && eyebrow.bottom <= icon.top : null
+        flushWithEyebrow: Math.abs(icon.left - eyebrow.left) < 1 && eyebrow.bottom <= icon.top
       };
-    }));
-    expect(iconAlignment).toEqual([
-      { besideTitle: true, centredOnTitle: true, flushWithEyebrow: true },
-      { besideTitle: true, centredOnTitle: true, flushWithEyebrow: null }
-    ]);
+    });
+    expect(alignment).toEqual({ besideTitle: true, centredOnTitle: true, flushWithEyebrow: true });
     await expect(page.locator(".ledger").getByRole("link", { name: "Read the latest edition →" })).toBeVisible();
-    await expect(page.locator("main > section:last-child")).toHaveClass(/\bfaq\b/);
+    await expect(page.locator(".home-rest > section:last-child")).toHaveClass(/\bfaq\b/);
     await expect(page.locator(".faq")).not.toContainText("Does it drain my battery?");
     await expect(page.locator(".site-foot")).not.toContainText("Map data ©");
     await expect(page.locator(".offline-note")).toContainText("Cattle locations offline");
-    const signupWidths = await page.locator(".signup").evaluate(el => {
-      const style = getComputedStyle(el);
-      const available = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      return [".signup-intro", ".signup-form"].map(selector =>
-        Math.abs(el.querySelector(selector).getBoundingClientRect().width - available));
-    });
-    expect(signupWidths.every(difference => difference < 1)).toBe(true);
-    const ledger = page.locator(".ledger");
-    expect(await ledger.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(24);
+    expect(await page.locator(".ledger").evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(24);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
@@ -700,7 +667,7 @@ test.describe("the marketing homepage", () => {
       await expect.poll(() => shot.locator("figcaption").evaluate(lift)).toBeLessThan(0);
     }
 
-    const card = page.locator(".pillars article").first();
+    const card = page.locator(".ledger");
     await card.scrollIntoViewIfNeeded();
     await expect(card).not.toHaveClass(/\breveal\b/);
     if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
@@ -714,12 +681,12 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
     await expect(page.locator(".reveal")).toHaveCount(0);
     await expect(page.locator(".faq-list")).toHaveCSS("opacity", "1");
-    await expect(page.locator(".hero-copy h1")).toHaveCSS("animation-name", "none");
+    await expect(page.locator(".hero-intro h1")).toHaveCSS("animation-name", "none");
   });
 
   test("explains periodic network requests and stale offline cow positions in copy and search data", async ({ page }) => {
     await page.goto("/");
-    const cattle = page.locator(".pillars article").filter({ hasText: "Follow the longhorns" });
+    const cattle = page.locator('.stop[data-stop="cows"]');
     await expect(cattle).toContainText("Positions refresh while online");
     await expect(cattle).toContainText("last saved positions");
     await expect(page.locator(".how").filter({ hasText: "No signal? Here’s the plan" })).toContainText("offline positions may be out of date");
@@ -733,10 +700,10 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".faq")).not.toContainText("makes no network requests");
   });
 
-  test("uses the longhorn photograph as the accessible hero", async ({ page }) => {
+  test("keeps the longhorn photograph with the longhorns and in the social card", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.locator(".hero-photo img")).toHaveAttribute(
+    await expect(page.locator(".longhorns img")).toHaveAttribute(
       "alt",
       /GPS-collared English Longhorn cattle grazing in Epping Forest/i
     );
@@ -745,12 +712,6 @@ test.describe("the marketing homepage", () => {
       parseFloat(getComputedStyle(h1.querySelector(".h1-tagline")).fontSize)
     ]);
     expect(tagline).toBeLessThan(headline);
-    const captionFlush = await page.locator(".hero-photo").evaluate(figure => {
-      const photo = figure.querySelector("img").getBoundingClientRect();
-      const caption = figure.querySelector("figcaption").getBoundingClientRect();
-      return [caption.left - photo.left, photo.right - caption.right, photo.bottom - caption.bottom].every(gap => Math.abs(gap) < 1);
-    });
-    expect(captionFlush).toBe(true);
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
       "content",
       /assets\/home\/epping-longhorns-social\.jpg$/
@@ -773,7 +734,7 @@ test.describe("the marketing homepage", () => {
     expect(manifest).toBe(0);
   });
 
-  test("loads its own assets without fetching app code, icons or data", async ({ page }) => {
+  test("loads its own assets and the map's still picture, without fetching app code, icons or data", async ({ page }) => {
     const requests = [];
     page.on("request", request => requests.push(new URL(request.url()).pathname));
     await page.goto("/");
@@ -788,16 +749,17 @@ test.describe("the marketing homepage", () => {
       // cookie-consent.js is the one deliberate exception: a small shared, non-app file at the
       // site root (not under css/js, which stay app-only) that every page loads alike -- see
       // spec.md "Google tag (gtag.js) and the cookie-consent banner".
-      expect(pathname === "/cookie-consent.js" || /^\/assets\/home\//.test(pathname)).toBe(true);
+      // The one approved exception (spec/spec-marketing.md §5): the 3D map's own pictures.
+      expect(pathname === "/cookie-consent.js" || /^\/(assets\/home|data\/places-map)\//.test(pathname), pathname).toBe(true);
     }
-    await expect(page.locator(".hero-photo img")).toBeVisible();
+    await expect(page.locator(".story-still img")).toBeVisible();
     // Only rendered images: the app screenshot for the other colour scheme is display:none and never fetched.
     for (const image of await page.locator('img[loading="lazy"]:visible').all()) {
       await image.scrollIntoViewIfNeeded();
       await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
     }
     await expect.poll(() => page.locator("img:visible").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0))).toBe(true);
-    expect(requests.filter(path => /^\/(js|css|data)\//.test(path))).toEqual([]);
+    expect(requests.filter(path => /^\/(js|css|data)\//.test(path) && !path.startsWith("/data/places-map/"))).toEqual([]);
   });
 
   test("points search engines at itself and links onward to the app and the ledger", async ({ page }) => {
@@ -838,6 +800,7 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#latestLedgerLink")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
     await expect(page.locator(".ledger-archive-link")).toHaveAttribute("href", "/reports/");
     await expect(page.locator(".hero-ledger-link")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
+    await expect(page.getByRole("link", { name: "See a sample" })).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
     for (const [title, section] of [["The Belgian Brewer", "businesses"], ["Water mains replacement", "road"], ["Apple Day", "event"]]) {
       await expect(preview.getByRole("link", { name: title })).toHaveAttribute("href", `/reports/epping-forest-ledger-2026-10-11.html#${section}`);
     }
@@ -849,10 +812,10 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     const heading = page.locator("#confirmationHeading");
     await expect(heading).toBeVisible();
-    await expect(heading).toHaveText("You\u2019re signed up");
+    await expect(heading).toHaveText("You\u2019re on the waiting list");
     await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
@@ -868,7 +831,7 @@ test.describe("the marketing homepage", () => {
 
   test("snapshot: homepage sign-up, empty email", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Please enter your email address.");
     await signupMessageShot(page, "homepage-signup-empty-email.png");
   });
@@ -876,7 +839,7 @@ test.describe("the marketing homepage", () => {
   test("snapshot: homepage sign-up, invalid email", async ({ page }) => {
     await page.goto("/");
     await page.fill("#email", "not-an-email");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Please enter a valid email address.");
     await signupMessageShot(page, "homepage-signup-invalid-email.png");
   });
@@ -891,7 +854,7 @@ test.describe("the marketing homepage", () => {
     try {
       await page.goto("/");
       await page.fill("#email", "walker@example.com");
-      await page.getByRole("button", { name: "Sign up for updates" }).click();
+      await page.getByRole("button", { name: "Join the waiting list" }).click();
       await expect(page.locator("#formMsg")).toHaveText("Sending…");
       await expect(page.locator("#signupForm")).toHaveAttribute("aria-busy", "true");
       await signupMessageShot(page, "homepage-signup-sending.png");
@@ -904,7 +867,7 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"Something went wrong. Please try again."}' }));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Something went wrong. Please try again.");
     await expect(page.locator("#signupForm")).not.toHaveAttribute("aria-busy", "true");
     await signupMessageShot(page, "homepage-signup-server-error.png");
@@ -914,13 +877,13 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.abort("failed"));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Couldn't reach the server. Please try again.");
     await signupMessageShot(page, "homepage-signup-network-error.png");
   });
 
   for (const reducedMotion of ["reduce", "no-preference"]) {
-    test(`replaces the signup form with a focused "You’re signed up" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
+    test(`replaces the signup form with a focused "You’re on the waiting list" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
       let payload;
       await page.route("**/api/subscribe", route => {
@@ -929,15 +892,15 @@ test.describe("the marketing homepage", () => {
       });
       await page.goto("/");
       await page.fill("#email", "walker@example.com");
-      await page.getByRole("button", { name: "Sign up for updates" }).click();
+      await page.getByRole("button", { name: "Join the waiting list" }).click();
 
       const confirmation = page.locator("#signupConfirmation");
       await expect(confirmation).toBeVisible();
       await expect(page.locator("#signupEntry")).toBeHidden();
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
-      await expect(page.locator("#confirmationHeading")).toHaveText("You’re signed up");
-      await expect(confirmation).toContainText("Thanks. You’ll get the weekly Epping Forest Ledger from Epping Forest Finds, and news about the app. You can unsubscribe from any email.");
+      await expect(page.locator("#confirmationHeading")).toHaveText("You’re on the waiting list");
+      await expect(confirmation).toContainText("Thanks. We’ll email you when there’s a place in the beta. You’ll get the weekly Epping Forest Ledger from Epping Forest Finds, and news about the app. You can unsubscribe from any email.");
       await expect(confirmation).toContainText("unsubscribe from any email");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");
@@ -966,7 +929,7 @@ test.describe("the marketing homepage", () => {
     });
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#signupForm")).toHaveAttribute("aria-busy", "true");
     await expect(page.locator("#signupForm button")).toBeDisabled();
     await expect(page.locator("#signupConfirmation")).toBeHidden();
@@ -980,14 +943,14 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.abort());
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toContainText("Couldn't reach the server");
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#email")).toHaveValue("walker@example.com");
     await expect(page.locator("#signupForm button")).toBeEnabled();
     await expect(page.locator("#signupForm")).not.toHaveAttribute("aria-busy", "true");
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#signupConfirmation")).toBeVisible();
   });
 
@@ -1022,7 +985,7 @@ test.describe("the app's own URL", () => {
 });
 
 for (const [label, url] of [["homepage", "/"], ["ledger", "/reports/epping-forest-ledger-2026-10-10.html"]]) {
-  for (const [screen, width, deviceScaleFactor, candidate] of [["phone", 390, 1, 480], ["retina desktop", 1280, 2, 960]]) {
+  for (const [screen, width, deviceScaleFactor] of [["phone", 390, 1], ["retina desktop", 1280, 2]]) {
     test(`${label} downloads one appropriately sized cow photo on ${screen}`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor });
       const page = await context.newPage();
@@ -1031,7 +994,10 @@ for (const [label, url] of [["homepage", "/"], ["ledger", "/reports/epping-fores
         if (/epping-longhorns.*\.(jpg|webp)$/.test(request.url())) photos.push(request.url());
       });
       await page.goto(url);
-      const photo = page.locator(".hero-photo img");
+      const home = label === "homepage";
+      const candidate = deviceScaleFactor === 1 ? 480 : home ? 768 : 960;
+      const photo = page.locator(home ? ".longhorns img" : ".hero-photo img");
+      await photo.scrollIntoViewIfNeeded();
       await expect(photo).toBeVisible();
       await expect.poll(() => photo.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
       expect(await photo.evaluate(img => img.currentSrc)).toContain(`epping-longhorns-${candidate}.webp`);
@@ -1140,8 +1106,8 @@ for (const [state, status, answer, colorScheme] of [
       });
       await page.goto("/");
       await page.fill("#email", status === 200 ? "walker@example.com" : "not-an-email");
-      await page.getByRole("button", { name: "Sign up for updates" }).click();
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(answer.ok ? "You’re signed up" : "Be in the know");
+      await page.getByRole("button", { name: "Join the waiting list" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(answer.ok ? "You’re on the waiting list" : "Be one of the first in");
       if (answer.error) await expect(page.getByRole("alert")).toHaveText(answer.error);
       await expect(page.getByRole("link", { name: "Back to the homepage" })).toBeVisible();
       await expect(page).toHaveScreenshot(`homepage-signup-nojs-${state.replace(" ", "-")}${dark ? "-dark" : ""}.png`, { fullPage: true });

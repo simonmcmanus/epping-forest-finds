@@ -67,8 +67,7 @@
       var editionUrl = new URL(edition.getAttribute("href"), window.location.origin + "/reports/").pathname;
       var date = edition.querySelector(".report-name");
       latestLink.href = editionUrl;
-      var heroLink = document.querySelector(".hero-ledger-link");
-      if (heroLink) heroLink.href = editionUrl;
+      document.querySelectorAll(".hero-ledger-link, .ledger-sample-link").forEach(function (link) { link.href = editionUrl; });
       return fetch(editionUrl).then(function (response) {
         if (!response.ok) throw new Error("Latest edition unavailable");
         return response.text();
@@ -115,10 +114,10 @@
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   var targets = document.querySelectorAll([
-    "main > section:not(.hero) > h2",
+    ".home-rest > section > h2",
     ".section-intro", ".counts-intro", ".tag-copy > p",
-    ".app-shot img", ".app-shot figcaption", ".tag-feature img", ".pillars article",
-    ".map-inventory", ".signup", ".steps li", ".offline-note",
+    ".app-shot img", ".app-shot figcaption", ".tag-feature img",
+    ".map-inventory", ".steps li", ".offline-note",
     ".faq-list", ".ledger"
   ].join(","));
 

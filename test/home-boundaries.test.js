@@ -44,3 +44,13 @@ test("the homepage keeps a no-script Ledger route while its latest preview stays
   assert.match(html, /class="ledger-archive-link" href="\/reports\/"/);
   assert.doesNotMatch(script, /\/(?:js|css|data)\//);
 });
+
+// The one approved exception (spec/spec-marketing.md §5): the story's 3D forest is the map's own pictures, and the still
+// that stands in for it. Never the app's code or styles.
+test("the homepage borrows nothing from the app but the 3D map's pictures", () => {
+  for (const file of ["index.html", "assets/home/story.js", "assets/home/story.css", "assets/home/home.js", "assets/home/home.css"]) {
+    const source = fs.readFileSync(path.join(ROOT, file), "utf8");
+    const borrowed = source.match(/["'(\s]\/?(?:js|css|data)\/[\w./-]*/g) || [];
+    assert.deepEqual(borrowed.map((found) => found.slice(1)).filter((found) => !found.startsWith("/data/places-map/")), [], file);
+  }
+});
