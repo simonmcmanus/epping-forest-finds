@@ -4095,11 +4095,20 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
 test.describe("The edge of a raised town from close to", () => {
   test.use({ deviceScaleFactor: 1 });
 
-  // How high the cut side of the land is in the clear part of the map, in pixels: the most of it, or null where there is none.
+  // How high the cut side of the land is in the clear part of the map, in pixels: the most of it, or null where there is none. Looked at all along the
+  // outline; what is behind the camera has its foot over its top.
   const edgeOf = (page) => page.evaluate(`(() => {
     const [left, top, right, bottom] = (${clearPart})();
     const { land: [ring], foot: [foot] } = placesMap3d.map.state;
-    const high = ring.flatMap(([x, y], i) => (x > left && x < right && y > top && y < bottom ? [foot[i][1] - y] : []));
+    const high = ring.flatMap(([x, y], i) => {
+      const j = (i + 1) % ring.length;
+      const [a, b] = [foot[i][1] - y, foot[j][1] - ring[j][1]];
+      if (a <= 0 || b <= 0) return [];
+      return Array.from({ length: 24 }, (_, k) => k / 24).flatMap((u) => {
+        const at = [x + (ring[j][0] - x) * u, y + (ring[j][1] - y) * u];
+        return at[0] > left && at[0] < right && at[1] > top && at[1] < bottom ? [a + (b - a) * u] : [];
+      });
+    });
     return high.length ? Math.max(...high) : null;
   })()`);
   // Places all over the raised town's land, a third of a map unit apart: those inside its outline while all of it is in view.
