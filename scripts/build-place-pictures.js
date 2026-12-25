@@ -35,16 +35,18 @@ const FACES = {
   "engine-house": [0, 0, 88, 100],
 };
 
+const landmarks = async () => (await engine("monuments.js")).MARKS;
 // Every landmark that has a page of its own in the app. One that opens its town is no place.
-const table = async () => (await engine("monuments.js")).MARKS
+const table = (marks) => marks
   .filter(({ link }) => link.startsWith("/find/") || link.startsWith("/nearby#place="))
   .map(({ id, link }) => [link, [id, ...(FACES[id] || [])]]);
 
-async function withTable(source) {
+// js/categories.js with the table for these landmarks in it.
+function withTable(source, marks) {
   const [before, rest] = source.split(START);
   const after = rest && rest.split(END)[1];
   if (after === undefined) throw new Error("js/categories.js has no place for the table");
-  const lines = (await table()).map(([link, painting]) => `  ${JSON.stringify(link)}: ${JSON.stringify(painting).replaceAll(",", ", ")},\n`);
+  const lines = table(marks).map(([link, painting]) => `  ${JSON.stringify(link)}: ${JSON.stringify(painting).replaceAll(",", ", ")},\n`);
   return `${before}${START}const PLACE_PAINTINGS = {\n${lines.join("")}};\n${END}${after}`;
 }
 
@@ -55,7 +57,7 @@ async function paint(wanted) {
   try {
     const page = await browser.newPage();
     fs.mkdirSync(OUT, { recursive: true });
-    for (const [, [id]] of await table()) {
+    for (const [, [id]] of table(await landmarks())) {
       if (wanted.length && !wanted.includes(id)) continue;
       const source = `data:image/webp;base64,${fs.readFileSync(path.join(FROM, `${id}.webp`)).toString("base64")}`;
       const made = await page.evaluate(smaller, { source, side: maxSide, most: maxFileBytes });
@@ -119,9 +121,9 @@ async function smaller({ source, side, most }) {
 async function main() {
   const [flag, ...wanted] = process.argv.slice(2);
   const source = fs.readFileSync(TABLE, "utf8");
-  fs.writeFileSync(TABLE, await withTable(source));
+  fs.writeFileSync(TABLE, withTable(source, await landmarks()));
   if (flag === "--paint") await paint(wanted);
 }
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exit(1); });
-module.exports = { table, withTable };
+module.exports = { withTable };

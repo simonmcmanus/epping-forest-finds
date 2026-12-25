@@ -5202,6 +5202,8 @@ body.nearby-missing-open { overflow: hidden; }
 }
 .panel-header > .inspector-title-emoji[hidden] { display: none; }
 .panel-header > .inspector-title-emoji .app-icon { width: 100%; height: 100%; aspect-ratio: 1; object-fit: contain; }
+/* Beside the title, which is centred against it, a long building is centred too. */
+.panel-header > .inspector-title-emoji .app-icon.place-painting { object-position: center; }
 /* Small header icon (Search, Community, Settings): half the sign size, centred in the same icon box so the title column does not move. */
 .panel-header > .inspector-title-emoji .app-icon.title-icon-sm { width: var(--panel-icon-sm); height: var(--panel-icon-sm); }
 /* The black Epping Forest sign vanishes on the dark panel: a thin light edge and a soft glow lift it without changing its size. */
