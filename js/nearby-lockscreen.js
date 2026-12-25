@@ -1,7 +1,7 @@
-// What is near you on the iPhone's lock screen, when not on a walk (spec/spec-native.md "Nearby on the lock screen"): the
-// sheet that asks, the switch in Settings and the trees, places and walks the native side chooses from while the phone is locked. Everything
-// here does nothing unless Native.walkActivity exists and the phone supports Live Activities, so the website and Android are
-// unchanged. Loaded after walk-lockscreen.js; wired by app.js (wireNearbyLockScreen).
+// What is near you on the lock screen of the iPhone or Android app, when not on a walk (spec/spec-native.md "Nearby on the
+// lock screen"): the sheet that asks, the switch in Settings and the trees, places and walks the native side chooses from
+// while the phone is locked. Everything here does nothing unless Native.walkActivity exists and the phone supports the card,
+// so the website is unchanged. Loaded after walk-lockscreen.js; wired by app.js (wireNearbyLockScreen).
 //
 // nearbyLockStart() and nearbyLockStop() are the only places the card is started and stopped.
 
@@ -114,7 +114,7 @@ function nearbyLockMaybeAsk() {
     id: NEARBY_LOCK_SHEET_ID,
     title: "Show what is near you on your lock screen?",
     body: "See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.",
-    small: "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
+    small: lockScreenPrivacyText("Location stays on for up to 3 hours. The card sends it only when you verify a tree."),
   }, (accepted) => {
     if (accepted) nearbyLockStart();
     else nearbyLockStore({ choice: "off" });

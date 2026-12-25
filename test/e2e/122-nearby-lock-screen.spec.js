@@ -101,6 +101,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await openNearby(page);
     await expect(sheet(page)).toContainText("See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.");
     await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. The card sends it only when you verify a tree.");
+    await expect(sheet(page)).not.toContainText("home screen widget");
     await accept(page);
     const [{ list }] = await calls(page, "startNearby");
     expect(list).toMatchObject({ v: 2, coins: true });
@@ -471,7 +472,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect(page.locator("#inspectorBody")).toContainText(tree.tag);
   });
 
-  test("the website and the Android app show none of it", async ({ page }) => {
+  test("the website shows none of it", async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation(HERE);
     await openNearby(page, { shim: false });
@@ -480,14 +481,15 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect(sheet(page)).toHaveCount(0);
     await openSettings(page);
     await expect(row(page)).toHaveCount(0);
-    const context = await page.context().browser().newContext({ serviceWorkers: "block" });
-    const android = await context.newPage();
-    await openNearby(android, { platform: "android" });
-    await waitForUiToSettle(android);
-    await expect(sheet(android)).toHaveCount(0);
-    await openSettings(android);
-    await expect(row(android)).toHaveCount(0);
-    await context.close();
+  });
+
+  test("the Android app asks about showing what is near on the lock screen", async ({ page }) => {
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation(HERE);
+    await openNearby(page, { platform: "android" });
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. The card sends it only when you verify a tree. If you use the home screen widget, it keeps your last position.");
   });
 });
 

@@ -33,7 +33,8 @@ public final class StateStore {
     /**
      * Keeps a position for the widget. {@code live} is for something that is following the reader: the widget says
      * "live" instead of the time while the fix is under 2 minutes old. Follow it with
-     * {@link ForestWidgetProvider#updateAll}. A position older than the one held is ignored.
+     * {@link ForestWidgetProvider#updateAll}. A position older than the one held is ignored, as is one that is not live
+     * while the held one is live and under 2 minutes old.
      */
     public static void saveFix(Context context, double lat, double lon, long at, boolean live) {
         saveFix(context, lat, lon, -1, at, live);
@@ -42,7 +43,7 @@ public final class StateStore {
     /** As above, with the accuracy in metres; only an accurate fix says "Here" or offers Verify. */
     public static synchronized void saveFix(Context context, double lat, double lon, double accuracy, long at, boolean live) {
         LocationFix held = fix(context);
-        if (held != null && at < held.at) return;
+        if (held != null && (at < held.at || !live && held.isLive(System.currentTimeMillis()))) return;
         LocationFix next = new LocationFix(lat, lon, accuracy, at, live);
         SharedPreferences.Editor edit = preferences(context).edit().putString(KEY_FIX, write(next));
         // Warmer and colder compare with where the reader was before their last real move, not the last reading.
