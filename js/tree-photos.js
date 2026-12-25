@@ -233,6 +233,17 @@ function treePhotoEl(html) {
 
 let treePhotoOpened = 0;
 
+// Says what happened to a photo. It sits on <body>, outside the tree page's section (which is redrawn) and is there, empty,
+// before anything is written in it.
+function treePhotoStatus() {
+  let status = document.querySelector("body > [data-photo-status]");
+  if (!status) {
+    status = treePhotoEl(`<p class="sr-only" role="status" data-photo-status></p>`);
+    document.body.append(status);
+  }
+  return status;
+}
+
 /**
  * Opens the dialog, on a history entry of its own (the same address), so Back closes it and nothing else; closing it any
  * other way steps back off that entry. `screen.close()` is safe to call twice; `screen.onClose` collects what has to be let go.
@@ -249,11 +260,13 @@ function treePhotoOpenScreen({ key, title, closeLabel, opener }) {
     pushed = true;
   } catch {}
   let open = true;
+  treePhotoStatus().textContent = "";
   const dialog = treePhotoEl(`<dialog class="tree-camera" aria-labelledby="treeCameraTitle"><div class="tree-camera-top"><button type="button" class="button button-ghost button-small" data-camera-close>${closeLabel}</button><h2 class="tree-camera-title" id="treeCameraTitle">${escapeHtml(title)}</h2></div><div class="tree-camera-view"></div><div class="tree-camera-bar"></div></dialog>`);
   const screen = {
     key, dialog, closed: false, onClose: [], urls: [],
     view: dialog.querySelector(".tree-camera-view"),
     bar: dialog.querySelector(".tree-camera-bar"),
+    announce: "", // what to say once the dialog has gone: the page behind a modal is not read while it is up
     url(blob) { const url = URL.createObjectURL(blob); this.urls.push(url); return url; },
     close() {
       if (this.closed) return;
@@ -273,6 +286,7 @@ function treePhotoOpenScreen({ key, title, closeLabel, opener }) {
       if (dialog.open && dialog.close) dialog.close();
       dialog.remove();
       if (treePhotoScreen === this) treePhotoScreen = null;
+      if (this.announce) treePhotoStatus().textContent = this.announce;
       // The section may have been repainted meanwhile: fall back to its own button.
       const target = opener && opener.isConnected ? opener : treePhotoSections(key)[0]?.querySelector("[data-tree-photo-take]");
       if (target) target.focus({ preventScroll: true });
@@ -456,6 +470,7 @@ async function openTreeCamera(key, name, opener) {
     try {
       await treePhotoAdd({ id: `${takenAt}-${Math.random().toString(36).slice(2, 10)}`, tree: key, takenAt, ...picture });
       await treePhotosRefresh(key);
+      screen.announce = "Photo saved";
       screen.close();
     } catch {
       if (screen.closed) return;
@@ -576,6 +591,7 @@ async function openTreePhoto(key, name, id, opener) {
       await treePhotoDelete(id);
       await Native.clearSharedFiles();
       await treePhotosRefresh(key);
+      screen.announce = "Photo deleted";
       screen.close();
     } catch {
       armed = false;
