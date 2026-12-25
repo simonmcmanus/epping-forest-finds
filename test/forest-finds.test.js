@@ -1156,6 +1156,7 @@ globalThis.__forestFindsTest = {
   communityRefreshFeatures,
   settingsNotInBeta,
   communityNudgeCueText,
+  nearbyLockList,
   communityProximityTier,
   communityQuietSub,
   communityPendingScore,
@@ -1176,6 +1177,10 @@ globalThis.__forestFindsTest = {
   pointsCurrencyShimmerHtml,
   pointsCurrencyBackHtml,
   pointsHudSparkPlan,
+  pointsHudHoverPoint,
+  pointsHudPopKeyframes,
+  pointsHudLeafPlan,
+  pointsHudStreamPlan,
   communityPointsChipHtml,
   communityIcon,
   pointsHudFormat,
@@ -1186,8 +1191,6 @@ globalThis.__forestFindsTest = {
   pointsHudCountStart,
   pointsHudCountValue,
   pointsHudCountRetarget,
-  pointsHudFlightKeyframes,
-  pointsHudBurstPlan,
   pointsHudPieceKeyframes,
   pointsHudState,
   pointsHudTotal,
@@ -1203,6 +1206,7 @@ globalThis.__forestFindsTest = {
   pointsHudResolveIdentity,
   pointsHudRingScale,
   badgeMomentStep,
+  badgeMomentState,
   badgeMomentRankIndex,
   badgeMomentList,
   badgeMomentContent,
@@ -22131,6 +22135,26 @@ function setCommunityOverlayRaw(generatedAt, entries) {
   app.communityRefreshStatusSlots();
 }
 
+test("each tree on the lock screen carries the coins a verify of it pays", () => {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  app.state.trees = [1, 2, 3].map((n) => ({ id: n, tagNumber: 1000 + n, commonName: "Oak", ...makePoint(app, 51.6612 + n / 10000, 0.0431) }));
+  const stored = app.localStorage.getItem("ff-community-local-v1");
+  setCommunityOverlay(5, { "tree:2": { s: "verified", n: 1 } });
+  app.communityWriteLocal({ "tree:3": { status: "NOT_HERE" } });
+  const inputs = { here, treesOn: true, placeFilters: [], walksMember: false, withinMetres: 500, verified: new Set() };
+  const coins = (list) => Array.from(list.trees, (tree) => tree.coins);
+  // Nobody has checked the first (verify and first check), one person the second (verify and confirmation), and for
+  // the third, already reported here, the card offers no coins, matching the Nearby list.
+  assert.deepEqual(coins(app.nearbyLockList({ ...inputs, coins: true })), [2, 2, undefined]);
+  assert.deepEqual(coins(app.nearbyLockList({ ...inputs, coins: false })), [undefined, undefined, undefined]);
+  setCommunityOverlay(6, { "tree:1": { s: "questioned", st: "NOT_HERE", n: 1 } });
+  app.communityWriteLocal({});
+  assert.equal(app.nearbyLockList({ ...inputs, coins: true }).trees[0].coins, 1);
+  if (stored === null) app.localStorage.removeItem("ff-community-local-v1"); else app.localStorage.setItem("ff-community-local-v1", stored);
+  setCommunityOverlay(0, {});
+});
+
 test("a tree is high value only while checking it could still earn this walker something", () => {
   const base = { enabled: true, target: "tree:1", loaded: true, entry: undefined, reported: false };
   const kind = (over) => app.communityHighValueKind({ ...base, ...over });
@@ -24289,7 +24313,8 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   const realGetById = doc.getElementById;
   const realCreate = doc.createElement;
   const realReadyState = doc.readyState;
-  doc.getElementById = (id) => ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, communityAnnounce: communityAnnouncer, communityAccount: accountHost, reportToggle: tab })[id] || realGetById.call(doc, id);
+  // The shared stub answers any id with an element, so say outright that no beta welcome is on screen.
+  doc.getElementById = (id) => (id === "betaWelcomeOverlay" ? null : ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, communityAnnounce: communityAnnouncer, communityAccount: accountHost, reportToggle: tab })[id] || realGetById.call(doc, id));
   doc.createElement = (tag) => makeNode(tag);
   doc.readyState = "complete";
   const realViewport = [win.innerWidth, win.innerHeight, win.matchMedia];
@@ -24321,8 +24346,19 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
     shown: () => parts[".nav-points-num"].textContent,
     shownNumber: () => Number(parts[".nav-points-num"].textContent.replace(/,/g, "")),
     accessibleText: () => parts[".nav-points-text"].textContent,
-    chips: () => layer.children.filter((node) => node.className !== "points-hud-coin"),
-    coins: () => layer.children.filter((node) => node.className === "points-hud-coin"),
+    chips: () => layer.children.filter((node) => /\bpoints-hud-chip\b/.test(node.className)),
+    coins: () => layer.children.filter((node) => /\bpoints-hud-coin\b/.test(node.className)),
+    heroes: () => layer.children.filter((node) => /\bpoints-hud-hero\b/.test(node.className)),
+    streams: () => layer.children.filter((node) => /\bpoints-hud-stream\b/.test(node.className)),
+    leaves: () => layer.children.filter((node) => node.className === "points-hud-leaf"),
+    ripples: () => layer.children.filter((node) => node.className === "points-hud-ripple"),
+    veils: () => layer.children.filter((node) => node.className === "points-hud-veil"),
+    rays: () => layer.children.filter((node) => node.className === "points-hud-rays"),
+    // Lands every coin that carries an earn (the leaf pop's big coin, or the treasure's first small one), oldest first.
+    land(count = Infinity) {
+      const carriers = animations.filter((a) => a.state === "running" && a.node.parent === layer && (/\bpoints-hud-hero\b/.test(a.node.className) && !/--treasure/.test(a.node.className) || a.node.className.includes("points-hud-stream") && a.node === fx.streams()[0]));
+      carriers.slice(0, count).forEach((a) => a.finish());
+    },
     pieces: () => parts[".nav-points-burst"].children.filter((node) => node.className === "nav-points-piece"),
     sparks: () => parts[".nav-points-burst"].children.filter((node) => node.className === "nav-points-spark"),
     coinLayers: () => parts[".nav-points-coin-slot"].children,
@@ -24424,9 +24460,9 @@ async function withPointsHud(options, body) {
 }
 
 const chipTexts = (fx) => fx.chips().map((chip) => chip.textContent);
-// The centre a chip's animation starts and ends on, read from its transform: where it pops, and where it lands.
-const chipPath = (fx, index = 0) => {
-  const frames = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin"))[index].keyframes;
+// The centre the big coin's animation starts and ends on, read from its transform: where it springs, and where it lands.
+const coinPath = (fx, index = 0) => {
+  const frames = fx.animations.filter((a) => /\bpoints-hud-hero\b/.test(a.node.className))[index].keyframes;
   const at = (frame) => frame.transform.match(/^translate\(([\d.-]+)px, ([\d.-]+)px\)/).slice(1).map(Number);
   return { from: at(frames[0]), to: at(frames[frames.length - 1]) };
 };
@@ -24476,7 +24512,7 @@ test("the total is absent at zero and turns up gold as the first point lands", a
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.equal(fx.root.hidden, false, "it arrives with the chip");
     assert.ok(fx.isZero(), "it waits for the chip like the number does");
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     assert.equal(fx.isZero(), false, "the first point turns it gold as it lands");
     fx.settle();
     assert.equal(fx.shown(), "1");
@@ -24494,24 +24530,23 @@ test("a first verify within range flies a +1 chip from the pressed button to the
     const entry = await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.equal(entry.status, "VERIFIED", "the report is saved whatever the celebration does");
     assert.deepEqual(chipTexts(fx), ["+1"]);
-    const { from, to } = chipPath(fx);
-    assert.deepEqual(from, [140, 624], "the chip pops at the centre of the button that was pressed");
+    const { from, to } = coinPath(fx);
+    assert.deepEqual(from, [140, 624], "the coin springs from the centre of the button that was pressed");
     assert.deepEqual(to, [328, 750], "and lands on the points total");
-    assert.equal(fx.shown(), "4", "the total waits for the chip");
+    assert.equal(fx.shown(), "4", "the total waits for the coin");
     assert.ok(fx.celebrating());
-    assert.equal(fx.pieces().length, 0, "no confetti until the chip lands");
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
-    assert.equal(fx.chips().length, 0, "the chip is gone once it lands");
+    assert.equal(fx.ringAnimations().length, 0, "no ring behind the total until the coin lands");
+    fx.land(1);
+    assert.equal(fx.heroes().length, 0, "the coin is gone once it lands");
     assert.equal(fx.bump().length, 1, "the total bumps");
     assert.equal(fx.ringAnimations().length, 1, "a ring pulses behind it");
-    assert.equal(fx.pieces().length, 40, "confetti bursts behind the digits");
     fx.runTimers();
     assert.equal(fx.announcer.textContent, "+1 coin. You have 5 coins.", "announced once, in a live region of its own");
     fx.step(600);
     assert.equal(fx.shown(), "5");
     fx.settle();
     assert.equal(fx.accessibleText(), "5 coins");
-    assert.equal(fx.pieces().length + fx.chips().length, 0, "nothing is left behind");
+    assert.equal(fx.layer.children.length, 0, "nothing is left behind");
     assert.equal(fx.celebrating(), false, "and the celebration is over");
   });
 });
@@ -24521,8 +24556,8 @@ test("the first-location adventure shows the +1 verify point until the server co
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
     assert.deepEqual(chipTexts(fx), ["+1"]);
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
-    assert.equal(fx.pieces().length, 40, "the provisional +1 gets the ordinary burst");
+    fx.land(1);
+    assert.equal(fx.veils().length, 0, "the provisional +1 gets the ordinary leaf pop");
     fx.settle();
     assert.equal(fx.shown(), "1");
     await fx.submit({ status: "NEW_TREE", target: undefined, tagNumber: "T9" });
@@ -24572,7 +24607,7 @@ test("a second check made while the first +1 is still in the air ends on the rig
     await fx.submit({ target: "tree:2", status: "VERIFIED" });
     assert.deepEqual(chipTexts(fx), ["+1", "+1"]);
     assert.equal(fx.shown(), "2", "both chips are in the air, so the number has not moved");
-    const [first, second] = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin"));
+    const [first, second] = fx.animations.filter((a) => /\bpoints-hud-hero\b/.test(a.node.className));
     first.finish();
     fx.step(600);
     assert.equal(fx.shown(), "3", "the first chip's point lands on its own");
@@ -24593,7 +24628,7 @@ test("a score refresh arriving mid-count carries the number on forward and never
     fx.setScore(5);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     const seen = [fx.shownNumber()];
     fx.step(100);
     seen.push(fx.shownNumber());
@@ -24621,7 +24656,7 @@ test("a score refresh arriving while the +1 is still in the air never dips the n
     fx.setScore(4, Date.now() + 1e9); // the server's total is below what the pill showed
     app.pointsHudSync();
     assert.equal(fx.shown(), "5", "no dip in the middle of the flight");
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     fx.settle();
     assert.equal(fx.shown(), "4", "the true total once the chip has landed");
   });
@@ -24643,7 +24678,7 @@ test("a newer, higher total arriving mid-count is where the count ends", async (
     fx.setScore(5, 0);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     fx.step(100);
     await fx.outboxDrained();
     fx.setScore(40, Date.now() + 1e9);
@@ -24720,59 +24755,103 @@ test("with reduced motion a coin reward still plays one reward tick, and an earn
   }
 });
 
-const chipAnimations = (fx) => fx.animations.filter((a) => a.node.parent === fx.layer && a.node.className !== "points-hud-coin");
-const coinAnimations = (fx) => fx.animations.filter((a) => a.node.className === "points-hud-coin");
+const heroAnimations = (fx) => fx.animations.filter((a) => /\bpoints-hud-hero\b/.test(a.node.className));
+const centreOf = (frame) => frame.transform.match(/^translate\(([\d.-]+)px, ([\d.-]+)px\)/).slice(1).map(Number);
 
-test("a verify sends four coins along with the chip, which reach the total as it lands and leave nothing behind", async () => {
+test("a verify springs one large level coin up from the button, throws leaves and a ring, shows +1 under it and lands in the total, leaving nothing behind", async () => {
   await withPointsHud(async (fx) => {
     fx.setScore(4);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    assert.equal(fx.coins().length, 4);
-    assert.ok(fx.coins().every((node) => /<img\b/.test(node.innerHTML || "") && !/<svg/.test(node.innerHTML || "") && !(node.textContent || "").includes("\u2605")), "each flying coin is the coin image, not an SVG or a star character");
-    assert.ok(fx.coins().every((node) => /levels\/[a-z-]+-front-\d+\.png/.test(node.innerHTML) && /coin-back-\d+\.png/.test(node.innerHTML) && /points-currency-level-glint/.test(node.innerHTML)), "each flying coin turns over from the level coin's front to the generic back and glints with the level coin brightened");
-    const chipDuration = chipAnimations(fx)[0].options.duration;
-    const coins = coinAnimations(fx);
-    assert.equal(coins.length, 4);
-    coins.forEach((a, i) => {
-      assert.ok(a.options.delay > 0, `coin ${i} leaves the button a moment after the chip`);
-      assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `coin ${i} arrives at the instant the chip does`);
-      if (i) assert.ok(a.options.delay > coins[i - 1].options.delay, `coin ${i} leaves after coin ${i - 1}`);
-    });
-    chipAnimations(fx).forEach((a) => a.finish());
-    coins.forEach((a) => a.finish());
-    assert.equal(fx.coins().length, 0, "the coins remove themselves");
+    assert.equal(fx.heroes().length, 1);
+    assert.equal(fx.coins().length, 1, "one coin, not a handful");
+    const hero = fx.heroes()[0];
+    assert.ok(/levels\/[a-z-]+-front-(128|256)\.png/.test(hero.innerHTML) && /coin-back-\d+\.png/.test(hero.innerHTML), "it is the walker's level coin, drawn large, with a back to turn to");
+    const [flight] = heroAnimations(fx);
+    const points = flight.keyframes.map(centreOf);
+    const top = Math.min(...points.map(([, y]) => y));
+    assert.ok(Math.abs(top - (624 - 170 - 18)) < 1, `it springs about 170px above the button (${top})`);
+    assert.deepEqual(points[points.length - 1], [328, 750]);
+    assert.ok(flight.options.duration > 1400 && flight.options.duration < 2100);
+    assert.equal(fx.leaves().length, 11);
+    assert.equal(fx.ripples().length, 1);
+    assert.equal(fx.veils().length + fx.rays().length + fx.streams().length, 0, "an everyday earn has no veil, rays or stream");
+    assert.equal(fx.shown(), "4");
+    fx.land();
+    assert.equal(fx.bump().length, 1);
     fx.settle();
     assert.equal(fx.shown(), "5");
+    assert.equal(fx.layer.children.length, 0);
+    assert.equal(app.pointsHudState.pieces, 0);
+    assert.equal(fx.celebrating(), false);
   });
 });
 
-test("the first-location adventure sends the ordinary four coins with its provisional +1, all arriving with the chip", async () => {
+test("the big coin and its chip stay on screen whatever button was pressed, even at the very top", async () => {
   await withPointsHud(async (fx) => {
+    fx.setScore(4);
     app.pointsHudSync();
-    await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    assert.deepEqual(chipTexts(fx), ["+1"]);
-    assert.equal(fx.coins().length, 4);
-    const chipDuration = chipAnimations(fx)[0].options.duration;
-    coinAnimations(fx).forEach((a, i) => assert.ok(Math.abs(a.options.delay + a.options.duration - chipDuration) < 0.001, `coin ${i} arrives with the chip`));
-    fx.settle();
-    assert.equal(fx.coins().length, 0);
+    fx.button.rect = { left: 0, top: 10, width: 40, height: 40 };
+    await fx.submit({ target: "tree:1", status: "VERIFIED" });
+    const hover = heroAnimations(fx)[0].keyframes.map(centreOf)[4];
+    assert.ok(hover[0] >= 46 && hover[1] >= 46, `the coin hovers fully on screen (${hover})`);
   });
 });
 
-test("a +10 reward the server confirmed shows the +10 chip, the big burst of six coins and sixty pieces, and a count up to the confirmed total", async () => {
+test("a +10 reward the server confirmed gets the treasure: a veil, a large coin, rays, +10 coins, and small coins streaming in as the number counts up", async () => {
   await withPointsHud(async (fx) => {
     fx.setScore(3);
     app.pointsHudSync();
     fx.setScore(13, Date.now() + 1e9); // the server's score now holds the +10
     assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
-    assert.deepEqual(chipTexts(fx), ["+10"]);
-    assert.equal(fx.coins().length, 6);
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
-    assert.equal(fx.pieces().length, 60, "a bigger burst than the +1's 40 pieces");
+    assert.deepEqual(chipTexts(fx), ["+10 coins"]);
+    assert.equal(fx.veils().length, 1);
+    assert.equal(fx.rays().length, 1);
+    assert.equal(fx.heroes().length, 1);
+    assert.equal(fx.leaves().length, 17);
+    assert.equal(fx.ripples().length, 2);
+    assert.equal(fx.streams().length, 8);
+    heroAnimations(fx)[0].finish();
+    assert.equal(fx.shown(), "3", "the big coin breaking up does not move the number");
+    fx.land();
+    fx.step(350);
+    assert.ok(fx.shownNumber() > 3 && fx.shownNumber() < 13, `it climbs as the coins stream in (${fx.shown()})`);
     fx.settle();
     assert.equal(fx.shown(), "13");
     assert.equal(fx.accessibleText(), "13 coins");
+    assert.equal(fx.layer.children.length, 0);
+    assert.equal(app.pointsHudState.pieces, 0);
+    assert.equal(fx.celebrating(), false);
+  });
+});
+
+test("while a badge card is open a big reward pops like any other, without the veil over the card", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9);
+    app.badgeMomentState.open = { overlay: {} };
+    try {
+      assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
+      assert.equal(fx.veils().length, 0);
+      assert.equal(fx.heroes().length, 1);
+      assert.deepEqual(chipTexts(fx), ["+10"]);
+    } finally { app.badgeMomentState.open = null; }
+    fx.settle();
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("cancelling a treasure part way leaves no veil, coin or leaf behind", async () => {
+  await withPointsHud(async (fx) => {
+    fx.setScore(3);
+    app.pointsHudSync();
+    fx.setScore(13, Date.now() + 1e9);
+    app.pointsHudCelebrate({ points: 10 });
+    app.pointsHudCancelAll();
+    assert.equal(fx.layer.children.length, 0);
+    assert.equal(app.pointsHudState.pieces, 0);
+    assert.equal(fx.celebrating(), false);
   });
 });
 
@@ -24782,7 +24861,7 @@ test("a coin landing on the total pops and glints the pill's coin with the baked
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.equal(fx.coinLayers().length, 0, "nothing is added to the coin before the chip lands");
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     const layers = fx.coinLayers();
     assert.equal(layers.length, 1, "one glint layer over the coin");
     assert.ok(/levels\/[a-z-]+-front-\d+\.png/.test(layers[0].innerHTML) && /points-currency-level-glint/.test(layers[0].innerHTML) && /alt=""/.test(layers[0].innerHTML), "it is the level coin brightened, decorative");
@@ -24802,9 +24881,9 @@ test("the big adventure reward also flips the pill's coin over and scatters eigh
     app.pointsHudSync();
     fx.setScore(13, Date.now() + 1e9);
     assert.equal(app.pointsHudCelebrate({ points: 10 }), true);
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     assert.equal(fx.sparks().length, 8);
-    assert.ok(fx.pieces().length + fx.sparks().length <= app.POINTS_HUD_MAX_PIECES, "sparks count against the confetti's cap");
+    assert.ok(fx.pieces().length + fx.sparks().length <= app.POINTS_HUD_MAX_PIECES, "sparks share the cap");
     assert.ok(fx.coinLayers().some((node) => /coin-back-\d+\.png/.test(node.innerHTML)), "the reverse is there for the flip");
     assert.ok(fx.coinSlot.classList.contains("is-flipping"));
     assert.ok(fx.animations.some((a) => a.node === fx.coinSlot && /rotateY\(360deg\)/.test(a.keyframes[2].transform)), "the coin flips a full turn");
@@ -24841,7 +24920,7 @@ test("under reduced motion a coin earned draws no coin, glint, flip or spark, an
   });
 });
 
-test("a score the server moves by 10 because it paid a new adventure reward arrives with the big burst, six coins and a count up to the confirmed total", async () => {
+test("a score the server moves by 10 because it paid a new adventure reward arrives with the treasure and a count up to the confirmed total", async () => {
   await withPointsHud(async (fx) => {
     app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify([])); // the list has been fetched: nothing paid yet
     fx.setScore(3);
@@ -24849,10 +24928,10 @@ test("a score the server moves by 10 because it paid a new adventure reward arri
     app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["r1"])); // the list says the server paid this report's +10
     fx.setScore(13, Date.now() + 1e9);
     app.pointsHudSync();
-    assert.deepEqual(chipTexts(fx), ["+10"]);
-    assert.equal(fx.coins().length, 6);
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
-    assert.equal(fx.pieces().length, 60);
+    assert.deepEqual(chipTexts(fx), ["+10 coins"]);
+    assert.equal(fx.veils().length, 1);
+    assert.equal(fx.streams().length, 8);
+    fx.land(1);
     fx.settle();
     assert.equal(fx.shown(), "13");
   });
@@ -24913,15 +24992,15 @@ test("an adventure check shows the provisional +1 and then climbs to the total t
   });
 });
 
-test("the score digits pulse when the chip lands and again when the count-up settles", async () => {
+test("the score digits pulse when the coin lands and again when the count-up settles", async () => {
   await withPointsHud(async (fx) => {
     fx.setScore(4);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     const pulses = () => fx.animations.filter((a) => a.node === fx.num);
-    assert.equal(pulses().length, 0, "no pulse while the chip is in the air");
-    chipAnimations(fx).forEach((a) => a.finish());
-    assert.equal(pulses().length, 1, "the digits pulse as the chip lands");
+    assert.equal(pulses().length, 0, "no pulse while the coin is in the air");
+    fx.land();
+    assert.equal(pulses().length, 1, "the digits pulse as the coin lands");
     fx.settle();
     assert.equal(fx.shown(), "5");
     assert.equal(pulses().length, 2, "and pulse again as the number settles on its final value");
@@ -24932,27 +25011,27 @@ test("cancelling a celebration mid-flight, or verifying rapidly, leaves no coins
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    assert.equal(fx.coins().length, 4);
+    assert.equal(fx.coins().length, 1);
     app.pointsHudCancelAll();
     assert.equal(fx.coins().length, 0, "cancelling removes the coins");
     assert.equal(fx.chips().length, 0, "and the chip");
     for (const tree of ["tree:2", "tree:3", "tree:4"]) await fx.submit({ target: tree, status: "VERIFIED" });
-    assert.equal(fx.coins().length, 12, "each rapid verify sends its own coins");
+    assert.equal(fx.coins().length, 3, "each rapid verify sends its own coin");
     app.pointsHudCancelAll();
     assert.equal(fx.coins().length, 0, "cancelling empties the layer of coins");
     assert.equal(fx.layer.children.length, 0);
   });
 });
 
-test("the confetti never exceeds its cap of live pieces, however many bursts land together", async () => {
+test("leaves never exceed the cap of live pieces, however many earns are in the air together", async () => {
   await withPointsHud(async (fx) => {
     app.pointsHudSync();
-    for (const tree of ["tree:1", "tree:2", "tree:3"]) await fx.submit({ target: tree, status: "VERIFIED", adventure: true });
-    fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).forEach((a) => a.finish());
-    assert.equal(fx.pieces().length, app.POINTS_HUD_MAX_PIECES);
+    for (let i = 1; i <= 9; i += 1) await fx.submit({ target: `tree:${i}`, status: "VERIFIED" });
+    assert.equal(fx.leaves().length, app.POINTS_HUD_MAX_PIECES);
     fx.settle();
-    assert.equal(fx.pieces().length, 0, "every piece removes itself");
-    assert.equal(fx.shown(), "3");
+    assert.equal(fx.leaves().length, 0, "every leaf removes itself");
+    assert.equal(app.pointsHudState.pieces, 0);
+    assert.equal(fx.shown(), "9");
   });
 });
 
@@ -25115,56 +25194,38 @@ test("the count-up only climbs, lands on its target, and a lower total arriving 
   assert.ok(app.pointsHudCountValue(higher, 1300) >= 5);
 });
 
-test("the +N chip pops at the button, arcs upward to the total and shrinks on the way", () => {
+test("the coin springs up, hovers, then arcs into the total and shrinks, the same way every time", () => {
   const from = { x: 140, y: 624 };
+  const hover = app.pointsHudHoverPoint(from, { width: 390, height: 844 });
   const to = { x: 328, y: 750 };
-  const { keyframes, duration } = app.pointsHudFlightKeyframes(from, to);
-  assert.ok(duration > 600 && duration < 1000);
+  assert.equal(hover.y, 454, "170px above the button");
+  const { keyframes, duration } = app.pointsHudPopKeyframes(from, hover, to);
+  assert.equal(JSON.stringify(app.pointsHudPopKeyframes(from, hover, to)), JSON.stringify({ keyframes, duration }), "no randomness");
   const offsets = Array.from(keyframes, (k) => k.offset);
   assert.deepEqual(offsets, [...offsets].sort((a, b) => a - b));
   assert.equal(offsets[0], 0);
   assert.equal(offsets[offsets.length - 1], 1);
   const centre = (k) => k.transform.match(/^translate\(([\d.-]+)px, ([\d.-]+)px\)/).slice(1).map(Number);
-  const scale = (k) => Number(k.transform.match(/scale\(([\d.]+)\)$/)[1]);
+  const scale = (k) => Number(k.transform.match(/scale\(([\d.]+)\)/)[1]);
   assert.deepEqual(centre(keyframes[0]), [140, 624]);
   assert.deepEqual(centre(keyframes[keyframes.length - 1]), [328, 750]);
-  assert.ok(Math.max(...keyframes.map(scale)) > 1.1, "it pops");
-  assert.ok(scale(keyframes[keyframes.length - 1]) < 0.75, "and shrinks as it arrives");
-  const middle = centre(keyframes[Math.floor(keyframes.length / 2) + 1]);
-  const straight = (from.y + to.y) / 2;
-  assert.ok(middle[1] < straight, `the path bows upward (${middle[1]} above the straight line at ${straight})`);
-  assert.ok(keyframes.every((k) => Number.isFinite(k.opacity) && !/NaN/.test(k.transform)));
+  assert.ok(Math.max(...keyframes.map(scale)) > 1.1, "it overshoots as it springs");
+  assert.ok(scale(keyframes[keyframes.length - 1]) < 0.3, "and shrinks into the pill");
+  assert.ok(keyframes.every((k) => !/NaN/.test(k.transform)));
+  assert.ok(keyframes.every((k) => !("opacity" in k)), "an opacity would flatten the coin and mirror it mid-turn");
 });
 
-test("the confetti plan is the same every time, bounded, bigger for an adventure, and bursts into the screen without leaving it or hugging an edge", () => {
-  const phone = { points: 1, anchor: { x: 340, y: 758 }, viewport: { width: 390, height: 844 } };
-  const desktop = { points: 1, anchor: { x: 1222, y: 14 }, viewport: { width: 1280, height: 800 } };
-  const narrow = { points: 1, anchor: { x: 262, y: 482 }, viewport: { width: 320, height: 568 } };
-  assert.deepEqual(app.pointsHudBurstPlan(phone), app.pointsHudBurstPlan({ ...phone, anchor: { ...phone.anchor } }), "no randomness");
-  const small = app.pointsHudBurstPlan(phone);
-  const big = app.pointsHudBurstPlan({ ...phone, points: 10 });
-  assert.ok(small.length >= 36 && small.length <= 48, `${small.length} pieces`);
-  assert.ok(big.length > small.length && big.length <= app.POINTS_HUD_MAX_PIECES);
-  assert.ok(Math.max(...big.map((p) => p.duration)) > Math.max(...small.map((p) => p.duration)), "and it lasts longer");
-  assert.deepEqual([...new Set(small.map((p) => p.tone))].sort(), ["cream", "gold", "green", "leaf"]);
-  assert.deepEqual([...new Set(small.map((p) => p.shape))].sort(), ["dot", "rect"]);
-  const mean = (plan, key) => plan.reduce((sum, p) => sum + p[key], 0) / plan.length;
-  for (const request of [phone, desktop, narrow, { ...phone, points: 10 }, { ...desktop, points: 10 }, { ...narrow, points: 10 }]) {
-    const plan = app.pointsHudBurstPlan(request);
-    const { anchor, viewport } = request;
-    for (const piece of plan) {
-      const inside = (x, y) => x >= 0 && x <= viewport.width && y >= 0 && y <= viewport.height;
-      assert.ok(inside(anchor.x + piece.dx, anchor.y + piece.dy), `piece ${piece.index} ends on screen`);
-      assert.ok(inside(anchor.x + 0.8 * piece.dx, anchor.y + 0.8 * piece.dy - piece.lift), `piece ${piece.index} stays on screen at the top of its arc`);
-      assert.ok([piece.width, piece.height, piece.dx, piece.dy, piece.spin, piece.lift, piece.delay, piece.duration].every(Number.isFinite));
-      assert.ok(Math.hypot(piece.dx, piece.dy) >= 100, `piece ${piece.index} travels well clear of the total instead of piling against an edge`);
-    }
-    assert.ok(mean(plan, "dx") < 0, "the burst heads left, into the screen");
-    const keyframes = app.pointsHudPieceKeyframes(plan[0]);
-    assert.equal(keyframes[keyframes.length - 1].opacity, 0, "every piece fades out");
-  }
-  assert.ok(mean(app.pointsHudBurstPlan(phone), "dy") < 0, "on a phone the total is at the bottom, so the burst goes up");
-  assert.ok(mean(app.pointsHudBurstPlan(desktop), "dy") > 0, "on desktop it is at the top, so the burst goes down");
+test("the leaves and the treasure's small coins are planned without randomness: a fan upward, and a stream that ends on the total", () => {
+  const leaves = app.pointsHudLeafPlan(11, 90);
+  assert.equal(JSON.stringify(app.pointsHudLeafPlan(11, 90)), JSON.stringify(leaves));
+  assert.equal(leaves.length, 11);
+  assert.ok(leaves.some((l) => l.dx < 0) && leaves.some((l) => l.dx > 0) && Math.min(...leaves.map((l) => l.dy)) < -50);
+  const stream = app.pointsHudStreamPlan({ x: 195, y: 338 }, { x: 328, y: 750 });
+  assert.equal(stream.length, 8);
+  stream.forEach((coin, i) => {
+    assert.ok(coin.keyframes[coin.keyframes.length - 1].transform.startsWith("translate(328.0px, 750.0px)"), `coin ${i} ends on the total`);
+    if (i) assert.ok(coin.delay > stream[i - 1].delay, `coin ${i} leaves after the one before`);
+  });
 });
 
 test("the ring behind the total grows no further than the screen has room for", () => {
@@ -25495,7 +25556,7 @@ test("a celebration cut short after the digits arrived still leaves the accessib
     fx.setScore(5);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     fx.step(435); // the digits have reached 6 a moment before the count would have written the accessible text
     assert.equal(fx.shown(), "6");
     assert.equal(fx.accessibleText(), "5 coins");
@@ -26668,7 +26729,7 @@ test("an earn is announced with the total as of that earn, and two earns landing
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     await fx.submit({ target: "tree:2", status: "VERIFIED" });
-    const [first, second] = fx.animations.filter((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin"));
+    const [first, second] = fx.animations.filter((a) => /\bpoints-hud-hero\b/.test(a.node.className));
     first.finish();
     second.finish(); // within the same 60 ms
     fx.advance(60000);
@@ -26684,7 +26745,7 @@ test("the points announcement waits until the Community one has been read, with 
       await fx.submit({ target: "tree:1", status: "VERIFIED" });
       // As communityHandleChoice does right after the save.
       app.communityAnnounce("Verified. Thanks, that's one more checked.");
-      if (!reducedMotion) fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+      if (!reducedMotion) fx.land(1);
       fx.advance(60000);
       const community = fx.communityAnnouncer.writes.find((w) => w.text);
       const points = fx.announcer.writes.find((w) => w.text);
@@ -26703,7 +26764,7 @@ test("the nav card drops its backdrop blur only while a celebration runs", async
     assert.equal(fx.nav.classList.contains("is-celebrating"), false);
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
     assert.ok(fx.nav.classList.contains("is-celebrating"));
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     assert.ok(fx.nav.classList.contains("is-celebrating"), "still, with the confetti out");
     fx.settle();
     assert.equal(fx.nav.classList.contains("is-celebrating"), false);
@@ -26715,7 +26776,7 @@ test("while counting, the number is only rewritten when it changes", async () =>
     fx.setScore(4);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED" });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     const before = fx.num.writes.length;
     for (let i = 0; i < 30; i += 1) fx.step(16); // thirty frames across the whole count
     assert.equal(fx.shown(), "5");
@@ -26728,7 +26789,7 @@ test("a sync that changes nothing leaves a running count on its own curve", asyn
     fx.setScore(5);
     app.pointsHudSync();
     await fx.submit({ target: "tree:1", status: "VERIFIED", adventure: true });
-    fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
+    fx.land(1);
     const start = fx.now();
     const curve = app.pointsHudCountStart(5, 6, start, 450);
     const seen = [];

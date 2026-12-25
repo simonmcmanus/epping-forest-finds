@@ -87,7 +87,12 @@ public struct AroundYouModel: Codable, Equatable {
     }
     public struct Medium: Codable, Equatable {
         public var header: Header
+        /// The nearest match. With `walkRow` it is drawn on one line, its `detail` being the walking time alone.
         public var row: Row?
+        /// The nearest walk. With one, the header is its title and `label` only.
+        public var walkRow: Row? = nil
+        /// Set with `walkRow`: opposite the title.
+        public var label: String? = nil
     }
     public struct Small: Codable, Equatable {
         public var icon: String
