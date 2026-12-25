@@ -201,7 +201,7 @@ public class LockCardsTest {
     public void aPickedTreeHandedOverWithNoPictureShowsTheTree() {
         for (String path : new String[] {"/nearby#tree=r9", "/nearby#town-tree=7"}) {
             Picked picked = Picked.parse("{\"name\":\"Lime\",\"lat\":51.6,\"lon\":0,\"since\":1,\"path\":\"" + path + "\"}");
-            LockCard card = LockCards.destination(picked.to, null, Collections.<String>emptyList(), PACE, new Trend(), START);
+            LockCard card = LockCards.destination(picked.to, null, null, Collections.<String>emptyList(), PACE, new Trend(), START);
             assertEquals("tree", card.icon);
         }
     }
