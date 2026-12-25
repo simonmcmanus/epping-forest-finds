@@ -131,6 +131,7 @@ function loadCommunity() {
     outboxList: async () => [],
     Native: { isNative: false },
     outboxFlush: noop,
+    AbortSignal,
     setTimeout,
     clearTimeout,
     Date, Math, Number, String, JSON, Map, Set, Promise, Object, Array, Boolean, Error,
