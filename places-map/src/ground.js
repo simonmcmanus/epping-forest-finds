@@ -63,7 +63,7 @@ async function country(W, g, { area, width, height, top, tall, forest, on, turn,
   g.globalAlpha = 0.55;
   g.drawImage(forest[1], PAD[0], PAD[1], GW, GH);
   g.globalAlpha = 1;
-  rivers(g, on, ppu);
+  rivers(g, W.rivers, on, ppu);
   /* main roads, faint: drawn whole on their own sheet first so joins and twin carriageways never show darker */
   const rm = cnv(width, tall),
     rg = rm.getContext('2d');

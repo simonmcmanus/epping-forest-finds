@@ -32,7 +32,7 @@ const long = (p) => p.reduce((l, q, i) => l + (i ? Math.hypot(q[0] - p[i - 1][0]
 const POND = 0.34;
 const NAMED = 0.6;
 const LEAST = 0.03;
-const WOOD = 0.6;
+const WOOD = 2.5;
 // not lakes: the rivers are lines, and nobody goes to see a sewage works
 const NOT_LAKES = /^(river|canal|wastewater|basin|lock|stream|drain|ditch|moat|stream_pool)$/;
 // how wide a river is drawn, in map units, by name

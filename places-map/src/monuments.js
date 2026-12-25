@@ -3,7 +3,7 @@
    comes by itself once that is and the bundle and the town's file have been made again. */
 import PAINTED from 'places-map:pictures';
 
-const ALL = [
+export const LANDMARKS = [
   {
     id: 'churchill',
     t: 'woodford',
@@ -206,7 +206,7 @@ const ALL = [
     link: '/nearby#place=id:manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills',
   },
 ];
-export const MARKS = ALL.filter((m) => PAINTED[m.id]);
+export const MARKS = LANDMARKS.filter((m) => PAINTED[m.id]);
 /* open grass at Woodford, from the app's map data */
 export const GREENS = [
   {

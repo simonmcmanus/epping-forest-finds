@@ -52,7 +52,8 @@ function wall(p, top, bottom, from, mid, up, span = ARCH) {
   let d = from;
   p.forEach((q, i) => {
     if (i) d += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]);
-    v.push(q[0], top, q[1], q[0], bottom, q[1]);
+    /* one that is as high as the line is (`up`) has that height only as it is drawn, so it is given one here to be lit by */
+    v.push(q[0], up ? 1 : top, q[1], q[0], bottom, q[1]);
     /* on its way up only the top of an arch that is as low as this is there */
     uv.push(d / span, 1, d / span, up ? 1 - Math.max(0.24, up[i] / HIGH) : 0);
     m.push(...mid[i], up?.[i] || 0, ...mid[i], 0);
@@ -61,7 +62,9 @@ function wall(p, top, bottom, from, mid, up, span = ARCH) {
       ix.push(k - 2, k - 1, k, k - 1, k + 1, k);
     }
   });
-  return geo(v, uv, ix, m);
+  const g = geo(v, uv, ix, m);
+  if (up) for (let i = 0; i < p.length; i++) g.attributes.position.setY(i * 2, top);
+  return g;
 }
 function geo(v, uv, ix, mid) {
   const g = new T.BufferGeometry();
@@ -133,12 +136,15 @@ function track(rnd, lane) {
   }
   return c;
 }
-/* one arch of a brick viaduct, open underneath */
-function arch(rnd) {
+/* one arch of a brick viaduct, open underneath. `shut`: one in a town, which is small: it is dark inside instead, so that it
+   is still an arch from far off */
+function arch(rnd, shut) {
   const S = 340,
     H = 512,
-    c = cnv(S, H),
+    fine = shut ? 0.5 : 1,
+    c = cnv(S * fine, H * fine),
     g = c.getContext('2d');
+  g.scale(fine, fine);
   g.fillStyle = '#8d5a40';
   g.fillRect(0, 0, S, H);
   for (let r = 0; r < 46; r++)
@@ -178,8 +184,13 @@ function arch(rnd) {
     g.lineTo(S / 2 + Math.cos(a) * (R + 16), 232 + Math.sin(a) * (R + 16));
     g.stroke();
   }
-  g.globalCompositeOperation = 'destination-out';
   hole(0);
+  if (shut) {
+    const inside = g.createLinearGradient(0, 74, 0, H);
+    inside.addColorStop(0, '#3d2c24');
+    inside.addColorStop(1, '#6b5543');
+    g.fillStyle = inside;
+  } else g.globalCompositeOperation = 'destination-out';
   g.fill();
   return c;
 }
@@ -232,6 +243,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       polygonOffsetUnits: -2,
     }),
     arch: L({ map: tex(arch(rnd)), alphaTest: 0.5 }),
+    shut: L({ map: tex(arch(rnd, true)) }),
     plain: L({ vertexColors: true }),
   };
   await turn();
@@ -265,7 +277,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
           const [mid, high] = [cut(s.p), cut(up)];
           for (const sd of [-w, w]) {
             const p = cut(shift(s.p, sd));
-            put('arch', wall(p, 0, 0, from, mid, high.map((v) => v + 0.24), SPAN));
+            put('shut', wall(p, 0, 0, from, mid, high.map((v) => v + 0.24), SPAN));
             put('plain', plain(strip(p, 0.26, 0.25, from, PER, mid, high), '#dccdae'));
           }
           put('plain', plain(strip(mid, w * 2, 0.02, from, PER, mid, high), '#a89d8b'));
@@ -322,10 +334,10 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       }
   }
   return {
-    textures: [M.track.map, M.arch.map],
+    textures: [M.track.map, M.arch.map, M.shut.map],
     /* one town's railway, or with no town the viaducts between them */
     async lay(town) {
-      const kinds = { track: [], arch: [], plain: [] };
+      const kinds = { track: [], arch: [], shut: [], plain: [] };
       const put = (kind, g) => kinds[kind].push(g);
       await lines(town, put);
       if (town) platforms(town, put);

@@ -261,7 +261,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         if (done.some((o) => hit(c.box, o.box, 6))) continue;
         let cost = c.cost + (c.over ??= along(c.e, it.at) + past(c.e, it.at));
         for (const o of done) {
-          if (crosses(c.e, it.at, o.e, o.at)) cost += every ? 700 : 400;
+          if (crosses(c.e, it.at, o.e, o.at)) cost += every ? 3000 : 400;
           if (through(c.e, it.at, o.box) || through(o.e, o.at, c.box)) cost += every ? 1e6 : 600;
         }
         if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost };
@@ -282,7 +282,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       for (const a of done) {
         const c = a.could.find((o) => o.box === a.box);
         total += c ? c.cost + c.over : 1e7;
-        for (const b of done) if (b !== a && crosses(a.e, a.at, b.e, b.at)) total += every ? 350 : 200;
+        for (const b of done) if (b !== a && crosses(a.e, a.at, b.e, b.at)) total += every ? 1500 : 200;
       }
       return total;
     };
@@ -635,9 +635,11 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     async prepare(turn) {
       while (!arrange(4)) await turn();
     },
-    /* where the names are and which are showing, and the signs at the ends of the lines, for tests */
+    /* where the names and their pointers are and which are showing, and the signs at the ends of the lines, for tests */
     get placed() {
-      return tags.filter((q) => q.base && q.shown).map((q) => ({ slug: q.t.slug, box: [q.x, q.y, q.w, q.h], size: q.fs, shown: q.shown }));
+      return tags
+        .filter((q) => q.base && q.shown)
+        .map((q) => ({ slug: q.t.slug, box: [q.x, q.y, q.w, q.h], line: [tip([q.x, q.y, q.w, q.h], q.at, q.t), q.at], size: q.fs, shown: q.shown }));
     },
     get signs() {
       return clouds(cam).map((sign) => sign.box);

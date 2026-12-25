@@ -8,7 +8,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
-const { bundle, OUTPUT } = require("../scripts/build-places-map.js");
+const { bundle, engine, layout, OUTPUT } = require("../scripts/build-places-map.js");
 
 test("the committed 3D Places map is what its sources and the towns data build", async () => {
   assert.ok(fs.readFileSync(OUTPUT, "utf8") === (await bundle()), "out of date: run npm run build:places-map and commit js/places-map-3d.js");
@@ -37,4 +37,42 @@ test("every town the app lists has land on the 3D Places map", () => {
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
   const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug);
   assert.deepEqual([...context.api.landed()].sort(), towns.sort());
+});
+
+test("a landmark is on the map once both its pictures are there and left out until then, and each opens a page the app has", async () => {
+  const { LANDMARKS, MARKS } = await engine("monuments.js");
+  const painted = ({ id }) => ["", "close/"].every((size) => fs.existsSync(path.join(ROOT, `data/places-map/${size}${id}.webp`)));
+  assert.deepEqual(MARKS.map((mark) => mark.id), LANDMARKS.filter(painted).map((mark) => mark.id));
+  const pages = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "data/business-slugs.json"), "utf8")).entries.map(({ slug }) => `/find/${slug}/`));
+  const places = fs.readFileSync(path.join(ROOT, "data/boot-places.json"), "utf8");
+  const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug);
+  for (const { id, t, link } of LANDMARKS) {
+    assert.ok(towns.includes(t), `${id} is in ${t}`);
+    const place = /^\/nearby#place=id:(.+)$/.exec(link)?.[1];
+    assert.ok(place ? places.includes(JSON.stringify(place)) : pages.has(link) || link === `/places/${t}/`, `${id} opens ${link}`);
+  }
+});
+
+test("every town with a station has its name point to its own, and the trains go through every station there is", async () => {
+  const { towns, stations, routes } = await layout();
+  const own = Object.fromEntries(towns.map((town) => [town.slug, stations[town.station]?.[0] || null]));
+  assert.deepEqual(own, {
+    loughton: "Loughton", epping: "Epping", "buckhurst-hill": "Buckhurst Hill", "theydon-bois": "Theydon Bois", chingford: "Chingford", woodford: "Woodford",
+    wanstead: "Wanstead", leytonstone: "Leytonstone", walthamstow: "Walthamstow Central", leyton: "Leyton", "waltham-abbey": null, "high-beach": null,
+  });
+  const lines = routes.map(({ p }) => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]));
+  const off = ([x, y], line) => Math.min(...line.slice(1).map((b, i) => {
+    const [a, d] = [line[i], [b[0] - line[i][0], b[1] - line[i][1]]];
+    const u = Math.max(0, Math.min(1, ((x - a[0]) * d[0] + (y - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1)));
+    return Math.hypot(a[0] + d[0] * u - x, a[1] + d[1] * u - y);
+  }));
+  for (const [name, ...at] of stations) assert.ok(Math.min(...lines.map((line) => off(at, line))) < 0.5, `${name} is on a line`);
+  // The Overground by the marshes, from the west to the east.
+  const barking = lines[routes.findIndex((route) => route.n === "barking")];
+  const along = ["Blackhorse Road", "Walthamstow Queen’s Road", "Leyton Midland Road", "Leytonstone High Road"].map((wanted) => {
+    const [, ...at] = stations.find(([name]) => name === wanted);
+    assert.ok(off(at, barking) < 0.5, `${wanted} is on it`);
+    return barking.reduce((best, p, i) => (Math.hypot(p[0] - at[0], p[1] - at[1]) < Math.hypot(barking[best][0] - at[0], barking[best][1] - at[1]) ? i : best), 0);
+  });
+  assert.deepEqual(along, [...along].sort((a, b) => a - b));
 });

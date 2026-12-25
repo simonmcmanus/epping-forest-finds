@@ -225,7 +225,7 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
   };
   await draw([7], '#cfdcae', 0.03);
   await draw([7], STREAM, 0);
-  rivers(g, on, ppu);
+  rivers(g, W.rivers, on, ppu);
   g.globalAlpha = 0.75;
   await draw([6], SAND, 0);
   g.globalAlpha = 1;

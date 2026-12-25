@@ -94,6 +94,7 @@ export function buildWorld() {
     marks,
     greens,
     onGreen: (x, y, pad) => greens.some((v) => v.rings.some((r) => inPoly(x, y, r) || distLine(x, y, r, true) < pad)),
+    rivers: RIVERS.map((r) => ({ ...r, box: box(r.p) })),
     inWater: (x, y, pad) => water.some((v) => beside(x, y, v.o, v.box, pad)),
     where,
     forest: LAYOUT.forest.map(points),

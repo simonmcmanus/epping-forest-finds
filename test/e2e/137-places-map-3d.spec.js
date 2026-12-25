@@ -379,6 +379,8 @@ test.describe("The 3D Places map's sheet on a phone", () => {
   });
 });
 
+// How many towns the app has, all of them with land.
+const TOWNS = 12;
 // The real engine, once the screen's own picture is showing and nothing in it is on its way anywhere.
 const modeOf = (path) => {
   const [, , slug, view] = path.split("/");
@@ -412,10 +414,11 @@ const chooseReal = async (page, slug) => {
 };
 
 test.describe("The 3D Places map, real engine", () => {
-  test("a town stands clear of the panel with nothing of it cut off, all nine of them @desktop", async ({ page }) => {
+  test("a town stands clear of the panel with nothing of it cut off, all twelve of them @desktop", async ({ page }) => {
+    test.slow();
     await openReal(page, "/places/");
     const slugs = await page.evaluate(() => placesMap3d.map.slugs);
-    expect(slugs).toHaveLength(9);
+    expect(slugs).toHaveLength(TOWNS);
     for (const slug of slugs) {
       await chooseReal(page, slug);
       const { at, room } = await page.evaluate(`(() => {
@@ -434,6 +437,37 @@ test.describe("The 3D Places map, real engine", () => {
       expect(await page.evaluate(() => placesMap3d.map.state.towns.filter((town) => town.there > 0).map((town) => town.slug))).toEqual([slug]);
     }
   });
+
+  // The share of the clear part of the map that is the blue of water.
+  const water = async (page) => {
+    const [left, top, right, bottom] = await page.evaluate(`(${clearPart})()`);
+    const shot = await page.screenshot({ clip: { x: left, y: top, width: right - left, height: bottom - top } });
+    return page.evaluate(async (png) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, image.width, image.height);
+      let blue = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i + 2] > data[i] + 45 && data[i + 2] > data[i + 1] + 8) blue += 1;
+      return blue / (data.length / 4);
+    }, shot.toString("base64"));
+  };
+  for (const [slug, seen, least] of [["walthamstow", "the reservoirs", 0.02], ["leyton", "the river on the marshes", 0.0001], ["waltham-abbey", "the lakes along the Lea", 0.003]]) {
+    test(`a tap on ${slug}'s land opens it in 3D, with its own streets and ${seen} @desktop`, async ({ page }) => {
+      await openReal(page, "/places/");
+      const at = await page.evaluate((wanted) => {
+        const { centre } = loadedTownBySlug(wanted);
+        return placesMap3d.map.lies([[centre.lon, centre.lat]]).at[0];
+      }, slug);
+      await page.mouse.click(...at);
+      await expectTownPage(page, slug);
+      await settled(page, `/places/${slug}/`);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.streets.map(({ slug: town, there }) => [town, Math.round(there * 100)]))).toEqual([[slug, 100]]);
+      expect(await water(page)).toBeGreaterThan(least);
+    });
+  }
 
   // How tall a town's buildings are against its land.
   const height = (page, slug) => page.evaluate((town) => Math.max(...placesMap3d.map.spots().filter((spot) => spot.t === town).map(({ at, top }) => at[1] - top[1])) / placesMap3d.map.state.ppu, slug);
@@ -636,15 +670,22 @@ test.describe("The 3D Places map's names on a touch screen", () => {
       }
     });
   }
-  const allThere = (page) => expect.poll(async () => (await names(page)).names.length, { timeout: 15000 }).toBe(9);
+  const allThere = (page) => expect.poll(async () => (await names(page)).names.length, { timeout: 15000 }).toBe(TOWNS);
+  // Which two pointers cross on their way from the names to the towns, if any do.
+  const crossed = (placed) => {
+    const turn = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    return placed.flatMap((a, i) => placed.slice(i + 1).filter((b) => turn(...a.line, b.line[0]) !== turn(...a.line, b.line[1]) && turn(...b.line, a.line[0]) !== turn(...b.line, a.line[1])).map((b) => `${a.slug} over ${b.slug}`));
+  };
 
   for (const [device, viewport] of [["a phone", { width: 390, height: 844 }], ["a small phone", { width: 375, height: 667 }], ["a tablet", { width: 820, height: 1180 }]]) {
     test.describe(device, () => {
       test.use({ viewport });
-      test(`all nine are beside the land, clear of each other and of the panel, on ${device}`, async ({ page }) => {
+      test(`all twelve are beside the land, clear of each other and of the panel, and no pointer crosses another, on ${device}`, async ({ page }) => {
         await openReal(page, "/places/");
         await allThere(page);
-        expectClean(await names(page));
+        const now = await names(page);
+        expectClean(now);
+        expect(crossed(now.names)).toEqual([]);
       });
     });
   }
@@ -1108,13 +1149,13 @@ test.describe("The 3D Places map's opening", () => {
     const first = await page.evaluate(() => window.__first);
     expect(first.all).toBe(false);
     expect(first.dist).toBeLessThan(first.room[1] * CLOSE);
-    expect(first.towns.filter((town) => town.there === 1).length).toBeLessThan(9);
+    expect(first.towns.filter((town) => town.there === 1).length).toBeLessThan(TOWNS);
     // Woodford Green, for a reader who is nowhere near.
     expect(first.towns.find((town) => town.slug === "woodford").there).toBe(1);
     await settled(page, "/places/");
     const last = await look(page);
     expect(last.dist).toBeCloseTo(last.room[1], 1);
-    expect(Object.values(last.there)).toEqual(Array(9).fill(1));
+    expect(Object.values(last.there)).toEqual(Array(TOWNS).fill(1));
     expect(await namesShown(page)).toBe(1);
     await expect(pill(page)).toBeHidden();
     expect(errors).toEqual([]);
@@ -1255,7 +1296,7 @@ test.describe("The 3D Places map, moving", () => {
     await back(page);
     frames.push(...await film(page, onForest));
     await expectForest(page);
-    expect(Object.values(frames.at(-1).there)).toEqual(Array(9).fill(1));
+    expect(Object.values(frames.at(-1).there)).toEqual(Array(TOWNS).fill(1));
     expectNoCut(frames);
     expect(await sameMap(page)).toBe(true);
     expect(errors).toEqual([]);
@@ -1932,7 +1973,7 @@ test.describe("The 3D Places map's still picture", () => {
         arrive();
         await theForest(page);
         const live = await page.evaluate(() => placesMap3d.map.lies(loadedTowns().map(({ bounds: [w, s, e, n] }) => [(w + e) / 2, (s + n) / 2])).at);
-        expect(still).toHaveLength(9);
+        expect(still).toHaveLength(TOWNS);
         still.forEach((at, i) => expect(apart([at.x, at.y], live[i]), `town ${i}`).toBeLessThan(4));
       });
     });
