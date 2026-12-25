@@ -151,6 +151,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/ui.js` — shared UI builders: the element helper (`uiEl`), the banner card (`uiBannerCard`), the modal card and its keyboard behaviour (`uiModalCard`, `uiModalBehaviour`), the Nearby loading skeleton (`uiNearbySkeletonHtml`, `uiNearbySkelListHtml`), the empty screen (`uiEmptyStateHtml`) and confetti (`confettiPieceEl`, `confettiColours`, `walkConfettiBurst`). Loaded after `shared.js`
 - `js/permission-asks.js` — the consent and permission prompts (location, analytics, motion, the first-visit card). Loaded before `app.js`
 - `js/tree-guide.js` — the tree "How to identify" card: the `TREE_GUIDES` species data (names, cues, photos and credits, links), the photo viewer, the open/close and scroll-hold animation, and the species lens helpers (`treeGuideFor`, `treeGuideSpeciesTrees`). Loaded before `app.js`
+- `js/tree-photos.js` — "Your photos" on a veteran tree's page: the section, the camera and photo dialog and the device-only photo store (spec.md "Tree photos"); shares in the app through `Native.shareFile`. Loaded before `app.js`
 - `js/map-search.js` — map search: the search index, ranking and results. Loaded before `app.js`
 - `js/router.js` — URL routing: screen routes, hash and history entries, query-string arrivals. Loaded before `app.js`
 - `js/native-index.js` — the walk list and Spotlight entries the iPhone app hands to Siri (spec/spec-native.md "Siri, Shortcuts and Spotlight"); no-op outside the iPhone app. Loaded before `app.js`

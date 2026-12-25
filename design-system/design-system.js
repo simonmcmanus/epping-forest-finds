@@ -651,6 +651,24 @@
     });
   }
 
+  function treePhotos() {
+    // Without the data-tree-* hooks, so the demo's buttons open nothing.
+    const still = (html) => html.replace(/ data-tree-[a-z-]+(="[^"]*")?/g, "");
+    const thumb = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="240" height="180" fill="#cfdde0"/><circle cx="120" cy="50" r="70" fill="#5e8550"/><rect x="105" y="60" width="30" height="120" fill="#6b5a4a"/></svg>')}`;
+    const section = (photos) => still(treePhotosSectionHtml("demo", "Common Beech", { photos }));
+    demo("tree-photos", {
+      title: "Section on a tree's page: none yet, and with photos",
+      html: frame(`<div class="tree-detail">${section([])}${section([{ id: "a", takenAt: Date.UTC(2026, 9, 12, 12), thumb }, { id: "b", takenAt: Date.UTC(2026, 11, 24, 12), thumb }])}</div>`, { cls: "" }),
+      classes: [".tree-photos", ".tree-photo-grid", ".tree-photo", ".tree-photo-date", ".tree-photos-text"], source: "js/tree-photos.js treePhotosSectionHtml(); css/tree-photos.css",
+    });
+    demo("tree-photos", {
+      title: "Camera and photo dialog",
+      html: `<dialog class="tree-camera" open style="position:static;height:420px"><div class="tree-camera-top"><button type="button" class="button button-ghost button-small">Cancel</button><h4 class="tree-camera-title">Common Beech</h4></div><div class="tree-camera-view">${TREE_PHOTO_OUTLINE}<p class="tree-camera-hint">Stand back until the trunk fits between the lines</p></div><div class="tree-camera-bar"><button type="button" class="button button-ghost button-small tree-camera-toggle">Hide old</button><button type="button" class="tree-camera-shutter" aria-label="Take photo"></button></div></dialog>`,
+      classes: [".tree-camera", ".tree-camera-top", ".tree-camera-view", ".tree-camera-outline", ".tree-camera-hint", ".tree-camera-bar", ".tree-camera-shutter", ".tree-camera-message"], source: "js/tree-photos.js; css/tree-photos.css",
+      note: "A native modal dialog filling the screen, dark in both themes. In the app the live camera fills the view behind the outline; the review and photo screens put two <code>.button</code>s in the bar.",
+    });
+  }
+
   function sheetsModals(towns) {
     demo("sheets-modals", {
       title: "Sheet (the inspector panel)",
@@ -1175,6 +1193,7 @@
     buttons();
     listCta();
     sheetsModals(towns);
+    treePhotos();
     headings();
     shieldsBadges(towns, walks);
     icons(await load("/design-system/icon-inventory.json"));

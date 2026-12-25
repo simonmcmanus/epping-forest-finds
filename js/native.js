@@ -548,6 +548,39 @@
     }
   }
 
+  // --- Sharing a file (spec/spec-native.md "Sharing a photo") ---
+  // The shell's WebView has no file share of its own: the file is written to the cache directory and its URI handed to
+  // the Share plugin. The copy is kept until the next share or clearSharedFiles(), because Android's chooser answers
+  // before the receiving app has necessarily read it.
+  const SHARED_FILES_DIR = "shared-files";
+  const canShareFile = Boolean(isNative && plugins.Share && plugins.Filesystem);
+
+  async function clearSharedFiles() {
+    if (!canShareFile) return;
+    try { await plugins.Filesystem.rmdir({ path: SHARED_FILES_DIR, directory: "CACHE", recursive: true }); } catch {}
+  }
+
+  const base64Of = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+  // Resolves to "shared", "cancelled" or "failed".
+  async function shareFile({ name, blob }) {
+    if (!canShareFile) return "failed";
+    await clearSharedFiles();
+    try {
+      const written = await plugins.Filesystem.writeFile({ path: `${SHARED_FILES_DIR}/${name}`, data: await base64Of(blob), directory: "CACHE", recursive: true });
+      await plugins.Share.share({ files: [written.uri] });
+      return "shared";
+    } catch (error) {
+      await clearSharedFiles();
+      return error && /cancel|abort/i.test(`${error.name} ${error.message}`) ? "cancelled" : "failed";
+    }
+  }
+
   // --- Locked-phone tree alerts (native/ios/App/App/ForestAlertsPlugin.swift; iPhone only) ---
   // status() and requestPermission() answer { notifications, location: "granted" | "denied" | "prompt", precise }.
   function treeAlertsControl(ForestAlerts) {
@@ -1103,6 +1136,9 @@
     walkActivity: isNative && platform === "ios" && plugins.ForestWalkActivity ? walkActivityControl(plugins.ForestWalkActivity, plugins.App) : null,
     share,
     canShare,
+    canShareFile,
+    shareFile,
+    clearSharedFiles,
     websiteUrl,
     // The public site, whatever origin this build runs on (a preview or localhost included): what a share points at.
     productionOrigin: PRODUCTION_ORIGIN,
