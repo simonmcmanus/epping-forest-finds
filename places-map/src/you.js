@@ -96,13 +96,14 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
   bubble.center.set(0.5, 0.02);
   const up = new T.Vector3(),
     fwd = new T.Vector3();
-  const wide = (px) => Math.max(7.4, 36 / px);
+  const wide = (px) => Math.min(Math.max(7.4, 36 / px), 76 / px);
   let y = 0,
     v = 0,
     goal = 0,
     held = 0,
     n = 0,
-    rest = 0;
+    rest = 0,
+    fresh = false;
   /* the lowest the bubble can sit and still be seen past everything standing nearer the camera */
   function clear(H, px) {
     up.setFromMatrixColumn(cam.matrixWorld, 1);
@@ -150,6 +151,7 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
       at = spot;
       ground = group;
       floor = -depth;
+      fresh = true;
       root.position.set(at[0], floor + 0.16, at[1]);
       group.add(root);
       near = things().filter((q) => Math.hypot(q.x - at[0], q.z - at[1]) < 48);
@@ -160,6 +162,11 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
       if (!root.visible) return;
       const H = wide(px) * shown;
       rest = still ? rest + 1 : 0;
+      /* where it has just come it is in sight from the start */
+      if (fresh) {
+        fresh = false;
+        y = goal = clear(wide(px), px);
+      }
       if (rest < 40 && (n++ % 5 === 0 || calm())) {
         const want = clear(wide(px), px),
           t = now / 1000;

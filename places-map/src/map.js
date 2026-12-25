@@ -16,6 +16,7 @@ import { trains } from './trains.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
+import * as journey from './opening.js';
 import { font, inside, names } from './names.js';
 import { clamp, distLine, ease, inPoly, lerp, noise, rnd, shift, smooth, texture, xy } from './util.js';
 
@@ -135,6 +136,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* `stand` is how much of a town's land is there, 0 once it has sunk away, `out` how far what stands on it has sprung up
      (past 1 and back), and `wait` the ms until they start to change */
   const anim = W.towns.map(() => ({ y: 0, v: 0, dim: 0, glow: 0, top: null, stand: 1, out: 1, speed: 0, rising: false, wait: 0 }));
+  /* a town that is still being made has yet to come up, and so has what is between them */
+  const awaited = (t) => !all && !t?.made;
   const heightOf = (t) => groups[t.i].position.y;
   /* the same of the viaducts between them */
   const bridge = { stand: 1, wait: 0 };
@@ -161,8 +164,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let herdsAt = -1e9;
   const seen = () => herds(host.cows(), { xy, distLine, towns: W.towns, townOf: W.townOf });
   /* the trees and houses that are in a herd's way go, and those of an old one come back */
-  function clearFor(list) {
-    for (const t of W.towns) {
+  function clearFor(list, towns = W.towns) {
+    for (const t of towns) {
       const own = list.filter((h) => h.town === t);
       const free = (q, h) => !own.length || fits(own, q.x, q.y, h);
       for (const q of t.wood) {
@@ -248,7 +251,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         await turn();
         await art.load(['trees', ...t.marks.map((m) => m.id)]);
         await turn();
-        await R.compileAsync(groups[t.i], cam, scene);
+        for (const o of groups[t.i].children) await shader(o);
         t.ready = true;
       };
       raised.set(
@@ -336,15 +339,44 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   const base = () => (kitting ||= basics());
   /* everything there is of these in the scene is drawn once, one pixel wide and never shown, piece by piece */
+  /* One shader does for everything of a kind, so each is asked for once. The graphics card can make them by itself meanwhile */
+  const shaders = new Map();
+  const kindOf = (o) =>
+    /* the lights come with the first of the 3D views, and they are part of it */
+    `${!!kitting},${o.isInstancedMesh},${!!o.instanceColor},${o.castShadow},${o.receiveShadow},` +
+    [].concat(o.material || []).map((m) => [m.type, m.fragmentShader?.length, m.vertexShader?.length, !!m.map, !!m.emissiveMap, m.transparent, m.alphaTest, m.vertexColors, m.flatShading, m.fog].join()).join();
+  const things1 = (part) => (part.children.length ? part.children : [part]);
+  function shader(o) {
+    const kind = kindOf(o);
+    if (!shaders.has(kind)) {
+      const made = R.compileAsync(o, cam, scene);
+      made.catch(() => shaders.delete(kind));
+      shaders.set(kind, made);
+    }
+    return shaders.get(kind);
+  }
+  const warmed = new Set();
   async function ready3d(parts) {
+    const rest = [];
     for (const part of parts) {
-      for (const o of part.children.length ? part.children : [part]) {
-        await R.compileAsync(o, cam, scene);
+      let fresh = false;
+      for (const o of things1(part)) {
+        const kind = kindOf(o);
+        await shader(o);
+        fresh ||= !warmed.has(kind);
+        warmed.add(kind);
         await turn();
       }
+      if (!fresh) {
+        rest.push(part);
+        continue;
+      }
       await turn(true);
-      warm(part);
+      warm([part]);
     }
+    if (!rest.length) return;
+    await turn(true);
+    warm(rest);
   }
   const grazing = () => W.herds.filter((h) => !h.going);
   /* a town's land, houses and railway */
@@ -372,46 +404,96 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     await ready3d([groups[t.i], ...scene.children.filter((o) => !o.isLight && !groups.includes(o) && o !== links)]);
     t.made = true;
   }
+  /* the small painting of all the ground, which is kept */
+  let ground1 = null;
+  const under3d = () =>
+    (ground1 ||= paint(PAD, GROUND_SMALL).then(
+      (t) => {
+        land.small = t;
+        if (!land.full) land.sharp.map.value = t;
+      },
+      (error) => {
+        ground1 = null;
+        throw error;
+      },
+    ));
+  /* one town of the forest: it comes up as soon as it is there, if the rest is showing by then */
+  async function stand(t) {
+    plant(t);
+    await turn();
+    await Promise.all([raise(t), block(t)]);
+    t.mesh.material[0].map = land.small;
+    if (t.made) return;
+    clearFor(grazing(), [t]);
+    await ready3d([groups[t.i]]);
+    t.made = true;
+    nightWas = -1;
+    changed();
+  }
+  const around = () => scene.children.filter((o) => !o.isLight && !groups.includes(o));
+  /* What the opening begins on: the towns that can be seen from there, and what is close to at its finest */
+  let begun = false;
+  async function beginning() {
+    land.wanted = true;
+    chooseWay();
+    frame();
+    const start = setOff();
+    const first = W.towns.filter((t) => t.slug === way.slug || rim[t.i].some(([x, z]) => {
+      aim(probe, start);
+      const { w, h } = size();
+      const [px, py] = pr(x, 0, z, probe);
+      return V.z < 1 && px > 0 && px < w && py > 0 && py < h;
+    }));
+    art.load(['trees', ...first.flatMap((t) => W.marks.filter((m) => m.town === t)).map((m) => m.id)]).catch(ignore);
+    await Promise.all([base(), cattle(), ...first.map(raise)]);
+    for (const part of around()) {
+      for (const o of things1(part)) shader(o);
+      await turn();
+    }
+    /* the large pictures are on their way from here */
+    large = way.marks.filter((m) => first.includes(m.town)).map((m) => m.id);
+    const fine = [...large, 'trees', ...(W.herds.some((h) => first.includes(h.town)) ? ['cows'] : [])].map((id) => art.larger(id));
+    await under3d();
+    for (const t of first) await stand(t);
+    const px = size().h / (2 * start.dist * TAN);
+    await path(journey.ground(way.points, size().w / px / 2 + 2, (size().h / px / 2) * 1.6));
+    await ready3d(around());
+    await Promise.race([Promise.all(fine), new Promise((done) => setTimeout(done, OPENING.patience))]);
+    begun = true;
+  }
   /* the whole forest */
   let all = false;
   async function forest() {
     land.wanted = true;
     /* on their way while the trees are put in the ground */
     art.load(['trees', ...W.marks.map((m) => m.id)]).catch(ignore);
-    for (const t of W.towns) {
-      plant(t);
-      await turn();
-    }
-    await Promise.all([...W.towns.map(raise), cattle(), base()]);
-    land.small = await paint(PAD, GROUND_SMALL);
-    if (!land.full) land.sharp.map.value = land.small;
-    for (const t of W.towns) {
-      await block(t);
-      t.mesh.material[0].map = land.small;
-    }
+    await Promise.all([cattle(), base()]);
+    await under3d();
+    /* those that the opening comes to first */
+    const [x, z] = way ? way.points[1] : [0, 0];
+    for (const t of [...W.towns].sort((a, b) => Math.hypot(a.c[0] - x, a.c[1] - z) - Math.hypot(b.c[0] - x, b.c[1] - z))) await stand(t);
     await kit.rails.lay(null);
     kit.sky.forest();
-    clearFor(grazing());
-    if (land.wanted) await sharpen();
-    await ready3d(scene.children.filter((o) => !o.isLight));
-    for (const t of W.towns) t.made = true;
-    if (!shown && !up) {
+    if (land.wanted && !shown) await sharpen();
+    await ready3d(around());
+    if (!up && (!shown || opening)) {
       frame();
       await kit.label.prepare(turn);
     }
     all = true;
     nightWas = -1;
+    if (shown && !up && !opening) refine();
     /* the reader went on into a town while it was being made */
     if (dive.clear) letLandGo();
   }
-  function warm(part) {
+  function warm(parts) {
     const was = [];
     const set = (o, on) => {
       was.push([o, o.visible]);
       o.visible = on;
     };
-    for (const o of scene.children) if (!o.isLight) set(o, o === part);
-    for (const o of part.children) set(o, true);
+    for (const o of scene.children) if (!o.isLight) set(o, parts.includes(o));
+    for (const part of parts) for (const o of part.children) set(o, true);
     aim(cam, view);
     const { w, h } = size();
     R.setViewport(0, 0, 1, 1);
@@ -535,6 +617,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     near.map.value = blank;
     near.share.value = 0;
     near.at = null;
+  }
+  /* the ground along the opening's way, before it begins */
+  async function path(at) {
+    const scale = Math.min(FINEST, Math.sqrt((PATCH[phone() ? 0 : 1] * OPENING.share) / ((at[2] - at[0]) * (at[3] - at[1]))));
+    const full = await paint(at, scale);
+    dropNear();
+    cover(near.box.value, at);
+    Object.assign(near, { at, scale });
+    near.map.value = full;
+    near.share.value = 1;
   }
   async function closer() {
     const i = phone() ? 0 : 1;
@@ -833,7 +925,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function stray() {
     const v = flight?.home ? rests : view;
     const now =
-      shown === 1 && !dive.on && !(flight && !flight.home) &&
+      shown === 1 && !dive.on && !opening && !(flight && !flight.home) &&
       (v.dist < room * 0.94 || (!grip.busy && (Math.hypot(v.x - rests.x, v.z - rests.z) > room * 0.02 || Math.abs(v.yaw - rests.yaw) > 0.08 || Math.abs(v.pitch - rests.pitch) > 0.08)));
     if (now === strayed || (grip.busy && !now)) return;
     strayed = now;
@@ -868,9 +960,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let one = null;
   let now = 0;
   let wind = 0;
-  let introT = 1e9;
-  /* where the opening starts: the app's own view of the whole forest */
-  let opening = null;
   let finished = null;
   /* 0 hidden, 1 shown, heading for `shown` */
   let fade = 0;
@@ -926,13 +1015,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       a.wait = at || o === hub || !hub ? 0 : t ? Math.hypot(o.c[0] - hub.c[0], o.c[1] - hub.c[1]) * RIPPLE[0] : later(o, hub.c);
       a.rising = false;
       if (at) {
-        const there = !t || o === t ? 1 : 0;
+        const there = (!t || o === t) && !awaited(o) ? 1 : 0;
         Object.assign(a, { stand: there, out: there, speed: 0, y: 0, v: 0 });
       }
     }
     bridge.wait = at ? 0 : 60;
     if (at) {
-      bridge.stand = t ? 0 : 1;
+      bridge.stand = t || !all ? 0 : 1;
       alone = t ? 1 : 0;
       kit?.fleet.keepTo(t);
     }
@@ -971,12 +1060,84 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     youOn = t || null;
   }
 
-  /* ---------- the opening: the app's map lies on the land, then the woods and buildings grow through it ---------- */
-  const rank = new Map([...W.towns].sort((a, b) => b.c[1] - a.c[1]).map((t, i) => [t, i]));
-  const landAt = (t) => OPENING.land(rank.get(t), W.towns.length);
-  const skip = () => {
-    if (introT < OPENING.length) introT = 1e9;
+  /* ---------- the opening: low through the woods, and out to all of it (opening.js) ---------- */
+  /* `t` is how far along its way the camera is, in seconds, `rate` how much of its full speed it has, `since` how long it
+     has been going */
+  let opening = null;
+  /* the way it takes, once that is chosen, and the towns that are seen from its start */
+  let way = null;
+  const at5 = [0, 0, 0, 0, 0];
+  /* the rest is still being made, and the camera only drifts: the map may be worked on meanwhile */
+  const drifting = () => !!opening && !all && opening.since < OPENING.wait;
+  function sweep(dt) {
+    const o = opening;
+    o.since += dt;
+    const ready = !drifting() && fade === 1;
+    if (ready) kit.fleet.go();
+    o.rate += ((ready ? 1 : 0) - o.rate) * (1 - Math.exp(-dt / OPENING.gather));
+    const was = o.t;
+    o.t = Math.min(OPENING.at[3], o.t + dt * lerp(OPENING.drift, 1, o.rate));
+    o.along(o.t, at5);
+    const u = o.t / OPENING.at[3];
+    /* the panel has changed size since: it still ends in the middle of what is clear */
+    const f = 1 - Math.exp(-S.follow * dt);
+    const late = smooth(0.4, 1, u);
+    for (const [i, k] of ['x', 'z', 'dist', 'yaw', 'pitch'].entries()) {
+      const end = k === 'dist' ? Math.log(to.dist) : to[k];
+      o.over[i] = lerp(o.over[i], end - o.end[i], f);
+      at5[i] += o.over[i] * late;
+    }
+    seenAt5(at5, view);
+    /* each landmark gives a hop as it is passed, and the trees round it stir */
+    for (const m of way.marks) {
+      if (!(m.pass > was && m.pass <= o.t) || !m.town.made) continue;
+      m.speed += OPENING.hop;
+      stirred(m.town, m.stand, OPENING.stir);
+    }
+    if (o.t < OPENING.at[3]) return;
+    opening = null;
+  }
+  /* the reader takes the camera from wherever it has got to */
+  function takeOver() {
+    if (!opening) return false;
+    opening = null;
+    kit.fleet.go();
+    Object.assign(to, view);
+    refine();
+    finish(true);
+    return true;
+  }
+  /* how far off it starts, and the view that is */
+  const close0 = () => {
+    const a = area();
+    const px = Math.min(a.w / OPENING.across, (a.h * OPENING.tall) / 10.4);
+    return Math.max(nearest0, size().h / (2 * px * TAN));
   };
+  const seenAt5 = ([x, z, d, yaw, pitch], v) => Object.assign(v, { x, z, dist: Math.exp(d), yaw, pitch, free: 1 });
+  const setOff = () => seenAt5(journey.flight(way.points, close0(), rests)(0, at5), {});
+  function chooseWay() {
+    const fix = host.you();
+    way ||= journey.way(W, fix && xy(fix.lon, fix.lat));
+  }
+  function begin() {
+    chooseWay();
+    const along = journey.flight(way.points, close0(), rests);
+    /* when each landmark is passed */
+    for (const m of way.marks) {
+      let best = 1e9;
+      for (let t = 0; t < OPENING.at[2] + 0.6; t += 0.05) {
+        along(t, at5);
+        const d = Math.hypot(at5[0] - m.stand[0], at5[1] - m.stand[1]);
+        if (d < best) [best, m.pass] = [d, Math.max(0.12, t - 0.1)];
+      }
+    }
+    opening = { t: 0, rate: 0, since: 0, along, over: [0, 0, 0, 0, 0], end: [rests.x, rests.z, Math.log(rests.dist), rests.yaw, rests.pitch] };
+    seenAt5(along(0, at5), view);
+    veil = fade = 0;
+    kit.fleet.wait(way.points[0], way.points[1]);
+  }
+  /* how much of the names there is, on their way in as it settles */
+  let veil = 1;
   const show = (o, on) => {
     if (o.visible !== on) o.visible = on;
   };
@@ -986,47 +1147,27 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     el.style.opacity = v;
   };
   const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
-  function openingStep(ms) {
-    introT += ms;
+  /* the railway, the clouds at its ends and the trains */
+  function running(dt) {
     const { rails, sky, fleet } = kit;
-    const K = OPENING.length / 5200;
-    const p = (a, b) => smooth(a * K, b * K, introT);
-    const early = introT < OPENING.length;
     /* a town's own share of this is in `stands` on the way out of the app's map */
     const there = dive.on ? 1 - dive.gone : 1;
-    for (const t of W.towns) if (t.uniforms) t.uniforms[0].seed.value = (introT - landAt(t)) / 1000;
-    const rise = -DEPTH * 1.6 * (1 - p(2300, 3100)) - sunk(bridge.stand);
-    if (links.position.y !== rise) land.stale = true;
-    links.position.y = rise;
-    show(links, introT > 2300 * K && there > 0.01 && bridge.stand > 0);
+    const down = -sunk(bridge.stand);
+    if (links.position.y !== down) land.stale = true;
+    links.position.y = down;
+    show(links, there > 0.01 && bridge.stand > 0);
     for (const c of sky.puffs) {
       const { op } = c.mesh.material.uniforms;
-      op.value = p(2700, 3500) * there * (!c.alone ? stands(c.town) : c.town === up ? smooth(0.4, 1, alone) : 0);
+      op.value = there * (!c.alone ? stands(c.town) * (up ? 1 : bridge.stand) : c.town === up ? smooth(0.4, 1, alone) : 0);
       show(c.mesh, op.value > 0);
     }
-    shares[0] = p(3000, 3400) * there;
-    shares[1] = p(3130, 3530) * there;
-    shares[2] = p(3260, 3660) * there;
-    fleet.place(shareOf, stands);
-    let flat = 0;
-    if (early && opening) {
-      flat = 1 - smooth(...OPENING.sheet, introT);
-      const e = smooth(...OPENING.camera, introT);
-      dive.lay(opening.map, { op: flat, reach: 1e6, edge: smooth(0, 500, introT) });
-      const from = opening.view;
-      for (const k of PARTS) view[k] = lerp(from[k], to[k], e);
-      view.dist = from.dist * Math.pow(to.dist / from.dist, e);
-    } else if (opening) {
-      opening = null;
-      if (!dive.on) dive.hide();
-      finish(true);
-    }
-    rails.fade(Math.min(1 - flat, there));
-    opacity(over, p(3700, 4500) * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
+    if (!calm()) fleet.drive(dt);
+    fleet.place(() => there, stands);
+    rails.fade(there);
+    const names = opening && opening.t < OPENING.at[3] - OPENING.names ? 0 : 1;
+    veil = calm() ? 1 : clamp(veil + (names ? dt / OPENING.names : -1), 0, 1);
+    opacity(over, veil * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
   }
-  /* how much of each carriage of a train is there */
-  const shares = [0, 0, 0];
-  const shareOf = (k) => shares[k];
   /* how far down something is that has this much of it left */
   const sunk = (stand) => DOWN * Math.pow(1 - stand, 1.5);
 
@@ -1043,9 +1184,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const own = present(h.town);
       const e = own ? dive.settled : 0;
       const scale = (own ? lerp(1, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : things3d(h.town)) * h.there;
-      const on = scale > 0.01 && (dive.clear || introT > landAt(h.town));
+      const on = scale > 0.01;
       show(h.mesh, on);
-      show(h.shade, on && (dive.clear || introT > landAt(h.town) + 760));
+      show(h.shade, on);
       if (!on) continue;
       if (!calm()) h.life.step(dt, view.yaw);
       h.dx = (h.c[0] - h.q[0]) * e;
@@ -1082,7 +1223,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     W.herds = W.herds.filter((h) => !h.going || h.there);
   }
   /* a herd ripples, dims and leans with the trees round it */
-  const LIKE = ['kick', 'amp', 'seed', 'dim', 'lean'];
+  const LIKE = ['kick', 'amp', 'dim', 'lean'];
   /* trees going from, or coming back to, where a herd stands */
   function regrow(dt) {
     for (const t of W.towns) {
@@ -1137,15 +1278,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       if (a.out === goal && a.stand === goal) Object.assign(a, { rising: false, speed: 0 });
     };
-    if (bridge.stand !== (up ? 0 : 1)) {
+    if (bridge.stand !== (up || !all ? 0 : 1)) {
       staging = true;
-      change(bridge, up ? 0 : 1);
+      change(bridge, up || !all ? 0 : 1);
     }
     W.towns.forEach((t, i) => {
       const a = anim[i];
       const mine = up === t;
       const was = groups[i].position.y;
-      spring(a, !up || mine ? 1 : 0);
+      if (!awaited(t)) spring(a, !up || mine ? 1 : 0);
       /* into the app's map it goes with the move; coming back it springs up once the map is off it */
       const falls = dive.on && t.slug === dive.slug && !dive.back;
       const goal = mine ? (dive.on && !dive.bare && dive.out === null ? 0 : S.lift) : (!up && !dive.on && hover === t.slug ? S.hoverLift : 0) * much - (press === t.slug ? S.press : 0) * Math.max(0.3, much);
@@ -1202,7 +1343,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (dive.mark) return dive.mark === m ? small * 0.35 : 0;
       return dive.stay ? small * (m === one ? 1.6 : 1) : 0;
     }
-    if (introT < landAt(m.town) + OPENING.marks) return 0;
     if (mine) return dive.on || now - upAt > m.order * 70 ? S.pop * (m === one ? S.townOne : 1) : 1;
     if (up || !(anim[m.town.i].rising || anim[m.town.i].out === 1)) return 0;
     if (dive.on) return 1;
@@ -1425,6 +1565,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     wind += dt;
     stir = 0;
     if (after && !dive.on) onward();
+    if (opening) sweep(real);
     if (flight) flying(dt);
     if (flight || dive.on || opening) grip.wait();
     else if (grip.step(real)) Object.assign(to, view);
@@ -1450,8 +1591,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     regrow(dt);
     for (const u of windy) u.value = calm() ? 0 : wind;
     if (whole) {
-      if (!calm() && introT > (3300 * OPENING.length) / 5200) kit.fleet.drive(dt);
-      openingStep(dt * 1000);
+      running(dt);
     } else opacity(over, 0);
     graze(dt, k);
     aim(cam, view, off);
@@ -1476,16 +1616,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (whole) {
       const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
       const here = youOn ? stands(youOn) : 1 - alone;
-      kit.you.step(dt, now, px, here * (dive.on ? 1 - dive.gone : smooth(2130, 2480, introT)), still);
+      kit.you.step(dt, now, px, here * (dive.on ? 1 - dive.gone : 1), still);
     }
     render(whole);
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight, loose: !!up || (!!flight && !flight.home) });
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on || !veil ? 0 : smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
     if (finished && shown && !flight && !staging && !dive.on && !opening && !after) arrived();
     return true;
   }
   /* the forest is, or is about to be, what is showing: its ground is painted sharp as soon as nothing is moving */
   function refine() {
     land.wanted = true;
+    /* the rest of it comes first */
+    if (!all) return;
     sharpen().catch(ignore);
   }
   /* something is on its way from one place to another: drawn as often as the display allows */
@@ -1496,7 +1638,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     !!flight ||
     staging ||
     stir > 0.02 ||
-    (!dive.clear && (dive.on || introT < OPENING.length || grip.busy || gliding || eyeNow() !== eye || bound()));
+    (!dive.clear && (dive.on || !!opening || grip.busy || gliding || eyeNow() !== eye || bound()));
   /* the panel is over all of it but, at its tallest, a strip along the top */
   const covered = () => {
     const { w, h } = size();
@@ -1655,16 +1797,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
 
   /* ---------- touch and mouse, on the 3D view ---------- */
+  /* a ripple through a town's trees from a point on it */
+  function stirred(t, from, amount) {
+    const u = t.uniforms[0];
+    u.kick.value = 0;
+    u.amp.value = amount;
+    u.from.value.set(...from);
+  }
   /* a shove: the town jumps, its trees ripple away from the point and its cows look up, or run */
   function shove(t, x, y, amount, jump, run) {
     if (calm()) return;
-    const u = t.uniforms[0];
     const p = x === undefined ? null : onLand(t, x, y);
-    u.kick.value = 0;
-    u.amp.value = amount;
     anim[t.i].v += jump;
-    u.from.value.set(p ? p.x : t.c[0], p ? p.z : t.c[1]);
-    for (const h of W.herds) if (h.town === t) h.life.startle([u.from.value.x, u.from.value.y], run);
+    const from = p ? [p.x, p.z] : t.c;
+    stirred(t, from, amount);
+    for (const h of W.herds) if (h.town === t) h.life.startle(from, run);
   }
   function point(t, x, y) {
     const slug = t?.slug || null;
@@ -1730,16 +1877,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!live()) return;
       const [x, y] = [e.offsetX, e.offsetY];
       const touch = e.pointerType !== 'mouse';
-      const early = introT < OPENING.length / 2;
-      skip();
+      const stops = takeOver();
       canvas.setPointerCapture(e.pointerId);
       const first = !grip.size;
-      const how = grip.down(e.pointerId, x, y, { touch, turns: !touch && (e.button === 2 || e.shiftKey) });
+      const how = grip.down(e.pointerId, x, y, { touch, stops, turns: !touch && (e.button === 2 || e.shiftKey) });
       if (waiting) {
         if (how !== 'again') return carryOn();
         forget();
       }
-      if (!first || early || how === 'stopped' || !settledIn()) {
+      if (!first || how === 'stopped' || !settledIn()) {
         press = null;
         if (up) one = null;
         return;
@@ -1761,7 +1907,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         cursor('grabbing');
         return;
       }
-      if (e.pointerType !== 'mouse' || grip.size) return;
+      if (e.pointerType !== 'mouse' || grip.size || opening) return;
       /* a building that has just grown keeps hold until the pointer has really moved */
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
@@ -1796,6 +1942,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     wheel(e) {
       e.preventDefault();
+      if (live()) takeOver();
       if (live() && settledIn()) grip.wheel(e.offsetX, e.offsetY, e.deltaY * (e.deltaMode ? 18 : 1), e.ctrlKey);
     },
     contextmenu(e) {
@@ -1821,7 +1968,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
   function reset() {
     opening = after = flight = null;
-    introT = 1e9;
+    kit?.fleet.go();
     kit?.label.clear();
     finish(false);
   }
@@ -1851,16 +1998,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   const api = {
     slugs: W.towns.map((t) => t.slug),
-    /* Make what a screen needs, or say whether it is there: "forest", "town:<slug>" with that town raised by itself, or
+    /* Make what a screen needs, or say whether it is there: "opening", what the way out over the forest begins on;
+       "forest", all of it; "town:<slug>" with that town raised by itself, or
        "near:<slug>" with only its trees, buildings and cows, over the app's map */
     make(name) {
       const { kind, t } = parts(name);
+      if (kind === 'opening') return beginning();
       if (kind === 'forest') return forest();
       return kind === 'town' && t ? alone3d(t) : town(t?.slug);
     },
     has(name) {
       const { kind, t } = parts(name);
-      if (kind === 'forest') return all;
+      if (kind === 'forest' || kind === 'opening') return all || (begun && kind === 'opening');
       return kind === 'town' ? !!t?.made && !!(land.small || t.own.full) : !!t?.ready && herded !== null;
     },
     get visible() {
@@ -1868,6 +2017,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     get moving() {
       return (shown > 0 || fade > 0) && moving();
+    },
+    /* it is showing the start of the opening while the rest is made */
+    get drifting() {
+      return drifting();
     },
     /* the app's own map is wholly hidden, so it need not be drawn */
     get covering() {
@@ -1879,7 +2032,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     /* something the app knows may have changed: the cows are looked at again */
     fresh: checkHerds,
-    /* the whole forest, from nothing: growing out of the app's map the first time */
+    /* the whole forest, from nothing: the first time (`animate`) from close to in one town, and out over all of it */
     open({ animate = false } = {}) {
       reset();
       dive.stop();
@@ -1891,19 +2044,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       checkHerds();
       shown = 1;
       eye = '';
-      refine();
-      const map = animate && !calm() ? dive.copy() : null;
-      if (!map) {
-        Object.assign(view, to);
-        return Promise.resolve(true);
+      if (animate && !calm()) {
+        begin();
+        return landing();
       }
-      /* the first frame is exactly what the app is showing */
-      opening = { map, view: dive.above(map) };
-      Object.assign(view, opening.view);
-      introT = 0;
-      fade = 1;
-      for (const m of W.marks) Object.assign(m, { pop: 0, speed: 0 });
-      return landing();
+      refine();
+      veil = 1;
+      Object.assign(view, to);
+      return Promise.resolve(true);
     },
     /* One town raised by itself. From the forest, or from another town, it springs up where it was tapped as the camera
        moves in and the others drop away; from the app's map it comes up out of it, or (not `animate`) fades in */
@@ -2141,6 +2289,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         towns: W.towns.map((t) => ({ slug: t.slug, there: stands(t), y: heightOf(t) })),
         /* the edge of a town's land on the screen: the raised one's, or every one's in the forest */
         land: (up ? [up] : W.towns).map((t) => t.poly.filter((_, i) => i % 3 === 0).map((p) => pr(p[0], heightOf(t), p[1]))),
+        /* how far along the opening is, in seconds, or null */
+        opening: opening ? opening.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],

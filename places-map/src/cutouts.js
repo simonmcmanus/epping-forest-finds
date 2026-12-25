@@ -35,7 +35,6 @@ export function cutouts(tex, items, o = {}) {
       grow: { value: 1 },
       away: { value: 0 },
       keep: { value: 1 },
-      seed: { value: 99 },
       kick: { value: 99 },
       amp: { value: 0 },
       from: { value: new T.Vector2() },
@@ -62,9 +61,9 @@ export function cutouts(tex, items, o = {}) {
           blendSrcAlpha: T.OneFactor,
           blendDstAlpha: T.OneFactor,
         }),
-    vertexShader: `attribute vec4 at,cell;attribute vec3 more;attribute float stay;uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,seed,kick,amp;uniform vec2 from;uniform vec3 rip;
+    vertexShader: `attribute vec4 at,cell;attribute vec3 more;attribute float stay;uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;
       void main(){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-      u=normalize(mix(vec3(0.,1.,0.),u,lean));float q=clamp((seed-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.6)/.55,0.,1.)-1.,gr=grow*(1.+2.7*q*q*q+1.7*q*q)*mix(1.,stay*keep,away);float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
+      u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(1.,stay*keep,away);float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
       vec3 a=at.xyz+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
       vec3 p=a+r*(position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*position.y*at.w*gr*pop*(1.+give+kb);vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform sampler2D map;uniform float dim,op,night;varying vec2 vUv;varying float tone,hh;

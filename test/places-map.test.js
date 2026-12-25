@@ -194,7 +194,7 @@ test("nothing is loaded on Nearby", async () => {
   assert.deepEqual(app.calls.filter(([name]) => name === "create"), []);
 });
 
-test("the forest grows out of the 2D map the first time, after painting it, and is simply there afterwards", async () => {
+test("the first time the forest has its opening, over the 2D map as it was last painted, and is simply there afterwards", async () => {
   const app = harness();
   await app.show("/places/");
   const order = app.calls.map(([name]) => name).filter((name) => ["paint", "mapDrawn", "open"].includes(name));
@@ -244,6 +244,30 @@ for (const [why, change] of [
     assert.deepEqual(app.moved().at(-1), ["open", { animate: false }]);
   });
 }
+
+test("the opening begins as soon as its first part is there, and the rest of the forest is made while it runs", async () => {
+  const app = harness({ forest: "later" });
+  await app.show("/places/");
+  const asked = app.calls.filter(([name]) => name === "prepare" || name === "open");
+  assert.equal(JSON.stringify(asked), JSON.stringify([["prepare", "opening"], ["open", { animate: true }], ["prepare", "forest"]]));
+  // The app draws again, for the cows or a panel that moves: the opening carries on.
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "forest");
+  app.arrive();
+  await app.settle();
+  await app.land();
+  assert.deepEqual(app.moved().map(([name]) => name), ["open"]);
+  assert.equal(app.stage.dataset.mode, "forest");
+});
+
+test("an opening whose forest cannot be finished gives way to the 2D map", async () => {
+  const app = harness({ forest: "later" });
+  await app.show("/places/");
+  app.arrive(new Error("a picture did not arrive"));
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.calls.some(([name]) => name === "destroy"), true);
+});
 
 test("with reduced motion the forest has no opening", async () => {
   const app = harness({ calm: true });

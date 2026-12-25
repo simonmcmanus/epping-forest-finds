@@ -240,17 +240,9 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     },
     step,
     above,
-    copy() {
-      copy();
-      return held;
-    },
-    lay,
     /* the app has painted: the copy on the ground is out of date */
     painted() {
       drawn = here();
-    },
-    hide() {
-      sheet.visible = false;
     },
     dispose() {
       if (small) small.width = small.height = 0;

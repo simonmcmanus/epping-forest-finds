@@ -273,10 +273,10 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
   }
 
   return {
-    /* 'stopped' when it was still moving, and this touch only stopped it; 'again' when it is the second tap of two */
-    down(id, x, y, { touch = true, turns = false } = {}) {
+    /* `stops`: something else was moving it until now. 'stopped' when it was still moving, and this touch only stopped it; 'again' when it is the second tap of two */
+    down(id, x, y, { touch = true, turns = false, stops = false } = {}) {
       if (!fingers.size) {
-        stopped = (gliding && Math.hypot(speed.x, speed.z) / px() > 60) || (!!zooming && touch);
+        stopped = stops || (gliding && Math.hypot(speed.x, speed.z) / px() > 60) || (!!zooming && touch);
         take();
       }
       free();

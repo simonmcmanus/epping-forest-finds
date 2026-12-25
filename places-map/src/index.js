@@ -42,7 +42,7 @@ export async function create(host) {
 
   let dead = false;
   let map = null;
-  const turn = pacer({ busy: () => !!host.busy?.() || !!map?.moving, gone: () => dead });
+  const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.drifting), gone: () => dead });
   const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn });
 
   /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.
@@ -103,7 +103,7 @@ export async function create(host) {
     chained = false;
     if (dead) return;
     const gap = map.gap();
-    const found = fine < FINE.length - 1 ? quality(t, gap === 0, follows) : '';
+    const found = fine < FINE.length - 1 ? quality(t, gap === 0 && !map.drifting, follows) : '';
     if (found === 'empty') return next(0);
     /* never during a move: the change of size would be a stutter of its own */
     if (found === 'slow') {
@@ -197,7 +197,8 @@ export async function create(host) {
     return done;
   };
   return {
-    /* Can this screen be shown now? "forest"; "town:<slug>", that town raised by itself; or "near:<slug>", its trees,
+    /* Can this screen be shown now? "opening", the first part of the forest, enough for open({ animate: true }) to begin on;
+       "forest", all of it; "town:<slug>", that town raised by itself; or "near:<slug>", its trees,
        buildings and cows small over the app's map */
     has,
     /* make what it needs, in short pieces while nothing is moving. Resolves true when it is there */

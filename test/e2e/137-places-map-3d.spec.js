@@ -1,5 +1,5 @@
 // @ts-check
-// The 3D Places map (js/places-map.js with js/places-map-3d.js): /places/ grows into it, a tap raises a town by itself, the
+// The 3D Places map (js/places-map.js with js/places-map-3d.js): /places/ opens low over one town of it and out over all, a tap raises a town by itself, the
 // town's own map views fall out of it into the 2D map, and wherever it cannot run the 2D towns map is the map. Headless
 // Chromium draws in software, which gets the 2D map, so these set window.__placesMap3dForce. The journeys use a stand-in
 // engine (what the app shows and asks of it); the snapshots use the real one.
@@ -673,13 +673,22 @@ function expectNoCut(frames, allowed = {}) {
   });
 }
 
-async function openMoving(page, path, { made = null } = {}) {
+// The app with the real engine still on its way, until `arrive`: what that will find can be set first.
+async function openHeld(page, path) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.clock.install();
+  let arrive;
+  const held = new Promise((done) => { arrive = done; });
+  await page.route(ENGINE, async (route) => { await held; await route.continue(); });
   await open(page, path, { engine: "real", motion: true });
-  // The opening has a test of its own; here the forest is simply there, as on any later visit.
+  return { errors, arrive };
+}
+async function openMoving(page, path, { made = null } = {}) {
+  const { errors, arrive } = await openHeld(page, path);
+  // The opening has tests of its own; here the forest is simply there, as on any later visit.
   await page.evaluate(() => { placesMap3d.opened = true; });
+  arrive();
   await settled(page, path);
   if (modeOf(path).startsWith("near:")) await expect(page.locator("#loadingOverlay")).toBeHidden();
   if (made) await page.evaluate((screen) => placesMap3d.map.prepare(screen), made);
@@ -952,6 +961,150 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect(frames.every((now) => now.near === 0)).toBe(true);
     await page.clock.resume();
     await page.waitForFunction(() => placesMap3d.map.state.near > 25 && placesMap3d.map.state.detailed);
+  });
+});
+
+test.describe("The 3D Places map's opening", () => {
+  test.use({ deviceScaleFactor: 1 });
+  const CLOSE = 0.3;
+  const namesShown = (page) => page.evaluate(() => Number(document.querySelector(".places-map-3d-names").style.opacity));
+  // The opening from its first frame, with all of the forest there and the clock standing still.
+  async function opening(page) {
+    const errors = await openMoving(page, "/places/");
+    await page.evaluate(() => { placesMap3d.map.open({ animate: true }); });
+    return errors;
+  }
+
+  test("it begins close to in one town, before the rest of the forest is there, and ends on all of it", async ({ page }) => {
+    const { errors, arrive } = await openHeld(page, "/places/");
+    await page.evaluate(() => {
+      const look = setInterval(() => {
+        if (placesMap3d.mode !== "forest") return;
+        clearInterval(look);
+        const { map } = placesMap3d;
+        window.__first = { all: map.has("forest"), ...map.state };
+      }, 5);
+    });
+    arrive();
+    await page.waitForFunction(() => window.__first);
+    const first = await page.evaluate(() => window.__first);
+    expect(first.all).toBe(false);
+    expect(first.dist).toBeLessThan(first.room[1] * CLOSE);
+    expect(first.towns.filter((town) => town.there === 1).length).toBeLessThan(9);
+    // Woodford Green, for a reader who is nowhere near.
+    expect(first.towns.find((town) => town.slug === "woodford").there).toBe(1);
+    await settled(page, "/places/");
+    const last = await look(page);
+    expect(last.dist).toBeCloseTo(last.room[1], 1);
+    expect(Object.values(last.there)).toEqual(Array(9).fill(1));
+    expect(await namesShown(page)).toBe(1);
+    await expect(pill(page)).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("the camera goes by the landmarks and out over all of the forest in one smooth curve of about five seconds, and the names come last @desktop", async ({ page }) => {
+    const errors = await opening(page);
+    const frames = [];
+    const names = [];
+    while (!frames.length || !onForest(frames.at(-1))) {
+      await page.clock.fastForward(FRAME);
+      frames.push(await look(page));
+      names.push(await namesShown(page));
+      expect(frames.length).toBeLessThan(140);
+    }
+    // The app's own map is covered at once.
+    expect(frames[8].opacity).toBe(1);
+    const flown = frames.findIndex((at) => at.opening === null);
+    expect(flown * FRAME).toBeGreaterThan(4000);
+    expect(flown * FRAME).toBeLessThan(6200);
+    expect(frames[0].dist).toBeLessThan(frames.at(-1).dist * CLOSE);
+    // Low at first, and higher as it goes out.
+    expect(frames[0].pitch).toBeLessThan(0.6);
+    expect(frames.at(-1).pitch).toBeGreaterThan(0.85);
+    // How far what is in view moves in a frame, as a share of the view: it neither stops on the way nor changes speed at a stroke.
+    const speed = frames.slice(1, flown).map((at, i) => {
+      const was = frames[i];
+      return Math.hypot(at.at[0] - was.at[0], at.at[1] - was.at[1]) / was.dist + Math.abs(Math.log(at.dist / was.dist)) + Math.abs(at.pitch - was.pitch) + Math.abs(at.yaw - was.yaw);
+    });
+    const about = `a frame: ${speed.map((v) => v.toFixed(3)).join()}`;
+    speed.slice(12, -8).forEach((v) => expect(v, about).toBeGreaterThan(0.004));
+    speed.slice(1).forEach((v, i) => expect(Math.abs(v - speed[i]), about).toBeLessThan(0.02));
+    expect(Math.max(...speed), about).toBeLessThan(0.2);
+    // Two landmarks and more hop as it goes by, one after the other.
+    const hops = Object.entries(Object.groupBy(frames.flatMap((at, i) => Object.entries(at.marks).filter(([, pop]) => pop > 1.06).map(([id]) => ({ id, i }))), ({ id }) => id)).map(([, all]) => all[0].i);
+    expect(new Set(hops).size, String(hops)).toBeGreaterThan(1);
+    // No name until all of the forest is as good as in view.
+    const named = names.findIndex((shown) => shown > 0);
+    expect(frames[named].dist).toBeGreaterThan(frames.at(-1).dist * 0.8);
+    expect(names.at(-1)).toBe(1);
+    await expect(pill(page)).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("a finger takes the camera over from where it has got to, and nothing opens", async ({ page }) => {
+    const errors = await opening(page);
+    await film(page, (at) => at.opening > 1.6);
+    const before = await look(page);
+    await fingers(page, along([[200, 260]], [[200, 300]], 6));
+    // The first frame under the finger is where the last one of the opening was, but for the finger's own few pixels.
+    const after = await look(page);
+    expect(after.opening).toBe(null);
+    expect(Math.abs(Math.log(after.dist / before.dist))).toBeLessThan(0.03);
+    expect(Math.abs(after.pitch - before.pitch)).toBeLessThan(0.02);
+    expect(Math.hypot(after.at[0] - before.at[0], after.at[1] - before.at[1])).toBeLessThan(before.dist * 0.06);
+    await film(page, (at) => !at.moving);
+    const rested = await look(page);
+    expect(rested.dist).toBeLessThan(rested.room[1] * 0.5);
+    expect(rested.mode).toBe("forest");
+    expect(await namesShown(page)).toBe(1);
+    // And there is a way out to all of it.
+    await pill(page).click();
+    await film(page, onForest);
+    expect((await look(page)).dist).toBeCloseTo(rested.room[1], 1);
+    expect(errors).toEqual([]);
+  });
+
+  test("a tap or a wheel stops it where it is, and only that @desktop", async ({ page }) => {
+    const errors = await openMoving(page, "/places/");
+    for (const how of ["tap", "wheel"]) {
+      await page.evaluate(() => { placesMap3d.map.open({ animate: true }); });
+      await film(page, (at) => at.opening > 1.2);
+      const before = await look(page);
+      const [x, y] = [onTheMap(page).x, 260];
+      await page.mouse.move(x, y);
+      if (how === "tap") { await page.mouse.down(); await page.mouse.up(); } else await page.mouse.wheel(0, -60);
+      await page.clock.fastForward(17);
+      const after = await look(page);
+      expect(after.opening).toBe(null);
+      expect(Math.abs(Math.log(after.dist / before.dist)), how).toBeLessThan(0.08);
+      await film(page, (at) => !at.moving);
+      await page.clock.fastForward(1000);
+      const rested = await look(page);
+      expect(rested.mode).toBe("forest");
+      expect(rested.dist).toBeLessThan(rested.room[1] * 0.5);
+      await expect(page).toHaveURL(/\/places\/$/);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test("a reader who is in the forest starts from the town they are in", async ({ page }) => {
+    const { errors, arrive } = await openHeld(page, "/places/");
+    // The middle of Epping.
+    await page.evaluate(() => {
+      const { centre } = loadedTownBySlug("epping");
+      state.userLocation = { latitude: centre.lat, longitude: centre.lon, accuracy: 20 };
+    });
+    arrive();
+    await page.waitForFunction(() => placesMap3d.mode === "forest");
+    const first = await look(page);
+    expect(first.dist).toBeLessThan(first.room[1] * CLOSE);
+    const church = (await spotsOf(page))["church-epping"].at;
+    const [left, top, right, bottom] = await page.evaluate(`(${clearPart})()`);
+    expect(church[0]).toBeGreaterThan(left);
+    expect(church[0]).toBeLessThan(right);
+    expect(church[1]).toBeGreaterThan(top);
+    expect(church[1]).toBeLessThan(bottom);
+    expect(errors).toEqual([]);
   });
 });
 

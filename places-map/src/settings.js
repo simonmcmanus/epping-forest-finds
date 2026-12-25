@@ -45,12 +45,30 @@ export const S = {
   cows: 9,
 };
 
-/* The opening, "growing out of the map": how long it takes, when each town's woods and buildings come up (counted
-   from the south), and when the app's map has faded into the land. */
+/* The opening (opening.js), in seconds, radians and map units */
 export const OPENING = {
-  length: 3000,
-  land: (rank, towns) => 450 + (towns - 1 - rank) * 95,
-  marks: 520,
-  sheet: [1150, 2100],
-  camera: [500, 2700],
+  /* when the camera is at each point of its way, the last being all of the forest, and how it looks at the others: its
+     tilt, how far it is turned from how it rests, and how many times further off it is than at the first */
+  at: [0, 1.3, 2.6, 5],
+  pitch: [0.43, 0.48, 0.63],
+  yaw: [0.16, -0.06, -0.12],
+  dist: [1, 1.16, 2.1],
+  /* how much land it sees across at the start, and how much of the height a church takes there, at most */
+  across: 14,
+  tall: 0.44,
+  /* until the rest of the forest has been made it goes at this share of its speed, but for no longer than `wait`; then it
+     is up to speed in about `gather` */
+  drift: 0.2,
+  wait: 6,
+  gather: 0.45,
+  /* the names come in over the last of it */
+  names: 0.7,
+  /* a landmark this near its way hops as it goes by, and stirs the trees */
+  beside: 14,
+  hop: 4.6,
+  stir: 0.32,
+  /* the share of the finest painting of the ground that its first stretch has: it is never still over it */
+  share: 0.6,
+  /* how long it waits for the large pictures of what is at the start before it begins without them, in ms */
+  patience: 900,
 };

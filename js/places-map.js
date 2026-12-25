@@ -122,21 +122,25 @@ function placesMapSync({ rising = false } = {}) {
     else placesMapHide(tap);
     return;
   }
-  if (!s.map.has(screen)) {
+  if (s.mode === screen) { s.map.fresh(); if (placesMapMeasure()) s.map.resize(); return; }
+  // The first time, the forest opens from close to in one town and comes out over all of it. It can begin as soon as that
+  // town is there, and the rest is made while it does.
+  const opens = screen === "forest" && s.mode === "hidden" && !s.opened && !prefersReducedMotion();
+  const part = opens ? "opening" : screen;
+  if (!s.map.has(part)) {
     if (s.mode !== "hidden" && s.mode !== "falling") placesMapHide();
-    placesMapPrepare(screen);
+    placesMapPrepare(screen, part);
     return;
   }
-  if (s.mode === screen) { s.map.fresh(); if (placesMapMeasure()) s.map.resize(); return; }
   if (screen === "forest") {
     if (s.mode !== "hidden") { placesMapLeave(); return; }
     // It comes in over the 2D map, so it waits for that map's own camera move to land.
     if (state.viewportAnimationFrame != null) return;
-    const animate = !s.opened && !prefersReducedMotion();
     placesMapShow("forest");
     placesMapPaint();
     s.opened = true;
-    placesMapMove(!animate && placesMapRises() ? s.map.leave(placesMapAgain()) : s.map.open({ animate }));
+    placesMapMove(!opens && placesMapRises() ? s.map.leave(placesMapAgain()) : s.map.open({ animate: opens }));
+    if (opens) placesMapPrepare("forest");
     return;
   }
   if (screen.startsWith("near:")) {
@@ -181,10 +185,10 @@ function placesMapKeep(wanted) {
   s.release = 0;
 }
 
-// Has the engine make what a screen needs, then shows it if it is still wanted.
-function placesMapPrepare(screen) {
+// Has the engine make what a screen needs, or only the `part` it can begin with, then shows it if it is still wanted.
+function placesMapPrepare(screen, part = screen) {
   const { map } = placesMap3d;
-  map.prepare(screen).then((made) => {
+  map.prepare(part).then((made) => {
     if (made && placesMap3d.map === map) placesMapSchedule();
   }, () => {
     if (placesMap3d.map !== map) return;
@@ -451,12 +455,13 @@ function placesMapOpen({ kind, link, serial, slug }) {
   else navigateInApp(kind === "cow" ? `/nearby#cow=${encodeURIComponent(serial)}` : link);
 }
 
+// The same release query as this script's own tag (scripts/release-version.js).
+function placesMapEngine() { return PLACES_MAP_SCRIPT.replace("places-map.js", "places-map-3d.js"); }
 function placesMapLoadScript() {
   if (window.PlacesMap3d) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    // The same release query as this script's own tag (scripts/release-version.js).
-    script.src = PLACES_MAP_SCRIPT.replace("places-map.js", "places-map-3d.js");
+    script.src = placesMapEngine();
     script.onload = () => (window.PlacesMap3d ? resolve() : reject(new Error("no PlacesMap3d")));
     script.onerror = () => { script.remove(); reject(new Error("the 3D map did not load")); };
     document.head.appendChild(script);
@@ -492,7 +497,13 @@ function placesMapLoad() {
   const s = placesMap3d;
   if (s.loading || s.failed || !placesMapSupported()) return;
   s.loading = true;
-  const idle = window.requestIdleCallback ? (run) => window.requestIdleCallback(run, { timeout: 2000 }) : (run) => setTimeout(run, 200);
+  // On its way at once, and only run then.
+  if (!window.PlacesMap3d) {
+    const early = document.createElement("link");
+    Object.assign(early, { rel: "preload", as: "script", href: placesMapEngine() });
+    document.head.appendChild(early);
+  }
+  const idle = window.requestIdleCallback ? (run) => window.requestIdleCallback(run, { timeout: 1000 }) : (run) => setTimeout(run, 200);
   requestAnimationFrame(() => idle(placesMapBuild));
 }
 
