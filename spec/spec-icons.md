@@ -646,7 +646,7 @@ drawn at 220% of the box, out of flow and centred on it.
 
 A place that is one of the painted landmarks of the 3D Places map (`places-map/src/monuments.js`, see "3D Places map" in `spec-data-rendering.md`) has that painting as its icon, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 25 of them. It is so wherever the app shows the place itself:
 
-- **Its tile**, in every list and card and in Search: the whole building in the box the icon has, standing on the box's lower edge.
+- **Its tile**, in every list and card and in Search: the whole building in the box the icon has, standing on the box's lower edge. The rows in a list page's static copy (`/nearby/...`, `/places/<town>/...`, the plaque hub) have it too.
 - **Its own page**: the same picture in the 84px box beside the title, with a long building centred in it. The page's static copy (`/find/<slug>/`) has it too.
 - **Its pin**, on the 2D map and on a raised 3D town, whether the place is open or not: the usual pin, of the same shape and size, with the building standing in the head. Of a long building the part that tells it from others fills the head, and the rest runs on to the head's edge: Waltham Abbey's tower, the arch of Loughton station, Churchill without most of his plinth. The part is written beside the painting in `FACES` (`scripts/build-place-pictures.js`). A painted pin has no motion of its own when it is selected.
 
