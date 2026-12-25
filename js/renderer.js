@@ -3491,18 +3491,19 @@ const SELECTED_ROUTE_LOST_JOIN_SEARCHES = 3;
 // loaded yet block nothing. `fromWalker` is the stricter form for a connector that starts at a person, not a pin.
 // The buildings within about two kilometres of one end of a connector, by their first corner. Up to 40 connectors are tried from
 // the same end, and the shape of every building of the forest had to be worked out for the first of them.
-let _buildingsAround = null;
+let _buildingsAround = [];
 function buildingsAround(buildings, latitude, longitude, to) {
   if (!(Math.abs(to.latitude - latitude) < 0.01 && Math.abs(to.longitude - longitude) < 0.015)) return buildings;
-  const kept = _buildingsAround;
-  if (kept && kept.of === buildings && kept.count === buildings.length
-    && Math.abs(kept.latitude - latitude) < 0.002 && Math.abs(kept.longitude - longitude) < 0.003) return kept.near;
+  const kept = _buildingsAround.find((one) => one.of === buildings && one.count === buildings.length
+    && Math.abs(one.latitude - latitude) < 0.002 && Math.abs(one.longitude - longitude) < 0.003);
+  if (kept) return kept.near;
   const near = buildings.filter(({ geometry }) => {
     let corner = geometry && geometry.coordinates;
     while (Array.isArray(corner) && Array.isArray(corner[0])) corner = corner[0];
     return !corner || (Math.abs(corner[1] - latitude) < 0.02 && Math.abs(corner[0] - longitude) < 0.03);
   });
-  _buildingsAround = { of: buildings, count: buildings.length, latitude, longitude, near };
+  // Both ends of a route are kept.
+  _buildingsAround = [{ of: buildings, count: buildings.length, latitude, longitude, near }, ..._buildingsAround].slice(0, 2);
   return near;
 }
 

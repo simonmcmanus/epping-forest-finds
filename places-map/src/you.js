@@ -293,7 +293,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
         }
       }
       fresh = false;
-      busy = k < 1 || Math.abs(y - before[0]) > 0.05 || full !== before[1] || Math.abs(face - before[2]) > 0.05 || glow !== before[3];
+      busy = k < 1 || Math.abs(y - before[0]) > 0.1 || full !== before[1] || Math.abs(face - before[2]) > 0.15 || glow !== before[3];
       const size1 = smooth(0, 1, full),
         H = (W * shown * size1) / px,
         low = (0.16 * Math.min(1, 8 / px)) + floor,
