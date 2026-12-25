@@ -98,6 +98,8 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
    asked (--consent-space). story.js says how tall each card is (--card-high). One that has not the room is read down to its
    end, and waits there; one taller than the whole screen (is-tall) is not held at all. --room is what is left above it */
 .story-3d .story-stops > * { min-height: 100vh; padding-block: 6vh; }
+/* one screen for each of its stops, where passing the middle goes from the first to the second */
+.story-3d .story-stops > [data-each] { min-height: 200vh; }
 .story-3d .story-stops > .is-tall { min-height: 0; }
 .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --left-over: calc(var(--story-screen) - var(--card-high, 0px) - var(--consent-space, 0px) - var(--space-4)); --room: min(24vh, var(--left-over)); position: sticky; top: var(--room); margin-top: 0; transition: top var(--motion-slow) var(--ease-out), bottom var(--motion-slow) var(--ease-out), opacity var(--motion-slow); }
 .story-3d .story-stops > .is-tall > :is(.stop-card, .turns-card) { position: relative; top: 0; }
@@ -216,6 +218,27 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .rail-line i { position: absolute; top: 0; left: 50%; width: 17px; height: 17px; border: 3px solid var(--story-rail-ink); border-radius: 50%; background: var(--story-field); transform: translateX(-50%); transition: transform var(--motion-base) var(--ease-out), background-color var(--motion-base); }
 .rail-line .soon { color: var(--ink); font-weight: 700; }
 .rail-line .soon i { background: var(--gold); transform: translateX(-50%) scale(1.3); }
+
+/* ---------- what there is to see where the train waits: two rows on the card, each with its painting. Where the forest is up and moves, it shows
+   them itself, one after the other, with their words under them as on the label of an exhibit, and the card keeps the rows for screen readers ---------- */
+.sights { margin: var(--space-4) 0 0; border: 1px solid var(--line); border-radius: var(--radius-cell); padding: 0; overflow: hidden; background: var(--story-cell); list-style: none; }
+.sights li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
+.sights li + li { border-top: 1px solid var(--line); }
+.sights img { flex: none; width: 52px; height: 64px; object-fit: contain; }
+.stop-card .sights p { min-width: 0; margin: 0; font-size: .92rem; line-height: 1.35; }
+.sights strong, .exhibit strong { display: block; color: var(--ink); font-family: var(--heading-font); font-size: 1.06rem; line-height: 1.3; }
+@media (prefers-reduced-motion: no-preference) {
+  .story-3d .story:not(.is-plain) .sights { position: absolute; width: 1px; height: 1px; margin: -1px; clip-path: inset(50%); }
+}
+.exhibits { position: absolute; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
+.exhibit { position: relative; grid-area: 1 / 1; align-self: end; box-sizing: border-box; max-width: min(23.5rem, 100% - 2 * var(--space-4)); margin: 0; border-radius: var(--radius-cell); padding: var(--space-3) var(--space-5); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); color: var(--muted); font-size: 1.05rem; line-height: 1.4; text-align: center; text-wrap: balance; opacity: 0; transform: translateY(calc(-1 * var(--space-3))) scale(.9); transform-origin: 50% 0; transition: opacity var(--motion-fast), transform var(--motion-fast); }
+.exhibit strong { margin-bottom: 2px; font-size: 1.3rem; }
+/* it points at the foot of what stands over it */
+.exhibit::before { position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; background: var(--story-cell); box-shadow: -1px -1px 0 var(--story-edge); content: ""; transform: translateX(-50%) rotate(45deg); }
+/* it comes once the camera has come to rest and the landmark has grown */
+.exhibit.here { opacity: 1; transform: none; transition: opacity var(--motion-base) var(--motion-leave), transform var(--motion-entrance) var(--ease-spring) var(--motion-leave); }
+.is-brief .exhibit span, .is-plain .exhibits { display: none; }
+.story.is-leaving .exhibits { opacity: 0; transition: opacity var(--motion-leave) ease; }
 
 /* ---------- the tagged tree. The record keeps its full height while it is filled in, so the card never jumps ---------- */
 .lookup { margin-top: var(--space-4); }
@@ -409,6 +432,10 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
   .story-still { inset: calc(9.075rem + 8px) 8px calc(72px + var(--consent-space, 0px)); }
   .story-still img { --tall: min(90cqh, 154cqw); }
   .story :is(.stop, .stop-turns) { align-items: flex-end; justify-content: center; padding-inline: var(--space-2); }
+  .exhibit { padding: var(--space-2) var(--space-4) var(--space-3); font-size: .95rem; line-height: 1.35; }
+  .exhibit strong { font-size: 1.15rem; }
+  /* the caption has the place right over the card */
+  .story-3d .is-showing .story-stops .stop-turns.here .stand { transform: translateY(14px) scale(.82); opacity: 0; }
   .story-3d .story-stops > * { padding-block: 0; }
   .story-3d .story-stops > .is-tall { padding-top: 60vh; }
   .story .stop.hero-stop { align-items: flex-start; justify-content: flex-start; min-height: var(--story-screen); padding: 4.875rem var(--space-4) 0; }

@@ -1,12 +1,14 @@
 /* Where the camera goes for each stop of the page's story. A `look` says what one stop sees:
-   { rail, between: [station, station] }  along a line, behind the train that is followed
+   { rail, between: [station, station], back }  along a line, behind the train that is followed, or with it coming the other way (`back`)
+   { ride: [look, look], rail, between, back }  the same from one look to another: out of the first, along the line and into the second
+   { mark: id, scale }  that landmark, so many pixels to a map unit: its foot in the middle of the foot of what is clear, and grown to fill the height of that
    { towns: [slug] } or { box: [west, south, east, north] } or {}  those towns, that ground or all of it, fitted
    { path: [[lon, lat]], yaw: [from, to], far }  on a way over the land
    { tagged: true, near }  the tagged tree
    { herd: true }  the herd with the most collars
    { walk: i }  that walk on the land, with its badge and pins, fitted, but no nearer than shows what is round it
    { from: look, into: look }  from one to the other as the stop is read
-   each with `yaw`, `pitch`, `dist` and `share` where it wants its own. A place on the way between two stops is
+   each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
 import { TAGGED, YAW } from '../constants.js';
 import { FULL, view as lying } from '../field.js';
@@ -72,6 +74,12 @@ export function overHerd(W, h, wanted) {
   return { x: at[0] - Math.sin(yaw) * over, z: at[1] - Math.cos(yaw) * over, yaw };
 }
 
+/* how much of the height that is clear a landmark takes */
+const FILLS = 0.94;
+/* a ride leaves its first look over this much of the way, and comes to its second over this much */
+const LEAVES = [0, 0.32];
+const COMES = [0.66, 1];
+
 /* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
 const ROUND = 9.45;
 
@@ -100,6 +108,14 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
         return Math.hypot(q[0] - s.p[0], q[1] - s.p[1]) < 1.5;
       })
       .sort((a, b) => a.d - b.d);
+  const lines = new Map();
+  function line(n) {
+    if (!lines.has(n)) {
+      const r = W.routes.find((v) => v.n === n);
+      lines.set(n, { r, all: stations(r) });
+    }
+    return lines.get(n);
+  }
   const framings = new Map();
   /* the herd with the most collars, and with no collars the one with the most cows and the largest field */
   const herd = () => W.herds.filter((h) => !h.going).sort((a, b) => b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length)[0];
@@ -134,24 +150,53 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return v;
   }
 
+  /* A landmark is seen from where its foot is in the middle of the foot of the clear part, and is nearly as tall there (`tall`, in map units) as that is high.
+     It leans back towards us as all the paintings do (`crown`, map.js) */
+  function show(o, insets, eye) {
+    const m = W.marks.find((v) => v.id === o.mark);
+    const { h } = size();
+    const { top = 0, bottom = 0 } = insets || {};
+    const high = Math.max(80, h - top - bottom - 16);
+    const f = h / (2 * Math.tan((cam.fov * Math.PI) / 360));
+    const [sin, cos] = [Math.sin(o.pitch), Math.cos(o.pitch)];
+    const dist = f / o.scale;
+    const back = ((high / 2) * dist) / (f * sin + (high / 2) * cos);
+    const [up, near] = [0.55 + 0.45 * cos, 0.45 * sin].map((v) => v / Math.hypot(0.55 + 0.45 * cos, 0.45 * sin));
+    const tall = (FILLS * high * (dist - back * cos)) / (f * up + FILLS * high * near);
+    return eye(m.p[0] - Math.sin(o.yaw) * back, m.p[1] - Math.cos(o.yaw) * back, { dist, star: { m, tall } });
+  }
+
+  /* `t` of the way from one view to another. `rail` and `stand`: how much of the way in it is to a train that is followed, and to one that waits */
+  const between = (u, v, t) => ({
+    ...Object.fromEntries([...PARTS, 'rail', 'stand'].map((p) => [p, lerp(u[p] || 0, v[p] || 0, t)])),
+    dist: u.dist * Math.pow(v.dist / u.dist, t),
+  });
+
   /* one stop's view, `k` of the way through it. `ride` is told of the train to follow */
   function view(o, k, insets, ride) {
-    const eye = (x, z, more) => ({ x, z, dist: o.dist, yaw: o.yaw ?? YAW, pitch: o.pitch, free: 1, ...more });
+    const eye = (x, z, more) => ({ x, z, dist: o.dist, yaw: o.yaw ?? YAW, pitch: o.pitch, free: 1, stand: o.train ? 1 : 0, ...more });
+    if (o.train) {
+      const { r, all } = line(o.train[0]);
+      ride?.({ r, d: all.find((s) => s.n === o.train[1]).d });
+    }
+    if (o.ride) {
+      const { ride: [from, into], ...rail } = o;
+      return between(between(view(from, 0, insets), view(rail, k, insets, ride), smooth(...LEAVES, k)), view(into, 0, insets), smooth(...COMES, k));
+    }
+    if (o.mark) return show(o, insets, eye);
     if (o.rail) {
-      const r = W.routes.find((v) => v.n === o.rail);
-      const all = stations(r);
+      const { r, all } = line(o.rail);
       const [a, b] = o.between.map((n) => all.find((s) => s.n === n).d);
       const d = lerp(a, b, k);
       const way = Math.sign(b - a);
       const [p, q, s] = [W.where(r, d), W.where(r, d + way * 14), W.where(r, d - way * 6)];
       const l = Math.hypot(q[0] - s[0], q[1] - s[1]) || 1;
-      ride?.({ r, d, way, next: (way > 0 ? all : [...all].reverse()).find((v) => (v.d - d) * way > -0.8)?.n });
-      return eye(p[0], p[1], { yaw: Math.atan2(-(q[0] - s[0]) / l, -(q[1] - s[1]) / l) * 0.75 + (o.yaw || 0) });
+      const goes = o.back ? -way : way;
+      ride?.({ r, d, way: goes, next: (goes > 0 ? all : [...all].reverse()).find((v) => (v.d - d) * goes > -0.8)?.n });
+      return eye(p[0], p[1], { rail: 1, yaw: Array.isArray(o.yaw) ? lerp(o.yaw[0], o.yaw[1], k) : Math.atan2(-(q[0] - s[0]) / l, -(q[1] - s[1]) / l) * 0.75 + (o.yaw || 0) });
     }
     if (o.into) {
-      const [a, b] = [view(o.from, 0, insets), view(o.into, 0, insets)];
-      const e = smooth(0.1, 0.7, k);
-      return { ...a, ...Object.fromEntries(PARTS.map((p) => [p, lerp(a[p], b[p], e)])), dist: a.dist * Math.pow(b.dist / a.dist, e) };
+      return between(view(o.from, 0, insets), view(o.into, 0, insets), smooth(0.1, 0.7, k));
     }
     if (o.path) {
       const pts = o.path.map((v) => xy(...v));
@@ -179,20 +224,21 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const key = JSON.stringify([o, insets, w, h]);
     if (!framings.has(key)) {
       if (framings.size > 60) framings.clear();
-      framings.set(key, within(insets, () => (walked ? round.bind(null, walked) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95]))));
+      const found = within(insets, () => (walked ? round.bind(null, walked) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
+      framings.set(key, { ...found, stand: o.train ? 1 : 0 });
     }
     return framings.get(key);
   }
 
-  /* Sets `to` to the view at `mix`. Gives the train that is to be there, and how much of the way in it is to the train,
-     the cows and the tag, which are drawn larger there */
+  /* Sets `to` to the view at `mix`. Gives the train that is to be there, how much of the way in it is to the train,
+     the cows and the tag, which are drawn larger there, and the landmark that is to be shown, which waits until we are nearly there */
   function aim(to, [a, b, t]) {
     let first = null;
     let second = null;
     const u = view(...a, (r) => (first = r));
     const v = t > 0 ? view(...b, (r) => (second = r)) : u;
-    for (const k of PARTS) to[k] = lerp(u[k], v[k], t);
-    to.dist = u.dist * Math.pow(v.dist / u.dist, t);
+    const { rail, stand, ...way } = between(u, v, t);
+    Object.assign(to, way);
     /* a long way between two close views is made higher up. From one walk to another it is as long as it is on the narrow side of a phone */
     const { w, h } = size();
     const narrow = 'walk' in a[0] && 'walk' in b[0] ? Math.min(1, w / h) : 1;
@@ -200,9 +246,10 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     to.dist *= 1 + Math.sin(Math.PI * t) * Math.min(1.1, Math.max(0, gap - 0.35) * 0.8);
     const share = (k) => (a[0][k] ? 1 - t : 0) + (b[0][k] ? t : 0);
     return {
-      /* the train that is followed is in place before we reach it, and runs on once we leave it */
-      riding: t > 0.25 ? second : first,
-      part: { rail: share('rail'), herd: share('herd'), tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
+      /* the train that is followed is in place before we reach it, and runs on once we leave it. One that rides is where the ride has it from the start */
+      riding: b[0].ride || t > 0.25 ? second : first,
+      star: (t > 0.85 ? v.star : t < 0.15 && u.star) || null,
+      part: { rail, stand, herd: share('herd'), tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
   return { aim, at, oakTall };
