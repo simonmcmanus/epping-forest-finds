@@ -1645,10 +1645,17 @@ for (const theme of ["light", "dark"]) {
 
     test(`snapshot: the 3D forest seen from close to, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/");
-      // Near enough for the ground to be painted finer than all of the forest is.
-      await comeIn(page, (await spotsOf(page))["church-buckhurst-hill"].at, page.viewportSize().width > 760 ? 6 : 8);
+      // Near enough for the ground to be painted finer than all of the forest is. A turn of the wheel at a time, each from
+      // where the last one came to rest: how many of them share a frame would shift the picture by part of a pixel.
+      await page.mouse.move(...(await spotsOf(page))["church-buckhurst-hill"].at);
+      for (let turns = page.viewportSize().width > 760 ? 2 : 4; turns; turns -= 1) {
+        const { dist } = await look(page);
+        await page.mouse.wheel(0, -780);
+        await page.waitForFunction((was) => { const { dist: is, moving } = placesMap3d.map.state; return is < was && !moving; }, dist);
+      }
       await expect(pill(page)).toBeVisible();
-      await page.waitForFunction(() => placesMap3d.map.state.near > 0 && placesMap3d.map.state.detailed);
+      await page.waitForFunction(() => { const { detailed, moving, away } = placesMap3d.map.state; return away && !moving && detailed; });
+      expect(await page.evaluate(() => placesMap3d.map.state.near)).toBeGreaterThan(0);
       // Off the map, where it points at nothing.
       const title = await page.locator("#inspectorTitle").boundingBox();
       await page.mouse.move(title.x + 20, title.y + 10);
