@@ -25,7 +25,9 @@ export function lights(scene, phone) {
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { ...SHADE, near: 10, far: 330 });
   sun.shadow.mapSize.setScalar(phone ? 2048 : 4096);
-  sun.shadow.bias = -0.0006;
+  /* half as fine on a phone, so each of its points stands for more of the sloping ray: with less than this the open ground
+     shades itself here and there, in a fine grain that shows from close to */
+  sun.shadow.bias = phone ? -0.0009 : -0.0006;
   sun.shadow.normalBias = 0.06;
   sun.shadow.radius = 4;
   scene.add(sky, sun, sun.target);
