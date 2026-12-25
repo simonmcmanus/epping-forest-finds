@@ -139,7 +139,7 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}
   }
   townPickerState.overlay = null;
   // Leaving the towns page's map without a choice is plain Nearby, at its own address.
-  if (onTownsPage() && !keepUrl) writeHistoryEntry("replaceState", { ...(history.state || {}) }, `${NEARBY_PATH}${window.location.search}`);
+  if (onTownsPage() && !keepUrl) writeHistoryEntry("replaceState", { ...(history.state || {}), townPicker: undefined }, `${NEARBY_PATH}${window.location.search}`);
   townPickerState.token = null;
   const target = opener && opener.isConnected ? opener : document.querySelector(".town-sheet-name") || document.querySelector("[data-town-picker-open]");
   townPickerState.opener = null;
@@ -147,9 +147,10 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}
 }
 
 // Close by the sheet's own controls goes back one history entry (the one open pushed), so the popstate handler dismisses it.
+// Any marked entry is one the picker pushed: reached by Back, the router may have reopened the map under another token first.
 function closeTownPicker({ viaHistory = false } = {}) {
   if (!townPickerState.overlay) return;
-  if (viaHistory && history.state && history.state.townPicker === townPickerState.token) history.back();
+  if (viaHistory && history.state && history.state.townPicker) history.back();
   else dismissTownPicker();
 }
 

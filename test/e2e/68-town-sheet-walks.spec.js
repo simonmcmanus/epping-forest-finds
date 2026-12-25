@@ -356,6 +356,31 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
   });
 
+  test("Escape on the Places map reached by Back from a chosen town returns to the town before it, not to a towns map over Nearby", async ({ page }) => {
+    await open(page, "/places/loughton/walks/");
+    await page.locator("#inspectorTitle .town-sheet-name").click();
+    await tapTown(page, "epping");
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
+    await waitForUiToSettle(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("body")).toHaveClass(/town-choosing/);
+    await waitForUiToSettle(page);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+    await expect(page.locator("body")).not.toHaveClass(/town-choosing/);
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    // Forward is the Places map again, and Back the town: no entry in between reopens the map over another address.
+    await waitForUiToSettle(page);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("body")).toHaveClass(/town-choosing/);
+    await waitForUiToSettle(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+    await expect(page.locator("body")).not.toHaveClass(/town-choosing/);
+  });
+
   test("with the location card showing, a place about to open inside a chosen town is fitted for the same half-screen sheet as everywhere else", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");

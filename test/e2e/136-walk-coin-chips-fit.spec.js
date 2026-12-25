@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 // A walk whose checkpoints pay coins: stops, distance, time and coins, the four-chip row the owner saw cut off on a 440px iPhone.
 async function openCoinWalk(page, width) {
@@ -67,7 +67,11 @@ for (const width of [320, 360, 393, 402, 430, 440]) {
 }
 
 test("snapshot: walk figures row with coins on a wide phone", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
   await openCoinWalk(page, 440);
   await expectNoChipOverflows(page);
+  const tops = await page.locator(".walk-stats > li").evaluateAll((chips) => chips.map((chip) => Math.round(chip.getBoundingClientRect().top)));
+  expect(new Set(tops).size, "the four chips sit on one row").toBe(1);
+  await settleMapIconsAndDraw(page);
   await expect(page).toHaveScreenshot("walk-stats-coins-wide-phone.png");
 });
