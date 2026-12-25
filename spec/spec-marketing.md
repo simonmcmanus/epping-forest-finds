@@ -87,16 +87,12 @@ Epping Forest." so the first line leads.
 > Explore 72,115 notable trees in Epping Forest. Find the 24,906 veteran trees by
 > tag number, navigate to them and see estimated ages, on an offline map.
 
-### 3.4 Pillar headings and bodies
+### 3.4 Longhorn and coverage wording
 
-**Works where your phone doesn't**
-> Download once, then explore the trees, paths and landmarks without a signal.
-
-**Get to know the old trees**
-> Look up a tree’s tag number to find its species, record and estimated age.
-
-**Follow the longhorns**
+**Longhorns card** (the longhorns stop, §5)
 > See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
+
+**Coverage line** (for reuse; the homepage does not show it, the story and the inventory give the same figures)
 
 **Everything else you need out there**
 > 9,162 paths and bridleways. 1,316 pubs, cafés and shops. 1,597 car parks,
@@ -116,7 +112,7 @@ Each of these contradicts something the project has already published:
 | --- | --- |
 | "No ads", "ad-free", "never any advertising" | `terms.html` §4 explicitly reserves the right to show sponsored or advertising content in future. |
 | "Never get lost", "always know where you are", any safety promise | `terms.html` §11 disclaims accuracy and completeness. Do not imply navigational safety. |
-| "Real-time" cattle or no network requests after download | Cattle move. Positions refresh periodically over the network; offline positions are the last saved ones and may be out of date. Repeat this caveat in the cattle pillar, offline section and FAQ, including its JSON-LD. |
+| "Real-time" cattle or no network requests after download | Cattle move. Positions refresh periodically over the network; offline positions are the last saved ones and may be out of date. Repeat this caveat in the longhorns card, offline section and FAQ, including its JSON-LD. |
 | "Anonymous" applied to mailing-list sign-ups | The mailing list is identifiable personal data. Only the *tracking* data is anonymous (see §9.4). |
 | Any hand-written feature count | Counts drift. They are generated — see §4. |
 
@@ -132,7 +128,7 @@ sound odd said out loud on a footpath, rewrite it.
 
 ## 4. Feature counts are generated, never written
 
-The counts in §3.4 are real values from the current checkout:
+The figures on the homepage and in §3.4 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
@@ -185,40 +181,114 @@ page a build artifact.
 Run `node scripts/count-datasets.js` to print the current values. Counts are
 rendered with thousands separators.
 
+**The story's figures and files** are generated too. `npm run sync:counts` runs
+`scripts/build-home-story.js` (also runnable alone, `--check` to report drift),
+which writes every figure marked `data-fig` or `data-bar` in the stops, the walk
+badge list and the Loughton line into `index.html`, and writes
+`assets/home/story/grid.json` (places, veteran trees by type and age, and water
+in a grid, for the signs), `towns.json` (each town's places by filter group, and
+`agesIn`) and `walks.json` (name, length, start, simplified route and badge).
+`test/home-story.test.js` fails when any of them is stale. Tree ages are the
+app's own estimate (`estimateTreeAgeFromGirth` in `js/app.js`), reckoned for the
+year in `towns.json` `agesIn`: a check keeps that year, and only a write moves it
+on. Each walk's badge is fixed by walk id in `BADGE_CELLS`; a new walk needs a
+cell there, or it wears the fallback badge. The weekly Ledger job
+(`weekly-ledger.yml`) commits the story files with the other count changes.
+
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
-FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
-brand icon. These edits preserve the signup consent wording and mailing scope.
+tree captions give one action each. FAQ answers match their JSON-LD wording.
 
-`/` is plain, static, server-rendered HTML. **All copy is present without
-JavaScript** — a share target that needs JS to say what it is, isn't one. JS is
-permitted only to enhance the sign-up form (inline validation, async submit) and
-to add motion that never gates content.
+`/` is plain static HTML. **All copy is present without JavaScript** — a share
+target that needs JS to say what it is, isn't one. JS enhances the sign-up form
+(`assets/home/home.js`) and the story (`assets/home/story.js`, `story.css`); it
+never gates content or a link.
 
-**Motion** stays subtle and professional. The hero copy rises in on load and
-the hero photo fades in (CSS only). Section headings, intros and cards fade up
-about 16px as they scroll into view, siblings in a row staggered by 90ms (capped
-at three steps); `assets/home/home.js` adds the hidden state only when
-IntersectionObserver exists, so without JavaScript everything is simply shown.
-Cards lift 3px with a deeper shadow on hover (pointer devices only), the tag
-photo scales 3%, and buttons nudge up on hover and press down on click.
-`prefers-reduced-motion: reduce` turns all of it off.
+The page is a scroll story followed by the reference sections. Each stop of the
+story is a `<section>` with a card of real figures and real links, over a
+picture of the forest that stays behind the cards. Where the device can draw it,
+the app's 3D forest takes the picture's place and the camera goes where the page
+has been scrolled to.
 
-Sections, in order:
+### The story's stops, in order
 
-1. **Hero** — the line-art longhorn (§7) as background, headline (§3.1),
-   sub-line (§3.2), and the primary CTA element (§8). “Open the map” (to `/nearby`)
-   is the hero's one filled button; the Ledger link beside it is a secondary outline button
-   (`cta-ghost`), so the page has a single primary action. The photo caption uses
-   white text on an opaque dark-green backing for contrast across the image,
-   running flush to the photo's left, right and bottom edges with no inset.
-   The photo uses shared 480, 768, 960, 1280 and 1600px WebP variants with
-   responsive `srcset`/`sizes` and the original JPEG fallback. Its high-priority
-   preload matches the WebP candidates and sizes, downloading only the selected
-   image. Preserve the full-width crop and intrinsic 4:3 dimensions.
-2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one neutral inventory card (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
+| Stop | What the card holds | Button goes to |
+| --- | --- | --- |
+| Hero | Headline (§3.1), sub-line (§3.2), the Ledger link, the sign-up note (§8) and a “Scroll to explore” cue. No “Open the map” button (owner's decision, 25 Dec 2026). | Latest Ledger; `#signup` |
+| Nature | Trees, ponds and streams, with a tile for each | `/nearby/nature/` |
+| Food | Places to eat and drink: restaurants, cafés, pubs and bars | `/nearby/food/` |
+| History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
+| Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, Tube, rail and bus counts | `/nearby/transport/` |
+| Woodford, Loughton | Each town's pubs, cafés, restaurants, veteran trees, shops and historic places | `/places/` and `/places/<town>/` |
+| Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks were measured | `/nearby/trees/` |
+| Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when it took root, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/trees/` |
+| Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
+| Walks (Beta) | How many walks, a badge for each, and the chosen walk's name and length | `#signup` (join the beta) |
+| What are you here for? | A total and a tile for each filter group | `/nearby`, or the chosen group's `/nearby/<group>/` |
+| Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
+
+### The 3D forest
+
+**Without it** (no JavaScript, data saving on, no WebGL2, software drawing, or
+an engine that fails to load or stops working) the same cards sit over a still
+picture of the forest, `/data/places-map/still/forest-{phone,tall,wide}-{light,dark}.webp`,
+chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
+(nature, food, history, filter groups) or plain figures (towns, tree types and
+ages), the tag look-up is shown already filled in, and with JavaScript the walk
+badges still name each walk. A failure after the 3D has started removes it and
+returns the page to this state.
+
+**When it starts.** After the page has loaded and the browser is idle (at most
+3 seconds later), and only if the device passes the same checks as the app's
+3D map (`supported()` in `story.js`). The camera's room is made before the first
+paint, so nothing jumps when the forest takes over from the still. The forest
+rises into place unless reduced motion is on or the reader has already scrolled
+well down.
+
+**What changes with it.** Tiles that can show their kind become toggle buttons:
+pressing one lights only that kind, and the tree types and ages pull the camera
+back over the whole forest. Signs say what is where. On the filters stop,
+pointing at a town gives that town's figures. The walks are drawn and, until the
+reader picks one, take turns. The longhorns are placed where the cow feed
+(`/api/cows`) last reported them, or on the engine's own pastures.
+
+**Leaving for the map.** An ordinary left click on a link to another page starts
+a short move in: the cards fade and the page changes after 450ms, timed by the
+clock so that a stalled forest never holds the reader. Modified or middle clicks,
+links with a `target`, reduced motion and the page without 3D navigate at once.
+Coming back from the browser's own page cache restores the page as it was.
+
+**The one exception to “marketing never imports app code”** (owner approved):
+the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
+files, and its still pictures) and `assets/home/forest-3d.js`, a bundle of its
+own made from the same source as the app's 3D map. It uses nothing under `/js/`
+or `/css/`. The 3D files are fetched only once the 3D starts: after the page has
+loaded, never with data saving, without WebGL2 or on software drawing.
+`forest-3d.js` is built, never edited by hand.
+
+### Accessibility and motion in the story
+
+Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
+line speaks only after the reader presses something; the walks that take turns
+are not announced, and they pause while the walk card is hovered or focused and
+stop once the reader picks one. With reduced motion the camera jumps between
+stops, walks do not take turns, the coin does not fly and nothing pulses or
+slides.
+
+**Motion** elsewhere stays subtle. Below the story, section headings, intros and
+cards fade up about 16px as they scroll into view, siblings in a row staggered
+by 90ms (capped at three steps); `assets/home/home.js` adds the hidden state
+only when IntersectionObserver exists, so without JavaScript everything is
+simply shown. Cards lift 3px with a deeper shadow on hover (pointer devices
+only), the tag photo scales 3%, and buttons nudge up on hover and press down on
+click. `prefers-reduced-motion: reduce` turns all of it off.
+
+The header brand mark and name sit over the top of the story.
+
+### The rest of the page, in order
+
+1. **What's on the map** — directly after the story; one neutral inventory card (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
    categorisation: a headline total with a 44px map-pin icon
    (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
    Transport, History, Locations and Stories), every subfilter and count, then
@@ -238,16 +308,26 @@ Sections, in order:
    search or results UI. The links work without JavaScript. The
    header brand mark is the transparent oak leaf from the app icon, without
    the app icon's yellow background, shown at 44px (36px on phones), with the
-   brand name and Ledger link each kept to one line. The hero starts directly
-   with its headline; there is no eyebrow repeating the offline promise.
+   brand name and Ledger link each kept to one line.
    Below the card, a single line of text says "Browse by town:",
-   names a few towns and links to `/places/`. The homepage shows no map: the
-   picture of the town map that used to sit here was removed.
-3. **Three feature cards** — offline, veteran trees and cattle (§3.4). White
-   cards have rounded borders, shadows and 80px centred independent brand
-   icons from `assets/home/`, with centred headings. Use three equal columns
-   on wide screens and stack them on mobile.
-4. **What’s with the tree tags?** — directly after the feature cards, explain
+   names a few towns and links to `/places/`.
+2. **From the Ledger** — directly after the map inventory: an
+   inset editorial card with responsive padding, a green left border and shadow, the “Round the forest · Every week”
+   eyebrow above a 44px newspaper icon (`assets/home/ledger.png`, same style as
+   the envelope) centred beside the heading, aligned with it.
+   It progressively loads the newest report listed at `/reports/` and displays
+   its date and a full-width homepage adaptation of its opening summary (which
+   starts “This week's Ledger” and removes references to report content below), followed by the leading local find,
+   visit-planning update and upcoming event. Each preview shows only its
+   category, title, date/status and place; it does not duplicate the report's
+   longer descriptions. The primary button
+   links directly to that latest edition; an “All editions” link still leads to
+   `/reports/`. Without JavaScript, the primary link remains a working route to
+   the editions index and the summary is omitted rather than becoming stale. The
+   preview container ships `hidden` and is shown only once a real edition's summary
+   and stories have rendered, so a visitor without JavaScript, or one whose edition
+   cannot load, never sees the placeholder line.
+3. **What’s with the tree tags?** — after the Ledger card, explain
    searching physical tag numbers, names, species and place terms, navigating
    to a specific tree and checking its tag on arrival. The search caption
    explains that results are ranked by relevance and nearby distance before
@@ -279,18 +359,8 @@ Sections, in order:
    (560px or 813px, chosen by the circle's width and screen density), with the
    JPG as the fallback. The three app screenshots sit below
    this introduction at the full section width.
-5. **Sign-up** — the mailing-list form (§9), boxed in warm cream with a gold
-   left border accent using the app icon's gold (`#f3d36b`), matching the
-   Ledger card's accent placement. A 52px envelope icon
-   (`assets/home/mail.png`, shaded cream and gold with dark-green outline, in the style of
-   the homepage map pin), 44px, sits on the heading's line, vertically centred
-   on it, never on a line of its own. The section starts with this heading,
-   without a repeated signup eyebrow. The layout is tight: email field and button share one row on wide
-   screens (stacked on mobile). The introduction doubles as the explicit opt-in
-   statement above the form; the privacy line sits below. Both use the full card
-   content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers news about the app and weekly Epping Forest Ledger updates.
-6. **No signal? Here’s the plan** — three steps: open it once
+4. **Help keep the map right** — the community section (see "Community checks" below).
+5. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
    the cattle note share one white shadowed card (like the map inventory), so
    there are no floating boxes. Each step has a round dark-green number badge
@@ -301,7 +371,8 @@ Sections, in order:
    require a connection and saved positions may be stale. The strip's title and
    text use the steps' own sizes (`.steps strong`, `.steps span`), so the card
    reads as one type scale.
-7. **FAQ** — headed “Good to know”, after the offline section, with `FAQPage` JSON-LD (§6.3).
+6. **Browse places** — links to the town pages.
+7. **FAQ** — headed “Good to know”, after “Browse places”, with `FAQPage` JSON-LD (§6.3).
    Covers signal, cost/account, tree data, how a tree's age is estimated, cattle positions and coverage.
    The tree-data answer credits the City of London, acknowledges possible
    inaccuracies, and explains that we are working to understand and improve the
@@ -316,33 +387,13 @@ Sections, in order:
    No battery-use question. All answers stay visible (no accordion) in one
    white rounded card, each question-and-answer pair divided by a hairline;
    on wide screens the question sits in a left column beside its answer.
-8. **From the Ledger** — directly after the map inventory (item 2) and before sign-up, so the map content leads the page: an
-   inset editorial card matching the sign-up card's layout: responsive padding, a green left border and shadow, the “Round the forest · Every week”
-   eyebrow above a 44px newspaper icon (`assets/home/ledger.png`, same style as
-   the envelope) centred beside the heading, aligned like the sign-up card.
-   It progressively loads the newest report listed at `/reports/` and displays
-   its date and a full-width homepage adaptation of its opening summary (which
-   starts “This week's Ledger” and removes references to report content below), followed by the leading local find,
-   visit-planning update and upcoming event. Each preview shows only its
-   category, title, date/status and place; it does not duplicate the report's
-   longer descriptions. The primary button
-   links directly to that latest edition; an “All editions” link still leads to
-   `/reports/`. Without JavaScript, the primary link remains a working route to
-   the editions index and the summary is omitted rather than becoming stale. The
-   preview container ships `hidden` and is shown only once a real edition's summary
-   and stories have rendered, so a visitor without JavaScript, or one whose edition
-   cannot load, never sees the placeholder line.
-9. **Footer** — "Created and curated by AI with oversight from Simon McManus"
+8. **Footer** — "Created and curated by AI with oversight from Simon McManus"
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
    them here" GitHub issues link, and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
    reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Sign up to get the weekly Ledger by email.” above a “Get updates →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
-
-The walking-distance pillar uses a shaded folded map (`assets/home/distance.png`)
-and the location pillar uses the emerald-and-gold Nearby beacon
-(`assets/home/logo.png`), stored as independent homepage copies.
 
 The homepage's favicon (`assets/home/favicon.png`, oak on a rounded gold tile)
 and Apple touch icon (`assets/home/apple-touch-icon.png`, oak-on-gold) are copies of the app's icons,
@@ -433,9 +484,9 @@ by a coin and (from 760px) a badge. No animation is added.
   install the *marketing page* as a PWA instead of the app. The manifest stays
   on `app.html` only.
 - It must **not** register the service worker.
-- The hero is a preloaded, compressed local photograph — never a render blocked
-  behind JS. The display copy sits on an adjacent dark panel, so its contrast
-  does not depend on the image.
+- The hero is text over the still forest picture, which is the largest paint and
+  is fetched with high priority. A quiet ground behind the headline keeps its
+  contrast independent of the picture. No photograph or 3D file is needed first.
 
 Rationale: the page competes on mobile local search, where speed is a ranking
 and conversion factor, and it is the one page that must load fast on a bad
@@ -455,7 +506,7 @@ Local and question-shaped:
 - `epping forest paths map`, `epping forest bridleways`
 
 Each target is answered by a real section on the page. No keyword-stuffed copy:
-the FAQ and pillar sections cover these because they are the honest answers.
+the FAQ and story stops cover these because they are the honest answers.
 
 ### 6.2 On-page requirements
 
@@ -1171,48 +1222,50 @@ shared `js/towns.js` in a browser context), `test/e2e/64-town-category-pages.spe
 static one, breadcrumb, sub-filter chip, empty state) and `test/town-hub-pages.test.js` (the hub is the app page, head tags, in-app links, the sitemap list) and the `snapshot: town-hub-loughton`
 Playwright test in `test/e2e/31-public-snapshots.spec.js` (the booted town hub, Loughton).
 
-## 7. The hero image
+## 7. The longhorn photograph
 
-The supplied photograph of GPS-collared English Longhorns is used as the hero
-image and as a separately cropped social card. The collar is the detail that
-makes the live-cattle feature possible and tells the product's best story
-without a caption.
+The supplied photograph of GPS-collared English Longhorns is shown in the
+longhorns stop and separately cropped as the social card. The collar is the
+detail that makes the live-cattle feature possible and tells the product's best
+story without a caption.
 
 Requirements:
 
-- Beside the hero text, never competing with it: the headline sits on the
-  forest-green panel and meets contrast requirements independently of the
-  photograph.
-- Readable at 320px wide (single column, phone) and at full desktop hero width.
-- Served in a modern format at a sensible size. This page competes on mobile
-  local search, so the hero must not be the reason it loads slowly.
-- Not blocked behind JavaScript — it is part of the page, not an enhancement.
+- Readable at 320px wide and in the card on a wide screen (16:9 crop).
+- Served as responsive WebP (480 to 1600px, `srcset`/`sizes`) with the JPEG
+  fallback, loaded lazily: it is well below the first screen.
+- Part of the static page, not added by JavaScript.
 - A 1200×630 crop of the same image serves as the social card (section 10), so
   the composition needs to survive that aspect ratio with copy beside it.
 - Meaningful `alt` text describing the animal, not the file.
 
-The 1600×1200 hero JPEG and 1200×630 social JPEG live in `assets/home/`. The
-hero is preloaded and neither image is blocked behind JavaScript.
+The 1600×1200 JPEG and 1200×630 social JPEG live in `assets/home/`. The hero's
+own picture is the forest still (§5).
 
 ## 8. The call to action
 
-The CTA is **one swappable element**, not a theme running through the copy.
-Launch must be a configuration change, not a rewrite.
+The map is open to everyone. The hero has no button into the map (owner's
+decision, 25 Dec 2026): it has the Ledger link and the line “Free to use, with no
+account needed. Want the weekly Ledger by email? Sign up below.” (“Sign up
+below” links to `#signup`). Every later stop has a button into the map, and the
+story ends with “No need to wait for the map”, “It’s free, and open to everyone
+today.” and “Open the map” → `/nearby`.
 
-The map is open to everyone, so the homepage shows the open state:
+No marketing page describes the app as invite-only, on trial or closed. The
+waiting list is for the beta of what is coming (walks, coins for checking trees),
+not for the map.
 
-| CTA | Supporting line |
-| --- | --- |
-| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Sign up below." (“Sign up below” links to `#signup`.) |
-
-No marketing page describes the app as invite-only, waitlisted, on trial or in beta.
-The signup heading is “Be in the know”, the submit button
-is “Sign up for updates”, and the introduction states news about the app and weekly Ledger updates.
-The confirmation heading is “You’re signed up”; its text thanks the visitor and says they will get the weekly Ledger and news about the app, and can unsubscribe from any email.
+**Sign-up copy.** Heading “Be one of the first in”; introduction “Join the beta
+waiting list. We’ll email you when there’s a place, and send you the forest’s
+news every week.”; three points (how many walks, coins for checking trees, the
+weekly Ledger with a “See a sample” link to the latest edition); button “Join the
+waiting list”. The confirmation heading is “You’re on the waiting list”; its text
+says we will email when there is a place in the beta, that they will get the
+weekly Ledger and news about the app, and that they can unsubscribe from any
+email.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
-side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Open the map” button is visible above it on first load. The consent statement retains
-the same mailing scope. The hero headline's cap on desktop is 3.4rem (base h1 is 4rem), set by `.hero:not(.page-hero) h1` in `assets/home/home.css`, so the hero CTA stays above the first-visit banner.
+side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §12) so the hero's headline, sub-line and Ledger link stay visible above it on first load.
 
 ## 9. Mailing list
 
@@ -1243,7 +1296,7 @@ which addresses are on the list is an enumeration oracle.
 
 ### 9.3 Consent and compliance
 
-- The dedicated email signup uses an explicit **“Sign up for updates”** button
+- The dedicated email signup uses an explicit **“Join the waiting list”** button
   instead of a checkbox. The nearby consent statement explains the sender and
   mailing scope, and is associated with the button via aria-describedby.
   Only submitting the form sends the affirmative consent flag to the endpoint.
@@ -1278,14 +1331,13 @@ which addresses are on the list is an enumeration oracle.
 - A browser that posts the form itself (JavaScript off, or not yet run) sends
   `application/x-www-form-urlencoded`; the button's `name="consent" value="yes"`
   carries the consent and every check above applies. The answer is a small
-  `noindex` HTML page with the same status code: **“You’re signed up”** and the
-  confirmation text, or “Be in the know” with the same error message, each with a
+  `noindex` HTML page with the same status code: **“You’re on the waiting list”** and the
+  confirmation text, or “Waiting list” with the same error message, each with a
   “Back to the homepage” link (to `/#signup` after an error). The address is not
   repeated. JSON requests are answered with JSON; base64-encoded bodies are decoded.
 - On success with JavaScript, the entire signup introduction and form are hidden and replaced by
-  a dedicated panel: an envelope illustration, the heading **“You’re signed
-  up”**, and a line saying they are subscribed to emails from Epping Forest
-  Finds and can unsubscribe from any email. There are no further steps and no
+  a dedicated panel: an envelope illustration, the heading **“You’re on the
+  waiting list”**, and the confirmation text (§8). There are no further steps and no
   confirm link. The heading receives keyboard focus; the panel scrolls into view
   only if needed. Reloading restores the form.
 - Motion runs once: a 140ms fade and slight lift removes the entry panel, a 420ms
@@ -1297,7 +1349,9 @@ which addresses are on the list is an enumeration oracle.
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly:
-  “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.”
+  “By choosing “Join the waiting list”, you join the Epping Forest Finds beta waiting list and agree to receive emails from us: news about the app, and the weekly Epping Forest Ledger.”
+  It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`,
+  and `terms.html` §12 describes the same list.
   Nothing else is sent to this list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)
@@ -1398,14 +1452,20 @@ The homepage uses the Ledger's editorial palette and typography:
 | `--muted` | `#52514e` | Secondary text, captions |
 | `--line` | `#ded9c6` | Rules, card borders, form fields |
 | `--tree` | `#2e6b44` | Primary CTA, links |
-| `--tree-deep` | `#1d4a2f` | Hero panel |
+| `--tree-deep` | `#1d4a2f` | Emphasised figures, the Beta label |
 | `--bark` | `#9c6b34` | Offline-step accent |
+
+The story's own colours are the `--story-*` tokens (cards, cells, sky, rail,
+plaque) and the `--join-*` tokens (the waiting-list panel) at the top of
+`assets/home/story.css`, each light value with its dark one. In the dark scheme
+the still picture is the night one, and a change of scheme while the page is open
+reaches the still and the 3D forest.
 
 **Dark scheme.** The homepage (`/` only, `<html class="home">`) follows the visitor's
 `prefers-color-scheme` in CSS alone, with no script and no toggle: a dark token set in
 `assets/home/home.css` replaces the page, card, text, line and accent colours, sets
 `color-scheme: dark` for form controls and scrollbars, and restyles the first-visit cookie
-banner to match. Green still marks actions and links, gold the sign-up card and focus on
+banner to match. Green still marks actions and links, gold the waiting-list button and focus on
 dark panels, bark the access notes. Text is at least 4.5:1 and the email field's edge at
 least 3:1. Screen only, so printing stays light. The other public pages that share the
 stylesheet (`/contribute`, the reports) stay light.
@@ -1427,9 +1487,9 @@ still never imports app CSS or JS; the Roboto Slab file is a separate copy of th
 app's. The weekly Ledger reports, their `/reports` index and the community tree report use the
 same self-hosted files (see `spec/spec-weekly-report.md`, "Fonts").
 
-No new colours beyond the dark-scheme token set. If the design appears to need one, the answer is a different
+No new colours beyond the dark-scheme, story and join token sets. If the design appears to need one, the answer is a different
 weight or opacity of an existing token. Known exceptions, kept until a palette
-decision retires them: the cream FAQ target highlight and sign-up card, the
+decision retires them: the cream FAQ target highlight, the
 Ledger's amber and brown type labels, and the `/contribute` rank tiles. No
 existing token is close enough to substitute for them.
 
@@ -1442,32 +1502,35 @@ Per the project's completion checklist:
 - **Boundary checks** — `test/home-boundaries.test.js` verifies that marketing
   assets bypass app caches and the app entry point does not import marketing
   assets. Homepage browser tests verify local assets load only from
-  `assets/home/`, with no requests for app code or data, on desktop and mobile.
+  `assets/home/`, with no requests for app code or data, on desktop and mobile
+  (the one exception is §5's: `/data/places-map/**`).
   Parallel worktrees select different local ports via `PLAYWRIGHT_BASE_URL`;
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript
   disabled; the sign-up button sends affirmative consent; success replaces the
-  form with a focused "You’re signed up" panel (no inbox guidance) in both
+  form with a focused "You’re on the waiting list" panel (no inbox guidance) in both
   motion modes; sending blocks duplicate
   requests and failures preserve the form for retry;
-  the honeypot rejects silently; the CTA opens the map.
+  the honeypot rejects silently; the map links open the map.
+  `test/e2e/18-homepage-story.spec.js` covers the story: the stops without
+  JavaScript, the still picture, the tiles, the walks and the links.
+- **Story data** — `test/home-story.test.js` (§4).
 - **Screenshot** — `test/e2e/31-public-snapshots.spec.js` covers the homepage on
   desktop and mobile, while `test/e2e/32-public-nojs-snapshots.spec.js` covers
-  its desktop no-JavaScript render. `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
-  `snapshot: homepage sign-up, "You’re on the waitlist" confirmation` test (the name predates the open launch) in
-  `test/e2e/18-homepage.spec.js`. Baselines live in the flat
+  its desktop no-JavaScript render. The story spec has a `snapshot:` for each stop, `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
+  `snapshot:` test in `test/e2e/18-homepage.spec.js`. Baselines live in the flat
   `test/e2e/__screenshots__/` directory and are generated by the Linux CI
   visual-snapshot job.
 - **Sitemap** — `test/sitemap.test.js` updated for the five screen paths'
   disallow.
 - **Focus rings** — keyboard focus draws an opaque 3px ring at least 3:1 against what it sits on: the ink
-  colour on the light page and footer, gold inside the dark green hero and call-to-action panel.
+  colour on the light page and footer, gold inside the dark green waiting-list and call-to-action panels.
 - **Accessibility** — a "Skip to content" link is the first focusable element
   in `<body>`, hidden off-screen until focused and jumping to `<main id="main"
   tabindex="-1">` so keyboard users can bypass the header. Heading order runs
   h1 → h2 (section headings) → h3 (inventory grid items) with no level
-  skipped. Body text colours (`--muted` on `--paper`, and the hero's light
-  green on `--tree-deep`) meet WCAG AA contrast (~7:1). The sign-up honeypot
+  skipped. Body text colours (`--muted` on `--paper`, and the light
+  green on the waiting-list panel) meet WCAG AA contrast (~7:1). The sign-up honeypot
   field carries `tabindex="-1"` so it is not keyboard-reachable despite being
   visually and semantically hidden.
   The cookie banner the homepage shows on a first visit (`/cookie-consent.js`;
