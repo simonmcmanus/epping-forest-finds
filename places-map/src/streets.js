@@ -16,11 +16,14 @@ const EDGE = ['#a5824a', '#a89668', '#a89668', '#aa9a70', '#a9a077', '#b3aa86'];
 const SAND = '#dfcb97';
 const STREAM = '#5fa6bd';
 
+/* half as long as a platform is, in map units */
+const PLATFORM = 0.62;
+
 /* the light, as ground.js has it: how far a shadow runs for each unit of height */
 const AWAY = [SLOPE[0], SLOPE[1]];
 
 /* `g` is in map units already. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
-export async function town(g, W, t, { on, sides, ppu, px, turn }) {
+export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
   const { homes: h, trees: w, shapes, ways, areas } = t.plan;
   const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
   const ring = (p) => {
@@ -37,15 +40,27 @@ export async function town(g, W, t, { on, sides, ppu, px, turn }) {
 
   /* ---------- the land ---------- */
   /* lines across an area, `step` apart, each `thick`: mown grass, a ploughed field, rows of beans */
-  const striped = (b, an, step, thick, colour) => {
+  const striped = (b, an, step, thick, colour, stones) => {
     if (step * px < 2.4) return;
     const [cx, cy, r] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, Math.hypot(b[2] - b[0], b[3] - b[1]) / 2];
     g.save();
     g.clip();
     g.translate(cx, cy);
     g.rotate(an);
-    g.fillStyle = colour;
-    for (let v = -r; v < r; v += step) g.fillRect(-r, v, r * 2, thick);
+    if (stones) {
+      /* short of each other, as the stones in a churchyard are */
+      g.lineCap = 'butt';
+      g.lineWidth = thick;
+      g.setLineDash(stones);
+      g.strokeStyle = colour;
+      g.beginPath();
+      for (let v = -r; v < r; v += step) g.moveTo(-r, v), g.lineTo(r, v);
+      g.stroke();
+      g.setLineDash([]);
+    } else {
+      g.fillStyle = colour;
+      for (let v = -r; v < r; v += step) g.fillRect(-r, v, r * 2, thick);
+    }
     g.restore();
   };
   const lying = (p) => {
@@ -69,7 +84,10 @@ export async function town(g, W, t, { on, sides, ppu, px, turn }) {
     else if (o.kind === ALLOTMENTS) {
       striped(o.box, lying(o.p), 0.05, 0.024, '#7ea04a');
       striped(o.box, lying(o.p) + Math.PI / 2, 0.19, 0.022, '#cdbb8c');
-    } else if (o.kind === CHURCHYARD) striped(o.box, lying(o.p), 0.045, 0.012, 'rgba(240,240,224,.7)');
+    } else if (o.kind === CHURCHYARD) {
+      striped(o.box, lying(o.p) + 0.004, 0.052, 0.012, 'rgba(70,96,52,.45)', [0.02, 0.022]);
+      striped(o.box, lying(o.p), 0.052, 0.009, 'rgba(240,238,226,.9)', [0.016, 0.026]);
+    }
     else if (o.kind === PARKING) striped(o.box, lying(o.p) + Math.PI / 2, 0.026, 0.0035, 'rgba(255,255,255,.85)');
     if (o.kind === PITCH) {
       striped(o.box, lying(o.p) + Math.PI / 2, 0.12, 0.06, 'rgba(206,240,140,.5)');
@@ -155,6 +173,31 @@ export async function town(g, W, t, { on, sides, ppu, px, turn }) {
     g.setLineDash([]);
   }
 
+  /* ---------- the station: a platform down each side of the line, with its white edge ---------- */
+  g.lineCap = 'butt';
+  for (const r of W.routes)
+    for (const at of r.stops) {
+      const c = W.where(r, at);
+      if (W.townOf(c) !== t || !on(c[1] - 2, c[1] + 2)) continue;
+      const half = Math.max(PLATFORM, 2.4 * slim);
+      for (const side of [-1, 1])
+        for (const [off, thick, colour] of [
+          [2.24, 0.98, 'rgba(60,62,44,.5)'],
+          [2.18, 0.86, '#cfc7b6'],
+          [1.8, 0.12, '#fffdf4'],
+        ]) {
+          g.beginPath();
+          for (let k = -6; k <= 6; k++) {
+            const [a, b] = [W.where(r, at + (half * k) / 6 - 0.03), W.where(r, at + (half * k) / 6 + 0.03)];
+            const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+            g.lineTo((a[0] + b[0]) / 2 - ((b[1] - a[1]) / l) * side * off * slim, (a[1] + b[1]) / 2 + ((b[0] - a[0]) / l) * side * off * slim);
+          }
+          g.strokeStyle = colour;
+          g.lineWidth = thick * slim;
+          g.stroke();
+        }
+    }
+
   /* ---------- what falls on it: the shadows of the houses and the trees as they are drawn from this far off ---------- */
   const gap = houseGap(px);
   const out = [0, 0, 0, 0];
@@ -179,12 +222,12 @@ export async function town(g, W, t, { on, sides, ppu, px, turn }) {
   g.fill();
   await turn();
   const apart = treeGap(px);
-  const r = treeSize(apart) * 0.34;
-  g.fillStyle = 'rgba(22,40,20,.34)';
+  const r = treeSize(apart) * 0.27;
+  g.fillStyle = 'rgba(22,40,20,.3)';
   g.beginPath();
   for (let i = 0; i < w.n; i++) {
     if (w.gap[i] < apart || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
-    const [x, y] = [w.x[i] + r * 0.5, w.y[i]];
+    const [x, y] = [w.x[i] + r * 0.42, w.y[i]];
     g.moveTo(x + r, y);
     g.ellipse(x, y, r, r * 0.5, 0.1, 0, 7);
   }

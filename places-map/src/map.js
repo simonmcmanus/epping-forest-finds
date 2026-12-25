@@ -559,7 +559,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       R.copyTextureToTexture(new T.CanvasTexture(strip), t, null, at.set(0, height - top - strip.height));
     };
     try {
-      await ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, giant: ppu ? stature.landmark(ppu, far) : 1 }, put);
+      await ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, ...(ppu && { giant: stature.landmark(ppu, far), slim: stature.line(ppu, far) }) }, put);
     } catch (error) {
       t?.dispose();
       throw error;

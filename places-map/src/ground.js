@@ -14,13 +14,13 @@ export const brushes = async (W, turn) => ({
    it to paint, west, north, east and south, and `scale` pixels to a map unit; `put(canvas, top)` takes each strip, and
    turn() lets the page have the main thread back. `ppu` is given for one that is to be seen from near, and is how many
    pixels of the page a map unit has there: towns whose streets have been fetched then get them (streets.js). */
-export async function ground(W, { area, scale, brush, turn, ppu = 0, giant = 1 }, put) {
+export async function ground(W, { area, scale, brush, turn, ppu = 0, giant = 1, slim = 1 }, put) {
   const width = Math.round((area[2] - area[0]) * scale);
   const height = Math.round((area[3] - area[1]) * scale);
   const deep = Math.ceil(Math.min(height, 260));
   for (let top = 0; top < height; top += deep) {
     const c = cnv(width, Math.min(deep, height - top));
-    await strip(W, { c, top, area, height, brush, turn, scale, ppu, giant });
+    await strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, slim });
     await turn(true);
     put(c, top, width, height);
     /* hand its memory back now, not whenever the browser next tidies up */
@@ -54,7 +54,7 @@ function lie(q, area, width, height, top) {
 const TINT = ['#b9cb7c', '#aec573', '#b4c777', '#bccd80', '#adc271', '#b7c97a', '#b0c474', '#bdce83', '#b3c678'];
 const FIELDS = ['#cbd38a', '#a3bd68', '#c9cc86', '#97b562', '#d6d197', '#b6cb7d'];
 
-async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant }) {
+async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, slim }) {
   const { forest, drifts, speckle } = brush;
   const { width } = c;
   const g = c.getContext('2d');
@@ -199,7 +199,7 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant }
       for (let i = -20; i < 30; i += 2) g.fillRect(-20, i * 0.42, 60, 0.42);
       g.restore();
     }
-  for (const t of near) await streets(g, W, t, { on, sides: [area[0], area[2]], ppu, px: scale, turn });
+  for (const t of near) await streets(g, W, t, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn });
   /* ponds */
   g.lineJoin = 'round';
   for (const v of WATER) {
@@ -251,18 +251,23 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant }
     g.fillRect(-r, -r, r * 2, r * 2);
     g.restore();
   };
+  /* a giant next door throws none over a town that is seen as it is */
+  g.save();
+  g.beginPath();
+  g.rect(-500, -500, 1000, 1000);
+  for (const t of near) trace(g, t.poly);
+  g.clip('evenodd');
   for (const t of far) {
     for (const q of t.wood) if (!q.bush) shade(q.x, q.y, q.h * 0.5, 0.5);
     await turn();
   }
   for (const m of W.marks) {
-    if (near.includes(m.town)) {
-      shade(m.p[0], m.p[1] - m.H * giant * 0.04, m.H * giant * 0.6, 0.6);
-      continue;
-    }
+    if (near.includes(m.town)) continue;
     shade(m.stand[0], m.stand[1] - m.H * 0.05, m.H * 0.62, 0.62);
     shade(...m.stand, m.H * 0.4, 0.5);
   }
+  g.restore();
+  for (const m of W.marks) if (near.includes(m.town)) shade(m.p[0], m.p[1] - m.H * giant * 0.04, m.H * giant * 0.6, 0.6);
   /* a worn, lighter lip round each town */
   for (const t of towns) {
     g.save();
