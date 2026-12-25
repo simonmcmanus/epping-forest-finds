@@ -287,6 +287,8 @@
   // --- Apple Watch (native/ios/App/App/ForestWatchPlugin.swift, spec/spec-native.md "Apple Watch") ---
   // The walk last sent, kept across launches: a late check-in for an older walk must not move the Watch back to it.
   const WATCH_WALK_KEY = "ff-watch-walk-v1";
+  // When a walk was last sent for its own sake (not just for a coin): the Watch follows it for 12 hours from then.
+  const WATCH_ACTIVE_KEY = "ff-watch-walk-at-v1";
   function watchLink(ForestWatch) {
     let sent = null;
     // When the walk screen was last opened or started again: the Watch stays ended until this is newer (0: not since launch).
@@ -295,14 +297,22 @@
       get walkId() {
         try { return localStorage.getItem(WATCH_WALK_KEY); } catch { return null; }
       },
-      // A walk snapshot (walkSnapshotOf, js/walks.js). One that differs only in its timestamp is not sent again.
-      send(snapshot) {
-        const stamped = { ...snapshot, openedAt };
-        const { updatedAt, ...content } = stamped;
+      // 0 when not known.
+      get activeAt() {
+        try { return Number(localStorage.getItem(WATCH_ACTIVE_KEY)) || 0; } catch { return 0; }
+      },
+      // A walk snapshot (walkSnapshotOf, js/walks.js). One that differs only in its timestamps is not sent again.
+      // coinOnly: news of a coin, not of the walker on the walk, so it carries the old activeAt and does not renew it.
+      send(snapshot, { coinOnly = false } = {}) {
+        const stamped = { ...snapshot, openedAt, ...(coinOnly ? { activeAt: this.activeAt } : {}) };
+        const { updatedAt, activeAt, ...content } = stamped;
         const key = JSON.stringify(content);
         if (key === sent) return;
         sent = key;
-        try { localStorage.setItem(WATCH_WALK_KEY, snapshot.walkId); } catch {}
+        try {
+          localStorage.setItem(WATCH_WALK_KEY, snapshot.walkId);
+          if (!coinOnly) localStorage.setItem(WATCH_ACTIVE_KEY, String(updatedAt));
+        } catch {}
         Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(stamped) })).catch(() => { if (sent === key) sent = null; });
       },
       // The walker opened the walk screen or started again: the next send goes even if unchanged.
@@ -412,10 +422,19 @@
   // --- A walk on the lock screen (native/ios/App/App/ForestWalkActivityPlugin.swift) ---
   // The plugin's calls as they are, plus its check-in event and the card's eppingforestfinds://walk/<id>?stop=N|checkpoint=N
   // link, both from a running app and as the address that launched it.
+  // "End walk" on that card: this exact shape and nothing else.
+  const END_WALK_LINK = /^eppingforestfinds:\/\/end-walk\/([A-Za-z0-9_-]+)$/;
+
   function walkLink(raw) {
+    const end = END_WALK_LINK.exec(String(raw));
+    if (end) return { walkId: end[1], endWalk: true };
     let url;
-    try { url = new URL(String(raw)); } catch { return null; }
-    const id = decodeURIComponent(url.pathname.replace(/^\//, ""));
+    let id;
+    // A malformed percent-escape (e.g. %E0%A4%A) is a bad link: ignore it rather than throw.
+    try {
+      url = new URL(String(raw));
+      id = decodeURIComponent(url.pathname.replace(/^\//, ""));
+    } catch { return null; }
     if (url.protocol !== "eppingforestfinds:" || !id) return null;
     // The nearby-trees card's link: one tree, by its #tree= key.
     if (url.hostname === "tree") return { treeKey: id };
@@ -441,6 +460,9 @@
       updateNearby: (options) => Activity.updateNearby(options),
       stopNearby: () => Activity.stopNearby(),
       getNearbyState: () => Activity.getNearbyState(),
+      // Verifications the nearby card's own button made (spec/spec-native.md "Verify on the card").
+      getNearbyVerified: () => Activity.getNearbyVerified(),
+      ackNearbyVerified: (options) => Activity.ackNearbyVerified(options),
       onCheckIn: (handler) => listen(Activity, "checkIn", handler),
       onOpen(handler) {
         if (!App) return;

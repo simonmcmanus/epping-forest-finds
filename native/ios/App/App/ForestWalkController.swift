@@ -240,6 +240,14 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         return minutes < 1 ? "Under 1 min" : "\(Int(minutes.rounded())) min"
     }
 
+    /// The Watch card's face towards a place: its distance, name and arrow. `here` is a fix good enough to use.
+    static func wayGlance(from here: CLLocation, lat: Double, lon: Double, name: String) -> ForestGlance {
+        let arrow = ForestGlance.arrow(fromLat: here.coordinate.latitude, fromLon: here.coordinate.longitude, toLat: lat, toLon: lon,
+                                       speed: here.speed, course: here.course, courseAccuracy: here.courseAccuracy)
+        let metres = here.distance(from: CLLocation(latitude: lat, longitude: lon))
+        return ForestGlance(face: .way, distance: distanceText(metres), name: name, arrow: arrow.degrees, northUp: arrow.northUp)
+    }
+
     @available(iOS 16.1, *)
     private func makeContent() -> ForestWalkActivityAttributes.ContentState {
         let walk = state!.snapshot
@@ -270,8 +278,10 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
             content.position = ""
             content.current = nil
             content.url = link(nil)
+            content.glance = ForestGlance(face: .finished)
             return content
         }
+        content.glance = ForestGlance(face: .message)
         let location = fix.flatMap { abs($0.timestamp.timeIntervalSinceNow) <= Self.fixLifetime ? $0 : nil }
         guard let here = location else {
             content.headline = "Looking for your location"
@@ -283,9 +293,11 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
             content.distance = Self.distanceText(away)
             content.headline = items[i].name
             content.detail = "\(Self.distanceText(away)) · \(timeText(away, pace: state!.metresPerMinute)) · \(position(i))"
+            content.glance = Self.wayGlance(from: here, lat: items[i].lat, lon: items[i].lon, name: items[i].name)
         }
         guard let reached = last else { return content }
         let item = items[reached]
+        let checkedIn = ForestGlance(face: .checkedIn, distance: next.map { Self.distanceText(metres($0)) })
         // Standing at a tree that pays a coin.
         if item.kind == "checkpoint", item.coin == true, metres(reached) <= Self.checkInMetres,
            item.verified != true || state!.lastVerified {
@@ -295,12 +307,17 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
             if !state!.lastVerified {
                 content.linkTitle = "Verify this tree for 1 coin"
                 content.linkURL = link(reached)
+                content.glance = ForestGlance(face: .coinTree, distance: Self.distanceText(metres(reached)), name: item.name,
+                                              note: "Verify the tree to earn a coin")
+            } else {
+                content.glance = checkedIn
             }
             return content
         }
         if let at = state!.lastAt, now - at <= Self.justCheckedIn * 1000 {
             if let i = next { content.headline = "Next: \(items[i].name)" }
             content.caption = "Checked in at \(item.name)"
+            content.glance = checkedIn
         }
         return content
     }

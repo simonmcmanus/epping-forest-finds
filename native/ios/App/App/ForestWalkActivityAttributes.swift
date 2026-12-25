@@ -1,10 +1,24 @@
 import ActivityKit
 import Foundation
 
-/// What the lock screen and Dynamic Island show (compiled into both the app and the EFFWidgets extension).
+/// What the lock screen, Dynamic Island and Apple Watch show (compiled into both the app and the EFFWidgets extension).
 /// The app writes the words; the widget only lays them out, so another card can reuse the activity with its own.
 @available(iOS 16.1, *)
 struct ForestWalkActivityAttributes: ActivityAttributes {
+    /// One line of the nearby card: a tree, a place or a walk.
+    struct NearbyItem: Codable, Hashable {
+        var name: String
+        /// A tree's tag number.
+        var tag: String? = nil
+        var metres: Int
+        /// What a verify of a tree pays; nil shows no coin.
+        var coins: Int? = nil
+        /// The person is within 10 m of a tree.
+        var here = false
+        /// The picture's name in the widget's data (icons/<icon>.png); nil for a tree.
+        var icon: String? = nil
+    }
+
     struct ContentState: Codable, Hashable {
         /// The walk's title.
         var title: String
@@ -30,13 +44,23 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var url: URL?
         /// Shown opposite the title: when the card stops.
         var trailing: String? = nil
-        /// Further lines under the main one; set (even empty) on the nearby-trees card.
+        /// Set (even empty) on the nearby card, which is how that card is told from a walk's.
         var others: [String]? = nil
+        /// The nearby card's finds: the closest, then at most one more; optional so a card from an older build still decodes.
+        var near: [NearbyItem]? = nil
+        /// The nearby card's walk row: the walk that starts closest.
+        var walk: NearbyItem? = nil
         /// The Dynamic Island's symbol; a walker when nil.
         var symbol: String? = nil
+        /// The Apple Watch card.
+        var glance: ForestGlance? = nil
+        /// The nearby card's Verify button: the tree's `#tree=` key. Nil for the plain link.
+        var verifyKey: String? = nil
+        /// The nearby card is saying a tree has just been verified.
+        var verified: Bool? = nil
     }
 
-    /// The nearby-trees card's `walkId`; no walk has it.
+    /// The nearby card's `walkId`; no walk has it.
     static let nearbyId = "nearby-trees"
 
     var walkId: String
