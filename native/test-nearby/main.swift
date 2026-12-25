@@ -43,7 +43,15 @@ struct Output: Codable {
     var sent: [String: String]
     var shows: [String: Bool]
     var walks: [String: [Seen]]
+    /// How many of each walk's list is still on at the driver's clock.
+    var live: [String: Int]
     var reads: [String: Bool]
+}
+
+/// The list a walk is checked against: its trees and places, with no iPhone position.
+func listOf(_ walk: Walked) -> ForestWatchNearby {
+    ForestWatchNearby(since: 0, lifetimeMs: 1, earnsCoins: true, withinMetres: 800,
+                      trees: walk.trees ?? [], places: walk.places ?? [], metres: nil)!
 }
 
 func made(_ send: Send) -> ForestWatchNearby? {
@@ -65,8 +73,7 @@ let out = Output(
     },
     walks: input.walks.mapValues { walk in
         var guide = NearbyGuide()
-        let list = ForestWatchNearby(since: 0, lifetimeMs: 1, earnsCoins: true, withinMetres: 800,
-                                     trees: walk.trees ?? [], places: walk.places ?? [], metres: nil)!
+        let list = listOf(walk)
         return walk.steps.map { step in
             let fix = step.map { Fix(latitude: $0.lat, longitude: $0.lon, accuracy: $0.accuracy, time: now.addingTimeInterval(-$0.age)) }
             let (sight, tap) = guide.look(list, fix: fix, now: now)
@@ -78,6 +85,7 @@ let out = Output(
             }
         }
     },
+    live: input.walks.mapValues { listOf($0).current(now: now).count },
     reads: input.reads.mapValues { ForestWatchNearby.read(["nearby": $0]) != nil }
         .merging(["absent": ForestWatchNearby.read([:]) != nil]) { first, _ in first })
 FileHandle.standardOutput.write(try JSONEncoder().encode(out))

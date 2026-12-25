@@ -3894,6 +3894,7 @@ function applyFeatureGates() {
   // The walks Siri and Spotlight offer come and go with the beta too.
   if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
   if (typeof syncSettingsSiriPhrases === "function") syncSettingsSiriPhrases();
+  if (typeof communityNameSync === "function") communityNameSync();
   // The points total and the signed-in face belong to Community: shown with it, gone without it.
   if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.
@@ -4036,6 +4037,7 @@ function communityScreenHtml() {
     ${communityContributionsHtml()}
     ${communityActionsHtml()}
     ${communityLogSectionHtml()}
+    ${communityLeaderboardHtml()}
     <a class="community-feedback-link" href="/feedback">
       <span class="community-feedback-icon">${communityIcon("help")}</span>
       <span class="community-feedback-text"><strong>Feedback</strong><span>Report a bug, send a comment or tell us what's missing</span></span>

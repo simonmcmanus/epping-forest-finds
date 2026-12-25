@@ -35,16 +35,17 @@ struct NearbyGuide {
     /// The find the iPhone's card would show from here (a tree at hand first, else the nearest within reach), or the one
     /// arrived at, and whether to tap the wrist: once per find, on arriving.
     mutating func look(_ list: ForestWatchNearby, fix: Fix?, now: Date) -> (sight: NearbySight, tap: Bool) {
-        guard !list.items.isEmpty else { return (.nothing, false) }
+        let items = list.current(now: now)
+        guard !items.isEmpty else { return (.nothing, false) }
         guard let fix = fix, Reach.isTrusted(fix, now: now) else { return (.locating, false) }
         let metres = { (item: ForestWatchNearby.Item) in Geo.distanceMetres(fix.latitude, fix.longitude, item.lat, item.lon) }
         // As at a walk stop, only a good fix says the walker is there.
         let good = Reach.supportsAutoCheckIn(fix, now: now)
-        let near = list.items.map { (item: $0, metres: metres($0)) }
+        let near = items.map { (item: $0, metres: metres($0)) }
             .filter { $0.metres <= ForestWatchNearby.reach(station: $0.item.station, within: list.withinMetres) }
             .sorted { $0.metres < $1.metres }
         let tree = good ? near.first { $0.item.isTree && $0.metres <= NearbyGuide.atTreeMetres } : nil
-        if let held = list.items.first(where: { $0.id == atId }), metres(held) <= NearbyGuide.leaveMetres,
+        if let held = items.first(where: { $0.id == atId }), metres(held) <= NearbyGuide.leaveMetres,
            held.isTree || tree == nil {
             return (.at(held), false)
         }

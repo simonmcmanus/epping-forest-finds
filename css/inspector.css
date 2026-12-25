@@ -1217,6 +1217,11 @@ button.settings-toggle.has-update::after {
   font-size: 1.15rem;
 }
 .settings-form .settings-refresh { border-top: 1px solid var(--line); padding-top: var(--space-3); gap: 12px; }
+.settings-board-name:not([hidden]) { display: grid; gap: var(--space-2); justify-items: start; }
+.settings-board-name .report-input { min-height: 44px; }
+.settings-board-name .report-input[aria-invalid="true"] { border-color: var(--status-error); }
+#settingsBoardNameStatus.is-error { color: var(--status-error); }
+.settings-section strong[data-name] { overflow-wrap: anywhere; }
 .settings-form #settingsAccountBody,
 .settings-form #settingsDelete,
 .settings-form #settingsDelete > div { display: grid; gap: var(--list-gap); }
@@ -3445,6 +3450,21 @@ dd {
 .community-reports { overflow: visible; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .community-reports > .settings-section-title { display: flex; align-items: center; gap: 4px; margin: 0; padding: var(--space-2) 2px; font-size: 1.05rem; font-weight: 800; color: var(--ink); }
 .community-reports > #communityLog { padding: 0; }
+/* The testers' leaderboard (js/community-leaderboard.js): one quiet card of ranked rows under a .community-reports heading. */
+.community-leaderboard { margin-top: var(--space-4); }
+.community-board-about { margin: 0; font-size: 0.82rem; line-height: 1.35; color: var(--muted); }
+.community-board { list-style: none; margin: 0; padding: 0; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); overflow: hidden; }
+.community-board-row { display: grid; grid-template-columns: 2.25em minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); }
+.community-board-row + .community-board-row { border-top: 1px solid var(--tile-border); }
+.community-board-row.is-you { background: var(--surface-selected); }
+.community-board-row.is-apart { border-top: 3px double var(--line); }
+.community-board-place { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+.community-board-who { display: grid; min-width: 0; }
+.community-board-name { font-weight: 800; font-size: var(--tile-name-size); line-height: 1.4; color: var(--tile-name-ink); overflow-wrap: anywhere; }
+.community-board-row.is-you .community-board-name .community-pill { background: var(--tree-fill); color: var(--on-fill); padding-block: 0; }
+.community-board-rank, .community-board-coins { font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: var(--muted); }
+.community-board-coins { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.community-board-coins strong { font-size: var(--tile-name-size); color: var(--ink); }
 .community-log-name a::after { content: ""; position: absolute; inset: -1px; border-radius: var(--tile-radius); }
 /* Only a tile with a link reacts (a feedback row is not a button, so it does not pretend to be one). Hover,
    pressed and focus are the Nearby rows' states, from the same --tile-* tokens. Pressing "View on GitHub" or
