@@ -227,7 +227,8 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
 }
 /* one town's trees and buildings, which stand on its own page too */
 export function standing(t, { W, art, sizes, group, night }) {
-  t.trees = cutouts(art.texture('trees'), t.wood, { sway: S.sway, night });
+  t.sprouts = { value: new T.Vector3(...t.c, 99) };
+  t.trees = cutouts(art.texture('trees'), t.wood, { sway: S.sway, night, sprouts: t.sprouts });
   t.trees.renderOrder = 2;
   t.trees.visible = false;
   /* so that those of a town that is out of sight are not drawn */

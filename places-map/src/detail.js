@@ -533,7 +533,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(x + 3, y) * 0.22, gap: w.gap[i] });
       if (i % 250 === 249) await turn();
     }
-    const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, grazed: t.grazed });
+    const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts });
     trees.renderOrder = 2;
     /* the wind and a shove go through them as through the trees round its landmarks */
     for (const k of ['time', 'kick', 'amp', 'from', 'dim']) trees.material.uniforms[k] = t.uniforms[0][k];

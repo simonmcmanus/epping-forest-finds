@@ -43,30 +43,26 @@ export const S = {
   trainStop: 1.3,
 };
 
-/* The opening (opening.js), in seconds, radians and map units */
+/* The opening (opening.js): when each thing happens in it, in seconds */
 export const OPENING = {
-  /* when the camera is at each point of its way, the last being all of the forest, and how it looks at the others: its
-     tilt, how far it is turned from how it rests, and how many times further off it is than at the first */
-  at: [0, 1.3, 2.6, 5],
-  pitch: [0.43, 0.48, 0.63],
-  yaw: [0.16, -0.06, -0.12],
-  dist: [1, 1.16, 2.1],
-  /* how much land it sees across at the start, and how much of the height a church takes there, at most */
-  across: 14,
-  tall: 0.44,
-  /* until the rest of the forest has been made it goes at this share of its speed, but for no longer than `wait`; then it
-     is up to speed in about `gather` */
-  drift: 0.2,
-  wait: 6,
-  gather: 0.45,
-  /* the names come in over the last of it */
-  names: 0.7,
-  /* a landmark this near its way hops as it goes by, and stirs the trees */
-  beside: 14,
-  hop: 4.6,
-  stir: 0.32,
-  /* the share of the finest painting of the ground that its first stretch has: it is never still over it */
-  share: 0.6,
-  /* how long it waits for the large pictures of what is at the start before it begins without them, in ms */
-  patience: 900,
+  /* all of it is over by then */
+  length: 3,
+  /* the camera leans down from straight above to where it rests */
+  camera: [0.08, 2.4],
+  /* The southernmost town springs up then, each of the others this long after the one south of it, and the viaducts between them */
+  first: 0.3,
+  apart: 0.09,
+  bridge: 0.85,
+  /* the first of a town's landmarks hops up this long after its land, and the others this long after one another, with so many leaves */
+  marks: 0.27,
+  next: 0.08,
+  leaves: 9,
+  /* a tree comes up this much later for each map unit that it is from the middle of its town */
+  ripple: 0.017,
+  /* the trains, the clouds and the names come in */
+  trains: [1.55, 1.95],
+  clouds: [1.6, 2.4],
+  names: [2.2, 3],
+  /* when the reader takes over, what is not up yet springs up at once, and all of it goes this many times as fast */
+  hurry: 2,
 };

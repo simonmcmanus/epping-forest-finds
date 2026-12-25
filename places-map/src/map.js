@@ -16,7 +16,7 @@ import { trains } from './trains.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
-import * as journey from './opening.js';
+import { between, births, come, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
 import { details } from './detail.js';
 import * as stature from './stature.js';
@@ -60,6 +60,8 @@ const BESIDE = 26;
 const HOME = 0.7;
 /* how far they go down: out of sight with whatever stands on them */
 const DOWN = DEPTH + 1.4;
+/* and where the land lies as the opening begins: level with the country round it */
+const FLAT = -DEPTH + 0.05;
 /* the names, and the clouds at its edges, take this long to go or come */
 const CHANGE = 0.35;
 /* As near as it goes, a map unit takes this many pixels: a house is then about as large as a fingertip. Nearer the camera leans lower, to this at the nearest; a reader can tilt it as low and as high as these, the lowest for
@@ -149,8 +151,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* a town that is still being made has yet to come up, and so has what is between them */
   const awaited = (t) => !all && !t?.made;
   const heightOf = (t) => groups[t.i].position.y;
-  /* the same of the viaducts between them */
-  const bridge = { stand: 1, wait: 0 };
+  /* the same of the viaducts between them, and how high they are */
+  const bridge = { stand: 1, wait: 0, y: 0 };
   const risen = (stand) => smooth(0, 0.75, stand);
   /* how much there is of what stands on a town, and with null of what is between them */
   const things3d = (t) => (t ? anim[t.i].out : risen(bridge.stand)) * (dive.on && (dive.out === null || !t) ? 1 - dive.gone : 1);
@@ -264,12 +266,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     windy.push(t.uniforms[0].time);
     t.changing = true;
   }
+  async function rooted(t) {
+    plant(t);
+    await turn();
+    await art.load(['trees']);
+    t.rooted = true;
+  }
   function raise(t) {
     if (!raised.has(t)) {
       const work = async () => {
-        plant(t);
-        await turn();
-        await art.load(['trees', ...t.marks.map((m) => m.id)]);
+        await rooted(t);
+        await art.load(t.marks.map((m) => m.id));
         await turn();
         for (const o of groups[t.i].children) await shader(o);
         t.ready = true;
@@ -443,11 +450,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         throw error;
       },
     ));
-  /* one town of the forest: it comes up as soon as it is there, if the rest is showing by then */
+  /* one town of the forest. The pictures of its landmarks can still be on their way */
   async function stand(t) {
-    plant(t);
-    await turn();
-    await Promise.all([raise(t), block(t)]);
+    raise(t).catch(ignore);
+    await Promise.all([rooted(t), block(t)]);
     t.mesh.material[0].map = land.small;
     if (t.made) return;
     clearFor(grazing(), [t]);
@@ -457,65 +463,39 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     changed();
   }
   const around = () => scene.children.filter((o) => !o.isLight && !groups.includes(o));
-  /* What the opening begins on: the towns that can be seen from there, and what is close to at its finest */
+  /* What the opening needs: all of the land, its railway and its trees. A landmark whose picture is still on its way hops up
+     when that is there, and the names get their places while it goes on */
   let begun = false;
-  async function beginning() {
+  let beginning = null;
+  const begins = () => (beginning ||= (async () => {
     land.wanted = true;
-    chooseWay();
-    frame();
-    const start = setOff();
-    const first = W.towns.filter((t) => t.slug === way.slug || rim[t.i].some(([x, z]) => {
-      aim(probe, start);
-      const { w, h } = size();
-      const [px, py] = pr(x, 0, z, probe);
-      return V.z < 1 && px > 0 && px < w && py > 0 && py < h;
-    }));
-    art.load(['trees', ...first.flatMap((t) => W.marks.filter((m) => m.town === t)).map((m) => m.id)]).catch(ignore);
-    await Promise.all([base(), cattle(), ...first.map(raise)]);
-    for (const part of around()) {
-      for (const o of things1(part)) shader(o);
-      await turn();
-    }
-    /* the large pictures are on their way from here */
-    large = way.marks.filter((m) => first.includes(m.town)).map((m) => m.id);
-    const fine = [...large, 'trees', ...(W.herds.some((h) => first.includes(h.town)) ? ['cows'] : [])].map((id) => art.larger(id));
-    await under3d();
-    await sharpen();
-    /* the one it starts in and the one it goes to next are live, for it is among their houses and trees; the others are as they are painted */
-    for (const t of first) {
-      await stand(t);
-      if (t.slug !== way.slug && !inPoly(...way.points[1], t.poly)) continue;
-      if (await close1.load(t)) await close1.build(t, turn);
-      if (t.fine) for (const k of ['homes', 'large', 'trees', 'lit']) await shader(t.fine[k]);
-    }
-    const px = size().h / (2 * start.dist * TAN);
-    await path(journey.ground(way.points, size().w / px / 2 + 2, (size().h / px / 2) * 1.6));
-    await ready3d(around());
-    await Promise.race([Promise.all(fine), new Promise((done) => setTimeout(done, OPENING.patience))]);
-    begun = true;
-  }
-  /* the whole forest */
-  let all = false;
-  async function forest() {
-    land.wanted = true;
-    /* on their way while the trees are put in the ground */
+    pictured().catch(ignore);
     art.load(['trees', ...W.marks.map((m) => m.id)]).catch(ignore);
     await Promise.all([cattle(), base()]);
     await under3d();
-    /* those that the opening comes to first */
-    const [x, z] = way ? way.points[1] : [0, 0];
-    for (const t of [...W.towns].sort((a, b) => Math.hypot(a.c[0] - x, a.c[1] - z) - Math.hypot(b.c[0] - x, b.c[1] - z))) await stand(t);
+    await sharpen();
+    for (const t of W.towns) await stand(t);
     await kit.rails.lay(null);
     windy.push(...kit.sky.forest());
-    if (land.wanted) await sharpen();
     await ready3d(around());
-    if (!up && (!shown || opening)) {
+    begun = true;
+  })().catch((error) => {
+    beginning = null;
+    throw error;
+  }));
+  /* the whole forest */
+  let all = false;
+  async function forest() {
+    await begins();
+    await Promise.all(W.towns.map(raise));
+    if (land.wanted) await sharpen();
+    if (!up && (!shown || growth)) {
       frame();
       await kit.label.prepare(turn);
     }
     all = true;
     nightWas = -1;
-    if (shown && !up && !opening) refine();
+    if (shown && !up && !growth) refine();
     foresee().catch(ignore);
     /* the reader went on into a town while it was being made */
     if (dive.clear) letLandGo();
@@ -762,16 +742,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     near.share.value = near.come.value = 0;
     near.at = null;
   }
-  /* the ground along the opening's way, before it begins */
-  async function path(at) {
-    const scale = Math.min(FINEST, Math.sqrt((PATCH[phone() ? 0 : 1] * OPENING.share) / ((at[2] - at[0]) * (at[3] - at[1]))));
-    const full = await paint(at, scale, { ppu: like().roads });
-    dropNear();
-    cover(near.box.value, at);
-    Object.assign(near, { at, scale });
-    near.map.value = full;
-    near.come.value = 1;
-  }
   async function closer() {
     const i = phone() ? 0 : 1;
     const mid = up || W.townOf([view.x, view.z]);
@@ -845,7 +815,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* The towns in view from near enough for their streets: the one in the middle first */
   const nearby = () =>
-    up || opening || stature.fineness(ppuNow(), far) < 0.03
+    up || stature.fineness(ppuNow(), far) < 0.03
       ? []
       : W.towns
           .filter((t) => t.made && insight(t))
@@ -1014,8 +984,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let framed = 8;
   const ppuAt = (dist) => size().h / (2 * TAN * dist);
   const ppuNow = () => ppuAt(Math.max(4, view.dist - (alone * S.lift) / Math.sin(Math.max(0.3, view.pitch))));
-  /* the opening is among the giants; when the reader takes over from it they come down to size */
-  let sober = 1;
   let ppu = 4;
   function sizing(dt) {
     const f = calm() || !shown || fade < 0.3 ? 1 : 1 - Math.exp(-7 * dt);
@@ -1024,7 +992,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* a panel that has been moved changes how large they are, until it has settled */
     stir = Math.max(stir, Math.abs(far / whole - 1) * 30);
     framed = lerp(framed, area().w / TOWN_WIDE, f);
-    sober = opening ? 0 : lerp(sober, 1, calm() ? 1 : 1 - Math.exp(-5 * dt));
     ppu = ppuNow();
   }
   /* the view a place was opened from, seen from close to: Back goes there */
@@ -1111,9 +1078,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     });
     return inPoly(view.x, view.z, t.poly) || rim[t.i].some(inside4);
   }
+  /* the opening can be stopped while it still looks straight down: from there it is only tilted lower */
+  let steep = HIGH;
   const leans = (dist, bend) => {
     const n = nearness(dist);
-    return clamp(lerp(rests.pitch, LEAN, n) + bend, lerp(...LOW, n), HIGH);
+    steep = clamp(lerp(rests.pitch, LEAN, n) + bend, HIGH, steep);
+    return clamp(lerp(rests.pitch, LEAN, n) + bend, lerp(...LOW, n), steep);
   };
   const grip = hands({ view, edges: bounds, pitch: leans, ground: floor, size, tan: TAN, calm });
   /* the reader has moved the camera from where it rests: the app has a way back on the screen for as long */
@@ -1222,7 +1192,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     bridge.wait = at ? 0 : 60;
     if (at) {
-      bridge.stand = t || !all ? 0 : 1;
+      bridge.stand = t || !begun ? 0 : 1;
       alone = t ? 1 : 0;
       kit?.fleet.keepTo(t);
     }
@@ -1261,81 +1231,60 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     youOn = t || null;
   }
 
-  /* ---------- the opening: low through the woods, and out to all of it (opening.js) ---------- */
-  /* `t` is how far along its way the camera is, in seconds, `rate` how much of its full speed it has, `since` how long it
-     has been going */
+  /* ---------- the opening: the towns spring up out of the flat land (opening.js) ---------- */
+  /* the camera's way, for as long as nobody else moves it */
   let opening = null;
-  /* the way it takes, once that is chosen, and the towns that are seen from its start */
-  let way = null;
-  const at5 = [0, 0, 0, 0, 0];
-  /* the rest is still being made, and the camera only drifts: the map may be worked on meanwhile */
-  const drifting = () => !!opening && !all && opening.since < OPENING.wait;
-  function sweep(dt) {
-    const o = opening;
-    o.since += dt;
-    const ready = !drifting() && fade === 1;
-    if (ready) kit.fleet.go();
-    o.rate += ((ready ? 1 : 0) - o.rate) * (1 - Math.exp(-dt / OPENING.gather));
-    const was = o.t;
-    o.t = Math.min(OPENING.at[3], o.t + dt * lerp(OPENING.drift, 1, o.rate));
-    o.along(o.t, at5);
-    const u = o.t / OPENING.at[3];
-    /* the panel has changed size since: it still ends in the middle of what is clear */
-    const f = 1 - Math.exp(-S.follow * dt);
-    const late = smooth(0.4, 1, u);
-    for (const [i, k] of ['x', 'z', 'dist', 'yaw', 'pitch'].entries()) {
-      const end = k === 'dist' ? Math.log(to.dist) : to[k];
-      o.over[i] = lerp(o.over[i], end - o.end[i], f);
-      at5[i] += o.over[i] * late;
-    }
-    seenAt5(at5, view);
-    /* each landmark gives a hop as it is passed, and the trees round it stir */
-    for (const m of way.marks) {
-      if (!(m.pass > was && m.pass <= o.t) || !m.town.made) continue;
-      m.speed += OPENING.hop;
-      stirred(m.town, m.stand, OPENING.stir);
-    }
-    if (o.t < OPENING.at[3]) return;
-    opening = null;
+  /* The clock that everything grows by, in seconds: `t` now, and how fast it runs. `still`: it stands at the start, for the still
+     picture of that. Null once everything is up */
+  let growth = null;
+  /* all of the land from straight above with north at the top, as much of the screen as it has at rest */
+  const above = () => fit(W.towns.flatMap((t) => rim[t.i].map(([x, z]) => [x, FLAT, z])), 0, Math.PI / 2, share());
+  function begin(still) {
+    births(W);
+    growth = { t: 0, rate: 1, still };
+    opening = { from: above(), to: { ...rests } };
+    Object.assign(view, opening.from);
+    for (const t of W.towns) t.sprung = false;
+    for (const m of W.marks) Object.assign(m, { pop: 0, speed: 0 });
+    veil = 0;
   }
-  /* the reader takes the camera from wherever it has got to */
+  function grow(dt) {
+    if (growth.still || fade < 1) dt = 0;
+    growth.t += dt * growth.rate;
+    if (opening) {
+      /* a panel that has changed size since moves where it ends, and not at a stroke */
+      const f = 1 - Math.exp(-S.follow * dt);
+      for (const k of ['x', 'z', 'dist', 'yaw', 'pitch']) opening.to[k] = lerp(opening.to[k], to[k], f);
+      between(opening.from, opening.to, growth.t, view);
+    }
+    for (const t of W.towns) {
+      const age = growth.t - t.born;
+      t.sprouts.value.z = age;
+      if (age <= 0 || t.sprung) continue;
+      t.sprung = true;
+      stirred(t, t.c, S.trees * 0.4);
+    }
+    if (growth.t >= OPENING.length) allUp();
+  }
+  /* everything is up, or on its way there by itself */
+  function allUp() {
+    opening = growth = null;
+    for (const t of W.towns) if (t.sprouts) t.sprouts.value.z = 99;
+  }
+  /* the reader takes the camera from wherever it has got to, and what still lies flat springs up at once */
   function takeOver() {
     if (!opening) return false;
     opening = null;
-    kit.fleet.go();
+    const late = Math.max(0, W.towns.reduce((v, t) => Math.max(v, t.born), 0) - growth.t);
+    growth.t += late;
+    for (const t of W.towns) t.born = Math.min(growth.t, t.born + late);
+    for (const m of W.marks) m.born = Math.min(growth.t + OPENING.next * (1 + m.order / 2), m.born + late);
+    growth.rate = OPENING.hurry;
+    steep = Math.max(HIGH, view.pitch);
     Object.assign(to, view);
     refine();
     finish(true);
     return true;
-  }
-  /* how far off it starts, and the view that is */
-  const close0 = () => {
-    const a = area();
-    const px = Math.min(a.w / OPENING.across, (a.h * OPENING.tall) / 10.4);
-    return Math.max(nearest0, size().h / (2 * px * TAN));
-  };
-  const seenAt5 = ([x, z, d, yaw, pitch], v) => Object.assign(v, { x, z, dist: Math.exp(d), yaw, pitch, free: 1 });
-  const setOff = () => seenAt5(journey.flight(way.points, close0(), rests)(0, at5), {});
-  function chooseWay() {
-    const fix = host.you();
-    way ||= journey.way(W, fix && xy(fix.lon, fix.lat));
-  }
-  function begin() {
-    chooseWay();
-    const along = journey.flight(way.points, close0(), rests);
-    /* when each landmark is passed */
-    for (const m of way.marks) {
-      let best = 1e9;
-      for (let t = 0; t < OPENING.at[2] + 0.6; t += 0.05) {
-        along(t, at5);
-        const d = Math.hypot(at5[0] - m.stand[0], at5[1] - m.stand[1]);
-        if (d < best) [best, m.pass] = [d, Math.max(0.12, t - 0.1)];
-      }
-    }
-    opening = { t: 0, rate: 0, since: 0, along, over: [0, 0, 0, 0, 0], end: [rests.x, rests.z, Math.log(rests.dist), rests.yaw, rests.pitch] };
-    seenAt5(along(0, at5), view);
-    veil = fade = sober = 0;
-    kit.fleet.wait(way.points[0], way.points[1]);
   }
   /* how much of the names there is, on their way in as it settles */
   let veil = 1;
@@ -1353,23 +1302,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const { rails, sky, fleet } = kit;
     /* a town's own share of this is in `stands` on the way out of the app's map */
     const there = dive.on ? 1 - dive.gone : 1;
-    const down = -sunk(bridge.stand);
+    if (growth) bridge.y = FLAT * (1 - LAND.at(growth.t - OPENING.bridge));
+    else bridge.y = calm() || bridge.y > -0.01 ? 0 : bridge.y * Math.exp(-14 * dt);
+    const down = bridge.y - sunk(bridge.stand);
     if (links.position.y !== down) land.stale = true;
     links.position.y = down;
     show(links, there > 0.01 && bridge.stand > 0);
+    const clouded = growth ? smooth(...OPENING.clouds, growth.t) : 1;
     for (const c of sky.puffs) {
       const { op } = c.mesh.material.uniforms;
-      op.value = there * (!c.alone ? stands(c.town) * (up ? 1 : bridge.stand) : c.town === up ? smooth(0.4, 1, alone) : 0);
+      op.value = there * clouded * (!c.alone ? stands(c.town) * (up ? 1 : bridge.stand) : c.town === up ? smooth(0.4, 1, alone) : 0);
       show(c.mesh, op.value > 0);
     }
-    if (!calm()) fleet.drive(dt);
-    const slim = lerp(stature.RAILS, stature.line(ppu, far, framed), sober);
-    fleet.place(() => there, stands, slim, stature.train(slim));
+    if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
+    const slim = stature.line(ppu, far, framed);
+    fleet.place(() => there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(slim));
     rails.narrow(slim);
     rails.fade(there);
-    const names = opening && opening.t < OPENING.at[3] - OPENING.names ? 0 : 1;
-    veil = calm() ? 1 : clamp(veil + (names ? dt / OPENING.names : -1), 0, 1);
-    opacity(over, veil * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
+    veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
+    opacity(over, fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
   }
   /* how far down something is that has this much of it left */
   const sunk = (stand) => DOWN * Math.pow(1 - stand, 1.5);
@@ -1386,7 +1337,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       done ||= h.going && !h.there;
       const own = present(h.town);
       const e = own ? dive.settled : 0;
-      const real = lerp(1, stature.cow(ppu, far, framed), sober);
+      const real = stature.cow(ppu, far, framed);
       const scale = (own ? lerp(real * h.size, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : real * h.size * things3d(h.town)) * h.there;
       const on = scale > 0.01;
       show(h.mesh, on);
@@ -1484,20 +1435,26 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       if (a.out === goal && a.stand === goal) Object.assign(a, { rising: false, speed: 0 });
     };
-    if (bridge.stand !== (up || !all ? 0 : 1)) {
+    if (growth) staging = !growth.still;
+    else if (bridge.stand !== (up || !begun ? 0 : 1)) {
       staging = true;
-      change(bridge, up || !all ? 0 : 1);
+      change(bridge, up || !begun ? 0 : 1);
     }
     W.towns.forEach((t, i) => {
       const a = anim[i];
       const mine = up === t;
       const was = groups[i].position.y;
-      if (!awaited(t)) spring(a, !up || mine ? 1 : 0);
+      const age = growth ? growth.t - t.born : 0;
+      if (growth) Object.assign(a, { stand: 1, out: STANDS.at(age), rising: age > 0 });
+      else if (!awaited(t)) spring(a, !up || mine ? 1 : 0);
       /* into the app's map it goes with the move; coming back it springs up once the map is off it */
       const falls = dive.on && t.slug === dive.slug && !dive.back;
       const goal = mine ? (dive.on && !dive.bare && dive.out === null ? 0 : S.lift) : (!up && !dive.on && hover === t.slug ? S.hoverLift : 0) * much - (press === t.slug ? S.press : 0) * Math.max(0.3, much);
       if (!falls) a.top = null;
-      if (falls) {
+      if (growth) {
+        a.y = FLAT * (1 - LAND.at(age));
+        a.v = -FLAT * LAND.speed(age);
+      } else if (falls) {
         a.top ??= a.y / Math.max(dive.fall, 0.3);
         a.y = a.top * dive.fall;
         a.v = 0;
@@ -1517,7 +1474,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       const y = a.y - sunk(a.stand);
       if (y !== was) land.stale = true;
-      if (!falls) stir = Math.max(stir, Math.abs(a.v), Math.abs(goal - a.y));
+      if (!falls && !growth) stir = Math.max(stir, Math.abs(a.v), Math.abs(goal - a.y));
       a.dim += ((!up && !dive.on && hover && hover !== t.slug ? S.hoverDim * much : 0) - a.dim) * f;
       a.glow = lerp(a.glow, !up && !dive.on && (hover === t.slug || press === t.slug) ? 1 : 0, f);
       groups[i].position.y = y;
@@ -1542,6 +1499,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const kept = (m, k) => (MONUMENT[phone() ? 0 : 1] * Math.sqrt(m.H / 10.4)) / (m.H * k);
   /* how big a building is to be */
   function wanted(m, small) {
+    if (!art.ready(m.id)) return 0;
     const mine = up === m.town;
     if (dive.out !== null) return anim[m.town.i].rising || anim[m.town.i].out === 1 ? (mine ? TOWN_POP : 1) : 0;
     if (dive.clear || (dive.on && !(dive.back && dive.bare))) {
@@ -1554,6 +1512,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (dive.on) return 1;
     if (m === one) return lerp(1.16, S.hoverOne, roomy());
     return hover === m.t && now - hoverAt > m.order * S.hoverGap ? lerp(1, S.hoverPop, roomy()) : 1;
+  }
+  /* one of them in the opening, with a few leaves off the trees it comes up through. One whose picture is late waits for that */
+  function hop(m) {
+    if (!art.ready(m.id)) m.born = Math.max(m.born, growth.t);
+    const age = growth.t - m.born;
+    if (age > 0 && !m.pop) kit.label.burst(m, now, OPENING.leaves, heightOf(m.town));
+    m.pop = MARK.at(age);
+    m.speed = MARK.speed(age);
   }
   function growing(dt, k) {
     for (const m of W.marks) {
@@ -1581,7 +1547,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         m.speed *= m.k / k;
       }
       m.k = dive.clear ? k : 0;
-      if (calm()) {
+      if (growth) hop(m);
+      else if (calm()) {
         m.pop = goal;
         m.speed = 0;
       } else {
@@ -1598,8 +1565,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(lerp(1, stature.landmark(ppu, far, framed), sober), 1, e);
-      const home = Math.max(e, sober * settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
+      m.size = lerp(stature.landmark(ppu, far, framed), 1, e);
+      const home = Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       m.q[0] = lerp(m.stand[0], m.p[0], home);
       m.q[1] = lerp(m.stand[1], m.p[1], home);
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
@@ -1706,9 +1673,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (t.here > 0 && t.here < 1) stir = 1;
       const near = present(t);
       const stand = clear ? 0 : things3d(t);
-      const { stand: a } = anim[t.i];
+      const { stand: a, rising } = anim[t.i];
+      /* in the opening each tree springs up by itself (cutouts.js) */
+      const grown = growth ? (rising ? 1 : 0) : stand;
       show(groups[t.i], near > 0 || (!clear && a > 0));
-      if (!t.ready || (clear && !near)) continue;
+      if (!t.rooted || (clear && !near)) continue;
       if (own && dive.stay && !(t.thinned > k * 0.8 && t.thinned < k * 1.25)) thin(t, k);
       const [u] = t.uniforms;
       u.kick.value += dt;
@@ -1716,19 +1685,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.away.value = near ? dive.settled : 0;
       u.lean.value = lean();
       /* the rest of its houses and trees come up between the first as it is come near to, and the clumps round its landmarks go */
-      const own1 = !t.fine || clear ? 0 : opening ? 1 : up === t ? Math.max(alone, stature.fineness(ppu, far)) : stature.fineness(ppu, far);
-      if (opening && t.fine) t.arrive = 1;
-      else if (!t.fine || !t.own?.full) t.arrive = 0;
+      const own1 = !t.fine || clear ? 0 : up === t ? Math.max(alone, stature.fineness(ppu, far)) : stature.fineness(ppu, far);
+      if (!t.fine || !t.own?.full) t.arrive = 0;
       else if (calm() || !fade) t.arrive = 1;
       else t.arrive = Math.min(1, t.arrive + dt / COME);
       t.near = own1 * t.arrive;
       const coarse = 1 - t.near * (1 - (near ? dive.settled : 0));
-      close1.show(t, { there: t.near * Math.min(1, stand), ppu: far * Math.pow(ppu / far, sober), dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: lerp(stature.RAILS, stature.line(ppu, far, framed), sober), like: like() });
+      close1.show(t, { there: t.near * Math.min(1, stand), ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: stature.line(ppu, far, framed), like: like() });
       if (t.grazed) t.grazed.near.value = t.near;
-      u.grow.value = (near || stand) * coarse * (clear ? 1 : lerp(1, stature.crowns(ppu, far), sober));
+      u.grow.value = (near || grown) * coarse * (clear ? 1 : stature.crowns(ppu, far));
       u.keep.value = keep(k);
       if (clear) for (const q of t.uniforms) q.dim.value = 0;
-      show(t.trees, (near > 0 || stand > 0.01) && coarse > 0.01);
+      show(t.trees, (near > 0 || grown > 0.01) && coarse > 0.01);
       /* a town page is drawn while the land is still being made behind it */
       if (!t.laid) continue;
       show(t.mesh, !clear && a > 0);
@@ -1810,7 +1778,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     wind += dt;
     stir = 0;
     if (after && !dive.on) onward();
-    if (opening) sweep(real);
+    if (growth) grow(real);
     if (flight) flying(dt);
     if (flight || dive.on || opening) grip.wait();
     else if (grip.step(real)) {
@@ -1882,8 +1850,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       kit.you.step(dt, now, px, here * (dive.on ? 1 - dive.gone : 1), still);
     }
     render(whole);
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on || !veil ? 0 : smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
-    if (finished && shown && !flight && !staging && !dive.on && !opening && !after) arrived();
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
+    if (finished && shown && !flight && !staging && !dive.on && !growth && !after) arrived();
     return true;
   }
   /* the forest is, or is about to be, what is showing: its ground is painted sharp as soon as nothing is moving */
@@ -1897,11 +1865,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const bound = () => !dive.on && !opening && (to.dist !== view.dist || PARTS.some((k) => to[k] !== view[k]));
   const moving = () =>
     fade !== shown ||
+    (!!growth && !growth.still) ||
     !!after ||
     !!flight ||
     staging ||
     stir > 0.02 ||
-    (!dive.clear && (dive.on || !!opening || grip.busy || gliding || eyeNow() !== eye || bound()));
+    (!dive.clear && (dive.on || grip.busy || gliding || eyeNow() !== eye || bound()));
   /* the panel is over all of it but, at its tallest, a strip along the top */
   const covered = () => {
     const { w, h } = size();
@@ -2252,8 +2221,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     grip.clear();
   };
   function reset() {
-    opening = after = flight = null;
-    kit?.fleet.go();
+    after = flight = null;
+    allUp();
     kit?.label.clear();
     finish(false);
   }
@@ -2283,12 +2252,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   const api = {
     slugs: W.towns.map((t) => t.slug),
-    /* Make what a screen needs, or say whether it is there: "opening", what the way out over the forest begins on;
+    /* Make what a screen needs, or say whether it is there: "opening", what that begins on;
        "forest", all of it; "town:<slug>" with that town raised by itself, or
        "near:<slug>" with only its trees, buildings and cows, over the app's map */
     make(name) {
       const { kind, t } = parts(name);
-      if (kind === 'opening') return beginning();
+      if (kind === 'opening') return begins();
       if (kind === 'forest') return forest();
       return kind === 'town' && t ? alone3d(t) : town(t?.slug);
     },
@@ -2310,9 +2279,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const m = middle();
       return view.dist === to.dist && PARTS.every((k) => view[k] === to[k]) && Math.hypot(m.x - off.x, m.y - off.y) < 4;
     },
-    /* it is showing the start of the opening while the rest is made */
-    get drifting() {
-      return drifting();
+    /* the opening is on: what is still to be made for the forest is made during it */
+    get opening() {
+      return !!growth;
     },
     /* the app's own map is wholly hidden, so it need not be drawn */
     get covering() {
@@ -2324,8 +2293,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     /* something the app knows may have changed: the cows are looked at again */
     fresh: checkHerds,
-    /* the whole forest, from nothing: the first time (`animate`) from close to in one town, and out over all of it */
-    open({ animate = false } = {}) {
+    /* the whole forest, from nothing: the first time (`animate`) its towns spring up out of the flat land. `still`: only how that begins */
+    open({ animate = false, still = false } = {}) {
       reset();
       dive.stop();
       stage(null, true);
@@ -2336,8 +2305,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       checkHerds();
       shown = 1;
       eye = '';
-      if (animate && !calm()) {
-        begin();
+      if (still || (animate && !calm())) {
+        begin(still);
         return landing();
       }
       refine();
@@ -2539,6 +2508,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const held = strayed && !flight ? { ...to } : null;
       frame();
       if (held) Object.assign(to, held, { dist: clamp(held.dist, nearest0, room) });
+      if (opening && screen) Object.assign(opening, { from: above(), to: { ...rests } });
       if (dive.on || opening) return;
       if (!screen) {
         /* a move that was on its way to the old framing sets off again for this one from where it has got to */
@@ -2594,8 +2564,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         towns: W.towns.map((t) => ({ slug: t.slug, there: stands(t), y: heightOf(t), ...t.drawn })),
         /* the edge of a town's land on the screen: the raised one's, or every one's in the forest */
         land: (up ? [up] : W.towns).map((t) => t.poly.filter((_, i) => i % 3 === 0).map((p) => pr(p[0], heightOf(t), p[1]))),
-        /* how far along the opening is, in seconds, or null */
-        opening: opening ? opening.t : null,
+        /* how far along the opening is, in seconds, or null once it is over or the reader has the camera */
+        opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],

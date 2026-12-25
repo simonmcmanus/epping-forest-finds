@@ -529,8 +529,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
   }
 
   let leaves = [];
-  function burst(m, now) {
-    for (let i = 0; i < S.leaves; i++) {
+  function burst(m, now, many = S.leaves, high = S.lift) {
+    for (let i = 0; i < many; i++) {
       const a = rnd(i, m.x * 999) * Math.PI * 2;
       const v = 4 + rnd(i, 2) * 7;
       leaves.push({
@@ -538,7 +538,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         life: 1000 + rnd(i, 3) * 700,
         x: m.q[0] + Math.cos(a) * m.v.w * 0.7,
         z: m.q[1] + Math.sin(a) * 0.8,
-        y: S.lift + m.H * (0.25 + rnd(i, 4) * 0.35),
+        y: high + m.H * (0.25 + rnd(i, 4) * 0.35),
         vx: Math.cos(a) * v,
         vz: Math.sin(a) * v * 0.6,
         vy: 7 + rnd(i, 5) * 7,
@@ -636,6 +636,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     }
     for (const q of tags) if (q.shown > 0.02) label(q, dpr);
     g.globalAlpha = 1;
+    flying(now);
   }
 
   return {
