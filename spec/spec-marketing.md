@@ -290,7 +290,7 @@ not by scrolling, and it plays again when the reader comes back:
 | --- | --- |
 | Nature, food, history | Take turns, 5 seconds each, and light their kind on the map |
 | Train | Rides from Leytonstone to Woodford in 8 seconds, naming the next stop, and stands there |
-| Woodford, Loughton | Take turns, 5 seconds each |
+| Woodford, Loughton | Take turns, 5 seconds each, seen from so near that the edges of the town go past the clear part of the screen |
 | Veteran trees | The camera goes over the trees for 9 seconds |
 | Tag 6664 | The number is typed in, the record fills in and the coin is paid, in 4.2 seconds |
 | Longhorns | The camera goes slowly round the herd for 9 seconds |
@@ -330,19 +330,44 @@ back over the whole forest. Signs say what is where. On the filters stop,
 pointing at a town gives that town's figures. The longhorns are placed where the
 cow feed (`/api/cows`) last reported them, or on the engine's own pastures.
 
+**The towns' names.** With a mouse, pointing at a town shows its name wherever
+the whole forest is in view, on a window of any size: in the opening, with
+nature, food and history, with a kind of tree picked, on the filters stop and at
+the sign-up. The name stays while the card's turns go on, and goes as the camera
+leaves. With nothing to point with all twelve names are up, so they are only in
+the opening, and only where there is room for them. Where the camera is near
+there are no names, and the map does not answer to pointing.
+
 **Leaving for the map.** An ordinary left click on a link to another page starts
 a short move in: the cards fade and the page changes after 450ms, timed by the
 clock so that a stalled forest never holds the reader. Modified or middle clicks,
 links with a `target`, reduced motion and the page without 3D navigate at once.
 Coming back from the browser's own page cache restores the page as it was.
+A reader who goes from the 3D forest to `/places/` or `/places/<town>/`, by a link
+or by a tap on the town, leaves the town's slug (empty for `/places/`) in
+`sessionStorage` as `ff-from-forest`, with reduced motion too. It tells the app
+that this device draws the forest and had it on the screen, so that the app can
+begin with its own 3D map and not with the flat one. Leaving for any other page
+takes it away.
 
 **The one exception to “marketing never imports app code”** (owner approved):
 the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
 files, and its still pictures) and `assets/home/forest-3d.js`, a bundle of its
-own made from the same source as the app's 3D map. It uses nothing under `/js/`
+own made from the same source as the app's 3D map. It runs nothing under `/js/`
 or `/css/`. The 3D files are fetched only once the 3D starts: after the page has
 loaded, never with data saving, without WebGL2 or on software drawing.
 `forest-3d.js` is built, never edited by hand.
+
+**A head start for the app.** Once the 3D is up and the reader has gone past the
+opening, `story.js` fetches the app's own 3D engine for the browser's cache, so
+that a reader who goes into a town does not wait for it there. It reads the
+release in `/js/app-cache-version.js` and fetches `/js/places-map-3d.js?v=<release>`,
+the address that the app asks for (about 390 KB compressed). It does so once,
+when the page is idle, with low priority, and not with data saving or on a
+connection that the browser calls slower than 4g. If it fails nothing is said,
+and the app fetches the engine itself. Neither file runs on the homepage, and
+`test/home-boundaries.test.js` allows these two in `story.js`, by name, and no
+others.
 
 ### Accessibility and motion in the story
 

@@ -311,7 +311,7 @@ test("the signs of history over the whole forest are few enough to read, and cou
 // The looks the page asks for, one of each kind.
 const LOOKS = {
   train: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 },
-  town: { towns: ["woodford"], yaw: -0.35, pitch: 0.62, share: [0.96, 0.86] },
+  town: { towns: ["woodford"], yaw: -0.35, pitch: 0.62, share: [1.6, 1.45] },
   trees: { path: [[0.098, 51.688], [0.068, 51.676], [0.05, 51.668]], yaw: [-0.75, -0.35], pitch: 0.46, far: 104, dist: 60 },
   tag: { tagged: true, yaw: 0.4, pitch: 0.42, dist: 32, near: 5.4 },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },

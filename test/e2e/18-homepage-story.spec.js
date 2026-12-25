@@ -7,6 +7,7 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
 const WALKS = require("../../assets/home/story/walks.json");
+const { readReleaseVersion } = require("../../scripts/release-version");
 
 /* where the land is in each still picture, as the script that draws them wrote it down */
 const STILLS = new Function(`${/const PLACES_MAP_STILLS = [\s\S]*?\n};/.exec(fs.readFileSync(path.join(__dirname, "..", "..", "js", "places-map.js"), "utf8"))[0]} return PLACES_MAP_STILLS;`)();
@@ -19,20 +20,21 @@ const tab = (page, name) => page.locator(".turn-tabs").getByRole("button", { nam
 // A forest that records what it is asked, and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
 const STAND_IN = `
 window.HomeForest3d = { create: async (host) => {
-  const log = (window.__forest = { host, looks: 0, lit: [], walked: 0, strolled: [], resized: 0, destroyed: false, look: null });
+  const log = (window.__forest = { host, looks: 0, lit: [], names: [], pointed: null, walked: 0, strolled: [], resized: 0, destroyed: false, look: null });
   return {
     prepare: async () => true,
     open: async () => { host.stage.append(document.createElement("canvas")); return true; },
     look: (look) => {
       log.look = look;
       log.looks++;
+      log.names.push(look.names);
       const [[a, k]] = look.mix;
       return a.rail ? ["Leytonstone", "Snaresbrook", "South Woodford", "Woodford"][Math.floor(k * 3)] : null;
     },
     light: (key, points) => log.lit.push([key, points.length]),
     walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
     stroll: (i) => log.strolled.push(i),
-    tag: () => null, ahead: () => {}, point: () => {},
+    tag: () => null, ahead: () => {}, point: (slug) => { log.pointed = slug; },
     resize: () => log.resized++,
     destroy: () => { log.destroyed = true; },
   };
@@ -66,6 +68,8 @@ const lookedAt = (page) => page.evaluate(() => {
   const [a, b, t] = window.__forest.look.mix;
   return t < 0.02 ? a[0] : t > 0.98 ? b[0] : null;
 });
+/* whether there is something to point with, which this suite's phone has not */
+const hasMouse = (page) => page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
 /* with motion, and a clock that can be wound on */
 async function withMotion(page) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -263,6 +267,62 @@ test.describe("the homepage story", () => {
     await page.evaluate(() => window.__forest.host.onPoint("loughton"));
     await expect(stop(page, "filters").locator(".lead")).toHaveText(/^[\d,]+ places and features in Loughton$/);
   });
+
+  test("the camera goes nearer to Woodford and Loughton than shows all of them", async ({ page }) => {
+    await withForest(page);
+    for (const name of ["woodford", "loughton"]) {
+      await scrollToStop(page, name);
+      const { towns, share } = await lookedAt(page);
+      expect(towns).toEqual([name]);
+      expect(Math.min(...share), `how much of the clear part ${name} takes`).toBeGreaterThan(1);
+    }
+  });
+
+  /* ---------- the towns' names: with a mouse only the town pointed at has its name up, and with nothing to point with all twelve have ---------- */
+  test("a town can be asked its name with a mouse wherever the whole forest is seen, and never from near; with no mouse the names are only in the opening", { tag: "@desktop" }, async ({ page }) => {
+    await withForest(page);
+    const names = () => page.evaluate(() => window.__forest.look.names);
+    const whole = Number(await hasMouse(page));
+    const near = Object.fromEntries(["train", "woodford", "loughton", "trees", "tag", "cows", "walks"].map((name) => [name, 0]));
+    for (const name of STOPS) {
+      await scrollToStop(page, name);
+      await expect.poll(names, name).toBe(name === "start" ? 1 : near[name] ?? whole);
+    }
+    await scrollToStop(page, "trees");
+    await stop(page, "trees").getByRole("button", { name: /oaks/ }).click();
+    await expect.poll(names, "a kind of tree, over the whole forest").toBe(whole);
+  });
+
+  test("with a mouse the names do not fade on the way from one view of the whole forest to the next", { tag: "@desktop" }, async ({ page }) => {
+    await withMotion(page);
+    test.skip(!(await hasMouse(page)), "with nothing to point with they are only in the opening");
+    for (const [from, to] of [["start", "nature"], ["filters", "news"]]) {
+      await scrollToBeat(page, from);
+      await page.clock.runFor(2000);
+      await page.evaluate(() => { window.__forest.names = []; });
+      await scrollToBeat(page, to);
+      await page.clock.runFor(1500);
+      const names = await page.evaluate(() => window.__forest.names);
+      expect(names.length, `frames to ${to}`).toBeGreaterThan(5);
+      /* the page rests a little way into the beat, which leans the camera that little towards the next */
+      expect(Math.min(...names), to).toBeCloseTo(1, 3);
+    }
+  });
+
+  for (const [how, reducedMotion] of [["", "no-preference"], [", with reduced motion too", "reduce"]]) {
+    test(`a town that is pointed at keeps its name from nature to food, where the camera stays, and not on the way to the train${how}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      await withForest(page);
+      await scrollToStop(page, "nature");
+      const pointed = () => page.evaluate(() => window.__forest.pointed);
+      await page.evaluate(() => { window.__forest.pointed = "loughton"; });
+      await tab(page, "food").click();
+      await expect(stop(page, "food")).toHaveClass(/\bhere\b/);
+      expect(await pointed()).toBe("loughton");
+      await scrollToStop(page, "train");
+      await expect.poll(pointed).toBe(null);
+    });
+  }
 
   /* ---------- the walks card: three walks on tiles, their stops, and a row of the others ---------- */
   const spoken = (w, ...more) => `${[w.name, w.km && `${w.km.toFixed(1)} km`, w.stops ? w.stops.map((s) => s[2]).join(", ") : `Starts at ${w.from}`, ...more].filter(Boolean).join(". ")}.`;
@@ -602,6 +662,95 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".story")).not.toHaveClass(/\bis-leaving\b/);
   });
 
+  /* ---------- what the app is told and given, so that it begins with its own 3D map ---------- */
+  /* an empty page in the app's place leaves what the app was told where it is */
+  const emptyApp = (page) => page.route(/\/(places|nearby)(\/[a-z-]+)?\/?$/, (route) => route.fulfill({ contentType: "text/html", body: "<title>The app</title>" }));
+  const told = (page) => page.evaluate(() => sessionStorage.getItem("ff-from-forest"));
+  for (const [how, reducedMotion] of [["", "no-preference"], [", with reduced motion too", "reduce"]]) {
+    test(`a reader who goes from the forest to a town, or to all of them, is known to the app as coming from there, and one who goes to Nearby is not${how}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      await emptyApp(page);
+      const press = (name, link) => () => stop(page, name).getByRole("link", { name: link }).click();
+      for (const [go, address, slug] of [
+        [() => page.evaluate(() => window.__forest.host.onTown("epping")), "/places/epping/", "epping"],
+        [press("woodford", "Go into Woodford"), "/places/woodford/", "woodford"],
+        [press("woodford", /Explore all \d+ towns/), "/places/", ""],
+        [press("woodford", "Go into Woodford"), "/places/woodford/", "woodford"],
+        [press("food", "See food and drink on the map"), "/nearby/food/", null],
+      ]) {
+        await withForest(page);
+        await scrollToStop(page, slug === null ? "food" : "woodford");
+        await go();
+        await expect(page).toHaveURL((url) => url.pathname === address);
+        expect(await told(page), address).toBe(slug);
+      }
+    });
+  }
+
+  test("a reader who goes to a town from the still picture is not taken for one who comes from the forest", async ({ page }) => {
+    await emptyApp(page);
+    await page.goto("/");
+    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+    await expect(page).toHaveURL(/\/places\/woodford\/$/);
+    expect(await told(page)).toBe(null);
+  });
+
+  const RELEASE = "/js/app-cache-version.js";
+  const ENGINE = `/js/places-map-3d.js?v=${readReleaseVersion()}`;
+  /* every script of the app's own that the page asks for */
+  function askedOfApp(page) {
+    const asked = [];
+    page.on("request", (request) => {
+      const { pathname, search } = new URL(request.url());
+      if (pathname.startsWith("/js/")) asked.push(pathname + search);
+    });
+    return asked;
+  }
+  const atRest = async (page) => {
+    await page.evaluate(() => new Promise((done) => requestIdleCallback(done)));
+    await page.waitForLoadState("networkidle");
+  };
+
+  test("the app's own 3D map is fetched ahead once the reader has gone past the opening, one time only, and does not run here", async ({ page }) => {
+    const asked = askedOfApp(page);
+    await withForest(page);
+    await atRest(page);
+    expect(asked, "in the opening").toEqual([]);
+    await scrollToBeat(page, "nature");
+    await expect.poll(() => asked).toEqual([RELEASE, ENGINE]);
+    for (const name of ["train", "start", "nature", "filters"]) await scrollToBeat(page, name);
+    await atRest(page);
+    expect(asked, "after a walk through the page").toEqual([RELEASE, ENGINE]);
+    expect(await page.evaluate(() => typeof window.PlacesMap3d)).toBe("undefined");
+  });
+
+  for (const [why, connection] of [["for a reader saving data", { saveData: true }], ["on a slow connection", { effectiveType: "3g" }]]) {
+    test(`the app's own 3D map is not fetched ahead ${why}`, async ({ page }) => {
+      await page.addInitScript((value) => Object.defineProperty(navigator, "connection", { value }), connection);
+      await page.addInitScript(() => { window.__homeForest3dForce = true; });
+      const asked = askedOfApp(page);
+      await page.goto("/", { waitUntil: "networkidle" });
+      await stop(page, "trees").scrollIntoViewIfNeeded();
+      await atRest(page);
+      expect(asked).toEqual([]);
+    });
+  }
+
+  test("a head start that fails is not noticed, and not tried again", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route(`**${RELEASE}`, (route) => route.fulfill({ status: 404, body: "" }));
+    const asked = askedOfApp(page);
+    await withForest(page);
+    for (const name of ["nature", "train", "nature"]) {
+      await scrollToBeat(page, name);
+      await atRest(page);
+    }
+    await expect.poll(() => asked).toEqual([RELEASE]);
+    expect(errors).toEqual([]);
+    await expect(page.locator(".story")).toHaveClass(/\bis-live\b/);
+  });
+
   test("a change of colour scheme reaches the forest", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await withForest(page);
@@ -762,8 +911,8 @@ test.describe("the homepage story", () => {
         const words = await box(card(page, "start"));
         await expect.poll(async () => apart(words, await forestRoom(page)), `banner answered: ${answered}`).toBe(true);
         const room = await forestRoom(page);
-        /* where there is too little room for twelve signs, the forest stands there without them */
-        if (room.bottom - room.top < 240) expect(room.names).toBe(0);
+        /* where there is too little room for twelve signs, the forest stands there without them. A mouse only ever has one up */
+        if (room.bottom - room.top < 240) expect(room.names).toBe(Number(await hasMouse(page)));
         expect(words.right).toBeLessThanOrEqual(width);
       }
     });

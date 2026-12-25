@@ -38,14 +38,16 @@
 
   /* ---------- the stops: how long each plays, what the camera looks at, what is lit, and whose streets it needs ---------- */
   const WIDE = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] };
+  /* near enough to a town to see its streets: a share over 1 lets the edges of the town go past the clear part of the screen */
+  const TOWN = [1.6, 1.45];
   const STOPS = {
     start: { names: 1 },
     nature: { ms: 5000, light: "nature", sub: "wild" },
     food: { ms: 5000, light: "food", sub: "eat" },
     history: { ms: 5000, light: "history" },
     train: { ms: 8000, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, streets: ["wanstead", "leytonstone", "woodford"] },
-    woodford: { ms: 5000, tells: "woodford", look: { towns: ["woodford"], yaw: -0.35, pitch: 0.62, share: [0.96, 0.86] }, streets: ["woodford", "buckhurst-hill", "chingford"] },
-    loughton: { ms: 5000, tells: "loughton", look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [0.96, 0.86] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
+    woodford: { ms: 5000, tells: "woodford", look: { towns: ["woodford"], yaw: -0.35, pitch: 0.62, share: TOWN }, streets: ["woodford", "buckhurst-hill", "chingford"] },
+    loughton: { ms: 5000, tells: "loughton", look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     trees: { ms: 9000, look: { path: [[0.098, 51.688], [0.068, 51.676], [0.05, 51.668]], yaw: [-0.75, -0.35], pitch: 0.46, far: 104, dist: 60 }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     tag: { ms: 4200, look: { tagged: true, yaw: 0.4, pitch: 0.42, dist: 32, near: 5.4 }, streets: ["high-beach", "loughton"] },
     cows: { ms: 9000, look: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
@@ -318,8 +320,11 @@
     const top = now(beats[i]).light ? 46 : 8;
     return { left: 0, right: 0, top, bottom: Math.min(card.offsetHeight + 16 + asked, close(seen(i)) ? h * 0.72 : h - top - least(h)) };
   }
-  /* how much of the towns' names is wanted: none where there is not the room for them all */
+  /* How much of the towns' names is wanted. With a mouse only the town pointed at has its name up, and there is room for that
+     wherever the whole forest is seen. With nothing to point with all twelve are up, so they are only in the opening, and only
+     where there is room for them */
   function named(i) {
+    if (mouse.matches) return close(seen(i)) ? 0 : 1;
     const { left, right } = clear(i);
     const high = stacked ? back.clientHeight - wordsEnd() - footed() : back.clientHeight - 26 - asked;
     return now(beats[i]).names && back.clientWidth - left - right >= SIGNS.wide && high >= SIGNS.high ? 1 : 0;
@@ -355,7 +360,7 @@
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
     if (zoomed && !was) api.point(null);
     /* the forest draws itself anew each time it is asked, so it is asked only for something else */
-    const look = { mix: [a.mix, b.mix, t], names: t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1) };
+    const look = { mix: [a.mix, b.mix, t], names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
     const key = JSON.stringify(look);
     if (live && key === looked) return;
     looked = key;
@@ -602,15 +607,20 @@
     const s = now();
     lit = s.light || null;
     sub = s.sub || null;
-    over = null;
     left = from;
-    flown = !grown || calm.matches || JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix) ? 1 : 0;
+    const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
+    flown = !grown || calm.matches || stays ? 1 : 0;
     done = calm.matches || !s.ms || (beat.tabs.length && rests(beat)) ? 1 : 0;
+    /* the town pointed at is let go only as the camera leaves: from nature to food it stays, and so does the name */
+    if (!stays) {
+      over = null;
+      api?.point(null);
+    }
     stroll();
     words();
     signs();
     ahead();
-    api?.point(null);
+    if (live && grown && step) headStart();
     wake();
   }
   /* the beat that the page has been scrolled to is the last whose top has come above this line */
@@ -703,9 +713,33 @@
     }
   }
 
+  /* ---------- a head start: the app draws its map with an engine of its own, and a reader who has gone on from the opening may
+     well go there. It is put in the browser's cache, at the address the app will ask for, and nothing of it runs here. One that
+     does not come is left to the app ---------- */
+  let sent = false;
+  function headStart() {
+    const { saveData, effectiveType = "4g" } = navigator.connection || {};
+    if (sent || saveData || effectiveType !== "4g") return;
+    sent = true;
+    const get = (address, as) => fetch(address, { priority: "low" }).then((answer) => answer[as]());
+    idle(() => get("/js/app-cache-version.js", "text")
+      .then((source) => get(`/js/places-map-3d.js?v=${/v\d+/.exec(source.slice(source.indexOf("APP_CACHE_VERSION")))[0]}`, "blob"))
+      .catch(() => {}));
+  }
+
   /* ---------- off into the map: the camera starts its move in and the cards fade, then the page changes ---------- */
   let going = 0;
+  /* The app is told that its reader comes from the forest, and to which town ("" for all of them), so that it begins with its
+     own 3D and not with the flat map */
+  function tellApp(href) {
+    const to = /^\/places\/(?:([a-z-]+)\/)?(?=$|[?#])/.exec(href);
+    try {
+      if (to) sessionStorage.setItem("ff-from-forest", to[1] || "");
+      else sessionStorage.removeItem("ff-from-forest");
+    } catch { /* with nowhere to put it the app begins as it does for anyone */ }
+  }
   function leave(href) {
+    if (live) tellApp(href);
     if (!live || calm.matches) return location.assign(href);
     story.classList.add("is-leaving");
     hush();
@@ -721,7 +755,7 @@
   }
   story.addEventListener("click", (event) => {
     const link = event.target.closest("a[href]");
-    if (!link || !live || calm.matches || event.defaultPrevented || link.target) return;
+    if (!link || !live || event.defaultPrevented || link.target) return;
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const url = new URL(link.href);
     if (url.origin !== location.origin || url.pathname === location.pathname) return;
