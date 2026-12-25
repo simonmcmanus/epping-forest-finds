@@ -184,7 +184,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
         )
         .replace(
           '#include <emissivemap_fragment>',
-          'totalEmissiveRadiance+=lamps*vec3(.36,.27,.12);',
+          'totalEmissiveRadiance+=lamps*vec3(.33,.28,.14);',
         )
         .replace(
           '#include <map_fragment>',
@@ -199,6 +199,8 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
           if(ownShare>0.)turf=mix(turf,texture2D(own,(vMapUv-ownBox.xy)*ownBox.zw),ownShare);
           if(nearShare>0.){vec2 q=(vMapUv-nearBox.xy)*nearBox.zw,e=smoothstep(vec2(0.),vec2(.03),q)*smoothstep(vec2(0.),vec2(.03),1.-q);
             turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);}
+          /* water is the bluest there is, and the light of the night is blue: without this it would shine out of the dark land */
+          turf.rgb*=mix(vec3(1.),vec3(1.05,.84,.56),dusk*smoothstep(.02,.16,turf.b-turf.r*1.15));
           diffuseColor*=turf;
           vec2 gq=vMapUv*vec2(${GW.toFixed(1)},${GH.toFixed(1)});
           /* the pastures the herds are in, a fresher green than the ground round them */
