@@ -481,9 +481,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const fine = [...large, 'trees', ...(W.herds.some((h) => first.includes(h.town)) ? ['cows'] : [])].map((id) => art.larger(id));
     await under3d();
     await sharpen();
-    /* those towns are live: it is among their houses and trees */
+    /* the one it starts in and the one it goes to next are live, for it is among their houses and trees; the others are as they are painted */
     for (const t of first) {
       await stand(t);
+      if (t.slug !== way.slug && !inPoly(...way.points[1], t.poly)) continue;
       if (await close1.load(t)) await close1.build(t, turn);
       if (t.fine) for (const k of ['homes', 'large', 'trees', 'lit']) await shader(t.fine[k]);
     }
@@ -1862,6 +1863,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       finer(near.come);
       near.share.value = near.come.value * (up ? 1 : smooth(1.4, 2.1, ppuNow() / far));
     }
+    for (const t of W.towns) if (t.close) t.close.value = t.fine ? near.share.value : 0;
     gliding = eyeNow() !== eye;
     const still = !gliding && stir < 0.02;
     eye = eyeNow();

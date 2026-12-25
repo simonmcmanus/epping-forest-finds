@@ -156,6 +156,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
     t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: { value: 0 }, of: '' };
     t.lamps = Array.from({ length: LAMPS }, () => new T.Vector4());
     t.feet = Array.from({ length: LAMPS }, () => new T.Vector4());
+    t.close = { value: 0 };
     t.own = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 } };
     turf.onBeforeCompile = (s) => {
       s.uniforms.grain = { value: grain };
@@ -172,7 +173,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
       s.uniforms.ownShare = t.own.share;
       s.uniforms.near = near.map;
       s.uniforms.nearBox = near.box;
-      s.uniforms.nearShare = near.share;
+      s.uniforms.nearShare = t.close;
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
