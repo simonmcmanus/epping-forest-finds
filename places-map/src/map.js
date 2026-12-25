@@ -88,9 +88,6 @@ const TOWN_POP = 1.12;
 const TOWN_KICK = 7;
 /* how strong the light is on the ground round a building at night */
 const POOL = 0.6;
-/* the share of a narrow map that the land takes where the names are always on it: across, on a phone and beside a tablet's
-   panel, and down */
-const NAMED = [0.79, 0.62, 0.9];
 /* the camera's tilt over one town: lower than over the forest, so its buildings stand tall */
 const TOWN_TILT = (44 * Math.PI) / 180;
 /* room for the trees at its edges */
@@ -874,7 +871,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     out[1] = v.z + cy * cp * v.dist + (deep * cy - across * sy) * far;
     return out;
   }
-  /* the view that puts all these points in the clear part of the screen, filling this share of it */
+  /* the view that puts all these points in the clear part of the screen, filling this share of it and as far to the right of its middle */
   function fit(points, yaw, pitch, share) {
     const { h } = size();
     const a = area();
@@ -889,7 +886,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       const k = Math.max((b[2] - b[0]) / (a.w * share[0]), (b[3] - b[1]) / (a.h * share[1]));
       const per = (2 * v.dist * Math.tan((cam.fov * Math.PI) / 360)) / h;
-      const dx = ((b[0] + b[2]) / 2 - (a.x + a.w / 2)) * per;
+      const dx = ((b[0] + b[2]) / 2 - (a.x + a.w * (0.5 + (share[2] || 0)))) * per;
       const dy = (((b[1] + b[3]) / 2 - (a.y + a.h / 2)) * per) / Math.sin(pitch);
       v.x += dx * Math.cos(yaw) + dy * Math.sin(yaw);
       v.z += -dx * Math.sin(yaw) + dy * Math.cos(yaw);
@@ -923,8 +920,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const rests = { ...view };
   let room = 300;
   let nearest0 = 60;
-  /* The names need room beside the land where they are always there, and on a wide map; otherwise on a narrow one the land comes first */
-  const share = () => (area().w >= 560 ? [0.62, 0.94] : !always() ? [0.98, 0.97] : [NAMED[phone() ? 0 : 1], NAMED[2]]);
+  /* How much of a map's width and height the land takes, and how far to the right of the middle it is. A wide one has room
+     beside it. On a narrow one the land comes first, unless the names are always there: two of them stand beside it where it
+     is narrowest, and they are as large on any screen, so on a wider one the land has a larger share. There are two rows of
+     them above and below it */
+  const share = () => {
+    const { w, h } = area();
+    if (w >= 560) return [0.62, 0.94];
+    if (!always()) return [0.98, 0.97];
+    return [clamp((phone() ? 2.1 : 1.93) - 475 / w, 0.5, 0.87), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
+  };
   function frame() {
     Object.assign(rests, up ? fit(outline(up, YAW), YAW, TOWN_TILT, [0.95, 0.94]) : fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()));
     room = rests.dist;

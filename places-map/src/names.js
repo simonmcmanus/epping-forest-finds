@@ -33,7 +33,7 @@ const DARK = {
 };
 
 /* how many more orders to try where every name has to have a place */
-const ORDERS = 24;
+const ORDERS = 8;
 
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
@@ -181,7 +181,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       return sum[e * (mw + 1) + r] - sum[t * (mw + 1) + r] - sum[e * (mw + 1) + l] + sum[t * (mw + 1) + l];
     };
     const every = always();
-    const gap = !phone() ? 30 : every ? 6 : 10;
+    /* there is little room beside the land */
+    const narrow = phone() || (every && area.w < 560);
+    const gap = every ? (narrow ? 6 : 12) : phone() ? 10 : 30;
     const onLand = (b) => {
       const n = covered([b[0] - gap, b[1] - gap, b[2] + gap * 2, b[3] + gap * 2]);
       return n ? 1e5 + n * 14 : 0;
@@ -192,8 +194,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     if (bird) fixed.push([bird.x, bird.y, bird.w, bird.h]);
     const all = W.towns.map((t) => {
       g.font = font(fs);
-      const lines = phone() && t.name.length > 11 ? t.name.split(' ') : [t.name];
-      const tw = Math.ceil(Math.max(...lines.map((l) => g.measureText(l).width)) + (t.station ? wing() * 2 + 18 : 20));
+      const lines = narrow && t.name.length > 11 ? t.name.split(' ') : [t.name];
+      const tw = Math.ceil(Math.max(...lines.map((l) => g.measureText(l).width)) + (t.station ? wing() * 2 + (narrow ? 14 : 18) : 20));
       const th = Math.max(t.station ? Math.ceil(badgeR() * 2 + 3) : 0, Math.ceil(lines.length * fs * 1.2 + 11));
       return { t, fs, lines, w: tw, h: th, at: spot(t, probe) };
     });
@@ -207,6 +209,15 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       }
       return n * (every ? 45 : 14);
     };
+
+    /* a pointer goes round the buildings, the clouds and what is written on them when it can */
+    const stand = W.marks.map((m) => {
+      const a = pr(m.q[0], 0, m.q[1], probe);
+      const high = a[1] - pr(m.q[0], m.H, m.q[1], probe)[1];
+      return [a[0] - high * 0.3, a[1] - high * 0.9, high * 0.6, high * 0.9];
+    });
+    const puffs = every ? ends.map((e) => pr(e.p[0], 0, e.p[1], probe)).map(([px, py]) => [px - 16, py - 10, 32, 20]) : [];
+    const past = (e, a) => (every ? 60 * [...stand, ...puffs].filter((b) => through(e, a, b)).length + 200 * fixed.filter((b) => through(e, a, b)).length : 0);
 
     /* Place the names in several orders, each as near its town as it can get, and keep the best set. Where all of them
        stay, a long pointer over the land counts for more, and there are more orders to choose from */
@@ -227,7 +238,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     for (const it of all) {
       it.could = [];
       for (let y = area.y; y <= area.y + area.h - it.h; y += step) {
-        for (let px = area.x; px <= area.x + area.w - it.w; px += step) {
+        for (let i = 0; i <= Math.ceil((area.w - it.w) / step); i++) {
+          /* the last of them is right up against the edge */
+          const px = Math.min(area.x + i * step, area.x + area.w - it.w);
           const b = [px, y, it.w, it.h];
           const wet = onLand(b);
           if ((every && wet) || fixed.some((o) => hit(b, o, 4))) continue;
@@ -240,35 +253,62 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       it.could.sort((a, b) => a.cost - b.cost);
       yield;
     }
+    /* the best place for one of them, with these already in theirs */
+    const pickFor = (it, done) => {
+      let pick = null;
+      for (const c of it.could) {
+        if (pick && c.cost >= pick.cost) break;
+        if (done.some((o) => hit(c.box, o.box, 6))) continue;
+        let cost = c.cost + (c.over ??= along(c.e, it.at) + past(c.e, it.at));
+        for (const o of done) {
+          if (crosses(c.e, it.at, o.e, o.at)) cost += every ? 700 : 400;
+          if (through(c.e, it.at, o.box) || through(o.e, o.at, c.box)) cost += every ? 1e6 : 600;
+        }
+        if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost };
+      }
+      return every && pick?.cost >= 1e6 ? null : pick;
+    };
+    const lay = (list, done = []) => {
+      for (const it of list) {
+        const pick = pickFor(it, done);
+        if (pick) done.push({ ...it, ...pick });
+        else if (!every) done.push({ ...it, box: [area.x, area.y + done.length * 40, it.w, it.h], e: [area.x, area.y], cost: 1e7 });
+      }
+      return done;
+    };
+    /* what a whole set costs. One left out is worse than anything */
+    const worth = (done) => {
+      let total = (all.length - done.length) * 1e7;
+      for (const a of done) {
+        const c = a.could.find((o) => o.box === a.box);
+        total += c ? c.cost + c.over : 1e7;
+        for (const b of done) if (b !== a && crosses(a.e, a.at, b.e, b.at)) total += every ? 350 : 200;
+      }
+      return total;
+    };
     let best = null;
+    const keep = (done) => {
+      const total = worth(done);
+      if (best && total >= best.total - 0.01) return false;
+      best = { total, done };
+      return true;
+    };
     for (const order of orders) {
-      const done = [];
-      let total = 0;
-      for (const it of [...all].sort((a, b) => order(a) - order(b))) {
-        let pick = null;
-        for (const c of it.could) {
-          if (pick && c.cost >= pick.cost) break;
-          if (done.some((o) => hit(c.box, o.box, 6))) continue;
-          let cost = c.cost + (c.along ??= along(c.e, it.at));
-          for (const o of done) {
-            if (crosses(c.e, it.at, o.e, o.at)) cost += 400;
-            if (through(c.e, it.at, o.box) || through(o.e, o.at, c.box)) cost += every ? 1e6 : 600;
-          }
-          if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost };
+      keep(lay([...all].sort((a, b) => order(a) - order(b))));
+      yield;
+    }
+    /* and then two at a time are taken out of the best set and put back, the one first or the other, for as long as that helps */
+    for (let better = every, n = 0; better && n < 6; n++) {
+      better = false;
+      for (const a of all) {
+        for (const b of all) {
+          if (a === b) continue;
+          const rest = best.done.filter((o) => o.t !== a.t && o.t !== b.t);
+          const out2 = all.filter((o) => o !== a && o !== b && !rest.some((r) => r.t === o.t));
+          if (keep(lay([a, b, ...out2], rest))) better = true;
         }
-        if (every && (!pick || pick.cost >= 1e6)) {
-          total += 1e7;
-          continue;
-        }
-        if (!pick) {
-          total += 1e7;
-          pick = { box: [area.x, area.y + done.length * 40, it.w, it.h], e: [area.x, area.y], cost: 0 };
-        }
-        done.push({ ...it, ...pick });
-        total += pick.cost;
         yield;
       }
-      if (!best || total < best.total) best = { total, done };
     }
     /* the spot on the ground under the middle of each. One with no clean place gets one just over its town, for when that is
        seen from nearer */

@@ -18,6 +18,9 @@ const WAYS = {
   epping: [[47, -63], [39.5, -40], [25, -20]],
   wanstead: [[1, 71], [-6, 56], [-6, 38]],
   leytonstone: [[-13, 75], [-9, 58], [-6, 39]],
+  walthamstow: [[-31, 51], [-20, 37], [-9, 21]],
+  leyton: [[-28, 78], [-18, 60], [-8, 40]],
+  'waltham-abbey': [[-23.5, -46], [-9, -39], [2, -23]],
 };
 /* the finest view there is, for a reader who is somewhere else */
 const FINEST = 'woodford';

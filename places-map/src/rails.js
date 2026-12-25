@@ -256,14 +256,19 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         const w = 1.5;
         const up = r.high && heights(r, s);
         put('track', strip(s.p, WIDE, 0.09, s.a, PER, s.p, up));
-        /* on arches through a town: the brick of both its sides, a stone edge to each, and a dark floor under the track */
-        if (up?.some((v) => v > 0.02)) {
+        /* on arches through a town, for as far as it is over the ground: the brick of both its sides, a stone edge to each,
+           and a dark floor under the track */
+        const [first, last] = up ? [up.findIndex((v) => v > 0.02), up.findLastIndex((v) => v > 0.02)] : [-1, -1];
+        if (last > first) {
+          const cut = (list) => list.slice(Math.max(0, first - 1), last + 2);
+          const from = s.a + s.p.slice(0, Math.max(1, first)).reduce((d, q, i, l) => (i ? d + Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : d), 0);
+          const [mid, high] = [cut(s.p), cut(up)];
           for (const sd of [-w, w]) {
-            const p = shift(s.p, sd);
-            put('arch', wall(p, 0.24, 0, s.a, s.p, up, SPAN));
-            put('plain', plain(strip(p, 0.26, 0.25, s.a, PER, s.p, up), '#dccdae'));
+            const p = cut(shift(s.p, sd));
+            put('arch', wall(p, 0, 0, from, mid, high.map((v) => v + 0.24), SPAN));
+            put('plain', plain(strip(p, 0.26, 0.25, from, PER, mid, high), '#dccdae'));
           }
-          put('plain', plain(strip(s.p, w * 2, 0.02, s.a, PER, s.p, up), '#a89d8b'));
+          put('plain', plain(strip(mid, w * 2, 0.02, from, PER, mid, high), '#a89d8b'));
         }
         if (s.t || s.b - s.a <= 1.2) continue;
         put('plain', plain(strip(s.p, w * 2, 0.0, s.a, PER), '#a89d8b'));
