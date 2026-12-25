@@ -761,6 +761,84 @@ test.describe("The 3D Places map's names on a touch screen", () => {
   });
 });
 
+// The same page by day and at night, nothing in it having moved: so what is painted in a place does not count, only the light on it.
+test.describe("The 3D Places map by day and at night", () => {
+  // Of each box of the page: how light it is, the lightest grey or white in it (its three colours, the least of them first), and the share of it that is red.
+  async function light(page, boxes) {
+    const shot = await page.screenshot();
+    return page.evaluate(async ([png, list]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const scale = image.width / innerWidth;
+      const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+      context.drawImage(image, 0, 0);
+      return list.map((box) => {
+        const { data } = context.getImageData(...box.map((v) => Math.round(v * scale)));
+        const all = [];
+        for (let i = 0; i < data.length; i += 4) all.push([...data.slice(i, i + 3)]);
+        const sum = all.reduce((total, [r, g, b]) => total + 0.2126 * r + 0.7152 * g + 0.0722 * b, 0);
+        const pale = all.map((rgb) => rgb.toSorted((a, b) => a - b)).sort((a, b) => b[0] - a[0]);
+        return { much: sum / all.length, white: pale[Math.floor(pale.length * 0.05)], red: all.filter(([r, g]) => r > 90 && r > g * 1.6).length / all.length };
+      });
+    }, [shot.toString("base64"), boxes]);
+  }
+  async function dayAndNight(page, boxes) {
+    const seen = [];
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((choice) => ForestFindsTheme.set(choice), theme);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await waitForUiToSettle(page);
+      await waitForFrames(page, 10);
+      seen.push(await light(page, boxes));
+    }
+    return boxes.map((_, i) => ({ day: seen[0][i], night: seen[1][i] }));
+  }
+  const mean = (list) => list.reduce((sum, v) => sum + v, 0) / list.length;
+  const kept = (list) => mean(list.map(({ day, night }) => night.much / day.much));
+  const forest = async (page) => {
+    await openReal(page, "/places/");
+    await page.addStyleTag({ content: ".places-map-3d-names { visibility: hidden }" });
+    return page.evaluate(() => ({ ...placesMap3d.map.state, spots: placesMap3d.map.spots().filter((spot) => spot.seen) }));
+  };
+
+  test("at night a building stands out a little from what is round it, with two thirds of its daylight, and the ground at its foot is no lighter than anywhere", async ({ page }) => {
+    const { spots, land, ppu } = await forest(page);
+    expect(spots.length).toBeGreaterThan(9);
+    const body = spots.map(({ at, top }) => { const high = at[1] - top[1]; return [at[0] - high * 0.2, at[1] - high * 0.6, high * 0.4, high * 0.52]; });
+    // One map unit in front of each, and eight to either side, where that is on the land and clear of the other buildings.
+    const ground = ([x, y]) => [x - ppu, y - ppu * 0.4, ppu * 2, ppu * 0.8];
+    const foot = spots.map(({ at }) => [at[0], at[1] + ppu]);
+    const clear = ([x, y]) => spots.every(({ at }) => Math.hypot(at[0] - x, at[1] - y) > ppu * 5) && land.some((ring) => within([x, y], ring));
+    const away = spots.flatMap(({ at }) => [-8, 8].map((far) => [at[0] + far * ppu, at[1] + ppu])).filter(clear);
+    expect(away.length).toBeGreaterThan(5);
+    const seen = await dayAndNight(page, [...body, ...foot.map(ground), ...away.map(ground)]);
+    const [buildings, feet, others] = [seen.slice(0, spots.length), seen.slice(spots.length, spots.length * 2), seen.slice(spots.length * 2)];
+    expect(kept(buildings)).toBeGreaterThan(0.6);
+    expect(kept(buildings)).toBeLessThan(0.74);
+    buildings.forEach(({ day, night }, i) => expect(night.much / day.much, spots[i].id).toBeLessThan(0.95));
+    const over = mean(buildings.map(({ night }) => night.much)) / mean(others.map(({ night }) => night.much));
+    expect(over).toBeGreaterThan(1.15);
+    expect(over).toBeLessThan(1.5);
+    expect(kept(feet)).toBeLessThan(kept(others) * 1.08);
+  });
+
+  test("a train is white and red by day, and silver white and red at night", async ({ page }) => {
+    const { carriages, ppu } = await forest(page);
+    expect(carriages.length).toBeGreaterThan(5);
+    const seen = await dayAndNight(page, carriages.map(([x, y]) => [x - ppu * 1.2, y - ppu * 1.3, ppu * 2.4, ppu * 1.6]));
+    // Some of the carriages are in the shade or behind a tree.
+    const white = (time) => [0, 2].map((i) => mean(seen.map((carriage) => carriage[time].white[i])));
+    expect(white("day")[0]).toBeGreaterThan(212);
+    const [least, most] = white("night");
+    expect(least).toBeGreaterThan(145);
+    expect(most - least).toBeLessThan(18);
+    for (const { day, night } of seen) expect(night.much / day.much).toBeGreaterThan(0.5);
+    // The front of a train on the Central line, and its doors.
+    for (const time of ["day", "night"]) expect(Math.max(...seen.map((carriage) => carriage[time].red)), time).toBeGreaterThan(0.04);
+  });
+});
+
 // The real engine with movement on, a frame at a time. The page's clock stands still between frames, so every one of them
 // can be looked at, and a slow software renderer sees the same frames as a phone.
 const FRAME = 50;

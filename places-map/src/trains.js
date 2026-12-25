@@ -235,7 +235,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     const n = night.value;
     for (const { parts } of each)
       for (const m of parts)
-        for (const q of [].concat(m.material)) q.emissiveMap ? q.emissive.setRGB(lerp(DAY, 1.05, n), lerp(DAY, 0.98, n), lerp(DAY, 0.8, n)) : q.emissive.setScalar(0.03 + n * 0.09);
+        for (const q of [].concat(m.material)) q.emissiveMap ? q.emissive.setRGB(lerp(DAY, 1.2, n), lerp(DAY, 1.05, n), lerp(DAY, 0.74, n)) : q.emissive.setScalar(0.03 + n * 0.09);
   };
   const textures = each.flatMap(({ parts }) => parts.flatMap((m) => [].concat(m.material).flatMap((q) => [q.map, q.emissiveMap].filter(Boolean))));
   return {
