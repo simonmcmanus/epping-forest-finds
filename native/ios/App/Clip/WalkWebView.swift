@@ -10,9 +10,10 @@ struct WalkWebView: UIViewRepresentable {
     let member: Bool
     let onFailure: () -> Void
     let onSignIn: () -> Void
+    let onLoad: (URL) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(member: member, onFailure: onFailure, onSignIn: onSignIn)
+        Coordinator(member: member, onFailure: onFailure, onSignIn: onSignIn, onLoad: onLoad)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -31,11 +32,16 @@ struct WalkWebView: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
         // The page handles the safe areas itself, as it does in Safari and in the full app.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        // No white flash in dark mode while a page is on its way.
+        webView.isOpaque = false
+        webView.backgroundColor = UIColor(Theme.panel)
+        webView.scrollView.backgroundColor = UIColor(Theme.panel)
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.onFailure = onFailure
+        context.coordinator.onLoad = onLoad
         if context.coordinator.requested != url {
             context.coordinator.requested = url
             webView.load(URLRequest(url: url))
@@ -46,12 +52,19 @@ struct WalkWebView: UIViewRepresentable {
         let member: Bool
         var onFailure: () -> Void
         let onSignIn: () -> Void
+        var onLoad: (URL) -> Void
         var requested: URL?
 
-        init(member: Bool, onFailure: @escaping () -> Void, onSignIn: @escaping () -> Void) {
+        init(member: Bool, onFailure: @escaping () -> Void, onSignIn: @escaping () -> Void,
+             onLoad: @escaping (URL) -> Void) {
             self.member = member
             self.onFailure = onFailure
             self.onSignIn = onSignIn
+            self.onLoad = onLoad
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if let url = requested { onLoad(url) }
         }
 
         private func isSite(_ url: URL) -> Bool {

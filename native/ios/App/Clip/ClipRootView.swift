@@ -13,8 +13,40 @@ struct ClipRootView: View {
             }
             content
         }
-        .sheet(isPresented: $model.showingAccount) {
+        .sheet(isPresented: $model.showingAccount, onDismiss: announceScreen) {
             AccountScreen(model: model)
+        }
+        // While the account sheet is up it speaks for itself.
+        .onChange(of: model.screen) { _ in
+            if !model.showingAccount { announceScreen() }
+        }
+    }
+
+    /// Says what the screen now shows. Briefly delayed, so a closing sheet does not cut it off.
+    private func announceScreen() {
+        let words: String
+        if case .working(let label) = model.screen {
+            words = label
+        } else if let text = text(of: model.screen) {
+            words = [text.title, text.detail].compactMap { $0 }.joined(separator: ". ")
+        } else {
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            UIAccessibility.post(notification: .announcement, argument: words)
+        }
+    }
+
+    /// The title and detail of a message screen; nil for a web page or the spinner.
+    private func text(of screen: ClipModel.Screen) -> (title: String, detail: String?)? {
+        let offline = "Check your connection and try again."
+        switch screen {
+        case .walk, .website, .working: return nil
+        case .noSign: return ("Scan a trail sign", "Point your camera at the QR code on a trail sign.")
+        case .signIn(let note): return ("Sign in to Epping Forest Finds", detail(note))
+        case .checkFailed: return ("Couldn’t check your account", offline)
+        case .walkFailed: return ("Couldn’t load the walk", offline)
+        case .websiteFailed: return ("Couldn’t load the page", offline)
         }
     }
 
@@ -30,26 +62,27 @@ struct ClipRootView: View {
     }
 
     @ViewBuilder private var notice: some View {
+        let words = text(of: model.screen)
+        let title = words?.title ?? ""
+        let detail = words?.detail
         switch model.screen {
         case .walk, .website:
             EmptyView()
         case .noSign:
-            MessageScreen(title: "Scan a trail sign", detail: "Point your camera at the QR code on a trail sign.")
-        case .signIn(let note):
-            MessageScreen(title: "Sign in to Epping Forest Finds", detail: detail(note),
+            MessageScreen(title: title, detail: detail)
+        case .signIn:
+            MessageScreen(title: title, detail: detail,
                           button: "Sign in", action: { model.signIn() },
                           notNow: model.hasSign ? { model.showWebsite() } : nil, privacy: true)
         case .working(let label):
             ProgressView(label)
         case .checkFailed:
-            MessageScreen(title: "Couldn’t check your account", detail: "Check your connection and try again.",
+            MessageScreen(title: title, detail: detail,
                           button: "Try again", action: { model.check() }, notNow: { model.showWebsite() })
         case .walkFailed:
-            MessageScreen(title: "Couldn’t load the walk", detail: "Check your connection and try again.",
-                          button: "Try again", action: { model.check() })
+            MessageScreen(title: title, detail: detail, button: "Try again", action: { model.check() })
         case .websiteFailed:
-            MessageScreen(title: "Couldn’t load the page", detail: "Check your connection and try again.",
-                          button: "Try again", action: { model.showWebsite() })
+            MessageScreen(title: title, detail: detail, button: "Try again", action: { model.showWebsite() })
         }
     }
 
@@ -65,10 +98,31 @@ struct ClipRootView: View {
     private func page(_ url: URL, member: Bool) -> some View {
         // Under the account bar the page starts below it.
         let edges: Edge.Set = model.signedIn ? [.bottom, .horizontal] : .all
-        return WalkWebView(url: url, member: member,
-                           onFailure: { Task { @MainActor in model.pageDidFail() } },
-                           onSignIn: { Task { @MainActor in model.signIn() } })
+        return WalkPage(url: url, member: member,
+                        onFailure: { Task { @MainActor in model.pageDidFail() } },
+                        onSignIn: { Task { @MainActor in model.signIn() } })
             .ignoresSafeArea(.all, edges: edges)
+    }
+}
+
+/// The web page, under a spinner until it has loaded.
+private struct WalkPage: View {
+    let url: URL
+    let member: Bool
+    let onFailure: () -> Void
+    let onSignIn: () -> Void
+    @State private var loaded: URL?
+
+    var body: some View {
+        ZStack {
+            WalkWebView(url: url, member: member, onFailure: onFailure, onSignIn: onSignIn,
+                        onLoad: { loaded = $0 })
+            if loaded != url {
+                ProgressView("Loading…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.panel)
+            }
+        }
     }
 }
 
@@ -104,15 +158,16 @@ private struct PrivacyLink: View {
 private struct AccountScreen: View {
     @ObservedObject var model: ClipModel
     @State private var confirming = false
+    @State private var confirmingSignOut = false
 
     private var busy: Bool { model.wiping || model.account == .signingOut || model.account == .deleting }
     private var over: Bool { model.account == .deleted || model.account == .ended }
 
     private var message: String? {
         switch model.account {
-        case .failed: return "We couldn't delete everything. Try again."
+        case .failed: return "We couldn’t delete everything. Try again."
         case .deleted: return "Your account has been deleted and you have been signed out."
-        case .ended: return "Your sign-in ended. Sign in again to delete your account."
+        case .ended: return "Your sign-in ended. Sign in again."
         case .ready, .signingOut, .deleting: return nil
         }
     }
@@ -120,7 +175,8 @@ private struct AccountScreen: View {
     var body: some View {
         NavigationStack {
             List {
-                if let message = message {
+                // A failed deletion is told beside its button, below.
+                if let message = message, model.account != .failed {
                     Section { Text(message) }
                 }
                 if busy {
@@ -134,16 +190,27 @@ private struct AccountScreen: View {
                 }
                 if !over {
                     Section {
-                        Button("Sign out") { model.signOut() }
+                        Button("Sign out") { confirmingSignOut = true }
                             .disabled(busy || model.signingIn)
+                            .alert("Sign out?", isPresented: $confirmingSignOut) {
+                                Button("Stay signed in", role: .cancel) {}
+                                Button("Sign out", role: .destructive) { model.signOut() }
+                            } message: {
+                                Text("You will lose your progress and any reports not yet sent from this App Clip on this iPhone. They can’t be recovered. Your account is not deleted.")
+                            }
                     } footer: {
                         Text("Signing out also clears what this App Clip saved on this iPhone, including your progress and any reports not yet sent.")
+                            .foregroundColor(.primary)
                     }
                     Section {
+                        if model.account == .failed, let message = message {
+                            Text(message)
+                        }
                         Button("Delete account", role: .destructive) { confirming = true }
                             .disabled(busy || model.signingIn)
                     } footer: {
                         Text("Delete your account and what is linked to it.")
+                            .foregroundColor(.primary)
                     }
                 }
                 Section { PrivacyLink() }
@@ -160,13 +227,14 @@ private struct AccountScreen: View {
                 Button("Keep it", role: .cancel) {}
                 Button("Yes, delete it", role: .destructive) { model.deleteAccount() }
             } message: {
-                Text("This removes your sign-in, and the coins, reports and photos on your account, from our servers, and clears what this App Clip saved on this iPhone, including your progress and any reports not yet sent. Reports already sent from this App Clip's page aren't linked to your account and are not removed. It can't be undone.")
+                Text("This removes your sign-in, and the coins, reports and photos on your account, from our servers, and clears what this App Clip saved on this iPhone, including your progress and any reports not yet sent. Reports already sent from this App Clip's page aren’t linked to your account and are not removed. It can’t be undone.")
             }
         }
         .interactiveDismissDisabled(busy)
         // Said aloud, as the website's status line is.
-        .onChange(of: model.account) { _ in
-            if let message = message {
+        .onChange(of: model.account) { step in
+            let progress: String? = step == .deleting ? "Deleting…" : step == .signingOut ? "Signing out…" : nil
+            if let message = progress ?? message {
                 UIAccessibility.post(notification: .announcement, argument: message)
             }
         }
@@ -182,24 +250,42 @@ private struct MessageScreen: View {
     var privacy = false
 
     var body: some View {
-        VStack(spacing: 16) {
+        // Scrolls when the text is too big for the screen, and is centred when it is not.
+        GeometryReader { screen in
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, minHeight: screen.size.height)
+            }
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: Space.s4) {
             Image(systemName: "mappin.and.ellipse")
                 .font(.largeTitle)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
             if let detail = detail {
                 Text(detail)
-                    .foregroundColor(.secondary)
             }
             if let button = button {
-                Button(button, action: action)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                Button(action: action) {
+                    Text(button)
+                        .foregroundColor(Theme.ctaInk)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.cta)
+                .controlSize(.large)
             }
             if let notNow = notNow {
-                Button("Not now", action: notNow)
-                    .controlSize(.large)
+                Button(action: notNow) {
+                    Text("Not now")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .controlSize(.large)
             }
             if privacy {
                 PrivacyLink()
@@ -207,6 +293,6 @@ private struct MessageScreen: View {
             }
         }
         .multilineTextAlignment(.center)
-        .padding(24)
+        .padding(Space.s5)
     }
 }
