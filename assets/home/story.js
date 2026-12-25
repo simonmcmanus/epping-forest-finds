@@ -254,9 +254,10 @@
     if (!grown) a = b = view(0, 0);
     else if (flown < 1) [a, t] = [left, LEAN + (1 - LEAN) * ease(flown)];
     else if (next && !calm.matches) {
-      /* so that the map answers the finger from the moment the next beat comes onto the screen */
+      /* so that the map answers the finger as the next beat comes onto the screen, gently at first: from near to a tree a small
+         part of the way is far enough to lose it */
       const near = (innerHeight - next.el.getBoundingClientRect().top) / (innerHeight - line());
-      [b, t] = [view(step + 1, 0), LEAN * Math.min(1, Math.max(0, near))];
+      [b, t] = [view(step + 1, 0), LEAN * Math.min(1, Math.max(0, near)) ** 2];
     }
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));

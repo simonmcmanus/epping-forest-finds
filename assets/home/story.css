@@ -91,8 +91,8 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 /* ---------- stops that take turns, one over another on the card they share, each as tall as the tallest. Only the one that is
    on is seen, but all of them are there for a screen reader and the keyboard ---------- */
 .story-3d .turns-card { display: grid; grid-template: auto 1fr / minmax(0, 1fr); padding: 0; }
-.story-3d .turns-card > .stop { position: static; display: block; grid-area: 2 / 1; padding: 0; opacity: 0; transition: opacity var(--motion-base); }
-.story-3d .turns-card > .here { opacity: 1; }
+.story-3d .turns-card > .stop { position: static; display: block; grid-area: 2 / 1; padding: 0; opacity: 0; pointer-events: none; transition: opacity var(--motion-base); }
+.story-3d .turns-card > .here { opacity: 1; pointer-events: auto; }
 .story-3d .turns-card > .stop:not(.here) * { pointer-events: none; }
 .story-3d .turns-card .stop-card { position: static; display: grid; grid-template-rows: auto auto 1fr; width: auto; height: 100%; margin: 0; padding-top: var(--space-4); background: none; box-shadow: none; }
 .story-3d .turns-card .go { justify-self: start; }
