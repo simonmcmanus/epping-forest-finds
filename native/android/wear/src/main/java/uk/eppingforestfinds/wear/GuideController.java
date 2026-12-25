@@ -89,6 +89,7 @@ final class GuideController implements LocationListener, SensorEventListener {
     private Set<String> checkIns = new HashSet<>();
     private String savedWalk;
     private long tileRequestedAt;
+    private boolean tileUnsent;
     private String tileKey = "";
     private String notifiedName;
     private Long expiryAt;
@@ -471,12 +472,16 @@ final class GuideController implements LocationListener, SensorEventListener {
         // A screen with no distance yet does not wipe a recent one for the same place.
         if (next.metres == null && next.name != null && last != null && next.name.equals(last.name)
                 && Objects.equals(next.until, last.until) && last.isFresh(next.at)) return;
-        String json = next.toJson();
-        if (json.equals(prefs.getString(KEY_TILE, null))) return;
-        prefs.edit().putString(KEY_TILE, json).apply();
+        if (next.differsFrom(last)) {
+            prefs.edit().putString(KEY_TILE, next.toJson()).apply();
+            tileUnsent = true;
+        }
+        // A change held back by the spacing below is asked for on a later call.
+        if (!tileUnsent) return;
         String key = next.heading + "|" + next.name + "|" + next.trend;
         long now = SystemClock.elapsedRealtime();
         if (key.equals(tileKey) && now - tileRequestedAt < TILE_EVERY_MS) return;
+        tileUnsent = false;
         tileKey = key;
         tileRequestedAt = now;
         TileService.getUpdater(context).requestUpdate(GuideTileService.class);

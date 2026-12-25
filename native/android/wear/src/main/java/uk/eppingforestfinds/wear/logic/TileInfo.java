@@ -3,6 +3,8 @@ package uk.eppingforestfinds.wear.logic;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.Objects;
+
 /** What the tile shows, as last worked out by the app. */
 public final class TileInfo {
     /** A distance older than this is not shown. */
@@ -25,6 +27,20 @@ public final class TileInfo {
         this.trend = trend;
         this.at = at;
         this.until = until;
+    }
+
+    /** How far a kept time may fall behind before it is written again, well inside {@link #FRESH_MS}. */
+    private static final long KEPT_MS = FRESH_MS / 4;
+
+    /** Whether this is worth writing over {@code kept}: the tile would read differently, or the kept time is ageing. */
+    public boolean differsFrom(TileInfo kept) {
+        return kept == null || !heading.equals(kept.heading) || !Objects.equals(name, kept.name) || trend != kept.trend
+                || !Objects.equals(distance(), kept.distance()) || !Objects.equals(until, kept.until)
+                || at - kept.at >= KEPT_MS;
+    }
+
+    private String distance() {
+        return metres == null ? null : Geo.format(metres);
     }
 
     public boolean isFresh(long nowMs) {

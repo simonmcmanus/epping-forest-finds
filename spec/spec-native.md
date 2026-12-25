@@ -620,7 +620,7 @@ The Android equivalent of the Apple Watch app (`native/android/wear/`, Java, Wea
 
 - From the data packaged in the watch app, under the reader's filters as the phone last sent them (the app's default filters before it has): the nearest tree and the nearest of each other filter, within 3 km (stations 5 km), nearest first, at most three, as the medium widget. A station is listed only when its filter is on. No cows or events (live data) and no walks.
 - A tree shows its tag, and "+2" coins to a walks member who has not verified it; a verified one stays listed without coins, as on the widget. At a picked tree the tag and coins are found whatever the filters.
-- Visits are not read, so a place already checked in at stays listed. A tree arrived at is held until 15 m away even when a nearer tree takes its place in the list.
+- Visits are not read, so a place already checked in at stays listed. A tree arrived at is held until 15 m away even when a nearer tree takes its place in the list, as last listed, so one verified on the phone meanwhile does not pay coins again.
 - The files are read and parsed off the main thread, and only once while the app runs (tree tiles as the walker reaches them). The items round the walker are chosen again each 100 m; an unchanged position and filters are not ranked again, so turning on the spot costs nothing. Until they are in, the screen reads "Looking for your location".
 
 ### Screens
@@ -630,7 +630,7 @@ The Apple Watch's [screens](#screens), with these differences:
 | State | Difference |
 | --- | --- |
 | No walk yet | Not used: with nothing to follow the watch is on the "Near you" screens ("Looking for your location", "Nothing close by") |
-| Following, Destination | One "also near" row under the target (not the target itself) |
+| Following, Destination | One "also near" row under the target (not the target itself), worked out only while the app is on screen |
 | Nearby tree or place | Two rows with the next finds |
 | At a nearby or picked tree | "You’re at the oak" (the species), "Look for tag N", and where it pays, the coin pill and **Verify on your phone**, which opens the tree's page in the phone app (`eppingforestfinds://open/nearby#tree=<key>`) |
 | Walk finished | **Done** |

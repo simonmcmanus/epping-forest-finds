@@ -65,6 +65,27 @@ public class GuideEngineTest {
     }
 
     @Test
+    public void offScreenNothingAlsoNearIsWorkedOutAndItIsBackOnReturning() {
+        int[] asked = {0};
+        items.add(place("Tavern", 50));
+        GuideEngine counted = new GuideEngine((lat, lon, state, now) -> {
+            asked[0]++;
+            return items;
+        }, new WalkState());
+        counted.destination = Samples.destination(420, NOW);
+        GuideEngine.Inputs away = inputs(at(0));
+        away.active = false;
+        assertTrue(counted.refresh(away).rows.isEmpty());
+        counted.receiveWalk(walk());
+        counted.destination = null;
+        GuideEngine.Inputs walking = inputs(at(-200));
+        walking.active = false;
+        assertTrue(counted.refresh(walking).rows.isEmpty());
+        assertEquals(0, asked[0]);
+        assertEquals("Tavern", counted.refresh(inputs(at(-200))).rows.get(0).item.name);
+    }
+
+    @Test
     public void arrivingAtAPickedTreeCarriesItsTagAndStopsFollowing() {
         items.add(tree("a", 0, 1));
         engine.destination = new Destination("Oak", Samples.lat(0), Samples.LON, "tree-english-oak", NOW);

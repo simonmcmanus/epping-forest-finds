@@ -78,7 +78,7 @@ public final class WatchNearby {
             rankedLat = lat;
             rankedLon = lon;
             rankedState = widgetState;
-            ranked = Nearby.listed(Nearby.sorted(from.items, lat, lon), Nearby.filters(state(widgetState)),
+            ranked = Nearby.listedOf(from.items, lat, lon, Nearby.filters(state(widgetState)),
                     Collections.<String>emptySet(), LIMIT);
         }
         return ranked;

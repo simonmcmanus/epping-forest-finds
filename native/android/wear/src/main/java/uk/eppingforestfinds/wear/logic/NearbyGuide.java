@@ -51,7 +51,11 @@ public final class NearbyGuide {
         if (held == null && at != null && at.isTree && items.stream().anyMatch(item -> item.isTree)) held = at;
         if (held != null) {
             double metres = fix.metresTo(held.lat, held.lon);
-            if (metres <= LEAVE_METRES && (held.isTree || tree == null)) return new Sight(Kind.AT, held, metres, false);
+            if (metres <= LEAVE_METRES && (held.isTree || tree == null)) {
+                // The newest copy seen: it outlives the list, and may since have been verified on the phone.
+                at = held;
+                return new Sight(Kind.AT, held, metres, false);
+            }
         }
         at = null;
         NearbyItem first = tree != null ? tree : items.get(0);

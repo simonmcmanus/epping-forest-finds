@@ -1,5 +1,5 @@
 // Tells the iPhone or Android app's native side (the iPhone home/lock screen widget) what the reader has chosen and done (spec/spec-native.md "iPhone widgets").
-// Only in an app is there anything to tell: with no Native.widget every call returns at once. Nothing leaves the device.
+// Only in an app is there anything to tell: with no Native.widget every call returns at once. On iPhone nothing leaves the device; on Android a paired Wear OS watch is sent the filters, membership and verified trees.
 // The stores call widgetStateChanged() when they write (js/filter-state.js, js/visit-log.js, js/walk-progress.js; js/community.js
 // for the beta answer and the reports log); backgrounding the app sends once more, for anything written another way. An unchanged state is not re-sent.
 

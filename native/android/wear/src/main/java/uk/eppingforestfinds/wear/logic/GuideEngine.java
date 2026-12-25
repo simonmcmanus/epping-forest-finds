@@ -177,6 +177,8 @@ public final class GuideEngine {
     }
 
     private void addAlsoNear(Screen out, Inputs in, double lat, double lon) {
+        // Nobody sees it off screen, where the service still wakes on every fix.
+        if (!in.active) return;
         NearbyItem also = AlsoNear.pick(nearby(in), out.name, lat, lon);
         if (also != null) out.rows.add(new Screen.Row(also, in.fix.metresTo(also.lat, also.lon)));
     }

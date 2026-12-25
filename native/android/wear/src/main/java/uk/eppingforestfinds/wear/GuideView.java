@@ -96,7 +96,9 @@ final class GuideView extends LinearLayout {
     }
 
     void show(Screen screen, WalkState walk) {
-        boolean canAsk = LocationAsk.canAsk(
+        // The rationale is a call to the system, so only the screens that offer the ask make it.
+        boolean refused = screen.kind == Screen.Kind.LOCATION_OFF || screen.kind == Screen.Kind.PRECISE_OFF;
+        boolean canAsk = refused && LocationAsk.canAsk(
                 activity.getSharedPreferences(GuideController.PREFS, Context.MODE_PRIVATE)
                         .getBoolean(GuideController.KEY_ASKED_LOCATION, false),
                 activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION));

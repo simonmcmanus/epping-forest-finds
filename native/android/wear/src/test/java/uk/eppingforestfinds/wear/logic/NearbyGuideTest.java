@@ -49,6 +49,16 @@ public class NearbyGuideTest {
     }
 
     @Test
+    public void aTreeVerifiedOnThePhoneDoesNotGetItsCoinsBackWhenANeighbourTakesItsPlace() {
+        look(Collections.singletonList(tree("a", 0, 2)), at(0));
+        // The phone says it is verified: the same tree comes back paying nothing.
+        assertEquals(0, look(Collections.singletonList(tree("a", 0, 0)), at(1)).item.coins);
+        NearbyGuide.Sight held = look(Collections.singletonList(tree("b", 17, 2)), at(12));
+        assertEquals("tree:a", held.item.id);
+        assertEquals(0, held.item.coins);
+    }
+
+    @Test
     public void aTreeArrivedAtGoesWithTheTreesFilter() {
         look(Collections.singletonList(tree("a", 0, 0)), at(0));
         assertEquals("Tavern", look(Collections.singletonList(place("Tavern", 100)), at(1)).item.name);
