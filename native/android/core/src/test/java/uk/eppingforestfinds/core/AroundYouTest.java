@@ -390,4 +390,43 @@ public class AroundYouTest {
         java.util.Collections.sort(keys);
         return keys;
     }
+
+    @Test
+    public void nothingMatchingSaysWhenWhereThereIsLessRoomToo() throws IOException {
+        assertEquals(" · as of 10:42", model(state("\"pubs\",\"cafes\"", true, ""), EMPTY).shortCaptionEnd);
+    }
+
+    @Test
+    public void anApproximatePositionSaysAboutAndNeverWarmer() throws IOException {
+        AroundYou.Input in = input(member(), HALL);
+        in.fix = new LocationFix(HALL[0], HALL[1], 2000, NOW, false);
+        assertEquals("about 470 m", row(AroundYou.model(FIXTURES, in), "English Oak, tag 15606").detail);
+        in.fix = new LocationFix(HALL[0], HALL[1], 100, NOW, false);
+        assertEquals("470 m", row(AroundYou.model(FIXTURES, in), "English Oak, tag 15606").detail);
+        in.fix = new LocationFix(CAMP[0], CAMP[1], 2000, NOW, false);
+        assertEquals("Close by", row(AroundYou.model(FIXTURES, in), "Beech, tag 9931").detail);
+
+        in = input(state(DEFAULT, true, picked()), HALL);
+        in.fix = new LocationFix(HALL[0], HALL[1], 2000, NOW, true);
+        in.before = new LocationFix(HALL[0] - 100 * METRE, HALL[1], 2000, NOW - MINUTE, true);
+        WidgetModel m = AroundYou.model(FIXTURES, in);
+        assertTrue(m.target.meta, m.target.meta.startsWith("about "));
+        assertEquals(m.target.meta, m.target.longMeta);
+        in.fix = new LocationFix(CAMP[0], CAMP[1], 2000, NOW, false);
+        assertEquals("Close by", AroundYou.model(FIXTURES, in).target.meta);
+    }
+
+    @Test
+    public void checkedInATapOpensThatPlace() throws IOException {
+        WidgetModel m = model(state(DEFAULT, true, visits(visit("id:hall", 3, NOW - MINUTE))), HALL);
+        assertEquals("/nearby#place=id:hall", m.path);
+    }
+
+    @Test
+    public void theSmallSizeOpensTheTreeToVerify() throws IOException {
+        WidgetModel m = model(member(), CAMP);
+        assertEquals("Beech, tag 9931", m.small.title);
+        assertEquals(row(m, "Beech, tag 9931").path, m.small.path);
+        assertNotEquals("/nearby", m.small.path);
+    }
 }

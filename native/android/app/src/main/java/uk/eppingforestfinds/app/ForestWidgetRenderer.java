@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.io.ByteArrayOutputStream;
@@ -25,6 +26,14 @@ final class ForestWidgetRenderer {
     private static final int SMALL_BELOW_WIDTH_DP = 220;
     private static final int MEDIUM_FROM_HEIGHT_DP = 140;
     private static final int LARGE_FROM_HEIGHT_DP = 260;
+    private static final float LARGE_TEXT = 1.15f;
+    private static final float HUGE_TEXT = 1.6f;
+    private static final int LONG_WALK_NAME = 24;
+    private static final int CRAMPED_ROOM = 120;
+    private static final int CRAMPED_LARGE_ROOM = 150;
+    private static final int TWO_LINE_NAME_FROM_HEIGHT_DP = 170;
+    /** Narrower than this, larger text leaves no room for a coin chip beside "Verify" and a tag. */
+    private static final int ROOMY_WIDTH_DP = 300;
     private static final String FALLBACK_ICON = "icons/tree.png";
 
     private enum Size { SMALL, MEDIUM, LARGE }
@@ -93,12 +102,24 @@ final class ForestWidgetRenderer {
         }
         if (data == null) data = WidgetData.load(source, input.locationAllowed ? input.fix : null);
         WidgetModel model = AroundYou.model(data, input);
-        return size == Size.SMALL ? small(model, height) : main(model, size == Size.LARGE, height);
+        return size == Size.SMALL ? small(model, height) : main(model, size == Size.LARGE, width, height);
     }
 
     /** The height as it is for larger text: what fits shrinks as the text grows. */
     private int room(int height) {
-        return Math.round(height / Math.max(1f, context.getResources().getConfiguration().fontScale));
+        return Math.round(height / Math.max(1f, fontScale()));
+    }
+
+    private boolean stacksWalkName(String name) {
+        return largeText() || name.length() > LONG_WALK_NAME;
+    }
+
+    private float fontScale() {
+        return context.getResources().getConfiguration().fontScale;
+    }
+
+    private boolean largeText() {
+        return fontScale() >= LARGE_TEXT;
     }
 
     private static int clamp(int value, int low, int high) {
@@ -116,6 +137,8 @@ final class ForestWidgetRenderer {
         picture(views, R.id.widget_small_icon, small.icon);
         show(views, R.id.widget_small_icon, room(height) >= 140);
         views.setTextViewText(R.id.widget_small_title, small.title);
+        // Too short for two lines of name and two of distance: the distance keeps its room.
+        views.setInt(R.id.widget_small_title, "setMaxLines", height < MEDIUM_FROM_HEIGHT_DP ? 1 : 2);
         views.setTextViewText(R.id.widget_small_detail, small.detail);
         coins(views, R.id.widget_small_coin, R.id.widget_small_coin_icon, R.id.widget_small_coin_text, small.coins);
         views.setContentDescription(android.R.id.background,
@@ -124,7 +147,7 @@ final class ForestWidgetRenderer {
         return views;
     }
 
-    private RemoteViews main(WidgetModel model, boolean large, int height) {
+    private RemoteViews main(WidgetModel model, boolean large, int width, int height) {
         RemoteViews views = views(R.layout.widget_main);
         views.setOnClickPendingIntent(android.R.id.background, open(model.path));
         views.setOnClickPendingIntent(R.id.widget_refresh, PendingIntent.getActivity(context, 0,
@@ -132,8 +155,27 @@ final class ForestWidgetRenderer {
                 PendingIntent.FLAG_IMMUTABLE));
 
         text(views, R.id.widget_title, model.title);
-        text(views, R.id.widget_caption, large ? model.caption : model.shortCaption);
-        text(views, R.id.widget_caption_end, large ? model.captionEnd : model.shortCaptionEnd);
+        String caption = large ? model.caption : model.shortCaption;
+        String end = large ? model.captionEnd : model.shortCaptionEnd;
+        // Huge text on a short widget has no height for a second caption line or the progress bar.
+        boolean cramped = room(height) < (large ? CRAMPED_LARGE_ROOM : CRAMPED_ROOM);
+        // So does what "Nothing matches" is missing, where one line cannot hold it.
+        boolean stacked = !cramped && (model.kind == WidgetModel.Kind.WALK && stacksWalkName(caption)
+                || model.kind == WidgetModel.Kind.NOTHING_MATCHES && width < ROOMY_WIDTH_DP && caption.length() > LONG_WALK_NAME);
+        // A name may take a second line in the large size, and with larger text on a medium one tall enough for it.
+        int nameLines = large || largeText() && height >= Math.max(TWO_LINE_NAME_FROM_HEIGHT_DP, 130 * fontScale()) ? 2 : 1;
+        // Nor, when huge, for a caption over a nearby row that wraps: the row is what matters.
+        boolean squat = !large && fontScale() >= HUGE_TEXT && height < TWO_LINE_NAME_FROM_HEIGHT_DP;
+        boolean bare = squat && model.kind == WidgetModel.Kind.NEARBY;
+        // There the walk's name would be squeezed to nothing beside the stop number, so the number stands alone.
+        if (squat && model.kind == WidgetModel.Kind.WALK) {
+            caption = null;
+            end = end.replaceFirst("^ · ", "");
+        }
+        text(views, R.id.widget_caption, stacked || bare ? null : caption);
+        text(views, R.id.widget_caption_end, stacked || bare ? null : end);
+        text(views, R.id.widget_caption_walk, stacked ? caption : null);
+        text(views, R.id.widget_caption_walk_end, stacked ? end.replaceFirst("^ · ", "") : null);
 
         WidgetModel.Target target = model.target;
         show(views, R.id.widget_target, target != null);
@@ -141,12 +183,20 @@ final class ForestWidgetRenderer {
             String meta = large ? target.longMeta : target.meta;
             picture(views, R.id.widget_target_icon, target.icon);
             views.setTextViewText(R.id.widget_target_name, target.name);
+            views.setInt(R.id.widget_target_name, "setMaxLines", nameLines);
             views.setTextViewText(R.id.widget_target_meta, meta);
+            if (squat) {
+                // Huge text on a short widget: the name is set smaller so the distance under it still fits.
+                views.setTextViewTextSize(R.id.widget_target_name, TypedValue.COMPLEX_UNIT_SP, 12);
+                views.setViewPadding(R.id.widget_target, 0, 0, 0, 0);
+                // Narrow, the picture's room goes to the name and the distance.
+                show(views, R.id.widget_target_icon, width >= ROOMY_WIDTH_DP);
+            }
             views.setContentDescription(R.id.widget_target, join(target.name, meta));
             views.setOnClickPendingIntent(R.id.widget_target, open(target.path));
         }
 
-        show(views, R.id.widget_steps, !model.steps.isEmpty());
+        show(views, R.id.widget_steps, !model.steps.isEmpty() && !cramped);
         views.removeAllViews(R.id.widget_steps);
         for (WidgetModel.Step step : model.steps) {
             views.addView(R.id.widget_steps, views(step == WidgetModel.Step.DONE ? R.layout.widget_step_done
@@ -171,6 +221,9 @@ final class ForestWidgetRenderer {
         int cardRoom = model.rows.isEmpty() || model.kind == WidgetModel.Kind.LOCATION_OFF ? 147 : 165;
         WidgetModel.Banner banner = medium && !(card && room(height) >= cardRoom) ? null : model.banner;
         banner(views, banner);
+        // Narrow, the subtitle has just said nothing matches, and the title would only be cut beside the button.
+        if (stacked && model.kind == WidgetModel.Kind.NOTHING_MATCHES) show(views, R.id.widget_banner_title, false);
+        views.setInt(R.id.widget_banner_title, "setMaxLines", nameLines);
 
         show(views, R.id.widget_also, large && target != null && !model.rows.isEmpty());
         views.removeAllViews(R.id.widget_rows);
@@ -184,21 +237,33 @@ final class ForestWidgetRenderer {
             if (walking && room(height) < 162) rows = 0;
         }
         for (int i = 0; i < rows; i++) {
-            views.addView(R.id.widget_rows, row(model.rows.get(i), large, medium && target != null));
+            views.addView(R.id.widget_rows, row(model.rows.get(i), large, medium && target != null,
+                    width < ROOMY_WIDTH_DP));
         }
         return views;
     }
 
-    private RemoteViews row(WidgetModel.Row row, boolean large, boolean alsoNear) {
+    private RemoteViews row(WidgetModel.Row row, boolean large, boolean alsoNear, boolean tight) {
         RemoteViews views = views(row.twoLines ? R.layout.widget_row_two
                 : large ? R.layout.widget_row : R.layout.widget_row_compact);
-        String title = alsoNear ? "Also near: " + row.shortTitle : row.title;
+        // With larger text a tagged tree goes by "Beech 9931", so its tag still fits.
+        // So does a narrow widget where "about" lengthens the distance.
+        String name = largeText() || tight && row.detail.startsWith("about ") ? row.shortTitle : row.title;
+        String title = alsoNear ? "Also near: " + row.shortTitle : name;
         picture(views, R.id.widget_row_icon, row.icon);
         views.setTextViewText(R.id.widget_row_title, title);
+        // With larger text a title wraps rather than lose its tag.
+        if (!row.twoLines && largeText()) views.setInt(R.id.widget_row_title, "setMaxLines", 2);
         views.setTextViewText(R.id.widget_row_detail, row.detail);
         if (!row.twoLines) {
             show(views, R.id.widget_row_verify, row.verify);
-            coins(views, R.id.widget_coin, R.id.widget_coin_icon, R.id.widget_coin_text, row.coins);
+            // Still read out; "Verify" says there is something to do here.
+            boolean crowded = tight && largeText();
+            // Huge text leaves a "Verify" row no room for its coins and "Here" at any width.
+            boolean huge = fontScale() >= HUGE_TEXT && (tight || row.verify);
+            coins(views, R.id.widget_coin, R.id.widget_coin_icon, R.id.widget_coin_text,
+                    huge || crowded && row.verify || tight && row.detail.startsWith("about ") ? 0 : row.coins);
+            show(views, R.id.widget_row_detail, !(huge && row.verify));
         }
         views.setContentDescription(R.id.widget_row,
                 join(title, row.verify ? context.getString(R.string.widget_verify) : "", coinWords(row.coins), row.detail));
