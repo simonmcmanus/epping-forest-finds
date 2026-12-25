@@ -701,7 +701,13 @@ function placesMapStill(screen) {
   else if (s.mode === "hidden" && !(s.map && (s.map.has("forest") || (!s.opened && s.map.has("opening"))))) placesMapStillUp();
 }
 
-// The share of the clear part of the map that the forest takes, as the engine frames it (`share`, places-map/src/map.js).
+// The share of the clear part of the map that the forest takes across and down, and how far to the right of its middle that is,
+// as the engine frames it (`share`, places-map/src/map.js).
+function placesMapStillShare({ w, h }, phone, mouse) {
+  if (w >= 560) return [0.62, 0.94, 0];
+  if (mouse) return [0.98, 0.97, 0];
+  return [Math.min(0.87, Math.max(0.5, (phone ? 2.1 : 1.93) - 475 / w)), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
+}
 function placesMapStillBox() {
   const s = placesMap3d;
   s.size = "";
@@ -711,12 +717,12 @@ function placesMapStillBox() {
   const area = { x: insets.left + 8, y: insets.top + 8, w: Math.max(80, stage.width - insets.left - insets.right - 16), h: Math.max(80, stage.height - insets.top - insets.bottom - 16) };
   const phone = stage.width < 800;
   const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-  const share = area.w >= 560 ? [0.62, 0.94] : mouse ? [0.98, 0.97] : [phone ? 0.79 : 0.62, 0.9];
+  const share = placesMapStillShare(area, phone, mouse);
   const fit = (kind) => {
     const { size, boxes } = PLACES_MAP_STILLS[kind];
     const [x0, y0, x1, y1] = boxes[mouse ? 1 : 0].map((v, i) => v * size[i % 2]);
     const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * share[1]) / (y1 - y0));
-    return { kind, x: area.x + area.w / 2 - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - ((y0 + y1) / 2) * k, w: size[0] * k, h: size[1] * k, middle: [(x0 + x1) / 2 / size[0], (y0 + y1) / 2 / size[1]], land: (y1 - y0) * k };
+    return { kind, x: area.x + area.w * (0.5 + share[2]) - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - ((y0 + y1) / 2) * k, w: size[0] * k, h: size[1] * k, middle: [(x0 + x1) / 2 / size[0], (y0 + y1) / 2 / size[1]], land: (y1 - y0) * k };
   };
   if (phone) return fit("phone");
   // The less of the screen's height it has, the further off it is seen from, as above a tablet's panel.

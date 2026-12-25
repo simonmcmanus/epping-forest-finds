@@ -923,7 +923,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* How much of a map's width and height the land takes, and how far to the right of the middle it is. A wide one has room
      beside it. On a narrow one the land comes first, unless the names are always there: two of them stand beside it where it
      is narrowest, and they are as large on any screen, so on a wider one the land has a larger share. There are two rows of
-     them above and below it */
+     them above and below it. The still picture that comes before this is put in the same place (`placesMapStillShare`,
+     js/places-map.js) */
   const share = () => {
     const { w, h } = area();
     if (w >= 560) return [0.62, 0.94];
