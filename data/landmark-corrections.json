@@ -450,39 +450,53 @@
     },
     "node/5004018848": {
       "properties": {
+        "memorial": "plaque",
+        "aliasIds": [
+          "folklore-234"
+        ],
         "era": {
-          "year": null,
-          "reason": "No source was found for when this person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
+          "year": 1837,
+          "basis": "The plaque says Sir Morell Mackenzie was born here on 7 July 1837.",
+          "source": "https://openplaques.org/plaques/9637",
+          "verifiedOn": "2026-12-25"
         }
       },
-      "source": "https://waymarking.com/waymarks/wmPZC9_Sir_Morell_MacKenzie_Browning_Road_London_UK",
-      "verifiedOn": "2026-12-13",
-      "reason": "Records that no reliable era year is known for this historic feature."
+      "source": "https://openplaques.org/plaques/9637",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
     },
     "node/5008503002": {
       "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-235"
+        ],
         "era": {
           "year": null,
-          "reason": "Unnamed; could not identify.",
-          "verifiedOn": "2026-12-13"
+          "reason": "The inscription dates the terrace only to the late 18th century.",
+          "verifiedOn": "2026-12-25"
         }
       },
-      "source": "https://www.openstreetmap.org/",
-      "verifiedOn": "2026-12-13",
-      "reason": "Records that no reliable era year is known for this historic feature."
+      "source": "https://openplaques.org/plaques/9639",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
     },
     "node/5015614102": {
       "properties": {
+        "memorial": "plaque",
+        "aliasIds": [
+          "folklore-236"
+        ],
         "era": {
-          "year": null,
-          "reason": "The year found (1909, plaque erected by LUDRA) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
+          "year": 1763,
+          "basis": "The plaque says Mary Fletcher lived in The Cedars on this site from 1763 to 1768.",
+          "source": "https://openplaques.org/plaques/41100",
+          "verifiedOn": "2026-12-25"
         }
       },
-      "source": "https://londonremembers.com/memorials/mary-fletcher",
-      "verifiedOn": "2026-12-13",
-      "reason": "Records that no reliable era year is known for this historic feature."
+      "source": "https://openplaques.org/plaques/41100",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
     },
     "node/5398965157": {
       "properties": {
@@ -584,15 +598,20 @@
     },
     "node/8063200491": {
       "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-211"
+        ],
         "era": {
-          "year": null,
-          "reason": "The year found (2013, blue plaque unveiled) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
+          "year": 1902,
+          "basis": "English Heritage gives Harry Beck's dates as 1902-1974; the plaque records that he was born here.",
+          "source": "https://english-heritage.org.uk/visit/blue-plaques/harry-beck",
+          "verifiedOn": "2026-12-25"
         }
       },
-      "source": "https://english-heritage.org.uk/visit/blue-plaques/harry-beck",
-      "verifiedOn": "2026-12-13",
-      "reason": "Records that no reliable era year is known for this historic feature."
+      "source": "https://openplaques.org/plaques/12256",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
     },
     "node/8063200494": {
       "properties": {
@@ -608,15 +627,20 @@
     },
     "node/8063200495": {
       "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-210"
+        ],
         "era": {
-          "year": null,
-          "reason": "The year found (1986, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
+          "year": 1914,
+          "basis": "English Heritage says he came to London from May 1914 and found lodgings at 25 Carnarvon Road shortly after arriving.",
+          "source": "https://www.english-heritage.org.uk/visit/blue-plaques/solomon-plaatje/",
+          "verifiedOn": "2026-12-25"
         }
       },
-      "source": "https://www.english-heritage.org.uk/visit/blue-plaques/solomon-plaatje/",
-      "verifiedOn": "2026-12-13",
-      "reason": "Records that no reliable era year is known for this historic feature."
+      "source": "https://openplaques.org/plaques/163",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
     },
     "node/8102380503": {
       "properties": {
@@ -731,15 +755,20 @@
     },
     "node/10891203169": {
       "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-233"
+        ],
         "era": {
-          "year": null,
-          "reason": "Unnamed; could not identify.",
-          "verifiedOn": "2026-12-13"
+          "year": 1899,
+          "basis": "The plaque says Alfred Hitchcock was born near this site on 13 August 1899.",
+          "source": "https://openplaques.org/plaques/4250",
+          "verifiedOn": "2026-12-25"
         }
       },
-      "source": "https://www.openstreetmap.org/",
-      "verifiedOn": "2026-12-13",
-      "reason": "Records that no reliable era year is known for this historic feature."
+      "source": "https://openplaques.org/plaques/4250",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
     },
     "node/11052728324": {
       "properties": {
@@ -791,15 +820,20 @@
     },
     "node/12227791430": {
       "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-237"
+        ],
         "era": {
-          "year": null,
-          "reason": "The year found (2012, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
-          "verifiedOn": "2026-12-13"
+          "year": 1898,
+          "basis": "The inscription says Frank Bearman opened the store in 1898.",
+          "source": "https://openplaques.org/plaques/43807",
+          "verifiedOn": "2026-12-25"
         }
       },
-      "source": "https://wiki.riteme.site/wiki/Bearmans",
-      "verifiedOn": "2026-12-13",
-      "reason": "Records that no reliable era year is known for this historic feature."
+      "source": "https://openplaques.org/plaques/43807",
+      "verifiedOn": "2026-12-25",
+      "reason": "A physical plaque recorded by OpenPlaques; keep its subtype when refreshing the broad OSM memorial category."
     },
     "node/12441822503": {
       "properties": {
@@ -932,6 +966,28 @@
       "source": "https://www.mpark.co.uk/",
       "verifiedOn": "2026-12-13",
       "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/9968666754": {
+      "properties": {
+        "name": "Powdermill Cut",
+        "category": "attraction",
+        "categoryLabel": "Heritage Railway Stop",
+        "railway": null
+      },
+      "source": "https://www.openstreetmap.org/node/9968666754",
+      "verifiedOn": "2026-12-25",
+      "reason": "A stop on the Royal Gunpowder Mills visitor railway (operator Royal Gunpowder Mills, usage=tourism), not a passenger station."
+    },
+    "node/9968666772": {
+      "properties": {
+        "name": "Long Walk",
+        "category": "attraction",
+        "categoryLabel": "Heritage Railway Stop",
+        "railway": null
+      },
+      "source": "https://www.openstreetmap.org/node/9968666772",
+      "verifiedOn": "2026-12-25",
+      "reason": "A stop on the Royal Gunpowder Mills visitor railway (operator Royal Gunpowder Mills, usage=tourism), not a passenger station."
     }
   },
   "mergedDuplicates": {

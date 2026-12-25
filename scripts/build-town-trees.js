@@ -1,7 +1,7 @@
 "use strict";
 
 // Builds data/town-trees/ (ordinary public-realm trees and Waltham Forest TPO
-// trees for four towns, in 0.01-degree chunks) from the committed source
+// trees for the tree towns, in 0.01-degree chunks) from the committed source
 // snapshots in docs/research/tree-data-2026-12-22/. No network; same input,
 // same output. Run: npm run build:town-trees
 //
@@ -28,7 +28,7 @@ const ROOT = path.join(__dirname, "..");
 const SOURCE_DIR = path.join(ROOT, "docs/research/tree-data-2026-12-22");
 const OUT_DIR = path.join(ROOT, "data/town-trees");
 const SNAPSHOT_DATE = "2026-12-22";
-const TOWN_SLUGS = ["chingford", "woodford", "wanstead", "leytonstone"];
+const TOWN_SLUGS = ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton"];
 const VETERAN_METRES = 10;
 const TPO_MERGE_METRES = 8;
 const NOT_TREES = new Set(["Hedera helix", "Fallopia japonica", "Rubus fruticosus agg."]);

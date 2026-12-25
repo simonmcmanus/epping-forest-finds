@@ -144,7 +144,7 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false, toTow
   }
   townPickerState.overlay = null;
   // Leaving the towns page's map without a choice is plain Nearby, at its own address.
-  if (onTownsPage() && !keepUrl) writeHistoryEntry("replaceState", { ...(history.state || {}) }, `${NEARBY_PATH}${window.location.search}`);
+  if (onTownsPage() && !keepUrl) writeHistoryEntry("replaceState", { ...(history.state || {}), townPicker: undefined }, `${NEARBY_PATH}${window.location.search}`);
   townPickerState.token = null;
   const target = opener && opener.isConnected ? opener : document.querySelector(".town-sheet-name") || document.querySelector("[data-town-picker-open]");
   townPickerState.opener = null;
@@ -152,9 +152,10 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false, toTow
 }
 
 // Close by the sheet's own controls goes back one history entry (the one open pushed), so the popstate handler dismisses it.
+// Any marked entry is one the picker pushed: reached by Back, the router may have reopened the map under another token first.
 function closeTownPicker({ viaHistory = false } = {}) {
   if (!townPickerState.overlay) return;
-  if (viaHistory && history.state && history.state.townPicker === townPickerState.token) history.back();
+  if (viaHistory && history.state && history.state.townPicker) history.back();
   else dismissTownPicker();
 }
 
@@ -208,13 +209,12 @@ function wireTownPickerEvents() {
   if (history.state && history.state.townPicker) history.replaceState({ ...history.state, townPicker: undefined }, "", window.location.href);
 }
 
-// A town chosen: the town sheet on its About tab, the camera on the town, and the town's About address /places/<slug>/ (replacing
-// the picker's own history entry). "" is the whole forest: no town.
+// A town chosen: the town sheet on its About tab, the camera on the town, and the town's About address /places/<slug>/ (one history
+// entry above the Places page it was chosen on, so Back returns to Places). "" is the whole forest: no town.
 function chooseTown(slug, { automatic = false } = {}) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;
   // Counted when the visitor opens a different town, not for the automatic far-from-the-forest open or a repeat choice.
   if (next && !automatic && next !== state.townSlug && typeof trackGaScreenView === "function") trackGaScreenView("Town");
-  const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
   // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
   dismissTownPicker({ refit: false, render: false, keepUrl: true, toTown: Boolean(next) });
@@ -227,21 +227,16 @@ function chooseTown(slug, { automatic = false } = {}) {
   else setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
   const overviewPath = nearbyOverviewPath();
   const url = `${overviewPath}${searchStringForPath(overviewPath)}`;
-  // The picker's own entry becomes the town's address before anything renders: the render syncs the address and would push
-  // a second entry for it, leaving the picker's entry behind for Back to land on.
-  if (wasPicker) writeHistoryEntry("replaceState", { ...history.state, townPicker: undefined }, url);
   if (!isOverviewScreenActive()) goToInitialView(true, { render: false });
   // Opening a town slides in like opening a place (Back from it slides the Places list in again).
   selectOverview(next ? "forward" : true);
   // A different town starts at the top of its own panel, not part-way down the last one (a neighbouring place tapped at the foot of About).
   const scroller = document.querySelector(".inspector-scroll");
   if (scroller && next) scroller.scrollTop = 0;
-  // The render above may already have pushed the town's address (a place's "Located in" row, a neighbouring town): a second push
+  // The render above may already have pushed the town's address (the towns map, a place's "Located in" row, a neighbouring town): a second push
   // left two entries for it, and the first Back went nowhere. That entry is only given the town's own address.
   // A pushed entry is one deeper, so the header Back (and its label) retraces to where the town was opened from.
-  if (!wasPicker) {
-    const replacing = window.location.pathname === overviewPath;
-    writeHistoryEntry(replacing ? "replaceState" : "pushState", { ...(history.state || {}), ...(replacing ? {} : { [NAV_DEPTH_KEY]: navDepth() + 1 }) }, url);
-  }
+  const replacing = window.location.pathname === overviewPath;
+  writeHistoryEntry(replacing ? "replaceState" : "pushState", { ...(history.state || {}), ...(replacing ? {} : { [NAV_DEPTH_KEY]: navDepth() + 1 }) }, url);
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
