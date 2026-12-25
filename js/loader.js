@@ -847,6 +847,7 @@ async function loadMapData() {
         setLoadStep("places", "loading", state.landmarks.length);
         notifyInteractiveDataChange();
       }
+      if (typeof treeAlertsPlacesLoaded === "function") treeAlertsPlacesLoaded();
       return results;
     });
   };
@@ -864,6 +865,7 @@ async function loadMapData() {
     pruneBeyondMapReach({ trees: false, cows: false });
     setLoadStep("places", "loading", state.landmarks.length);
     notifyInteractiveDataChange();
+    if (typeof treeAlertsPlacesLoaded === "function") treeAlertsPlacesLoaded();
   };
 
   const applyEventLocations = (data) => {

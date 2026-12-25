@@ -107,24 +107,13 @@ public enum LocationAuthorisation: String, Codable {
     case allowed, denied, notDetermined
 }
 
-/// The Edit Widget screen.
+/// The Edit Widget screen. The filters are the app's (`AppState.filters`).
 public struct WidgetSettings: Codable {
-    public var showNearby: Bool
-    /// "Right here (stories)".
-    public var showStories: Bool
     public var showWalks: Bool
     public var showGettingHome: Bool
-    /// "Same filters as the app". When false, `filters` is used.
-    public var useAppFilters: Bool
-    public var filters: [String]
 
-    public init(showNearby: Bool = true, showStories: Bool = false, showWalks: Bool = true, showGettingHome: Bool = true,
-                useAppFilters: Bool = true, filters: [String] = []) {
-        self.showNearby = showNearby
-        self.showStories = showStories
+    public init(showWalks: Bool = true, showGettingHome: Bool = true) {
         self.showWalks = showWalks
         self.showGettingHome = showGettingHome
-        self.useAppFilters = useAppFilters
-        self.filters = filters
     }
 }

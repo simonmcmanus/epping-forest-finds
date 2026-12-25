@@ -961,7 +961,7 @@ button.settings-toggle.has-update::after {
    grid's fifth cell (the Community tab's own) as its containing block and centres itself on its middle (even when wider than the cell), so it is exact at every width,
    gap and text size with no arithmetic. Absolutely positioned, so the tab, the icon and the bar keep their size. 20px high,
    a circle for one digit growing to a pill (growing both ways from the centre), a 1px ring, weight 900 at 0.77rem. A tap on the
-   pill opens Community, as the tab does (js/points-hud.js). The ring sits under the number and the confetti above the pill body
+   pill opens Community, as the tab does (js/points-hud.js). The ring sits under the number and the sparks above the pill body
    (inside this element's own stacking context, so the opaque body never hides a piece); the ring, burst and pieces never take taps. */
 .nav-points {
   position: absolute;
@@ -1092,7 +1092,7 @@ button.settings-toggle.has-update::after {
 .nav-points-piece[data-tone="leaf"] { background: var(--verified-green); }
 .nav-points-piece[data-tone="cream"] { background: var(--c-reward-tint); box-shadow: 0 0 0 1px var(--c-reward-ring); }
 
-/* The card is almost opaque, and the confetti pieces are its children: while they animate, skip its backdrop blur. */
+/* The card is almost opaque, and the pill's ring and sparks are its children: while they animate, skip its backdrop blur. */
 .inspector-actions.is-celebrating {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -2425,21 +2425,40 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 /* The coin is a picture, so a muted (zero) coin is greyed and faded rather than recoloured. */
 .community-points-chip.is-zero { color: var(--muted); background: var(--disc-idle); box-shadow: inset 0 0 0 1px rgba(23, 34, 30, 0.12); }
 
-/* The "+N" chip that flies from the pressed button to the nav's points total (js/points-hud.js): the points chip,
-   larger. The layer is a fixed overlay above the sheet, the nav and the setup dialog; the chip is placed by its
-   animation alone. */
+/* The points celebration (js/points-hud.js): a fixed overlay above the sheet, the nav and the setup dialog that never
+   takes a tap. Everything in it is placed by its animation alone. "Leaf pop": the big coin, its "+N" chip, a ring and
+   leaves; "treasure" (a big earn) adds a soft veil, rays and a stream of small coins. */
 .points-hud-layer { position: fixed; inset: 0; z-index: 130; overflow: hidden; pointer-events: none; }
 .points-hud-chip {
-  position: absolute; left: 0; top: 0; margin: 0; padding: 4px 12px; font-size: 1rem; line-height: 1.4; opacity: 0;
-  box-shadow: inset 0 0 0 1px var(--c-reward-ring), var(--c-lift); will-change: transform, opacity;
+  position: absolute; left: 0; top: 0; margin: 0; padding: var(--space-1) var(--space-3); font-size: 1.35rem; line-height: 1.4; opacity: 0;
+  white-space: nowrap; box-shadow: inset 0 0 0 1px var(--c-reward-ring), var(--c-lift); will-change: transform, opacity;
 }
-/* Coins that ride along with the chip and arrive with it; placed by their animation alone. */
+/* "+10 coins" wraps rather than running off a narrow screen at large text sizes; 85vw leaves room for its overshoot. */
+.points-hud-chip--treasure { font-size: 1.875rem; width: max-content; max-width: 85vw; white-space: normal; text-align: center; }
 .points-hud-coin {
-  position: absolute; left: 0; top: 0; width: 28px; height: 28px; margin: 0; opacity: 0;
-  filter: drop-shadow(0 1px 2px rgba(52, 34, 8, 0.45)); transform-style: preserve-3d; will-change: transform, opacity;
+  position: absolute; left: 0; top: 0; margin: 0;
+  transform-style: preserve-3d; will-change: transform;
+}
+.points-hud-hero { width: 92px; height: 92px; }
+.points-hud-hero--treasure { width: 168px; height: 168px; }
+.points-hud-stream { width: 46px; height: 46px; }
+.points-hud-ripple, .points-hud-leaf, .points-hud-rays { position: absolute; left: 0; top: 0; display: block; opacity: 0; }
+.points-hud-ripple { box-sizing: border-box; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--c-reward); }
+.points-hud-leaf { width: 13px; height: 9px; border-radius: 100% 0; }
+.points-hud-leaf[data-tone="gold"] { background: var(--c-reward); }
+.points-hud-leaf[data-tone="green"] { background: var(--forest); }
+.points-hud-leaf[data-tone="leaf"] { background: var(--verified-green); }
+.points-hud-veil { position: absolute; inset: 0; display: block; opacity: 0; background: radial-gradient(circle at 50% 40%, transparent, var(--scrim) 75%), var(--scrim); }
+.points-hud-rays {
+  width: 360px; height: 360px; border-radius: 50%;
+  background: repeating-conic-gradient(var(--c-reward) 0 8deg, transparent 8deg 24deg);
+  -webkit-mask: radial-gradient(circle, black 18%, transparent 68%); mask: radial-gradient(circle, black 18%, transparent 68%);
 }
 .points-hud-flight-coin { display: grid; width: 100%; height: 100%; transform-style: preserve-3d; }
 .points-hud-flight-face { grid-area: 1 / 1; display: block; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+/* The shadow is on each face, and the coin itself is never filtered or given an opacity: either flattens its 3D and
+   shows a mirrored front mid-turn. */
+.points-hud-flight-face:not(.points-hud-flight-glint) { filter: drop-shadow(0 1px 2px rgba(52, 34, 8, 0.45)); }
 .points-hud-flight-back { transform: rotateY(180deg); }
 .points-hud-flight-glint { opacity: 0; animation: coin-motion-shimmer 600ms linear both; }
 @media (prefers-reduced-motion: reduce) { .points-hud-layer { display: none; } .nav-points-num { animation: none; } }

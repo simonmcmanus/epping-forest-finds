@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The app's dark tokens (css/base.css) on a black watch face.
-private enum Palette {
+enum Palette {
     static let ink = Color(red: 233 / 255, green: 236 / 255, blue: 239 / 255)
     static let muted = Color(red: 169 / 255, green: 176 / 255, blue: 184 / 255)
     static let cta = Color(red: 228 / 255, green: 204 / 255, blue: 133 / 255)
@@ -25,6 +25,12 @@ struct WalkView: View {
         .foregroundStyle(Palette.ink)
         .opacity(dimmed ? 0.55 : 1)
         .background(Color.black)
+        .overlay {
+            if let reward = model.reward {
+                CoinMomentView(coins: reward.coins) { model.dismissReward(reward) }
+                    .id(reward.earnedAt)
+            }
+        }
     }
 
     /// The walk's title and progress. The system draws the time beside the title.
@@ -70,17 +76,44 @@ struct WalkView: View {
                     primaryButton("Continue") { model.dismissHealthNotice() }
                 }
             }
-        case let .finished(title, stops):
-            message(title: "Walk finished", text: stops == 1 ? title : "\(title)\nAll \(stops) stops reached") {
+        case let .finished(title, stops, story):
+            let summary = message(title: "Walk finished", text: stops == 1 ? title : "\(title)\nAll \(stops) stops reached") {
                 tick
             }
-        case let .checkedIn(number, total, next):
+            if let story = story {
+                ScrollView {
+                    VStack(spacing: 2) {
+                        summary
+                        storyText(story)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            } else {
+                summary
+            }
+        case let .checkedIn(number, total, next, story):
             VStack(spacing: 2) {
-                tick
-                subtitle("Stop \(number) of \(total) reached")
-                subtitle("Next")
-                name(next)
-                Spacer(minLength: 2)
+                if let story = story {
+                    // The story scrolls; "Next stop" stays put below it.
+                    ScrollView {
+                        VStack(spacing: 2) {
+                            tick
+                            subtitle("Stop \(number) of \(total) reached")
+                            storyText(story)
+                            subtitle("Next")
+                            name(next)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    // A new stop starts at the top.
+                    .id(number)
+                } else {
+                    tick
+                    subtitle("Stop \(number) of \(total) reached")
+                    subtitle("Next")
+                    name(next)
+                    Spacer(minLength: 2)
+                }
                 primaryButton("Next stop") { model.showNextStop() }
             }
         case let .weakSignal(stop):
@@ -160,6 +193,14 @@ struct WalkView: View {
             .multilineTextAlignment(.center)
             .lineLimit(2)
             .minimumScaleFactor(0.7)
+    }
+
+    private func storyText(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
     }
 
     private func subtitle(_ text: String) -> some View {

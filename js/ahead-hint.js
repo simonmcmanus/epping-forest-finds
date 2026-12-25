@@ -269,7 +269,7 @@ function chooseAsideSpot(button, rect, dpr) {
 
 // The Christmas robin's box on the map stage (js/christmas-robin.js), or null when it is not there to be covered.
 function asideRobinBox() {
-  const robin = document.querySelector(".map-stage > .christmas-robin:not(.is-crowded)");
+  const robin = document.querySelector(".map-stage > .christmas-robin:not(.is-crowded):not(.is-blocked)");
   // One still to arrive is hidden while a dialog is up, and is back without the map moving.
   if (!robin || (!robin.classList.contains("is-arriving") && getComputedStyle(robin).visibility === "hidden")) return null;
   const { offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight } = robin;

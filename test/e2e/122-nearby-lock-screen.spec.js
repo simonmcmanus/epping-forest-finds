@@ -1,6 +1,6 @@
 // @ts-check
 // Nearby trees on the iPhone lock screen (spec/spec-native.md "Nearby trees on the lock screen"), as the client sees it: the
-// sheet that asks, the row on Nearby and the list of trees handed to the phone. window.__FORCE_NATIVE_SHIM__ stands in for the
+// sheet that asks, the row on Nearby and the list of trees, places and walks handed to the phone. window.__FORCE_NATIVE_SHIM__ stands in for the
 // iOS shell and its ForestWalkActivity plugin; the card itself is the Swift half, on the spec's manual device checklist.
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
@@ -20,7 +20,9 @@ async function runInApp(page, { platform }) {
       calls: (name) => read().calls.filter((call) => !name || call.name === name),
       nearby: (changes) => { const value = read(); Object.assign(value.nearby, changes); write(value); },
       refuse: (code) => sessionStorage.setItem("fake-nearby-refuse", code),
-      open: (url) => listeners.appUrlOpen && listeners.appUrlOpen({ url }),
+      // Checks the card's own Verify button made, as the phone holds them until the app has read them.
+      verified: (records) => sessionStorage.setItem("fake-nearby-verified", JSON.stringify(records)),
+      open: (url) => (listeners.appUrlOpen || []).forEach((handler) => handler({ url })),
     };
     const fix = { timestamp: Date.now(), coords: { ...here, accuracy: 8 } };
     window.__FORCE_NATIVE_SHIM__ = {
@@ -32,7 +34,7 @@ async function runInApp(page, { platform }) {
           watchPosition: (options, callback) => { setTimeout(() => callback(fix), 0); return "w1"; },
           clearWatch: async () => {},
         },
-        App: { addListener: (event, handler) => { listeners[event] = handler; }, getInfo: async () => ({ version: "1.0.0", build: "1" }) },
+        App: { addListener: (event, handler) => { (listeners[event] = listeners[event] || []).push(handler); }, getInfo: async () => ({ version: "1.0.0", build: "1" }) },
         ForestWalkActivity: {
           isSupported: async () => ({ supported: true }),
           addListener() {},
@@ -51,6 +53,12 @@ async function runInApp(page, { platform }) {
           updateNearby: async (options) => log("updateNearby", options),
           stopNearby: async () => log("stopNearby", null, (value) => { value.nearby = { active: false, running: false }; }),
           getNearbyState: async () => read().nearby,
+          getNearbyVerified: async () => ({ records: JSON.parse(sessionStorage.getItem("fake-nearby-verified") || "[]") }),
+          ackNearbyVerified: async ({ ids }) => {
+            log("ackNearbyVerified", { ids });
+            const records = JSON.parse(sessionStorage.getItem("fake-nearby-verified") || "[]");
+            sessionStorage.setItem("fake-nearby-verified", JSON.stringify(records.filter((record) => !ids.includes(record.id))));
+          },
         },
       },
     };
@@ -72,7 +80,7 @@ async function openNearby(page, { shim = true, platform = "ios", community = tru
   await page.waitForFunction(() => state.dataLoaded && hasRealLocation() && state.trees.length > 0);
 }
 
-const sheet = (page) => page.getByRole("dialog", { name: "Show nearby trees on your lock screen?" });
+const sheet = (page) => page.getByRole("dialog", { name: "Show what is near you on your lock screen?" });
 const row = (page) => page.locator(".nearby-lock-row");
 const calls = (page, name) => page.evaluate((n) => window.__lock.calls(n), name);
 const lastList = async (page) => (await calls(page)).filter((call) => call.list).at(-1).list;
@@ -85,20 +93,21 @@ const accept = async (page) => {
 test.describe("nearby trees on the iPhone lock screen", () => {
   test("asks once on Nearby; saying yes hands over the nearest trees and the row turns them off and on", async ({ page }) => {
     await openNearby(page);
-    await expect(sheet(page)).toContainText("See the closest trees that match your filters, and get asked to verify one when you are within 10 m.");
-    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours and is used only on your phone.");
+    await expect(sheet(page)).toContainText("See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.");
+    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. The card sends it only when you verify a tree.");
     await accept(page);
     const [{ list }] = await calls(page, "startNearby");
-    expect(list).toMatchObject({ v: 1, coins: true });
+    expect(list).toMatchObject({ v: 2, coins: true });
     expect(list.withinMetres).toBeGreaterThan(0);
     expect(list.trees).toHaveLength(300);
-    expect(Object.keys(list.trees[0]).sort()).toEqual(["key", "lat", "lon", "name", "tag"]);
+    // `adventure` marks the one tree that pays the first-adventure reward.
+    expect(Object.keys(list.trees[0]).filter((field) => field !== "adventure").sort()).toEqual(["coins", "key", "lat", "lon", "name", "tag", "target"]);
     const metres = await page.evaluate(([trees, here]) => trees.map((tree) => distanceMetres(here.latitude, here.longitude, tree.lat, tree.lon)), [list.trees, HERE]);
     expect(metres).toEqual([...metres].sort((a, b) => a - b));
     // Tree data only: nothing kept on the phone says where the person is.
     expect(Object.keys(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORE_KEY)).sort()).toEqual(["choice", "since"]);
 
-    await expect(row(page)).toContainText("Trees on your lock screen");
+    await expect(row(page)).toContainText("Nearby on your lock screen");
     await row(page).getByRole("button", { name: "Turn off" }).click();
     await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
     expect((await calls(page, "stopNearby")).length).toBe(1);
@@ -141,7 +150,9 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     const outside = await context.newPage();
     await openNearby(outside, { community: false });
     await accept(outside);
-    expect((await lastList(outside)).coins).toBe(false);
+    const uncoined = await lastList(outside);
+    expect(uncoined.coins).toBe(false);
+    expect(uncoined.trees.filter((tree) => "coins" in tree)).toEqual([]);
     await context.close();
   });
 
@@ -152,21 +163,82 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect.poll(async () => (await lastList(page)).trees).toEqual([]);
   });
 
-  test("with trees filtered off the question waits", async ({ page }) => {
-    await openNearby(page, { filters: ["pubs"] });
-    await waitForUiToSettle(page);
-    await expect(sheet(page)).toHaveCount(0);
-    await expect(row(page)).toHaveCount(0);
+  test("with only trains on it still asks, and hands over the nearest stations and walks", async ({ page }) => {
+    await openNearby(page, { filters: ["underground", "national_rail"] });
+    await page.waitForFunction(() => loadedWalks());
+    await accept(page);
+    const list = await lastList(page);
+    expect(list.trees).toEqual([]);
+    expect(new Set(list.places.map((place) => place.kind))).toEqual(new Set(["underground", "national_rail"]));
+    for (const place of list.places) {
+      expect(Object.keys(place).sort()).toEqual(["icon", "kind", "lat", "lon", "name", "path", "station"]);
+      expect(place.name).toMatch(/station$/i);
+      expect(["underground", "national-rail"]).toContain(place.icon);
+    }
+    const metres = await page.evaluate(([places, here]) => places.map((place) => distanceMetres(here.latitude, here.longitude, place.lat, place.lon)), [list.places, HERE]);
+    expect(metres).toEqual([...metres].sort((a, b) => a - b));
+    expect(Math.max(...metres)).toBeLessThanOrEqual(5000);
+    // The walk row is offered whatever the filters say.
+    expect(list.walks.length).toBeGreaterThan(0);
+    expect(list.walks.length).toBeLessThanOrEqual(10);
+    expect(Object.keys(list.walks[0]).sort()).toEqual(["lat", "lon", "name", "path"]);
   });
 
+  test("every place filter that is on is listed, a few of each, and a changed filter sends a new list", async ({ page }) => {
+    await openNearby(page, { filters: ["trees", "pubs", "plaques", "ponds_streams", "cows", "events"] });
+    await accept(page);
+    const list = await lastList(page);
+    expect(list.trees.length).toBeGreaterThan(0);
+    const kinds = list.places.map((place) => place.kind);
+    expect(new Set(kinds)).toEqual(new Set(["pubs", "plaques", "ponds_streams"]));
+    for (const kind of new Set(kinds)) expect(kinds.filter((k) => k === kind).length).toBeLessThanOrEqual(15);
+    await page.evaluate(() => { setOverviewFilters(["cafes"]); });
+    await expect.poll(async () => (await lastList(page)).places.map((place) => place.kind)[0]).toBe("cafes");
+    expect((await lastList(page)).trees).toEqual([]);
+  });
+
+  test("with only cows and events on it is not asked, and the card is told it has nothing to list", async ({ page }) => {
+    await openNearby(page, { filters: ["cows", "events"] });
+    await page.evaluate(() => selectOverview());
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toHaveCount(0);
+    // A set the card can list brings the question back.
+    await page.evaluate(() => setOverviewFilters(["pubs"]));
+    await accept(page);
+    expect(await lastList(page)).not.toHaveProperty("nothing");
+    await page.evaluate(() => setOverviewFilters(["cows"]));
+    await expect.poll(async () => (await lastList(page)).nothing).toBe(true);
+    expect(await lastList(page)).toMatchObject({ trees: [], places: [] });
+  });
+
+  test("without the walks beta the card is given no walks", async ({ page }) => {
+    await openNearby(page, { community: false });
+    await accept(page);
+    expect((await lastList(page)).walks).toEqual([]);
+  });
+
+  for (const [what, filter, hash] of [["station", "underground", "place"], ["pond", "ponds_streams", "water"]]) {
+    test(`tapping a card showing a ${what} opens the app at it`, async ({ page }) => {
+      await openNearby(page, { filters: [filter] });
+      await accept(page);
+      const [place] = (await lastList(page)).places;
+      await page.evaluate((path) => window.__lock.open(`eppingforestfinds://open${path}`), place.path);
+      await expect(page).toHaveURL(new RegExp(`#${hash}=`));
+      await expect(page.locator("#inspectorBody")).toContainText(place.name.replace(/ station$/, ""));
+    });
+  }
+
   test("the question waits while a new badge card is open", async ({ page }) => {
-    await openNearby(page, { filters: ["pubs"], badgeCards: true });
-    await page.evaluate(() => {
+    // Held back until the badge card is up.
+    await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ choice: "off" })), STORE_KEY);
+    await openNearby(page, { badgeCards: true });
+    await page.evaluate((key) => {
+      localStorage.removeItem(key);
       badgeMomentState.queue = [{ kind: "badge", id: "first-check", points: 1 }];
       badgeMomentOpenNext(null);
-    });
+    }, STORE_KEY);
     await expect(page.locator("#badgeMomentOverlay")).toBeVisible();
-    await page.evaluate(() => { setOverviewFilters(["trees"]); });
+    await page.evaluate(() => selectOverview());
     await waitForUiToSettle(page);
     await expect(sheet(page)).toHaveCount(0);
     await page.locator("#badgeMomentKeep").click();
@@ -236,6 +308,135 @@ test.describe("nearby trees on the iPhone lock screen", () => {
       await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
     });
   }
+
+  // What the phone holds after the card's own Verify button was used on a tree the app listed.
+  const cardCheck = (page, tree, confirmed, extra = {}) => page.evaluate(([tree, confirmed, extra]) => {
+    const record = { id: "cardcheck00000000000001a", key: tree.key, target: tree.target, deviceId: communityDeviceId(), lat: tree.lat, lon: tree.lon, ts: Date.now(), confirmed, ...(confirmed ? { serverTs: Date.now() } : {}), ...extra };
+    window.__lock.verified([record]);
+    return record;
+  }, [tree, confirmed, extra]);
+  const reportsSent = (page) => {
+    const sent = [];
+    page.on("request", (request) => { if (request.url().includes("/api/community/report")) sent.push(request.postDataJSON()); });
+    return sent;
+  };
+
+  test("a tree verified from the lock screen card shows as verified in the app, with its coin, and is not sent again", async ({ page }) => {
+    const sent = reportsSent(page);
+    await openNearby(page);
+    await accept(page);
+    const list = await lastList(page);
+    expect(list.verify.url).toMatch(/^https:\/\/.+\/api\/community\/report$/);
+    expect(list.verify.deviceId).toBe(await page.evaluate(() => communityDeviceId()));
+    const [tree] = list.trees;
+    const record = await cardCheck(page, tree, true);
+    const points = () => page.evaluate(() => communityDisplayScore(communityReadScore(), communityReadLocal(), new Set()).points);
+    const before = await points();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect.poll(async () => (await calls(page, "ackNearbyVerified")).map((call) => call.ids)).toEqual([[record.id]]);
+    expect(await points()).toBe(before + 1);
+    await expect.poll(async () => (await lastList(page)).trees.map((t) => t.key)).not.toContain(tree.key);
+    await page.evaluate((key) => window.__lock.open(`eppingforestfinds://tree/${key}`), tree.key);
+    await expect(page.locator("#inspectorBody .community-check")).toContainText("Verified");
+    expect(sent).toEqual([]);
+  });
+
+  test("a tree verified from the card while the app was closed is verified when it opens", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    await cardCheck(page, tree, true);
+    await page.reload();
+    await expect.poll(async () => (await calls(page, "ackNearbyVerified")).length).toBe(1);
+    expect(await page.evaluate((target) => communityReadLocal()[target].status, tree.target)).toBe("VERIFIED");
+  });
+
+  test("a check the card could not confirm is not shown as verified, and verifying in the app sends the same report", async ({ page }) => {
+    const sent = reportsSent(page);
+    await page.route("**/api/community/report", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, ts: Date.now() }) }));
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, false);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await waitForUiToSettle(page);
+    expect(await page.evaluate((target) => communityReadLocal()[target], tree.target)).toBeUndefined();
+    await page.evaluate((tree) => communitySubmitReport({ target: tree.target, status: "VERIFIED", targetLat: tree.lat, targetLon: tree.lon }), tree);
+    await expect.poll(() => sent.map((report) => report.id)).toEqual([record.id]);
+    // The app has used the id, so the phone need not keep the check.
+    await expect.poll(async () => (await calls(page, "ackNearbyVerified")).map((call) => call.ids)).toEqual([[record.id]]);
+  });
+
+  const submit = (page, tree, status) => page.evaluate(([tree, status]) => communitySubmitReport({ target: tree.target, status, targetLat: tree.lat, targetLon: tree.lon }), [tree, status]);
+  const takeCardChecks = async (page) => {
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await waitForUiToSettle(page);
+  };
+  const acceptReports = (page) => page.route("**/api/community/report", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, ts: Date.now() }) }));
+
+  test("after an unconfirmed card check and a problem report, verifying the tree again is a new report", async ({ page }) => {
+    const sent = reportsSent(page);
+    await acceptReports(page);
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, false, { ts: Date.now() - 60000 });
+    await takeCardChecks(page);
+    await submit(page, tree, "NOT_HERE");
+    await submit(page, tree, "VERIFIED");
+    await expect.poll(() => sent.map((report) => report.status)).toEqual(["NOT_HERE", "VERIFIED"]);
+    expect(sent.map((report) => report.id)).not.toContain(record.id);
+  });
+
+  test("a second verify in the app does not reuse the card's report id", async ({ page }) => {
+    const sent = reportsSent(page);
+    await acceptReports(page);
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, false);
+    await takeCardChecks(page);
+    await submit(page, tree, "VERIFIED");
+    await takeCardChecks(page);
+    await submit(page, tree, "VERIFIED");
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[0].id).toBe(record.id);
+    expect(sent[1].id).not.toBe(record.id);
+  });
+
+  test("an unconfirmed card check more than a day old is not sent again under its id", async ({ page }) => {
+    const sent = reportsSent(page);
+    await acceptReports(page);
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, false, { ts: Date.now() - 25 * 60 * 60 * 1000 });
+    await takeCardChecks(page);
+    await submit(page, tree, "VERIFIED");
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].id).not.toBe(record.id);
+  });
+
+  test("a card check the server holds but has not listed for this device is sent again by the app, without a position", async ({ page }) => {
+    const sent = reportsSent(page);
+    await acceptReports(page);
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, true, { unlisted: true });
+    await takeCardChecks(page);
+    await expect.poll(() => sent.map((report) => report.id)).toEqual([record.id]);
+    expect(sent[0]).toMatchObject({ deviceId: record.deviceId, kind: "tree", target: tree.target, status: "VERIFIED", targetLat: tree.lat, targetLon: tree.lon });
+    expect(sent[0]).not.toHaveProperty("lat");
+    expect(await page.evaluate((target) => communityReadLocal()[target].status, tree.target)).toBe("VERIFIED");
+    await expect.poll(async () => (await calls(page, "ackNearbyVerified")).map((call) => call.ids)).toEqual([[record.id]]);
+  });
+
+  test("without the community beta the card is given nothing to send a check with", async ({ page }) => {
+    await openNearby(page, { community: false });
+    await accept(page);
+    expect(await lastList(page)).not.toHaveProperty("verify");
+  });
 
   test("tapping the card opens the app at that tree", async ({ page }) => {
     await openNearby(page);

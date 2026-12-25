@@ -101,10 +101,18 @@ test("every file the iOS project lists exists (generated ones aside)", () => {
 test("each target compiles its own folder's Swift files, and the extension no one else's but the app's shared ones", () => {
   const compiled = (name) => phaseFiles(name, "PBXSourcesBuildPhase").sort();
   assert.deepEqual(compiled("App"), swiftUnder("App").sort());
+  assert.deepEqual(compiled("ForestWatch"), swiftUnder("ForestWatch").sort());
   // A type both sides need (a Live Activity's attributes) lives in App/ and is compiled into both.
   const shared = compiled("EFFWidgets").filter((file) => file.startsWith("App/"));
   assert.deepEqual(shared.filter((file) => !compiled("App").includes(file)), []);
   assert.deepEqual(compiled("EFFWidgets").filter((file) => !shared.includes(file)), swiftUnder("EFFWidgets").sort());
+});
+
+test("the app and the extension both compile what the walk card shows on iPhone and Watch", () => {
+  for (const name of ["App", "EFFWidgets"]) {
+    const compiled = phaseFiles(name, "PBXSourcesBuildPhase");
+    for (const file of ["App/ForestWalkActivityAttributes.swift", "App/ForestGlance.swift", "App/ForestVerifyTreeIntent.swift"]) assert.ok(compiled.includes(file), `${name} compiles ${file}`);
+  }
 });
 
 test("the widget bundles its data folder whole, its font and its privacy manifest", () => {
@@ -144,15 +152,25 @@ test("the widget's identifiers and versions follow the app's", () => {
   assert.match(info, /<key>NSWidgetWantsLocation<\/key>\s*<true\/>/);
 });
 
-// An App Group the App IDs do not have fails the signed archive, so it is left out until the account has it. The widget
-// reads the app's state through that group, so the two go together.
-test("the Around you widget is offered only when both targets are signed into its App Group", () => {
-  const offered = /^\s*AroundYouWidget\(\)/m.test(read("EFFWidgets", "EFFWidgetBundle.swift"));
-  for (const name of ["App", "EFFWidgets"]) {
+test("the Around you widget is offered, with the app and the widget signed into one App Group", () => {
+  assert.match(read("EFFWidgets", "EFFWidgetBundle.swift"), /^\s*AroundYouWidget\(\)/m);
+  const groups = ["App", "EFFWidgets"].map((name) => {
     const [file, ...others] = [...new Set(settings(name).map((s) => s.CODE_SIGN_ENTITLEMENTS))];
     assert.equal(others.length, 0);
-    const groups = [...read(file).matchAll(/<string>(group\.[^<]+)<\/string>/g)].map((m) => m[1]);
-    assert.deepEqual(groups, offered ? ["group.uk.eppingforestfinds.app"] : []);
+    return [...read(file).matchAll(/<string>(group\.[^<]+)<\/string>/g)].map((m) => m[1]);
+  });
+  assert.deepEqual(groups[0], ["group.uk.eppingforestfinds.app"]);
+  assert.deepEqual(groups[1], groups[0]);
+});
+
+// Apple can refuse to start a Live Activity whose images are larger than the space it is shown in.
+test("the lock screen tree card draws small images, so iOS will start it", () => {
+  for (const [name, pixels] of [["Tree", 132], ["Walker", 48], ["Coin", 64]]) {
+    const dir = path.join(IOS, "EFFWidgets", "Assets.xcassets", `${name}.imageset`);
+    const [image] = JSON.parse(fs.readFileSync(path.join(dir, "Contents.json"), "utf8")).images;
+    assert.equal(image.scale, "3x", name);
+    const png = fs.readFileSync(path.join(dir, image.filename));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [pixels, pixels], name);
   }
 });
 

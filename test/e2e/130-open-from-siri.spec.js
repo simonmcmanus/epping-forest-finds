@@ -91,6 +91,20 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     });
   }
 
+  test("the widgets' Filters link opens the filters on a cold launch, and Done hands the change back to them", async ({ page }) => {
+    await runAsIPhoneApp(page, { launchUrl: "eppingforestfinds://open/nearby/filter" });
+    await page.addInitScript(() => {
+      window.__FORCE_NATIVE_SHIM__.plugins.ForestWidget = { setState: async ({ json }) => { window.__native.widgetState = JSON.parse(json); } };
+    });
+    await gotoAndWaitForMap(page);
+    const dialog = page.getByRole("dialog", { name: "Map setup" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("checkbox", { name: "Show Food" }).click({ force: true });
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toBeHidden();
+    await page.waitForFunction(() => window.__native.widgetState && !window.__native.widgetState.filters.includes("pubs"));
+  });
+
   test("\"start a walk\" without walks turned on opens Nearby", async ({ page }) => {
     await runAsIPhoneApp(page, { walks: false, launchUrl: `eppingforestfinds://open/walks/${GOLDEN}?start=1` });
     await gotoAndWaitForMap(page);
@@ -400,8 +414,22 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     // Siri's category list answers to the same words.
     for (const word of ["oak", "oak tree"]) expect(categories.filter((entry) => entry.synonyms.includes(word)).map((entry) => entry.title)).toEqual(["Oak trees"]);
     expect(categories.filter((entry) => entry.synonyms.includes("beech tree")).map((entry) => entry.title)).toEqual(["Beech trees"]);
-    // Siri allows about 1000 phrases, one for each name of each entry in each phrase (ForestAppIntents.swift).
-    expect(Math.max(...categories.map((entry) => entry.synonyms.length))).toBeLessThanOrEqual(2);
+    // Siri allows about 1000 phrases, one for each name of each entry in each phrase (ForestAppIntents.swift): a category
+    // or species is in 8 phrases, a walk in 2, and 8 phrases name nothing.
+    const species = categories.filter((entry) => entry.id.includes("species="));
+    expect(species.find((entry) => entry.title === "Oak trees").synonyms).toEqual(["oak tree", "oak"]);
+    expect(Math.max(...species.map((entry) => entry.synonyms.length))).toBeLessThanOrEqual(2);
+    const spoken = (title) => categories.find((entry) => entry.title === title).synonyms;
+    // "Show pubs" and "Show pub" both work, and so for every "&" title.
+    expect(spoken("Pubs & bars")).toEqual(["pub", "pubs"]);
+    expect(spoken("Ponds & streams")).toEqual(["pond", "ponds"]);
+    // The natural word first: "Show car park" rather than "Show parking".
+    expect(spoken("Car parks")).toEqual(["car park"]);
+    const others = categories.filter((entry) => !species.includes(entry));
+    for (const entry of others) expect(entry.synonyms.length, entry.title).toBeLessThanOrEqual(entry.title.includes("&") ? 2 : 1);
+    const walks = await page.evaluate(() => window.__native.walks);
+    const names = (list) => list.reduce((total, entry) => total + 1 + entry.synonyms.length, 0);
+    expect(names(categories) * 8 + names(walks) * 2 + 8).toBeLessThan(950);
   });
 
   test("\"nearest walk\" opens the walk that starts nearest", async ({ page }) => {

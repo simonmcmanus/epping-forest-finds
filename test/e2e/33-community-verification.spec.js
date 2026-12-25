@@ -3121,7 +3121,8 @@ test.describe("Your Finds tile layout", () => {
     const placeholders = await boxes(page.locator(".community-skel-rows span"));
     expect(placeholders).toHaveLength(2);
     // Another screen's walk figures would ask for the checkpoints; ask here so the request is certainly in flight.
-    await page.evaluate(() => ensureWalkCheckpointsLoaded());
+    // Braces: it returns the request, which evaluate would otherwise wait for while this test still holds it.
+    await page.evaluate(() => { ensureWalkCheckpointsLoaded(); });
     release();
     // The loader redraws the screen in the same task that stores the data, so once it is stored the redraw has happened.
     await page.waitForFunction(() => walkCheckpointsData !== null);

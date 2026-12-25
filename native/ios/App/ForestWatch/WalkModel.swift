@@ -9,8 +9,8 @@ enum WalkScreen: Equatable {
     case locationOff
     case preciseLocationOff
     case healthOff
-    case finished(title: String, stops: Int)
-    case checkedIn(number: Int, total: Int, next: String)
+    case finished(title: String, stops: Int, story: String?)
+    case checkedIn(number: Int, total: Int, next: String, story: String?)
     case weakSignal(name: String)
     case arrived(number: Int, name: String)
     /// `arrow` is degrees from straight ahead, nil when there is no heading to point from.
@@ -23,6 +23,8 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
 
     @Published private(set) var screen: WalkScreen = .noWalk
     @Published private(set) var walk = WalkState()
+    /// The coin moment on screen (CoinMomentView).
+    @Published private(set) var reward: CoinReward?
 
     private let location = CLLocationManager()
     private let workout = WorkoutKeeper()
@@ -35,8 +37,14 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     private var inRange = false
     private var target: String?
     private var buzzed: Set<String> = []
+    /// Earned while the app was not on screen.
+    private var waitingReward: CoinReward?
+    private var lastTapMs = 0.0
     private var healthNoticeSeen = false
     private var timer: Timer?
+    private var taps = ApproachTaps()
+    private var tapTimer: Timer?
+    private var speed: Double?
 
     override init() {
         super.init()
@@ -61,6 +69,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     func setActive(_ active: Bool) {
         isActive = active
         refresh()
+        showWaitingReward()
     }
 
     // MARK: Actions
@@ -81,8 +90,16 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     /// "End walk": the sensors and the workout stop, until the iPhone opens or restarts a walk.
     func endWalk() {
         walk.end()
+        reward = nil
+        waitingReward = nil
+        taps.reset()
         save()
         refresh()
+    }
+
+    /// The moment has run, or was tapped. A newer one that replaced it stays.
+    func dismissReward(_ shown: CoinReward) {
+        if reward == shown { reward = nil }
     }
 
     func dismissHealthNotice() {
@@ -100,9 +117,59 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
 
     /// One tap of the wrist, and the check-in goes to the iPhone.
     private func didCheckIn() {
-        WKInterfaceDevice.current().play(.success)
+        alert(.success)
         sendPending()
         save()
+    }
+
+    /// The arrival, check-in and coin haptics, held clear of any approach tap.
+    private func alert(_ type: WKHapticType) {
+        let wait = taps.alert(at: Date())
+        lastTapMs = nowMs + wait * 1000
+        guard wait > 0 else {
+            WKInterfaceDevice.current().play(type)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { WKInterfaceDevice.current().play(type) }
+    }
+
+    /// One tap as the coins arrive (none if a check-in or arrival has just tapped), and the moment on screen now or when
+    /// the app is next on screen.
+    private func earned(_ coins: Int, walkId: String) {
+        if CoinMoment.shouldTap(lastTapMs: lastTapMs, nowMs: nowMs) { alert(.success) }
+        waitingReward = CoinMoment.reward(coins, walkId: walkId, adding: waitingReward ?? reward, nowMs: nowMs)
+        showWaitingReward()
+    }
+
+    private func showWaitingReward() {
+        guard isActive, let waiting = waitingReward else { return }
+        waitingReward = nil
+        if CoinMoment.canShow(waiting, walkId: walk.snapshot?.walkId, nowMs: nowMs) { reward = waiting }
+    }
+
+    /// The once-a-second timer behind the warmer and colder taps, only while the workout keeps the walk going.
+    private func setTapping(_ wanted: Bool) {
+        if !wanted {
+            tapTimer?.invalidate()
+            tapTimer = nil
+        } else if tapTimer == nil {
+            tapTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tapOnApproach() }
+        }
+    }
+
+    private func tapOnApproach() {
+        switch screen {
+        case .following, .arrived: break
+        default: return
+        }
+        guard workout.isRunning, let snapshot = walk.snapshot, let fix = fix, let position = walk.nextStop else { return }
+        let stop = walk.stops[position]
+        let metres = Geo.distanceMetres(fix.latitude, fix.longitude, stop.lat, stop.lon)
+        switch taps.tap(target: "\(snapshot.walkId)#\(stop.stopIndex!)", metres: metres, fix: fix, speed: speed, now: Date()) {
+        case .closer?: WKInterfaceDevice.current().play(.click)
+        case .colder?: WKInterfaceDevice.current().play(.directionDown)
+        case nil: break
+        }
     }
 
     /// Checks in by itself on reaching a stop, unless a screen about a missing permission is in the way.
@@ -141,6 +208,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
             workout.stop()
         }
         setUpdating(following && locationAllowed && (isActive || workout.isRunning))
+        setTapping(following && workout.isRunning)
 
         let next = makeScreen(following: following)
         if next != screen { screen = next }
@@ -159,15 +227,20 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
             fix = nil
             heading = nil
             course = nil
+            speed = nil
         }
     }
 
     private func makeScreen(following: Bool) -> WalkScreen {
         guard let snapshot = walk.snapshot, !walk.stops.isEmpty, !walk.isEnded, !walk.isStale(nowMs: nowMs) else { return .noWalk }
         let total = walk.stops.count
-        if walk.isFinished { return .finished(title: snapshot.title, stops: total) }
-        if let done = walk.justCheckedIn, let next = walk.nextStop {
-            return .checkedIn(number: done + 1, total: total, next: walk.stops[next].name)
+        if walk.isFinished {
+            // The last stop has no "checked in" screen, so its story is told here.
+            let story = walk.justCheckedIn.flatMap { walk.stops.indices.contains($0) ? walk.stops[$0].story : nil }
+            return .finished(title: snapshot.title, stops: total, story: story)
+        }
+        if let done = walk.justCheckedIn, walk.stops.indices.contains(done), let next = walk.nextStop {
+            return .checkedIn(number: done + 1, total: total, next: walk.stops[next].name, story: walk.stops[done].story)
         }
         guard following, let position = walk.nextStop else { return .noWalk }
         if location.authorizationStatus == .denied || location.authorizationStatus == .restricted { return .locationOff }
@@ -188,7 +261,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         if inRange {
             if !buzzed.contains(key) {
                 buzzed.insert(key)
-                WKInterfaceDevice.current().play(.notification)
+                alert(.notification)
             }
             return .arrived(number: position + 1, name: stop.name)
         }
@@ -206,12 +279,18 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         guard let json = context["snapshot"] as? String,
               let snapshot = try? JSONDecoder().decode(WalkSnapshot.self, from: Data(json.utf8)) else { return }
         DispatchQueue.main.async {
+            if self.walk.snapshot?.walkId != snapshot.walkId { self.taps.reset() }
             if self.walk.receive(snapshot) {
+                self.taps.reset()
                 self.buzzed = self.buzzed.filter { !$0.hasPrefix("\(snapshot.walkId)#") }
                 self.target = nil
             }
+            let coins = self.walk.takeCoins(snapshot, nowMs: self.nowMs)
+            if let shown = self.reward, shown.walkId != self.walk.snapshot?.walkId { self.reward = nil }
             self.save()
+            // Before the coin tap, so that a check-in or arrival it brings on is the one tap.
             self.refresh()
+            if coins > 0 { self.earned(coins, walkId: snapshot.walkId) }
         }
     }
 
@@ -236,6 +315,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         fix = Fix(latitude: latest.coordinate.latitude, longitude: latest.coordinate.longitude,
                   accuracy: latest.horizontalAccuracy, time: latest.timestamp)
         course = latest.speed > 0.5 && latest.course >= 0 ? latest.course : nil
+        speed = latest.speed >= 0 ? latest.speed : nil
         refresh()
     }
 
