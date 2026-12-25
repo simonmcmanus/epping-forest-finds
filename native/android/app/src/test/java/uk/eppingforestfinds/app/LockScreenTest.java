@@ -229,4 +229,17 @@ public class LockScreenTest {
         controller.stopWalk();
         assertNothingLeft();
     }
+
+    @Test
+    public void withWalkCheckInsBlockedTheFinishedWalkStillReplacesItsCard() {
+        NotificationManager manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+        manager.getNotificationChannel("checkin").setImportance(NotificationManager.IMPORTANCE_NONE);
+        controller.setAppVisible(false);
+        startWalk();
+        for (double lat : new double[] {51.66, 51.67}) {
+            for (int i = 0; i < 4; i++) fix(lat);
+        }
+        assertEquals("Walk complete", title(card()));
+        assertEquals("lockscreen", card().getChannelId());
+    }
 }

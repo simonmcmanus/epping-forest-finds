@@ -47,7 +47,11 @@ final class LockNotifications {
 
     /** False when the person has turned the card's channel off. A channel not made yet is allowed. */
     static boolean channelAllowed(Context context) {
-        NotificationChannelCompat channel = NotificationManagerCompat.from(context).getNotificationChannelCompat(CHANNEL);
+        return allowed(NotificationManagerCompat.from(context), CHANNEL);
+    }
+
+    private static boolean allowed(NotificationManagerCompat manager, String id) {
+        NotificationChannelCompat channel = manager.getNotificationChannelCompat(id);
         return channel == null || channel.getImportance() != NotificationManagerCompat.IMPORTANCE_NONE;
     }
 
@@ -68,7 +72,9 @@ final class LockNotifications {
     }
 
     Notification build(LockCard card, boolean alert) {
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, alert ? CHECK_IN_CHANNEL : CHANNEL)
+        // Android drops a post on a blocked channel, which would leave the old card up.
+        String channel = alert && allowed(manager, CHECK_IN_CHANNEL) ? CHECK_IN_CHANNEL : CHANNEL;
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_forest)
                 .setColor(ContextCompat.getColor(context, R.color.lockscreen_done))
                 .setContentTitle(card.title)
