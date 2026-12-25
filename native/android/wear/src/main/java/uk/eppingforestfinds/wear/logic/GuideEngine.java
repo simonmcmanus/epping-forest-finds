@@ -260,7 +260,8 @@ public final class GuideEngine {
         if (!Reach.isTrusted(in.fix, in.nowMs)) return new Screen(Screen.Kind.NEARBY_LOCATING);
         List<NearbyItem> items = nearby(in);
         if (items.isEmpty() && !source.isReady()) return new Screen(Screen.Kind.NEARBY_LOCATING);
-        NearbyGuide.Sight sight = finds.look(items, in.fix, in.nowMs);
+        NearbyGuide.Sight sight = finds.look(items, in.fix, in.nowMs,
+                tree -> source.treeCoins(tree, widgetState));
         if (sight.tap && in.active) buzz(Buzz.Kind.ARRIVED, in.nowMs);
         if (sight.kind == NearbyGuide.Kind.NOTHING) return new Screen(Screen.Kind.NEARBY_NOTHING);
         Screen out = new Screen(sight.kind == NearbyGuide.Kind.AT ? Screen.Kind.NEARBY_ARRIVED : Screen.Kind.NEARBY_FIND);

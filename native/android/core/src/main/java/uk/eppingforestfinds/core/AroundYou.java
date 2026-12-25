@@ -122,7 +122,12 @@ public final class AroundYou {
 
     /** What a verify of this find pays this reader: coins are for walks members, once a tree. */
     static int coins(WidgetData.Item item, GuideState state) {
-        return state != null && state.walksMember && item.isTree() && !state.verifiedTrees.contains(item.key) ? TREE_COINS : 0;
+        return item.isTree() ? treeCoins(item.key, state) : 0;
+    }
+
+    /** As {@link #coins}, for a tree known by its key alone. */
+    static int treeCoins(String key, GuideState state) {
+        return state != null && state.walksMember && !state.verifiedTrees.contains(key) ? TREE_COINS : 0;
     }
 
     private static WidgetModel.Row linkRow(String icon, String title, String detail, String path) {

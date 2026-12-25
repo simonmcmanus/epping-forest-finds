@@ -18,6 +18,11 @@ public interface NearbySource {
         return true;
     }
 
+    /** What a verify of a tree pays as things stand, for one held after it has left the list. */
+    default int treeCoins(NearbyItem tree, String widgetState) {
+        return tree.coins;
+    }
+
     /** The tree standing at a picked place, which carries its tag and coins; null when the source has none there. */
     default NearbyItem treeAt(double lat, double lon, String widgetState, long nowMs) {
         return AlsoNear.treeAt(near(lat, lon, widgetState, nowMs), lat, lon);

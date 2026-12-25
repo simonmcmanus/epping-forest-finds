@@ -18,7 +18,7 @@ public class NearbyGuideTest {
     private final NearbyGuide guide = new NearbyGuide();
 
     private NearbyGuide.Sight look(List<NearbyItem> items, Fix fix) {
-        return guide.look(items, fix, NOW);
+        return guide.look(items, fix, NOW, tree -> tree.coins);
     }
 
     @Test

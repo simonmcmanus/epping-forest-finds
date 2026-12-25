@@ -40,6 +40,11 @@ public final class CoreNearbySource implements NearbySource {
     }
 
     @Override
+    public int treeCoins(NearbyItem tree, String widgetState) {
+        return nearby.treeCoins(tree.id, widgetState);
+    }
+
+    @Override
     public NearbyItem treeAt(double lat, double lon, String widgetState, long nowMs) {
         Nearby.Near tree = nearby.treeAt(lat, lon, AlsoNear.SAME_PLACE_METRES);
         return tree == null ? null : item(tree.item, widgetState);

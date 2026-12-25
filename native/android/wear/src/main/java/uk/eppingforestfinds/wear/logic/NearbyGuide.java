@@ -3,6 +3,7 @@ package uk.eppingforestfinds.wear.logic;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 /** Which nearby find has the screen, and arriving at it (NearbyLogic.swift). */
 public final class NearbyGuide {
@@ -30,8 +31,11 @@ public final class NearbyGuide {
     private NearbyItem at;
     private final Set<String> tapped = new HashSet<>();
 
-    /** {@code items} are the source's, best first: a tree at hand comes first, else the best ranked. */
-    public Sight look(List<NearbyItem> items, Fix fix, long nowMs) {
+    /**
+     * {@code items} are the source's, best first: a tree at hand comes first, else the best ranked. {@code coins} says
+     * what a tree pays now.
+     */
+    public Sight look(List<NearbyItem> items, Fix fix, long nowMs, ToIntFunction<NearbyItem> coins) {
         if (!Reach.isTrusted(fix, nowMs)) return new Sight(Kind.LOCATING, null, 0, false);
         if (items.isEmpty()) return new Sight(Kind.NOTHING, null, 0, false);
         // Only a good fix says the walker is there.
@@ -48,7 +52,10 @@ public final class NearbyGuide {
             if (at != null && item.id.equals(at.id)) held = item;
         }
         // The list holds only the nearest tree: a neighbour taking its place does not mean the walker has left this one.
-        if (held == null && at != null && at.isTree && items.stream().anyMatch(item -> item.isTree)) held = at;
+        if (held == null && at != null && at.isTree && items.stream().anyMatch(item -> item.isTree)) {
+            // It may have been verified on the phone since it was last listed.
+            held = at.withCoins(coins.applyAsInt(at));
+        }
         if (held != null) {
             double metres = fix.metresTo(held.lat, held.lon);
             if (metres <= LEAVE_METRES && (held.isTree || tree == null)) {

@@ -102,6 +102,11 @@ public final class WatchNearby {
         return AroundYou.coins(item, state(widgetState));
     }
 
+    /** As {@link #coins}, for a tree no longer listed. */
+    public int treeCoins(String key, String widgetState) {
+        return AroundYou.treeCoins(key, state(widgetState));
+    }
+
     private GuideState state(String json) {
         if (!Objects.equals(json, stateJson)) {
             stateJson = json;

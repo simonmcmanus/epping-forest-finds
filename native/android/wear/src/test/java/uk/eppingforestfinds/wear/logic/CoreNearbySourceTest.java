@@ -46,4 +46,38 @@ public class CoreNearbySourceTest {
         source.near(51.6592, 0.0495, noTrees, 0);
         assertEquals("9931", source.treeAt(51.6592, 0.0495, noTrees, 0).tag);
     }
+
+    @Test
+    public void aTreeArrivedAtStopsOfferingCoinsWhenVerifiedAfterANeighbourHasTakenItsPlace() {
+        // 17 m apart; the register also puts some trees on one and the same spot.
+        String trees = "{\"items\":[" + beech("tree:a", Samples.lat(0)) + "," + beech("tree:twin", Samples.lat(0)) + ","
+                + beech("tree:b", Samples.lat(17)) + "]}";
+        GuideEngine engine = new GuideEngine(new CoreNearbySource(new WatchNearby(
+                path -> path.equals("widget-data.json") ? "{\"items\":[],\"treeCells\":[\"5165_5\"]}" : trees,
+                Runnable::run, () -> {})), new WalkState());
+        engine.widgetState = MEMBER;
+        Screen arrived = engine.refresh(inputs(Samples.at(-2)));
+        assertEquals(2, arrived.item.coins);
+        String id = arrived.item.id;
+        assertEquals(id, engine.refresh(inputs(Samples.at(12))).item.id);
+        engine.widgetState = "{\"filters\":[\"trees\"],\"walksMember\":true,\"verifiedTrees\":[\"" + id + "\"]}";
+        Screen held = engine.refresh(inputs(Samples.at(12)));
+        assertEquals(Screen.Kind.NEARBY_ARRIVED, held.kind);
+        assertEquals(id, held.item.id);
+        assertEquals(0, held.item.coins);
+    }
+
+    private static String beech(String key, double lat) {
+        return "{\"key\":\"" + key + "\",\"kind\":\"tree\",\"name\":\"Common Beech\",\"lat\":" + lat
+                + ",\"lon\":" + Samples.LON + ",\"filter\":\"trees\"}";
+    }
+
+    private static GuideEngine.Inputs inputs(Fix fix) {
+        GuideEngine.Inputs in = new GuideEngine.Inputs();
+        in.fix = fix;
+        in.access = GuideEngine.Access.GRANTED;
+        in.active = true;
+        in.nowMs = Samples.NOW;
+        return in;
+    }
 }

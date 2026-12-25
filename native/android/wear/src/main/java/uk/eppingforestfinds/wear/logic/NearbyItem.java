@@ -28,6 +28,10 @@ public final class NearbyItem {
         this.coins = coins;
     }
 
+    NearbyItem withCoins(int now) {
+        return now == coins ? this : new NearbyItem(id, name, icon, lat, lon, isTree, tag, now);
+    }
+
     @Override
     public boolean equals(Object other) {
         if (!(other instanceof NearbyItem)) return false;
