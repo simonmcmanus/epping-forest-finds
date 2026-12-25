@@ -11650,6 +11650,26 @@ test("backgrounding the page drops lost fingers and drag flags during a free pan
   app.state.freePanPivotRelease = null;
 });
 
+test("a pinch that spreads and carries its middle past the tap slop in one sample pans only by what is past it", () => {
+  setUpWheelNearby(app);
+  const landed = { x: 100, y: 100 };
+  const moved = { x: 160, y: 100 };
+  try {
+    app.startFreePanPinch("gesture", landed, 1);
+    assert.equal(app.state.freePanPinch.waiting, true, "sanity: resting fingers have not taken the map yet");
+    const slop = 10 * app.pixelRatio();
+    const ground = app.screenToWorld(landed.x + slop, landed.y);
+    app.applyFreePanPinch(1.5, moved);
+    const now = app.worldToScreen(ground);
+    assert.ok(Math.hypot(now.x - moved.x, now.y - moved.y) < 1e-6,
+      `the ground a slop along the way is under the fingers' middle, not ${Math.hypot(now.x - moved.x, now.y - moved.y)}px off`);
+  } finally {
+    app.endAllZoomGestures({ dropPointers: true });
+    app.endFreePan();
+    app.state.freePanPivotRelease = null;
+  }
+});
+
 test("a repeated gesturestart during a Safari free-pan pinch re-bases it from the current camera", () => {
   setUpWheelNearby(app);
   const point = { x: 100, y: 100 };

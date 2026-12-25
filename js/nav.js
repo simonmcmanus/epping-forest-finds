@@ -3704,8 +3704,7 @@ function freePanPinchMoved(pinch, ratio, point) {
 }
 
 // The slop a waiting pinch crossed told it from a resting hand, so it is not then zoomed or panned in one step: only
-// what is past it applies, as with a finger drag. A pinch that has also carried its middle past the slop keeps the
-// anchor where it landed.
+// what is past it applies, to the spread and to the fingers' middle alike, as with a finger drag.
 function spendPinchSlop(pinch, ratio, point) {
   const grown = (ratio - 1) * pinch.span;
   const pinched = Math.abs(grown) > TOUCH_TAP_SLOP_PX;
@@ -3715,7 +3714,7 @@ function spendPinchSlop(pinch, ratio, point) {
   const carried = Math.hypot(dx, dy);
   const reach = TOUCH_TAP_SLOP_PX * pixelRatio();
   if (carried <= reach) pinch.from = point;
-  else if (!pinched) pinch.from = { x: pinch.from.x + (dx / carried) * reach, y: pinch.from.y + (dy / carried) * reach };
+  else pinch.from = { x: pinch.from.x + (dx / carried) * reach, y: pinch.from.y + (dy / carried) * reach };
 }
 
 function applyFreePanPinch(ratio, point) {

@@ -2499,7 +2499,10 @@ test.describe("Free pan on a selected place", () => {
     const centre = await mid(0, 0);
     const world = await page.evaluate((c) => { const p = canvasPoint({ clientX: c.x, clientY: c.y }); return screenToWorld(p.x, p.y); }, centre);
     await touch([["pointerdown", 6101, -30, 0], ["pointerdown", 6102, 30, 0]]);
-    await touch([["pointermove", 6102, 60, 0], ["pointermove", 6101, -60, 0], ["pointermove", 6102, 90, 0], ["pointermove", 6101, -90, 0]]);
+    // A touch screen reports each finger in turn a few px at a time, so their middle never strays far from where it was.
+    const spread = [];
+    for (let x = 33; x <= 90; x += 3) spread.push(["pointermove", 6102, x, 0], ["pointermove", 6101, -x, 0]);
+    await touch(spread);
     await waitForFrames(page, 3);
     expect(await page.evaluate((sc) => ({ big: state.viewport.scale > sc * 1.5, free: state.freePan }), before)).toEqual({ big: true, free: true });
     const dpr = await page.evaluate(() => pixelRatio());
