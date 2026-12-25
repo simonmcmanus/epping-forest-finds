@@ -83,8 +83,13 @@ async function openSettled(page) {
   await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
   await expect(robin(page)).not.toHaveClass(/is-arriving/);
   await waitForUiToSettle(page);
-  // The page's clock also runs by itself, so a slow run can be most of the way to the first visit, or past it, by now.
-  // A visit that was due starts its count again here, and only fastForward brings it on.
+  await restartVisitSchedule(page);
+}
+
+// The page's clock also runs by itself, so a slow run can be most of the way to the first visit, or past it, by now.
+// A visit that was due starts its count again here, and only fastForward brings it on.
+// A visit already in flight is ended first, so the robin is back on its perch.
+async function restartVisitSchedule(page) {
   await page.evaluate(() => {
     if (!christmasRobin.timer) return; // never scheduled: leave that for the test to find
     christmasRobinEndVisit();
@@ -525,9 +530,13 @@ test("the robin still moves off a button that is only restyled into view just af
   await open(page, { timers: true });
   await waitForUiToSettle(page);
   await expectPerched(page);
-  const usual = await robin(page).boundingBox();
   // The page's clock stops, so "just after it has looked" is exact however busy the machine is.
   await page.clock.pauseAt(new Date(IN_SEASON.getTime() + 600_000));
+  // Moving the clock on can start a title visit (it is due by then), which takes the robin off its perch.
+  // The visit is ended and counted again as openSettled does, so the robin is perched again before it is measured.
+  await restartVisitSchedule(page);
+  await expectPerched(page);
+  const usual = await robin(page).boundingBox();
   await page.evaluate((box) => {
     const button = document.createElement("button");
     button.id = "inTheWay";
