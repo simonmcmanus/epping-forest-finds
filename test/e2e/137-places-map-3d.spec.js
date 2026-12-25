@@ -3626,7 +3626,7 @@ test.describe("The 3D Places map shows the way to a place", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a drag takes the map: it neither turns nor follows until the pill brings it back, or the reader walks on", async ({ page, context, isMobile }) => {
+  test("a drag takes the map: it neither turns nor follows until the pill brings it back, or the reader walks on", async ({ page, context }) => {
     const errors = await openWay(page, { heading: 90 });
     await expect(pill(page)).toBeHidden();
     const { x, y } = onTheMap(page);
