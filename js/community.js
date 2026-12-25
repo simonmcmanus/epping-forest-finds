@@ -3318,7 +3318,7 @@ async function communityAdoptServerReports(deviceId) {
   const local = {};
   for (const r of data.reports) {
     // The same slot rule as the log merge, so a confirmation never takes the place of a verify of the same tree.
-    const key = r.target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(r.target) : r.target || (r.tagNumber ? communityNewTreeKey(local, r.tagNumber) : null);
+    const key = r.target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(r.target) : r.target || (r.tagNumber ? communityNewTreeKey({ ...communityReadLocal(), ...local }, r.tagNumber) : null);
     if (!key || local[key]) continue;
     local[key] = { id: r.id, status: r.status, ts: r.ts, lat: r.lat, lon: r.lon, counted: true, ...(r.kind === "place" ? { kind: "place" } : {}), ...(r.tagNumber ? { name: `Tree ${r.tagNumber}` } : {}) };
   }
@@ -3638,6 +3638,8 @@ function communityKnownTreeForTag(tag) {
 }
 // The device's record key for a new tree: the one it already holds for that tag, however many zeros were typed.
 function communityNewTreeKey(local, tag) {
+  // A device can hold both spellings, so the record under this exact one comes first.
+  if (Object.prototype.hasOwnProperty.call(local, `new:${tag}`)) return `new:${tag}`;
   const wanted = normalizeTreeNumber(tag);
   const held = Object.keys(local).find((key) => key.startsWith("new:") && !key.includes(",") && normalizeTreeNumber(key.slice(4)) === wanted);
   return held || `new:${tag}`;

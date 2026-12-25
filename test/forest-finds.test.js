@@ -31713,6 +31713,24 @@ test("a device's own log keeps one entry for a new tree however many zeros its r
   assert.deepEqual(Object.keys(merged), ["new:04821"]);
 });
 
+test("a device holding both spellings of a tag keeps each report once when the log refreshes", () => {
+  const app = loadAppForTests();
+  const local = {
+    "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1, name: "Tree 04821" },
+    "new:4821": { id: "report-zero-0002", status: "NEW_TREE", ts: 2, name: "Tree 4821" },
+  };
+  const merged = app.communityMergeRemoteReports(local, [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }]).local;
+  assert.deepEqual(Object.values(merged).map((entry) => entry.id).sort(), ["report-zero-0001", "report-zero-0002"]);
+});
+
+test("restoring a report typed without the zero does not add a second row beside the device's own", async () => {
+  const app = loadAppForTests({ localStorage: { "ff-community-local-v1": JSON.stringify({ "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1 } }) } });
+  app.navigator.onLine = true;
+  app.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => ({ generatedAt: 1, reports: [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }] }) }));
+  await app.communityAdoptServerReports("restored-device-1");
+  assert.deepEqual(Object.keys(app.communityReadLocal()), ["new:04821"]);
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
