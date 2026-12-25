@@ -389,22 +389,22 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   const apart = spaced?.trees || treeGap(shown, ppu);
   /* from close to it is soft at its edge: three of them, one in the other */
   for (const [large, dark] of strew ? [[1.3, 0.1], [1, 0.12], [0.66, 0.14]] : [[1, 0.3 - 0.08 * calm]]) {
-  const r = treeSize(apart) * 0.27 * large;
-  g.fillStyle = `rgba(22,40,20,${dark})`;
-  g.beginPath();
-  for (let i = 0; i < w.n; i++) {
-    if (i % 400 === 399) await some();
-    if (w.gap[i] < apart || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
-    /* none for a tree that a herd has had cleared away */
-    if (t.keeps && !t.keeps(w.x[i], w.y[i], treeSize(apart))) continue;
-    /* `shade`: how large it is against the others, 0 for one that has made way (story/) */
-    const wide1 = r * (t.shade ? t.shade(w.x[i], w.y[i]) : 1);
-    if (!wide1) continue;
-    const [x, y] = [w.x[i] + wide1 * 0.42, w.y[i]];
-    g.moveTo(x + wide1, y);
-    g.ellipse(x, y, wide1, wide1 * 0.5, 0.1, 0, 7);
-  }
-  if (strew) g.fill();
+    const r = treeSize(apart) * 0.27 * large;
+    g.fillStyle = `rgba(22,40,20,${dark})`;
+    g.beginPath();
+    for (let i = 0; i < w.n; i++) {
+      if (i % 400 === 399) await some();
+      if (w.gap[i] < apart || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
+      /* none for a tree that a herd has had cleared away */
+      if (t.keeps && !t.keeps(w.x[i], w.y[i], treeSize(apart))) continue;
+      /* `shade`: how large it is against the others, 0 for one that has made way (story/) */
+      const wide1 = r * (t.shade ? t.shade(w.x[i], w.y[i]) : 1);
+      if (!wide1) continue;
+      const [x, y] = [w.x[i] + wide1 * 0.42, w.y[i]];
+      g.moveTo(x + wide1, y);
+      g.ellipse(x, y, wide1, wide1 * 0.5, 0.1, 0, 7);
+    }
+    if (strew) g.fill();
   }
   /* and under the single trees of the open land that stand live on the painting of all of it (woods.js) */
   if (spaced && t.sketch) {
