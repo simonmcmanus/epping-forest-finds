@@ -291,7 +291,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Nature, food, history | Take turns, 5 seconds each, and light their kind on the map |
 | Train | Rides from Leytonstone to Woodford in 8 seconds, naming the next stop, and stands there |
 | Woodford, Loughton | Take turns, 5 seconds each, seen from so near that the edges of the town go past the clear part of the screen |
-| Veteran trees | The camera goes over the trees for 9 seconds |
+| Veteran trees | The camera glides low over the woods between High Beach and Loughton Camp for 14 seconds, at one pace until it comes to rest at the end: single trees from side to side, with no edge of the land and no sky in view |
 | Tag 6664 | The number is typed in, the record fills in and the coin is paid, in 4.2 seconds |
 | Longhorns | The camera goes slowly round the herd for 9 seconds |
 | Walks | The three walks on the tiles take turns, 7 seconds each. Only the walk that is on is drawn |
