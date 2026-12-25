@@ -83,6 +83,8 @@ const placesMap3d = {
   // The way to the place that is open, as the 3D map was last told it (placesMapGuide), and since when, and from where, the reader has left
   // alone a map that they had moved away from it (placesMapWalkedOn).
   guide: null, nudge: null,
+  // A sensor has said how the phone is held (placesMapLean).
+  lifts: false,
   // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
   aside: "",
   // Pointers down anywhere on the page.
@@ -511,10 +513,17 @@ function placesMapRoute(points) {
   }
   return runs;
 }
+// How far the phone is lifted, as the 2D map leans back with it: 0 lying flat to 1. Null without a sensor that says so.
+function placesMapLean() {
+  const s = placesMap3d;
+  s.lifts = s.lifts || state.tiltBetaSensor > 0;
+  if (!s.lifts) return null;
+  return Math.min(1, tiltRotateXDeg() / (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()));
+}
 // What the 3D map needs to show the reader the way to the place that is open, as the 2D map does; it asks once a frame. `you`: where
 // they are, null when that is not on this town's land. `way`: what is drawn of the route after them, up to the place, the same array for as
 // long as it is the same route. `heading`: what the map is turned to in degrees, as the 2D map would be just now, or null without a
-// trusted compass. Null with no directions to give. Behind Settings and the like it stays as it was.
+// trusted compass, and `lean`: how far back it leans (placesMapLean). Null with no directions to give. Behind Settings and the like it stays as it was.
 function placesMapGuide() {
   const s = placesMap3d;
   if (!placesMapGuides()) return null;
@@ -532,6 +541,7 @@ function placesMapGuide() {
     ...s.guide,
     you: point && pointInTown(loadedTownBySlug(slug), longitude, latitude) ? [longitude, latitude] : null,
     heading: selectedNavigationHeadingUpActive() ? state.compassHeading : null,
+    lean: placesMapLean(),
   };
   return s.guide;
 }

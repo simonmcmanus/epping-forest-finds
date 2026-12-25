@@ -776,7 +776,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* what is going to be seen: on the way to one place that is what is seen from there */
   const goal = () => (flight?.low && visit ? to : view);
   /* it turns with the reader, or is about to: what is in view now is not what is in a moment */
-  const turning = () => !!told && told.heading !== null && !visit.free;
+  const turning = () => !!visit && !!told && told.heading !== null && !visit.free;
   /* the ground in the clear part of the screen, and a little round it */
   function inView(more) {
     const a = area();
@@ -1173,7 +1173,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const a = area();
     const edge = Math.min(a.w, a.h) * CLEAR[0] + CLEAR[1];
     const f = size().h / (2 * TAN);
-    const pitch = (d) => leans(d + S.lift / Math.sin(LEAN), 0);
+    /* lifted, the phone leans it back as far as a hand could from this far, and laid flat it looks as nearly straight down */
+    const { lean } = told;
+    const bent = (d, k) => (k === null ? leans(d + S.lift / Math.sin(LEAN), 0) : lerp(HIGH, lerp(...LOW, nearness(d + S.lift / Math.sin(LEAN))), k));
+    /* a phone that has only now said how it is held takes the view there softly */
+    if (before && (before.lean === null) !== (lean === null)) visit.bend += bent(visit.tall, before.lean) - bent(visit.tall, lean);
+    visit.bend = Math.abs(visit.bend) < 1e-4 || calm() ? 0 : visit.bend * Math.exp(-5 * dt);
+    const pitch = (d) => bent(d, lean) + visit.bend;
     const lens = {
       f,
       pitch,
@@ -2800,7 +2806,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const from = visit;
       reset();
       grip.clear();
-      visit = { p: m ? m.p : xy(lon, lat), m, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false };
+      visit = { p: m ? m.p : xy(lon, lat), m, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
       leader.forget();
       frame();
       const [a, b] = [under0(view), under0(to)];
