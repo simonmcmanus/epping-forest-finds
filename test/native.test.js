@@ -986,7 +986,7 @@ test("cancelling from the app stops waiting, and offline there is no browser to 
 test("the bearer token goes only to the endpoints that read the session, on the API origin", async () => {
   const { window, inits } = withAuth({ stored: SIGNED_IN });
   await settle();
-  for (const url of ["/api/auth/me", "/api/auth/link", "/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem", "/api/community/report", "/api/cows?center=1,2"]) await window.fetch(url, { headers: { "Content-Type": "application/json" } });
+  for (const url of ["/api/auth/me", "/api/auth/link", "/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem", "/api/community/leaderboard", "/api/community/name", "/api/community/report", "/api/cows?center=1,2"]) await window.fetch(url, { headers: { "Content-Type": "application/json" } });
   await window.fetch("https://evil.example/api/auth/me");
   await window.fetch(`${PRODUCTION_ORIGIN}.evil.example/api/auth/me`);
   await window.fetch("data/trees/index.json");
@@ -997,7 +997,7 @@ test("the bearer token goes only to the endpoints that read the session, on the 
   };
   assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/me`), "Bearer tok.en");
   assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/link`), "Bearer tok.en");
-  for (const url of ["/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem"]) {
+  for (const url of ["/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem", "/api/community/leaderboard", "/api/community/name"]) {
     assert.equal(header(`${PRODUCTION_ORIGIN}${url}`), "Bearer tok.en", url);
   }
   assert.equal(header(`${PRODUCTION_ORIGIN}/api/community/report`) || null, null, "the CORS grant covers Authorization only where the session is read");
@@ -1035,6 +1035,23 @@ test("a token the server rejects, or an account it says is signed out, is discar
   await flaky.window.fetch("/api/auth/me");
   await settle();
   assert.equal(flaky.Native.auth.status, "signedIn", "a server error is not a sign-out");
+});
+
+test("a refused leaderboard or name read keeps the token, so the account check can still say the account was deleted", async () => {
+  for (const path of ["/api/community/leaderboard", "/api/community/name"]) {
+    const { Native, window, inits } = withAuth({ stored: SIGNED_IN, routes: {
+      [`${PRODUCTION_ORIGIN}${path}`]: () => jsonResponse(401, {}),
+      [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => jsonResponse(200, { signedIn: false, accountDeleted: true }),
+    } });
+    await settle();
+    await window.fetch(path);
+    await settle();
+    assert.equal(Native.auth.status, "signedIn", path);
+    await window.fetch("/api/auth/me");
+    await settle();
+    assert.equal(inits.at(-1).init.headers.Authorization, `Bearer ${SIGNED_IN.token}`, "the account check still carries the token");
+    assert.equal(Native.auth.status, "signedOut");
+  }
 });
 
 test("a token past its expiry is dropped at launch; a live one is restored", async () => {
