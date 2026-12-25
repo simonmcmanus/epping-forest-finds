@@ -6,14 +6,13 @@ import { cutouts } from './cutouts.js';
 import { GONE } from './pace.js';
 import { S } from './settings.js';
 import { KINDS } from './constants.js';
+import { METRE, homesOf, treesOf } from './plan.js';
 import { houseGap, kerb, least, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
 import { box, distLine, inPoly, rnd, smooth } from './util.js';
 
 const MAGIC = 0x31544650;
 const HEAD = 16 + 8 * 4;
-const METRE = 1 / 111.2;
-const gapOf = (v) => 0.04 * Math.exp(v / 64);
 
 /* The file as lists of numbers in map units. Anything that is not such a file is null */
 export function unpack(buffer) {
@@ -49,36 +48,19 @@ export function unpack(buffer) {
   const s = lines(shapes, shapePoints);
   const v = lines(ways, wayPoints);
   const a = lines(areas, areaPoints);
-  for (const key of ['long', 'short', 'an', 'gap', 'from', 'off']) h[key] = new Float32Array(homes);
-  h.kind = new Uint8Array(homes);
-  h.levels = new Uint8Array(homes);
-  h.road = new Uint8Array(homes);
-  for (let j = 0; j < homes; j++, k += 7) {
-    h.long[j] = one[k] * 0.5 * METRE;
-    h.short[j] = one[k + 1] * 0.5 * METRE;
-    h.an[j] = (one[k + 2] / 256) * Math.PI;
-    h.gap[j] = gapOf(one[k + 3]);
-    h.from[j] = (one[k + 4] / 128) * Math.PI;
-    h.off[j] = one[k + 5] / 400;
-    h.kind[j] = one[k + 6] & 3;
-    h.levels[j] = (one[k + 6] >> 2) & 7;
-    h.road[j] = 1 + (one[k + 6] >> 5);
-  }
-  w.gap = new Float32Array(trees);
-  w.kind = new Uint8Array(trees);
-  w.wood = new Uint8Array(trees);
-  for (let j = 0; j < trees; j++, k += 2) {
-    w.kind[j] = one[k] & 7;
-    w.wood[j] = one[k] >> 3;
-    /* a garden's or a street's tree waits until it is seen from nearer than one of the forest's: few of them with the whole
-       town in view, and more than of those from close to */
-    w.gap[j] = w.wood[j] ? gapOf(one[k + 1]) : 0.25 * Math.pow(gapOf(one[k + 1]) / 0.42, 0.5);
-  }
+  const bytes = (each, from = k) => Array.from({ length: each }, (_, b) => (j) => one[from + j * each + b]);
+  homesOf(h, bytes(7));
+  k += homes * 7;
+  treesOf(w, bytes(2));
+  k += trees * 2;
   for (const o of s) [o.kind, o.levels] = [one[k] & 7, one[k++] >> 3];
   for (const o of v) o.kind = one[k++];
   for (const o of a) o.kind = one[k++];
   return { homes: h, trees: w, shapes: s, ways: v, areas: a };
 }
+
+/* the nearest together that the first houses and trees of a town are: SKETCH in scripts/build-places-towns.js */
+export const FIRST = { homes: 0.78, trees: 0.8 };
 
 /* storeys, where the map does not say: house, shop, works, hall */
 const STOREYS = [2, 3, 2.4, 2.6];
@@ -121,14 +103,16 @@ function homesMaterial(uniforms) {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 spot,how,look;uniform float gap,come;uniform vec3 row;uniform vec4 edge;uniform vec2 hub;
+        attribute vec4 spot,how,look;uniform float gap,herd,bed;uniform vec3 row;uniform vec4 edge,meadow[6];
         varying vec3 tint;varying vec3 face;varying float roofed;
         ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}
         vec3 stretched;float tallness;mat2 turned;`)
       .replace('#include <beginnormal_vertex>', `
         float there=smoothstep(gap,gap*1.18,how.y);
-        /* they come up from the middle of the town outwards */
-        float wave=clamp(come*2.2-distance(spot.xy,hub)*.045,0.,1.);there*=wave*wave*(3.-2.*wave)*(1.+.5*sin(wave*3.14159)*(1.-wave));
+        /* the railway is wider from far off than it is, and the houses beside it wait until it has drawn in */
+        there*=smoothstep(bed,bed+.12,fract(look.w)*4.);
+        /* from far off one is as large as a few of them, and would stand in the way of the cows */
+        for(int i=0;i<6;i++)if(meadow[i].w>0.)there*=mix(1.,smoothstep(.6,.8,distance(spot.xy,meadow[i].xy)/meadow[i].z),herd);
         float L=max(spot.z,row.x),D=max(spot.w,min(row.y,L));
         float flat1=step(1.5,look.y);
         tallness=look.z*max(1.,D/spot.w*.85);
@@ -374,7 +358,26 @@ async function lamps(ways, poly, uniforms, turn, beside) {
 
 const cells = KINDS.map((_, i) => [(i % 4) / 4, i < 4 ? 0.5 : 0, 1 / 4, 0.5]);
 
-export function details({ art, groups, base, night, dusk, turn }) {
+/* half as wide as the railway's bed is from far off */
+const BED = 1.55;
+/* how far a place is from the nearest of these stretches of line, no more than counts */
+function offLine(lines, x, y) {
+  let best = 3.96;
+  for (const p of lines) if (x > p.box[0] - best && x < p.box[2] + best && y > p.box[1] - best && y < p.box[3] + best) best = Math.min(best, distLine(x, y, p.p));
+  return best;
+}
+
+export function details({ art, groups, routes, base, night, dusk, turn }) {
+  /* the railway near a town, in short stretches */
+  const rails = (t) => (t.rails ||= routes.flatMap((r) => {
+    const out = [];
+    for (let i = 0; i < r.p.length - 1; i += 6) {
+      const p = r.p.slice(i, i + 7);
+      const b = box(p);
+      if (b[2] > t.box[0] - 4 && b[0] < t.box[2] + 4 && b[3] > t.box[1] - 4 && b[1] < t.box[3] + 4) out.push({ p, box: b });
+    }
+    return out;
+  }));
   const asked = new Map();
   /* the file, or null when it cannot be had: the town then stays as it is from far off, and is asked for again the next time */
   function load(t) {
@@ -398,11 +401,9 @@ export function details({ art, groups, base, night, dusk, turn }) {
     return asked.get(t);
   }
 
-  /* everything that stands on it, not yet to be seen. Resolves once it is in the scene. `turn`: the pace it is made at */
-  async function build(t, turn) {
-    if (t.fine || !t.plan) return;
-    const { homes: h, trees: w, shapes, ways } = t.plan;
-    const shared = { gap: { value: 0.3 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, come: { value: 0 }, hub: { value: new T.Vector2(...t.c) }, dusk };
+  /* the houses and the trees of a plan. From far off a town has the first few of them (sketch.js), and from near all */
+  async function houses(h, t, turn) {
+    const lines = rails(t);
     const g = gable();
     const spot = new Float32Array(h.n * 4);
     const how = new Float32Array(h.n * 4);
@@ -410,16 +411,16 @@ export function details({ art, groups, base, night, dusk, turn }) {
     for (let i = 0; i < h.n; i++) {
       spot.set([h.x[i], h.y[i], h.long[i], h.short[i]], i * 4);
       how.set([h.an[i], h.gap[i], h.from[i], h.off[i]], i * 4);
-      look.set([rnd(h.x[i], h.y[i]), h.kind[i], (h.levels[i] || STOREYS[h.kind[i]]) * STOREY, h.road[i]], i * 4);
+      /* the last: its street's kind, and after the point a quarter of how far off the railway is */
+      look.set([rnd(h.x[i], h.y[i]), h.kind[i], (h.levels[i] || STOREYS[h.kind[i]]) * STOREY, h.road[i] + offLine(lines, h.x[i], h.y[i]) / 4], i * 4);
       if (i % 250 === 249) await turn();
     }
     g.setAttribute('spot', new T.InstancedBufferAttribute(spot, 4));
     g.setAttribute('how', new T.InstancedBufferAttribute(how, 4));
     g.setAttribute('look', new T.InstancedBufferAttribute(look, 4));
-    const homes = new T.Mesh(g, homesMaterial(shared));
-    await turn();
-    const large = new T.Mesh(await larger(shapes, turn), largeMaterial({ dusk }));
-    await turn();
+    return new T.Mesh(g, homesMaterial(sharing(t)));
+  }
+  async function wooded(w, t, turn) {
     const items = [];
     for (let i = 0; i < w.n; i++) {
       const [x, y] = [w.x[i], w.y[i]];
@@ -427,20 +428,45 @@ export function details({ art, groups, base, night, dusk, turn }) {
       items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(x + 3, y) * 0.22, gap: w.gap[i] });
       if (i % 250 === 249) await turn();
     }
-    const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, spread: t.meadows, hub: t.c });
+    const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, spread: t.meadows });
     trees.renderOrder = 2;
-    await turn();
-    const lit = await lamps(ways, t.poly, { dusk, come: { value: 0 }, size: { value: 8 } }, turn, lived(t.plan));
-    lit.renderOrder = 6;
+    /* the wind and a shove go through them as through the trees round its landmarks */
+    for (const k of ['time', 'kick', 'amp', 'from', 'dim']) trees.material.uniforms[k] = t.uniforms[0][k];
+    return trees;
+  }
+  const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, herd: { value: 1 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, meadow: { value: t.meadows }, dusk });
+  function add(t, parts) {
     const sphere = new T.Sphere(new T.Vector3(t.c[0], 1, t.c[1]), t.reach + 4);
-    for (const o of [homes, large, trees, lit]) {
+    for (const o of parts) {
       o.geometry.boundingSphere = sphere;
       o.frustumCulled = true;
       o.visible = false;
       o.castShadow = o.receiveShadow = false;
       groups[t.i].add(o);
     }
-    t.fine = { homes, large, trees, lit, shared, come: 0, gaps: h.gap };
+  }
+  /* the town as it is from far off */
+  async function far(t) {
+    if (t.far) return;
+    const { homes: h, trees: w } = t.sketch;
+    const [homes, trees] = [await houses(h, t, turn), await wooded(w, t, turn)];
+    add(t, [homes, trees]);
+    t.far = { homes, trees, gaps: h.gap };
+  }
+  /* everything that stands on it, not yet to be seen. Resolves once it is in the scene. `turn`: the pace it is made at */
+  async function build(t, turn) {
+    if (t.fine || !t.plan) return;
+    const { homes: h, trees: w, shapes, ways } = t.plan;
+    const homes = await houses(h, t, turn);
+    await turn();
+    const large = new T.Mesh(await larger(shapes, turn), largeMaterial({ dusk }));
+    await turn();
+    const trees = await wooded(w, t, turn);
+    await turn();
+    const lit = await lamps(ways, t.poly, { dusk, come: { value: 0 }, size: { value: 8 } }, turn, lived(t.plan));
+    lit.renderOrder = 6;
+    add(t, [homes, large, trees, lit]);
+    t.fine = { homes, large, trees, lit, gaps: h.gap };
   }
   /* how many of them are shown at this gap: they are in order, the furthest apart first */
   function many(gaps, gap) {
@@ -453,6 +479,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
   }
   return {
     load,
+    far,
     build,
     /* One of each thing that a town is made of, never seen, for the graphics card to make their shaders by. They stay: it
        keeps a shader for as long as something uses it */
@@ -464,30 +491,44 @@ export function details({ art, groups, base, night, dusk, turn }) {
       await build(t, turn);
       return ['homes', 'large', 'trees', 'lit'].map((k) => t.fine[k]);
     },
-    /* `there`, 0 to 1, how much of it is, `ppu` pixels of the page to a map unit, `dpr` pixels of the scene to one of those */
-    show(t, { there, ppu, dpr, lean, tall, breeze }) {
-      const f = t.fine;
-      if (!f) return;
-      const on = there > 0.004;
-      for (const k of ['homes', 'large', 'trees']) f[k].visible = on;
-      f.lit.visible = on && dusk.value > 0.01;
+    /* `there`, 0 to 1: how far the first of its houses and trees, which are all it has from far off, have given way to all of
+       them. As the one becomes the other each shrinks towards its own size, and its neighbours come up between. `ppu`: pixels
+       of the page to a map unit, `dpr` pixels of the scene to one of those, `tall` how much of the town has come up */
+    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim }) {
+      const [f, first] = [t.fine, t.far];
+      if (!f && !first) return;
+      const on = tall > 0.01 && clump > 0;
+      const fine = !!f && there > 0.004;
+      const px = ppu * dpr;
+      for (const k of ['homes', 'large', 'trees']) if (f) f[k].visible = on && fine;
+      if (f) f.lit.visible = on && fine && dusk.value > 0.01;
+      if (first) first.homes.visible = first.trees.visible = on && !fine;
+      t.drawn = null;
       if (!on) return;
-      const gap = houseGap(ppu * dpr);
-      const apart = treeGap(ppu * dpr);
-      f.shared.gap.value = gap;
-      f.shared.row.value.set(...least(gap), rows(gap));
-      f.shared.edge.value.set(kerb(ppu, 1), kerb(ppu, 2), kerb(ppu, 3), kerb(ppu, 4));
-      f.shared.come.value = there;
-      f.homes.geometry.instanceCount = many(f.gaps, gap);
-      f.homes.scale.y = tall;
-      f.large.scale.y = Math.max(0.001, tall * smooth(0.1, 0.7, there) * (1.1 + Math.min(1.1, 7 / ppu)));
-      const u = f.trees.material.uniforms;
-      u.grow.value = tall;
-      u.come.value = there;
+      const from = (gap, least) => {
+        const few = Math.max(gap, least);
+        return fine ? few * Math.pow(gap / few, there) : few;
+      };
+      const gap = from(houseGap(px, ppu), first ? FIRST.homes : 0);
+      const apart = from(treeGap(px, ppu), first ? FIRST.trees : 0);
+      const { shared } = t;
+      shared.gap.value = gap;
+      shared.herd.value = 1 - there;
+      shared.bed.value = BED * slim + gap * 0.25;
+      shared.row.value.set(...least(gap), rows(gap));
+      shared.edge.value.set(kerb(ppu, 1), kerb(ppu, 2), kerb(ppu, 3), kerb(ppu, 4));
+      const now = fine ? f : first;
+      now.homes.geometry.instanceCount = many(now.gaps, gap);
+      now.homes.scale.y = tall;
+      const u = now.trees.material.uniforms;
+      u.grow.value = tall * clump;
       u.apart.value = apart;
       u.bulk.value = treeSize(apart);
       u.lean.value = lean;
-      u.sway.value = breeze ? S.sway * 0.6 : 0;
+      u.sway.value = breeze ? S.sway * (fine ? 0.6 : 1) : 0;
+      t.drawn = { houses: now.homes.geometry.instanceCount, apart: gap };
+      if (!fine) return;
+      f.large.scale.y = Math.max(0.001, tall * smooth(0.1, 0.7, there) * (1.1 + Math.min(1.1, 7 / ppu)));
       f.lit.material.uniforms.come.value = smooth(0.5, 1, there);
       f.lit.material.uniforms.size.value = Math.max(5, Math.min(90, ppu * 0.42)) * dpr;
     },

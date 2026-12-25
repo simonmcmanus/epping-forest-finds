@@ -140,41 +140,27 @@ export async function country(scene, aniso, turn) {
   };
 }
 
-function housePieces() {
-  const walls = new T.BoxGeometry(1.25, 0.72, 0.95).toNonIndexed();
-  walls.translate(0, 0.36, 0);
-  const roof = new T.CylinderGeometry(0.001, 0.79, 0.62, 4, 1).toNonIndexed();
-  roof.rotateY(Math.PI / 4);
-  roof.scale(1.24, 1, 0.98);
-  roof.translate(0, 1.03, 0);
-  for (const g of [walls, roof]) g.computeVertexNormals();
-  return [
-    { geometry: walls, colours: ['#ecdcc0', '#f3ead6', '#d9a982', '#c98e6c', '#e8d5b0'] },
-    { geometry: roof, colours: ['#a5553a', '#8d4a35', '#b9664a', '#5e6068', '#77503c'] },
-  ];
-}
-
 /* most herds that can stand on one town: their clearings are drawn by the turf's own shader */
 const MEADOWS = 6;
 /* and most buildings: at night each lights the ground round it */
 const LAMPS = 4;
 
-/* Each town's block of land and its houses: only wanted in the 3D view. The ground's painting is one picture of all of it
+/* Each town's block of land: only wanted in the 3D view. The ground's painting is one picture of all of it
    (`map` small, `sharp` a finer one that comes up through it by `share`), and one finer still of a town on its own
    (t.own, where `box` is the part of the whole it covers). `near` is like that again, of the ground in view from close to. */
 export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
-  /* one pair for all the houses there are */
-  const pieces = housePieces().map((p) => ({ ...p, material: new T.MeshLambertMaterial({ flatShading: true }) }));
   const sides = new T.MeshLambertMaterial({ map: cliff });
   async function make(t) {
     const turf = new T.MeshLambertMaterial({ map: blank });
     t.meadows = Array.from({ length: MEADOWS }, () => new T.Vector4());
     t.lamps = Array.from({ length: LAMPS }, () => new T.Vector4());
+    t.feet = Array.from({ length: LAMPS }, () => new T.Vector4());
     t.own = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 } };
     turf.onBeforeCompile = (s) => {
       s.uniforms.grain = { value: grain };
       s.uniforms.meadow = { value: t.meadows };
       s.uniforms.lamp = { value: t.lamps };
+      s.uniforms.foot = { value: t.feet };
       s.uniforms.sharp = sharp.map;
       s.uniforms.share = sharp.share;
       s.uniforms.own = t.own.map;
@@ -186,7 +172,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near;uniform float share,ownShare,nearShare;uniform vec4 ownBox,nearBox,meadow[${MEADOWS}],lamp[${LAMPS}];`,
+          `#include <common>\nuniform sampler2D grain,sharp,own,near;uniform float share,ownShare,nearShare;uniform vec4 ownBox,nearBox,meadow[${MEADOWS}],lamp[${LAMPS}],foot[${LAMPS}];`,
         )
         .replace(
           '#include <emissivemap_fragment>',
@@ -211,6 +197,10 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
             float t=clamp((length(d)/m.z-.45)/.55,0.,1.),a=m.w*(t<.7?mix(.95,.7,t/.7):mix(.7,0.,(t-.7)/.3));
             vec3 k=mix(vec3(.69,.804,.424),vec3(.643,.776,.4),min(1.,t/.7));
             diffuseColor.rgb=pow(mix(pow(diffuseColor.rgb,vec3(1./2.2)),k,a),vec3(2.2));}
+          /* the shadow at the foot of a building, which goes and shrinks with it */
+          for(int i=0;i<${LAMPS};i++){vec4 m=foot[i];if(m.w<=0.)continue;
+            vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x-m.z*.3,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.5;
+            float k=1.-clamp(length(d)/m.z,0.,1.);diffuseColor.rgb*=1.-m.w*k*k*(3.-2.*k);}
           float gn=texture2D(grain,gq/3.1).r*.6+texture2D(grain,gq/1.13).r*.4;diffuseColor.rgb*=.62+gn*.78;`,
         );
     };
@@ -221,46 +211,13 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
     groups[t.i].add(t.mesh);
     await turn();
 
-    t.solid = t.homes.length
-      ? pieces.map(({ geometry, colours, material }) => {
-          const I = new T.InstancedMesh(geometry, material, t.homes.length);
-          t.homes.forEach((q, i) => I.setColorAt(i, colour.set(colours[Math.floor(q.k * 997) % 5])));
-          I.castShadow = I.receiveShadow = true;
-          I.visible = false;
-          groups[t.i].add(I);
-          return I;
-        })
-      : [];
-    build(t);
+    /* none of its cows' clearings is there yet */
+    for (const m of t.meadows) m.set(0, 0, 1, 0);
+    t.laid = true;
     await turn();
   }
-  return {
-    make,
-    /* at night there is somebody in */
-    light(night) {
-      pieces[0].material.emissive.setRGB(0.3 * night, 0.17 * night, 0.055 * night);
-      pieces[1].material.emissive.setRGB(0.03 * night, 0.026 * night, 0.026 * night);
-    },
-  };
+  return { make };
 }
-const matrix = new T.Matrix4();
-const colour = new T.Color();
-const turn3 = new T.Quaternion();
-const spot = new T.Vector3();
-const size = new T.Vector3();
-/* put every house in its place; one that is in a herd's way has no size */
-export function build(t) {
-  for (const I of t.solid || []) {
-    t.homes.forEach((q, i) => {
-      matrix.compose(spot.set(q.x, 0, q.y), turn3.setFromAxisAngle(UP, q.an), size.setScalar(q.up ? 0.72 + q.k * 0.26 : 0));
-      I.setMatrixAt(i, matrix);
-    });
-    I.instanceMatrix.needsUpdate = true;
-  }
-  if (!t.meadows) return;
-  t.meadows.forEach((m) => m.set(0, 0, 1, 0));
-}
-
 /* one town's trees and buildings, which stand on its own page too */
 export function standing(t, { W, art, sizes, group, night }) {
   t.trees = cutouts(art.texture('trees'), t.wood, { sway: S.sway, night });

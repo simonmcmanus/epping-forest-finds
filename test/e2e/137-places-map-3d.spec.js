@@ -847,7 +847,39 @@ const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 test.describe("The 3D Places map in the reader's hands", () => {
   test.use({ deviceScaleFactor: 1 });
 
-  // The large trees and houses that stand for a town from far off must not stand there waiting for the real ones.
+  // The houses seen from far off are the first of those seen from near, so there is never a moment without any, and none is
+  // swapped for others: each draws in as its neighbours come up between.
+  test("a town has its houses in every frame of the way in and of the way back, more of them and closer together the nearer it is", async ({ page }) => {
+    const errors = await openMoving(page, "/places/", { made: "forest" });
+    const frames = async (n, over) => {
+      const seen = [];
+      for (let i = 0; i < n; i += 1) {
+        await page.clock.fastForward(17);
+        seen.push(await page.evaluate(() => {
+          const { towns, streets, moving } = placesMap3d.map.state;
+          const mine = (town) => town.slug === "loughton";
+          return { ...towns.find(mine), all: streets.find(mine)?.there === 1, moving };
+        }));
+        if (over(seen.at(-1))) break;
+      }
+      return seen;
+    };
+    await tapTown(page);
+    const inward = await frames(300, (now) => now.all);
+    expect(inward[0].houses).toBeGreaterThan(150);
+    expect(inward.at(-1).houses).toBeGreaterThan(inward[0].houses * 2.5);
+    inward.slice(1).forEach((now, i) => {
+      expect(now.houses, `frame ${i + 1}`).toBeGreaterThanOrEqual(inward[i].houses);
+      expect(now.apart / inward[i].apart, `frame ${i + 1}: from ${inward[i].apart} to ${now.apart}`).toBeGreaterThan(0.85);
+    });
+    await page.evaluate(() => history.back());
+    const outward = await frames(300, (now) => !now.moving);
+    expect(outward.at(-1).houses).toBe(inward[0].houses);
+    outward.slice(1).forEach((now, i) => expect(now.houses, `frame ${i + 1} back`).toBeGreaterThanOrEqual(inward[0].houses));
+    expect(errors).toEqual([]);
+  });
+
+  // They must not be waited for with nothing changing on the screen.
   test("a town that is tapped has its streets coming up before the camera has landed on it @desktop", async ({ page }) => {
     const errors = await openMoving(page, "/places/", { made: "forest" });
     await tapTown(page);
@@ -1751,16 +1783,19 @@ test.describe("The 3D Places map from close to on a sharp display", () => {
     expect(asked).toEqual([]);
   });
 
-  test("the large trees that stand for a wood where a town's own cannot be fetched have their large picture once it rests by them, and a building that is drawn no larger than its own does not", async ({ page }) => {
+  test("the few trees that a town has where its own cannot be fetched have their large picture once it rests right by them, and a building that is drawn no larger than its own does not", async ({ page }) => {
     const asked = largeOnes(page);
     await page.route("**/places-map/towns/*.bin", (route) => route.abort());
     await openMoving(page, "/places/");
     expect(asked).toEqual([]);
-    await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 20);
+    const { at } = (await spotsOf(page))["lopping-hall"];
+    await comeIn(page, at, 18);
     await film(page, (now) => !now.moving, 200, 17);
-    expect(asked).toEqual([]);
     await page.clock.resume();
     await restsWithin(page, 30);
+    expect(asked).toEqual([]);
+    await comeIn(page, at, 6);
+    await restsWithin(page, 10);
     expect(asked).toEqual(["trees"]);
   });
 });

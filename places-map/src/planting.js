@@ -1,7 +1,6 @@
-/* Where everything stands: buildings first, then the trees and the houses. Worked out once, when the bundle is built
+/* Where everything stands: buildings first, then the trees. Worked out once, when the bundle is built
    (layout.js). A herd's clearing is cut into it as the map runs (meadows.js), because the cows move. */
 import GRID from '../data/tree-kinds.json';
-import HOMES from '../data/houses.json';
 import { PAD, YAW, KINDS } from './constants.js';
 import { rnd, lerp, inPoly, distLine, box } from './util.js';
 const tree = (kind, x, y, h, o = {}) => ({ x, y, h, kind, flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(y, x) * 0.22, ...o });
@@ -109,8 +108,7 @@ export function plan(W) {
     if (wet.some((v) => Math.abs(v[0] - X) < h * 0.27 && Y - v[1] > -0.3 && Y - v[1] < h * 0.6)) return true;
     return st.some((v) => Math.abs(v[0] - X) < h * 0.36 + 1.6 && Y - v[1] > -2 && Y - v[1] < h + 2);
   };
-  const trees = [],
-    houses = [];
+  const trees = [];
   /* the kind of tree comes from the app's own records nearest this spot: widen the search until a dozen are found */
   const near = (x, y) => {
     const cx = Math.floor(x / 2),
@@ -141,7 +139,7 @@ export function plan(W) {
       if (!t) continue;
       const wood = inForest(a, b, 0.75),
         k = rnd(a, b);
-      if (!wood && k > 0.045) continue;
+      if (!wood) continue;
       if (inWater(a, b, 0.6) || W.onGreen(a, b, 0.35) || distLine(a, b, t.poly, true) < 0.7) continue;
       const h = (wood ? 4.1 : 3.1) * (0.78 + rnd(b, a) * 0.5);
       const [X, Y] = view(a, b);
@@ -163,7 +161,7 @@ export function plan(W) {
           y = p[1] - ((b[0] - a[0]) / l) * o,
           t = W.townOf([x, y]);
         if (!t || distLine(x, y, t.poly, true) < 0.7 || inWater(x, y, 0.6) || W.onGreen(x, y, 0.35)) continue;
-        const h = 2.7 + rnd(d, sd * 3) * 1.7,
+        const h = 1.8 + rnd(d, sd * 3) * 1.1,
           [X, Y] = view(x, y);
         if (trees.some((q) => Math.hypot(q.x - x, q.y - y) < 0.85) || hides(X, Y, h)) continue;
         trees.push(tree(kindAt(x, y, rnd(d * 3, sd)), x, y, h, { t, side: true }));
@@ -193,7 +191,7 @@ export function plan(W) {
       q(
         u * o.w * 1.25 + (rnd(sd, i) - 0.5),
         -1.3 - rnd(i, sd) * 2.2,
-        m.H * (0.62 + rnd(i + 9, sd) * 0.2) * (m.k === 'obelisk' ? 0.72 : 1),
+        m.H * (0.42 + rnd(i + 9, sd) * 0.14) * (m.k === 'obelisk' ? 0.8 : 1),
         kinds[i % kinds.length],
       );
     }
@@ -202,44 +200,17 @@ export function plan(W) {
         q(
           u * (o.w * (1.02 + i * 0.2) + rnd(i, sd) * 0.5),
           -0.6 + i * 1.1,
-          m.H * (0.46 - i * 0.07),
+          m.H * (0.33 - i * 0.05),
           kinds[(i + (u > 0 ? 1 : 2)) % kinds.length],
         );
     for (let i = 0; i < 9; i++) {
       const u = (i / 8) * 2 - 1;
       if (Math.abs(u) < 0.2 && m.k !== 'obelisk') continue;
-      const h = 2.1 + rnd(i, sd + 2) * 0.9;
+      const h = 1.5 + rnd(i, sd + 2) * 0.6;
       q(u * o.w * 0.98, 0.35 + rnd(sd, i + 3) * 0.35, h, kinds.find((k) => k === 'oak' || k === 'beech' || k === 'lime') || 'oak', {
         bush: true,
       });
     }
   }
-  /* houses stand where the app's map has real buildings and streets, thinned to a sample, each facing its road */
-  for (const [x, y, an] of HOMES) {
-    const t = W.townOf([x, y]);
-    if (!t) continue;
-    const [X, Y] = view(x, y);
-    if (distLine(x, y, t.poly, true) < 1.1) continue;
-    if (inForest(x, y, 0.35)) continue;
-    if (inWater(x, y, 0.8) || W.onGreen(x, y, 0.7)) continue;
-    if (line.some((p) => Math.hypot(p[0] - X, p[1] - Y) < 1.75) || st.some((p) => Math.hypot(p[0] - X, p[1] - Y) < 2)) continue;
-    if (trees.some((q) => q.side && Math.hypot(q.x - x, q.y - y) < 0.7)) continue;
-    if (placed.some((o) => Math.abs(o.X - X) < o.w * 1.1 + 0.5 && Y - o.Y < 1.2 && Y - o.Y > -o.up * 0.8)) continue;
-    houses.push({ x, y, t, an: -an, k: rnd(x * 7, y * 3) });
-  }
-  for (let i = trees.length - 1; i >= 0; i--) {
-    const t = trees[i];
-    if (
-      !t.bush &&
-      !t.side &&
-      !inForest(t.x, t.y, 0.75) &&
-      houses.some((h) => Math.hypot(h.x - t.x, h.y - t.y) < 1.2) &&
-      !placed.some((o) => {
-        const v = view(t.x, t.y);
-        return Math.hypot(o.X - v[0], o.Y - v[1]) < 11;
-      })
-    )
-      trees.splice(i, 1);
-  }
-  return { trees, houses };
+  return { trees };
 }

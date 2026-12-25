@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
-const { town, pack, sources, WAYS, AREAS } = require("../scripts/build-places-towns.js");
+const { town, pack, sources, forest, WAYS, AREAS } = require("../scripts/build-places-towns.js");
 const slugs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => t.slug);
 const served = (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`));
 const read = async (file) => (await import("../places-map/src/detail.js")).unpack(Uint8Array.from(file).buffer);
@@ -48,6 +48,50 @@ test("what is packed comes back out as it was", async () => {
   }
 });
 
+// The piece of the bundle that all the towns are drawn from while the whole forest is in view.
+const fromFar = async () => (await import("../places-map/src/sketch.js")).read(new Uint8Array(forest(slugs))).map((plan) => plan());
+
+test("from far off a town is the first houses and forest trees of its own file, each just as it is there", async () => {
+  const { FIRST } = await import("../places-map/src/detail.js");
+  const plans = await fromFar();
+  assert.equal(plans.length, slugs.length);
+  for (const [i, slug] of slugs.entries()) {
+    const [far, near] = [plans[i], await read(served(slug))];
+    const { n } = far.homes;
+    assert.ok(n > 60 && n < near.homes.n, `${slug}: ${n} houses`);
+    for (const key of ["x", "y", "long", "short", "an", "gap", "from", "off", "kind", "levels", "road"]) assert.deepEqual(Array.from(far.homes[key]), Array.from(near.homes[key].slice(0, n)), `${slug}: ${key}`);
+    // None that would be drawn from further off than the last of them has been left out.
+    assert.ok(near.homes.gap[n] < FIRST.homes);
+    const wood = Array.from(near.trees.x, (_, k) => k).filter((k) => near.trees.wood[k] && near.trees.gap[k] >= FIRST.trees);
+    for (const key of ["x", "y", "gap", "kind"]) assert.deepEqual(Array.from(far.trees[key]), wood.map((k) => near.trees[key][k]), `${slug}: trees' ${key}`);
+  }
+});
+
+test("from far off a town's streets, woods and built-up ground lie where they do from near", async () => {
+  const plans = await fromFar();
+  for (const [i, slug] of slugs.entries()) {
+    const [far, near] = [plans[i], await read(served(slug))];
+    for (const kind of [WAYS.primary, WAYS.secondary, WAYS.tertiary, WAYS.residential]) {
+      const real = near.ways.filter((w) => w.kind === kind).map((w) => w.p);
+      const few = far.ways.filter((w) => w.kind === kind).map((w) => w.p);
+      if (!real.length) continue;
+      // within 25 m of it, and none of a main road missing
+      for (const p of few) for (const q of p) assert.ok(Math.min(...real.map((r) => toLine(q, r))) < 0.23, `${slug}: a street of kind ${kind} at ${q}`);
+      if (kind !== WAYS.residential) for (const p of real) for (const q of p) assert.ok(Math.min(...few.map((r) => toLine(q, r))) < 0.23, `${slug}: a road of kind ${kind} goes by ${q}`);
+    }
+    const { x, y, cell, across, at } = far.built;
+    const on = (a, b) => at(Math.floor((b - y) / cell) * across + Math.floor((a - x) / cell));
+    let there = 0;
+    for (let k = 0; k < near.homes.n; k++) there += on(near.homes.x[k], near.homes.y[k]);
+    assert.ok(there / near.homes.n > 0.75, `${slug}: ${there} of ${near.homes.n} houses are on ground that is built on`);
+  }
+});
+
+test("all the towns from far off are one small piece", () => {
+  const size = forest(slugs).length / slugs.length;
+  assert.ok(size < 11 * 1024, `${Math.round(size / 1024)} KB a town`);
+});
+
 test("a wifi sign-in page, an empty answer or half a file is no town", async () => {
   assert.equal(await read(Buffer.from("<!doctype html><title>Sign in to the wifi</title>".repeat(4))), null);
   assert.equal(await read(Buffer.alloc(0)), null);
@@ -82,6 +126,18 @@ test("landmarks are giants over the forest, about a third of that over a town an
     for (let ppu = far; ppu < 230; ppu *= 1.01) {
       const now = landmark(ppu, far, over);
       assert.ok(now <= was && now > was * 0.98, `at ${ppu.toFixed(1)}: ${was} to ${now}`);
+      was = now;
+    }
+  }
+});
+
+test("houses, trees and streets draw in evenly from the whole forest down to the street, each no larger than it was from further off", async () => {
+  const { houseGap, treeGap, treeSize, least, wide } = await import("../places-map/src/stature.js");
+  for (const dpr of [1, 2]) {
+    let was = null;
+    for (let ppu = 2.5; ppu < 230; ppu *= 1.01) {
+      const now = [least(houseGap(ppu * dpr, ppu))[0], treeSize(treeGap(ppu * dpr, ppu)), ...[1, 2, 3, 4].map((kind) => wide(kind, ppu))];
+      if (was) now.forEach((v, i) => assert.ok(v <= was[i] * 1.0001 && v > was[i] * 0.97, `number ${i} at ${ppu.toFixed(1)}: ${was[i]} to ${v}`));
       was = now;
     }
   }

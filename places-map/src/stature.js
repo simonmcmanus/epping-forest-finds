@@ -16,24 +16,29 @@ export const landmark = (ppu, far, town) => share(ppu, far, town, 0.34, 0.66, 0.
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
 /* the railway and its trains, down to their real width */
 export const line = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058);
-/* how much of a town's own streets, houses and trees is there */
-export const fineness = (ppu, far) => smooth(1.6, 2.4, ppu / far);
+/* how far the rest of a town's houses and trees have come up between the first */
+export const fineness = (ppu, far) => smooth(1.4, 2.7, ppu / far);
 /* the few large trees that stand for a wood, until its own come up */
 export const crowns = (ppu, far) => Math.max(0.55, Math.pow(Math.max(1, ppu / far), -0.6));
 
+/* From further off than this, in pixels to a map unit, streets are only smaller, as all the rest is: the ground is then one
+   picture at every distance */
+export const PICTURE = 6.5;
+
 /* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
-   `px`: pixels of the scene to a map unit */
-export const houseGap = (px) => clamp(6.6 / px, 0.043, 0.5);
-export const treeGap = (px) => clamp(8.2 / px, 0.25, 0.7);
+   `px`: pixels of the scene to a map unit, `ppu` pixels of the page. A plain screen has no fewer of them than a sharp one has
+   with a town or more in view */
+export const houseGap = (px, ppu) => clamp(6.6 / px, 0.043, clamp(3.3 / ppu, 0.5, 1));
+export const treeGap = (px, ppu) => clamp(8.2 / px, 0.25, clamp(4.1 / ppu, 0.7, 1.25));
 
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
 const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
 const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
-export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / ppu);
+export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / Math.max(PICTURE, ppu));
 /* half of what a house has to keep clear of: the street it stands on, by its kind */
 export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
 /* how large a tree is from far off and from near, for how far apart they are */
-export const treeSize = (apart) => Math.max(0.3, apart * 1.95);
+export const treeSize = (apart) => Math.max(0.3, apart * (1.95 + 0.6 * smooth(0.7, 1.1, apart)));
 /* From far off, 1, the houses of a street are one row of warm roofs along it; from near, 0, each is by itself. By their gap */
 export const rows = (gap) => smooth(0.1, 0.34, gap);
 /* how long and how deep a house is at least, for its gap */
