@@ -1623,14 +1623,17 @@ test.describe("The 3D Places map, moving", () => {
       await page.clock.fastForward(17);
       frames.push(await wood());
     }
-    // Each tree against its own height at rest: most of them stretch by a fifth and more, those near the tap before those far from it.
+    // Each tree against its own height at rest, and how far all of them have drawn in by then, as the camera comes nearer: most of them stretch
+    // well past that, those near the tap before those far from it.
     const heights = frames.map((now) => new Map(now.trees.map((tree) => [tree.from.join(), tree.high])));
+    const share = (now, tree) => (now.get(tree.from.join()) || 0) / tree.high;
+    const drawn = heights.map((now) => middle1(first(rest).map((tree) => share(now, tree))));
     const stretched = first(rest)
-      .map((tree) => ({ far: Math.hypot(tree.at[0] - spot.at[0], tree.at[1] - spot.at[1]), way: heights.map((now) => (now.get(tree.from.join()) || 0) / tree.high) }))
+      .map((tree) => ({ far: Math.hypot(tree.at[0] - spot.at[0], tree.at[1] - spot.at[1]), way: heights.map((now, i) => share(now, tree) / drawn[i]) }))
       .map(({ far, way }) => ({ far, most: Math.max(...way), when: way.indexOf(Math.max(...way)) }))
       .sort((p, q) => p.far - q.far);
-    const lively = stretched.filter((tree) => tree.most > 1.2);
-    expect(lively.length, `of ${stretched.length}, by ${middle1(stretched.map((tree) => tree.most))}`).toBeGreaterThan(stretched.length * 0.7);
+    const lively = stretched.filter((tree) => tree.most > 1.3);
+    expect(lively.length, `of ${stretched.length}, by ${middle1(stretched.map((tree) => tree.most))}`).toBeGreaterThan(stretched.length * 0.6);
     const third = Math.floor(lively.length / 3);
     const when = (list) => list.reduce((sum, tree) => sum + tree.when, 0) / list.length;
     expect(when(lively.slice(-third))).toBeGreaterThan(when(lively.slice(0, third)) + 2);
