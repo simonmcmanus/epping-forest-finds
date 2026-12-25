@@ -27203,6 +27203,12 @@ test("reports the server holds for an account are merged into the log without ov
   assert.equal(JSON.stringify(local["tree:4"]), undefined, "the input is not changed");
 });
 
+test("a report from another device on a place with a very long id is shown", () => {
+  const target = "place:id:manual/royal-gunpowder-mills-building-l168-engine-house-and-mechanics-shop";
+  const { local } = app.communityMergeRemoteReports({}, [{ id: "remote-llll-0012", kind: "place", status: "OPEN_CONFIRMED", target, ts: 20 }], new Set());
+  assert.equal(local[target]?.status, "OPEN_CONFIRMED");
+});
+
 test("merging remote reports ignores malformed entries and a newer server report replaces an older local one", () => {
   const bad = [
     null, "x", { id: "short", kind: "tree", target: "tree:5", status: "VERIFIED", ts: 1 },
