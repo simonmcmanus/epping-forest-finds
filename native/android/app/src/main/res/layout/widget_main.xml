@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The medium and large sizes; ForestWidgetRenderer shows the parts each state needs. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_bg"
+    android:paddingStart="18dp"
+    android:paddingEnd="6dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="8dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingTop="10dp" android:paddingBottom="4dp">
+            <TextView android:id="@+id/widget_title" style="@style/WidgetText.Heading" android:layout_marginBottom="4dp" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                <TextView android:id="@+id/widget_caption" style="@style/WidgetText.Muted" android:layout_weight="1" />
+                <TextView android:id="@+id/widget_caption_end" style="@style/WidgetText.Muted" />
+            </LinearLayout>
+        </LinearLayout>
+        <ImageView android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_height="48dp" android:scaleType="center" android:src="@drawable/widget_refresh" android:contentDescription="@string/widget_refresh" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="12dp">
+        <LinearLayout android:id="@+id/widget_target" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingBottom="8dp" android:visibility="gone">
+            <ImageView android:id="@+id/widget_target_icon" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginEnd="12dp" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/widget_target_name" style="@style/WidgetText.Heading" android:textSize="19sp" />
+                <TextView android:id="@+id/widget_target_meta" style="@style/WidgetText.Green" android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_steps" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingBottom="8dp" android:visibility="gone" />
+        <TextView android:id="@+id/widget_action" style="@style/WidgetPill" android:layout_width="match_parent" android:visibility="gone" />
+        <TextView android:id="@+id/widget_action_outline" style="@style/WidgetPill" android:layout_width="match_parent" android:textColor="@color/widget_green" android:background="@drawable/widget_button_outline" android:visibility="gone" />
+        <TextView android:id="@+id/widget_also" style="@style/WidgetText.Muted" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" android:textSize="11sp" android:textStyle="bold" android:text="@string/widget_also_near" android:visibility="gone" />
+        <LinearLayout android:id="@+id/widget_rows" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" />
+        <LinearLayout android:id="@+id/widget_banner" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_banner_bg" android:paddingStart="12dp" android:paddingEnd="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:minHeight="56dp" android:layout_marginBottom="4dp" android:visibility="gone">
+            <ImageView android:id="@+id/widget_banner_icon" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginEnd="8dp" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/widget_banner_title" style="@style/WidgetText.Heading" android:textSize="14sp" />
+                <TextView android:id="@+id/widget_banner_walk" style="@style/WidgetText.Green" android:layout_marginTop="4dp" />
+                <TextView android:id="@+id/widget_banner_text" style="@style/WidgetText.Muted" android:layout_marginTop="4dp" android:maxLines="2" />
+            </LinearLayout>
+            <TextView android:id="@+id/widget_banner_button" style="@style/WidgetPill" android:layout_marginStart="8dp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

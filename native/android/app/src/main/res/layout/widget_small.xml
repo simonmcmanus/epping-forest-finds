@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_bg"
+    android:padding="14dp">
+    <TextView android:id="@+id/widget_small_caption" style="@style/WidgetText.Muted" />
+    <ImageView android:id="@+id/widget_small_icon" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginTop="8dp" android:importantForAccessibility="no" />
+    <TextView android:id="@+id/widget_small_title" style="@style/WidgetText.Heading" android:layout_marginTop="8dp" android:maxLines="2" android:textSize="15sp" />
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_small_detail" style="@style/WidgetText.Green" android:layout_weight="1" android:maxLines="2" />
+        <LinearLayout android:id="@+id/widget_small_coin" style="@style/WidgetCoin" android:visibility="gone">
+            <ImageView android:id="@+id/widget_small_coin_icon" android:layout_width="14dp" android:layout_height="14dp" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/widget_small_coin_text" style="@style/WidgetText" android:layout_marginStart="4dp" android:textColor="@color/widget_coin_ink" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

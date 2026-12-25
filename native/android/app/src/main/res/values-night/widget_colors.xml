@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The website's dark tokens (css/base.css, :root[data-theme="dark"]). -->
+<resources>
+    <color name="widget_surface">#171b1f</color>
+    <color name="widget_ink">#e9ecef</color>
+    <color name="widget_muted">#a9b0b8</color>
+    <color name="widget_line">#3b434c</color>
+    <color name="widget_green">#9fd3b3</color>
+    <color name="widget_on_green">#171b1f</color>
+    <color name="widget_banner">#1f3a2b</color>
+    <color name="widget_coin_tint">#3b3114</color>
+    <color name="widget_coin_ink">#f0c85a</color>
+</resources>

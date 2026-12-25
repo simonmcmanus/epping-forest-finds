@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The website's light tokens (top of css/base.css); values-night holds the dark ones. -->
+<resources>
+    <color name="widget_surface">#fdfcfb</color><!-- surface-panel-body -->
+    <color name="widget_ink">#1f2226</color><!-- ink -->
+    <color name="widget_muted">#62666d</color><!-- muted -->
+    <color name="widget_line">#cdcac4</color><!-- line -->
+    <color name="widget_green">#205b3c</color><!-- forest-deep / nearest-walk-ink -->
+    <color name="widget_on_green">#ffffff</color><!-- on-fill -->
+    <color name="widget_banner">#e3f1e6</color><!-- ok-bg -->
+    <color name="widget_coin_tint">#fff1cf</color><!-- surface-warning -->
+    <color name="widget_coin_ink">#6b4a00</color><!-- warn-ink -->
+    <color name="widget_current">#d9a21b</color><!-- amber-line -->
+</resources>

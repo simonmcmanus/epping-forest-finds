@@ -46,4 +46,12 @@ public class MainActivity extends BridgeActivity {
             );
         }
     }
+
+    /** The widget shows where the reader was when they left the app: read now, while this is still on screen. */
+    @Override
+    public void onPause() {
+        super.onPause();
+        WidgetLocation.saveLastKnown(this);
+        ForestWidgetProvider.updateAll(this);
+    }
 }
