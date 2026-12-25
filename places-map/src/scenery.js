@@ -119,18 +119,25 @@ export async function country(scene, aniso, turn) {
   scene.add(plain, base);
   plain.visible = base.visible = false;
   const sky = new T.Color(HAZE[0]);
+  let dark = 0;
   const tone = new T.Color(FIELDS[0]);
   return {
     textures: [fields.map],
     /* the colour of the fields as they are lit now: a town that sinks among them fades into it */
     tone,
     light(night) {
+      dark = night;
       tone.lerpColors(FIELDS[0], FIELDS[1], night);
       /* darker than the land, so its shape shows */
       fields.color.setScalar(1 - night * 0.5);
       sky.lerpColors(HAZE[0], HAZE[1], night);
       plain.material.color.copy(sky);
       scene.fog.color.copy(sky);
+    },
+    /* From close to a raised town the fields far under it, and its shadow on them, fade into the haze: 0 to 1. Less so at night, when the
+       haze is darker than they are and the edge of the land would be lost in it */
+    calm(v) {
+      fields.opacity = 1 - lerp(0.72, 0.25, dark) * v;
     },
     /* with it hidden the canvas is clear glass over the app's map */
     show(on) {
@@ -150,9 +157,37 @@ const ROOM = 0.34;
 
 /* Each town's block of land: only wanted in the 3D view. The ground's painting is one picture of all of it
    (`map` small, `sharp` a finer one that comes up through it by `share`), and one finer still of a town on its own
-   (t.own, where `box` is the part of the whole it covers). `near` is like that again, of the ground in view from close to. */
-export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) {
-  const sides = new T.MeshLambertMaterial({ map: cliff });
+   (t.own, where `box` is the part of the whole it covers). `near` is like that again, of the ground in view from close to.
+   `lip`: how much of the land's depth is seen, 1 from far off and little of it from close to, and how near that is, 0 to 1. Then the
+   rounded rim is drawn in with it, so that the turf goes on to the wall, and the cut earth is a thin band that melts away at its foot */
+const DRAWN_IN = 'attribute vec2 rim;uniform vec2 lip;';
+const DRAW_IN = '#include <begin_vertex>\ntransformed.xz+=rim*(1.-lip.x);transformed.y*=lip.x;';
+export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, turn }) {
+  const edge = () => {
+    const m = new T.MeshLambertMaterial({ map: cliff, transparent: true });
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { lip, grain: { value: grain } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DRAWN_IN}`).replace('#include <begin_vertex>', DRAW_IN);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 lip;uniform sampler2D grain;').replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        float close=smoothstep(.12,.62,lip.y);
+        if(close>0.){
+          /* along the wall and down it, in map units, and how far down the lip that is, 0 to 1 */
+          vec2 at=vec2(vMapUv.x*17.,(1.-vMapUv.y)*${DEPTH.toFixed(1)}*lip.x);float down=1.-vMapUv.y;
+          float wave=texture2D(grain,vec2(at.x*.9,.37)).r-.5,fine=texture2D(grain,at*3.1).r-.5,seam=texture2D(grain,vec2(at.x*.22,down*.21+.1)).r-.5;
+          float turf=smoothstep(.055,-.055,down-.25-wave*.09);
+          vec3 grass=mix(vec3(.42,.545,.2),vec3(.2,.325,.082),smoothstep(0.,.27,down))*(1.+fine*.35);
+          vec3 earth=mix(vec3(.105,.062,.03),vec3(.29,.185,.088),smoothstep(.24,.42,down))*(1.+fine*.5+seam*.7);
+          vec3 c=mix(earth,grass,turf);
+          /* its foot: a soft shade that goes over into the country beyond */
+          float foot=smoothstep(.56,.74,down);
+          c=mix(c,vec3(.035,.045,.03),foot*.75);
+          diffuseColor=vec4(mix(diffuseColor.rgb,c,close),mix(1.,mix(1.,.42*smoothstep(1.,.62,down),foot),close));}`,
+      );
+    };
+    return m;
+  };
   async function make(t) {
     const turf = new T.MeshLambertMaterial({ map: blank });
     t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: { value: 0 }, of: '' };
@@ -174,6 +209,11 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
       s.uniforms.near = near.map;
       s.uniforms.nearBox = near.box;
       s.uniforms.nearShare = t.close;
+      s.uniforms.lip = lip;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>\n${DRAWN_IN}`)
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv+=rim*vec2(${(1 / GW).toFixed(8)},${(-1 / GH).toFixed(8)})*(1.-lip.x);`)
+        .replace('#include <begin_vertex>', DRAW_IN);
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
@@ -213,7 +253,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
           float gn=texture2D(grain,gq/3.1).r*.6+texture2D(grain,gq/1.13).r*.4;diffuseColor.rgb*=.62+gn*.78;`,
         );
     };
-    t.mesh = new T.Mesh(await land(t, turn), [turf, sides.clone()]);
+    t.mesh = new T.Mesh(await land(t, turn), [turf, edge()]);
     t.mesh.castShadow = t.mesh.receiveShadow = true;
     t.mesh.userData.town = t;
     t.mesh.visible = false;
