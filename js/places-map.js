@@ -123,7 +123,7 @@ function placesMapFlat() { return !tiltActive() && !navigationMapRotationDegrees
 // What has opened is a view of the map (one of the town's own, a place, a cow, a walk), not Search, Settings and the like.
 function placesMapDetail() {
   if (secondaryScreenActive()) return false;
-  return state.selected ? true : Boolean(state.townSlug) && !state.townChoosing;
+  return state.selected ? true : Boolean(state.townSlug || townCategoryRoute(window.location.pathname)) && !state.townChoosing;
 }
 
 function placesMapSchedule() {
@@ -313,8 +313,8 @@ function placesMapPinTown(standing) {
     s.choice = choice;
     requestDraw();
     // A building that is one of the places chosen has no pin of its own, and says so with a hop.
-    const chosen = on ? Array.from(activeIconLookup().landmark || []).flatMap(placesMapLinks).filter((link) => s.marks.has(link)) : [];
-    if (chosen.length) s.map.hop(chosen);
+    const chosen = new Set(on ? Array.from(activeIconLookup().landmark || []).flatMap(placesMapLinks).filter((link) => s.marks.has(link)) : []);
+    if (chosen.size) s.map.hop([...chosen]);
   }
   placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
 }
