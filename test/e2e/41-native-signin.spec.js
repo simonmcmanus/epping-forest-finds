@@ -183,6 +183,21 @@ test.describe("signing in from the native app", () => {
     expect(await page.evaluate(() => Object.keys(localStorage).some((key) => localStorage.getItem(key).includes("native.token")))).toBe(false);
   });
 
+  test("signing in brings in what the account already reported, without opening Community", async ({ page }) => {
+    await open(page, "/settings");
+    let lists = 0;
+    await page.route("**/api/community/overlay**", (route) => {
+      const list = new URL(route.request().url()).searchParams.get("list");
+      if (list) lists += 1;
+      const body = list ? { generatedAt: 1, reports: [{ id: "otherdevicecheck00000001", kind: "place", status: "OPEN_CONFIRMED", target: "place:id:elsewhere", ts: Date.now(), outcome: "pending" }] } : { generatedAt: 1, entries: {} };
+      return route.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
+    });
+    await page.locator("#settingsAccountBody [data-action='native-signin']").click();
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect.poll(() => page.evaluate(() => communityReadLocal()["place:id:elsewhere"]?.status)).toBe("OPEN_CONFIRMED");
+    expect(lists).toBe(1);
+  });
+
   test("a link with the wrong state does nothing, and closing the browser without finishing is a cancel with no error", async ({ page }) => {
     const seen = await open(page, "/community");
     await page.locator("#communityAccount [data-action='native-signin']").click();
