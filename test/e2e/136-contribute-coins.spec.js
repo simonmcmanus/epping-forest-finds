@@ -194,6 +194,19 @@ test.describe("contribute level coins", () => {
     await expect.poll(() => page.locator(".coin-fan img").evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await expect(page).toHaveScreenshot("contribute-coin-selected.png");
   });
+
+  test("snapshot: contribute, rank card picked", async ({ page }) => {
+    await page.goto("/contribute");
+    await fan(page).getByRole("button", { name: label(LEVELS[2]) }).click();
+    await expect(said(page).locator("b")).toHaveText("Woodward");
+    const own = card(page, LEVELS[2][0]);
+    await own.scrollIntoViewIfNeeded();
+    await expect(own).toHaveClass(/is-picked/);
+    await expect(own.locator(".rank-step")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(() => page.locator(".coin-fan img").evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await expect(page).toHaveScreenshot("contribute-rank-card-picked.png");
+  });
 });
 
 test.describe("contribute level coins without JavaScript", () => {
