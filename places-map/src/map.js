@@ -18,9 +18,9 @@ import { dives } from './dive.js';
 import { hands } from './hands.js';
 import * as journey from './opening.js';
 import { font, inside, names } from './names.js';
-import { details, FIRST } from './detail.js';
+import { details } from './detail.js';
 import * as stature from './stature.js';
-import { clamp, distLine, ease, inPoly, lerp, noise, rnd, shift, smooth, texture, xy } from './util.js';
+import { clamp, cnv, distLine, ease, inPoly, lerp, noise, rnd, shift, smooth, texture, xy } from './util.js';
 
 /* the fade on and off where there is no move to carry the change, in seconds */
 const FADE = 0.3;
@@ -41,7 +41,9 @@ const STRIP = 40;
 const RELEASE = 15000;
 /* pixels to a map unit in the ground painting: sharp in the forest, and a small one that is kept all the time.
    The sharp one comes up through the small one over this long, in seconds */
-const GROUND = [15, 20];
+const GROUND = stature.PAINTED.map((p) => p.scale);
+/* how much of a picture goes onto the graphics card at a time, in rows of pixels */
+const STRIPS = 260;
 const GROUND_SMALL = 5;
 const GROUND_TOWN = [26, 44];
 const SHARPEN = 0.4;
@@ -78,8 +80,6 @@ const LARGE = 6;
    they are there */
 const DETAILED = [5, 6];
 const COME = 0.75;
-/* they start to when the camera is this much of its way in, so they are still coming up as it lands */
-const COMES = 0.4;
 /* a town that a mouse has rested on this long is probably about to be opened, in milliseconds */
 const DWELL = 140;
 /* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
@@ -163,7 +163,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   paints.push(blank);
   const land = { stale: true, full: null, small: null, wanted: false, painting: false, sharp: { map: { value: blank }, share: { value: 0 } } };
   /* a finer painting still of the ground in view, seen close to: `at` is what it covers, at `scale` */
-  const near = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, at: null, scale: 0, painting: false };
+  const near = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, come: { value: 0 }, at: null, scale: 0, painting: false };
 
   /* the real streets, houses and trees of the towns that are seen from near */
   const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn });
@@ -474,7 +474,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     large = way.marks.filter((m) => first.includes(m.town)).map((m) => m.id);
     const fine = [...large, 'trees', ...(W.herds.some((h) => first.includes(h.town)) ? ['cows'] : [])].map((id) => art.larger(id));
     await under3d();
-    for (const t of first) await stand(t);
+    /* those towns are live: it is among their houses and trees */
+    for (const t of first) {
+      await stand(t);
+      if (await close1.load(t)) await close1.build(t, turn);
+      if (t.fine) for (const k of ['homes', 'large', 'trees', 'lit']) await shader(t.fine[k]);
+    }
     const px = size().h / (2 * start.dist * TAN);
     await path(journey.ground(way.points, size().w / px / 2 + 2, (size().h / px / 2) * 1.6));
     await ready3d(around());
@@ -541,15 +546,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* a town page's own picture goes straight back over it */
     wake(true);
   }
-  /* how tall one of the first trees of a town stands now, if it is there at all */
-  const crownOf = (t, i) => {
-    const apart = stature.treeGap(ppu * size().dpr, ppu);
-    return t.near < 0.5 && t.sketch.trees.gap[i] > apart * 1.1 ? stature.treeSize(apart) : 0;
-  };
+  /* which painting of the land this screen has */
+  const like = () => stature.PAINTED[phone() ? 0 : 1];
+  /* how tall the live trees of a town's woods stand from far off, if they are there at all */
+  const crownOf = (t) => (t.near < 0.5 ? stature.treeSize(stature.spaced(like()).trees) : 0);
   /* what can stand in front of "You" */
   const things = () => [
     ...W.towns.flatMap((t) => t.wood.filter((q) => !q.flat).map((q) => ({ x: q.x, z: q.y, h: () => q.h * q.up * (1 - t.near), w: () => q.w * q.up * (1 - t.near), lift: () => heightOf(t) }))),
-    ...W.towns.flatMap((t) => Array.from(t.sketch.trees.x, (x, i) => ({ x, z: t.sketch.trees.y[i], h: () => crownOf(t, i), w: () => crownOf(t, i) * 0.75, lift: () => heightOf(t) }))),
+    ...W.towns.flatMap((t) => Array.from(t.sketch.trees.x, (x, i) => ({ x, z: t.sketch.trees.y[i], h: () => crownOf(t), w: () => crownOf(t) * 0.75, lift: () => heightOf(t) }))),
     ...W.marks.filter((m) => m.mesh).map((m) => ({
       x: m.stand[0],
       z: m.stand[1],
@@ -561,10 +565,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* ---------- the ground's painting ---------- */
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
-  async function paint(where, scale, { on = turn, ppu = ppuNow(), only, deepest, sketch } = {}) {
+  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, sketch } = {}) => {
+    const tall = Math.max(where[2] - where[0], where[3] - where[1]);
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, sketch, slim: stature.line(ppu, far, framed) }, put));
+  };
+  async function laid(work) {
     let t = null;
     const at = new T.Vector2();
-    const tall = Math.max(where[2] - where[0], where[3] - where[1]);
     const put = (strip, top, width, height) => {
       if (!t) {
         t = new T.DataTexture(null, width, height);
@@ -585,22 +592,51 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       R.copyTextureToTexture(new T.CanvasTexture(strip), t, null, at.set(0, height - top - strip.height));
     };
     try {
-      await ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, sketch, slim: stature.line(ppu, far, framed) }, put);
+      await work(put);
     } catch (error) {
       t?.dispose();
       throw error;
     }
     return t;
   }
-  /* all of it as it is from far off */
-  const painted = (scale) => paint(PAD, scale, { ppu: far, sketch: true });
+  /* All of it as it is from far off, with its houses, trees and streets on it (painting.js): one picture for a phone and one for a wider map. It is
+     asked for once, and the small one of it that is kept is made from the same */
+  let sheet = null;
+  const pictured = () => {
+    const { name } = like();
+    if (sheet?.name !== name) {
+      const is = { name, image: art.alone(`ground/${name}`) };
+      sheet = is;
+      is.image.catch(() => sheet === is && (sheet = null));
+    }
+    return sheet.image;
+  };
+  /* onto the graphics card a strip at a time, at this many pixels to a map unit or all that it has */
+  async function painted(scale) {
+    const image = await pictured();
+    const wide = Math.min(image.width, R.capabilities.maxTextureSize, scale ? Math.round(GW * scale) : 1e9);
+    const tall = Math.round((wide / image.width) * image.height);
+    const k = image.height / tall;
+    return laid(async (put) => {
+      for (let top = 0; top < tall; top += STRIPS) {
+        const c = cnv(wide, Math.min(STRIPS, tall - top));
+        const q = c.getContext('2d');
+        q.imageSmoothingQuality = 'high';
+        q.drawImage(image, 0, top * k, image.width, c.height * k, 0, 0, wide, c.height);
+        await turn(true);
+        put(c, top, wide, tall);
+        c.width = c.height = 0;
+        await turn();
+      }
+    });
+  }
   /* the part of the whole painting that a finer one covers, for the turf's shader */
   const cover = (box, [a, b, c, d]) => box.set((a - PAD[0]) / GW, 1 - (d - PAD[1]) / GH, GW / (c - a), GH / (d - b));
   async function sharpen() {
     if (land.full || land.painting) return;
     land.painting = true;
     try {
-      const full = await painted(GROUND[phone() ? 0 : 1]);
+      const full = await painted();
       if (!land.wanted) {
         full.dispose();
         return;
@@ -707,18 +743,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (!near.at) return;
     near.map.value.dispose();
     near.map.value = blank;
-    near.share.value = 0;
+    near.share.value = near.come.value = 0;
     near.at = null;
   }
   /* the ground along the opening's way, before it begins */
   async function path(at) {
     const scale = Math.min(FINEST, Math.sqrt((PATCH[phone() ? 0 : 1] * OPENING.share) / ((at[2] - at[0]) * (at[3] - at[1]))));
-    const full = await paint(at, scale, { ppu: ppuAt(setOff().dist), sketch: true });
+    const full = await paint(at, scale, { ppu: like().ppu });
     dropNear();
     cover(near.box.value, at);
     Object.assign(near, { at, scale });
     near.map.value = full;
-    near.share.value = 1;
+    near.come.value = 1;
   }
   async function closer() {
     const i = phone() ? 0 : 1;
@@ -726,6 +762,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const has = mid?.own?.full ? mid.own.grain : !up && land.full ? GROUND[i] : GROUND_SMALL;
     if (grainOf() < has * 1.3) return dropNear();
     const at = inView(0.12);
+    /* the houses that are painted on the land from far off go with this, so every town in it has to be live */
+    if (W.towns.some((t) => !t.fine && t.box[0] < at[2] && t.box[2] > at[0] && t.box[1] < at[3] && t.box[3] > at[1] && insight(t))) return;
     const scale = Math.min(FINEST, grainOf(), Math.sqrt(PATCH[i] / ((at[2] - at[0]) * (at[3] - at[1]))));
     if (near.painting || serves(scale)) return;
     near.painting = true;
@@ -742,7 +780,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       cover(near.box.value, at);
       Object.assign(near, { at, scale, plans: known });
       near.map.value = full;
-      near.share.value = before ? 1 : 0;
+      near.come.value = before ? 1 : 0;
     } catch (error) {
       if (error !== STALE) throw error;
     } finally {
@@ -764,7 +802,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       .slice(0, LARGE)
       .map((m) => m.id);
     const want = [...seen];
-    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(Math.max(FIRST.trees, stature.treeGap(k, ppuNow()))), COW_TALL * stature.cow(ppuNow(), far, framed)];
+    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(Math.min(stature.spaced(like()).trees, stature.treeGap(k, ppuNow()))), COW_TALL * stature.cow(ppuNow(), far, framed)];
     if (trees * k > (SIZES.trees[1] / 2) * 1.2) want.push('trees');
     if (W.herds.length && cows * k > (SIZES.cows[1] / 3) * 1.2) want.push('cows');
     large = [...seen, ...large.filter((id) => !seen.includes(id))];
@@ -1662,14 +1700,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.away.value = near ? dive.settled : 0;
       u.lean.value = lean();
       /* the rest of its houses and trees come up between the first as it is come near to, and the clumps round its landmarks go */
-      const own1 = t.fine && !clear ? (up === t ? Math.max(alone, stature.fineness(ppu, far)) : stature.fineness(ppu, far)) * sober : 0;
-      const inward = up === t && !!flight && !flight.home;
-      if (!t.fine || !t.own?.full) t.arrive = 0;
+      const own1 = !t.fine || clear ? 0 : opening ? 1 : up === t ? Math.max(alone, stature.fineness(ppu, far)) : stature.fineness(ppu, far);
+      if (opening && t.fine) t.arrive = 1;
+      else if (!t.fine || !t.own?.full) t.arrive = 0;
       else if (calm() || !fade) t.arrive = 1;
-      else if (!inward || flight.t > flight.secs * COMES || t.arrive) t.arrive = Math.min(1, t.arrive + dt / COME);
+      else t.arrive = Math.min(1, t.arrive + dt / COME);
       t.near = own1 * t.arrive;
       const coarse = 1 - t.near * (1 - (near ? dive.settled : 0));
-      close1.show(t, { there: t.near * Math.min(1, stand), ppu: far * Math.pow(ppu / far, sober), dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: lerp(stature.RAILS, stature.line(ppu, far, framed), sober) });
+      close1.show(t, { there: t.near * Math.min(1, stand), ppu: far * Math.pow(ppu / far, sober), dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: lerp(stature.RAILS, stature.line(ppu, far, framed), sober), like: like() });
       if (t.grazed) t.grazed.near.value = t.near;
       u.grow.value = (near || stand) * coarse * (clear ? 1 : lerp(1, stature.crowns(ppu, far), sober));
       u.keep.value = keep(k);
@@ -1804,7 +1842,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (t.fine) t.own.share.value = smooth(0, 0.6, t.near);
       else if (up === t) finer(t.own.share);
     }
-    if (near.at) finer(near.share);
+    /* it has no houses on it, so it is only there with the live towns */
+    if (near.at) {
+      finer(near.come);
+      near.share.value = near.come.value * (up ? 1 : smooth(1.4, 2.1, ppuNow() / far));
+    }
     gliding = eyeNow() !== eye;
     const still = !gliding && stir < 0.02;
     eye = eyeNow();
@@ -1857,7 +1899,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       unsettled ||
       W.towns.some((t) => t.changing) ||
       W.herds.some((h) => h.there !== (h.going ? 0 : 1)) ||
-      (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || (!!near.at && near.share.value < 1)));
+      (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || (!!near.at && near.come.value < 1)));
     /* with no movement wanted, only until everything is in its place */
     if (calm()) return settling || !rested || (!dive.clear && kit.label.lively) ? REST : null;
     return dive.clear && !settling && !one && performance.now() - touched > QUIET_AFTER ? QUIET : REST;
@@ -1957,7 +1999,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       for (const q of town.wood) if (q.up && !q.flat) look(q, q.x, q.y, q.h);
       const { x: xs, y: ys } = town.sketch.trees;
       for (let i = 0; i < xs.length; i++) {
-        const h = crownOf(town, i);
+        const h = crownOf(town);
         if (h) look((town.leaf ||= { t: town }), xs[i], ys[i], h);
       }
     }

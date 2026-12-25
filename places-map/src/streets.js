@@ -302,7 +302,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
 
   /* ---------- the station: a platform down each side of the line, with its white edge ---------- */
   g.lineCap = 'butt';
-  for (const r of W.routes)
+  if (slim) for (const r of W.routes)
     for (const at of r.stops) {
       const c = W.where(r, at);
       if (W.townOf(c) !== t || !on(c[1] - 2, c[1] + 2)) continue;

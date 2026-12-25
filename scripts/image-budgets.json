@@ -64,6 +64,13 @@
     "maxTotalBytes": 420000,
     "why": "the whole forest as one picture, shown until the 3D map is there: a phone or computer downloads the one for its screen and theme"
   },
+  "places3dGround": {
+    "root": "data/places-map/ground",
+    "maxHeight": 3700,
+    "maxFileBytes": { "phone": 358400, "wide": 614400 },
+    "maxTotalBytes": 972800,
+    "why": "all the land of the 3D Places map as it is seen from far off, one picture for a phone and one for a wider map: sharp until the live town takes over, about 14 and 20 pixels to a map unit"
+  },
   "responsive": [
     {
       "source": "assets/home/tree-tag-example.jpg",

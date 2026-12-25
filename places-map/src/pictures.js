@@ -59,6 +59,8 @@ export function pictures({ R, base, aniso, turn }) {
     image.close?.();
   }
   return {
+    /* one by itself, decoded away from the main thread where that can be done */
+    alone: (name) => fetched(`${base}${name}.webp`),
     /* Large, from now on: true once it has just become so. Without signal it stays as it is */
     async larger(id) {
       const p = get(id);
