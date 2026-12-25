@@ -21,6 +21,7 @@ import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.
 import { font, inside, names } from './names.js';
 import { details } from './detail.js';
 import * as stature from './stature.js';
+import { shore } from './shore.js';
 import { clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
 
 /* the fade on and off where there is no move to carry the change, in seconds */
@@ -626,9 +627,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* ---------- the ground's painting ---------- */
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
-  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest } = {}) => {
+  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim } = {}) => {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
-    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, slim: slimOf(ppu) }, put));
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu) }, put));
   };
   async function laid(work, colorSpace = T.SRGBColorSpace) {
     let t = null;
@@ -817,7 +818,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* pixels of the scene to a map unit in the middle of the view */
   const grainOf = () => size().dpr * ppuOf(goal());
   /* the finer painting there is will do for what is in view now: one made for here, at this scale, would have its streets much the same width */
-  const serves = (scale) => !!near.at && near.scale > scale * 0.9 && within(inView(0), near.at) && near.plans === plans();
+  const serves = (scale) => !!near.at && near.scale > scale * 0.9 && within(inView(0), near.at) && near.plans === plans() && near.rim === !!up;
   /* the towns whose streets are known */
   const plans = () => W.towns.filter((t) => t.fine).map((t) => t.i).join();
   const looking = () => shown === 1 && !dive.on && !!kit;
@@ -846,11 +847,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!looking() || !within(inView(-0.1), at) || scale < Math.min(FINEST, grainOf()) * 0.4) throw STALE;
     };
     try {
-      const full = await paint(at, scale, { on: watch });
+      const rimmed = !!up;
+      const full = await paint(at, scale, { on: watch, rim: rimmed });
       const before = near.at && within(inView(-0.1), near.at);
       dropNear();
       cover(near.box.value, at);
-      Object.assign(near, { at, scale, plans: known });
+      Object.assign(near, { at, scale, plans: known, rim: rimmed });
       near.map.value = full;
       near.come.value = before ? 1 : 0;
     } catch (error) {
@@ -1286,11 +1288,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     ppu = ppuNow();
   }
   /* From where a town by itself rests, and on the forest as near as that, the edge of the land is drawn in, evenly with the camera */
+  const coming = (v) => clamp(Math.log(ppuOf(v) / Math.max(framed, up ? lerp(framed, ppuOf(rests), alone) : 0)) / Math.log(THIN), 0, 1);
   function thinning() {
-    const rest = Math.max(framed, up ? lerp(framed, ppuOf(rests), alone) : 0);
-    const k = clamp(Math.log(ppuNow() / rest) / Math.log(THIN), 0, 1);
+    const k = coming(view);
     const tall = DEPTH * ppuNow() * Math.cos(view.pitch);
     lip.value.set(clamp(Math.pow(LIP[phone() ? 0 : 1] / tall, smooth(0, 1, k)), 0, 1), k);
+    /* and what a raised town ends in there fades with it: the country far under it, and its lines */
+    const by = up ? k * alone : 0;
+    kit?.beyond.calm(by);
+    kit?.rails.melt(smooth(0.1, 0.7, by));
   }
   /* the view a place was opened from, seen from close to: Back goes there */
   let resume = null;
@@ -1309,6 +1315,26 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const rim = W.towns.map((t) => t.poly.filter((_, i) => i % 3 === 0));
   /* half the size of all the land */
   const half = [(Math.max(...W.towns.map((t) => t.box[2])) - Math.min(...W.towns.map((t) => t.box[0]))) / 2, (Math.max(...W.towns.map((t) => t.box[3])) - Math.min(...W.towns.map((t) => t.box[1]))) / 2];
+  /* How much of the clear part of the screen is land at least, from close to, over a raised town. What is near the middle counts for more
+     (shore.js): with a straight edge across the screen this much is three quarters of it */
+  const LAND_SHARE = 0.875;
+  /* `out`, the ground in the middle of a view, moves inland until there is as much land in view. `over`: how near that is, 0 to 1 */
+  function keepOver(v, out, over) {
+    const a = area();
+    const per = ppuOf(v);
+    const [w, d] = [a.w / 2 / per, a.h / 2 / per / Math.sin(v.pitch)];
+    const [c, n] = [Math.cos(v.yaw), Math.sin(v.yaw)];
+    const [wide, deep] = [Math.hypot(c * w, n * d), Math.hypot(n * w, c * d)];
+    up.shore ||= shore([up.poly], up.box);
+    let least = LAND_SHARE * smooth(0, 1, over);
+    /* a place that is open near the edge stays in the middle, and there is as much land in view as that leaves */
+    if (visit) {
+      if (told && !visit.free) return;
+      const by = S.lift / Math.tan(visit.view.pitch);
+      least = Math.min(least, up.shore.share(visit.view.x + Math.sin(visit.view.yaw) * by, visit.view.z + Math.cos(visit.view.yaw) * by, wide, deep));
+    }
+    up.shore.inland(out, wide, deep, least);
+  }
   /* the nearest place to `v` that it may rest over: on the land or not far from it, and with all of it in view in the middle */
   function bounds(v, out) {
     /* the land in the middle of the view, which is nearer than what is behind it at the foot of a raised one */
@@ -1339,7 +1365,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
     }
     const q = Math.min(1, v.dist / room);
-    const spare = up ? 1 + 8 * q * q : 3 + 34 * q * q;
+    const over = coming(v);
+    const spare = up ? (1 + 8 * q * q) * (1 - over) : 3 + 34 * q * q;
     if (near2 <= spare) {
       out.x = x;
       out.z = z;
@@ -1347,6 +1374,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       out.x += ((x - out.x) * spare) / near2;
       out.z += ((z - out.z) * spare) / near2;
     }
+    if (up && over > 0) keepOver(v, out, over);
     out.x += v.x - x;
     out.z += v.z - z;
     const wide = up ? (up.box[2] - up.box[0]) / 2 : half[0];

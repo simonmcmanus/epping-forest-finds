@@ -132,6 +132,10 @@ export async function country(scene, aniso, turn) {
       plain.material.color.copy(sky);
       scene.fog.color.copy(sky);
     },
+    /* from close to a raised town the fields far under it, and its shadow on them, fade into the haze: 0 to 1 */
+    calm(v) {
+      fields.opacity = 1 - 0.72 * v;
+    },
     /* with it hidden the canvas is clear glass over the app's map */
     show(on) {
       plain.visible = base.visible = on;
