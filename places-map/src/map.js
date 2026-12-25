@@ -69,6 +69,9 @@ const CROWDED = 2.8;
 const CROWD_TIME = 0.75;
 /* how far such a pin stands up from its place, in pixels of the page */
 const PIN = 48;
+/* A raised town has this much more room above its land than its margin, with pins on it or not, so that it need not move when they come: a group with
+   its number on it stands up 52 pixels from its place. No more than this share of the height that no panel covers */
+const PINS = [43, 0.17];
 /* Down to one place in the raised town: this much of its land across the clear part of the screen, in map units, [phone, wider], and how
    long the way takes, to it and back, or along the ground from one to the next for each screen of it. A landmark of the town is seen
    whole, with no more than this share of the height that is clear */
@@ -980,21 +983,46 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     for (let i = 0; i < places.length; i++) [at[i * 2], at[i * 2 + 1]] = xy(places[i][0], places[i][1]);
     return at;
   }
-  const M = new T.Matrix4();
-  function spread(at, out) {
+  const spread = (at, out) => spreads(cam, pinned() ? heightOf(pinned()) : 0)(at, out);
+  /* as one camera has them, with the land this high, whatever that camera does afterwards */
+  function spreads(c, y) {
     const { w, h } = size();
-    const t = pinned();
-    const y = t ? heightOf(t) : 0;
-    const e = M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
-    for (let i = 0; i < at.length; i += 2) {
-      const x = at[i];
-      const z = at[i + 1];
-      const k = e[3] * x + e[7] * y + e[11] * z + e[15];
-      const seen = k > 0 && e[2] * x + e[6] * y + e[10] * z + e[14] <= k;
-      out[i] = seen ? (((e[0] * x + e[4] * y + e[8] * z + e[12]) / k + 1) / 2) * w : NaN;
-      out[i + 1] = seen ? ((1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / k) / 2) * h : NaN;
-    }
-    return out;
+    const e = new T.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements;
+    return (at, out) => {
+      for (let i = 0; i < at.length; i += 2) {
+        const x = at[i];
+        const z = at[i + 1];
+        const k = e[3] * x + e[7] * y + e[11] * z + e[15];
+        const seen = k > 0 && e[2] * x + e[6] * y + e[10] * z + e[14] <= k;
+        out[i] = seen ? (((e[0] * x + e[4] * y + e[8] * z + e[12]) / k + 1) / 2) * w : NaN;
+        out[i + 1] = seen ? ((1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / k) / 2) * h : NaN;
+      }
+      return out;
+    };
+  }
+  /* How a raised town is seen, for how the app groups its pins: `key` says which view it is, `scale` how many pixels a map unit has, `lean`
+     how much of its depth the land keeps as it leans away, `nearer` how many times nearer a reader can still come, `yaw` how it is turned, `at` the land in the middle */
+  function lensOf(v, m, c, y) {
+    const { x, z, far: off0 } = under0(v);
+    return {
+      key: [v.x, v.z, v.dist, v.yaw, v.pitch, m.x, m.y].map((n) => Math.round(n * 500)).join(),
+      scale: up ? ppuAt(Math.max(4, off0)) : ppuOf(v),
+      lean: Math.sin(v.pitch),
+      nearer: v.dist / nearest0,
+      yaw: v.yaw,
+      at: [x, z],
+      spread: spreads(c, y),
+    };
+  }
+  /* the view that a move of the app's own is going to end in, and how many ms away that is: null when there is none, as in the reader's hand */
+  const lastCam = cam.clone();
+  function ahead() {
+    const back = dive.ends;
+    if (!up || !shown || (!flight && !back)) return null;
+    const v = back ? back.view : to;
+    const m = middle();
+    aim(lastCam, v, m);
+    return { ...lensOf(v, m, lastCam, S.lift), left: 1000 * (back ? back.left : flight.secs - flight.t) };
   }
   /* the middle of where these places stand thickest, counting those no further than `r` from it */
   function thickest(on, r) {
@@ -1038,7 +1066,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     out[1] = v.z + cy * cp * v.dist + (deep * cy - across * sy) * far;
     return out;
   }
-  /* the view that puts all these points in the clear part of the screen, filling this share of it and as far to the right of its middle */
+  /* the view that puts all these points in the clear part of the screen, each with as many pixels above it as its fourth number says, filling this
+     share of it and as far to the right of its middle */
   function fit(points, yaw, pitch, share) {
     const { h } = size();
     const a = area();
@@ -1048,8 +1077,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       aim(probe, v);
       let b = [1e9, 1e9, -1e9, -1e9];
       for (const p of points) {
-        const q = pr(...p, probe);
-        b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])];
+        const q = pr(p[0], p[1], p[2], probe);
+        b = [Math.min(b[0], q[0]), Math.min(b[1], q[1] - (p[3] || 0)), Math.max(b[2], q[0]), Math.max(b[3], q[1])];
       }
       const k = Math.max((b[2] - b[0]) / (a.w * share[0]), (b[3] - b[1]) / (a.h * share[1]));
       const per = (2 * v.dist * Math.tan((cam.fov * Math.PI) / 360)) / h;
@@ -1073,9 +1102,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const a = 0.55;
     const [x, y, z] = [-Math.sin(yaw) * Math.sin(TOWN_TILT) * a, Math.cos(TOWN_TILT) * a + 1 - a, -Math.cos(yaw) * Math.sin(TOWN_TILT) * a];
     const big = (0.55 * TOWN_POP * (always() ? 1 : S.townOne)) / Math.hypot(x, y, z);
+    const pins = Math.min(PINS[0], area().h * PINS[1]);
     return [
     ...t.poly.filter((_, i) => i % 4 === 0).flatMap((p) => [
       [p[0], S.lift + TREETOP, p[1]],
+      [p[0], S.lift, p[1], pins],
       [p[0], S.lift - DEPTH, p[1]],
     ]),
     ...t.marks.flatMap((m) =>
@@ -2947,10 +2978,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     place,
     flat,
     spread,
-    /* How the raised town is seen now, for how the app groups thousands of pins: pixels to a map unit, how much of its depth the land
-       keeps as it leans away, how many times nearer a reader can still come, and whether the camera is on its way or in their hand */
+    /* how the raised town is seen now, whether the camera is on its way or in the reader's hand, and how it is going to be seen */
     get lens() {
-      return { scale: ppuNow(), lean: Math.sin(view.pitch), nearer: view.dist / nearest0, yaw: view.yaw, moving: grip.busy || !!flight || staging || gliding || eyeNow() !== eye || bound() };
+      const t = pinned();
+      return { ...lensOf(view, off, cam, t ? heightOf(t) : 0), moving: grip.busy || !!flight || staging || gliding || eyeNow() !== eye || bound() };
+    },
+    get ahead() {
+      return ahead();
     },
     /* where "You" is on the screen, { foot, bubble, rise, cone }, or null */
     you: () => (shown ? kit?.you.spot() : null) || null,

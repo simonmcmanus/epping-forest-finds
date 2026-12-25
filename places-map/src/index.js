@@ -276,6 +276,10 @@ export async function create(host) {
     get lens() {
       return map.lens;
     },
+    /* the same for the view that a move of the app's own is going to end in, with how many ms are `left` of it; null when there is none */
+    get ahead() {
+      return dead ? null : map.ahead;
+    },
     /* how much of the app's map has come up through the paint on the way into it, 0 to 1: its pins come after that */
     get melted() {
       return dead ? 1 : map.melted;
