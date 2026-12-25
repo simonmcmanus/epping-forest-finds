@@ -21,8 +21,30 @@ function liveEventFixture(overrides = {}) {
   };
 }
 
+// The app checks for a nearby event only when a GPS fix arrives, and the emulated one can arrive before the events
+// data does (a real phone just gets another). So wait for the event, then run the check the next fix would.
+async function nextFixWithEventsLoaded(page) {
+  await page.waitForFunction(() => state.landmarks.some(isEventCategory));
+  await page.evaluate(() => checkEventProximityAlert(state.userLocation.latitude, state.userLocation.longitude));
+}
+
+// Read once, never retried: a retrying toHaveCount(0) can simply wait for a wrong cue to time out and go (CI allows
+// 20 s, the cue lasts 15 s).
+async function expectNoCueNow(page) {
+  expect(await page.locator(".nearest-cue").count()).toBe(0);
+}
+
 test.describe("Events", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  // The list shows one cue at a time, and on a first visit here the tree adventure or the tree nudge competes for it
+  // with the event. These specs are about the event cue: the reader has met the adventure and turned nudges off.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-tree-adventure-seen-v1", "1");
+      localStorage.setItem("ff-community-nudges-off-v1", "1");
+    });
+  });
 
   test("Events is on by default and a live event opens with its date range and source link", async ({ page }) => {
     await mockEventsApi(page, [liveEventFixture()]);
@@ -46,6 +68,7 @@ test.describe("Events", () => {
   test("a live event within the walking radius is pointed at on its own row in the Nearby list, with no overlay, and the row still opens the event", async ({ page }) => {
     await mockEventsApi(page, [liveEventFixture()]);
     await setup(page);
+    await nextFixWithEventsLoaded(page);
 
     const row = page.locator("#inspectorBody .nearest-item.is-cue", { hasText: "Autumn Forest Fair" });
     await expect(row).toBeVisible();
@@ -61,6 +84,7 @@ test.describe("Events", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockEventsApi(page, [liveEventFixture()]);
     await setup(page);
+    await nextFixWithEventsLoaded(page);
     const row = page.locator("#inspectorBody .nearest-item.is-cue", { hasText: "Autumn Forest Fair" });
     await expect(row).toBeVisible();
     const cue = row.locator(".nearest-cue");
@@ -86,6 +110,7 @@ test.describe("Events", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await mockEventsApi(page, [liveEventFixture()]);
     await setup(page);
+    await nextFixWithEventsLoaded(page);
     const row = page.locator("#inspectorBody .nearest-item.is-cue", { hasText: "Autumn Forest Fair" });
     await expect(row).toBeVisible();
     expect(await row.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
@@ -103,7 +128,7 @@ test.describe("Events", () => {
     // More GPS fixes for the same event in range: still nothing.
     await page.evaluate(() => { checkEventProximityAlert(state.userLocation.latitude, state.userLocation.longitude); selectOverview(); });
     await waitForFrames(page, 20);
-    await expect(page.locator("#inspectorBody .nearest-cue")).toHaveCount(0);
+    await expectNoCueNow(page);
   });
 
   test("away from the Nearby list the event is not announced at all, and is pointed at when the list is back", async ({ page }) => {
@@ -111,9 +136,10 @@ test.describe("Events", () => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/settings");
+    await nextFixWithEventsLoaded(page);
     await waitForFrames(page, 30);
     await expect(page.locator("#eventNearbyBanner")).toHaveCount(0);
-    await expect(page.locator(".nearest-cue")).toHaveCount(0);
+    await expectNoCueNow(page);
 
     await page.click("#nearbyToggle");
     await expect(page.locator("#inspectorBody .nearest-item", { hasText: "Autumn Forest Fair" })).toBeVisible();
@@ -131,9 +157,9 @@ test.describe("Events", () => {
     })]);
     await setup(page);
 
-    // Give checkEventProximityAlert (run on every GPS fix) a real chance to have fired.
+    await nextFixWithEventsLoaded(page);
     await waitForFrames(page, 30);
-    await expect(page.locator(".nearest-cue")).toHaveCount(0);
+    await expectNoCueNow(page);
   });
 
   test("turning off the Events filter stops the event cue from showing", async ({ page }) => {
@@ -148,8 +174,9 @@ test.describe("Events", () => {
     await mockCowApi(page);
     await mockEventsApi(page, [liveEventFixture()]);
     await gotoAndWaitForMap(page);
+    await nextFixWithEventsLoaded(page);
 
     await waitForFrames(page, 30);
-    await expect(page.locator(".nearest-cue")).toHaveCount(0);
+    await expectNoCueNow(page);
   });
 });
