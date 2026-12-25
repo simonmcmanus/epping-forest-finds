@@ -18,11 +18,20 @@ enum SessionStore {
 
     private static let freshSignInKey = "ff-clip-fresh-sign-in"
 
-    /// Set by signing out or deleting the account: the next sign-in must not use what Safari remembers, which
-    /// would sign them straight back in (or make the deleted account again). Cleared by that sign-in.
+    /// Set by signing out, deleting the account or a session that ended: the next sign-in must not use what Safari
+    /// remembers, which would sign them straight back in (or make the deleted account again). Cleared by that sign-in.
     static var needsFreshSignIn: Bool {
         get { UserDefaults.standard.bool(forKey: freshSignInKey) }
         set { UserDefaults.standard.set(newValue, forKey: freshSignInKey) }
+    }
+
+    private static let wipePendingKey = "ff-clip-wipe-pending"
+
+    /// Set before the token is forgotten and cleared once the web view's data has gone, so a removal the process
+    /// did not live to finish is finished at the next launch.
+    static var wipePending: Bool {
+        get { UserDefaults.standard.bool(forKey: wipePendingKey) }
+        set { UserDefaults.standard.set(newValue, forKey: wipePendingKey) }
     }
 
     static func load() -> ClipSession? {

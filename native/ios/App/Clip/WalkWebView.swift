@@ -48,6 +48,14 @@ struct WalkWebView: UIViewRepresentable {
         }
     }
 
+    // Replaces the page, so its scripts cannot write to the data store after it has been cleared.
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.stopLoading()
+        webView.loadHTMLString("", baseURL: nil)
+    }
+
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let member: Bool
         var onFailure: () -> Void

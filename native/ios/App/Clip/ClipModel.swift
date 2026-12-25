@@ -32,13 +32,14 @@ final class ClipModel: ObservableObject {
         case ended   // the sign-in had already ended
     }
 
-    @Published private(set) var screen: Screen = .noSign
+    @Published private(set) var screen: Screen = SessionStore.wipePending ? .working("Signing out…") : .noSign
     /// Whether a token is held: every screen then offers the account screen.
-    @Published private(set) var signedIn = SessionStore.load() != nil
+    @Published private(set) var signedIn = !SessionStore.wipePending && SessionStore.load() != nil
     @Published private(set) var account: AccountStep = .ready
     @Published private(set) var signingIn = false
-    /// Signed out or deleted, and the web view's data is still being removed.
-    @Published private(set) var wiping = false
+    /// Signed out or deleted, and the web view's data is still being removed. True from the start when the last
+    /// removal did not finish, so nothing loads and nobody signs in before it has.
+    @Published private(set) var wiping = SessionStore.wipePending
     @Published var showingAccount = false
 
     private var invocation: WalkInvocation?
@@ -52,6 +53,16 @@ final class ClipModel: ObservableObject {
     func open(_ url: URL?) {
         guard let url = url, let next = WalkInvocation(url: url) else { return }
         invocation = next
+        check()
+    }
+
+    /// On launch: a removal the last run did not finish.
+    func finishPendingWipe() async {
+        guard SessionStore.wipePending else { return }
+        SessionStore.clear()
+        SessionStore.needsFreshSignIn = true
+        await removeWebData()
+        // A sign scanned meanwhile is picked up now.
         check()
     }
 
@@ -203,6 +214,8 @@ final class ClipModel: ObservableObject {
     private func discardSession(_ note: SignInNote?) async {
         guard !wiping else { return }
         attempt += 1 // a membership answer still on its way is stale
+        // Recorded before the token goes: the process may die before the data has.
+        if note != .ended { SessionStore.wipePending = true }
         SessionStore.clear()
         SessionStore.needsFreshSignIn = true
         signedIn = false
@@ -211,9 +224,9 @@ final class ClipModel: ObservableObject {
             wiping = true
             // The page goes before its data does.
             screen = .working("Signing out…")
-            await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
-                                                          modifiedSince: .distantPast)
-            wiping = false
+            // Time for SwiftUI to take the web view down (WalkWebView.dismantleUIView), so it writes nothing after.
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            await removeWebData()
         }
         if let note = note {
             // Offers Sign in, sign or no sign.
@@ -223,6 +236,13 @@ final class ClipModel: ObservableObject {
             screen = invocation == nil ? .noSign : .signIn(.plain)
             account = .ready
         }
+    }
+
+    private func removeWebData() async {
+        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                                                      modifiedSince: .distantPast)
+        SessionStore.wipePending = false
+        wiping = false
     }
 
     func pageDidFail() {
