@@ -196,7 +196,7 @@
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
     story.classList.toggle("no-cue", cue.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
   }
-  const wordsEnd = () => hero.offsetTop + hero.offsetHeight;
+  const wordsEnd = () => Math.ceil(hero.getBoundingClientRect().bottom - story.getBoundingClientRect().top);
   /* what the cue and the banner take of the opening's foot */
   const footed = () => (story.classList.contains("no-cue") ? 16 : steps[0].offsetHeight - cue.offsetTop + 2) + asked;
   const resettle = () => {

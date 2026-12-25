@@ -67,7 +67,7 @@
       var editionUrl = new URL(edition.getAttribute("href"), window.location.origin + "/reports/").pathname;
       var date = edition.querySelector(".report-name");
       latestLink.href = editionUrl;
-      document.querySelectorAll(".hero-ledger-link, .ledger-sample-link").forEach(function (link) { link.href = editionUrl; });
+      document.querySelectorAll(".ledger-sample-link").forEach(function (link) { link.href = editionUrl; });
       return fetch(editionUrl).then(function (response) {
         if (!response.ok) throw new Error("Latest edition unavailable");
         return response.text();

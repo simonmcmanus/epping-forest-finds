@@ -48,11 +48,20 @@ test("every dataset the homepage quotes can still be read", () => {
   }
 });
 
-test("the homepage's notable-tree headline matches the datasets it describes", () => {
-  const html = readHomepageText();
+test("the homepage's opening gives the size of the veteran register, and the count sync keeps it there and in the marketing spec", () => {
+  const { updateHomepage, updateMarketingSpec } = require("../scripts/sync-homepage-counts.js");
   const counts = readCounts(ROOT);
-  assert.ok(html.includes(`${formatCount(counts.trees)} notable trees`));
-  assert.ok(counts.trees > counts.veteranTrees, "the headline adds the public and protected trees to the veteran register");
+  const figure = formatCount(counts.veteranTrees);
+  assert.ok(readHomepageText().includes(`A free, offline map of ${figure} veteran trees, forest paths`));
+  const opening = `offline map of <strong>${figure}</strong> veteran trees`;
+  const html = readHomepage();
+  assert.ok(html.includes(opening));
+  assert.ok(updateHomepage(html.replace(opening, "offline map of <strong>1</strong> veteran trees"), counts).includes(opening));
+  const spec = fs.readFileSync(path.join(ROOT, "spec", "spec-marketing.md"), "utf8");
+  const line = `offline map of ${figure} veteran trees`;
+  assert.ok(spec.includes(line));
+  assert.ok(updateMarketingSpec(spec.replace(line, "offline map of 1 veteran trees"), counts).includes(line));
+  assert.ok(counts.trees > counts.veteranTrees, "the notable trees add the public and protected ones to the register");
 });
 
 test("the grouped homepage inventory matches the app's map inventory", () => {

@@ -11,7 +11,7 @@
   --story-screen: 100vh;
   --story-gutter: max(24px, calc((100vw - 1300px) / 2));
   --card-wide: 400px;
-  --words-wide: clamp(320px, calc((100vw - 2 * var(--story-gutter)) * .38), 480px);
+  --words-wide: clamp(320px, calc((100vw - 2 * var(--story-gutter)) * .36), 480px);
   --stand-high: 118px;
   --story-sky: #e6ebd8;
   --story-card: linear-gradient(#fffefa, #fdf9ec);
@@ -58,7 +58,9 @@
 .home main { max-width: none; margin: 0; padding: 0; }
 .home-rest { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
 .home-rest > section:first-child { border-top: 0; }
-body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; flex-wrap: wrap; column-gap: var(--space-2); max-width: none; padding-inline: var(--story-gutter); }
+body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; flex-wrap: wrap; column-gap: var(--space-1); max-width: none; padding-inline: var(--story-gutter); }
+/* as tall as a finger needs, which the header has the room for */
+body > .site-head a { display: inline-flex; align-items: center; min-height: 44px; }
 .story { position: relative; overflow-x: clip; background: var(--story-sky); }
 .story-back { position: sticky; top: 0; height: var(--story-screen); overflow: hidden; }
 .story-still, .story-still img, .story-forest { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -108,16 +110,11 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .turn-tabs button[aria-pressed="true"]::after { opacity: 1; }
 
 /* ---------- the hero ---------- */
-.story .stop.hero-stop { min-height: var(--story-screen); padding-block: clamp(5.25rem, 12vh, 8rem) var(--space-4); }
+.story .stop.hero-stop { min-height: var(--story-screen); padding-block: min(8rem, 20vh) var(--space-4); }
 .hero-intro { width: var(--words-wide); max-width: 100%; transition: opacity var(--motion-slow); }
-.hero-intro h1 { margin: 0 0 var(--space-4); font-family: var(--display-font); font-size: clamp(2.2rem, 4.3vw, 3.8rem); font-weight: 600; letter-spacing: -.04em; line-height: 1.02; }
-.story .hero-sub { margin-bottom: var(--space-4); color: var(--ink); text-wrap: pretty; }
-.story .hero-sub strong { color: var(--tree-deep); }
-.story .hero-ledger-link { border: 1px solid var(--tree); background: var(--surface); color: var(--tree-deep); }
-.story .hero-ledger-link:hover { background: var(--surface-alt); }
-.story .cta { flex-direction: column; align-items: flex-start; }
-.story .cta .cta-note { flex-basis: auto; color: var(--ink); }
-.cue { position: absolute; bottom: var(--space-4); translate: 0 calc(-1 * var(--consent-space, 0px)); transition: translate var(--motion-slow) var(--ease-out), opacity var(--motion-slow); left: var(--story-gutter); display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; border-radius: var(--radius-pill); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); background: var(--surface); box-shadow: var(--story-lift); font-weight: 700; white-space: nowrap; }
+.hero-intro h1 { margin: 0; font-family: var(--display-font); font-size: clamp(2.3rem, 4.3vw, 4rem); font-weight: 600; line-height: 1; }
+.hero-sub { margin: var(--space-5) 0 0; font-size: 1.12rem; }
+.cue { position: absolute; bottom: 50px; left: var(--story-gutter); translate: 0 calc(-1 * var(--consent-space, 0px)); transition: translate var(--motion-slow) var(--ease-out), opacity var(--motion-slow); display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 700; white-space: nowrap; }
 .cue svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; animation: story-nod 1.8s ease-in-out infinite; }
 @keyframes story-nod { 50% { transform: translateY(5px); } }
 /* it goes where the words need its place */
@@ -303,14 +300,14 @@ html:not(.js) .walk-name { display: none; }
 @media (max-width: 899px), (max-height: 559px) {
   :root { --card-wide: clamp(300px, 40vw, 340px); --words-wide: max(var(--card-wide), calc((100vw - 2 * var(--story-gutter)) * .38)); --stand-high: 84px; }
   /* over the words only, so that its link and the forest's name signs are never in each other's way */
-  body > .site-head { right: auto; width: calc(var(--words-wide) + 2 * var(--story-gutter)); padding-block: var(--space-4); }
-  .brand { gap: var(--space-2); }
-  .story .stop.hero-stop { padding-top: 5rem; }
-  .hero-intro h1 { margin-bottom: var(--space-3); font-size: 2rem; }
-  .story .hero-sub { margin-bottom: var(--space-3); font-size: .93rem; line-height: 1.45; }
-  .story .cta { gap: var(--space-2); }
-  .story .cta-note { font-size: .84rem; line-height: 1.4; }
-  .cue { font-size: .95rem; }
+  body > .site-head { right: auto; width: calc(var(--words-wide) + 2 * var(--story-gutter)); padding-block: var(--space-3); }
+  .brand-mark { width: 40px; height: 40px; }
+  .story .stop.hero-stop { padding-top: 4.875rem; }
+  /* large text goes no further than the name of the forest fits */
+  .hero-intro h1 { font-size: min(2.1rem, 13.5vw); }
+  /* the forest has the sentence's room, and a screen reader still reads it */
+  .hero-sub { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .cue { bottom: 22px; font-size: .95rem; }
   .story .stop-card { padding: var(--space-4); }
   .story-3d .turns-card .stop-card { padding-top: var(--space-3); }
   .stop-card h2 { font-size: 1.3rem; }
@@ -364,28 +361,13 @@ html:not(.js) .walk-name { display: none; }
   .story :is(.stop, .stop-turns) { align-items: flex-end; justify-content: center; padding-inline: var(--space-2); }
   .story-3d .story-stops > * { padding-block: 0; }
   .story-3d .story-stops > .is-tall { padding-top: 60vh; }
-  .story .stop.hero-stop { align-items: flex-start; justify-content: flex-start; min-height: var(--story-screen); padding: 5rem var(--space-4) 0; }
+  .story .stop.hero-stop { align-items: flex-start; justify-content: flex-start; min-height: var(--story-screen); padding: 4.875rem var(--space-4) 0; }
   .story-3d .story .join-stop { min-height: 0; padding-block: 64px var(--space-5); }
-  .cue { bottom: var(--space-2); left: 50%; transform: translateX(-50%); }
+  .cue { left: 50%; transform: translateX(-50%); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); background: var(--story-cell); box-shadow: var(--story-lift); }
   .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --room: calc(var(--left-over) - var(--space-2)); top: auto; bottom: calc(var(--space-2) + var(--consent-space, 0px)); margin-bottom: var(--space-2); }
   .ending { width: 480px; }
 }
 
-/* ---------- a phone, either way up: the opening words leave the forest more of the screen ---------- */
-@media (max-width: 639px), (max-height: 559px) {
-  /* the land begins a little way down the still, by the phone's width: this puts it just under the words, where the forest will
-     be. The words take the more lines the larger their text is */
-  .story-still { --below: calc(42rem - 296px - 22.67vw); }
-  body > .site-head { padding-block: var(--space-3); }
-  .story .stop.hero-stop { padding-top: 4.25rem; }
-  .brand-mark { width: 36px; height: 36px; }
-  .brand span { font-size: 1rem; }
-  .hero-intro h1 { margin-bottom: var(--space-2); }
-  .story .hero-sub { margin-bottom: var(--space-2); font-size: .9rem; line-height: 1.4; }
-  .story .hero-ledger-link { min-height: 44px; padding-block: var(--space-2); }
-  .story .cta-note { font-size: .8rem; line-height: 1.35; }
-}
-@media (max-width: 639px) and (max-height: 700px), (max-height: 559px) { .hero-intro h1 { font-size: 1.85rem; } }
 /* without the script to see whether there is room for it */
 @media (max-height: 559px) { html:not(.story-js) .cue { display: none; } }
 @media (max-width: 420px) { .home-rest { padding: 0 18px; } }

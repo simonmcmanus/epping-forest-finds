@@ -182,10 +182,10 @@ test.describe("the homepage story", () => {
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px`).toBe(true);
+      const small = await page.evaluate(() => [...document.querySelectorAll(".site-head a, .story :is(.cta-btn, a.fact, .more, .walk-strip button, input#email)")]
+        .filter((el) => el.getClientRects().length && Math.round(el.getBoundingClientRect().height) < 44).map((el) => el.textContent.trim() || el.id));
+      expect(small, `${width}px`).toEqual([]);
     }
-    const small = await page.locator(".story").evaluate((story) => [...story.querySelectorAll(".cta-btn, a.fact, .more, .walk-strip button, input#email, .site-head a")]
-      .filter((el) => el.getClientRects().length && Math.round(el.getBoundingClientRect().height) < 44).map((el) => el.textContent.trim() || el.id));
-    expect(small).toEqual([]);
     const levels = await page.locator("main h1, main h2, main h3").evaluateAll((hs) => hs.filter((h) => h.getClientRects().length).map((h) => Number(h.tagName[1])));
     expect(levels[0]).toBe(1);
     expect(levels.filter((l) => l === 1)).toHaveLength(1);
@@ -483,10 +483,10 @@ test.describe("the homepage story", () => {
       await firstVisit(page);
       const asked = await box(banner(page));
       expect((await box(page.locator(".cue"))).bottom, "Scroll to explore").toBeLessThanOrEqual(asked.top);
-      for (const name of STOPS) {
+      for (const name of STOPS.slice(1)) {
         await scrollToStop(page, name);
         await expect.poll(() => reach(page, name), { message: name, timeout: 5000 }).toBe(true);
-        if (name === "start" || name === "news") continue;
+        if (name === "news") continue;
         expect((await box(card(page, name))).bottom, name).toBeLessThanOrEqual(asked.top);
         expect((await forestRoom(page)).bottom, `the forest at ${name}`).toBeLessThanOrEqual(asked.top);
       }
@@ -499,6 +499,29 @@ test.describe("the homepage story", () => {
       expect(await reach(page, "trees")).toBe(true);
     });
   }
+
+  for (const [width, height] of [[390, 844], [360, 640], [430, 932], [768, 1024], [844, 390], [1280, 720], [1440, 900]]) {
+    test(`the opening at ${width}x${height} gives the forest and its names more than half of the screen, clear of the words, the header and the cue`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      const room = await forestRoom(page);
+      expect((room.right - room.left) * (room.bottom - room.top)).toBeGreaterThan(width * height * 0.5);
+      expect(room.names).toBe(1);
+      /* with a mouse a name comes only as its town is pointed at, so the land goes up beside the header's link */
+      const mouse = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
+      for (const q of [".hero-intro", ".cue", ".brand", ...(mouse ? [] : [".head-link"])]) expect(apart(await box(page.locator(q)), room), q).toBe(true);
+    });
+  }
+
+  test("the opening's sentence is seen on a wide screen, and only read out on a phone", async ({ page }) => {
+    await page.goto("/");
+    for (const [width, height, seen] of [[1440, 900, true], [390, 844, false], [844, 390, false]]) {
+      await page.setViewportSize({ width, height });
+      const { left, right } = await box(page.locator(".hero-sub"));
+      expect(right - left > 2, `${width}x${height}`).toBe(seen);
+      await expect(page.locator(".hero-intro")).toMatchAriaSnapshot("- paragraph:\n  - strong: /[\\d,]+/");
+    }
+  });
 
   for (const [width, height] of [[844, 390], [932, 430], [1024, 500]]) {
     test(`on a phone held sideways at ${width}x${height}, the words and each card stand beside the forest`, async ({ page }) => {
@@ -577,8 +600,10 @@ test.describe("the homepage story", () => {
       }).map((el) => el.textContent.trim()));
     expect(cut).toEqual([]);
     for (const name of STOPS) {
-      await stop(page, name).locator(".cta-btn").first().focus();
-      await expect.poll(() => reach(page, name), { message: name, timeout: 5000 }).toBe(true);
+      if (name !== "start") {
+        await stop(page, name).locator(".cta-btn").first().focus();
+        await expect.poll(() => reach(page, name), { message: name, timeout: 5000 }).toBe(true);
+      }
       const { left, right } = await box(card(page, name));
       expect(left >= 0 && right <= 390, name).toBe(true);
     }

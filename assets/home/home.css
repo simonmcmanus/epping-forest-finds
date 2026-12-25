@@ -74,12 +74,9 @@ h1 { margin: 0 0 10px; font-size: clamp(2.2rem, 7vw, 4rem); letter-spacing: -.04
 .h1-tagline { display: inline-block; margin-top: .2em; font-size: .6em; letter-spacing: -.03em; }
 h2 { margin: 0 0 16px; font-size: clamp(1.55rem, 4vw, 2.15rem); }
 p { margin: 0 0 14px; }
-.hero-sub { max-width: 35em; margin-bottom: 16px; color: #d8e5d3; font-size: clamp(1.02rem, 2.6vw, 1.17rem); }
-.hero-sub strong { color: #fff; }
 .cta-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 9px; padding: 13px 22px; background: var(--cta-bg); color: var(--cta-ink); cursor: pointer; font: inherit; font-weight: 700; text-decoration: none; }
 .cta-icon { flex: 0 0 18px; width: 18px; height: 18px; }
 .cta-btn:hover { background: var(--cta-hover); }
-.cta-note { max-width: 34em; margin: 14px 0 0; color: #c9dfc9; font-size: .88rem; }
 .hero-photo { position: relative; min-height: 265px; margin: 0; }
 .hero-photo::after { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(29, 74, 47, .18), transparent 45%); content: ""; pointer-events: none; }
 .hero-photo picture { display: contents; }
@@ -275,18 +272,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 
 /* Keep current forest news close to the introduction. */
 .hero + .ledger { margin-top: 28px; margin-bottom: 28px; }
-.cta { display: flex; flex-wrap: wrap; gap: 10px; }
-.cta .cta-note { flex-basis: 100%; margin-top: 0; }
-.cta-note a { color: inherit; }
 /* Homepage hero headline is capped smaller than the base h1 so the sign-up button stays above the first-visit cookie banner. */
 .hero:not(.page-hero) h1 { font-family: var(--display-font); font-size: clamp(2.2rem, 7vw, 3.4rem); font-weight: 600; letter-spacing: -.04em; line-height: 1.02; }
-/* Phones: keep the hero calls to action above the first-visit cookie banner. */
-@media (max-width: 480px) {
-  .hero-sub { margin-bottom: 12px; font-size: .97rem; line-height: 1.45; }
-  .cta { gap: 8px; }
-  .cta-btn { padding-top: 10px; padding-bottom: 10px; }
-  .cta-note { font-size: .84rem; line-height: 1.4; }
-}
+@media (max-width: 480px) { .cta-btn { padding-top: 10px; padding-bottom: 10px; } }
 .inventory-details summary { cursor: pointer; color: var(--tree-deep); font-size: .85rem; font-weight: 600; }
 .inventory-details summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .inventory-details[open] summary { margin-bottom: 12px; }
