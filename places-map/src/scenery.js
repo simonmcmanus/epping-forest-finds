@@ -195,7 +195,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
           /* at night a window here and there is lit among the painted roofs, as in the live houses: a roof is redder than it is green */
           lamps=0.;
           if(dusk>0.&&ownShare<1.){vec2 seen=sqrt(turf.rg),room=vMapUv*vec2(${(GW / ROOM).toFixed(1)},${(GH / ROOM).toFixed(1)}),in1=fract(room)-.5;
-            lamps=dusk*(1.-ownShare)*(1.-nearShare)*smoothstep(.05,.17,seen.x-seen.y)*step(.8,fract(sin(dot(floor(room),vec2(12.9,78.2)))*4375.5))*smoothstep(.5,.2,length(in1));}
+            lamps=dusk*(1.-ownShare)*(1.-nearShare)*smoothstep(.05,.17,seen.x-seen.y)*step(.86,fract(sin(dot(floor(room),vec2(12.9,78.2)))*4375.5))*smoothstep(.5,.2,length(in1));}
           if(ownShare>0.)turf=mix(turf,texture2D(own,(vMapUv-ownBox.xy)*ownBox.zw),ownShare);
           if(nearShare>0.){vec2 q=(vMapUv-nearBox.xy)*nearBox.zw,e=smoothstep(vec2(0.),vec2(.03),q)*smoothstep(vec2(0.),vec2(.03),1.-q);
             turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);}
