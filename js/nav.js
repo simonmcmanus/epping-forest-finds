@@ -4929,13 +4929,26 @@ function setupInspectorDragResize() {
 
   // The map is re-fitted once, on release, rather than on every pointer move: re-fitting the
   // camera per frame while the sheet is still following the finger made the map behind jump.
-  function finishResize(event, { animate = true } = {}) {
+  function finishResize(event, { animate = true, refit = true } = {}) {
     if (!state.inspectorDragging) return;
     state.inspectorDragging = false;
     els.inspector.classList.remove("is-dragging");
     dragHandle.classList.remove("dragging");
     if (event && event.pointerId != null) releasePointerSafely(dragHandle, event.pointerId);
-    recenterMap({ animate, durationMs: 240 });
+    if (refit) recenterMap({ animate, durationMs: 240 });
+  }
+
+  // A press on the map stops any camera move before its first frame, so when such a press is what lets go of the sheet,
+  // the refit waits for it to lift: a tap still gets the map framed for the new height, a drag or pinch keeps the camera
+  // it has taken. In the capture phase, so a tap that picks something then frames that instead.
+  function refitOnceMapPressLifts() {
+    const lifted = () => {
+      document.removeEventListener("pointerup", lifted, true);
+      document.removeEventListener("pointercancel", lifted, true);
+      if (!state.moved && !state.multiTouchOccurred) recenterMap({ animate: true, durationMs: 240 });
+    };
+    document.addEventListener("pointerup", lifted, true);
+    document.addEventListener("pointercancel", lifted, true);
   }
 
   // The page is going away with the sheet held: fitted at once, as a move still in flight then is dropped on return.
@@ -4974,7 +4987,10 @@ function setupInspectorDragResize() {
   window.addEventListener("blur", finishResizeUnseen);
   window.addEventListener("pagehide", finishResizeUnseen);
   document.addEventListener("pointerdown", (event) => {
-    if (event.isPrimary && state.inspectorDragging && event.pointerType === state.inspectorDragStart.pointerType) finishResize();
+    if (!event.isPrimary || !state.inspectorDragging || event.pointerType !== state.inspectorDragStart.pointerType) return;
+    const onMap = event.target === els.canvas;
+    finishResize(null, { refit: !onMap });
+    if (onMap) refitOnceMapPressLifts();
   }, { capture: true });
 
   dragHandle.addEventListener("keydown", (event) => {

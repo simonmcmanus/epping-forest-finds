@@ -461,6 +461,22 @@ test.describe("phone", () => {
     });
   }
 
+  test("a tap on the map that lets go of a held sheet still frames the map for the new height, with motion on", async ({ page }) => {
+    await open(page, "/find/lidl/", { motion: "no-preference" });
+    // A tap that picks nothing, so no framing of its own follows it.
+    await page.evaluate(() => { /** @type {any} */ (window).handleMapClick = () => {}; });
+    await holdSheetAt(page, 0.18);
+    await page.evaluate(() => {
+      const box = els.canvas.getBoundingClientRect();
+      for (const type of ["pointerdown", "pointerup"]) {
+        els.canvas.dispatchEvent(new PointerEvent(type, {
+          pointerId: 91, pointerType: "mouse", isPrimary: true, bubbles: true, cancelable: true, clientX: box.left + 30, clientY: box.top + 90,
+        }));
+      }
+    });
+    await expectFramed(page, "after the tap");
+  });
+
   test("the walk is reframed in one eased move when the drag is released", async ({ page }) => {
     await open(page, "/walks/turpins-trail", { motion: "no-preference" });
     await page.clock.install();
