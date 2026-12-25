@@ -28,8 +28,9 @@ enum Format {
     static func walkingTime(_ metres: Double) -> String { duration(minutes: metres / metresPerMinute) }
 
     /// "Here" within the visit radius, else "470 m · 6 min".
-    static func travel(_ metres: Double) -> String {
-        metres <= AroundYou.visitRadius ? "Here" : "\(distance(metres)) · \(walkingTime(metres))"
+    /// Without `here` (an imprecise or old fix) it never says so.
+    static func travel(_ metres: Double, here: Bool = true) -> String {
+        here && metres <= AroundYou.visitRadius ? "Here" : "\(distance(metres)) · \(walkingTime(metres))"
     }
 
     /// "10:42", "3:08": a 12-hour clock without am/pm, as designed.

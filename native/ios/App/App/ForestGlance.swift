@@ -18,6 +18,8 @@ struct ForestGlance: Codable, Hashable {
     }
 
     var face: Face
+    /// Over the dial: "Heading to" for a picked place.
+    var heading: String? = nil
     /// "240m" or "1.4km".
     var distance: String? = nil
     var name: String? = nil

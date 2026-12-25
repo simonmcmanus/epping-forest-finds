@@ -135,13 +135,13 @@ struct WalkView: View {
                 primaryButton("Next stop") { model.showNextStop() }
             }
         case let .weakSignal(stop):
-            endable {
+            endable { _ in
                 message(title: stop, text: "Waiting for a clearer location fix") {
                     ProgressView().tint(Palette.cta)
                 }
             }
         case let .arrived(number, stop):
-            endable { VStack(spacing: 2) {
+            endable { _ in VStack(spacing: 2) {
                 Text("\(number)")
                     .font(.system(size: 22, weight: .bold, design: .serif))
                     .frame(width: 42, height: 42)
@@ -152,8 +152,8 @@ struct WalkView: View {
                 primaryButton("I’m here") { model.checkIn() }
             } }
         case let .following(metres, arrow, stop):
-            endable { VStack(spacing: 2) {
-                pointer(arrow)
+            endable { alsoNear in VStack(spacing: 2) {
+                pointer(arrow, height: alsoNear ? WalkView.compactArrow : nil)
                 distance(metres)
                 name(stop)
                 Spacer(minLength: 0)
@@ -187,12 +187,14 @@ struct WalkView: View {
         case .preciseLocationOff:
             preciseLocationOffNotice
         case let .find(item, metres, arrow):
-            VStack(spacing: 2) {
-                pointer(arrow)
-                distance(metres)
-                findName(item)
-                if let coins = item.coins { coinLine(coins) }
-                Spacer(minLength: 0)
+            listed("Then") { more in
+                VStack(spacing: 2) {
+                    pointer(arrow, height: more ? WalkView.compactArrow : nil)
+                    distance(metres)
+                    findName(item)
+                    if let coins = item.coins { coinLine(coins) }
+                    Spacer(minLength: 0)
+                }
             }
         case let .arrived(item):
             ScrollView {
@@ -201,6 +203,7 @@ struct WalkView: View {
                     findName(item)
                     subtitle("You’ve arrived")
                     if let text = NearbyGuide.atTreeText(item) { subtitle(text) }
+                    otherRows("Then")
                 }
             }
         }
@@ -218,11 +221,13 @@ struct WalkView: View {
         case .preciseLocationOff:
             preciseLocationOffNotice
         case let .away(metres, arrow):
-            VStack(spacing: 2) {
-                pointer(arrow)
-                distance(metres)
-                pictured(place.icon, place.name)
-                Spacer(minLength: 0)
+            listed("Also near") { more in
+                VStack(spacing: 2) {
+                    pointer(arrow, height: more ? WalkView.compactArrow : nil)
+                    distance(metres)
+                    pictured(place.icon, place.name)
+                    Spacer(minLength: 0)
+                }
             }
         case .arrived:
             ScrollView {
@@ -230,14 +235,89 @@ struct WalkView: View {
                     tick
                     pictured(place.icon, place.name)
                     subtitle("You’ve arrived")
+                    otherRows("Also near")
                 }
             }
         }
     }
 
+    /// The target's screen, with the other finds under it when there are any: then the target takes its own height, so
+    /// that the list starts on screen, and the whole scrolls. `content` is told which, to size the arrow.
+    @ViewBuilder private func listed<Content: View>(_ title: String, @ViewBuilder _ content: @escaping (Bool) -> Content) -> some View {
+        if model.others.isEmpty {
+            content(false)
+        } else {
+            ScrollView {
+                VStack(spacing: 6) {
+                    content(true)
+                    otherRows(title)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// The heading and a row for each other find; nothing when there are none.
+    @ViewBuilder private func otherRows(_ title: String) -> some View {
+        if !model.others.isEmpty {
+            VStack(spacing: 4) {
+                Text(title.uppercased())
+                    .font(.caption2)
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(model.others) { other in
+                    Rectangle()
+                        .fill(Palette.line)
+                        .frame(height: 1)
+                    row(other)
+                }
+            }
+        }
+    }
+
+    private func row(_ other: NearbyOther) -> some View {
+        HStack(spacing: 4) {
+            picture(pictureName(other.item), size: 18)
+            Text(other.item.name)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let coins = other.item.coins { coinBadge(coins) }
+            Text(Geo.format(other.metres))
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(Palette.muted)
+                .fixedSize()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(other))
+    }
+
+    private func spoken(_ other: NearbyOther) -> String {
+        let coins = other.item.coins.map { ", " + NearbyGuide.coinsText($0) } ?? ""
+        return "\(other.item.name), \(Geo.format(other.metres))\(coins)"
+    }
+
+    private func coinBadge(_ coins: Int) -> some View {
+        HStack(spacing: 2) {
+            Image("CoinFront").resizable().scaledToFit().frame(width: 12, height: 12)
+            Text("+\(coins)")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.black)
+        }
+        .padding(.horizontal, 4)
+        .background(Capsule().fill(Palette.cta))
+        .fixedSize()
+    }
+
+    private func pictureName(_ item: ForestWatchNearby.Item) -> String? {
+        item.isTree ? "tree" : item.icon
+    }
+
     /// A find's name beside its picture: the tree for a tree, else the place's own.
     private func findName(_ item: ForestWatchNearby.Item) -> some View {
-        pictured(item.isTree ? "tree" : item.icon, item.name)
+        pictured(pictureName(item), item.name)
     }
 
     private func pictured(_ icon: String?, _ text: String) -> some View {
@@ -256,16 +336,22 @@ struct WalkView: View {
             .accessibilityHidden(true)
     }
 
-    /// The arrow, turning with the wearer; empty space when there is nothing to point from.
-    @ViewBuilder private func pointer(_ arrow: Double?) -> some View {
+    /// The arrow's height above a list of other finds. In a scrolling screen it has to be given: nothing else sizes it.
+    private static let compactArrow: CGFloat = 60
+
+    /// The arrow, turning with the wearer; empty space when there is nothing to point from. `height` fixes its size.
+    @ViewBuilder private func pointer(_ arrow: Double?, height: CGFloat? = nil) -> some View {
         if let arrow = arrow {
             Arrow()
                 .fill(dimmed ? Palette.muted : Palette.cta)
                 .aspectRatio(1, contentMode: .fit)
                 .rotationEffect(.degrees(arrow))
                 .animation(dimmed ? nil : .easeOut(duration: 0.2), value: arrow)
-                .frame(maxHeight: 76)
+                .frame(height: height)
+                .frame(maxHeight: height ?? 76)
                 .accessibilityLabel(direction(arrow))
+        } else if let height = height {
+            Color.clear.frame(height: height)
         } else {
             Spacer(minLength: 0)
         }
@@ -287,13 +373,24 @@ struct WalkView: View {
         }
     }
 
-    /// The content at full height, with "End walk" below it, reached by scrolling.
-    private func endable<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
+    /// The content at full height, with "End walk" below it, reached by scrolling. With an "also near" row the content
+    /// takes its own height and the row follows it, still filling the screen so that "End walk" stays below. `content`
+    /// is told which, to size the arrow.
+    private func endable<Content: View>(@ViewBuilder _ content: @escaping (Bool) -> Content) -> some View {
         GeometryReader { space in
             ScrollView {
                 VStack(spacing: 12) {
-                    content()
-                        .frame(width: space.size.width, height: space.size.height)
+                    if model.others.isEmpty {
+                        content(false)
+                            .frame(width: space.size.width, height: space.size.height)
+                    } else {
+                        VStack(spacing: 6) {
+                            content(true)
+                            otherRows("Also near")
+                        }
+                        .frame(width: space.size.width)
+                        .frame(minHeight: space.size.height, alignment: .top)
+                    }
                     Button(action: model.endWalk) {
                         Text("End walk")
                             .font(.footnote)

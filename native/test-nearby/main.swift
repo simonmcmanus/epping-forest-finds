@@ -26,11 +26,31 @@ struct Walked: Codable {
     var places: [ForestWatchNearby.Item]?
     var steps: [Step?]
 }
+struct Target: Codable {
+    var name: String
+    var lat: Double, lon: Double
+}
+struct Beside: Codable {
+    /// nil for no list from the iPhone.
+    var trees: [ForestWatchNearby.Item]?
+    var places: [ForestWatchNearby.Item]?
+    var fix: Step?
+    /// The find on screen ("then"), by key or name; else the place being walked to ("also near").
+    var shown: String?
+    var target: Target?
+    var expired: Bool?
+}
+struct Other: Codable {
+    var name: String
+    var metres: Double
+    var coins: Int?
+}
 struct Input: Codable {
     var sends: [String: Send]
     var shows: [String: Show]
     var walks: [String: Walked]
     var reads: [String: String]
+    var besides: [String: Beside]
 }
 struct Seen: Codable {
     var sight: String
@@ -46,6 +66,7 @@ struct Output: Codable {
     /// How many of each walk's list is still on at the driver's clock.
     var live: [String: Int]
     var reads: [String: Bool]
+    var besides: [String: [Other]]
 }
 
 /// The list a walk is checked against: its trees and places, with no iPhone position.
@@ -62,6 +83,22 @@ func made(_ send: Send) -> ForestWatchNearby? {
 
 let input = try JSONDecoder().decode(Input.self, from: FileHandle.standardInput.readDataToEndOfFile())
 let now = Date(timeIntervalSince1970: 1_800_000_000)
+func others(_ beside: Beside) -> [Other] {
+    let sent = beside.trees != nil || beside.places != nil
+    let list = sent ? ForestWatchNearby(since: now.timeIntervalSince1970 * 1000 - (beside.expired == true ? 2000 : 0), lifetimeMs: 1000,
+                                        earnsCoins: true, withinMetres: 800, trees: beside.trees ?? [], places: beside.places ?? [],
+                                        metres: nil) : nil
+    let fix = beside.fix.map { Fix(latitude: $0.lat, longitude: $0.lon, accuracy: $0.accuracy, time: now.addingTimeInterval(-$0.age)) }
+    let near: [NearbyOther]
+    if let target = beside.target {
+        near = NearbyGuide.alsoNear(list, name: target.name, lat: target.lat, lon: target.lon, fix: fix, now: now)
+    } else {
+        let shown = list!.items.first { ($0.key ?? $0.name) == beside.shown }!
+        near = NearbyGuide.then(list, after: shown, fix: fix, now: now)
+    }
+    return near.map { Other(name: $0.item.key ?? $0.item.name, metres: $0.metres.rounded(), coins: $0.item.coins) }
+}
+
 let out = Output(
     sent: try input.sends.mapValues { send in
         try made(send).map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) } ?? ""
@@ -87,5 +124,6 @@ let out = Output(
     },
     live: input.walks.mapValues { listOf($0).current(now: now).count },
     reads: input.reads.mapValues { ForestWatchNearby.read(["nearby": $0]) != nil }
-        .merging(["absent": ForestWatchNearby.read([:]) != nil]) { first, _ in first })
+        .merging(["absent": ForestWatchNearby.read([:]) != nil]) { first, _ in first },
+    besides: input.besides.mapValues(others))
 FileHandle.standardOutput.write(try JSONEncoder().encode(out))

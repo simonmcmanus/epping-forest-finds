@@ -6,7 +6,7 @@ import Foundation
 public struct AroundYouModel: Codable, Equatable {
     public enum Kind: String, Codable {
         case inTownCheckedIn, inTown, forestAtTree, forestBetween, onWalk, nothingMatches
-        case away, farAway, locationOff, noFix, locationOld
+        case away, farAway, locationOff, noFix, locationOld, headingTo
     }
     /// The visit stamp: "3" over "VISITS".
     public struct Stamp: Codable, Equatable {
@@ -76,7 +76,28 @@ public struct AroundYouModel: Codable, Equatable {
         public var count: String
         public var caption: String
     }
-    /// Top to bottom: header, card (when `cardFirst`), rows, card, walk, badges.
+    /// One segment of a walk's progress bar.
+    public enum Progress: String, Codable {
+        case done, next, todo
+    }
+    /// Where to go: a place picked in the app, or the next stop of the walk under way. It replaces the header; the
+    /// size's own rows follow it as "also near".
+    public struct Guide: Codable, Equatable {
+        /// "Heading to", or the walk's title. Cut short if it must be; `suffix` (the time) never is.
+        public var caption: String
+        public var suffix: String
+        public var icon: String
+        public var name: String
+        /// Distance and walking time, drawn with the walking figure.
+        public var detail: String
+        /// On a walk: a segment for each stop.
+        public var progress: [Progress]?
+        public var button: Button?
+        /// Draw the button filled.
+        public var solid: Bool
+        public var url: String
+    }
+    /// Top to bottom: header, card (when `cardFirst`), rows, card, walk, badges. With `guide`: the guide, then rows.
     public struct Large: Codable, Equatable {
         public var header: Header
         public var rows: [Row]
@@ -84,15 +105,20 @@ public struct AroundYouModel: Codable, Equatable {
         public var cardFirst: Bool
         public var walk: WalkCard?
         public var badges: Badges?
+        /// Draw each row on one line.
+        public var compact: Bool = false
+        public var guide: Guide? = nil
     }
     public struct Medium: Codable, Equatable {
         public var header: Header
-        /// The nearest match. With `walkRow` it is drawn on one line, its `detail` being the walking time alone.
+        /// The one row under the header, or under `guide`.
         public var row: Row?
-        /// The nearest walk. With one, the header is its title and `label` only.
-        public var walkRow: Row? = nil
-        /// Set with `walkRow`: opposite the title.
+        /// The nearby list, one line each, at most three. With it the header is its title and `time` on one line.
+        public var rows: [Row] = []
+        public var time: String? = nil
+        /// Opposite the title of the list: a check-in.
         public var label: String? = nil
+        public var guide: Guide? = nil
     }
     public struct Small: Codable, Equatable {
         public var icon: String
@@ -101,6 +127,8 @@ public struct AroundYouModel: Codable, Equatable {
         public var title: String
         public var subtitle: String?
         public var walker: Bool
+        /// Above the title: what the widget is doing, and the time of the distance.
+        public var caption: String? = nil
     }
     /// The lock screen rectangle: a caption, a bold line, a last line.
     public struct LockScreen: Codable, Equatable {

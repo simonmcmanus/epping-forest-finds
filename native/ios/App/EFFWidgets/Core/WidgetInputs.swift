@@ -52,7 +52,7 @@ public struct WidgetData: Codable {
         public var badge: String
         public var path: String
         public var stops: [Point]
-        /// Optional: the coin-paying veteran trees on the route (one coin each). Without it no "on your route" row is drawn.
+        /// Optional: the coin-paying veteran trees on the route (one coin each).
         public var checkpoints: [Point]?
     }
     public var schema: Int
@@ -80,6 +80,18 @@ public struct AppState: Codable {
         /// When the first stop was reached.
         public var startedAt: Double?
     }
+    /// The place being navigated to in the app.
+    public struct Destination: Codable {
+        public var name: String
+        public var lat: Double
+        public var lon: Double
+        /// The name of the app's picture for it: icons/<icon>.png.
+        public var icon: String
+        /// The website path that opens it.
+        public var path: String
+        /// When it was picked.
+        public var at: Double
+    }
     public var schema: Int
     public var updatedAt: Double?
     public var filters: [String]?
@@ -88,6 +100,7 @@ public struct AppState: Codable {
     public var activeWalk: ActiveWalk?
     /// Optional: trees this person has already verified (item keys). Those pay nothing, so they show no coins.
     public var verifiedTrees: [String]?
+    public var destination: Destination?
 }
 
 public struct LocationFix: Codable {

@@ -26,7 +26,6 @@ extension AroundYou {
                   let bytes = try? Data(contentsOf: folder.appendingPathComponent("trees/\(name).json")) else { return [] }
             return try decoder.decode(TreeTile.self, from: bytes).items
         }
-        func index(_ degrees: Double) -> Int { Int((degrees * cellsPerDegree).rounded(.down)) }
 
         // Nearest cell first, until no unread one can hold a tree nearer than the second nearest read (the list leaves out
         // a tree checked in at, so it needs two).
@@ -48,23 +47,6 @@ extension AroundYou {
                 nearest = Array((nearest + [Geo.metres(fix.lat, fix.lon, tree.lat, tree.lon)]).sorted().prefix(2))
             }
         }
-
-        // On a walk, its nearest route tree takes its picture from the tree's own record, which may be further out. Only
-        // that record is kept: any of the walks starting round here could be the one in progress, and a tile is large.
-        let reach = leaveRadius / (Geo.earthRadius * Double.pi / 180)
-        var keys = Set<String>(), tiles: [(Int, Int)] = []
-        for walk in data.walks where walk.stops.contains(where: { Geo.metres(fix.lat, fix.lon, $0.lat, $0.lon) <= onWalkRadius }) {
-            let nearest = (walk.checkpoints ?? [])
-                .map { (point: $0, metres: Geo.metres(fix.lat, fix.lon, $0.lat, $0.lon)) }
-                .min { $0.metres < $1.metres }
-            guard let tree = nearest, tree.metres <= listRadius, let key = tree.point.key else { continue }
-            keys.insert(key)
-            let wide = reach / cos(tree.point.lat * Double.pi / 180)
-            for y in index(tree.point.lat - reach)...index(tree.point.lat + reach) {
-                for x in index(tree.point.lon - wide)...index(tree.point.lon + wide) { tiles.append((y, x)) }
-            }
-        }
-        for (y, x) in tiles { data.items += try read(y, x).filter { keys.contains($0.key) } }
         return data
     }
 }

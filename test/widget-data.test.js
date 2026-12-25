@@ -170,3 +170,25 @@ test("each place carries every filter chip the app would list it under", () => {
   }
   assert.ok(several > 0);
 });
+
+// The destination states draw the picture the app names for the place picked (js/watch-destination.js watchIconKey).
+test("every picture a picked place can be drawn with is in the folder", () => {
+  const vm = require("vm");
+  const context = { console, URLSearchParams, projectLonLat: () => null, window: { addEventListener() {}, location: { pathname: "/" } }, document: { addEventListener() {} } };
+  vm.createContext(context);
+  for (const file of ["js/categories.js", "js/normalize.js", "js/router-rules.js", "js/inspector.js", "js/town-trees.js", "js/watch-destination.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
+  }
+  const app = vm.runInContext(`({ watchIconKey, filterKindIconSlug, townSpecies: TOWN_TREE_SPECIES_ICONS, species: TREE_SPECIES_ICON_TOKENS,
+    filters: [...PLACE_FILTER_PRIORITY, ...PLACE_FILTER_TOPIC_PRIORITY, ...PLACE_FILTER_FALLBACK_PRIORITY] })`, context);
+  const keys = new Set(["tree", "pin"]);
+  const add = (type, item) => keys.add(app.watchIconKey(type, item));
+  for (const type of ["cow", "water", "path", "road", "walkstop"]) add(type, {});
+  add("environment", { properties: { railway: "rail" } });
+  for (const { tokens } of app.species) add("tree", { commonName: tokens[0] });
+  for (const [, slug] of app.townSpecies) keys.add(slug);
+  for (const filter of app.filters) keys.add(app.filterKindIconSlug(filter));
+  for (const place of require("../scripts/generate-boot-places.js").buildBootPlaces(ROOT).places) add("landmark", place);
+  const missing = [...keys].filter((key) => key && !fs.existsSync(path.join(out, "icons", `${key}.png`)));
+  assert.deepEqual(missing, []);
+});
