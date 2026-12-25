@@ -4,7 +4,7 @@
 // which gets the 2D map, so these set window.__placesMap3dForce. The journeys use a stand-in engine (what the app shows
 // and asks of it); the snapshots use the real one.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames } = require("./helpers");
 
 const ENGINE = /\/js\/places-map-3d\.js/;
 
@@ -227,15 +227,21 @@ test.describe("The 3D Places map, real engine", () => {
 
   for (const [where, path] of [["the forest", "/places/"], ["a town page", "/places/loughton/"]]) {
     test(`with reduced motion ${where} is drawn once and then left alone`, async ({ page }) => {
+      const pictures = new Set();
+      page.on("request", (request) => { const picture = /\/data\/places-map\/([a-z-]+)\.webp/.exec(request.url()); if (picture) pictures.add(picture[1]); });
       await openReal(page, path);
-      // Behind a town page the forest is made once, out of sight.
-      await page.waitForFunction(() => placesMap3d.map.has(null), null, { timeout: 40000 });
       const drawn = () => page.evaluate(() => placesMap3d.map.state.frames);
       let before = -1;
       await expect.poll(async () => { const was = before; before = await drawn(); return before === was; }, { intervals: [1000] }).toBe(true);
-      await page.waitForTimeout(1500);
+      await waitForFrames(page, 60);
       expect(await drawn()).toBe(before);
-      if (path !== "/places/") return;
+      if (path !== "/places/") {
+        // The forest is not made behind it: only this town's own pictures were asked for.
+        expect(await page.evaluate(() => placesMap3d.map.has(null))).toBe(false);
+        const own = await page.evaluate(() => placesMap3d.map.monuments("loughton").map(({ id }) => id));
+        expect([...pictures].sort()).toEqual(["cows", "trees", ...own].sort());
+        return;
+      }
       // Until something changes: a town is pointed at.
       const at = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);
       await page.mouse.move(at[0], at[1] - 8);
@@ -243,7 +249,7 @@ test.describe("The 3D Places map, real engine", () => {
     });
   }
 
-  test("a town page carries on while the forest is made behind it", async ({ page }) => {
+  test("a town page carries on while a forest asked for just before it is still being made", async ({ page }) => {
     await openReal(page, "/places/loughton/");
     await page.evaluate(async () => {
       const { map } = placesMap3d;
@@ -253,7 +259,7 @@ test.describe("The 3D Places map, real engine", () => {
       for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
       performance.now = () => now() + (slow += 7);
       let made = false;
-      map.prepare(null, { shown: false }).then(() => { made = true; }, () => { made = true; });
+      map.prepare(null).then(() => { made = true; }, () => { made = true; });
       // As on a slow phone: every piece of the work takes its full time, and a frame is drawn after each.
       while (!made && placesMap3d.map) {
         map.resize();
@@ -289,53 +295,53 @@ test.describe("The 3D Places map, real engine", () => {
 
 // The real engine with movement on, a frame at a time. The page's clock stands still between frames, so every one of them
 // can be looked at, and a slow software renderer sees the same frames as a phone.
+const FRAME = 50;
+const look = (page) => page.evaluate(() => {
+  const { map, mode } = placesMap3d;
+  const canvas = document.querySelector(".places-map-3d-scene");
+  const marks = map.spots().filter((spot) => spot.seen).map(({ id, pop }) => [id, pop]);
+  return { ...map.state, mode, covering: map.covering, stage: placesMapStage().dataset.mode, opacity: Number(canvas.style.opacity), marks: Object.fromEntries(marks), scale: state.viewport.scale };
+});
+// Every frame of what follows until `done`, one look each.
+async function film(page, done, most = 60, ms = FRAME) {
+  const seen = [];
+  for (let i = 0; i < most; i += 1) {
+    await page.clock.fastForward(ms);
+    seen.push(await look(page));
+    if (done(seen.at(-1))) return seen;
+  }
+  throw new Error(`still going after ${most} frames: ${JSON.stringify(seen.at(-1))}`);
+}
+const landed = (town) => (at) => at.clear && at.slug === town && at.fade === 1;
+const onForest = (at) => at.mode === "forest" && at.slug === null && at.fade === 1;
+const gone = (at) => at.stage === "hidden";
+const remember = (page) => page.evaluate(() => { window.__sameMap = placesMap3d.map; });
+const sameMap = (page) => page.evaluate(() => window.__sameMap === placesMap3d.map);
+
+async function openMoving(page, path, { made = null } = {}) {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.clock.install();
+  await open(page, path, { engine: "real", motion: true });
+  // The opening has a test of its own; here the forest is simply there, as on any later visit.
+  await page.evaluate(() => { placesMap3d.opened = true; });
+  const mode = path === "/places/" ? "forest" : `town:${path.split("/")[2]}`;
+  await page.waitForFunction((wanted) => placesMap3d.mode === wanted && placesMap3d.map.state.fade === 1 && !state.viewportAnimationTo, mode);
+  if (mode !== "forest") await expect(page.locator("#loadingOverlay")).toBeHidden();
+  if (made) await page.evaluate((slug) => placesMap3d.map.prepare(slug), made);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await remember(page);
+  return errors;
+}
+async function tapTown(page, monument = "lopping-hall") {
+  const at = await page.evaluate((id) => placesMap3d.map.spots().find((spot) => spot.id === id).at, monument);
+  await page.mouse.click(at[0], at[1] - 8);
+}
+const back = (page) => page.evaluate(() => new Promise((done) => { window.addEventListener("popstate", () => done(), { once: true }); history.back(); }));
+const forward = (page) => page.evaluate(() => new Promise((done) => { window.addEventListener("popstate", () => done(), { once: true }); history.forward(); }));
+
 test.describe("The 3D Places map, moving", () => {
   test.use({ deviceScaleFactor: 1 });
-
-  const FRAME = 50;
-  const look = (page) => page.evaluate(() => {
-    const { map, mode } = placesMap3d;
-    const canvas = document.querySelector(".places-map-3d-scene");
-    const marks = map.spots().filter((spot) => spot.seen).map(({ id, pop }) => [id, pop]);
-    return { ...map.state, mode, covering: map.covering, stage: placesMapStage().dataset.mode, opacity: Number(canvas.style.opacity), marks: Object.fromEntries(marks), scale: state.viewport.scale };
-  });
-  // Every frame of what follows until `done`, one look each.
-  async function film(page, done, most = 60, ms = FRAME) {
-    const seen = [];
-    for (let i = 0; i < most; i += 1) {
-      await page.clock.fastForward(ms);
-      seen.push(await look(page));
-      if (done(seen.at(-1))) return seen;
-    }
-    throw new Error(`still going after ${most} frames: ${JSON.stringify(seen.at(-1))}`);
-  }
-  const landed = (town) => (at) => at.clear && at.slug === town && at.fade === 1;
-  const onForest = (at) => at.mode === "forest" && at.slug === null && at.fade === 1;
-  const gone = (at) => at.stage === "hidden";
-  const remember = (page) => page.evaluate(() => { window.__sameMap = placesMap3d.map; });
-  const sameMap = (page) => page.evaluate(() => window.__sameMap === placesMap3d.map);
-
-  async function openMoving(page, path, { made = null } = {}) {
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.clock.install();
-    await open(page, path, { engine: "real", motion: true });
-    // The opening has a test of its own; here the forest is simply there, as on any later visit.
-    await page.evaluate(() => { placesMap3d.opened = true; });
-    const mode = path === "/places/" ? "forest" : `town:${path.split("/")[2]}`;
-    await page.waitForFunction((wanted) => placesMap3d.mode === wanted && placesMap3d.map.state.fade === 1 && !state.viewportAnimationTo, mode);
-    if (mode !== "forest") await expect(page.locator("#loadingOverlay")).toBeHidden();
-    if (made) await page.evaluate((slug) => placesMap3d.map.prepare(slug === "forest" ? null : slug, { shown: false }), made);
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-    await remember(page);
-    return errors;
-  }
-  async function tapTown(page, monument = "lopping-hall") {
-    const at = await page.evaluate((id) => placesMap3d.map.spots().find((spot) => spot.id === id).at, monument);
-    await page.mouse.click(at[0], at[1] - 8);
-  }
-  const back = (page) => page.evaluate(() => new Promise((done) => { window.addEventListener("popstate", () => done(), { once: true }); history.back(); }));
-  const forward = (page) => page.evaluate(() => new Promise((done) => { window.addEventListener("popstate", () => done(), { once: true }); history.forward(); }));
 
   test("the move into a town goes on with every frame and lands on its page @desktop", async ({ page }) => {
     const errors = await openMoving(page, "/places/");
@@ -430,13 +436,31 @@ test.describe("The 3D Places map, moving", () => {
     await expectTownPage(page, "epping");
   });
 
+  test("the change from one town's buildings to the next's is drawn in every frame, whether or not the map under it moves", async ({ page }) => {
+    await openMoving(page, "/places/loughton/", { made: "epping" });
+    // The app's own map stays where it is.
+    await page.evaluate(() => placesMap3d.map.companion("epping"));
+    const frames = (await film(page, (at) => !at.marks["lopping-hall"], 120, 17)).map((at) => at.frames);
+    expect(frames.length).toBeGreaterThan(8);
+    frames.slice(1).forEach((now, i) => expect(now, frames.join()).toBeGreaterThan(frames[i]));
+  });
+
   test("a phone that cannot keep up draws less finely, from the end of the move it struggled with", async ({ page }) => {
     await openMoving(page, "/places/");
     await tapTown(page);
+    // Each frame takes it 40 ms while there is anything to draw, and its display's own 17 when there is not.
     const frames = await film(page, landed("loughton"), 80, 40);
     expect(frames.every((at) => at.fine === 0)).toBe(true);
-    const after = await film(page, (at) => at.fine > 0, 10);
+    const after = await film(page, (at) => at.fine > 0, 20, 17);
     expect(after.at(-1).fine).toBe(1);
+  });
+
+  test("a phone in Low Power Mode, which shows 30 frames a second of anything, keeps its quality", async ({ page }) => {
+    await openMoving(page, "/places/");
+    await tapTown(page);
+    await film(page, landed("loughton"), 80, 33);
+    for (let i = 0; i < 20; i += 1) await page.clock.fastForward(33);
+    expect((await look(page)).fine).toBe(0);
   });
 
   test("the forest stops under a panel pulled right up, and goes on when it comes down", async ({ page }) => {
@@ -451,11 +475,11 @@ test.describe("The 3D Places map, moving", () => {
       for (let i = 1; i <= 8; i += 1) await page.mouse.move(195, y + 12 + ((to - y - 12) * i) / 8);
       await page.mouse.up();
     };
-    const drawing = () => page.evaluate(async () => {
-      const { frames } = placesMap3d.map.state;
-      await new Promise((done) => setTimeout(done, 800));
-      return placesMap3d.map.state.frames > frames;
-    });
+    const drawing = async () => {
+      const { frames } = await look(page);
+      await waitForFrames(page, 20);
+      return (await look(page)).frames > frames;
+    };
     expect(await drawing()).toBe(true);
     await drag(30);
     await expect.poll(drawing).toBe(false);
@@ -464,18 +488,41 @@ test.describe("The 3D Places map, moving", () => {
   });
 
   test("a town page left alone draws a few frames a second, and all of them again when it is touched", async ({ page }) => {
-    await openMoving(page, "/places/loughton/", { made: "forest" });
-    const perSecond = async () => {
+    await openMoving(page, "/places/loughton/");
+    // A third of a second of a 60 a second display.
+    const drawn = async () => {
       const before = (await look(page)).frames;
-      for (let i = 0; i < 60; i += 1) await page.clock.fastForward(1000 / 60);
+      for (let i = 0; i < 20; i += 1) await page.clock.fastForward(1000 / 60);
       return (await look(page)).frames - before;
     };
-    await page.clock.fastForward(5000);
-    expect(await perSecond()).toBeLessThanOrEqual(11);
-    await page.evaluate(() => { state.viewport.tx += 5; requestDraw(); });
-    const touched = await perSecond();
-    expect(touched).toBeGreaterThan(20);
-    expect(touched).toBeLessThanOrEqual(33);
+    // Whichever of the few frames it is in the middle of, or just drew.
+    for (let after = 0; after < 6; after += 1) {
+      await page.clock.fastForward(5000);
+      expect(await drawn()).toBeLessThanOrEqual(5);
+      for (let i = 0; i < after; i += 1) await page.clock.fastForward(1000 / 60);
+      await page.evaluate(() => { state.viewport.tx += 5; requestDraw(); });
+      const touched = await drawn();
+      expect(touched, `${after} frames on`).toBeGreaterThanOrEqual(9);
+      expect(touched).toBeLessThanOrEqual(12);
+    }
+  });
+
+  test("the map's pins are looked at once a pan is over, not in every frame of it", async ({ page }) => {
+    await openMoving(page, "/places/loughton/");
+    await film(page, (at) => at.clear, 10);
+    await page.evaluate(() => {
+      window.__looks = 0;
+      let { painted } = placesMap3d;
+      Object.defineProperty(placesMap3d, "painted", { get() { window.__looks += 1; return painted; }, set(markers) { painted = markers; } });
+    });
+    const looks = () => page.evaluate(() => window.__looks);
+    for (let i = 0; i < 20; i += 1) {
+      await page.evaluate(() => { state.viewport.tx += 6 * pixelRatio(); requestDraw(); });
+      await page.clock.fastForward(17);
+    }
+    expect(await looks()).toBe(0);
+    for (let i = 0; i < 20; i += 1) await page.clock.fastForward(17);
+    expect(await looks()).toBe(1);
   });
 
   test("cows that arrive after the forest take the places of the ones drawn before them, with nothing made again", async ({ page }) => {
@@ -494,6 +541,110 @@ test.describe("The 3D Places map, moving", () => {
     const frames = await film(page, real, 200);
     expect(frames.every((at) => at.opacity === 1 && at.covering)).toBe(true);
     expect(await sameMap(page)).toBe(true);
+  });
+
+  test("cows that arrive after a town page is up come onto it, with nothing made again", async ({ page }) => {
+    await openMoving(page, "/places/loughton/");
+    const herds = (at) => at.herds.filter((count) => count > 0).length;
+    const there = herds(await look(page));
+    expect(there).toBeGreaterThan(0);
+    await page.evaluate(() => { window.__cows = state.cows; state.cows = []; requestDraw(); });
+    await film(page, (at) => herds(at) === 0, 200);
+    await page.evaluate(() => { state.cows = window.__cows; requestDraw(); });
+    const frames = await film(page, (at) => herds(at) === there, 200);
+    expect(frames.every((at) => at.opacity === 1 && at.mode === "town:loughton")).toBe(true);
+    expect(await sameMap(page)).toBe(true);
+  });
+
+  test("a panel that closes or opens takes the forest with it, with no jump", async ({ page }) => {
+    await openMoving(page, "/places/");
+    const place = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);
+    for (const minimized of [true, false]) {
+      const steps = [await place()];
+      await page.evaluate((small) => setInspectorMinimized(small), minimized);
+      // The panel makes its own way there in real time.
+      await page.waitForFunction(() => !els.inspector.getAnimations().some((animation) => animation.playState === "running"));
+      for (let i = 0; i < 90; i += 1) {
+        await page.clock.fastForward(17);
+        steps.push(await place());
+      }
+      const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const whole = far(steps[0], steps.at(-1));
+      expect(whole, `minimized: ${minimized}`).toBeGreaterThan(20);
+      expect(Math.max(...steps.slice(1).map((at, i) => far(at, steps[i]))), `minimized: ${minimized}, of ${whole}`).toBeLessThan(whole * 0.25);
+    }
+  });
+
+  test("Back while another town is waiting to be gone into carries on back to the forest", async ({ page }) => {
+    await openMoving(page, "/places/");
+    await tapTown(page);
+    await film(page, landed("loughton"));
+    await back(page);
+    await film(page, (at) => at.p < 0.7);
+    await page.evaluate(() => chooseTown("epping"));
+    const waiting = (await film(page, (at) => at.mode === "town:epping", 5)).at(-1);
+    expect(waiting.slug).toBe("loughton");
+    await back(page);
+    const frames = [waiting, ...await film(page, onForest)];
+    // A frame's worth at a time, all the way: no cut.
+    frames.slice(1).forEach((now, i) => expect(frames[i].p - now.p, frames.map((at) => at.p).join()).toBeLessThan(0.2));
+    expect(frames.every((at) => at.slug !== "epping")).toBe(true);
+    await expectForest(page);
+  });
+
+  test("a forest come back to after a while on a town page gets its sharp ground little by little", async ({ page }) => {
+    await openMoving(page, "/places/");
+    expect((await look(page)).sharp).toBe(1);
+    await tapTown(page);
+    await film(page, landed("loughton"));
+    await page.clock.fastForward(16000);
+    expect((await look(page)).sharp).toBe(0);
+    await back(page);
+    const frames = await film(page, (at) => onForest(at) && at.sharp === 1, 400);
+    expect(frames.filter((at) => at.sharp > 0 && at.sharp < 1).length).toBeGreaterThan(3);
+  });
+});
+
+// Two pixels to a CSS pixel, so there is a finer picture to step down from.
+test.describe("The 3D Places map, moving on a sharp display", () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test("the step to a plainer picture leaves the forest and the names on it in every frame @desktop", async ({ page }) => {
+    // What a canvas holds is thrown away once it has been shown, unless it is asked for like this.
+    await page.addInitScript(() => {
+      const { getContext } = HTMLCanvasElement.prototype;
+      HTMLCanvasElement.prototype.getContext = function context(kind, options) { return getContext.call(this, kind, kind === "webgl2" ? { ...options, preserveDrawingBuffer: true } : options); };
+    });
+    await openMoving(page, "/places/");
+    await tapTown(page);
+    await film(page, landed("loughton"));
+    await back(page);
+    await film(page, (at) => onForest(at) && !at.moving, 120, 40);
+    const painted = () => page.evaluate(() => {
+      const share = (canvas) => {
+        const small = Object.assign(document.createElement("canvas"), { width: 100, height: 100 });
+        const context = small.getContext("2d");
+        context.drawImage(canvas, 0, 0, 100, 100);
+        const { data } = context.getImageData(0, 0, 100, 100);
+        let filled = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] > 0) filled += 1;
+        return filled;
+      };
+      const scene = document.querySelector(".places-map-3d-scene");
+      return { fine: placesMap3d.map.state.fine, width: scene.width, scene: share(scene), names: share(document.querySelector(".places-map-3d-names")) };
+    });
+    // The signs at the ends of the lines come back once the forest is still.
+    const before = await painted();
+    expect(before.fine).toBe(0);
+    expect(before.names).toBeGreaterThan(0);
+    const seen = [];
+    for (let i = 0; i < 20; i += 1) {
+      await page.clock.fastForward(17);
+      seen.push(await painted());
+    }
+    expect(seen.at(-1).fine).toBe(1);
+    expect(seen.at(-1).width).toBeLessThan(before.width);
+    expect(seen.filter((at) => at.scene < 9000 || at.names === 0)).toEqual([]);
   });
 });
 

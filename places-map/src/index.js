@@ -190,7 +190,6 @@ export async function create(host) {
     has,
     /* make what it needs, in short pieces while nothing is moving. Resolves true when it is there */
     prepare(slug = null) {
-      if (!slug) map.want();
       if (has(slug)) return Promise.resolve(true);
       if (!making.has(slug)) {
         making.set(
@@ -243,16 +242,14 @@ export async function create(host) {
     },
     /* the app has painted its map */
     mapDrawn() {
-      if (map.painted()) {
-        map.touch();
-        now();
-      }
+      if (map.painted()) now();
     },
     /* the app has drawn something, whether or not its map could be seen */
     fresh: () => map.fresh(),
     resize() {
+      const { w, h } = box;
       measure();
-      map.resized();
+      map.resized(w !== box.w || h !== box.h);
       now();
     },
     destroy,

@@ -138,6 +138,8 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
     return 0;
   }
   return {
+    root,
+    textures: [pin, disc, ring],
     /* stand here, on this piece of land (or on the open ground, `depth` lower); null takes the marker away */
     place(spot, group, depth) {
       if (!spot) {

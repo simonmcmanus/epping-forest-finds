@@ -63,6 +63,7 @@ export async function country(scene, aniso, turn) {
       g.fill();
     }
   }
+  await turn();
   g.imageSmoothingQuality = 'high';
   g.drawImage(soft(far, 32), 0, 0, 1024, 1024);
   g.globalCompositeOperation = 'soft-light';
@@ -130,8 +131,9 @@ function housePieces() {
 /* most herds that can stand on one town: their clearings are drawn by the turf's own shader */
 const MEADOWS = 6;
 
-/* one town's block of land and its houses: only wanted in the forest view */
-export async function land3d({ W, groups, small, cliff, grain, turn }) {
+/* each town's block of land and its houses: only wanted in the forest view. `sharp` is the fine painting of the ground,
+   and how much of it shows over the small one */
+export async function land3d({ W, groups, small, sharp, cliff, grain, turn }) {
   const pieces = housePieces();
   const sides = new T.MeshLambertMaterial({ map: cliff });
   for (const t of W.towns) {
@@ -140,11 +142,16 @@ export async function land3d({ W, groups, small, cliff, grain, turn }) {
     turf.onBeforeCompile = (s) => {
       s.uniforms.grain = { value: grain };
       s.uniforms.meadow = { value: t.meadows };
+      s.uniforms.sharp = sharp.map;
+      s.uniforms.share = sharp.share;
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform sampler2D grain;uniform vec4 meadow[${MEADOWS}];`)
+        .replace('#include <common>', `#include <common>\nuniform sampler2D grain,sharp;uniform float share;uniform vec4 meadow[${MEADOWS}];`)
         .replace(
           '#include <map_fragment>',
-          `#include <map_fragment>
+          `vec4 turf=vec4(0.);
+          if(share<1.)turf=texture2D(map,vMapUv);
+          if(share>0.)turf=mix(turf,texture2D(sharp,vMapUv),share);
+          diffuseColor*=turf;
           vec2 gq=vMapUv*vec2(${GW.toFixed(1)},${GH.toFixed(1)});
           for(int i=0;i<${MEADOWS};i++){vec4 m=meadow[i];if(m.w<=0.)continue;
             vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.85;

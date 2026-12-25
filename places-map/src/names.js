@@ -31,7 +31,7 @@ const DARK = {
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
 
-export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, phone, calm, dark, heightOf, trainNear, pointed }) {
+export function names({ g, W, ends, cam, probe, aim, pr, to, view, off, size, free, phone, calm, dark, heightOf, trainNear, pointed }) {
   const hit = (a, b, p = 3) => a[0] < b[0] + b[2] + p && a[0] + a[2] + p > b[0] && a[1] < b[1] + b[3] + p && a[1] + a[3] + p > b[1];
   const spot = (t, c) => {
     const p = t.station ? t.station.p : t.c;
@@ -391,7 +391,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
     const { w, h } = size();
     const on = labels ? pointed() : null;
     const ready = labels && !moving && arrange(on ? 10 : 3);
-    const key = `${labels},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${leaves.length}`;
+    const key = `${labels},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length}`;
     if (key === drawn && !lively && !leaves.length) return;
     drawn = key;
     lively = labels && !!on && !ready;
