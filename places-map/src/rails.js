@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { thin } from './clouds.js';
+import { RAILS } from './stature.js';
 import { smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
@@ -235,6 +236,11 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim;`)
         /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
+      /* and paler from far off, so that it is no heavier than the streets */
+      if (along === 'y')
+        s.fragmentShader = s.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float slim;')
+          .replace('#include <map_fragment>', `#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.6,.5),.28*smoothstep(.45,${RAILS},slim));`);
     };
     m.customProgramCacheKey = () => `line,${along},${!!ebbs},${!!o.vertexColors}`;
     if (ebbs) return thin(m, W, 'mid.xy', before);

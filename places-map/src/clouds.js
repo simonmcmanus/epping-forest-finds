@@ -36,7 +36,7 @@ export const ENDS = {
   },
   barking: {
     behind: [['tall', 8, 0.6, 13, 1]],
-    front: [['bank', 3, 0.9, 22, 1], ['wisp', 15, 4, 15, -1]],
+    front: [['bank', 1.8, 0.9, 22, 1], ['wisp', 14, 4, 15, -1]],
   },
   /* its other end, in the west */
   west: {

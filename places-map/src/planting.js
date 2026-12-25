@@ -161,9 +161,12 @@ export function plan(W) {
           y = p[1] - ((b[0] - a[0]) / l) * o,
           t = W.townOf([x, y]);
         if (!t || distLine(x, y, t.poly, true) < 0.7 || inWater(x, y, 0.6) || W.onGreen(x, y, 0.35)) continue;
-        const h = 1.8 + rnd(d, sd * 3) * 1.1,
+        /* where it goes through streets and not woods they are taller if they can be, so that it lies among trees there too */
+        const least = 1.8 + rnd(d, sd * 3) * 1.1,
           [X, Y] = view(x, y);
-        if (trees.some((q) => Math.hypot(q.x - x, q.y - y) < 0.85) || hides(X, Y, h)) continue;
+        if (trees.some((q) => Math.hypot(q.x - x, q.y - y) < 0.85)) continue;
+        const h = (inForest(x, y, 2.5) ? [least] : [least * 1.45, least * 1.2, least]).find((v) => !hides(X, Y, v));
+        if (!h) continue;
         trees.push(tree(kindAt(x, y, rnd(d * 3, sd)), x, y, h, { t, side: true }));
       }
   /* each building stands in its own clump: tall trees behind, smaller ones at its shoulders, bushes along its foot */

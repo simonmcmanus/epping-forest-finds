@@ -85,8 +85,10 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     });
   }
 
-  /* `slim`: how large the trains are, as the line they run on (stature.js). They go that much slower over the ground */
+  /* `slim`: how wide the line is that they run on, and `big` how large they are themselves (stature.js). They go that much
+     slower over the ground */
   let slim = 1;
+  let big = 1;
   function drive(dt) {
     for (const f of fleet) {
       const { r } = f;
@@ -180,19 +182,19 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
 
   /* grown(k) is how much of carriage k is there, 0 to 1: they shrink away over the app's map. stands(town) is how
      much of a town is, or with null of the country between them */
-  function place(grown, stands, size1 = 1) {
+  function place(grown, stands, wide = 1, large = wide) {
     let any = false;
-    slim = size1;
+    [slim, big] = [wide, large];
     for (const f of fleet) {
       for (let k = 0; k < CARS; k++) {
         const c = f.cars[k];
-        const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * slim;
+        const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * big;
         let z = grown(k) * stands(over(f.r, d));
         /* in and out of the cloud at the end of its line */
-        if (z && f.span) z *= clamp(Math.min(d - f.span[0], f.span[1] - d) / (CAR.S * slim) + 0.35, 0, 1);
+        if (z && f.span) z *= clamp(Math.min(d - f.span[0], f.span[1] - d) / (CAR.S * big) + 0.35, 0, 1);
         c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4);
         any ||= c.visible;
-        const q = CAR.L * CAR.K * 0.34 * slim;
+        const q = CAR.L * CAR.K * 0.34 * big;
         const a = onTrack(f.r, d + q, f.lane);
         const b = onTrack(f.r, d - q, f.lane);
         /* one that keeps to a town rides at its height, also where its line runs out over the edge */
@@ -206,7 +208,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         c.y += (high + low) / 2;
         spot.set(c.x, c.y + BED + 0.02 * slim, c.z);
         spin.setFromEuler(tilt.set((back ? 1 : -1) * Math.atan2(high - low, 2 * q), Math.atan2(a[0] - b[0], a[1] - b[1]) + (back ? Math.PI : 0), 0));
-        at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z * slim : 0));
+        at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z * big : 0));
         const { parts, shade } = kinds[c.kind];
         for (const m of parts) m.setMatrixAt(c.slot, at);
         at.setPosition(0, 0, 0);

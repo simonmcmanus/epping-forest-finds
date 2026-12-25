@@ -266,9 +266,10 @@ export function pasture(h, { art, group, night }) {
 const DRIFT = 0.55;
 export function banks({ scene, W, groups, ends, art, night }) {
   const puffs = [];
-  function put(items, order, town, alone) {
+  function put(items, order, town, before) {
+    const alone = !!town;
     items.sort((a, b) => a.y - b.y);
-    const mesh = cutouts(art.texture('clouds'), items, { cloud: true, solid: true, sway: DRIFT * (alone ? 0.4 : 1), night });
+    const mesh = cutouts(art.texture('clouds'), items, { cloud: true, solid: true, sway: DRIFT * (alone ? 0.4 : 1), before, night });
     mesh.renderOrder = order;
     mesh.visible = false;
     (town ? groups[town.i] : scene).add(mesh);
@@ -299,7 +300,7 @@ export function banks({ scene, W, groups, ends, art, night }) {
       }
       under.sort((a, b) => a.y - b.y);
       behind.sort((a, b) => a.y - b.y);
-      return [put([...under, ...behind], -0.5, null, false), put(front, 5, null, false)];
+      return [put([...under, ...behind], -0.5, null, 0), put(front, 5, null, 5)];
     },
     /* only there while the town is by itself */
     edges(t) {
@@ -320,7 +321,7 @@ export function banks({ scene, W, groups, ends, art, night }) {
           }
         }
       }
-      return items.length ? [put(items, 5, t, true)] : [];
+      return items.length ? [put(items, 5, t, 2)] : [];
     },
   };
 }

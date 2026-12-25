@@ -6,16 +6,20 @@ import { clamp, smooth } from './util.js';
 
 /* all of its size with the forest in view, `at` of it with a town, and less from nearer still: `by` 1 would keep it as large
    on the screen as it is, and 0 as large on the land */
-function share(ppu, far, town, at, by, least) {
+function share(ppu, far, town, at, by, least, whole = 1) {
   if (ppu >= town) return Math.max(least, at * Math.pow(town / ppu, by));
-  return Math.pow(at, Math.max(0, Math.log(ppu / far)) / Math.log(Math.max(1.5, town / far)));
+  return whole * Math.pow(at / whole, Math.max(0, Math.log(ppu / far)) / Math.log(Math.max(1.5, town / far)));
 }
 /* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
 export const landmark = (ppu, far, town) => share(ppu, far, town, 0.34, 0.66, 0.03);
 /* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
-/* the railway and its trains, down to their real width */
-export const line = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058);
+/* the railway and its trains, down to their real width. With the forest in view (`RAILS`) it is narrower than it was made, so
+   that it lies among the streets and does not cut through them */
+export const RAILS = 0.75;
+export const line = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058, RAILS);
+/* and its trains there are a little larger for it, to be seen */
+export const train = (slim) => slim * (1 + 0.14 * smooth(0.45, RAILS, slim));
 /* how far the rest of a town's houses and trees have come up between the first */
 export const fineness = (ppu, far) => smooth(1.4, 2.7, ppu / far);
 /* the few large trees that stand for a wood, until its own come up */

@@ -1302,8 +1302,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(c.mesh, op.value > 0);
     }
     if (!calm()) fleet.drive(dt);
-    const slim = lerp(1, stature.line(ppu, far, framed), sober);
-    fleet.place(() => there, stands, slim);
+    const slim = lerp(stature.RAILS, stature.line(ppu, far, framed), sober);
+    fleet.place(() => there, stands, slim, stature.train(slim));
     rails.narrow(slim);
     rails.fade(there);
     const names = opening && opening.t < OPENING.at[3] - OPENING.names ? 0 : 1;
@@ -1660,7 +1660,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       else if (!inward || flight.t > flight.secs * COMES || t.arrive) t.arrive = Math.min(1, t.arrive + dt / COME);
       t.near = own1 * t.arrive;
       const coarse = 1 - t.near * (1 - (near ? dive.settled : 0));
-      close1.show(t, { there: t.near * Math.min(1, stand), ppu: far * Math.pow(ppu / far, sober), dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: lerp(1, stature.line(ppu, far, framed), sober) });
+      close1.show(t, { there: t.near * Math.min(1, stand), ppu: far * Math.pow(ppu / far, sober), dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: lerp(stature.RAILS, stature.line(ppu, far, framed), sober) });
       if (t.meadows) t.herdsShade?.forEach((w, i) => (t.meadows[i].w = w * (1 - t.near * 0.3)));
       u.grow.value = (near || stand) * coarse * (clear ? 1 : lerp(1, stature.crowns(ppu, far), sober));
       u.keep.value = keep(k);
