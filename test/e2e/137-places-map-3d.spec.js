@@ -590,7 +590,7 @@ test.describe("The 3D Places map, real engine", () => {
   // How tall a town's buildings are against its land.
   const height = (page, slug) => page.evaluate((town) => Math.max(...placesMap3d.map.spots().filter((spot) => spot.t === town).map(({ at, top }) => at[1] - top[1])) / placesMap3d.map.state.ppu, slug);
 
-  test("a town that is opened gets its own streets and houses, and its landmarks stand among them at a third or so of their height @desktop", async ({ page }) => {
+  test("a town that is opened gets its own streets and houses, and its landmarks stand among them at a third or so of their height @desktop", async ({ page, isMobile }) => {
     const asked = [];
     page.on("request", (request) => { if (/\/places-map\/(towns\/|close\/fronts)/.test(request.url())) asked.push(new URL(request.url()).pathname); });
     await openReal(page, "/places/");
@@ -599,9 +599,19 @@ test.describe("The 3D Places map, real engine", () => {
     await chooseReal(page, "loughton");
     await expect.poll(() => page.evaluate(() => placesMap3d.map.state.streets.map(({ slug, there }) => [slug, Math.round(there * 100)]))).toEqual([["loughton", 100]]);
     expect(asked, "its houses are too small here for the painted fronts").toEqual(["/data/places-map/towns/loughton.bin"]);
+    const land = () => page.evaluate(() => { const { land: rings, ppu } = placesMap3d.map.state; const [xs, ys] = [0, 1].map((k) => rings.flat().map((p) => p[k])); return { ppu, wide: Math.max(...xs) - Math.min(...xs), high: Math.max(...ys) - Math.min(...ys) }; });
+    // None is a giant over its town.
+    const whole = await land();
+    expect(((await height(page, "loughton")) * whole.ppu) / whole.high).toBeLessThan(0.18);
+    // A small phone's sheet, and the room for pins above the town, leave too little height for it to be as wide as the screen. It is looked at as wide as that.
+    if (isMobile) {
+      const hall = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);
+      for (let i = 0; i < 20 && (await land()).wide < page.viewportSize().width * 0.92; i += 1) { await comeIn(page, hall, 1); await waitForFrames(page, 3); }
+    }
     const now = (await height(page, "loughton")) / giant;
     expect(now).toBeGreaterThan(0.2);
-    expect(now).toBeLessThan(0.5);
+    expect(now).toBeLessThan(0.45);
+    if (isMobile) { await pill(page).click(); await settled(page, "/places/loughton/"); }
     // Small as it is, a finger that is a little beside it still finds it.
     const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
     await page.mouse.click(at[0] + 13, (at[1] + top[1]) / 2);
@@ -897,7 +907,9 @@ test.describe("The 3D Places map by day and at night", () => {
   });
 
   test("a train is white and red by day, and silver white and red at night", async ({ page }) => {
-    const { carriages, ppu } = await forest(page);
+    const { carriages: all, ends, ppu } = await forest(page);
+    // Those that are wholly there: one that is on its way out at the end of a line has the land showing through it.
+    const carriages = all.filter((at) => ends.every(([out, whole]) => apart(at, out) > apart(whole, out) + ppu));
     expect(carriages.length).toBeGreaterThan(5);
     const seen = await dayAndNight(page, carriages.map(([x, y]) => [x - ppu * 1.2, y - ppu * 1.3, ppu * 2.4, ppu * 1.6]));
     // Some of the carriages are in the shade or behind a tree.
