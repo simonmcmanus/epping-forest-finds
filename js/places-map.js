@@ -379,9 +379,11 @@ function placesMapLive() {
     if (s.buses) s.buses.stop();
     return;
   }
-  if (!s.trains && window.TflLiveTrains) s.trains = window.TflLiveTrains.poller({ onTrains: (list) => { if (s.map && s.map.live) s.map.live(list); } });
+  // On a preview deploy, made-up ones where the address asks for them (js/tfl-sample-arrivals.js).
+  const sample = (kind) => window.TflSampleArrivals?.options(kind);
+  if (!s.trains && window.TflLiveTrains) s.trains = window.TflLiveTrains.poller({ ...sample("trains"), onTrains: (list) => { if (s.map && s.map.live) s.map.live(list); } });
   if (s.trains) s.trains.start();
-  if (!s.buses && window.TflLiveBuses) s.buses = window.TflLiveBuses.poller({ onBuses: (list) => { if (s.map && s.map.buses) s.map.buses(list); } });
+  if (!s.buses && window.TflLiveBuses) s.buses = window.TflLiveBuses.poller({ ...sample("buses"), onBuses: (list) => { if (s.map && s.map.buses) s.map.buses(list); } });
   if (s.buses) s.buses.start();
 }
 
