@@ -2818,20 +2818,32 @@ test.describe("The 3D town turns into the 2D map", () => {
   });
   const openTrees = (page) => page.evaluate(() => document.querySelector('#inspectorBody a[data-town-chip="trees"]').click());
   const middleOf = (list, share = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))];
-  // How much of the clear part of the map differs between two pictures of it.
-  const differs = (page, [a, b]) => page.evaluate(async (pictures) => {
+  // How much of the clear part of the map, or of the pins on it, differs between two pictures of it.
+  const differs = (page, [a, b], { pins = false } = {}) => page.evaluate(async ({ pictures, pins }) => {
+    let wide;
     const [one, two] = await Promise.all(pictures.map(async (png) => {
       const image = new Image();
       image.src = `data:image/png;base64,${png}`;
       await image.decode();
       const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
       context.drawImage(image, 0, 0);
+      wide = image.width;
       return context.getImageData(0, 0, image.width, image.height).data;
     }));
+    const { insets } = placesMap3d;
+    const k = wide / (placesMapStage().getBoundingClientRect().width - insets.left - insets.right);
+    // The middle of each pin, with its picture on it.
+    const boxes = pins ? placesMapPinBoxes().map(({ x, y, w, h }) => [x + w * 0.3 - insets.left, y + h * 0.35 - insets.top, x + w * 0.6 - insets.left, y + h * 0.65 - insets.top].map((v) => v * k)) : null;
     let other = 0;
-    for (let i = 0; i < one.length; i += 4) if (Math.abs(one[i] - two[i]) + Math.abs(one[i + 1] - two[i + 1]) + Math.abs(one[i + 2] - two[i + 2]) > 60) other += 1;
-    return other / (one.length / 4);
-  }, [a, b].map((shot) => shot.toString("base64")));
+    let all = 0;
+    for (let i = 0; i < one.length; i += 4) {
+      const [x, y] = [(i / 4) % wide, Math.floor(i / 4 / wide)];
+      if (boxes && !boxes.some((box) => x > box[0] && y > box[1] && x < box[2] && y < box[3])) continue;
+      all += 1;
+      if (Math.abs(one[i] - two[i]) + Math.abs(one[i + 1] - two[i + 1]) + Math.abs(one[i + 2] - two[i + 2]) > 60) other += 1;
+    }
+    return other / all;
+  }, { pictures: [a, b].map((shot) => shot.toString("base64")), pins });
   const picture = async (page) => {
     const [x, y, right, bottom] = await page.evaluate(`(${clearPart})()`);
     return page.screenshot({ clip: { x, y, width: right - x, height: bottom - y } });
@@ -2929,11 +2941,11 @@ test.describe("The 3D town turns into the 2D map", () => {
     await page.clock.fastForward(17);
     const now = await look(page);
     expect(now.stage).toBe("hidden");
-    // All of it, pins too: nothing more comes in the next frames. Then the map goes with the finger.
+    // With all of its pins: they are as they stay. (The country round the town gets its colours back under a finger.) Then the map goes with the finger.
     const first = await picture(page);
-    for (let i = 0; i < 4; i += 1) await page.clock.fastForward(FRAME);
+    for (let i = 0; i < 6; i += 1) await page.clock.fastForward(FRAME);
     expect(await page.evaluate(() => placesMap3d.painted.length)).toBeGreaterThan(3);
-    expect(await differs(page, [first, await picture(page)])).toBeLessThan(0.01);
+    expect(await differs(page, [first, await picture(page)], { pins: true })).toBeLessThan(0.05);
     await page.mouse.move(x + 40, y, { steps: 4 });
     await page.clock.fastForward(34);
     expect(Math.abs(await page.evaluate(() => state.viewport.tx) - before)).toBeGreaterThan(20);

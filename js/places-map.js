@@ -332,6 +332,8 @@ function placesMapLandingMarkers() {
   // As the 2D map is going to draw them, and grouped as there.
   s.landing = null;
   try { landing.markers = cloneMarkersForReuse(mapMarkersToPaint(worldToScreen, false)); } finally { s.landing = landing; }
+  for (const marker of landing.markers) Object.assign(marker.screenPt, worldToScreen(marker.worldPt));
+  if (typeof warmMapMarkers === "function") warmMapMarkers(landing.markers, placesMapToScreen);
 }
 // Whether the 2D map is being painted without its pins (js/renderer.js).
 function placesMapBare() { return Boolean(placesMap3d.landing); }

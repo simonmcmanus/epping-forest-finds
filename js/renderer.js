@@ -1185,6 +1185,13 @@ function drawRaisedTownPins() {
   if (filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
 }
 
+// Draws pins once where nobody sees them: what a group of thousands of trees has to work out for its face is done before
+// anything moves, and not in the middle of the move that brings it.
+let _unseenPins = null;
+function warmMapMarkers(markers, toScreen) {
+  _unseenPins = _unseenPins || Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+  if (_unseenPins) drawMapMarkers(_unseenPins, markers, toScreen);
+}
 // The pins of the 2D map that the raised town is turning into: the last of it to come, over the land as it melts.
 function drawLandingPins(ctx) {
   const markers = placesMapLandingPins();
