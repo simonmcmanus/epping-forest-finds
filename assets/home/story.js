@@ -90,9 +90,10 @@
     pace = 0;
   }
   /* which of its two screens the page is at: the second once its middle has come above the line. A card that is not held in view has the one */
+  const tall = () => journey.el.matches(".is-tall");
   function half() {
     const { top, height } = journey.el.getBoundingClientRect();
-    return journey.el.matches(".is-tall") ? journey.on : Number(top + height / 2 < line());
+    return tall() ? journey.on : Number(top + height / 2 < line());
   }
   /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them */
   const sight = () => (beats[step] === journey && !journey.on && !riding() && !calm.matches && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
@@ -674,7 +675,7 @@
     beat.on = n;
     beat.picked = picked && beat !== journey;
     braked = false;
-    aboard = !!n && !!from?.mix[0].mark;
+    aboard = !!(n && from && from.mix[0].mark);
     signal();
     beat.tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === n)));
     if (beat === walkBeat) follow(n);
@@ -727,9 +728,9 @@
     step = at;
     hush();
     /* The train is at Woodford for whoever comes from above, and at Loughton for whoever comes from below. Who comes to the other of its screens is
-       taken there by it */
+       taken there by it. A tall card stays as it is: turning it would take away the button that the keyboard has just scrolled to */
     const here = beats[at] === journey;
-    side = here ? half() : Number(beats.indexOf(journey) < at);
+    side = here || tall() ? half() : Number(beats.indexOf(journey) < at);
     if (journey.on !== side) turnTo(journey, side, false, null);
     if (!here || first) [rode, pace] = [side, 0];
     arrive(from, LEAN);

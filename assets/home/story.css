@@ -98,6 +98,8 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
    asked (--consent-space). story.js says how tall each card is (--card-high). One that has not the room is read down to its
    end, and waits there; one taller than the whole screen (is-tall) is not held at all. --room is what is left above it */
 .story-3d .story-stops > * { min-height: 100vh; padding-block: 6vh; }
+/* on a phone held sideways the tallest card needs that room for itself */
+@media (max-height: 430px) { .story-3d .story-stops > * { padding-block: var(--space-4); } }
 /* one screen for each of its stops, where passing the middle goes from the first to the second */
 .story-3d .story-stops > [data-each] { min-height: 200vh; }
 .story-3d .story-stops > .is-tall { min-height: 0; }
@@ -227,6 +229,14 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .sights img { flex: none; width: 52px; height: 64px; object-fit: contain; }
 .stop-card .sights p { min-width: 0; margin: 0; font-size: .92rem; line-height: 1.35; }
 .sights strong, .exhibit strong { display: block; color: var(--ink); font-family: var(--heading-font); font-size: 1.06rem; line-height: 1.3; }
+/* so that the card with both of them still fits a low screen with the cookie banner on it */
+@media (max-height: 760px) {
+  .sights { margin-top: var(--space-3); }
+  .sights li { padding-block: var(--space-1); }
+  .sights img { width: 40px; height: 50px; }
+  .stop-card .sights p { font-size: .84rem; line-height: 1.3; }
+  .sights strong { font-size: 1rem; line-height: 1.25; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .story-3d .story:not(.is-plain) .sights { position: absolute; width: 1px; height: 1px; margin: -1px; border: 0; clip-path: inset(50%); }
 }
