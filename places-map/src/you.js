@@ -109,9 +109,10 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
   });
   const root = new T.Group();
   root.visible = false;
-  /* where the reader is, and where it is drawn now */
+  /* where the reader is: null when nowhere on this land. `on`: where it was last. `went`: it has moved since the last frame */
   let at = null,
     on = [0, 0],
+    went = false,
     near = [],
     near0 = null,
     made = null,
@@ -216,11 +217,10 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
         return;
       }
       if (at && at[0] === spot[0] && at[1] === spot[1] && ground === group) return;
-      if (!at || !root.visible || calm() || Math.hypot(spot[0] - on[0], spot[1] - on[1]) > STEPS) {
-        on = [...spot];
-        fresh = true;
-      }
-      at = spot;
+      /* the app itself glides from one fix to the next, and the map goes with it: so does this, in the same frame. Far off, it comes there anew */
+      fresh ||= !at || !root.visible || Math.hypot(spot[0] - on[0], spot[1] - on[1]) > STEPS;
+      at = on = spot;
+      went = true;
       ground = group;
       floor = -depth;
       group.add(root);
@@ -257,10 +257,6 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
         busy = false;
         return;
       }
-      const to = Math.hypot(at[0] - on[0], at[1] - on[1]),
-        k = calm() || to < 0.002 ? 1 : 1 - Math.exp(-dt * 4);
-      on[0] = lerp(on[0], at[0], k);
-      on[1] = lerp(on[1], at[1], k);
       if (!near0 || made !== (town?.fine || null) || Math.hypot(on[0] - near0[0], on[1] - near0[1]) > 0.5) {
         near = things(on, town);
         near0 = [...on];
@@ -270,14 +266,15 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       const px = here(),
         W = lerp(wide(open) * px, WIDE, raised),
         D = lerp(W * 0.42, DOT, raised) * shown;
-      rest = still && k === 1 ? rest + 1 : 0;
+      rest = still && !went ? rest + 1 : 0;
       const want = rest < 40 || fresh ? clear(W, px) : goal;
       const before = [y, full, face, glow];
       /* up as far as it has to be at once, and down again only slowly, or it would nod at every tree that goes by */
       goal = want > goal || fresh || calm() ? want : lerp(goal, want, 1 - Math.exp(-dt * 3.2));
       alone = crowded(W);
       const f = facing();
-      if (f !== null) face += glow ? short(f - face) * (calm() ? 1 : 1 - Math.exp(-dt * 20)) : short(f - face);
+      /* the app evens it out itself, and turns the map by it */
+      if (f !== null) face = f;
       if (calm()) glow = f === null ? 0 : 1;
       else glow = clamp(glow + (f === null ? -dt / 0.6 : dt / 0.3), 0, 1);
       /* where it has just come it is in sight from the start */
@@ -293,7 +290,8 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
         }
       }
       fresh = false;
-      busy = k < 1 || Math.abs(y - before[0]) > 0.1 || full !== before[1] || Math.abs(face - before[2]) > 0.15 || glow !== before[3];
+      busy = went || Math.abs(y - before[0]) > 0.1 || full !== before[1] || Math.abs(face - before[2]) > 0.15 || glow !== before[3];
+      went = false;
       const size1 = smooth(0, 1, full),
         H = (W * shown * size1) / px,
         low = (0.16 * Math.min(1, 8 / px)) + floor,

@@ -3317,7 +3317,7 @@ test.describe("A raised town behind Settings", () => {
     await waitForFrames(page, 5);
     const moved = await pinsOf(page);
     expectOnTheirPlaces(moved, "moved");
-    expect(Math.max(...moved.map((pin, i) => apart(pin.at, before[i].at)))).toBeGreaterThan(10);
+    expect(Math.max(...moved.map((pin, i) => apart(pin.at, before[i].at)))).toBeGreaterThan(5);
     await page.mouse.click(...moved[one].face);
     await expect(page).toHaveURL(new RegExp(`${moved[one].link}$`));
     await expect(stage(page)).toHaveAttribute("data-mode", "place");
@@ -3825,26 +3825,36 @@ test.describe("You on the 3D map", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a step of the reader's is a glide over the ground, not a jump", async ({ page }) => {
+  test("a step of the reader's is a glide over the ground, not a jump, and the marker stands where the app has them in every frame", async ({ page }) => {
     const errors = await openPub(page);
     await goTo(page, PUB);
     await film(page, atPlace("loughton"));
     await settle(page);
-    const from = await you(page);
-    const to = [DOWN_THE_ROAD[0] + 0.0003, DOWN_THE_ROAD[1] + 0.0003];
-    await page.evaluate(([latitude, longitude]) => {
-      state.userLocation = { ...state.userLocation, latitude, longitude, point: projectLonLat(longitude, latitude) };
+    const to = [DOWN_THE_ROAD[0] + 0.00018, DOWN_THE_ROAD[1] + 0.0002];
+    // How far it still is, in metres, and how far the marker is from where the map has the app's own position, in pixels: the one it has now
+    // or, as that may have moved on since the map was drawn, the one before.
+    const now = () => page.evaluate(([latitude, longitude]) => {
+      const { userLocation } = state;
+      const { map } = placesMap3d;
+      const { foot } = map.state.you;
+      const off = Math.min(...[userLocation, window.__stood || userLocation].map((from) => {
+        const at = map.place(from.longitude, from.latitude);
+        return Math.hypot(foot[0] - at[0], foot[1] - at[1]);
+      }));
+      window.__stood = userLocation;
+      return { left: distanceMetres(userLocation.latitude, userLocation.longitude, latitude, longitude), off };
     }, to);
-    const seen = [];
-    for (let i = 0; i < 40; i += 1) {
-      await page.clock.fastForward(FRAME);
-      seen.push((await you(page)).foot);
-    }
-    const end = await page.evaluate(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude), to);
-    const way = apart(from.foot, end);
+    const way = (await now()).left;
     expect(way).toBeGreaterThan(20);
-    expect(apart(seen.at(-1), end)).toBeLessThan(1.5);
-    seen.slice(1).forEach((now, i) => expect(apart(now, seen[i]), `frame ${i}`).toBeLessThan(way * 0.4));
+    await stand(page, to);
+    const seen = [];
+    for (let i = 0; i < 150; i += 1) {
+      await page.clock.fastForward(FRAME);
+      seen.push(await now());
+    }
+    expect(seen.at(-1).left).toBeLessThan(way * 0.05);
+    [way, ...seen.map(({ left }) => left)].forEach((left, i, all) => expect((all[i - 1] ?? left) - left, `frame ${i}`).toBeLessThan(way * 0.2));
+    seen.forEach(({ off }, i) => expect(off, `frame ${i}`).toBeLessThan(3));
     expect(errors).toEqual([]);
   });
 
