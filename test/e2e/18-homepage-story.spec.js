@@ -474,6 +474,13 @@ test.describe("the homepage story", () => {
     const { left, top, right, bottom } = el.getBoundingClientRect();
     return { left, top, right, bottom };
   });
+  /* the land itself, as it lies in the still picture */
+  const landIn = (page) => page.locator(".story-still img").evaluate((img, stills) => {
+    const [, kind, shape] = /(forest|land)-(phone|tall|wide)/.exec(img.currentSrc);
+    const [l, t, r, b] = stills[kind][shape].boxes[0];
+    const { left, top, width, height } = img.getBoundingClientRect();
+    return { left: left + l * width, top: top + t * height, right: left + r * width, bottom: top + b * height };
+  }, STILLS);
   const banner = (page) => page.locator("#cookieConsentBanner");
   /* a first visit: the suite's own storage has the banner answered already */
   const firstVisit = async (page) => {
@@ -539,12 +546,7 @@ test.describe("the homepage story", () => {
         await page.setViewportSize({ width, height });
         await withForest(page);
         const room = await forestRoom(page);
-        const land = await page.locator(".story-still img").evaluate((img, stills) => {
-          const [, kind, shape] = /(forest|land)-(phone|tall|wide)/.exec(img.currentSrc);
-          const [l, t, r, b] = stills[kind][shape].boxes[0];
-          const { left, top, width, height } = img.getBoundingClientRect();
-          return { left: left + l * width, top: top + t * height, right: left + r * width, bottom: top + b * height };
-        }, STILLS);
+        const land = await landIn(page);
         for (const [near, far, off] of [["left", "right", 0.035], ["top", "bottom", 0.02]]) {
           expect(land[near], near).toBeGreaterThanOrEqual(room[near]);
           expect(land[far], far).toBeLessThanOrEqual(room[far]);
@@ -583,13 +585,12 @@ test.describe("the homepage story", () => {
 
   test("without 3D too, the still forest stands beside the words and the cards, and never under them", async ({ page }) => {
     await page.goto("/");
-    for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [844, 390], [640, 360]]) {
+    for (const [width, height] of [[1440, 900], [1280, 720], [1024, 1366], [1024, 768], [844, 390], [640, 360]]) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-      const still = await box(page.locator(".story-still"));
-      for (const words of [await box(card(page, "start")), await box(card(page, "nature")), await box(page.locator(".cue"))]) {
-        expect(words.right, `${width}x${height}`).toBeLessThanOrEqual(still.left + (still.right - still.left) * 0.15);
-      }
+      const words = Math.max(...await Promise.all([card(page, "start"), card(page, "nature"), page.locator(".cue")].map(async (el) => (await box(el)).right)));
+      await expect.poll(async () => (await landIn(page)).left, `${width}x${height}`).toBeGreaterThanOrEqual(words);
+      expect((await landIn(page)).right, `${width}x${height}`).toBeLessThanOrEqual(width);
     }
   });
 
