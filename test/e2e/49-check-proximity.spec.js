@@ -1129,6 +1129,8 @@ test.describe("Check card layout across phone widths", () => {
 
   test("the empty top slot and the hidden placeholder take no room, and a promoted place has the tree's rhythm", async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    // Visit history off: walking up to a place would add its visit stamp above the card, which is not the spacing measured here.
+    await page.addInitScript(() => localStorage.setItem("ff-visit-log-enabled-v1", "0"));
     const heights = () => page.evaluate(() => {
       const h = (sel) => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect().height : -1; };
       const card = document.querySelector("#inspectorBody .community-check").getBoundingClientRect();
