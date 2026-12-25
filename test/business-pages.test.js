@@ -223,7 +223,7 @@ const PLAQUE_ENTRY = {
 
 test("a painted place's page is served with its painting beside its name, and in the row of a neighbour's page", () => {
   const rules = loadAppRules();
-  const painted = { slug: "st-john-the-baptist-ig10", name: "St John the Baptist", key: "churches", lat: 51.65295, lon: 0.06497, id: "way/148890455" };
+  const painted = { slug: "st-john-the-baptist-ig10", name: "St John the Baptist", key: "churches", groupKey: "locations", lat: 51.65295, lon: 0.06497, id: "way/148890455" };
   const neighbour = { ...painted, slug: "another-church", name: "Another Church", id: "way/1", lat: 51.6535 };
   const index = [painted, neighbour];
   const own = renderBusinessPage(painted, APP_HTML, rules, index);
