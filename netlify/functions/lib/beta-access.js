@@ -273,4 +273,4 @@ async function loadBetaNotes(store) {
   return notes;
 }
 
-module.exports = { takeTry, cleanGreeting, eraseBetaNames, loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, holderOf, revokedAtOf };
+module.exports = { takeTry, cleanGreeting, eraseBetaNames, loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, holdsGrant, holderOf, revokedAtOf };

@@ -4791,6 +4791,7 @@ function communityStoreOlderPaid(local, remote) {
 // Entries that came from the server rather than from this device. Dropped when the signed-in account
 // changes, so one person's history is never shown to the next person to use the same browser.
 function communityClearRemoteEntries() {
+  if (typeof communityLeaderboardClear === "function") communityLeaderboardClear();
   const local = communityReadLocal();
   let changed = false;
   for (const [key, entry] of Object.entries(local)) {
@@ -5347,8 +5348,10 @@ async function communityOpenContributions() {
   if (identity === "offline") communityRenderAccount(known);
   if (identity === "failed" && known && known.signedIn) {
     communityShowIdentityFailed();
+    if (typeof communityLeaderboardClear === "function") communityLeaderboardClear();
     return;
   }
+  if (typeof communityLeaderboardLoad === "function") communityLeaderboardLoad();
   // A signed-in account's totals and reports live on the server: keep the skeleton until that has been tried
   // (answered, failed or timed out), unless the cached view is already on screen. Anonymous and offline browsers
   // draw from the device straight away.

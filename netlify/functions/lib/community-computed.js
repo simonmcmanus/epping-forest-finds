@@ -8,9 +8,9 @@
 // admin dashboard's usage figures and leaderboard are stored alongside so an admin view never reads the ledger.
 const { computeCommunityState, communityAdminStats, distanceMetres } = require("./community-consensus");
 const { loadDeviceOwners } = require("./community-links");
-const { buildLeaderboard, LEADERBOARD_KEY } = require("./community-leaderboard");
+const { buildLeaderboard, buildMemberTotals, LEADERBOARD_KEY, MEMBER_KEY } = require("./community-leaderboard");
 const { loadLedger } = require("./community-ledger");
-const { readStrict } = require("./community-store");
+const { readStrict, readLatest } = require("./community-store");
 const { loadPaidCoins, mergePaidCoins, pointsByDevice, legacyByDevice, updateLedger, loadIgnoredDevices } = require("./community-coins");
 const { mapLimit } = require("./map-limit");
 const { MOVED_TO_REPORTED_METRES } = require("./community-points");
@@ -178,6 +178,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
   await store.put(ADMIN_REPORTS_KEY, adminReportsBlob(adminPlaces, generatedAt, adminMoved));
   await store.put(LEADERBOARD_KEY, await buildLeaderboard(store, scores, owners, { generatedAt }));
+  await store.put(MEMBER_KEY, buildMemberTotals(scores, owners, { generatedAt }));
   const computed = { generatedAt, overlay, payouts, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
@@ -224,6 +225,15 @@ async function loadAdminLeaderboard(store, { fetchJson = null } = {}) {
   return store.get(LEADERBOARD_KEY);
 }
 
+// The coins behind the beta testers' board, as of the last rebuild. Read from the latest, so a rebuild made by a
+// data deletion is seen at once.
+async function loadMemberTotals(store, { fetchJson = null } = {}) {
+  const stored = await readLatest(store, MEMBER_KEY);
+  if (stored) return stored;
+  await rebuildComputed(store, { fetchJson });
+  return readLatest(store, MEMBER_KEY);
+}
+
 async function loadScore(store, deviceId) {
   const shard = await store.get(`scores/${scoreShard(deviceId)}`);
   const stored = (shard && shard.scores && shard.scores[deviceId]) || {};
@@ -231,4 +241,4 @@ async function loadScore(store, deviceId) {
   return { ...EMPTY_SCORE, legacy: stored.points || 0, ...stored, generatedAt: shard ? shard.generatedAt : 0 };
 }
 
-module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, movedRowsOf, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };
+module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, movedRowsOf, loadAdminLeaderboard, loadMemberTotals, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };

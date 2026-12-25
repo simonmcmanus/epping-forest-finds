@@ -336,7 +336,7 @@ const preflight = (handler, pathname, origin = "https://localhost") => handler(n
 
 const NATIVE_AUTH_PATHS = ["/api/auth/native-token", "/api/auth/native-logout", "/api/auth/me", "/api/auth/link"];
 
-const SESSION_READING_PATHS = ["/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track"];
+const SESSION_READING_PATHS = ["/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track", "/api/community/leaderboard"];
 
 test("a native preflight may send Authorization on the native auth paths and the endpoints that read the session, and nowhere else", async () => {
   const { default: handler } = await loadEdge();

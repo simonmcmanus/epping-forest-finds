@@ -381,6 +381,7 @@ function handleRequest(req, res) {
   const COMMUNITY_FUNCTION_ROUTES = {
     "/api/community/report": "community-report",
     "/api/community/overlay": "community-overlay",
+    "/api/community/leaderboard": "community-leaderboard",
     "/api/community/validate": "community-validate",
     "/api/community/rebuild": "community-rebuild",
     "/api/community/delete": "community-delete",

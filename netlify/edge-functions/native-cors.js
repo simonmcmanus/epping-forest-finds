@@ -28,7 +28,7 @@ const ALLOWED_HEADERS = "Content-Type";
 // The native sign-in's bearer-token endpoints, and the only paths that may also receive Authorization.
 const NATIVE_AUTH_PATHS = ["/api/auth/native-token", "/api/auth/native-logout", "/api/auth/me", "/api/auth/link"];
 // Endpoints outside /api/auth/ that read the session (auth.sessionFromStore) and so accept the bearer too.
-const SESSION_READING_PATHS = ["/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track"];
+const SESSION_READING_PATHS = ["/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track", "/api/community/leaderboard"];
 const ALLOWED_HEADERS_WITH_AUTH = "Content-Type, Authorization";
 
 function allowHeaders(origin) {

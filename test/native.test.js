@@ -973,7 +973,7 @@ test("cancelling from the app stops waiting, and offline there is no browser to 
 test("the bearer token goes only to the endpoints that read the session, on the API origin", async () => {
   const { window, inits } = withAuth({ stored: SIGNED_IN });
   await settle();
-  for (const url of ["/api/auth/me", "/api/auth/link", "/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem", "/api/community/report", "/api/cows?center=1,2"]) await window.fetch(url, { headers: { "Content-Type": "application/json" } });
+  for (const url of ["/api/auth/me", "/api/auth/link", "/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem", "/api/community/leaderboard", "/api/community/report", "/api/cows?center=1,2"]) await window.fetch(url, { headers: { "Content-Type": "application/json" } });
   await window.fetch("https://evil.example/api/auth/me");
   await window.fetch(`${PRODUCTION_ORIGIN}.evil.example/api/auth/me`);
   await window.fetch("data/trees/index.json");
@@ -984,7 +984,7 @@ test("the bearer token goes only to the endpoints that read the session, on the 
   };
   assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/me`), "Bearer tok.en");
   assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/link`), "Bearer tok.en");
-  for (const url of ["/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem"]) {
+  for (const url of ["/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem", "/api/community/leaderboard"]) {
     assert.equal(header(`${PRODUCTION_ORIGIN}${url}`), "Bearer tok.en", url);
   }
   assert.equal(header(`${PRODUCTION_ORIGIN}/api/community/report`) || null, null, "the CORS grant covers Authorization only where the session is read");
