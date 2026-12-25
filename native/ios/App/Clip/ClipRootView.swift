@@ -143,7 +143,7 @@ private struct AccountScreen: View {
                         Button("Delete account", role: .destructive) { confirming = true }
                             .disabled(busy || model.signingIn)
                     } footer: {
-                        Text("Delete your account and everything we hold for it.")
+                        Text("Delete your account and what is linked to it.")
                     }
                 }
                 Section { PrivacyLink() }
