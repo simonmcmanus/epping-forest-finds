@@ -1175,7 +1175,8 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 .places-map-stage[data-pins] { z-index: 0; }
 .places-map-stage[data-mode="forest"],
 .places-map-stage[data-mode="still"],
-.places-map-stage[data-mode="town"] { pointer-events: auto; touch-action: none; }
+.places-map-stage[data-mode="town"],
+.places-map-stage[data-mode="place"] { pointer-events: auto; touch-action: none; }
 /* The still picture of the forest that stands in for the 3D one until it is there. js/places-map.js puts it where that will be. */
 .places-map-still {
   position: absolute;
