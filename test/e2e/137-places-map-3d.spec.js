@@ -2236,7 +2236,8 @@ test.describe("The 3D Places map's still picture", () => {
   const towns2d = (page) => page.evaluate(() => window.__towns2d);
   const picture = (page) => page.locator(".places-map-still");
   // Which it is: "land", flat and from straight above, or "forest", with every town standing.
-  const shows = (page) => picture(page).locator("img").evaluate((img) => /still\/([a-z]+)-/.exec(img.src)[1]);
+  // One that comes over another is on top of it until it has covered it.
+  const shows = (page) => picture(page).last().locator("img").evaluate((img) => /still\/([a-z]+)-/.exec(img.src)[1]);
   // The real engine, on its way until `arrive`.
   async function openWaiting(page, path, { motion = true } = {}) {
     const errors = [];
@@ -2251,7 +2252,7 @@ test.describe("The 3D Places map's still picture", () => {
   // How long the move that is on takes, and how much nearer it begins.
   const way = (page) => page.evaluate(() => {
     // Not the trees and the light that wait on it: they go on until the 3D map comes.
-    const moves = document.querySelector(".places-map-still").getAnimations({ subtree: true }).filter((move) => !move.effect.target.closest(".places-map-waking"));
+    const moves = [...document.querySelectorAll(".places-map-still")].at(-1).getAnimations({ subtree: true }).filter((move) => !move.effect.target.closest(".places-map-waking"));
     const from = moves.map((move) => /scale\(([\d.]+)\)/.exec(move.effect.getKeyframes()[0].transform || "")).find(Boolean);
     return { ms: Math.max(0, ...moves.map((move) => move.effect.getComputedTiming().endTime)), from: from ? Number(from[1]) : 1 };
   });
@@ -2352,7 +2353,7 @@ test.describe("The 3D Places map's still picture", () => {
     test(`straight after ${from} was opened by a link, Places is there at once and the 2D towns map never shows`, async ({ page }) => {
       const { errors, arrive } = await openWaiting(page, path);
       await goTo(page, "/places/");
-      await expect(picture(page)).toBeVisible();
+      await expect(picture(page).last()).toBeVisible();
       const { ms, from: near } = await way(page);
       expect(ms).toBeLessThanOrEqual(800);
       // Only a reader who starts at Places, or comes from no town, sees the towns grow.
