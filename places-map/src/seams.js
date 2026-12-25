@@ -66,7 +66,7 @@ export function seams(W, size) {
     /* `heights`: how high the land of each town is now. True when any two that share a border are level enough for a line */
     lie(heights) {
       heights.forEach((v, i) => (high.value[i] = v));
-      page.value.set(size.w, size.h);
+      page.value.set(size().w, size().h);
     },
   };
 }

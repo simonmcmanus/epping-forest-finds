@@ -192,7 +192,8 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, tur
     return m;
   };
   async function make(t) {
-    const turf = new T.MeshLambertMaterial({ map: blank });
+    /* where the edge goes from drawn in to not, a thin piece of the turf can be turned over: it is seen all the same */
+    const turf = new T.MeshLambertMaterial({ map: blank, side: T.DoubleSide, shadowSide: T.BackSide });
     t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: { value: 0 }, of: '' };
     t.feet = Array.from({ length: FEET }, () => new T.Vector4());
     t.lies = Array.from({ length: FEET }, () => new T.Vector2(1, 0));
@@ -230,6 +231,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, lip, tur
              it the larger is taken for longer, or its roofs would run into the streets */
           vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
         )
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif(!gl_FrontFacing)normal=-normal;')
         .replace(
           '#include <emissivemap_fragment>',
           'totalEmissiveRadiance+=lamps*vec3(.33,.28,.14);',
