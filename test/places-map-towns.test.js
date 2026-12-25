@@ -197,3 +197,22 @@ test("a wall of any height has whole storeys of the painting, and one too narrow
     assert.equal(laid(strip, 3, 0.006, 3 * storey), null);
   }
 });
+
+test("a footpath is painted as sand and a stream as water", async () => {
+  const { town: ground } = await import("../places-map/src/streets.js");
+  // Just enough of a canvas to say what colour each line was drawn in. Like a real one, it takes no notice of what is no colour.
+  const drawn = [];
+  let [points, colour] = [[], "#000000"];
+  const canvas = new Proxy({ beginPath: () => { points = []; }, moveTo: (...p) => points.push(p), lineTo: (...p) => points.push(p), stroke: () => drawn.push({ colour, at: points.map((p) => p.join()) }) }, {
+    get: (own, key) => own[key] || (() => {}),
+    set: (own, key, value) => { if (key === "strokeStyle" && /^(#[0-9a-f]{6}|rgba?\(.+\))$/.test(value)) colour = value; return true; },
+  });
+  const way = (kind, y) => ({ kind, p: [[1, y], [4, y]], box: [1, y, 4, y] });
+  const plan = { homes: { n: 0, x: [], y: [] }, trees: { n: 0 }, shapes: [], areas: [], ways: [way(WAYS.path, 2), way(WAYS.stream, 3)] };
+  const t = { poly: [[0, 0], [5, 0], [5, 5], [0, 5]], box: [0, 0, 5, 5] };
+  await ground(canvas, { forest: [], rivers: [], routes: [] }, t, plan, { on: () => true, sides: [0, 5], ppu: 200, px: 200, slim: 1, turn: async () => {} });
+  const last = (y) => drawn.filter((line) => line.at.includes(`1,${y}`)).at(-1).colour;
+  const [path, stream] = [last(2), last(3)].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  assert.ok(path[0] > path[2] + 40, `the footpath is warm: ${path}`);
+  assert.ok(stream[2] > stream[0] + 40, `the stream is blue: ${stream}`);
+});
