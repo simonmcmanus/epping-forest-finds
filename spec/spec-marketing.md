@@ -80,11 +80,11 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 70,848 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Forest Gate in the south.
+> A free, offline map of Epping Forest, open to everyone. Find 72,115 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Forest Gate in the south.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
-> Explore 70,848 notable trees in Epping Forest. Find the 24,906 veteran trees by
+> Explore 72,115 notable trees in Epping Forest. Find the 24,906 veteran trees by
 > tag number, navigate to them and see estimated ages, on an offline map.
 
 ### 3.4 Pillar headings and bodies

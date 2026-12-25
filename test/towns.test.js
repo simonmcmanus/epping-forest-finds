@@ -274,6 +274,38 @@ test("Waltham Abbey's church and town centre are in Waltham Abbey, and High Beac
   assert.equal(town.story.links[0].id, "manual/waltham-abbey-church", "the story links to the abbey church");
 });
 
+// Metres of `town`'s border that run within 30 m of `other`'s: how much edge the two share on the ground.
+function sharedBorderMetres(town, other) {
+  const metres = ([lon, lat]) => [lon * 111320 * Math.cos((51.6 * Math.PI) / 180), lat * 110540];
+  const ring = other.border.map(metres);
+  const near = ([x, y]) => ring.slice(1).some(([bx, by], i) => {
+    const [ax, ay] = ring[i];
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
+    return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) <= 30;
+  });
+  const points = town.border.map(metres);
+  let shared = 0;
+  points.slice(1).forEach(([bx, by], i) => {
+    const [ax, ay] = points[i];
+    const length = Math.hypot(bx - ax, by - ay);
+    const steps = Math.ceil(length / 10);
+    for (let k = 0; k < steps; k += 1) {
+      const at = (k + 0.5) / steps;
+      if (near([ax + (bx - ax) * at, ay + (by - ay) * at])) shared += length / steps;
+    }
+  });
+  return shared;
+}
+
+test("each southern town's About tab lists as neighbouring places exactly the towns it shares a border with", () => {
+  const towns = loadTowns(ROOT);
+  for (const slug of ["woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate"]) {
+    const town = towns.find((t) => t.slug === slug);
+    const touching = towns.filter((other) => other !== town && sharedBorderMetres(town, other) > 100).map((other) => other.slug);
+    assert.deepEqual([...town.neighbours].sort(), touching.sort(), slug);
+  }
+});
+
 test("Whipps Cross, in Waltham Forest's Forest ward, is in Leyton", () => {
   assert.equal(townForPoint(loadTowns(ROOT), 0.0, 51.579)?.slug, "leyton");
 });

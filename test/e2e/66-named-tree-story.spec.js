@@ -34,8 +34,10 @@ test.describe("Named tree story", () => {
     await link.click();
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody article.tree-detail")).toHaveCount(0); // the town page's royal card also wears .tree-detail, so the tree itself is the article
-    // A tree outside every town (the town borders now cover the whole of Leytonstone, so r17397 sits inside one).
-    await setup(page, "/nearby#tree=r20724");
+    // A tree outside every town: an oak east of Epping, about 500 m beyond the town's border. The town borders are
+    // waited for first, so the missing section cannot just be a file that has not landed yet.
+    await setup(page, "/nearby#tree=r15722");
+    await page.waitForFunction(() => Boolean(loadedTowns()));
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Located in" })).toHaveCount(0);
   });
