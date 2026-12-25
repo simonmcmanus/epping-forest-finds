@@ -108,10 +108,6 @@ public final class AroundYou {
         return in.state != null && in.state.walksMember;
     }
 
-    private Set<String> verified() {
-        return in.state == null ? Collections.<String>emptySet() : new HashSet<>(in.state.verifiedTrees);
-    }
-
     private GuideState.Visit visit(String key) {
         return in.state == null ? null : in.state.visits.get(key);
     }
@@ -124,8 +120,14 @@ public final class AroundYou {
         return "as of " + (day.equals("today") ? clock : day + ", " + clock);
     }
 
-    private int coins(WidgetData.Item item) {
-        return member() && item.isTree() && !verified().contains(item.key) ? TREE_COINS : 0;
+    /** What a verify of this find pays this reader: coins are for walks members, once a tree. */
+    static int coins(WidgetData.Item item, GuideState state) {
+        return item.isTree() ? treeCoins(item.key, state) : 0;
+    }
+
+    /** As {@link #coins}, for a tree known by its key alone. */
+    static int treeCoins(String key, GuideState state) {
+        return state != null && state.walksMember && !state.verifiedTrees.contains(key) ? TREE_COINS : 0;
     }
 
     private static WidgetModel.Row linkRow(String icon, String title, String detail, String path) {
@@ -163,7 +165,7 @@ public final class AroundYou {
         String detail = near.metres > VISIT_RADIUS || approximate(fix) ? distance(near.metres, fix) : precise ? "Here" : "< 10 m";
         WidgetModel.Row row = linkRow(near.item.icon, Format.name(near.item), detail, near.item.path);
         row.shortTitle = Format.shortName(near.item);
-        row.coins = coins(near.item);
+        row.coins = coins(near.item, in.state);
         row.verify = row.coins > 0 && near.metres <= VISIT_RADIUS && precise;
         return row;
     }

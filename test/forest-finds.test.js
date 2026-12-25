@@ -10806,6 +10806,8 @@ test("the privacy policy tells iPhone app users what Apple Health, locked-phone 
     assert.ok(queryHtmlAll(html, "li strong").some((el) => htmlNodeText(el) === topic), `the policy should cover ${topic}`);
   }
   assertShowsText(html, "it never reads your Health data", "the policy should say Health is write-only");
+  assertElementShowsText(html, "h3#android-app", "The Android app");
+  assert.ok(html.indexOf('id="android-app"') < html.indexOf("<strong>Wear OS watch</strong>"), "the Wear OS watch is described under the Android app");
 });
 
 test("the privacy policy tells Android app users when the lock screen uses their location", () => {

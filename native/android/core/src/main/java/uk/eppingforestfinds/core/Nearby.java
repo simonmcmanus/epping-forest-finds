@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -45,6 +47,27 @@ public final class Nearby {
         for (WidgetData.Item item : items) near.add(new Near(item, Geo.metres(lat, lon, item.lat, item.lon)));
         Collections.sort(near, ORDER);
         return near;
+    }
+
+    /**
+     * {@code listed(sorted(items, lat, lon), ...)} without sorting everything, for a caller that asks on every fix:
+     * only the nearest of each filter can be listed.
+     */
+    static List<Near> listedOf(List<WidgetData.Item> items, double lat, double lon, Set<String> filters,
+            Set<String> excluding, int limit) {
+        Map<String, Near> firsts = new HashMap<>();
+        for (WidgetData.Item item : items) {
+            if (!filters.contains(item.filter) || excluding.contains(item.key)) continue;
+            double metres = Geo.metres(lat, lon, item.lat, item.lon);
+            if (metres > STATION_RADIUS || !(item.station || metres <= LIST_RADIUS)) continue;
+            Near held = firsts.get(item.filter);
+            if (held != null && metres > held.metres) continue;
+            Near near = new Near(item, metres);
+            if (held == null || ORDER.compare(near, held) < 0) firsts.put(item.filter, near);
+        }
+        List<Near> near = new ArrayList<>(firsts.values());
+        Collections.sort(near, ORDER);
+        return listed(near, filters, excluding, limit);
     }
 
     private static final Comparator<Near> ORDER =

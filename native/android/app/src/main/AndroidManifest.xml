@@ -35,6 +35,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Check-ins from the Wear OS app (spec/spec-native.md "Wear OS"), delivered with the app closed too. -->
+        <service
+            android:name=".ForestWatchListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/eff/checkin" />
+            </intent-filter>
+        </service>
+
         <!-- The lock-screen cards (spec/spec-native.md "Lock screen on Android"): location runs only while one is up. -->
         <service
             android:name=".LockScreenService"

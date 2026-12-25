@@ -1400,9 +1400,9 @@ test("sign-in links reach sign-in on an older Android WebView too, beside open l
 });
 
 test("the Android app gets none of the iPhone-only features", () => {
-  const iPhoneOnly = ["ForestIntents", "ForestWatch", "ForestAlerts", "ForestWalkRecorder", "ForestShortcuts"];
+  const iPhoneOnly = ["ForestIntents", "ForestAlerts", "ForestWalkRecorder", "ForestShortcuts"];
   const { Native } = openLinkShell({ platform: "android", extra: Object.fromEntries(iPhoneOnly.map((name) => [name, {}])) });
-  for (const feature of ["siri", "watch", "treeAlerts", "walkRecorder"]) assert.equal(Native[feature], null, feature);
+  for (const feature of ["siri", "treeAlerts", "walkRecorder"]) assert.equal(Native[feature], null, feature);
 });
 
 test("the Android app reaches its lock-screen cards through the same calls as the iPhone app", async () => {
@@ -1614,9 +1614,9 @@ const WATCH_WALK = {
 };
 
 // The walk screen's own check-in and publishing code over the real walk and progress stores, with the walk screen closed.
-function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [] } = {}) {
+function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [], platform = "ios" } = {}) {
   const ForestWatch = fakeForestWatch({ held });
-  const capacitor = fakeCapacitor();
+  const capacitor = fakeCapacitor({ platform });
   capacitor.Plugins.ForestWatch = ForestWatch;
   const app = loadNative({ capacitor, storage });
   const { context } = app;
@@ -1706,7 +1706,34 @@ test("the Watch is sent each change once, and nothing outside the iPhone app", (
   assert.equal(ForestWatch.sent[3].openedAt, ForestWatch.sent[2].openedAt);
   assert.equal(link.walkId, "royal");
   assert.equal(loadNative().Native.watch, null);
-  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "Android has no Watch bridge");
+  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "an Android app without the Wear OS link has no watch");
+});
+
+test("a watch that cannot be told is not tried again on every fix", async () => {
+  const ForestWatch = fakeForestWatch();
+  let tries = 0;
+  ForestWatch.destination = ForestWatch.send = async () => { tries += 1; throw new Error("no watch"); };
+  const { Native, context } = loadNative({ capacitor: withPlugins({ ForestWatch }) });
+  const at = (ms) => vm.runInContext(`Date.now = () => ${ms}`, context);
+  const place = { name: "The Owl", latitude: 51.65, longitude: 0.05, icon: "beer", at: 1 };
+  const snapshot = { v: 1, walkId: "royal", updatedAt: 1 };
+  const fix = async () => { Native.watch.destination(place); Native.watch.send(snapshot); await settle(); };
+  at(1000);
+  await fix();
+  at(2000);
+  await fix();
+  assert.equal(tries, 2, "one each");
+  // Something new goes at once, and the same is tried again after a while.
+  Native.watch.destination({ ...place, name: "The Oak" });
+  await settle();
+  assert.equal(tries, 3);
+  at(70000);
+  await fix();
+  assert.equal(tries, 5);
+  // Opening the walk again tries straight away.
+  Native.watch.opened();
+  await fix();
+  assert.equal(tries, 6);
 });
 
 test("\"Start again\" on the phone is not undone by a check-in the Watch made before it", () => {
@@ -2065,12 +2092,28 @@ test("nothing is sent as a destination without a real location, or for a place t
   assert.deepEqual(ForestWatch.destinations, [""]);
 });
 
-test("the website and the Android app send no destination", () => {
-  for (const options of [{ native: false }, { platform: "android" }]) {
-    const { ForestWatch, select } = loadDestinationApp(options);
-    select({ type: "tree", item: OAK });
-    assert.deepEqual(ForestWatch.destinations, [], JSON.stringify(options));
-  }
+test("the website and an app without the watch link send no destination", () => {
+  const web = loadDestinationApp({ native: false });
+  web.select({ type: "tree", item: OAK });
+  assert.deepEqual(web.ForestWatch.destinations, []);
+  assert.equal(loadNative({ capacitor: fakeCapacitor({ platform: "android" }) }).Native.watch, null);
+});
+
+test("the place selected in the Android app goes to the Wear OS watch", () => {
+  const { ForestWatch, select } = loadDestinationApp({ platform: "android" });
+  select({ type: "tree", item: OAK });
+  const sent = ForestWatch.destinations.at(-1);
+  assert.deepEqual([sent.name, sent.latitude, sent.longitude, sent.icon], ["Pedunculate Oak", 51.661235, 0.051235, "tree-english-oak"]);
+  select(null);
+  assert.equal(ForestWatch.destinations.at(-1), "");
+});
+
+test("a check-in from a Wear OS watch marks the stop reached in the Android app, and the watch hears back", () => {
+  const { ForestWatch, progress } = loadWatchApp({ platform: "android" });
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0, checkedAt: Date.now() });
+  assert.deepEqual([...progress().reached], [0]);
+  assert.equal(ForestWatch.sent.at(-1).walkId, "royal");
+  assert.equal(ForestWatch.sent.at(-1).items[0].reached, true);
 });
 
 // What the widget and the lock screen are told about the destination (guideDestination, js/watch-destination.js).
@@ -2105,4 +2148,28 @@ test("the widget is told once when the destination changes and once when it goes
   select(null);
   assert.equal(changes.length, 2);
   assert.equal(changes[1], null);
+});
+
+// A walk opened and sent to a watch, none of its stops reached yet, with its first stop being navigated to.
+function guideFirstStop(platform) {
+  const app = loadGuideApp({ platform });
+  const { context, select } = app;
+  const walk = { id: "royal", title: "Royal", stops: [{}, {}] };
+  Object.assign(context, {
+    WATCH_STALE_MS: 12 * 3600000,
+    loadedWalkById: (id) => (id === walk.id ? walk : null),
+    walkProgressOf: () => ({ reached: [] }),
+    walkNextStopIndex: () => 0,
+  });
+  context.Native.watch.send({ walkId: walk.id, updatedAt: Date.now() });
+  select({ type: "walk", walkId: walk.id, stopIndex: 0, navTarget: { name: "Lodge", latitude: 51.66, longitude: 0.05 } });
+  return context.guideDestination();
+}
+
+test("Android still shows a just-opened walk's first stop on the widget and lock screen, watch or no watch", () => {
+  assert.equal(guideFirstStop("android").name, "Lodge");
+});
+
+test("the iPhone leaves the next stop of a walk its Watch follows to the walk", () => {
+  assert.equal(guideFirstStop("ios"), null);
 });

@@ -20,7 +20,13 @@ public enum GuideMode {
         if (state == null) return NEARBY;
         GuideState.Destination place = state.destination;
         if (place != null && place.at != null && now <= place.at + DESTINATION_LIFETIME_MS) return DESTINATION;
-        return walkUnderWay(state, now) ? WALK : NEARBY;
+        return of(false, walkUnderWay(state, now));
+    }
+
+    /** The rule for a surface that keeps its own destination and walk, as the watch does. */
+    public static GuideMode of(boolean destinationPicked, boolean walkUnderWay) {
+        if (destinationPicked) return DESTINATION;
+        return walkUnderWay ? WALK : NEARBY;
     }
 
     private static boolean walkUnderWay(GuideState state, long now) {

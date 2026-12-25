@@ -1,6 +1,7 @@
-// The place being navigated to (spec/spec-native.md "Apple Watch", "A picked place on the lock screen"): told to the Apple
-// Watch, the lock screen and the widget. Sends nothing outside the app shells, so the website is unchanged. app.js calls
-// watchDestinationSync() on every fix and selection change. Only the place is sent; the reader's position never is.
+// The place being navigated to (spec/spec-native.md "Apple Watch", "Wear OS", "A picked place on the lock screen"): told to
+// the Apple Watch or Wear OS watch, the lock screen and the widget. Sends nothing outside the app shells, so the website is
+// unchanged. app.js calls watchDestinationSync() on every fix and selection change. Only the place is sent; the reader's
+// position never is.
 
 // The name of the app's picture for a selection, which the Watch holds as "Place-<key>" in its asset catalog
 // (test/watch-destination.test.js fails on a key with no picture there).
@@ -102,7 +103,9 @@ const guideRound = (degrees) => Math.round(degrees * 1e6) / 1e6;
  */
 function guideDestination() {
   if (typeof state === "undefined") return null;
-  const found = guideSelection((walk) => watchFollowsWalk(walk) || lockFollowsWalk(walk) || walkUnderWay(walk));
+  // Android's watch link is there with or without a watch, so a walk sent to it is not taken as followed.
+  const onWatch = (walk) => Native.platform !== "android" && watchFollowsWalk(walk);
+  const found = guideSelection((walk) => onWatch(walk) || lockFollowsWalk(walk) || walkUnderWay(walk));
   if (!found) return null;
   const { selected, type, item, at } = found;
   // Runs with every compass frame, so the picture and path are worked out once per thing.
