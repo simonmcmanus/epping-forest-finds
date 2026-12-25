@@ -272,7 +272,9 @@ test.describe("compass reliability", () => {
             press("pointercancel");
           } else {
             fire(180);
-            await frames(8);
+            // Waits for the turn itself, however many frames a busy runner takes over it.
+            const deadline = performance.now() + 10000;
+            while (!(state.compassHeading > 100 && paints > 0) && performance.now() < deadline) await frames(1);
           }
           return { paints, heading: state.compassHeading };
         } finally {
