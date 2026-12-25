@@ -383,7 +383,7 @@ test.describe("the homepage story", () => {
       await expect(on).toHaveText(first);
       await startTurns(page).click();
       await expect(stopTurns(page)).toBeVisible();
-      await page.clock.runFor(9000);
+      await page.clock.runFor(8000);
       await expect(on, "they go on with the pointer still on the button").not.toHaveText(first);
     });
   }

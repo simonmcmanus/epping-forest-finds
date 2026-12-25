@@ -183,14 +183,16 @@ rendered with thousands separators.
 
 **The story's figures and files** are generated too. `npm run sync:counts` runs
 `scripts/build-home-story.js` (also runnable alone, `--check` to report drift),
-which writes every figure marked `data-fig` or `data-bar` in the stops, the walk
-badge list and the Loughton line into `index.html`, and writes
+which writes every figure marked `data-fig` or `data-bar` in the stops, the walks
+card and the Loughton line into `index.html`, and writes
 `assets/home/story/grid.json` (places, veteran trees by type and age, and water
 in a grid, for the signs), `towns.json` (each town's places by filter group, and
-`agesIn`) and `walks.json` (name, length, start, route to within 3 m, stops and
-badge). The featured walks (`FEATURED`: Turpin's trail, A royal hunting forest
-and the Loughton pub crawl) lead both it and the badge list, and the build fails
-when one is missing from the data.
+`agesIn`) and `walks.json` (name, length, start and its name, route to within
+3 m, stops and badge). The featured walks (`FEATURED`: Turpin's trail, A royal
+hunting forest and the Loughton pub crawl) lead it and are the tiles of the walks
+card, and the build fails when one is missing from the data. Each walk's colour in
+the card (`--walk`) is the one the forest draws it in, read from `COLOURS` in
+`places-map/src/story/walk-lines.js`: run the script again when that list changes.
 `test/home-story.test.js` fails when any of them is stale. Tree ages are the
 app's own estimate (`estimateTreeAgeFromGirth` in `js/app.js`), reckoned for the
 year in `towns.json` `agesIn`: a check keeps that year, and only a write moves it
@@ -227,7 +229,7 @@ the story, and the map does the rest by itself.
 | Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks were measured | `/nearby/trees/` |
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when it took root, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/trees/` |
 | Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
-| Walks (Beta) | How many walks, a badge for each, and the name and length of the walk that is on | `#signup` (join the beta) |
+| Walks (Beta) | How many walks, three of them on tiles (badge, name, length), the stops of the one that is on, and a badge for each of the others | `#signup` (join the beta) |
 | What are you here for? | A total and a tile for each filter group | `/nearby`, or the chosen group's `/nearby/<group>/` |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
 
@@ -245,11 +247,11 @@ an engine that fails to load or stops working) the same cards sit over a still
 picture of the forest, `/data/places-map/still/forest-{phone,tall,wide}-{light,dark}.webp`,
 chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
 (nature, food, history, filter groups) or plain figures (towns, tree types and
-ages), the tag look-up is shown already filled in, and with JavaScript the walk
-badges still name each walk. A failure after the 3D has started removes it and
+ages), the tag look-up is shown already filled in, and with JavaScript any walk can
+still be picked to see its stops. A failure after the 3D has started removes it and
 returns the page to this state. Without JavaScript, or if `story.js` does not
-load, the walk badges are shown with the page and the walks card does not ask for
-one to be chosen.
+load, the walks card has its three tiles as plain names and lengths, and none of
+its buttons.
 
 **The still before the 3D.** A device that will draw the forest, and does not ask
 for reduced motion, shows the flat land the opening begins from instead,
@@ -284,15 +286,35 @@ not by scrolling, and it plays again when the reader comes back:
 | Veteran trees | The camera goes over the trees for 9 seconds |
 | Tag 6664 | The number is typed in, the record fills in and the coin is paid, in 4.2 seconds |
 | Longhorns | The camera goes slowly round the herd for 9 seconds |
-| Walks | The walks marked `data-featured` (the first three where none is) take turns, 7 seconds each. Only the walk that is on is drawn |
+| Walks | The three walks on the tiles take turns, 7 seconds each. Only the walk that is on is drawn |
 
-**Turns.** A line under the tab that is on fills as its time runs, then the next
-takes its turn. A tab or a walk's badge that is pressed stays on, and a tile that
-is pressed stops the turns too, until the reader goes to another beat. The turns
-wait while the pointer moves over the card, until it leaves, and while the
+**Turns.** A line under the tab or tile that is on fills as its time runs, then
+the next takes its turn. A tab or a walk that is pressed stays on, and a tile
+that is pressed stops the turns too, until the reader goes to another beat. The
+turns wait while the pointer moves over the card, until it leaves, and while the
 keyboard is in the card. A page scrolled under a mouse that lies still does not
-hold them up. The clock (`play()` in `story.js`) runs only while something is
-moving, the story is on the screen and the 3D is up.
+hold them up. Each card that takes turns has a small round button that stops
+them (WCAG 2.2.2), at the end of the tabs or beside the number of walks. It
+shows two bars, “Stop changing by itself”, while they go on, and an arrow,
+“Change by itself”, while they rest, also when a tab or a tile has been pressed.
+Stopped with it, they rest on every card until it is pressed again. With reduced
+motion nothing takes turns, so it is not there. The clock (`play()` in
+`story.js`) runs only while something is moving, the story is on the screen and
+the 3D is up.
+
+**The walks card.** The Turpin walk, the forest history and a pub crawl, in that
+order, are on three tiles that take turns. A tile's line is in the colour that
+the map draws its walk in, and so are the numbered stops under the tiles, which
+are the map's pins in words. The three lists lie over one another, so the card
+keeps its height as they turn. The other walks are a row of small badges that
+scrolls sideways, with a round button at each end to the walk before or after,
+past those that the map has nothing of. Picking one draws it alone on the map
+and puts its name, length and stops in place of the lists. One with only a start
+says where it starts, and that only its start is on the map or that it starts
+beyond it. Looking along the row stops the turns, and only the keys and its two
+buttons move it. A walk without a tile has its stops in `walks.json`, which the
+card fetches when one is picked without the 3D. The row is left out on screens
+lower than 700px.
 
 **What changes with it.** Tiles that can show their kind become toggle buttons:
 pressing one lights only that kind, and the tree types and ages pull the camera
@@ -318,12 +340,15 @@ loaded, never with data saving, without WebGL2 or on software drawing.
 
 Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
 line speaks only after the reader presses something; what takes turns is not
-announced. The tabs of a shared card are buttons with `aria-pressed` in a named
-group. The stops that are not on are only out of sight: a screen reader reads all
-of them, as on the plain page, and keyboard focus that moves into one of them
-turns the card to it. A card that has been read is shown again while the keyboard
-is in it. With reduced motion the camera jumps between stops, each stop is at its
-end at once, nothing takes turns by itself (the tabs and badges still work), the
+announced. A walk that is picked is announced with its length and stops. The
+tabs of a shared card are buttons with `aria-pressed` in a named group. The row
+of walks is a named toolbar with one tab stop: the arrow keys, Home and End go
+along it and Enter picks. The stops that are not on, and the lists of the walks
+on the other tiles, are only out of sight: a screen reader reads all of them, as
+on the plain page, and keyboard focus that moves into one of them turns the card
+to it. A card that has been read is shown again while the keyboard is in it.
+With reduced motion the camera jumps between stops, each stop is at its end at
+once, nothing takes turns by itself (the tabs, tiles and badges still work), the
 coin does not fly and nothing pulses or slides.
 
 **Motion** elsewhere stays subtle. Below the story, section headings, intros and

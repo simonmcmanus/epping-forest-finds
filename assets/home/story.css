@@ -112,9 +112,9 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .turn-tabs button[aria-pressed="true"]::after { opacity: 1; }
 /* a small round button, 44px to tap: the one that stops the turns, and those at the ends of the row of walks */
 .knob { position: relative; display: inline-grid; flex: none; place-items: center; width: 44px; height: 44px; border: 0; padding: 0; background: none; color: var(--tree-deep); cursor: pointer; }
-.knob::before { position: absolute; inset: 7px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--story-cell); content: ""; transition: background-color var(--motion-base); }
+.knob::before { position: absolute; inset: 8px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--story-cell); content: ""; transition: background-color var(--motion-base); }
 .knob:hover::before { background: var(--story-cell-hover); }
-.knob svg { position: relative; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.knob svg { position: relative; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .story .knob:focus-visible { border-radius: 50%; outline-offset: -5px; }
 .turn-tabs .knob, .turn-tabs .knob:hover { flex: none; background: none; color: var(--tree-deep); }
 .turn-tabs .knob::after { content: none; }
@@ -266,8 +266,8 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 .walk-tiles .fact { justify-content: flex-start; }
 .walk-tiles .fact strong { display: grid; align-content: center; min-height: 2.4em; margin-top: var(--space-1); font: 700 .88rem/1.2 "Public Sans", system-ui, sans-serif; letter-spacing: 0; text-wrap: balance; }
 /* the line of the one that is on fills as its time runs, as a tab's does */
-.walk-tiles button::after { background: var(--walk); filter: var(--walk-glow); transform: scaleX(var(--done, 1)); transform-origin: 0 50%; opacity: 0; transition: opacity var(--motion-base); }
-.walk-tiles button[aria-pressed="true"]::after { transform: scaleX(var(--done, 1)); opacity: 1; }
+.walk-tiles button::after { opacity: 0; transition: opacity var(--motion-base); }
+.walk-tiles button[aria-pressed="true"]::after, .walk-more [aria-pressed="true"]::after { background: var(--walk); filter: var(--walk-glow); transform: scaleX(var(--done, 1)); transform-origin: 0 50%; opacity: 1; }
 /* the lists lie over one another, so the card is as high for one as for another */
 .walk-ways { display: grid; margin-top: var(--space-3); }
 .walk-ways > * { grid-area: 1 / 1; align-self: start; opacity: 0; transition: opacity var(--motion-base); }
@@ -279,16 +279,18 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 .stop-card .walk-ways p:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-1); }
 .walk-ways strong { color: var(--ink); font-family: var(--heading-font); font-size: 1rem; line-height: 1.3; }
 .walk-ways strong + span { flex: none; }
-/* one row that is looked along sideways, with a round button at each end whose edge is in line with the card's words */
-.walk-more { display: flex; margin: var(--space-2) calc(-1 * var(--space-2)) 0; }
-.walk-more ul { position: relative; display: flex; flex: 1; min-width: 0; margin: 0; padding: 0 var(--space-2); overflow-x: auto; overscroll-behavior-x: contain; list-style: none; scrollbar-width: none; --edge: linear-gradient(90deg, transparent, black 12px calc(100% - 12px), transparent); -webkit-mask: var(--edge); mask: var(--edge); }
-.walk-more li { flex: none; }
-.walk-more li button { position: relative; display: block; width: 44px; height: 44px; border: 0; padding: 0 2px; background: none; cursor: pointer; }
+/* one row that is looked along sideways and comes to rest on whole badges, with a round button at each end whose edge is in line
+   with the card's words */
+.walk-more { --across: 6; display: flex; margin: var(--space-2) calc(-1 * var(--space-2)) 0; }
+.walk-more ul { position: relative; display: flex; flex: 1; min-width: 0; margin: calc(-1 * var(--space-1)) 0; padding: var(--space-1) 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; list-style: none; scrollbar-width: none; --edge: linear-gradient(90deg, transparent, black 8px calc(100% - 8px), transparent); -webkit-mask: var(--edge); mask: var(--edge); }
+.walk-more li { flex: 0 0 max(44px, calc(100% / var(--across))); scroll-snap-align: start; }
+.walk-more li button { position: relative; display: block; width: 44px; height: 44px; margin: 0 auto; border: 0; padding: 0 2px; background: none; cursor: pointer; }
 .walk-more .walk-badge { width: 40px; height: 40px; transition: transform var(--motion-base) var(--ease-out); }
 .walk-more li button:hover .walk-badge { transform: scale(1.06); }
-.walk-more [aria-pressed="true"]::after { position: absolute; right: 11px; bottom: 0; left: 11px; height: 3px; border-radius: var(--radius-pill); background: var(--walk); content: ""; filter: var(--walk-glow); }
+.walk-more [aria-pressed="true"]::after { position: absolute; right: 11px; bottom: 0; left: 11px; height: 3px; border-radius: var(--radius-pill); content: ""; }
 .story .walk-more li button:focus-visible { border-radius: var(--radius-control); outline-offset: -3px; }
 .badge-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 640px) and (max-width: 899px) and (max-aspect-ratio: 1/1) { .walk-more { --across: 9; } }
 @media (max-height: 699px) { .walk-more { display: none; } }
 @media (max-height: 559px) { .walk-tiles .walk-badge { width: 40px; height: 40px; } }
 
