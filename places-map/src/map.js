@@ -1577,8 +1577,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         m.speed *= m.k / k;
       }
       m.k = dive.clear ? k : 0;
+      /* on the way into the app's map it goes with that, straight to the size it has there or into the ground, and does not bounce */
+      const falls = own && !dive.clear && !dive.back && !calm();
+      m.from = falls ? (m.from ?? m.pop) : null;
       if (growth) hop(m);
-      else if (calm()) {
+      else if (falls) {
+        m.pop = lerp(m.from, goal, goal ? dive.settled : dive.gone);
+        m.speed = 0;
+      } else if (calm()) {
         m.pop = goal;
         m.speed = 0;
       } else {
