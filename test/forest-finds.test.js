@@ -21465,6 +21465,8 @@ test("the public /contribute page lists every rank with its threshold and its ow
     assert.ok(c[1].startsWith("/assets/home/") && fs.existsSync(path.join(__dirname, "..", c[1])), `${c[2]} picture is the page's own file`);
   }
   assert.ok(!/data\/icons\//.test(html), "the page does not reference the app's icons");
+  const fan = /<div class="coin-fan">([\s\S]*?)<\/div>/.exec(html)[1];
+  assert.equal(JSON.stringify([...fan.matchAll(/src="([^"]+)"/g)].map((m) => m[1])), JSON.stringify(cards.map((c) => c[1])), "the hero fan shows the same coins in the same order");
 });
 
 test("every rank's coin has all five sizes on disk and a picture that fails to load falls back to the generic coin", () => {
