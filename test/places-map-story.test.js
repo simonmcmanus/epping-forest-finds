@@ -210,15 +210,17 @@ function wood(spots) {
   return { userData: {}, geometry: { attributes, setAttribute: (name, value) => { attributes[name] = value; } }, material: { uniforms: {}, vertexShader: "" } };
 }
 // The story as the map tells it over this land, on a screen this wide, for a reader who wants no movement.
+let told;
 async function telling(t, W, w) {
   inPage(t);
-  const { story } = await engine("story/story.js");
+  const { story } = await (told ||= engine("story/story.js"));
   const groups = W.towns.map(() => new T.Group());
+  const scene = new T.Scene().add(...groups);
   const tale = story({
-    W, groups, scene: new T.Scene(), host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, cam: new T.PerspectiveCamera(24, w / 800, 1, 1400), to: { dist: 400 },
+    W, groups, scene, host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, cam: new T.PerspectiveCamera(24, w / 800, 1, 1400), to: { dist: 400 },
     size: () => ({ w, h: 800 }), phone: () => w < 800, calm: () => true, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false,
   });
-  return { tale, groups };
+  return { tale, scene };
 }
 
 test("for a reader who wants no movement all the trees along a walk have made way for it in its first frame", async (t) => {
@@ -275,6 +277,35 @@ test("each walk has a colour that its number can be read in, none like the green
   }
   const lead = list.slice(0, 3).map(({ colour }) => new T.Color(colour).getHSL({}, T.SRGBColorSpace).h * 360);
   for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) assert.ok(Math.abs(((lead[a] - lead[b] + 540) % 360) - 180) > 50, `${lead}`);
+});
+
+// The pieces of history as the page hands them over: how many there are in each cell of its grid (`pointsFor`, assets/home/story.js).
+function pastOnThePage() {
+  const { bounds, cols, cellLon, cellLat, groups, cells } = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/grid.json"), "utf8"));
+  const found = {};
+  for (const [name, list] of Object.entries(cells))
+    for (let i = 0, at = 0; groups[name] === "history" && i < list.length; i += 2) {
+      at += list[i];
+      found[at] = (found[at] || 0) + list[i + 1];
+    }
+  return Object.entries(found).map(([at, n]) => [bounds.west + ((at % cols) + 0.5) * cellLon, bounds.south + (Math.floor(at / cols) + 0.5) * cellLat, n, "castle.png"]);
+}
+
+test("the signs of history over the whole forest are few enough to read, and count every piece of it on the land", async (t) => {
+  const W = await forest();
+  const { xy } = await engine("util.js");
+  const points = pastOnThePage();
+  const all = points.filter(([lon, lat]) => W.townOf(xy(lon, lat))).reduce((sum, [, , n]) => sum + n, 0);
+  for (const [w, least, most] of [[390, 11, 16], [1280, 17, 23]]) {
+    const { tale, scene } = await telling(t, W, w);
+    tale.ready({ fleet: [] });
+    tale.light("history", points);
+    await new Promise(setImmediate);
+    const said = [];
+    scene.traverse((o) => o.isSprite && said.push(Number(o.material.map.image.said.replace(/,/g, ""))));
+    assert.ok(said.length >= least && said.length <= most, `${said.length} signs at ${w}px: ${said}`);
+    assert.equal(said.reduce((sum, n) => sum + n, 0), all, `at ${w}px some of it is on no sign`);
+  }
 });
 
 // The looks the page asks for, one of each kind.
@@ -353,6 +384,7 @@ function paper() {
     fillRect: (x, y, w, h) => put(() => true, [x, y, x + w, y + h]),
     getImageData: () => ({ data: cells }),
     measureText: (text) => ({ width: text.length * 7 }),
+    fillText: (text) => { canvas.said = text; },
   };
   canvas.getContext = () => new Proxy(own, { get: (o, name) => (name in o ? o[name] : () => ({ addColorStop() {} })), set: () => true });
   return canvas;

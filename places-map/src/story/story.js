@@ -237,9 +237,11 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         const t = W.townOf([x, y]);
         return t && (!only || t.slug === only);
       });
-    const wide = (whole ? 1 : clamp(to.dist / 210, 0.2, 1)) * (only ? (phone() ? 0.6 : 0.95) : key === 'history' ? (phone() ? 0.85 : 0.7) : 1);
-    const R = (phone() ? 17 : 12) * wide;
-    const list = key === 'wild' ? wild(W, inland, R, phone()) : gather(inland, R, (phone() ? 18 : 30) * (key === 'history' ? 1.6 : 1));
+    const wide = (whole ? 1 : clamp(to.dist / 210, 0.2, 1)) * (only ? (phone() ? 0.6 : 0.95) : 1);
+    /* there is a little history in many places, so its signs stand for more of the land than the others do, and count all of it */
+    const past = key === 'history';
+    const R = (phone() ? (past ? 21 : 17) : past ? 17 : 12) * wide;
+    const list = key === 'wild' ? wild(W, inland, R, phone()) : gather(inland, R, past ? Infinity : phone() ? 18 : 30);
     dusk = night.value > 0.5 ? 1 : 0;
     const f = await signs(list, (s) => groups[W.townOf([s.x, s.y])?.i] || scene, only ? 1.2 : 5, dusk);
     if (dead || mine !== asked) return f.drop();
