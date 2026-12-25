@@ -583,10 +583,10 @@ async function fetchExtra(only = []) {
 const save = (extra) => fs.writeFileSync(EXTRA, zlib.gzipSync(JSON.stringify(extra), { level: 9 }));
 
 // ---- all the towns from far off: one small piece for the whole forest, cut from the files above ----
-// It holds the first houses and forest trees of each file, just as they are there, so that what is seen from far off is what
-// is seen from near, only fewer of them. Its streets and land are simplified, and the ground people have built on is a grid.
+// It holds the first forest trees of each file, just as they are there: they stand live on the painting of the land, which has all the
+// houses and trees (npm run ground:places-map). Its streets and land are simplified, and the ground people have built on is a grid.
 // It goes into the bundle (scripts/build-places-map.js): the first painting of the ground needs it, and it can never fail to come.
-const SKETCH = { homes: 0.78, trees: 0.8, line: 0.12, small: 0.24, land: 0.2, least: 0.8, cell: 0.33, step: 0.05 };
+const SKETCH = { trees: 0.8, line: 0.12, small: 0.24, land: 0.2, least: 0.8, cell: 0.33, step: 0.05 };
 const SKETCHED = ["farmland", "grass", "park", "golf", "wood", "pitch", "churchyard", "heath", "school", "allotments", "meadow", "wetland", "scrub", "green"];
 const areaOf = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
 function sketch(file) {
@@ -609,13 +609,10 @@ function sketch(file) {
   const u8 = (...v) => out.push(Buffer.from(v));
   const u16 = (...v) => out.push(Buffer.from(Uint16Array.from(v).buffer));
 
-  const kept = homeIs.findIndex((h) => h[3] < gapByte(SKETCH.homes));
-  const firstHomes = kept < 0 ? homes : kept;
   const wood = treeIs.map((q, i) => i).filter((i) => treeIs[i][0] & 8 && treeIs[i][1] >= gapByte(SKETCH.trees));
   out.push(file.subarray(4, 16));
-  u16(firstHomes, wood.length);
-  for (const list of [homeAt.slice(0, firstHomes), wood.map((i) => treeAt[i])]) u16(...list.flat());
-  for (let k = 0; k < 7; k++) u8(...homeIs.slice(0, firstHomes).map((h) => h[k]));
+  u16(wood.length);
+  u16(...wood.flatMap((i) => treeAt[i]));
   for (let k = 0; k < 2; k++) u8(...wood.map((i) => treeIs[i][k]));
 
   // lines a step at a time: a kind, how many points, where the first is, and how far on each of the others is

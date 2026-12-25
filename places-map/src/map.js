@@ -424,6 +424,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   async function alone3d(t) {
     await Promise.all([town(t.slug), block(t)]);
     if (!land.small) await detail(t, true);
+    if (land.small) t.mesh.material[0].map = land.small;
     if (t.made) return;
     clearFor(grazing());
     await ready3d([groups[t.i], ...scene.children.filter((o) => !o.isLight && !groups.includes(o) && o !== links)]);
@@ -479,6 +480,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     large = way.marks.filter((m) => first.includes(m.town)).map((m) => m.id);
     const fine = [...large, 'trees', ...(W.herds.some((h) => first.includes(h.town)) ? ['cows'] : [])].map((id) => art.larger(id));
     await under3d();
+    await sharpen();
     /* those towns are live: it is among their houses and trees */
     for (const t of first) {
       await stand(t);
@@ -504,7 +506,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     for (const t of [...W.towns].sort((a, b) => Math.hypot(a.c[0] - x, a.c[1] - z) - Math.hypot(b.c[0] - x, b.c[1] - z))) await stand(t);
     await kit.rails.lay(null);
     windy.push(...kit.sky.forest());
-    if (land.wanted && !shown) await sharpen();
+    if (land.wanted) await sharpen();
     await ready3d(around());
     if (!up && (!shown || opening)) {
       frame();
@@ -570,9 +572,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* ---------- the ground's painting ---------- */
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
-  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, sketch } = {}) => {
+  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest } = {}) => {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
-    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, sketch, slim: stature.line(ppu, far, framed) }, put));
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, slim: stature.line(ppu, far, framed) }, put));
   };
   async function laid(work, colorSpace = T.SRGBColorSpace) {
     let t = null;
@@ -694,7 +696,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     t.own.painting = true;
     try {
       const [a, b, c, d] = [t.box[0] - 1, t.box[1] - 1, t.box[2] + 1, t.box[3] + 1];
-      await close1.load(t);
+      /* one whose file cannot be had stays as it is painted from far off */
+      if (!(await close1.load(t))) {
+        land.wanted = true;
+        await under3d();
+        await sharpen();
+        return;
+      }
       await art.load(['trees']);
       await on();
       await close1.build(t, on);
@@ -809,7 +817,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       .slice(0, LARGE)
       .map((m) => m.id);
     const want = [...seen];
-    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(Math.min(like().trees, stature.treeGap(k, ppuNow()))), COW_TALL * stature.cow(ppuNow(), far, framed)];
+    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(like().trees), COW_TALL * stature.cow(ppuNow(), far, framed)];
     if (trees * k > (SIZES.trees[1] / 2) * 1.2) want.push('trees');
     if (W.herds.length && cows * k > (SIZES.cows[1] / 3) * 1.2) want.push('cows');
     large = [...seen, ...large.filter((id) => !seen.includes(id))];
@@ -2579,7 +2587,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         clear: dive.clear,
         stay: dive.stay,
         up: up?.slug || null,
-        /* how much of each town is there, how high it stands, how many houses are drawn on it and how far apart they are at least */
+        /* how much of each town is there, how high it stands, and how far apart its houses are at least: as they are painted on it from far off
+           (`painted`), or as so many live ones */
         towns: W.towns.map((t) => ({ slug: t.slug, there: stands(t), y: heightOf(t), ...t.drawn })),
         /* the edge of a town's land on the screen: the raised one's, or every one's in the forest */
         land: (up ? [up] : W.towns).map((t) => t.poly.filter((_, i) => i % 3 === 0).map((p) => pr(p[0], heightOf(t), p[1]))),

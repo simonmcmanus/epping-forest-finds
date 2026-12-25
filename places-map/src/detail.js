@@ -499,7 +499,7 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
       for (const k of ['homes', 'large', 'trees']) if (f) f[k].visible = on && fine;
       if (f) f.lit.visible = on && fine && dusk.value > 0.01;
       if (wood) wood.trees.visible = on && !fine;
-      t.drawn = null;
+      t.drawn = on && !fine ? { painted: true, apart: like.homes } : null;
       if (!on) return;
       const from = (first, now) => first * Math.pow(Math.min(1, now / first), fine ? there : 0);
       const gap = from(like.homes, houseGap(px, ppu));
