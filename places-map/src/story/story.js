@@ -5,11 +5,14 @@ import * as T from 'three';
 import { cutouts } from '../cutouts.js';
 import { TAGGED } from '../constants.js';
 import { clamp, lerp, xy } from '../util.js';
+import { MORE } from '../meadows.js';
 import { gather, signs } from './signs.js';
-import { stops } from './stops.js';
+import { apart, stops } from './stops.js';
 import { walks } from './walks.js';
 
 const BASE = '/assets/home/story/';
+/* the longest way that a pointer goes from a town's name, by what it costs (names.js): about 130 pixels */
+const FEW = 420;
 /* the tagged oak's picture, and the tag that beats on it */
 const OAK = { w: 460, h: 597, tag: 250 };
 
@@ -324,11 +327,17 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       riding = found.riding;
       lead?.hold(riding, calm());
     },
+    /* a town's name with no place that is clean and near enough for this is left out */
+    few: globalThis.__few || FEW,
+    apart: (h) => apart(h),
     /* a herd that the story has come to see is large enough to be looked at: `real` is its share of its full size, `px`
-       what the whole of that takes on the screen */
+       what the whole of that takes on the screen. It does not draw in as it is come near to, and all of its cows are there */
     cows: (real, px) => (part.herd ? lerp(real, Math.max(0.2, (phone() ? 64 : 84) / px), part.herd) : real),
-    /* and the train is drawn smaller than from far off, among the streets */
-    rails: (slim) => lerp(slim, 0.6, part.rail),
+    loose: (real) => Math.max(real, MORE.at(-1)),
+    many: (real) => real * (1 - part.herd),
+    /* and so is the train, on a track that is narrow enough to be drawn as it is from near (rails.js) */
+    rails: (slim) => lerp(slim, 0.45, part.rail),
+    train: (big) => lerp(big, 0.58, part.rail),
     /* on the homepage a drag or a wheel is the page's own: only a tap, and a mouse's pointing, are for the map */
     guard(listeners, tap) {
       let from = null;

@@ -35,11 +35,13 @@ const DARK = {
 
 /* how many more orders to try where every name has to have a place */
 const ORDERS = 8;
+/* what it costs to leave one out */
+const OUT = 1e7;
 
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
 
-export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed }) {
+export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed, few }) {
   const hit = (a, b, p = 3) => a[0] < b[0] + b[2] + p && a[0] + a[2] + p > b[0] && a[1] < b[1] + b[3] + p && a[1] + a[3] + p > b[1];
   const spot = (t, c) => {
     const p = t.station ? t.station.p : t.c;
@@ -284,7 +286,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         }
         if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost };
       }
-      return every && pick?.cost >= 1e6 ? null : pick;
+      return every && pick?.cost >= (few || 1e6) ? null : pick;
     };
     const lay = (list, done = []) => {
       for (const it of list) {
@@ -294,9 +296,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       }
       return done;
     };
-    /* what a whole set costs. One left out is worse than anything */
+    /* What a whole set costs. One left out is worse than anything, unless only so many are wanted as have a place at no more than this cost (`few`) */
     const worth = (done) => {
-      let total = (all.length - done.length) * 1e7;
+      let total = (all.length - done.length) * (few || OUT);
       for (const a of done) {
         const c = a.could.find((o) => o.box === a.box);
         total += c ? c.cost + c.over : 1e7;
@@ -379,7 +381,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const r = q.t.reach * px;
       q.on = sees(q.t);
       q.near = Math.hypot(c[0] - mx, c[1] - my) - r * 0.5;
-      if (framed ? q.left || moved || Math.abs(q.x - x) + Math.abs(q.y - y) > 4 : view.dist > to.dist * 1.5) q.on = false;
+      if (framed ? q.left || moved || Math.abs(q.x - x) + Math.abs(q.y - y) > 4 : (few && q.left) || view.dist > to.dist * 1.5) q.on = false;
     }
     if (loose) return;
     /* two that meet at the edge of the screen make room for each other, and one that still has none goes */

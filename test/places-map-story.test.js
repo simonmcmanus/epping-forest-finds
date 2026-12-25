@@ -48,6 +48,56 @@ const LOOKS = {
   news: {},
 };
 
+// The two pastures that lie on the land, with this many collars in one of them or in none.
+const PASTURES = { loughton: [0.0759, 51.6399], north: [0.0768, 51.6916] };
+const collars = (name, many) => Array.from({ length: many }, (_, i) => ({ lon: PASTURES[name][0] + Math.cos(i) * 0.0003, lat: PASTURES[name][1] + Math.sin(i) * 0.0002, serial: i + 1 }));
+async function herdsAt(seen) {
+  const W = await forest();
+  const [{ meadows }, { herds }, story] = await Promise.all(["meadows.js", "cows.js", "story/stops.js"].map(engine));
+  const { clearing } = meadows(W);
+  return herds(seen).filter(clearing).map((herd) => story.apart(herd));
+}
+
+test("the herd that the page comes to see stands about its own field, no cow over another", async () => {
+  const { view } = await engine("field.js");
+  for (const [name, seen, least] of [["no collars", [], 6], ["a narrow field", collars("loughton", 12), 5], ["a wide field", collars("north", 12), 12]]) {
+    const placed = await herdsAt(seen);
+    assert.ok(placed.length, name);
+    for (const herd of placed) {
+      assert.ok(herd.spots.length >= least, `${name}: ${herd.spots.length} cows`);
+      const at = herd.spots.map((spot) => spot.at);
+      const { room, x: left, y: top, w, cell } = herd.field;
+      for (const [x, y] of at) assert.ok(room[Math.floor((y - top) / cell) * w + Math.floor((x - left) / cell)] > 0 && herd.ok(x, y), `${name}: a cow at ${x},${y} is off the open ground`);
+      const seenAt = at.map(([x, y]) => view(x, y));
+      seenAt.forEach((a, i) => seenAt.slice(0, i).forEach((b) => assert.ok(Math.hypot(a[0] - b[0], (a[1] - b[1]) * 2) > 0.7, `${name}: two cows stand at ${a} and ${b}`)));
+    }
+  }
+});
+
+test("the camera sees a herd with its land behind it, not the cut edge of the forest", async () => {
+  const W = await forest();
+  const { overHerd } = await engine("story/stops.js");
+  for (const [name, seen] of [["loughton", collars("loughton", 7)], ["north", collars("north", 7)]]) {
+    const [herd] = await herdsAt(seen);
+    const from = overHerd(W, herd, -0.25);
+    assert.ok(Math.abs(from.yaw + 0.25) <= 0.61, `${name}: it does not turn far, ${from.yaw}`);
+    /* what is in the middle of the picture and beyond it */
+    const beyond = Array.from({ length: 9 }, (_, i) => [from.x - Math.sin(from.yaw) * i, from.z - Math.cos(from.yaw) * i]);
+    assert.ok(beyond.every((p) => W.townOf(p)), `${name}: there is land behind the herd`);
+    const mid = [0, 1].map((k) => herd.spots.reduce((sum, spot) => sum + spot.at[k], 0) / herd.spots.length);
+    const low = (mid[0] - from.x) * Math.sin(from.yaw) + (mid[1] - from.z) * Math.cos(from.yaw);
+    assert.ok(low >= 0 && low < 4, `${name}: the herd is in the lower half of the picture, ${low}`);
+  }
+});
+
+test("the app's stand-in for the story answers everything that the story does for the map", async () => {
+  const W = await forest();
+  const quiet = (await engine("story/quiet.js")).story();
+  const { story } = await engine("story/story.js");
+  const real = story({ W, host: { within: (insets, work) => work() }, canvas: { style: {} } });
+  for (const [name, value] of Object.entries(quiet)) assert.equal(typeof real[name], typeof value, name);
+});
+
 test("every stop of the story has a view to go to, on a phone and on a desktop", async () => {
   const W = await forest();
   const { stops, PARTS } = await engine("story/stops.js");

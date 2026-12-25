@@ -224,7 +224,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     try {
       const placed = [];
       for (const h of list) {
-        if (clearing(h)) placed.push(h);
+        if (clearing(h)) placed.push(tale.apart(h));
         await turn();
       }
       if (placed.length) await art.load(['cows']);
@@ -362,6 +362,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       dark: () => host.dark(),
       trainNear: fleet.near,
       pointed: () => (dive.on || up ? null : hover || press),
+      few: tale.few,
     });
     /* onto the graphics card one a frame */
     for (const t of [...beyond.textures, grain, cliff, ...rails.textures, ...fleet.textures, ...you.textures]) {
@@ -1116,6 +1117,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* the reader has moved the camera from where it rests: the app has a way back on the screen for as long */
   let strayed = false;
   function stray() {
+    /* where the page has gone to is where the camera is to be */
+    if (tale.on) return;
     /* where it is going, when it is on its way there by itself: a panel that opens takes the whole forest with it */
     const v = flight?.home ? rests : to;
     const now =
@@ -1344,7 +1347,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
     const slim = tale.rails(stature.line(ppu, far, framed));
-    fleet.place(() => there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(slim));
+    fleet.place(() => there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, tale.train(stature.train(slim)));
     rails.narrow(slim);
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
@@ -1371,8 +1374,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(h.mesh, on);
       show(h.shade, on);
       if (!on) continue;
-      if (calm()) h.life.draw(real);
-      else h.life.step(dt, view.yaw, real);
+      if (calm()) h.life.draw(tale.loose(real));
+      else h.life.step(dt, view.yaw, tale.loose(real));
       h.dx = (h.c[0] - h.q[0]) * e;
       h.dy = (h.c[1] - h.q[1]) * e;
       h.scale = scale;
@@ -1388,7 +1391,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
           c.frame = 8;
         }
         c.big = calm() ? (mine ? 1.7 : 1) : lerp(c.big || 1, mine ? 1.7 : 1, 1 - Math.exp(-14 * dt));
-        c.there = Math.max(e, h.life.there(c, real));
+        c.there = Math.max(e, h.life.there(c, tale.many(real)));
         const H = h.H * c.k * c.big * scale * c.there;
         at.setXYZW(i, c.q[0] + h.dx, -0.013 * H, c.q[1] + h.dy, H);
         more.setXYZ(i, (H * 4) / 3, c.tone, c.face);

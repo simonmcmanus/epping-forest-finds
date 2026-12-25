@@ -8,9 +8,66 @@
    each with `yaw`, `pitch`, `dist` and `share` where it wants its own. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
 import { TAGGED, YAW } from '../constants.js';
+import { FULL, view as lying } from '../field.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
+
+/* A herd is seen from near here, so its cows stand about over all of its field that is in view: no further than this from
+   the middle of it, across and up the view. Those that are there from far off, where they are large, keep to where there is
+   room for that. Each is as far from the others as can be, as the view has it: there is more room up it than across. No more
+   of them come than can stand a cow's length apart */
+const WINDOW = [2.4, 3];
+const LITTLE = 0.3;
+const LENGTH = 0.9;
+export function apart(h) {
+  const f = h.field;
+  const mid = lying(...h.q);
+  const least = 1 + LITTLE * h.size * (FULL - 1);
+  const cell = (x, y) => Math.floor((y - f.y) / f.cell) * f.w + Math.floor((x - f.x) / f.cell);
+  const place = (k) => [f.x + ((k % f.w) + 0.5) * f.cell, f.y + (Math.floor(k / f.w) + 0.5) * f.cell];
+  /* all of the open ground they can walk to from where they stand */
+  const open = new Set([cell(...h.q)]);
+  for (const k of open)
+    for (const [n, side] of [[k - 1, k % f.w > 0], [k + 1, k % f.w < f.w - 1], [k - f.w, true], [k + f.w, true]]) {
+      if (!side || !(f.room[n] >= least)) continue;
+      const v = lying(...place(n));
+      if (Math.abs(v[0] - mid[0]) < WINDOW[0] && Math.abs(v[1] - mid[1]) < WINDOW[1]) open.add(n);
+    }
+  const spots = [];
+  const furthest = (from) => {
+    const gap = (at) => {
+      const v = lying(...at);
+      return Math.min(...spots.map((o) => Math.hypot(o.v[0] - v[0], (o.v[1] - v[1]) * 2)));
+    };
+    return from.map((at) => ({ at, v: lying(...at), gap: spots.length ? gap(at) : -Math.hypot(at[0] - h.q[0], at[1] - h.q[1]) })).reduce((a, b) => (b.gap > a.gap ? b : a));
+  };
+  const reach = [...open].map(place);
+  for (const { share } of h.spots) {
+    const spot = furthest(share < 1 ? reach : h.reach);
+    if (share < 1 && spot.gap < LENGTH) break;
+    spots.push({ ...spot, share });
+  }
+  return Object.assign(h, { spots, reach, ok: (x, y) => open.has(cell(x, y)), sight: reach.filter((_, i) => i % 3 === 0).map((q) => lying(...q)) });
+}
+/* Where to look at a herd from: the way that has the most land in view, not far from the way the stop asks for. Where the
+   land ends close in front of it we look over it, so that it stands low in the picture with its fields behind it */
+const TURNS = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5, 0.6, -0.6];
+export function overHerd(W, h, wanted) {
+  const at = h.spots.reduce((s, { at: p }) => [s[0] + p[0] / h.spots.length, s[1] + p[1] / h.spots.length], [0, 0]);
+  /* `far` beyond it as seen from there, and `side` to the right */
+  const land = (yaw, far, side) => !!W.townOf([at[0] - Math.sin(yaw) * far + Math.cos(yaw) * side, at[1] - Math.cos(yaw) * far - Math.sin(yaw) * side]);
+  const seen = (yaw) => {
+    let n = 0;
+    for (let far = -6; far <= 12; far++) for (let side = -4; side <= 4; side++) n += land(yaw, far, side) ? 1 : 0;
+    return n / 171 - Math.abs(yaw - wanted) * 0.15;
+  };
+  const yaw = TURNS.map((v) => wanted + v).reduce((a, b) => (seen(b) > seen(a) + 1e-6 ? b : a));
+  let front = 0;
+  while (front < 7 && land(yaw, -front - 0.5, 0)) front += 0.5;
+  const over = (7 - front) * 0.55;
+  return { x: at[0] - Math.sin(yaw) * over, z: at[1] - Math.cos(yaw) * over, yaw };
+}
 
 export function stops({ W, size, phone, tilt, fit, within, everything, arrived }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
@@ -38,11 +95,8 @@ export function stops({ W, size, phone, tilt, fit, within, everything, arrived }
       })
       .sort((a, b) => a.d - b.d);
   const framings = new Map();
-  /* the herd with the most collars, and with no collars the one with the most cows nearest the tagged tree */
-  const herd = () =>
-    W.herds
-      .filter((h) => !h.going)
-      .sort((a, b) => b.serials.length - a.serials.length || b.life.cows.length - a.life.cows.length || Math.hypot(a.c[0] - at[0], a.c[1] - at[1]) - Math.hypot(b.c[0] - at[0], b.c[1] - at[1]))[0];
+  /* the herd with the most collars, and with no collars the one with the most cows and the largest field */
+  const herd = () => W.herds.filter((h) => !h.going).sort((a, b) => b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length)[0];
 
   /* one stop's view, `k` of the way through it. `ride` is told of the train to follow */
   function view(o, k, insets, ride) {
@@ -78,7 +132,9 @@ export function stops({ W, size, phone, tilt, fit, within, everything, arrived }
     }
     if (o.herd) {
       const h = herd();
-      return eye(...(h ? h.q || h.c : at), { yaw: lerp(o.yaw - 0.12, o.yaw + 0.12, k) });
+      if (!h) return eye(...at);
+      const from = (h.from ||= overHerd(W, h, o.yaw));
+      return eye(from.x, from.z, { yaw: from.yaw + lerp(-0.12, 0.12, k) });
     }
     const { w, h } = size();
     const key = JSON.stringify([o, insets, w, h]);
