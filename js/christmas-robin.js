@@ -14,8 +14,9 @@ const CHRISTMAS_ROBIN_NOISE_MS = 250; // the least time between looks prompted b
 const CHRISTMAS_ROBIN_HOME = ".nearby-overview.is-forest-wide:is(:not(.minimized), .places-sheet)";
 // What the robin must not sit on or beside, besides text: things to press or read into, pictures, and framed boxes.
 const CHRISTMAS_ROBIN_CONTROLS = 'button, a[href], input, select, textarea, summary, label, img, svg, video, [role="button"], [role="link"], [role="slider"], [role="switch"], [role="checkbox"], [role="tab"]';
-// The panel's own grip is the edge he stands on, as wide as the panel (and a button while it is down to one line).
-const CHRISTMAS_ROBIN_IGNORED = ".christmas-robin, .christmas-snow, .inspector-drag-handle, canvas, script, style, noscript, template";
+// The panel's own grip is the edge he stands on, as wide as the panel (and a button while it is down to one line). The 3D
+// map's still picture is the map, like its canvas.
+const CHRISTMAS_ROBIN_IGNORED = ".christmas-robin, .christmas-snow, .inspector-drag-handle, .places-map-still, canvas, script, style, noscript, template";
 // Takes off, swoops back in, hops along the edge: one at a time, each a class css/map-ui.css animates.
 const CHRISTMAS_ROBIN_ACTS = ["is-leaving", "is-returning", "is-crossing"];
 // Where the artwork's beak tip is, from its top left corner, when the head is fully down (the peck keyframes).
