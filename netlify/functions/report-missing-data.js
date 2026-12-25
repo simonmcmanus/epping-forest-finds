@@ -1,10 +1,14 @@
 const DEFAULT_REPO = "simonmcmanus/epping-forest-finds";
 const { randomUUID } = require("crypto");
-const { openStore, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
+const { openStore, readLatest, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
 const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 const { REPORT_PHOTO_MAX_BYTES, parsePhoto, photoStoreFor } = require("./lib/report-photo");
 const { isDeviceId } = require("./lib/device-id");
+const { redactIssue } = require("./lib/community-delete");
+const { makeGithubIssueEditor } = require("./lib/community-fetch");
+const { isProductionDeploy } = require("./lib/deploy-context");
 const { reporterRef, lastReporterRef } = require("./lib/reporter-ref");
+const { deviceDeleted, deletedDeviceBody, DELETED_DEVICE_STATUS } = require("./lib/deleted-devices");
 
 function reportPhotoUrl(photoId, pageUrl) {
   // `URL` is the production site even during a deploy preview, while Blobs are scoped to
@@ -85,25 +89,74 @@ function placeLabelName(key) {
 // mapping, so nobody can read a device id off GitHub.
 
 // The two records an erasure reads: whose the reference is, and which public issue holds something of theirs.
+// Returns whether the issue already had a record. Written before the deletion is checked (withdrawIfDeleted).
 async function indexIssue(store, deviceId, ref, issue, photoId) {
   await store.put(`refs/${ref}`, { deviceId });
   // One record per public issue, outside the capped `mine/` log, so a data-deletion request can always find
   // every issue filed from this device however many reports it has made.
   // It also keeps the ids of the photos sent to that issue: a deletion removes these and no others. A new report
   // clears `done`, so an earlier, unfinished deletion looks at the issue again.
-  if (!Number.isInteger(issue)) return;
-  await updateKey(store, `issues/${deviceId}/${issue}`, (current) => {
+  if (!Number.isInteger(issue)) return false;
+  const key = `issues/${deviceId}/${issue}`;
+  // A record that cannot be read counts as there, so that taking this report back never deletes an earlier one's.
+  const existed = await readLatest(store, key).then(Boolean, () => true);
+  await updateKey(store, key, (current) => {
     const { done, photos = [], ...rest } = current || {};
     // The change can run again on its own saved result, which already holds this photo.
     const all = photoId && !photos.includes(photoId) ? [...photos, photoId] : photos;
     return { ...rest, ts: Date.now(), ...(all.length ? { photos: all } : {}) };
   });
+  return existed;
 }
 
-async function recordReporter(event, deviceId, ref, entry, photoId) {
+// Whether the account was deleted while a report was being filed. Asked only after the report's records are written:
+// a deletion that lists them later finds them, and one that listed them earlier had written its marker first. When it
+// was, what was just filed is taken back: redacted or closed on the live site (else left for a person, by number),
+// its photo deleted and the records naming the device removed. False when the marker cannot be read, which leaves
+// the issue's number in the log for a person.
+async function withdrawIfDeleted(event, store, { deviceId, ref, issue, photoId, entry, existed }) {
+  const byHand = (numbers) => console.warn("[account-delete] check by hand", JSON.stringify({ pending: numbers, photosToCheck: [] }));
   try {
-    const store = openStore(event);
-    await indexIssue(store, deviceId, ref, entry.issue, photoId);
+    if (!(await deviceDeleted(store, deviceId))) return false;
+  } catch {
+    if (Number.isInteger(issue)) byHand([issue]);
+    return false;
+  }
+  const photos = new Set(photoId ? [photoId] : []);
+  let redacted = false;
+  const github = isProductionDeploy() ? makeGithubIssueEditor() : null;
+  if (github && Number.isInteger(issue)) {
+    try { redacted = (await redactIssue(github, issue, new Set([ref]), photos, async () => {})) === "redacted"; } catch {}
+  }
+  if (!redacted && Number.isInteger(issue)) byHand([issue]);
+  try {
+    if (photoId) await photoStoreFor(event).delete(`photos/${photoId}`);
+    await store.delete(`refs/${ref}`);
+    const key = `issues/${deviceId}/${issue}`;
+    const record = Number.isInteger(issue) ? await readLatest(store, key) : null;
+    // A record from an earlier report stays for the deletion to finish with; only this report's photo comes off it.
+    if (record && existed) await store.put(key, { ...record, photos: (record.photos || []).filter((id) => !photos.has(id)) });
+    else if (record) await store.delete(key);
+    const mine = entry && (await readLatest(store, `mine/${deviceId}`));
+    if (Array.isArray(mine)) {
+      const rest = mine.filter((m) => !(m && m.id === entry.id && m.issue === entry.issue));
+      if (rest.length) await store.put(`mine/${deviceId}`, rest);
+      else await store.delete(`mine/${deviceId}`);
+    }
+  } catch {
+    byHand(Number.isInteger(issue) ? [issue] : []);
+  }
+  return true;
+}
+
+// True when the report was taken back because its account was deleted meanwhile.
+async function recordReporter(event, deviceId, ref, entry, photoId) {
+  let store;
+  // True until the index write answers: a failed one may sit beside an earlier report's record, which must stay.
+  let existed = true;
+  try {
+    store = openStore(event);
+    existed = await indexIssue(store, deviceId, ref, entry.issue, photoId);
     const record = { ...entry, ts: Date.now() };
     await updateKey(store, `mine/${deviceId}`, (current) => {
       const mine = Array.isArray(current) ? current : [];
@@ -114,16 +167,17 @@ async function recordReporter(event, deviceId, ref, entry, photoId) {
   } catch {
     // Rewards are a bonus: a storage hiccup must never fail the report itself.
   }
+  return Boolean(store) && withdrawIfDeleted(event, store, { deviceId, ref, issue: entry.issue, photoId, entry, existed });
 }
 
 // A repeat of a report already on GitHub: the answer to the first send may have been lost, leaving it unrecorded.
 // It is recorded only when the issue body or comment carrying this request id ends with this device's own
 // reference, since anyone can read a request id off GitHub. Throws when the comments cannot be read, so the
-// outbox sends the report again.
+// outbox sends the report again. True as recordReporter's.
 async function recordRepeatedReport(event, { issueUrl, headers, issue, deviceId, ref, entry }) {
   try {
     const mine = await openStore(event).get(`mine/${deviceId}`);
-    if (Array.isArray(mine) && mine.some((m) => m && m.id === entry.id && m.issue === issue.number)) return;
+    if (Array.isArray(mine) && mine.some((m) => m && m.id === entry.id && m.issue === issue.number)) return false;
   } catch {}
   const marker = new RegExp(`request-id:${entry.id}(?![a-zA-Z0-9-])`);
   const theirs = (body) => marker.test(String(body || "")) && lastReporterRef(body) === ref;
@@ -135,14 +189,14 @@ async function recordRepeatedReport(event, { issueUrl, headers, issue, deviceId,
     found = (comments.find((comment) => theirs(comment.body)) || {}).body || "";
     if (comments.length < 100) break;
   }
-  if (!found) return;
+  if (!found) return false;
   // The photo sent with the lost attempt was noted against the device (photo-unfiled/): it belongs to this issue.
   const linked = /\?photo=([a-f0-9-]+\.(?:jpg|png|webp))/.exec(found);
   let photoId = null;
   try {
     if (linked && await openStore(event).get(`photo-unfiled/${deviceId}/${linked[1]}`)) photoId = linked[1];
   } catch {}
-  await recordReporter(event, deviceId, ref, entry, photoId);
+  return recordReporter(event, deviceId, ref, entry, photoId);
 }
 
 // GitHub refuses an issue body over 65,536 characters, and the visitor only ever sees the refusal. A
@@ -262,6 +316,17 @@ exports.handler = async (event) => {
     return response(503, { error: REPORT_UNAVAILABLE });
   }
 
+  // Queued on a device whose account has since been deleted: refused before anything is stored or published.
+  if (deviceId) {
+    try {
+      if (await deviceDeleted(rateLimitStoreOverride || openStore(event), deviceId)) return response(DELETED_DEVICE_STATUS, deletedDeviceBody());
+    } catch {
+      const unavailable = response(503, { error: REPORT_UNAVAILABLE });
+      unavailable.headers["Retry-After"] = "30";
+      return unavailable;
+    }
+  }
+
   // Past this point a report costs a GitHub call and may create an issue: cap how many one network,
   // one device and the whole site can send per hour (lib/report-rate-limit.js).
   const limited = await checkRateLimit(rateLimitStoreOverride || openStore(event), { ip: clientIp(event), deviceId });
@@ -357,13 +422,28 @@ exports.handler = async (event) => {
       throw error;
     }
   };
-  // A kept photo that no issue record names is noted against the device, so that erasure can find it.
+  // A kept photo that no issue record names is noted against the device, so that erasure can find it. The note is
+  // written before the deletion is checked, as a report's records are (withdrawIfDeleted).
   const dropOrKeepPhoto = async () => {
     if (!mayBeFiled) return dropPhoto();
-    if (storedPhoto && deviceId) {
-      try { await openStore(event).put(`photo-unfiled/${deviceId}/${storedPhoto}`, { ts: Date.now() }); } catch {}
-    }
+    if (!deviceId) return;
+    try {
+      const store = openStore(event);
+      const key = `photo-unfiled/${deviceId}/${storedPhoto}`;
+      if (storedPhoto) await store.put(key, { ts: Date.now() });
+      if (!(await deviceDeleted(store, deviceId))) return;
+      console.warn("[account-delete] check by hand: a report sent while its account was deleted may have been filed");
+      if (storedPhoto) await store.delete(key);
+      await dropPhoto();
+    } catch {}
   };
+  // The report was taken back, so it was not sent.
+  const refuseDeleted = async () => {
+    await releaseClaim();
+    return response(DELETED_DEVICE_STATUS, deletedDeviceBody());
+  };
+  // The open place issue a comment is being sent to, while GitHub may or may not hold it.
+  let commentingOn = null;
   const finishClaim = async (issue) => {
     if (claimKey) await claimStore.put(claimKey, { status: "filed", at: Date.now(), issueNumber: issue.number, issueUrl: issue.html_url }).catch(() => {});
   };
@@ -394,7 +474,7 @@ exports.handler = async (event) => {
         const searchData = await searchResponse.json().catch(() => ({}));
         const existingIssue = Array.isArray(searchData.items) ? searchData.items[0] : null;
         if (existingIssue) {
-          if (ref) await recordRepeatedReport(event, { issueUrl: `https://api.github.com/repos/${githubRepo}/issues/${existingIssue.number}`, headers: apiHeaders, issue: existingIssue, deviceId, ref, entry: reportEntry(existingIssue.number) });
+          if (ref && await recordRepeatedReport(event, { issueUrl: `https://api.github.com/repos/${githubRepo}/issues/${existingIssue.number}`, headers: apiHeaders, issue: existingIssue, deviceId, ref, entry: reportEntry(existingIssue.number) })) return refuseDeleted();
           await finishClaim(existingIssue);
           return response(200, {
             ok: true,
@@ -445,14 +525,20 @@ exports.handler = async (event) => {
           }
           if (requestId) commentLines.push(`- Request ID: request-id:${requestId}`);
           commentLines.push(`- Reporter ref: reporter-ref:${ref || "none"}`);
+          commentingOn = openIssue.number;
           const commentResponse = await post(`https://api.github.com/repos/${githubRepo}/issues/${openIssue.number}/comments`, { body: commentLines.join("\n") + photoSection });
           if (commentResponse.ok) {
-            if (ref) await recordReporter(event, deviceId, ref, reportEntry(openIssue.number), storedPhoto);
+            if (ref && await recordReporter(event, deviceId, ref, reportEntry(openIssue.number), storedPhoto)) return refuseDeleted();
             await finishClaim(openIssue);
             return response(200, { ok: true, merged: true, issueNumber: openIssue.number, issueUrl: openIssue.html_url });
           }
           // GitHub may have kept the comment all the same, and a new issue follows below: an erasure has to look at both.
-          if (ref && commentResponse.status >= 500) await indexIssue(openStore(event), deviceId, ref, openIssue.number, storedPhoto).catch(() => {});
+          if (ref && commentResponse.status >= 500) {
+            const store = openStore(event);
+            const existed = await indexIssue(store, deviceId, ref, openIssue.number, storedPhoto).catch(() => true);
+            if (await withdrawIfDeleted(event, store, { deviceId, ref, issue: openIssue.number, photoId: storedPhoto, existed })) return refuseDeleted();
+          }
+          commentingOn = null;
         }
       }
     }
@@ -485,9 +571,7 @@ exports.handler = async (event) => {
       return response(502, { error: REPORT_UNAVAILABLE });
     }
 
-    if (ref) {
-      await recordReporter(event, deviceId, ref, reportEntry(issueData.number), storedPhoto);
-    }
+    if (ref && await recordReporter(event, deviceId, ref, reportEntry(issueData.number), storedPhoto)) return refuseDeleted();
     await finishClaim(issueData);
     return response(200, {
       ok: true,
@@ -496,6 +580,12 @@ exports.handler = async (event) => {
     });
   } catch (error) {
     console.error(`report-missing-data: request to GitHub failed: ${error && error.message}`);
+    // A comment whose answer was lost may be on the issue: its number is known, so an erasure can be pointed at it.
+    if (ref && commentingOn) {
+      const store = openStore(event);
+      const existed = await indexIssue(store, deviceId, ref, commentingOn, storedPhoto).catch(() => true);
+      if (await withdrawIfDeleted(event, store, { deviceId, ref, issue: commentingOn, photoId: storedPhoto, existed })) return refuseDeleted();
+    }
     await dropOrKeepPhoto();
     await releaseClaim();
     return response(502, { error: REPORT_UNAVAILABLE });

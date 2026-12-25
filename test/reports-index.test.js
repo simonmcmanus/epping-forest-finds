@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 const { execFileSync } = require("node:child_process");
 
 const http = require("node:http");
@@ -29,7 +30,7 @@ function get(port, requestPath) {
 }
 
 function makeTempReportsDir() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reports-index-test-"));
+  const dir = makeTempDir("reports-index-test-");
   return dir;
 }
 

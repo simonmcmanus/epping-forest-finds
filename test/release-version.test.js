@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 
 const { readReleaseVersion, stampAssetUrls } = require("../scripts/release-version.js");
 const { stampPages } = require("../scripts/stamp-release-version.js");
@@ -26,7 +27,7 @@ function assetUrls(html) {
 }
 
 function siteCopy() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-version-"));
+  const dir = makeTempDir("release-version-");
   fs.mkdirSync(path.join(dir, "js"));
   fs.copyFileSync(path.join(ROOT, "app.html"), path.join(dir, "app.html"));
   fs.copyFileSync(path.join(ROOT, "js", "app-cache-version.js"), path.join(dir, "js", "app-cache-version.js"));

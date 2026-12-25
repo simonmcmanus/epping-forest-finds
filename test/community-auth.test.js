@@ -764,6 +764,20 @@ test("a merge another login starts only when signed in, and the account is seale
   });
 });
 
+test("merging another sign-in always asks who is signing in, so a remembered login is never picked silently", async () => {
+  await withAuthEnv(async () => {
+    const store = memoryStore();
+    login.setStore(store);
+    try {
+      const headers = { ...HOST, cookie: sessionCookieFor("auth0|b") };
+      for (const query of [{ merge: "1" }, { merge: "1", switch: "1" }]) {
+        const result = await login.handler({ queryStringParameters: { return: "/settings", ...query }, headers });
+        assert.strictEqual(new URL(result.headers.Location).searchParams.get("prompt"), "login");
+      }
+    } finally { login.setStore(null); }
+  });
+});
+
 test("the callback merges the second login into the signed-in account and leaves the session as it was", async () => {
   const store = memoryStore();
   const a = account.accountKey("auth0|a");

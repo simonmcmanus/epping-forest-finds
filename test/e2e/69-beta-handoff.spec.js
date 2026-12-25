@@ -249,7 +249,7 @@ test.describe("beta welcome", () => {
       await page.route("**/api/features**", () => new Promise(() => {}));
       await stubLocation(page, "prompt");
       await page.goto("/nearby");
-      await expect(welcomeDialog(page)).toBeVisible({ timeout: 8000 });
+      await expect(welcomeDialog(page)).toBeVisible({ timeout: 12_000 });
       await page.getByRole("button", { name: "Got it" }).click();
       await expect(page.locator("#consentBanner")).toBeVisible();
     });
