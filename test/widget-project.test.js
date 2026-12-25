@@ -216,11 +216,20 @@ test("the expanded tree alert is built with the widget's colours, font and the a
   }
 });
 
-// What iOS shows when it first asks for location. Both wordings say the lock screen card may use it.
+// What iOS shows when it first asks for location. Both wordings say the lock screen card and the widget may use it.
 test("both location prompts say location is used for what is near you on the lock screen", () => {
   const info = read("App", "Info.plist");
   for (const key of ["NSLocationWhenInUseUsageDescription", "NSLocationAlwaysAndWhenInUseUsageDescription"]) {
     const [, text] = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(info);
     assert.match(text, /near you on your lock screen/, key);
+  }
+});
+
+// The widget reads a position while the app is closed, so the prompts have to say so.
+test("both location prompts say the widget uses location to show what is near you", () => {
+  const info = read("App", "Info.plist");
+  for (const key of ["NSLocationWhenInUseUsageDescription", "NSLocationAlwaysAndWhenInUseUsageDescription"]) {
+    const [, text] = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(info);
+    assert.match(text, /If you add the widget, .*location.*near you.*app is closed/, key);
   }
 });
