@@ -39,6 +39,23 @@
    }
   },
   {
+   "walk": "royal-hunting-forest",
+   "order": 1,
+   "lat": 51.633857,
+   "lon": 0.015925,
+   "alongM": 667,
+   "coinStop": true,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English oak",
+    "latin": "Quercus robur",
+    "recordNumber": 18712,
+    "named": null,
+    "treeOffsetM": 12,
+    "girthMetres": 2.85
+   }
+  },
+  {
    "walk": "turpins-trail",
    "order": 1,
    "lat": 51.661474,

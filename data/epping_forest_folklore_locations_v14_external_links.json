@@ -679,9 +679,9 @@
       "type": "royal visit history",
       "area": "Chingford / Rangers Road area",
       "coordinates": {
-        "lat": 51.6336,
-        "lng": 0.0099,
-        "accuracy": "approximate: anchored to the Chingford visitor centre and Hunting Lodge area"
+        "lat": 51.6342916,
+        "lng": 0.0166425,
+        "accuracy": "OSM mapped point"
       },
       "folklore_summary": "A pub-history listing says the Forest Hotel near the Hunting Lodge was renamed the Royal Forest Hotel in 1882, the year of Queen Victoria’s visit to Epping Forest. Whether the visit prompted the renaming, or the hotel marked it with celebrations, is not confirmed by a source found.",
       "confidence": "low",
@@ -691,7 +691,8 @@
         "https://news.cityoflondon.gov.uk/kings-tree-planted-in-epping-forest-to-mark-coronation/"
       ],
       "external_links": [],
-      "has_more_detail_links": false
+      "has_more_detail_links": false,
+      "coordinate_source": "https://www.openstreetmap.org/way/303395715"
     },
     {
       "id": "london-newmarket-road-highwaymen",
