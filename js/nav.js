@@ -4356,6 +4356,8 @@ function setupMapCanvasHandlers() {
   }
   els.canvas.addEventListener("pointerdown", (event) => {
     if (tapDebug) tapDebug.press(event);
+    // A map that has stopped painting after a dropped frame starts again under this finger.
+    checkForWedgedAnimationFrames();
     // Before anything reads the pointers or starts a new gesture: a finger whose release was lost is let go first.
     if (event.isPrimary) endStaleMapPointers(event.pointerType);
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
@@ -4879,14 +4881,17 @@ function setupInspectorDragResize() {
 
   // The map is re-fitted once, on release, rather than on every pointer move: re-fitting the
   // camera per frame while the sheet is still following the finger made the map behind jump.
-  function finishResize(event) {
+  function finishResize(event, { animate = true } = {}) {
     if (!state.inspectorDragging) return;
     state.inspectorDragging = false;
     els.inspector.classList.remove("is-dragging");
     dragHandle.classList.remove("dragging");
     if (event && event.pointerId != null) releasePointerSafely(dragHandle, event.pointerId);
-    recenterMap({ animate: true, durationMs: 240 });
+    recenterMap({ animate, durationMs: 240 });
   }
+
+  // The page is going away with the sheet held: fitted at once, as a move still in flight then is dropped on return.
+  const finishResizeUnseen = () => finishResize(null, { animate: false });
 
   dragHandle.addEventListener("pointerdown", (event) => {
     if (!isBottomSheetLayout()) return;
@@ -4898,6 +4903,7 @@ function setupInspectorDragResize() {
     state.inspectorDragStart = {
       y: event.clientY,
       heightPercent: state.inspectorHeightPercent || 50,
+      pointerType: event.pointerType,
     };
     dragHandle.classList.add("dragging");
   });
@@ -4911,6 +4917,17 @@ function setupInspectorDragResize() {
 
   dragHandle.addEventListener("pointerup", finishResize);
   dragHandle.addEventListener("pointercancel", finishResize);
+  // The release can be lost (an iOS system gesture swallows it), and a sheet left held stops the map following the
+  // compass. Losing the pointer or the page ends the drag, and so does the next primary press of the same kind.
+  dragHandle.addEventListener("lostpointercapture", finishResize);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") finishResizeUnseen();
+  });
+  window.addEventListener("blur", finishResizeUnseen);
+  window.addEventListener("pagehide", finishResizeUnseen);
+  document.addEventListener("pointerdown", (event) => {
+    if (event.isPrimary && state.inspectorDragging && event.pointerType === state.inspectorDragStart.pointerType) finishResize();
+  }, { capture: true });
 
   dragHandle.addEventListener("keydown", (event) => {
     if (!isBottomSheetLayout()) return;

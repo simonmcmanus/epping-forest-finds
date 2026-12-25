@@ -218,11 +218,12 @@ function betaTreeWishLeft(wish) {
 
 // A real fix as Nearby measures it: High Beach when it is far from the forest, else the fix, or null until that
 // is known. "Far" is certain at once for a distant fix; a nearer one needs the forest outline, unless a tree is
-// close enough to settle it. The outline layer always lands (empty if its download failed).
+// close enough to settle it. The outline layer always lands, empty if its download failed, and then there is
+// nothing more to wait for.
 function betaTreeWishFromFix() {
   const { latitude, longitude } = state.userLocation;
   if (isFarFromForestFix(latitude, longitude)) return DEFAULT_LOCATION;
-  if (forestOutlineFeatures()) return state.userLocation;
+  if (state.layers.some((layer) => layer.key === "forest")) return state.userLocation;
   const nearest = nearestTreeTo(latitude, longitude);
   return nearest && nearest.metres <= FAR_FROM_FOREST_METRES ? state.userLocation : null;
 }

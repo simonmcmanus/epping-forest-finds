@@ -31702,6 +31702,119 @@ test("the framing search for a picked place ends even when the camera scale is n
   }
 });
 
+// A forest outline that failed to download lands as an empty layer (js/loader.js): there is nothing to measure against.
+function useFailedForestOutline(app) {
+  app.state.layers = [{ key: "forest", data: { type: "FeatureCollection", features: [] } }];
+}
+
+test("a forest outline that failed to download does not put a visitor standing in the forest far from it", () => {
+  resetData(app);
+  useFailedForestOutline(app);
+  assert.equal(app.distanceToForestMetres(51.6675, 0.0375), null, "there is no outline to measure from");
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.isFarFromForest(), false);
+  withRealFix(app, 51.508, -0.1281);
+  assert.equal(app.isFarFromForest(), true, "many miles away is still far, outline or not");
+});
+
+test("Find my nearest tree still gets an answer when the forest outline failed to download", () => {
+  resetData(app);
+  useFailedForestOutline(app);
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.runWithTimeout("betaTreeWishFromFix()", 1000), app.state.userLocation, "with no tree near to settle it, the fix itself is used");
+});
+
+// The frames the app asks for are held here until the test runs them.
+function withHeldFrames(run) {
+  const queue = new Map();
+  let lastId = 5000;
+  const realRequest = app.swapGlobalFunction("requestAnimationFrame", (callback) => { lastId += 1; queue.set(lastId, callback); return lastId; });
+  const realCancel = app.swapGlobalFunction("cancelAnimationFrame", (id) => { queue.delete(id); });
+  const runFrame = () => {
+    const due = [...queue.values()];
+    queue.clear();
+    due.forEach((callback) => callback(app.performance.now()));
+  };
+  try {
+    run({ queue, runFrame });
+  } finally {
+    app.releaseStrandedAnimationFrames();
+    app.swapGlobalFunction("requestAnimationFrame", realRequest);
+    app.swapGlobalFunction("cancelAnimationFrame", realCancel);
+    resetHeadingSource(app);
+  }
+}
+
+// A loop whose requested frame will never run: its handle stays parked and the request goes overdue.
+function strandFrame(loop, handle) {
+  app.state[loop] = handle;
+  app.state[`${loop}RequestedAt`] = app.performance.now() - (app.ANIMATION_FRAME_WEDGED_MS + 1000);
+}
+
+for (const [source, reading] of [
+  ["the phone's own compass events", "onDeviceOrientation({ type: \"deviceorientationabsolute\", alpha: 270, absolute: true })"],
+  ["the iPhone app's native heading", "onNativeHeading({ accuracy: 5, trueHeading: 90 })"],
+]) {
+  test(`a new direction from ${source} restarts a map and compass left still by a dropped frame`, () => {
+    resetData(app);
+    resetHeadingSource(app);
+    withHeldFrames(({ runFrame }) => {
+      strandFrame("animationFrame", 42);
+      strandFrame("compassAnimationFrame", 43);
+      app.runWithTimeout(reading, 1000);
+      runFrame();
+      assert.notEqual(app.state.animationFrame, 42, "the map can paint again");
+      assert.notEqual(app.state.compassAnimationFrame, 43, "and the compass turns again");
+    });
+  });
+}
+
+test("many direction readings while a frame is overdue ask for only one extra look", () => {
+  resetData(app);
+  resetHeadingSource(app);
+  withHeldFrames(({ queue }) => {
+    strandFrame("animationFrame", 42);
+    strandFrame("compassAnimationFrame", 43);
+    for (let i = 0; i < 30; i += 1) app.runWithTimeout("onNativeHeading({ accuracy: 5, trueHeading: 90 })", 1000);
+    assert.equal(queue.size, 1);
+  });
+});
+
+test("restarting a compass left still by a dropped frame leaves a camera move that is still running", () => {
+  resetData(app);
+  withHeldFrames(() => {
+    strandFrame("compassAnimationFrame", 43);
+    const move = { scale: 1, tx: 10, ty: 20 };
+    app.state.viewportAnimationFrame = 11;
+    app.state.viewportAnimationFrameRequestedAt = app.performance.now();
+    app.state.viewportAnimationTo = move;
+    assert.equal(app.recoverWedgedAnimationFrames(), true);
+    assert.notEqual(app.state.compassAnimationFrame, 43);
+    assert.equal(app.state.viewportAnimationFrame, 11);
+    assert.equal(app.state.viewportAnimationTo, move, "the camera still lands where it was going");
+    app.state.viewportAnimationTo = null;
+  });
+});
+
+test("a camera move whose frame is only late because the page was busy is not cut short by a direction reading", () => {
+  resetData(app);
+  resetHeadingSource(app);
+  withHeldFrames(({ queue, runFrame }) => {
+    const move = { scale: 1, tx: 10, ty: 20 };
+    // The frame is still queued and about to run: it was asked for long ago only because the page was busy since.
+    queue.set(11, () => { app.state.viewportAnimationFrameRequestedAt = app.performance.now(); });
+    strandFrame("viewportAnimationFrame", 11);
+    app.state.viewportAnimationTo = move;
+    // The compass loop is running, so the reading starts no second one.
+    app.state.compassAnimationFrame = 43;
+    app.state.compassAnimationFrameRequestedAt = app.performance.now();
+    app.runWithTimeout("onNativeHeading({ accuracy: 5, trueHeading: 90 })", 1000);
+    runFrame();
+    assert.equal(app.state.viewportAnimationTo, move);
+    app.state.viewportAnimationTo = null;
+  });
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;

@@ -1763,9 +1763,11 @@ let forestMeasurement = null;
 // ground distance moved, so a reused measurement is given this much room.
 const FOREST_MEASUREMENT_DRIFT = 1.25;
 
+// A failed download lands as an empty layer (js/loader.js): that is no outline, not one that is infinitely far away.
 function forestOutlineFeatures() {
   const forestLayer = state.layers.find(layer => layer.key === "forest");
-  return forestLayer?.data?.features || null;
+  const features = forestLayer?.data?.features;
+  return features?.length ? features : null;
 }
 
 // Whether a point is more than `metres` from the forest boundary, or null while the outline has not loaded. Measuring
@@ -7044,25 +7046,34 @@ function recoverStalledCompass(now = performance.now()) {
 // selectionCameraTransitionActive() true, which makes alignHeadingUpNavigationViewport bail on
 // every single call. Between them that is the whole "the compass and the 3D tilt stop updating
 // after I come back from another app, and only a reload fixes it" report. Releasing the handles
-// on the way back in lets each loop be started again from scratch.
-function releaseStrandedAnimationFrames() {
-  if (state.animationFrame != null) cancelAnimationFrame(state.animationFrame);
-  state.animationFrame = null;
-  state.animationFrameRequestedAt = null;
-  if (state.overlayAnimationFrame != null) cancelAnimationFrame(state.overlayAnimationFrame);
-  state.overlayAnimationFrame = null;
-  state.overlayAnimationFrameRequestedAt = null;
-  if (state.compassAnimationFrame != null) cancelAnimationFrame(state.compassAnimationFrame);
-  state.compassAnimationFrame = null;
-  state.compassAnimationFrameRequestedAt = null;
-  state.tiltBetaVelocity = 0; // a loop that is cancelled mid-move does not wake up carrying speed
-  // A timestamp from before the break would give the first frame back a dt measured in
-  // minutes; the loop clamps it, but starting from null is the honest reset.
-  state.compassAnimationTime = null;
-  state.compassViewportAlignmentAt = null;
+// on the way back in lets each loop be started again from scratch. A foreground resume releases every
+// loop; a recovery passes the time (`wedgedAt`) and releases only the overdue ones.
+function releaseStrandedAnimationFrames(wedgedAt = null) {
+  const stranded = (handle, requestedAt) => wedgedAt == null || animationFrameWedged(handle, requestedAt, wedgedAt);
+  if (stranded(state.animationFrame, state.animationFrameRequestedAt)) {
+    if (state.animationFrame != null) cancelAnimationFrame(state.animationFrame);
+    state.animationFrame = null;
+    state.animationFrameRequestedAt = null;
+  }
+  if (stranded(state.overlayAnimationFrame, state.overlayAnimationFrameRequestedAt)) {
+    if (state.overlayAnimationFrame != null) cancelAnimationFrame(state.overlayAnimationFrame);
+    state.overlayAnimationFrame = null;
+    state.overlayAnimationFrameRequestedAt = null;
+  }
+  if (stranded(state.compassAnimationFrame, state.compassAnimationFrameRequestedAt)) {
+    if (state.compassAnimationFrame != null) cancelAnimationFrame(state.compassAnimationFrame);
+    state.compassAnimationFrame = null;
+    state.compassAnimationFrameRequestedAt = null;
+    state.tiltBetaVelocity = 0; // a loop that is cancelled mid-move does not wake up carrying speed
+    // A timestamp from before the break would give the first frame back a dt measured in
+    // minutes; the loop clamps it, but starting from null is the honest reset.
+    state.compassAnimationTime = null;
+    state.compassViewportAlignmentAt = null;
+  }
   // Clears state.viewportAnimationTo as well as the frame handle, so a camera ease that was
   // interrupted by the app going away cannot keep the heading-up fit switched off.
-  stopViewportAnimation();
+  if (stranded(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt)
+      || (state.viewportAnimationTo && state.viewportAnimationFrame == null)) stopViewportAnimation();
 }
 
 // A parked rAF handle IS the duplicate-loop guard: while it is set, the loop refuses to start
@@ -7091,15 +7102,29 @@ function animationLoopsWedged(now = performance.now()) {
 }
 
 // Unlike handleForegroundResume, this is safe to run on the 10-second heartbeat: it only acts
-// once a frame request is provably overdue by two seconds, so a loop whose frames are actually
-// running is never touched and a legitimately in-flight camera animation is never cancelled.
+// once a frame request is provably overdue by two seconds, and releases only the overdue loops, so
+// a loop whose frames are running is never touched and an in-flight camera animation is never cancelled.
 function recoverWedgedAnimationFrames(now = performance.now()) {
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
   if (!animationLoopsWedged(now)) return false;
-  releaseStrandedAnimationFrames();
+  releaseStrandedAnimationFrames(now);
   startCompassSmoothing();
   requestDraw();
   return true;
+}
+
+// Compass readings and presses on the map keep arriving while a loop is stuck, so they look too, rather than leaving
+// the map still until the next heartbeat. A frame can also be overdue only because the page was busy, so the verdict
+// waits for a new frame: one still pending runs before it.
+let wedgeCheckAskedAt = null;
+function checkForWedgedAnimationFrames(now = performance.now()) {
+  if (!animationLoopsWedged(now)) return;
+  if (wedgeCheckAskedAt != null && now - wedgeCheckAskedAt <= ANIMATION_FRAME_WEDGED_MS) return;
+  wedgeCheckAskedAt = now;
+  requestAnimationFrame(() => {
+    wedgeCheckAskedAt = null;
+    recoverWedgedAnimationFrames();
+  });
 }
 
 // Everything that needs doing when the page returns to the foreground. Hooked to
@@ -7333,6 +7358,7 @@ function applyCompassReading(heading, { trusted = false } = {}) {
     try { localStorage.setItem(COMPASS_PERMISSION_KEY, "granted"); } catch {}
   }
   state.compassLastEventAt = performance.now();
+  checkForWedgedAnimationFrames(state.compassLastEventAt);
 
   if (!Number.isFinite(state.compassHeading) && trusted) {
     completeCompassCalibration(heading);

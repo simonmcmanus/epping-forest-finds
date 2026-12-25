@@ -381,6 +381,86 @@ test.describe("phone", () => {
     }
   }
 
+  /** Counts the times the map is framed again for the sheet, and keeps the handle's pointer for the tests that take it away. */
+  async function watchSheet(page) {
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window);
+      w.sheetRefits = 0;
+      const original = w.reframeForSheet;
+      w.reframeForSheet = (...args) => { w.sheetRefits += 1; return original(...args); };
+      els.inspectorDragHandle.addEventListener("pointerdown", (event) => { w.sheetPointer = event.pointerId; });
+    });
+  }
+  const sheetRefits = (page) => page.evaluate(() => /** @type {any} */ (window).sheetRefits);
+
+  /** Drags the handle to `fraction` of the screen and keeps hold of it. */
+  async function holdSheetAt(page, fraction) {
+    const box = await page.locator("#inspectorDragHandle").boundingBox();
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, page.viewportSize().height * fraction, { steps: 4 });
+    return x;
+  }
+
+  const sheetHeight = (page) => page.evaluate(() => els.inspector.getBoundingClientRect().height);
+
+  test("releasing the sheet frames the map once", async ({ page }) => {
+    await open(page, "/find/lidl/");
+    await watchSheet(page);
+    await holdSheetAt(page, 0.3);
+    await page.mouse.up();
+    await expectFramed(page, "released", { centred: false });
+    expect(await sheetRefits(page)).toBe(1);
+  });
+
+  // iOS can swallow the release of a finger on the handle. The sheet stayed held: the map no longer followed the compass
+  // and the handle kept resizing under the next pointer.
+  for (const { how, lose } of [
+    { how: "the handle loses the pointer", lose: (page) => page.evaluate(() => els.inspectorDragHandle.releasePointerCapture(/** @type {any} */ (window).sheetPointer)) },
+    { how: "another app takes over", lose: (page) => page.evaluate(() => window.dispatchEvent(new Event("blur"))) },
+    { how: "the page is put away", lose: (page) => page.evaluate(() => window.dispatchEvent(new Event("pagehide"))) },
+    {
+      how: "the screen is hidden",
+      lose: (page) => page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        delete (/** @type {any} */ (document)).visibilityState;
+        document.dispatchEvent(new Event("visibilitychange"));
+      }),
+    },
+    {
+      how: "the next press lands on the map",
+      lose: (page) => page.evaluate(() => {
+        const box = els.canvas.getBoundingClientRect();
+        for (const type of ["pointerdown", "pointercancel"]) {
+          els.canvas.dispatchEvent(new PointerEvent(type, {
+            pointerId: 91, pointerType: "mouse", isPrimary: true, bubbles: true, cancelable: true, clientX: box.left + 30, clientY: box.top + 90,
+          }));
+        }
+      }),
+    },
+  ]) {
+    test(`a sheet whose release is lost is let go when ${how}`, async ({ page }) => {
+      await open(page, "/find/lidl/");
+      await watchSheet(page);
+      const x = await holdSheetAt(page, 0.3);
+      expect(await page.evaluate(() => state.inspectorDragging), "held").toBe(true);
+
+      await lose(page);
+      // Lost capture is only reported with the next pointer event; this one is off the handle.
+      await page.mouse.move(x, 20);
+
+      await expect(page.locator("#inspectorDragHandle")).not.toHaveClass(/dragging/);
+      await expect(page.locator("#inspector")).not.toHaveClass(/is-dragging/);
+      expect(await page.evaluate(() => state.inspectorDragging)).toBe(false);
+      const height = await sheetHeight(page);
+      await page.mouse.move(x, page.viewportSize().height * 0.6, { steps: 4 });
+      expect(await sheetHeight(page), "the sheet no longer follows the pointer").toBeCloseTo(height, 0);
+      expect(await sheetRefits(page)).toBe(1);
+    });
+  }
+
   test("the walk is reframed in one eased move when the drag is released", async ({ page }) => {
     await open(page, "/walks/turpins-trail", { motion: "no-preference" });
     await page.clock.install();
