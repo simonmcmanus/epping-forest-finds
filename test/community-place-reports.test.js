@@ -235,3 +235,36 @@ test("a device id under 24 characters is refused everywhere and a 24-character o
     assert.strictEqual(JSON.parse(mine.body).reports.length, 1);
   } finally { report.setStore(null); overlay.setStore(null); }
 });
+
+// A signed-in person's confirmation is sent with no walker position, so their other devices can show it.
+const confirmation = (id, deviceId, extra = {}) => ({ id, deviceId, kind: "place", status: "OPEN_CONFIRMED", ...PLACE, ...extra });
+
+test("a confirmation with no walker position is stored for its device, and never confirms or disputes a place", async () => {
+  const store = memoryStore();
+  report.setStore(store);
+  overlay.setStore(store);
+  assert.strictEqual((await post(confirmation("place-confirm-0001", "device-cccc01_padpadpadpadpadpadpadpad"))).statusCode, 200);
+  let snapshot = await computed.rebuildComputed(store);
+  assert.strictEqual(snapshot.overlay["place:id:node/42"], undefined);
+  const response = await overlay.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { me: "device-cccc01_padpadpadpadpadpadpadpad", list: "1" } });
+  const [listed] = JSON.parse(response.body).reports;
+  assert.strictEqual(listed.target, "place:id:node/42");
+  assert.strictEqual(listed.lat, undefined);
+  assert.strictEqual((await post(closed("place-closed-0001", "device-aaaa01_padpadpadpadpadpadpadpad"))).statusCode, 200);
+  assert.strictEqual((await post(closed("place-closed-0002", "device-bbbb01_padpadpadpadpadpadpadpad"))).statusCode, 200);
+  snapshot = await computed.rebuildComputed(store);
+  assert.strictEqual(snapshot.overlay["place:id:node/42"].s, "questioned");
+  assert.ok(!snapshot.conflicts.includes("place:id:node/42"));
+});
+
+test("a report on the place with the longest id in the data is accepted", async () => {
+  const places = require("../data/boot-places.json");
+  const ids = JSON.stringify(places).match(/"id":"[^"]+"/g).map((m) => m.slice(6, -1));
+  const longest = ids.reduce((a, b) => (b.length > a.length ? b : a));
+  assert.ok(longest.length >= 74, longest);
+  const store = memoryStore();
+  report.setStore(store);
+  const response = await post(confirmation("place-confirm-0002", "device-cccc01_padpadpadpadpadpadpadpad", { target: `place:id:${longest}` }));
+  assert.strictEqual(response.statusCode, 200, response.body);
+  assert.strictEqual(store.data.get("reports/place-confirm-0002").target, `place:id:${longest}`);
+});

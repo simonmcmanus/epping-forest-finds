@@ -61,6 +61,7 @@ function loadCommunity({ skewMs = 0, now = () => Date.now() } = {}) {
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
     setTimeout,
     clearTimeout,
+    AbortSignal,
     Date: SkewedDate, Math, Number, String, JSON, Map, Set, Promise, Object, Array, Boolean, Error,
   };
   context.hasRealLocation = () => false;

@@ -393,10 +393,10 @@ function communityTreeTarget(tree) {
 // Everything communityMapMarks() reads, and so everything that can change the Community screen's marks:
 // the local report log (this device's scoped key), the device scope that picks that key (the browser's own
 // id, the signed-in account and its account-to-device map, all in storage and in memory), and the register's
-// trees (a mark with no stored position takes it from its tree, and the trees arrive late). The version below
+// trees and the loaded places (a mark with no position of its own takes it from them, and they arrive late). The version below
 // is bumped by every in-tab writer of the first two (communityWriteLocal, communityRestore,
 // communityRefreshAccountOnce, communitySaveAccountDevice; a page-only device id never changes which key is read) and by the "storage" event
-// for another tab's writes; the lookup in js/renderer.js also compares the trees array and its length. A new
+// for another tab's writes; the lookup in js/renderer.js also compares the trees and places arrays and lengths. A new
 // writer of any of these must call communityMarksInvalidate().
 let communityMarksVersion = 0;
 function communityMarksInvalidate() {
@@ -943,10 +943,17 @@ async function communityResendLockScreenVerify({ id, target, deviceId, lat, lon,
 // can never mark the visible report "Couldn't send". `place` is { target, lat, lon } for a listed place;
 // without a target it is a missing place (NEW_PLACE, positioned at the reporter's fix). MOVED needs the new
 // position and the form has none, so it stays an issue only.
+// A confirmation is shown to no other walker, so it is sent only for a signed-in person (for their other devices) and
+// never with the walker's position. It goes by what this device knows of the sign-in, so an unreachable
+// /api/auth/me does not lose it, and is dropped if the account changed while it was being queued.
 async function communityQueuePlaceLedgerReport({ id, status, target, lat, lon }) {
-  if (status === "OPEN_CONFIRMED" || status === "MOVED") return;
+  if (status === "MOVED") return;
+  const confirmation = status === "OPEN_CONFIRMED";
+  const scope = communityRequestScope();
+  if (confirmation && !(await communityStoredSignedIn())) return;
   await communityWhenDeviceDecided();
-  const here = typeof hasRealLocation === "function" && hasRealLocation() ? communityFixLatLon() : null;
+  if (confirmation && (communityRequestScope() !== scope || communityScopeForeign)) return;
+  const here = !confirmation && typeof hasRealLocation === "function" && hasRealLocation() ? communityFixLatLon() : null;
   const fixLat = here ? Number(here.latitude.toFixed(6)) : undefined;
   const fixLon = here ? Number(here.longitude.toFixed(6)) : undefined;
   const isNew = status === "NEW_PLACE";
@@ -3074,7 +3081,7 @@ function communityTreeDetailIsOpen(target) {
 function communityThanksText(target, positive) {
   if (!positive) return "Thanks, reported.";
   const mine = communityReadLocal()[target];
-  // A confirmed place never leaves the device, so there is nothing to send later.
+  // A confirmed place reads the same online or off: nothing is said about sending it.
   if (mine && mine.kind === "place") return "Confirmed. Thanks, that's one more checked.";
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "Saved on this device. It will send when you're back online.";
   if (mine && mine.far) return `Verified. No ${POINTS_CURRENCY.plural} from this distance.`;
@@ -3409,32 +3416,123 @@ async function communityEnsureOverlay(timeoutMs = 4000) {
 function setupCommunityOverlayRefresh() {
   if (communityOverlayRefreshBound) return;
   communityOverlayRefreshBound = true;
+  const canRefresh = () => document.visibilityState !== "hidden" && navigator.onLine;
   const refreshWhenVisible = () => {
-    if (document.visibilityState !== "hidden" && navigator.onLine) communityLoadOverlay();
+    if (!canRefresh()) return;
+    communityLoadOverlay();
+    communitySyncAccount();
   };
   document.addEventListener("visibilitychange", refreshWhenVisible);
   window.addEventListener("online", refreshWhenVisible);
-  setInterval(refreshWhenVisible, COMMUNITY_OVERLAY_REFRESH_INTERVAL_MS);
+  // The timer refreshes the public overlay only: an app left open does not keep asking for the account's reports.
+  setInterval(() => { if (canRefresh()) communityLoadOverlay(); }, COMMUNITY_OVERLAY_REFRESH_INTERVAL_MS);
+}
+
+// What a signed-in person reported on their other devices: pulled at boot, on returning to the app or coming back
+// online, and after signing in from the app. At most once every five minutes per account and device (reloads and
+// relaunches count, so the time is kept in storage) and never two at once. Nothing is asked for anyone who is not
+// signed in.
+const COMMUNITY_SYNC_MIN_GAP_MS = 5 * 60 * 1000;
+// How long a sync waits for the report list. The request itself is left running, so a late answer is still merged.
+const COMMUNITY_SYNC_WAIT_MS = 6000;
+const COMMUNITY_PULLED_AT_KEY = "ff-community-pulled-at-v1"; // when the report list last answered
+const communityPulledAt = new Map(); // request scope -> the same, for a browser that cannot store it
+const communityPulling = new Map(); // request scope -> when the list request still out was made
+let communitySyncInflight = null;
+
+// Another tab has since deleted the account, signed out or switched: what this page remembers no longer stands.
+// The app has one page and asks its token instead. Unreadable storage says nothing either way.
+function communityAccountLeftElsewhere() {
+  const known = communityReadAccount();
+  if (Native.auth || !known?.signedIn) return false;
+  try {
+    const stored = JSON.parse(localStorage.getItem(COMMUNITY_ACCOUNT_KEY));
+    return !stored?.signedIn || stored.account !== known.account;
+  } catch { return false; }
+}
+
+// Signed in as far as this device knows (the app's token, or the account this browser remembers): asks no server.
+async function communityStoredSignedIn() {
+  if (communityNativeWithoutSignin()) return false;
+  if (typeof Native !== "undefined" && Native.auth) {
+    await Native.auth.ready;
+    return Boolean(Native.auth.token());
+  }
+  return Boolean(communityReadAccount()?.signedIn) && !communityAccountLeftElsewhere();
+}
+
+async function communitySignedIn() {
+  if (!(await communityStoredSignedIn())) return false;
+  if (!(await communityWhenIdentityKnown())) return false;
+  return Boolean(communityReadAccount()?.signedIn) && !communityScopeForeign;
+}
+
+function communityNotePull(scope) {
+  communityPulledAt.set(scope, Date.now());
+  try { localStorage.setItem(communityScoped(COMMUNITY_PULLED_AT_KEY), String(Date.now())); } catch {}
+}
+
+function communityPulledRecently(scope) {
+  let stored = 0;
+  try { stored = Number(localStorage.getItem(communityScoped(COMMUNITY_PULLED_AT_KEY))) || 0; } catch {}
+  const age = Date.now() - Math.max(stored, communityPulledAt.get(scope) || 0);
+  return age >= 0 && age < COMMUNITY_SYNC_MIN_GAP_MS; // a time in the future (the clock was put back) does not count
+}
+
+// The account left this browser or was deleted: the next sign-in asks straight away.
+function communityForgetPulls() {
+  communityPulledAt.clear();
+  communityPulling.clear();
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(COMMUNITY_PULLED_AT_KEY)) localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+// Resolves true when it pulled. `force` (a sign-in just completed) skips the five-minute limit.
+function communitySyncAccount({ force = false } = {}) {
+  if (communitySyncInflight) return force ? communitySyncInflight.then(() => communitySyncAccount({ force })) : communitySyncInflight;
+  communitySyncInflight = (async () => {
+    if (!navigator.onLine || !(await communitySignedIn())) return false;
+    const scope = communityRequestScope();
+    if (!force && (communityPulledRecently(scope) || Date.now() - (communityPulling.get(scope) || 0) < COMMUNITY_SYNC_WAIT_MS)) return false;
+    let timer;
+    const waited = new Promise((resolve) => { timer = setTimeout(resolve, COMMUNITY_SYNC_WAIT_MS); });
+    const list = communityRefreshLog();
+    // The score is asked for again only when the list brought something new (even one that answers late), or for a
+    // sign-in; otherwise at most once an hour.
+    const score = force ? communityRefreshScore(true) : list.then((pulled) => communityRefreshScore(Boolean(pulled?.changed)));
+    const [pulled] = await Promise.all([Promise.race([list, waited]), Promise.race([score, waited])]);
+    clearTimeout(timer);
+    if (!pulled) communityPulling.delete(scope); // given up: the next return to the app may ask again
+    return Boolean(pulled);
+  })().catch(() => false).finally(() => { communitySyncInflight = null; });
+  return communitySyncInflight;
 }
 
 // The score is kept on the device; opening the app only re-asks the server if it is over an hour
-// old. Sending a report and opening the Community screen always refresh it (force).
+// old. Sending a report, opening the Community screen and a report list that brought something new always
+// refresh it (force).
 const COMMUNITY_SCORE_AT_KEY = "ff-community-score-at-v1";
 const COMMUNITY_SCORE_MAX_AGE_MS = 60 * 60 * 1000;
 
 async function communityRefreshScore(force = true) {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
+  let atKey = "";
+  // A score that was wanted now and never came is not fresh: the next look asks again.
+  const missed = () => { if (force && atKey) try { localStorage.removeItem(atKey); } catch {} };
   try {
     if (!force) {
       const at = Number(localStorage.getItem(communityScoped(COMMUNITY_SCORE_AT_KEY))) || 0;
       if (Date.now() - at < COMMUNITY_SCORE_MAX_AGE_MS) return;
     }
-    const atKey = communityScoped(COMMUNITY_SCORE_AT_KEY);
+    atKey = communityScoped(COMMUNITY_SCORE_AT_KEY);
     localStorage.setItem(atKey, String(Date.now()));
     const scope = communityRequestScope();
     const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}`, { signal: AbortSignal.timeout(6000) });
-    if (!response.ok) return;
+    if (!response.ok) return missed();
     const score = await response.json();
     if (communityRequestScope() !== scope) { // the account changed while it was in flight: not this scope's answer
       localStorage.removeItem(atKey); // and that scope was never refreshed, so it is not fresh
@@ -3446,7 +3544,7 @@ async function communityRefreshScore(force = true) {
     if (typeof badgeMomentScoreSynced === "function") badgeMomentScoreSynced(previous);
     communityHighValueChanged();
     communityPointsHudSync();
-  } catch {}
+  } catch { missed(); }
 }
 
 // Put a refused report back on the outbox and try it again.
@@ -3760,7 +3858,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("load", () => setTimeout(() => {
     setupCommunityOverlayRefresh();
     communityLoadOverlay();
-    communityRefreshScore(false);
+    communitySyncAccount().then((synced) => synced || communityRefreshScore(false));
   }, 1000));
   // The log shows "Waiting to send" while a report is queued, so redraw it whenever the queue changes
   // (a send finishing included); otherwise it keeps saying so until the screen is reopened.
@@ -3964,7 +4062,9 @@ function communityPlaceStatusDetailHtml(target) {
   const local = target && communityReadLocal()[target];
   if (!local) return "";
   const title = COMMUNITY_STATUS_TEXT[local.status] || local.status;
-  return `<p class="community-verified-detail" id="communityPlaceStatusDetail">You reported ${escapeHtml(title.toLowerCase())}. Your report is saved on this device.</p>`;
+  // A report pulled from the server was made elsewhere, so nothing is claimed about this device.
+  const saved = local.remote ? "" : " Your report is saved on this device.";
+  return `<p class="community-verified-detail" id="communityPlaceStatusDetail">You reported ${escapeHtml(title.toLowerCase())}.${saved}</p>`;
 }
 
 function communityPlaceStatusSlotsHtml(place) {
@@ -4044,10 +4144,11 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   communityWriteLocal(local);
   // A place check scores nothing, so no points celebration looks for a badge: a plaque collection completed by it does.
   if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
-  // Confirming a place scores nothing and is not actionable, so it never leaves the device: it only
-  // hides the check card for that place. Only a report that something is wrong is filed (as an issue,
-  // for a person to review) and can score, once it is confirmed.
-  if (status !== "OPEN_CONFIRMED") {
+  // Confirming a place scores nothing and is not actionable: it hides the check card for that place and, for a
+  // signed-in person only, is kept on the server for their other devices. Only a report that something is wrong
+  // is filed (as an issue, for a person to review) and can score, once it is confirmed.
+  if (status === "OPEN_CONFIRMED") communityQueuePlaceLedgerReport({ id, status, target, lat, lon }).catch(() => {});
+  else {
     outboxAdd({ id, url: COMMUNITY_ISSUE_URL, payload: {
       reportType: "place-check",
       placeCheck: { status, key: target, name, category },
@@ -4222,6 +4323,11 @@ function communityMapMarks({ ownOnly = false } = {}) {
       const found = communityRecordCoords(communityKeyTarget(key).slice(5));
       if (found) { lat = Number(found.lat); lon = Number(found.lon); }
     }
+    // A place report from another device carries no position of the place (a confirmation carries none at all).
+    if (key.startsWith("place:id:") && (entry.remote || !(Number.isFinite(lat) && Number.isFinite(lon))) && typeof findPlaceByHashKey === "function") {
+      const place = findPlaceByHashKey(key.slice("place:".length));
+      if (place) { lat = Number(place.latitude); lon = Number(place.longitude); }
+    }
     if (!(Number.isFinite(lat) && Number.isFinite(lon))) continue;
     marks.push({ lat, lon, kind: communityMarkKind(entry), status: entry.status, key });
   }
@@ -4390,7 +4496,9 @@ function communityTargetLabel(key, entry) {
     // entries keep their /find/ slug, and any other falls back to the map selection.
     const placeId = key.startsWith("place:id:") ? key.slice("place:".length) : null;
     const href = entry && entry.path ? entry.path : entry && entry.slug ? `/find/${entry.slug}/` : placeId ? `/nearby#place=${placeId}` : null;
-    return { text: (entry && entry.name) || "Place", href, issueUrl: entry && entry.issueUrl };
+    // A report pulled from another device carries no name: it is read from the map.
+    const place = !(entry && entry.name) && placeId && typeof findPlaceByHashKey === "function" ? findPlaceByHashKey(placeId) : null;
+    return { text: (entry && entry.name) || (place && place.name) || "Place", href, issueUrl: entry && entry.issueUrl };
   }
   if (key.startsWith("tree:") && typeof findTreeByHashKey === "function") {
     const tree = findTreeByHashKey(`r${key.slice(5)}`);
@@ -4941,7 +5049,7 @@ function communityMergeRemoteReports(local, remote, waitingIds = new Set()) {
     if (!r || typeof r !== "object" || !COMMUNITY_REMOTE_ID_RE.test(String(r.id || ""))) continue;
     if (!Object.prototype.hasOwnProperty.call(COMMUNITY_STATUS_TEXT, r.status)) continue;
     const kind = r.kind === "place" || r.kind === "feedback" ? r.kind : "tree";
-    const target = typeof r.target === "string" && /^(tree|place):\S{1,74}$/.test(r.target) ? r.target : null;
+    const target = typeof r.target === "string" && /^(tree|place):\S{1,120}$/.test(r.target) ? r.target : null;
     const tag = typeof r.tagNumber === "string" || typeof r.tagNumber === "number" ? String(r.tagNumber).trim().slice(0, 20) : "";
     const key = target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(target) : target || (kind === "feedback" ? `feedback:${r.id}` : tag ? communityNewTreeKey(merged, tag) : null);
     const ts = Number(r.ts);
@@ -5009,17 +5117,21 @@ function communityClearRemoteEntries() {
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_AT_KEY));
   } catch {}
+  communityForgetPulls();
 }
 
 async function communityRefreshLog() {
   if (!navigator.onLine) return;
   if (!(await communityWhenIdentityKnown())) return;
+  const scope = communityRequestScope();
   try {
-    const scope = communityRequestScope();
-    const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`);
-    if (!response.ok) return;
-    const data = await response.json();
-    if (communityRequestScope() !== scope) return; // the account changed while it was in flight: not this scope's answer
+    communityPulling.set(scope, Date.now()); // the Community screen's pull counts for communitySyncAccount too
+    const data = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`)
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null);
+    if (!data) return;
+    // The account changed while it was in flight, here or in another tab: not this scope's answer.
+    if (communityRequestScope() !== scope || communityAccountLeftElsewhere()) return;
     const outcomes = {};
     const paid = [];
     const firstPaid = [];
@@ -5035,6 +5147,9 @@ async function communityRefreshLog() {
       if (report.firstPaid === true) firstPaid.push(report.id);
       if (report.confirmPaid === true) confirmPaid.push(report.id);
     }
+    const kept = () => [COMMUNITY_LOG_KEY, COMMUNITY_ADVENTURE_PAID_KEY, COMMUNITY_COINS_PAID_KEY]
+      .map((key) => localStorage.getItem(communityScoped(key))).join("\n");
+    const before = kept();
     if (coinsKnown) localStorage.setItem(communityScoped(COMMUNITY_COINS_PAID_KEY), JSON.stringify({ first: firstPaid, confirmed: confirmPaid, superseded }));
     else localStorage.removeItem(communityScoped(COMMUNITY_COINS_PAID_KEY));
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
@@ -5046,13 +5161,20 @@ async function communityRefreshLog() {
     if (merged.changed || olderChanged) {
       if (merged.changed && typeof badgeMomentSyncLog === "function") badgeMomentSyncLog(() => communityWriteLocal(merged.local));
       else if (merged.changed) communityWriteLocal(merged.local);
+      communityRefreshSections({ keepOpenForms: true }); // an open tree or place shows it where it is
       communityRefreshStatusSlots();
+      communityLiveAll(".community-place-status-chip-slot").forEach((slot) => communityRefreshPlaceConfirmation(slot.dataset.placeKey));
       communityPointsHudSync();
       communityMarksChanged();
+      if (typeof requestDraw === "function") requestDraw();
       // A list that answers after the screen has drawn (past the skeleton bound) still updates the hero and log.
       if (state.selected && state.selected.type === "community" && !communityServerDataIsPending()) communityRenderContributions();
     }
-  } catch {}
+    communityNotePull(scope);
+    return { changed: merged.changed || olderChanged || kept() !== before };
+  } catch {} finally {
+    communityPulling.delete(scope);
+  }
 }
 
 // Marks arrived after the screen opened (another device's history): draw them, and for someone away from the
@@ -5135,7 +5257,7 @@ function communityNativeAuthChanged(event) {
     }
     const refresh = () => {
       if (typeof communityScreenOpen === "function" && communityScreenOpen()) return communityOpenContributions();
-      return communityRefreshAccount();
+      return communityRefreshAccount().then(() => { communitySyncAccount({ force: true }); });
     };
     Promise.resolve(communityAccountInflight).catch(() => {}).then(refresh).catch(() => {}).then(() => {
       if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
@@ -5508,6 +5630,7 @@ async function communityForgetDeletedAccount(account, answer = {}) {
   for (const key of accounts) { delete devices[key]; delete communityAccountDevicesMemory[key]; }
   try { localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices)); } catch {}
   await communityForgetDevices(gone);
+  communityForgetPulls();
   communityAccountMemory = { signedIn: false };
   // The testers' board and the chosen name held in the page were that account's.
   if (typeof communityLeaderboardClear === "function") communityLeaderboardClear();
