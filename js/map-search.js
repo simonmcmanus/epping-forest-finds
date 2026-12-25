@@ -74,6 +74,11 @@ function searchFieldRank(field, needle) {
 // query that no single field answers falls back to "every word appears somewhere", which is
 // what makes "oak 1234" find tree 1234 and "epping station" find the station.
 function searchEntryRank(entry, needle, tokens) {
+  // A tree answers to its tag as printed on it, leading zeros and all.
+  if (entry.type === "tree") {
+    needle = stripLeadingZeros(needle);
+    tokens = tokens.map(stripLeadingZeros);
+  }
   let best = null;
   for (const field of entry.fields) {
     const rank = searchFieldRank(field, needle);
@@ -283,7 +288,7 @@ function searchResultName(type, item) {
   switch (type) {
     case "tree": return treeDisplayName(item);
     case "landmark": return placeTitle(item);
-    case "cow": return `Cow ${displayValue(item.serialNo)}`;
+    case "cow": return cowName(item);
     case "path": return displayValue(item.name || item.ref || "Waymarked trail");
     case "road": return displayValue(item.name || item.ref || "Unnamed road");
     case "water": return displayValue(item.name);

@@ -314,14 +314,17 @@ test.describe("How to identify card", () => {
       expect(order.community).toBeGreaterThanOrEqual(0);
       expect(order.guide).toBeGreaterThan(order.community);
     });
-    await test.step("it sits under the Help verify box, and opening it moves only what is below the card", async () => {
+    await test.step("it sits under the Help verify box and Your photos, and opening it moves only what is below the card", async () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       const guide = page.locator(".tree-detail .tree-guide");
       const check = page.locator(".tree-detail .community-check").first();
       await expect(check).toBeVisible();
-      const [checkBox, guideBox] = await Promise.all([check.boundingBox(), guide.boundingBox()]);
-      expect(guideBox.y, "the guide is below the community check").toBeGreaterThan(checkBox.y + checkBox.height - 1);
-      expect(guideBox.y - (checkBox.y + checkBox.height), "one gap, no doubled margins").toBeLessThanOrEqual(20);
+      const photos = page.locator(".tree-detail .tree-photos");
+      const [checkBox, photosBox, guideBox] = await Promise.all([check.boundingBox(), photos.boundingBox(), guide.boundingBox()]);
+      expect(photosBox.y, "Your photos is below the community check").toBeGreaterThan(checkBox.y + checkBox.height - 1);
+      expect(photosBox.y - (checkBox.y + checkBox.height), "one gap above Your photos, no doubled margins").toBeLessThanOrEqual(20);
+      expect(guideBox.y, "the guide is below Your photos").toBeGreaterThan(photosBox.y + photosBox.height - 1);
+      expect(guideBox.y - (photosBox.y + photosBox.height), "one gap above the guide, no doubled margins").toBeLessThanOrEqual(20);
       const offset = () => check.evaluate((el) => el.offsetTop);
       const beforeCheck = await offset();
       await expandGuide(guide);

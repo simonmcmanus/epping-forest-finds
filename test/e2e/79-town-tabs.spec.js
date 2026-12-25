@@ -1038,7 +1038,7 @@ test.describe("town page tabs", () => {
     expect(await animationOf(".town-tabs")).toBe("none");
     // The first card's entrance starts once it is seen. Read from what has played, not from the card: a busy machine can
     // take longer between two reads than the entrance lasts.
-    const entrance = ["walk-icon-pop", "walk-map-in", "walk-text-in"];
+    const entrance = ["walk-stamp", "walk-text-in", "walk-unfold"];
     const played = () => page.evaluate((names) => names.filter((name) => window.__played.includes(name)), entrance);
     await expect.poll(played).toEqual(entrance);
     await waitForUiToSettle(page);
@@ -1462,7 +1462,7 @@ test.describe("the town About tab's content", () => {
   });
 
   // One test per town: each boots the app, and nine boots in one test ran past its time on a busy machine.
-  for (const slug of ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "high-beach"]) {
+  for (const slug of ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "waltham-abbey", "high-beach"]) {
     test(`a town's tagline sits on one line under its name, whole and unclipped, on a 360px phone: ${slug}`, async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 740 });
       await open(page, `/places/${slug}/`);

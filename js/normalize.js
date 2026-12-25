@@ -138,8 +138,16 @@ function treeDisplayName(tree) {
   return tree.commonName || treeTagLabel(tree) || "Veteran tree";
 }
 
+// The comparison form of a tree number. Physical tags are printed with leading zeros ("04404") that the register
+// does not store ("4404"), so those are dropped. For matching only: what is stored and shown stays as it was given.
+// The server's copy is normalizeTag (netlify/functions/lib/community-consensus.js).
 function normalizeTreeNumber(value) {
-  return String(value).trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  return stripLeadingZeros(String(value).trim().toLowerCase().replace(/[^a-z0-9]/g, ""));
+}
+
+// Zeros in front of a digit, at the start of each word; a lone "0" stays.
+function stripLeadingZeros(text) {
+  return text.replace(/\b0+(?=[0-9])/g, "");
 }
 
 // --- Geometry helpers ---
@@ -466,6 +474,8 @@ function normalizeFolkloreLocations(data) {
           scheme: item.plaque.scheme_or_authority || null,
           inscription: item.plaque.inscription_or_summary || null,
         } } : {}),
+        // When the connection began, with its source (data/**): a plaque's sits in the plaque block, a history entry's at the top.
+        ...((item.era || (item.plaque && item.plaque.era)) ? { era: item.era || item.plaque.era } : {}),
         latitude: coords.latitude,
         longitude: coords.longitude,
         point: projectLonLat(coords.longitude, coords.latitude),
@@ -492,7 +502,7 @@ function reconcileLinkedLandmarks(places) {
     if (seen.has(id)) return [];
     seen.add(id);
     const osm = byId.get(id);
-    const merged = { ...curated, ...(osm || {}), id, linkedOsmId: id };
+    const merged = { ...curated, ...(osm || {}), id, linkedOsmId: id, name: osm?.name || curated.name };
     if (isPlaqueCategory(curated)) delete merged.confidence;
     return [{
       ...merged,
@@ -503,6 +513,7 @@ function reconcileLinkedLandmarks(places) {
       findSlug: osm?.findSlug || curated.findSlug || null,
       ...(curated.plaqueSlug ? { plaqueSlug: curated.plaqueSlug } : {}),
       verifiedAt: osm?.verifiedAt || curated.verifiedAt || null,
+      era: curated.era || osm?.era || null,
       folkloreTopics: curated.folkloreTopics,
       folkloreSummary: curated.folkloreSummary,
       sourceLinks: curated.sourceLinks,

@@ -441,6 +441,7 @@ const state = {
   compassCalibrationPromptVisible: false,
   compassCalibrationPromptDismissed: false,
   calibrationViewportSyncFrame: null,
+  calibrationViewportSyncFrameRequestedAt: null,
   locationWatchId: null,
   locationWatchPaused: false,
   dragging: false,
@@ -504,6 +505,7 @@ const state = {
   locationEcho: null, // the last jump and the echo position being ignored, if any (isEchoFix)
   locationGlide: null, // in-flight glide of the smoothed position toward the latest fix
   locationGlideFrame: null, // rAF handle for the loop that advances it (see ensureLocationGlideLoop)
+  locationGlideFrameRequestedAt: null,
   locationSmoothedAt: null, // timestamp the location low-pass last ran
   navigationHeadingUp: false,
   renderedNavigationHeading: null,
@@ -1753,9 +1755,38 @@ function continueWithoutLocation() {
 
 // Metres from the forest boundary, or null while the outline has not loaded.
 function distanceToForestMetres(latitude, longitude) {
+  const features = forestOutlineFeatures();
+  return features ? getMinDistanceToForest(latitude, longitude, { data: { features } }) : null;
+}
+
+// The last full measurement against the outline: where it was taken, how far it came out, and the data measured.
+let forestMeasurement = null;
+// The measure (distanceToLineSegment picks its nearest point in degrees) can change up to 1.12 times as fast as the
+// ground distance moved, so a reused measurement is given this much room.
+const FOREST_MEASUREMENT_DRIFT = 1.25;
+
+// A failed download lands as an empty layer (js/loader.js): that is no outline, not one that is infinitely far away.
+function forestOutlineFeatures() {
   const forestLayer = state.layers.find(layer => layer.key === "forest");
-  if (!forestLayer || !forestLayer.data || !forestLayer.data.features) return null;
-  return getMinDistanceToForest(latitude, longitude, forestLayer);
+  const features = forestLayer?.data?.features;
+  return features?.length ? features : null;
+}
+
+// Whether a point is more than `metres` from the forest boundary, or null while the outline has not loaded. Measuring
+// every segment on every GPS fix costs tens of milliseconds on a phone, and a point m metres from the last one measured
+// (at d) is within [d - m, d + m]: the outline is measured again only when that range straddles the limit.
+function isBeyondForestDistance(latitude, longitude, metres) {
+  const features = forestOutlineFeatures();
+  if (!features) return null;
+  if (forestMeasurement && forestMeasurement.features === features) {
+    const moved = distanceMetres(forestMeasurement.latitude, forestMeasurement.longitude, latitude, longitude)
+      * FOREST_MEASUREMENT_DRIFT;
+    if (forestMeasurement.metres - moved > metres) return true;
+    if (forestMeasurement.metres + moved <= metres) return false;
+  }
+  const measured = distanceToForestMetres(latitude, longitude);
+  forestMeasurement = { features, latitude, longitude, metres: measured };
+  return measured > metres;
 }
 
 // Keeps state.farFromForest in step with a real fix (and re-run when the outline lands). When it
@@ -1799,14 +1830,35 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
   return recentre;
 }
 
+// The forest towns are part of the app's ground: their pages list its places and cattle graze inside them, some
+// further than the walking limit from any forest land, so a visitor inside a town's border is never far.
+function pointInForestTown(latitude, longitude) {
+  return Boolean(townForPoint(loadedTowns() || [], longitude, latitude));
+}
+
+// True while the towns are still on their way and this fix could yet turn out to be inside one.
+function farVerdictAwaitsTowns() {
+  if (loadedTowns() || townsLoadFailed() || !hasRealLocation()) return false;
+  const { latitude, longitude } = state.userLocation;
+  return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
+    <= FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
+}
+
+// The towns have arrived, or are not coming: judge the fix again and say anything that was held back.
+function settleFarFromForestForTowns() {
+  if (!hasRealLocation()) return;
+  updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
+  showFarFromForestNotice();
+}
+
 // Whether a real fix is far from the forest. Exact once the outline has loaded. Before that, a fix
 // beyond the outline's furthest reach plus the walking limit is already far: otherwise the camera
 // framed the raw fix (central London, say) until the outline arrived and then flew across to High
 // Beach, and the map was blank for that whole stretch.
 function isFarFromForestFix(latitude, longitude) {
   if (!hasRealLocation()) return false;
-  const metres = distanceToForestMetres(latitude, longitude);
-  if (metres != null) return metres > FAR_FROM_FOREST_METRES;
+  const beyond = isBeyondForestDistance(latitude, longitude, FAR_FROM_FOREST_METRES);
+  if (beyond != null) return beyond && !pointInForestTown(latitude, longitude);
   return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
     > FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
 }
@@ -1820,7 +1872,7 @@ const FAR_FROM_FOREST_NOTICE_TEXT = "Directions and walking times come back once
 // would only land the visitor back on the same far-away fix. Its OK does not record a location choice.
 // Raised once per page load, and held back while the consent card is up so the two never overlap.
 function showFarFromForestNotice() {
-  if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest()) return;
+  if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest() || farVerdictAwaitsTowns()) return;
   if (whenCardSlotFree(() => {
     state.farNoticeWaiting = false;
     showFarFromForestNotice();
@@ -4470,6 +4522,10 @@ const HEADS_UP_BEHIND_PENALTY = 1;
 // deliberate turn crosses this in one movement, and the reorder animates (see
 // animateNearestItemReorder, js/inspector.js) so the change is legible rather than abrupt.
 const HEADS_UP_REORDER_DEGREES = 12;
+// Heading-driven re-sorts run at most this often; the first after a quiet spell is immediate.
+const HEADING_RESORT_INTERVAL_MS = 400;
+let headingResortAt = -Infinity;
+let headingResortTimer = null;
 
 // The heading the list is currently ordered by -- deliberately *not* the live compass value,
 // for the reason above. Latched to the live heading the first time one is available, and
@@ -4485,14 +4541,16 @@ function nearbyListHeading() {
 // Called from the compass smoothing loop. Adopts the live heading once it has moved a real
 // turn away from the one the list is ordered by, and reports whether it did, so the caller
 // can re-render.
-function syncNearbyListHeading() {
+function nearbyListHeadingTurned() {
   if (!Number.isFinite(state.compassHeading)) return false;
-  const live = normalizeDegrees(state.compassHeading);
   const settled = state.nearbyListHeading;
-  if (Number.isFinite(settled) && Math.abs(shortestCompassDelta(settled, live)) < HEADS_UP_REORDER_DEGREES) {
-    return false;
-  }
-  state.nearbyListHeading = live;
+  return !Number.isFinite(settled)
+    || Math.abs(shortestCompassDelta(settled, normalizeDegrees(state.compassHeading))) >= HEADS_UP_REORDER_DEGREES;
+}
+
+function syncNearbyListHeading() {
+  if (!nearbyListHeadingTurned()) return false;
+  state.nearbyListHeading = normalizeDegrees(state.compassHeading);
   return true;
 }
 
@@ -4617,7 +4675,7 @@ function updateDocumentTitle() {
         : selected.type === "tree"
         ? treeDisplayName(item)
         : selected.type === "cow"
-          ? `Cow ${displayValue(item.serialNo)}`
+          ? cowName(item)
           : selected.type === "railway"
             ? (item.properties?.name || item.properties?.ref || "Unnamed railway line")
             : selected.type === "environment"
@@ -4883,11 +4941,11 @@ function townTabsHtml() {
   return enter.cls ? html.replace('<nav class="town-tabs"', `<nav class="town-tabs ${enter.cls}"${enter.attr}`) : html;
 }
 
-// The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
+// The town page's entrance animation (css "town-enter") plays until it has actually finished once for a town (an
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
 // `pulse` is the Walks page's badge pulse: it plays once per page open (openWalksPage clears it), until its last badge has finished.
-const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), pulse: new Set() };
+const townEntered = { sign: new Set(), tabs: new Set(), about: new Set(), pulse: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
@@ -5168,58 +5226,35 @@ function walkCardTileHtml(walk) {
   );
 }
 
-// A walk card's entrance ("the walk draws itself": css .walk-list > li.is-waiting / .is-entering) plays once per card per list, when the
-// card is first scrolled into view. Cards are drawn complete; only this script holds one back, so without it (or under reduced motion)
-// every card is simply readable. A re-render mid-entrance carries on from where it was rather than starting again.
-const walkEntrances = new Map(); // "list/walk id" -> { at: performance.now() it started, listing: which of its cards is playing }, or "done"
-const WALK_ENTRANCE_MS = 1500; // longer than the whole entrance
+// A walk card's entrance ("unfold the map": css .walk-list > li.is-waiting / .is-entering) plays once per card per list, when the
+// card is first scrolled into view; a town heading on /walks slides in the same way. Cards are drawn complete; only this script
+// holds one back, so without it (or under reduced motion) every card is simply readable. A re-render mid-entrance carries on from
+// where it was rather than starting again.
+const walkEntrances = new Map(); // "list/walk id" -> { at: performance.now() it started, listing: which of its cards is playing, order }, or "done"
+const WALK_ENTRANCE_MS = 4000; // longer than the whole entrance, the last of the staggered cards included
 let walkEntranceMutations = null;
 let walkEntranceObserver = null;
-let walkEntranceMasks = 0;
-
-// The route is revealed through a mask: its own strokes are non-scaling, so dashes on them would measure in screen pixels.
-function maskWalkRoute(card) {
-  const lines = card.querySelectorAll(".walk-map-route-casing, .walk-map-route");
-  if (!lines.length) return;
-  const svg = lines[0].ownerSVGElement;
-  const make = (tag, attrs) => {
-    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
-    return el;
-  };
-  const id = `walk-draw-${++walkEntranceMasks}`;
-  const box = svg.viewBox.baseVal;
-  const mask = make("mask", { id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: box.width, height: box.height });
-  mask.append(make("path", { class: "walk-map-draw", d: lines[0].getAttribute("d"), pathLength: 1, fill: "none", stroke: "white", "stroke-width": 14, "stroke-linecap": "round", "stroke-linejoin": "round" }));
-  svg.append(mask);
-  for (const line of lines) line.setAttribute("mask", `url(#${id})`);
-}
-
-function unholdWalkCard(card) {
-  card.classList.remove("is-waiting", "is-entering");
-  card.querySelector(".walk-map-svg mask")?.remove();
-  card.querySelectorAll("[mask]").forEach((line) => line.removeAttribute("mask"));
-}
 
 function settleWalkCard(card) {
   walkEntrances.set(card.dataset.walkEnter, "done");
   unholdWalkCard(card);
 }
 
-// Each tile's rise (css .walk-list--enter > li) is taken off once it has played: left on, it starts again whenever the cards are
-// shown again (expanding the panel) or copied or moved (a screen or tab slide), and a card already seen is blanked and rises twice.
-function settleWalkRise(list) {
-  list.classList.remove("walk-list--enter");
-  const mark = list.getAttribute("data-enter");
-  if (mark) townEntered.walks.add(mark.slice(mark.indexOf(":") + 1));
+function settleWalkHeading(heading) {
+  heading.classList.remove("walk-heading-waiting", "walk-heading-entering");
 }
-const walkRiseTimed = new WeakSet();
+
+// Calls `done` once every entrance animation on `el` has finished (or been cancelled).
+function afterWalkEntrance(el, done) {
+  const playing = (el.getAnimations?.({ subtree: true }) || []).filter((a) => a.animationName?.startsWith("walk-") && a.animationName !== "walk-coin-pulse");
+  Promise.allSettled(playing.map((a) => a.finished)).then(done);
+}
 
 // Completes every card that has started. Called before the panel's content is moved (tab slide), cloned (screen slide) or hidden
 // (minimise): each of those restarts CSS animations, which would blank the card and play it again. Waiting cards keep waiting.
 function settleWalkEntrances(root = els.inspectorBody) {
-  root?.querySelectorAll(".walk-list--enter").forEach(settleWalkRise);
   root?.querySelectorAll("li.is-entering").forEach(settleWalkCard);
+  root?.querySelectorAll(".walk-heading-entering").forEach(settleWalkHeading);
 }
 
 // /walks lists a walk under each town it passes through, so one key can have several cards.
@@ -5230,20 +5265,22 @@ function walkListings(key) {
 function playWalkCard(card, order, elapsed) {
   card.style.setProperty("--walk-order", order);
   card.style.setProperty("--walk-elapsed", `${Math.round(elapsed)}ms`);
+  card.style.setProperty("--walk-hinge", `-${card.querySelector(".walk-card-map")?.offsetHeight || 0}px`);
   card.classList.remove("is-waiting");
   card.classList.add("is-entering");
+  afterWalkEntrance(card, () => { if (card.isConnected && card.classList.contains("is-entering")) settleWalkCard(card); });
+}
+
+function playWalkHeading(heading) {
+  walkEntrances.set(heading.dataset.walkHeading, "done");
+  heading.classList.replace("walk-heading-waiting", "walk-heading-entering");
+  afterWalkEntrance(heading, () => settleWalkHeading(heading));
 }
 
 function armWalkEntrances() {
   const body = els.inspectorBody;
-  // The rise's animationend never comes for cards that are hidden or not animated, so a timer takes it off too.
-  for (const list of body.querySelectorAll(".walk-list--enter")) {
-    if (walkRiseTimed.has(list)) continue;
-    walkRiseTimed.add(list);
-    setTimeout(() => { if (list.isConnected) settleWalkRise(list); }, WALK_ENTRANCE_MS);
-  }
   const fresh = [...body.querySelectorAll("li[data-walk-enter]:not([data-walk-armed])")];
-  if (!fresh.length && body.querySelector("li.is-waiting")) return;
+  if (!fresh.length && body.querySelector("li.is-waiting, .walk-heading-waiting")) return;
   walkEntranceObserver?.disconnect();
   walkEntranceObserver = null;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -5255,12 +5292,21 @@ function armWalkEntrances() {
     // A redraw mid-entrance carries on the one listing that was playing (the last, if there are now fewer); the rest are complete.
     if (started && (performance.now() - started.at > WALK_ENTRANCE_MS
       || walkListings(key).indexOf(card) !== Math.min(started.listing, walkListings(key).length - 1))) continue;
-    maskWalkRoute(card);
+    prepareWalkRoute(card);
     if (!started) card.classList.add("is-waiting");
-    else playWalkCard(card, 0, performance.now() - started.at);
+    else playWalkCard(card, started.order, performance.now() - started.at);
+  }
+  // A town's heading waits with its first card, and slides in once, when the heading itself is first in view.
+  for (const card of fresh) {
+    const group = !card.previousElementSibling && card.classList.contains("is-waiting") && card.closest(".walks-town-group");
+    const heading = group && group.querySelector(":scope > h3");
+    if (!heading || walkEntrances.get(`heading/${group.dataset.walksTown}`)) continue;
+    heading.dataset.walkHeading = `heading/${group.dataset.walksTown}`;
+    heading.classList.add("walk-heading-waiting");
   }
   const waiting = body.querySelectorAll("li.is-waiting");
-  if (!waiting.length) return;
+  const headings = body.querySelectorAll(".walk-heading-waiting");
+  if (!waiting.length && !headings.length) return;
   // A quarter of the map in view, or of the panel where that is less (a short or narrow panel), so a card is never left blank in view.
   // A foot in view under a map that is scrolled off the top (less than that left) completes the card: there is no map to draw, and the
   // walk's name must show.
@@ -5268,8 +5314,12 @@ function armWalkEntrances() {
   walkEntranceObserver = new IntersectionObserver((entries) => {
     let order = 0;
     for (const entry of entries) {
+      if (entry.target.classList.contains("walk-heading-waiting")) {
+        if (entry.isIntersecting) playWalkHeading(entry.target);
+        continue;
+      }
       const card = entry.target.closest("li");
-      if (!entry.isIntersecting || !card.classList.contains("is-waiting")) continue;
+      if (!card || !entry.isIntersecting || !card.classList.contains("is-waiting")) continue;
       const map = card.querySelector(".walk-card-map").getBoundingClientRect();
       const enough = 0.25 * Math.min(map.height, panel.clientHeight);
       if (entry.target.classList.contains("walk-card-foot")) {
@@ -5282,12 +5332,13 @@ function armWalkEntrances() {
       if (entry.intersectionRect.height < enough) continue;
       walkEntranceObserver.unobserve(entry.target);
       const listings = walkListings(card.dataset.walkEnter);
-      walkEntrances.set(card.dataset.walkEnter, { at: performance.now(), listing: listings.indexOf(card) });
+      walkEntrances.set(card.dataset.walkEnter, { at: performance.now(), listing: listings.indexOf(card), order });
       playWalkCard(card, order++, 0);
-      // It draws itself once: its other listings are simply complete.
+      // It plays once: its other listings are simply complete.
       listings.filter((other) => other !== card).forEach(unholdWalkCard);
     }
   }, { threshold: [0, 0.05, 0.1, 0.15, 0.2, 0.25] });
+  headings.forEach((heading) => walkEntranceObserver.observe(heading));
   waiting.forEach((card) => card.querySelectorAll(".walk-card-map, .walk-card-foot").forEach((part) => walkEntranceObserver.observe(part)));
 }
 
@@ -5298,14 +5349,6 @@ function watchWalkEntrances() {
   walkEntranceMutations.observe(els.inspectorBody, { childList: true, subtree: true });
   new MutationObserver(() => { if (els.inspector.classList.contains("minimized")) settleWalkEntrances(); })
     .observe(els.inspector, { attributes: true, attributeFilter: ["class"] });
-  els.inspectorBody.addEventListener("animationend", (event) => {
-    // The last tile of a list rises last.
-    const list = event.animationName === "town-about-rise" && event.target.parentElement;
-    if (list && list.classList.contains("walk-list--enter") && event.target === list.lastElementChild) settleWalkRise(list);
-    // The text is the last thing to settle.
-    const card = event.animationName === "walk-text-in" && event.target.closest("li.is-entering");
-    if (card) settleWalkCard(card);
-  });
 }
 
 // `pulseFrom` is how many badges the groups above this list already hold: on the Walks page each badge pulses in its turn down the whole page.
@@ -5314,10 +5357,9 @@ function walkCardsHtml(entries, pulseFrom = 0) {
   // Off a town page the key is the walk alone, so a list regrouping under town headings (a retried towns.json landing after a
   // failed first read) replays nothing, and a walk listed under several towns draws once.
   const listKey = state.townSlug || "walks";
-  const enter = townEntranceAttrs("walks", listKey);
   const pulse = state.walksPage && !townEntered.pulse.has("walks");
   watchWalkEntrances();
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}${pulse ? " walk-list--pulse" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li data-walk-enter="${escapeHtml(`${listKey}/${walk.id}`)}" style="--walk-index:${index}${pulse ? `;--walk-pulse:${Math.min(pulseFrom + index, 8)}` : ""}">`)).join("")}</ul>` : "";
+  const cards = real.length ? `<ul class="walk-list${pulse ? " walk-list--pulse" : ""}">${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li data-walk-enter="${escapeHtml(`${listKey}/${walk.id}`)}"${pulse ? ` style="--walk-pulse:${Math.min(pulseFrom + index, 8)}"` : ""}>`)).join("")}</ul>` : "";
   return cards;
 }
 
@@ -7039,25 +7081,51 @@ function recoverStalledCompass(now = performance.now()) {
 // selectionCameraTransitionActive() true, which makes alignHeadingUpNavigationViewport bail on
 // every single call. Between them that is the whole "the compass and the 3D tilt stop updating
 // after I come back from another app, and only a reload fixes it" report. Releasing the handles
-// on the way back in lets each loop be started again from scratch.
-function releaseStrandedAnimationFrames() {
-  if (state.animationFrame != null) cancelAnimationFrame(state.animationFrame);
-  state.animationFrame = null;
-  state.animationFrameRequestedAt = null;
-  if (state.overlayAnimationFrame != null) cancelAnimationFrame(state.overlayAnimationFrame);
-  state.overlayAnimationFrame = null;
-  state.overlayAnimationFrameRequestedAt = null;
-  if (state.compassAnimationFrame != null) cancelAnimationFrame(state.compassAnimationFrame);
-  state.compassAnimationFrame = null;
-  state.compassAnimationFrameRequestedAt = null;
-  state.tiltBetaVelocity = 0; // a loop that is cancelled mid-move does not wake up carrying speed
-  // A timestamp from before the break would give the first frame back a dt measured in
-  // minutes; the loop clamps it, but starting from null is the honest reset.
-  state.compassAnimationTime = null;
-  state.compassViewportAlignmentAt = null;
+// on the way back in lets each loop be started again from scratch. A foreground resume releases every
+// loop; a recovery passes the time (`wedgedAt`) and releases only the overdue ones.
+function releaseStrandedAnimationFrames(wedgedAt = null) {
+  const stranded = (handle, requestedAt) => wedgedAt == null || animationFrameWedged(handle, requestedAt, wedgedAt);
+  if (stranded(state.animationFrame, state.animationFrameRequestedAt)) {
+    if (state.animationFrame != null) cancelAnimationFrame(state.animationFrame);
+    state.animationFrame = null;
+    state.animationFrameRequestedAt = null;
+  }
+  if (stranded(state.overlayAnimationFrame, state.overlayAnimationFrameRequestedAt)) {
+    if (state.overlayAnimationFrame != null) cancelAnimationFrame(state.overlayAnimationFrame);
+    state.overlayAnimationFrame = null;
+    state.overlayAnimationFrameRequestedAt = null;
+  }
+  if (stranded(state.compassAnimationFrame, state.compassAnimationFrameRequestedAt)) {
+    if (state.compassAnimationFrame != null) cancelAnimationFrame(state.compassAnimationFrame);
+    state.compassAnimationFrame = null;
+    state.compassAnimationFrameRequestedAt = null;
+    state.tiltBetaVelocity = 0; // a loop that is cancelled mid-move does not wake up carrying speed
+    // A timestamp from before the break would give the first frame back a dt measured in
+    // minutes; the loop clamps it, but starting from null is the honest reset.
+    state.compassAnimationTime = null;
+    state.compassViewportAlignmentAt = null;
+  }
   // Clears state.viewportAnimationTo as well as the frame handle, so a camera ease that was
   // interrupted by the app going away cannot keep the heading-up fit switched off.
-  stopViewportAnimation();
+  if (stranded(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt)
+      || (state.viewportAnimationTo && state.viewportAnimationFrame == null)) stopViewportAnimation();
+  // Nothing else asks for these again while their handle is parked, so each is released and asked for afresh.
+  if (state.locationGlideFrame != null && stranded(state.locationGlideFrame, state.locationGlideFrameRequestedAt)) {
+    cancelAnimationFrame(state.locationGlideFrame);
+    state.locationGlideFrame = null;
+    ensureLocationGlideLoop();
+  }
+  if (state.calibrationViewportSyncFrame != null
+      && stranded(state.calibrationViewportSyncFrame, state.calibrationViewportSyncFrameRequestedAt)) {
+    stopCalibrationViewportSync();
+    startCalibrationViewportSync();
+  }
+  // A dropped one would hold its refit, and the compass follow that waits for it, for ever.
+  if (pendingNearbyRefitFrame != null && stranded(pendingNearbyRefitFrame, pendingNearbyRefitFrameRequestedAt)) {
+    cancelAnimationFrame(pendingNearbyRefitFrame);
+    pendingNearbyRefitFrame = null;
+    if (pendingNearbyRefitOptions) deferAnimatedNearbyRefit(pendingNearbyRefitOptions);
+  }
 }
 
 // A parked rAF handle IS the duplicate-loop guard: while it is set, the loop refuses to start
@@ -7082,19 +7150,36 @@ function animationLoopsWedged(now = performance.now()) {
   return animationFrameWedged(state.animationFrame, state.animationFrameRequestedAt, now)
     || animationFrameWedged(state.overlayAnimationFrame, state.overlayAnimationFrameRequestedAt, now)
     || animationFrameWedged(state.compassAnimationFrame, state.compassAnimationFrameRequestedAt, now)
-    || animationFrameWedged(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt, now);
+    || animationFrameWedged(state.viewportAnimationFrame, state.viewportAnimationFrameRequestedAt, now)
+    || animationFrameWedged(state.locationGlideFrame, state.locationGlideFrameRequestedAt, now)
+    || animationFrameWedged(state.calibrationViewportSyncFrame, state.calibrationViewportSyncFrameRequestedAt, now)
+    || animationFrameWedged(pendingNearbyRefitFrame, pendingNearbyRefitFrameRequestedAt, now);
 }
 
 // Unlike handleForegroundResume, this is safe to run on the 10-second heartbeat: it only acts
-// once a frame request is provably overdue by two seconds, so a loop whose frames are actually
-// running is never touched and a legitimately in-flight camera animation is never cancelled.
+// once a frame request is provably overdue by two seconds, and releases only the overdue loops, so
+// a loop whose frames are running is never touched and an in-flight camera animation is never cancelled.
 function recoverWedgedAnimationFrames(now = performance.now()) {
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
   if (!animationLoopsWedged(now)) return false;
-  releaseStrandedAnimationFrames();
+  releaseStrandedAnimationFrames(now);
   startCompassSmoothing();
   requestDraw();
   return true;
+}
+
+// Compass readings and presses on the map keep arriving while a loop is stuck, so they look too, rather than leaving
+// the map still until the next heartbeat. A frame can also be overdue only because the page was busy, so the verdict
+// waits for a new frame: one still pending runs before it.
+let wedgeCheckAskedAt = null;
+function checkForWedgedAnimationFrames(now = performance.now()) {
+  if (!animationLoopsWedged(now)) return;
+  if (wedgeCheckAskedAt != null && now - wedgeCheckAskedAt <= ANIMATION_FRAME_WEDGED_MS) return;
+  wedgeCheckAskedAt = now;
+  requestAnimationFrame(() => {
+    wedgeCheckAskedAt = null;
+    recoverWedgedAnimationFrames();
+  });
 }
 
 // Everything that needs doing when the page returns to the foreground. Hooked to
@@ -7328,6 +7413,7 @@ function applyCompassReading(heading, { trusted = false } = {}) {
     try { localStorage.setItem(COMPASS_PERMISSION_KEY, "granted"); } catch {}
   }
   state.compassLastEventAt = performance.now();
+  checkForWedgedAnimationFrames(state.compassLastEventAt);
 
   if (!Number.isFinite(state.compassHeading) && trusted) {
     completeCompassCalibration(heading);
@@ -7438,10 +7524,14 @@ function startCalibrationViewportSync() {
       if (viewportChanged) requestDraw();
     }
 
+    requestTick();
+  };
+  const requestTick = () => {
+    state.calibrationViewportSyncFrameRequestedAt = performance.now();
     state.calibrationViewportSyncFrame = requestAnimationFrame(tick);
   };
 
-  state.calibrationViewportSyncFrame = requestAnimationFrame(tick);
+  requestTick();
 }
 
 function stopCalibrationViewportSync() {
@@ -9637,6 +9727,7 @@ function nearbyFirstPersonFitZoom(browsing) {
 // it runs, so an older request's options never need merging.
 let pendingNearbyRefitOptions = null;
 let pendingNearbyRefitFrame = null;
+let pendingNearbyRefitFrameRequestedAt = null;
 
 function deferAnimatedNearbyRefit(options) {
   pendingNearbyRefitOptions = { ...options };
@@ -9645,7 +9736,7 @@ function deferAnimatedNearbyRefit(options) {
     pendingNearbyRefitFrame = null;
     if (!pendingNearbyRefitOptions) return;
     if (selectionCameraTransitionActive()) {
-      pendingNearbyRefitFrame = requestAnimationFrame(retry);
+      requestRetry();
       return;
     }
     const next = pendingNearbyRefitOptions;
@@ -9654,7 +9745,11 @@ function deferAnimatedNearbyRefit(options) {
     if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen || state.freePan)) return;
     alignHeadingUpNavigationViewport(next);
   };
-  pendingNearbyRefitFrame = requestAnimationFrame(retry);
+  const requestRetry = () => {
+    pendingNearbyRefitFrameRequestedAt = performance.now();
+    pendingNearbyRefitFrame = requestAnimationFrame(retry);
+  };
+  requestRetry();
 }
 
 function wideFramingVisibility(fromPoint, toPoint, focusRect) {
@@ -9709,7 +9804,8 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
       const viewport = viewportAbout(pivot, scale);
       if (showsBoth(viewport)) return viewport;
     }
-    if (scale <= floor) break;
+    // Written so that a NaN or infinite scale ends the search too: it must never be able to hang the page.
+    if (!(scale > floor) || !Number.isFinite(scale)) break;
   }
   return viewportAbout(toPoint, floor);
 }
@@ -11160,16 +11256,43 @@ function findPlaceByHashKey(key) {
   return null;
 }
 
+// The live feed gives many collars no serial number, so a cow is named "Cow" and told apart by where it stands.
+// How far a cow is taken to have wandered between two position refreshes and still be the same animal.
+const COW_SAME_ANIMAL_METRES = 150;
+
+function cowHasSerial(cow) {
+  return cow.serialNo !== undefined && cow.serialNo !== null && cow.serialNo !== "";
+}
+
+function cowName(cow) {
+  return cowHasSerial(cow) ? `Cow ${cow.serialNo}` : "Cow";
+}
+
 function cowKey(cow) {
-  return `cow:${String(cow.serialNo)}`;
+  return cowHasSerial(cow)
+    ? `cow:${String(cow.serialNo)}`
+    : `cow:@${Number(cow.latitude).toFixed(5)},${Number(cow.longitude).toFixed(5)}`;
+}
+
+// The cow standing where one was last seen, or null when none is that close.
+function cowNearPosition(cows, latitude, longitude) {
+  let best = null;
+  let bestMetres = COW_SAME_ANIMAL_METRES;
+  for (const cow of cows) {
+    const metres = distanceMetres(latitude, longitude, cow.latitude, cow.longitude);
+    if (metres <= bestMetres) { best = cow; bestMetres = metres; }
+  }
+  return best;
 }
 
 function findCowByKey(key) {
   const probe = String(key).trim().toLowerCase().replace(/^cow:/, "");
   for (const cow of state.cows) {
-    if (String(cow.serialNo).toLowerCase() === probe) return cow;
+    if (cowKey(cow).toLowerCase() === `cow:${probe}`) return cow;
   }
-  return null;
+  if (!probe.startsWith("@")) return null;
+  const [latitude, longitude] = probe.slice(1).split(",").map(Number);
+  return cowNearPosition(state.cows, latitude, longitude);
 }
 
 // True from the moment a location request starts until it answers, so the direction arrow can spin
@@ -11349,11 +11472,26 @@ function updateOverviewDirectionArrows({ snap = false } = {}) {
 // itself only re-sorts on a real turn, and selectOverview's own list-key check drops the
 // re-render when the new heading happens to leave the order alone.
 function refreshNearbyListForHeading() {
+  // A re-sort is already due: it reads whatever the heading is by then.
+  if (headingResortTimer != null) return;
   // A town category keeps its order (nearest first), whichever way the reader faces: nothing to re-sort.
   if (townCategoryScope()) return;
-  if (!syncNearbyListHeading()) return;
-  if (!isOverviewScreenActive()) return;
-  if (typeof selectOverview !== "function") return;
+  if (!nearbyListHeadingTurned()) return;
+  if (!isOverviewScreenActive() || typeof selectOverview !== "function") {
+    syncNearbyListHeading();
+    return;
+  }
+  // Turning quickly crosses the threshold many times a second, and each re-sort redraws the list.
+  const wait = headingResortAt + HEADING_RESORT_INTERVAL_MS - performance.now();
+  if (wait > 0) {
+    headingResortTimer = setTimeout(() => {
+      headingResortTimer = null;
+      refreshNearbyListForHeading();
+    }, wait);
+    return;
+  }
+  headingResortAt = performance.now();
+  syncNearbyListHeading();
   selectOverview();
 }
 
@@ -11443,10 +11581,13 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
   const cowsWereMissing = !state.cows || state.cows.length === 0;
   state.cows = cows;
   state.cowPastures = pastures;
-  // The open cow is a stale object once the list is replaced: follow it by its serial number, so a cow that has
-  // moved out of reach is seen as such (and one still in reach shows its new position).
+  // The open cow is a stale object once the list is replaced: follow it by its serial number (by where it stood,
+  // without one), so a cow that has moved out of reach is seen as such (and one still in reach shows its new position).
   if (state.selected && state.selected.type === "cow" && state.selected.item) {
-    const current = cows.find((cow) => cow.serialNo === state.selected.item.serialNo);
+    const open = state.selected.item;
+    const current = cowHasSerial(open)
+      ? cows.find((cow) => cow.serialNo === open.serialNo)
+      : cowNearPosition(cows, open.latitude, open.longitude);
     if (current) state.selected.item = current;
   }
   pruneBeyondMapReach({ trees: false, landmarks: false });

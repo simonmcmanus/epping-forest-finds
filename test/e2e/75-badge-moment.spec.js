@@ -84,6 +84,30 @@ async function readyToVerify(page) {
 /** A device that has celebrated nothing yet but has one verified tree: the first-check card shows on its own. */
 const FIRST_BADGE = { points: 1, record: { badges: [], rank: 0 } };
 
+const centreOf = async (/** @type {import("@playwright/test").Locator} */ locator) => {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("not on screen");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+// A double tap is decided by time: the page's timers are held, so a slow runner cannot turn the second tap into a later, deliberate one.
+// Needs page.clock.install() before the app is opened.
+const holdTimers = (/** @type {import("@playwright/test").Page} */ page) => page.clock.pauseAt(new Date(FROZEN_NOW.getTime() + 3_600_000));
+
+/** Notes the tap events that arrive at anything on the page outside `layer`. */
+const watchUnderneath = (/** @type {import("@playwright/test").Page} */ page, /** @type {string} */ layer) => page.evaluate((layer) => {
+  const seen = /** @type {any} */ (window).seenTaps = [];
+  for (const type of ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup", "click", "dblclick"]) {
+    document.addEventListener(type, (event) => { if (!(/** @type {Element} */ (event.target)).closest(layer)) seen.push(type); });
+  }
+}, layer);
+const reachedUnderneath = (/** @type {import("@playwright/test").Page} */ page) => page.evaluate(() => /** @type {any} */ (window).seenTaps);
+const secondTap = async (/** @type {import("@playwright/test").Page} */ page, /** @type {{ x: number, y: number }} */ at) => {
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+};
+
 test.describe("New badge moment", () => {
   test("making the check that earns the first badge shows the card with the badge's name, and closing it returns focus", async ({ page }) => {
     await openApp(page, { path: TREE_PATH, points: 0 });
@@ -145,6 +169,26 @@ test.describe("New badge moment", () => {
     await page.getByRole("button", { name: "Keep exploring" }).click();
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
+
+  for (const [where, locate] of /** @type {const} */ ([
+    ["Keep exploring", (/** @type {import("@playwright/test").Page} */ page) => centreOf(page.getByRole("button", { name: "Keep exploring" }))],
+    ["the backdrop", async () => ({ x: 3, y: 3 })],
+  ])) {
+    test(`the second tap of a double tap on ${where} does not close the next card unseen`, async ({ page }) => {
+      await page.clock.install({ time: FROZEN_NOW });
+      await openApp(page, { ...FIRST_BADGE, points: 25, record: { badges: ["ten-checks"], rank: 0 } });
+      const dialog = page.locator(DIALOG);
+      await expect(dialog).toHaveAttribute("data-moment", "badge");
+      await waitForUiToSettle(page);
+      const at = await locate(page);
+      await holdTimers(page);
+      await page.mouse.click(at.x, at.y);
+      await expect(dialog).toHaveAttribute("data-moment", "rank");
+      await secondTap(page, at);
+      await expect(dialog).toHaveAttribute("data-moment", "rank");
+      await expect(dialog.getByRole("button", { name: "Keep exploring" })).toBeFocused();
+    });
+  }
 
   test("Escape closes the card and focus is not left inside it", async ({ page }) => {
     await openApp(page, FIRST_BADGE);
@@ -602,6 +646,28 @@ test.describe("Badge artwork and the close look", () => {
       await expect.poll(() => position(page)).toEqual({ index: markerIndex, marker: "under", look: false });
       expect(page.url()).toBe(url);
       await expect(page.locator(CHIP).first()).toBeFocused();
+    });
+  }
+
+  // The two taps of a double tap, with the look already gone by the second: what it lands on must not get it.
+  for (const [where, spot] of /** @type {const} */ ([["Close", "button"], ["the backdrop", "backdrop"]])) {
+    test(`the second tap of a double tap on ${where} does nothing to the screen underneath`, async ({ page }) => {
+      await page.clock.install({ time: FROZEN_NOW });
+      await openApp(page, COMMUNITY_PATH);
+      await page.locator(CHIP).first().click();
+      await expect(page.locator(LOOK)).toBeVisible();
+      const at = spot === "button" ? await centreOf(closeButton(page)) : { x: 3, y: 3 };
+      await watchUnderneath(page, LOOK);
+      await holdTimers(page);
+      await page.mouse.click(at.x, at.y);
+      await expect(page.locator(LOOK)).toHaveCount(0);
+      await secondTap(page, at);
+      expect(await reachedUnderneath(page)).toEqual([]);
+      await expect(page.locator(CHIP).first()).toBeFocused();
+      // Once the double tap is over, the same spot answers again.
+      await page.clock.runFor(1000);
+      await page.mouse.click(at.x, at.y);
+      expect(await reachedUnderneath(page)).toContain("click");
     });
   }
 
@@ -1173,4 +1239,128 @@ test.describe("Level coin snapshots", () => {
       await expect(card).toHaveScreenshot(`badge-moment-rank-up-verderer${theme ? "-dark" : ""}.png`);
     });
   }
+});
+
+// History brought over from another device (sign-in, account link, recovery code, any server sync) is not earned here:
+// only what an action on this device earns gets a card.
+test.describe("New badge moment, history brought over from another device", () => {
+  const CODE = "abcd1234abcd1234abcd1234";
+  const HISTORY = scoreOf(120, { verified: 60, confirmed: 2, keptRank: 0, generatedAt: FROZEN_NOW.getTime() - 1000 });
+  const HISTORY_REPORTS = [1, 2, 3, 4, 5, 6].map((i) => ({ id: `history-report-${i}`, kind: "place", target: `place:id:h${i}`, status: "CLOSED", ts: WALKED(i), outcome: "pending" }));
+  const DEVICE = { record: { badges: [], rank: 0 } }; // a device that has been opened once and holds nothing yet
+
+  /** Answers this walker's score and report list from `account`, which the test can change. */
+  async function mockHistory(page, account) {
+    await page.route("**/api/community/overlay**", (route) => {
+      const url = new URL(route.request().url());
+      if (!url.searchParams.get("me")) return route.fulfill(json({ generatedAt: 1, entries: {} }));
+      if (url.searchParams.get("list")) return route.fulfill(json({ generatedAt: 1, reports: account.reports }));
+      return route.fulfill(json(account.score));
+    });
+  }
+
+  // Every vibration the page asks for: history arriving is neither shown nor felt.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__buzzes = [];
+      Object.defineProperty(Navigator.prototype, "vibrate", { configurable: true, value: (pattern) => { window.__buzzes.push(pattern); return true; } });
+    });
+  });
+  // The light tick of a tap (selecting) is not a celebration; 12 ms is the reward a card or landing coins play.
+  const rewardBuzzes = (page) => page.evaluate(() => window.__buzzes.filter((pattern) => pattern === 12));
+
+  /** Waits past the point where a card would have been drawn (the scheduled look), then expects none. */
+  async function expectNoCard(page) {
+    await page.waitForFunction(() => !badgeMomentState.timer);
+    await page.evaluate(() => badgeMomentCheck());
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  }
+
+  test("restoring a recovery code with coins and badges on it shows no celebration", async ({ page }) => {
+    await openApp(page, { path: "/community", points: 0, ...DEVICE });
+    await mockHistory(page, { score: HISTORY, reports: HISTORY_REPORTS });
+    await page.locator(".community-recover summary").click();
+    await page.locator("#communityRestoreInput").fill(CODE);
+    await page.locator("[data-action='community-restore']").click();
+    await expect(page.locator("#communityRecoveryStatus")).toContainText("Restored. 6 reports found.");
+    await expect(page.locator("[data-hero='rank-points']")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => communityReadScore() && communityReadScore().points)).toBe(120);
+    await expectNoCard(page);
+    expect(await page.evaluate(() => badgeMomentCurrent().earned.length)).toBeGreaterThan(2);
+    expect(await rewardBuzzes(page)).toEqual([]);
+  });
+
+  test("signing in on a new device brings the account's points and badges without a celebration", async ({ page }) => {
+    await openApp(page, { path: "/nearby", points: 0, ...DEVICE });
+    await mockHistory(page, { score: HISTORY, reports: HISTORY_REPORTS });
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: true, account: "alice@example.com", name: "Alice" })));
+    await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
+    await page.goto("/community");
+    await expect.poll(() => page.evaluate(() => communityReadScore() && communityReadScore().points)).toBe(120);
+    await expect.poll(() => page.evaluate(() => Object.keys(communityReadLocal()).length)).toBe(6);
+    await expectNoCard(page);
+    expect(await rewardBuzzes(page)).toEqual([]);
+  });
+
+  test("coins and badges another device earns while the app is open arrive without a celebration", async ({ page }) => {
+    await openApp(page, { points: 3, record: { badges: ["first-check"], rank: 0 } });
+    const account = { score: HISTORY, reports: HISTORY_REPORTS };
+    await mockHistory(page, account);
+    await page.evaluate(() => communityRefreshScore(true));
+    await expectNoCard(page);
+    await page.evaluate(() => communityRefreshLog());
+    await expectNoCard(page);
+    expect(await rewardBuzzes(page)).toEqual([]);
+  });
+
+  test("after history is brought over, a badge this device's own check earns still shows, and only that one", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 0, ...DEVICE });
+    const account = { score: scoreOf(9, { generatedAt: FROZEN_NOW.getTime() - 1000 }), reports: [] };
+    await mockHistory(page, account);
+    await page.evaluate(() => communityRefreshScore(true));
+    await expectNoCard(page);
+    await (await readyToVerify(page)).click();
+    await expect(page.getByRole("dialog", { name: "Ten checks" })).toBeVisible();
+    await expect.poll(() => rewardBuzzes(page)).not.toEqual([]);
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("a check made before a slow first sync is celebrated, and the history arriving after it is not", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: null });
+    await (await readyToVerify(page)).click();
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await mockHistory(page, { score: HISTORY, reports: HISTORY_REPORTS });
+    await page.evaluate(() => communityRefreshLog());
+    await expectNoCard(page);
+    await page.evaluate(() => communityRefreshScore(true));
+    await expectNoCard(page);
+  });
+
+  test("the coin the server adds for this device's own check can still earn a rank", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 23, record: { badges: ["first-check", "ten-checks"], rank: 0 } });
+    await (await readyToVerify(page)).click();
+    await mockHistory(page, { score: scoreOf(25, { verified: 24, generatedAt: FROZEN_NOW.getTime() + 1000 }), reports: [] });
+    // The report has been delivered, so the next snapshot is the first to include it.
+    await expect.poll(() => page.evaluate(() => outboxList().then((items) => items.length))).toBe(0);
+    await page.evaluate(() => communityRefreshScore(true));
+    await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
+  });
+});
+
+test.describe("New badge moment, after the records on this device are deleted", () => {
+  test("a badge earned again by the fresh Community ID is celebrated again, without a reload", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 0 });
+    await (await readyToVerify(page)).click();
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    // The server says this id was deleted (an account deletion): everything held under it is forgotten.
+    await page.evaluate(() => communityForgetDeletedDevice(communityDeviceId()));
+    // The check returned to Nearby: open the same tree again, staying in the same page.
+    await page.evaluate((key) => { location.hash = `tree=${key}`; }, FIXTURE_TREE.hashKey);
+    await (await readyToVerify(page)).click();
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+  });
 });

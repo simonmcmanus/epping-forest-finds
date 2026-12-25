@@ -564,7 +564,7 @@ test.describe("serving requests", () => {
     const { loadTowns } = require("../scripts/lib/towns.js");
     const { ICON_PATHS } = require("../scripts/report/map-inventory.js").loadAppRules();
     const towns = loadTowns(root);
-    assert.ok(towns.length >= 9);
+    assert.ok(towns.length >= 10);
     for (const town of towns) {
       for (const name of [town.icon, town.signpost]) {
         assert.ok(downloads.has(`./${ICON_PATHS[name]}`), `${name} is downloaded for offline use`);
@@ -1397,7 +1397,7 @@ test("every town badge is saved ahead of use at all three sizes", () => {
   const sw = loadServiceWorker();
   const urls = new Set(sw.constant("RESPONSIVE_BADGE_URLS"));
   const ids = sw.constant("TOWN_BADGE_IDS");
-  assert.equal(ids.length, 9, "all town badges should be registered");
+  assert.equal(ids.length, 12, "all town badges should be registered");
   for (const id of ids) {
     for (const size of [96, 192, 384]) {
       assert.ok(urls.has(`./data/icons/town-${id}-badge-${size}.png`), `${id}-${size}.png is precached`);

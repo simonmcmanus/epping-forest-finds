@@ -126,7 +126,7 @@ function nearbyLockMaybeAsk() {
 // The trees this person has already verified, as far as this device knows.
 function nearbyLockVerified() {
   if (typeof communityReadLocal !== "function") return new Set();
-  return new Set(Object.entries(communityReadLocal()).filter(([, entry]) => entry && entry.status === "VERIFIED" && !entry.failed).map(([target]) => target));
+  return new Set(Object.entries(communityReadLocal()).filter(([, entry]) => entry && communityIsVerifyStatus(entry.status) && !entry.failed).map(([target]) => target));
 }
 
 // The coins a verify of this tree pays now, by the check card's own rule (js/community.js); 0 for a tree this device has
@@ -313,8 +313,11 @@ function nearbyLockList(inputs = nearbyLockInputs()) {
       .map(({ tree }) => {
         const target = communityTreeTarget(tree);
         const pays = coins ? nearbyLockCoins(target, local, adventure) : 0;
+        // Told when standing at it.
+        const story = treeAlertsTreeStory(tree);
         return { key: treeHashKey(tree), target, name: tree.commonName || "Veteran tree", tag: treeTagLabel(tree), lat: tree.latitude, lon: tree.longitude,
-          ...(pays ? { coins: pays } : {}), ...(pays && target === adventure ? { adventure: true } : {}) };
+          ...(pays ? { coins: pays } : {}), ...(pays && target === adventure ? { adventure: true } : {}),
+          ...(story ? { story } : {}) };
       });
   }
   if (!placeFilters.length) list.places = [];

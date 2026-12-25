@@ -21,16 +21,26 @@ function headsUpScore(entry, origin, heading) {
 // Returns a new array (never the memoized overviewItemsForActiveFilter() result, which the
 // renderer also reads) ordered by heads-up score. With no compass -- desktop, or location
 // without orientation -- this is the plain nearest-first order it has always been.
-function headsUpSortedEntries(entries) {
+// `entries` arrive nearest first. Only the first `shown` places are the heads-up order; the rest may follow by distance.
+function headsUpSortedEntries(entries, shown = state.nearestItemsCount) {
   if (!Array.isArray(entries) || entries.length < 2) return entries;
   // A town category (js/app.js townCategoryScope) lists the whole town nearest first, the order its generated page has.
   if (typeof townCategoryScope === "function" && townCategoryScope()) return entries;
   const heading = nearbyListHeading();
   const origin = nearbyOrigin();
   if (!Number.isFinite(heading) || !origin) return entries;
-  return entries
+  // A score lies between the distance and (1 + penalty) times it, so nothing farther than that multiple of the last
+  // shown row's distance can climb into the rows: only those nearer are scored and sorted (a list can hold 25k trees).
+  let end = entries.length;
+  if (shown > 0 && shown < entries.length) {
+    const reach = entries[shown - 1].metres * (1 + HEADS_UP_BEHIND_PENALTY);
+    end = shown;
+    while (end < entries.length && !(entries[end].metres > reach)) end += 1;
+  }
+  const sorted = entries.slice(0, end)
     .map((entry, index) => ({ entry, index, score: headsUpScore(entry, origin, heading) }))
     // Ties fall back to the incoming distance order, so the sort stays deterministic.
     .sort((a, b) => (a.score - b.score) || (a.index - b.index))
     .map((scored) => scored.entry);
+  return end < entries.length ? sorted.concat(entries.slice(end)) : sorted;
 }

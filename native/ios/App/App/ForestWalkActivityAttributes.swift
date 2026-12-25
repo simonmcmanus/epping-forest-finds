@@ -62,6 +62,8 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var townIcon: String? = nil
         /// Set when nothing matching the filters is within reach: their pictures, over `headline`.
         var empty: [String]? = nil
+        /// What is told about the place just checked in at, or the tree being stood at; optional so older content still decodes.
+        var story: String? = nil
     }
 
     /// The nearby card's `walkId`; no walk has it.

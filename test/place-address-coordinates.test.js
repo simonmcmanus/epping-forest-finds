@@ -14,17 +14,22 @@ const roadIndex = geo.buildRoadIndex(JSON.parse(fs.readFileSync(path.join(ROOT, 
 const THRESHOLD_M = 50;
 // Entries whose street is not in the roads data are skipped, not passed. This caps how many may be
 // skipped so a new unchecked entry has to be looked at (raise it only with a reason).
-const MAX_SKIPPED = 6;
+// Nine: four older entries, plus five Leyton and Walthamstow plaques where there is no mapped road to
+// measure (two bridge or viaduct sites, a street west of the roads query, a court and a park).
+const MAX_SKIPPED = 9;
 
 // Places whose point is known to sit further than THRESHOLD_M from the named street. Each needs a
 // reason. An allow-listed place must not carry a high-confidence or mapped-point label (see below).
 // Keyed by `name` (most entries have no `id`).
 const STREET_ALLOW_LIST = [
-  { name: 'Blue Plaque: Charles Frederick Clark', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
   { name: 'Blue Plaque: Epping Charter Market', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
   { name: 'Blue Plaque: Sir William Addison', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
   { name: 'Blue Plaque: Ernest Wythes', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
-  { name: 'Blue Plaque: Percy Thompson', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
+  { name: 'Blue Plaque: The Cock Tavern', reason: 'Walthamstow High Street is pedestrianised, so the roads data has only other High Streets' },
+  { name: "Blue Plaque: Manze's Pie and Mash Shop", reason: 'Walthamstow High Street is pedestrianised, so the roads data has only other High Streets' },
+  { name: 'Blue Plaque: Madge Gill', reason: 'Walthamstow High Street is pedestrianised, so the roads data has only other High Streets' },
+  { name: 'Blue Plaque: Essex Cricket Pavilion', reason: 'the old pavilion stands well back from High Road Leyton, behind the frontage' },
+  { name: 'Blue Plaque: West Ham Union Workhouse', reason: 'the former workhouse stands back from the estate road named in its address' },
 ];
 
 const allowed = new Map(STREET_ALLOW_LIST.map(e => [e.name, e]));
@@ -77,6 +82,17 @@ test('street parsing finds the named street in typical plaque addresses', () => 
   assert.equal(first('Epping Water Tower, High Street, Epping'), 'high street');
   assert.equal(first('Staples Road Junior School, Staples Road, Loughton IG10 1HR'), 'staples road');
   assert.equal(first('Epping'), undefined);
+  assert.equal(first('1-6 Church End, Walthamstow E17'), 'church end');
+  assert.equal(first('28 Bushwood, Leytonstone'), 'bushwood');
+});
+
+test('a street the roads data names with its district is measured, not a same-named street elsewhere', () => {
+  const road = (name, lat) => ({ geometry: { type: 'LineString', coordinates: [[0.0, lat], [0.002, lat]] }, properties: { name } });
+  const index = geo.buildRoadIndex({ features: [road('High Road', 51.66), road('High Road Leytonstone', 51.56)] });
+  const hit = geo.streetDistanceForAddress(index, '742 High Road, Leytonstone E11', 51.5601, 0.001);
+  assert.equal(hit.street, 'high road leytonstone');
+  assert.ok(hit.distanceM < 50);
+  assert.equal(geo.streetDistanceForAddress(index, '1 High Road, Loughton', 51.6601, 0.001).street, 'high road');
 });
 
 // ---- Labels depend on the check (issue #1182, scope item 2) ----

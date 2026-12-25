@@ -17,6 +17,8 @@ struct ForestNearbyList: Codable {
         var target: String?
         /// The tree that pays the first-adventure reward.
         var adventure: Bool?
+        /// What the card says when standing at it (js/arrival-story.js).
+        var story: String?
     }
 
     struct Place: Codable {

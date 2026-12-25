@@ -523,6 +523,14 @@ const TREE_HISTORY_REIGNS = [
   return rows;
 }, []);
 const TREE_HISTORY_EVENT_ONLY_ICON = "history";
+
+// The reign a year falls in: { phrase, icon } (phrase reads "in Queen Victoria's reign"), or null before the table
+// starts in 1042. The one table behind a tree's history card and a place's era badge.
+function reignForYear(year) {
+  if (year == null || !Number.isFinite(Number(year))) return null;
+  const reign = TREE_HISTORY_REIGNS.filter((r) => r.year <= Number(year)).pop();
+  return reign ? { phrase: reign.phrase, icon: reign.icon, monarch: reign.monarch } : null;
+}
 const TREE_HISTORY_MARGIN_YEARS = 5; // an event this close to the estimated start is too uncertain to claim
 
 // The first year out of an estimate such as "~250 years (c.1775)", or null.
@@ -540,7 +548,7 @@ function treeHistory(startYear) {
   if (startYear == null || !Number.isFinite(Number(startYear))) return null;
   const year = Number(startYear);
   const event = TREE_HISTORY_EVENTS.find((e) => e.year >= year + TREE_HISTORY_MARGIN_YEARS);
-  const reign = TREE_HISTORY_REIGNS.filter((r) => r.year <= year).pop();
+  const reign = reignForYear(year);
   if (!reign) return event ? { line: `Probably already growing when ${event.text}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON } : null;
   const eventText = event && event.monarch && event.monarch === reign.monarch ? event.sameMonarchText : event && event.text;
   return { line: `Probably took root ${reign.phrase}${eventText ? `, and was already growing when ${eventText}` : ""}.`, icon: reign.icon };
@@ -555,6 +563,23 @@ function treeHistoryLine(startYear) {
 function treeHistoryPictureHtml(icon) {
   if (!String(icon).startsWith("monarch-")) return appIconHtml(icon, "tree-history-icon");
   return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span></span>`;
+}
+
+// What a place's sourced era says: { line, icon } or null. Only a sourced year (or ancient: true) shows anything;
+// an era with no reliable year, or none at all, shows nothing (never a guess). The year is when the connection began.
+function placeEraHistory(place) {
+  const era = place && place.era;
+  if (!era || typeof era !== "object") return null;
+  if (era.ancient === true) return { line: "Ancient site, from before 1066.", icon: TREE_HISTORY_EVENT_ONLY_ICON };
+  const year = Number(era.year);
+  if (era.year == null || !Number.isInteger(year) || year < 1) return null;
+  const reign = year < 1066 ? null : reignForYear(year); // before 1066 a place shows the history scroll
+  return reign ? { line: `From ${year}, ${reign.phrase}.`, icon: reign.icon } : { line: `From ${year}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON };
+}
+
+function placeEraHtml(place) {
+  const history = placeEraHistory(place);
+  return history ? `<div class="tree-history place-era"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
 }
 
 // The recorded form read for people: the register spells it "Veteran Pollard", "Veteran_Pollard", "Veteran _ Multistem_pollard"
@@ -697,7 +722,7 @@ function showTreeDetails(tree, distance, label) {
   const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt) : "";
   const visitLogHtml = `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${treeVisitStamp ? treeVisitEntry.count : 0}"${treeVisitStamp ? "" : " hidden"}>${treeVisitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, redrawOfShownTree ? null : routeScreenDirection());
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treePhotosHtml === "function" ? treePhotosHtml(tree) : ""}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, redrawOfShownTree ? null : routeScreenDirection());
   _lastPlaceDrawnKey = treeKey;
 }
 
@@ -813,13 +838,15 @@ function showLandmarkDetails(place, distance) {
   // The place's description and own details (address, website, phone, hours) come straight under
   // the action row, so the useful place context is read before the community check card asks
   // anything of the visitor.
+  // When the place's connection began, with that reign's portrait: context about the place, so it follows the description.
+  const eraHtml = isEvent ? "" : placeEraHtml(place);
   // Place screen: "Located in" (the town row) and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
   const townPartOf = isEvent ? "" : placePartOfHtml(place);
   const royalFactHtml = isEvent || typeof royalFactMarkup !== "function" ? "" : royalFactMarkup(place, escapeHtml, appIconHtml);
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${visitLogHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${eraHtml}${visitLogHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   const landingPlace = _openedOnFindLanding && Boolean(findLandingSlug()) && !_placeScreenDrawn;
@@ -895,7 +922,7 @@ const COW_WARM_LINE = "The Forest's longhorns are grazing here.";
 function showCowDetails(cow, distance) {
   setInspectorSelectionChrome({ emoji: appIconHtml("cow", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = `Cow ${displayValue(cow.serialNo)}`;
+  els.inspectorTitle.textContent = cowName(cow);
   els.inspectorType.textContent = "Grazing cow";
   const rows = [
     ["Serial", cow.serialNo],
@@ -905,10 +932,10 @@ function showCowDetails(cow, distance) {
     ["Source", "Nofence open data"],
   ];
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
-  const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, `Cow ${cow.serialNo}`);
+  const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, cowName(cow));
   const topRow = `<div class="detail-top-row">${distancePill}${mapsLink}</div>`;
   const warmLineHtml = `<p class="details-description cow-warm-line">${escapeHtml(COW_WARM_LINE)}</p>`;
-  const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: `Cow ${cow.serialNo}`, subfilterKey: "cows" });
+  const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: cowName(cow), subfilterKey: "cows" });
   // Same panel as a place: the values sit in the white details block without field names, and the
   // nearby lists sit in the live slot, so the gaps between panels follow .place-detail's rhythm.
   transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());
@@ -1402,6 +1429,13 @@ function endNearbyHoldForInput() {
 
 function releaseNearbySkeleton({ timedOut = false } = {}) {
   if (!_nearbySkeletonHold) return;
+  // A pressed or scrolling list is not redrawn under the reader, so the whole release waits: the cue and the queued data
+  // refresh stay as they are until the one render can happen.
+  if (isOverviewScreenActive() && overviewListIsBusy()) {
+    clearTimeout(_nearbySkeletonTimer);
+    _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut }), OVERVIEW_SCROLL_REST_MS);
+    return;
+  }
   // Bound reached while the first fix is still on its way: the skeleton gives way to the default (High Beach) list, with the
   // "still looking" line above it and its way out. The list is never blanked for the wait; the fix (or the refusal) redraws
   // it. Boot's own location bound ends nothing more here: the hold is over.
@@ -1471,11 +1505,30 @@ let overviewRefreshNow = false;
 function overviewListIsScrolling() {
   return typeof railScroll === "object" && railScroll.lastScrollAt > 0 && performance.now() - railScroll.lastScrollAt < OVERVIEW_SCROLL_REST_MS;
 }
-function deferOverviewRefreshUntilScrollRests() {
+// A press on a list row is a tap in progress. Rebuilding the list moves the row, which drops its pressed look and loses the
+// tap, so a refresh waits for the release as it does for a scroll. Only the pointer that pressed the row can end the press.
+// A touch gives the row :active only after a moment (a quick tap, only at the release), so a young press holds without it;
+// after that :active is needed, which bounds the hold when a release never arrives.
+const OVERVIEW_PRESS_GRACE_MS = 500;
+let _overviewListPress = null; // { id, at }
+function noteOverviewListPress(event) {
+  // The skeleton's placeholder rows open nothing, so a finger on one holds nothing back.
+  if (event.type === "pointerdown" && event.isPrimary && event.target.closest?.(".nearest-list:not(.nearby-skel-list)")) {
+    _overviewListPress = { id: event.pointerId, at: performance.now() };
+  } else if (_overviewListPress?.id === event.pointerId) _overviewListPress = null;
+}
+function overviewListIsHeld() {
+  if (!_overviewListPress) return false;
+  return performance.now() - _overviewListPress.at < OVERVIEW_PRESS_GRACE_MS || Boolean(els.inspectorBody?.querySelector?.(".nearest-list :active"));
+}
+function overviewListIsBusy() {
+  return overviewListIsScrolling() || overviewListIsHeld();
+}
+function deferOverviewRefreshUntilListRests() {
   if (_overviewRefreshTimer != null) return;
   const wait = () => {
     _overviewRefreshTimer = null;
-    if (overviewListIsScrolling()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
+    if (overviewListIsBusy()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
     if (isOverviewScreenActive()) selectOverview();
   };
   _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS);
@@ -1506,9 +1559,10 @@ function selectOverview(animate = false) {
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
   // A refresh in place (a GPS fix, a heading or data update) rebuilds and patches the whole list. While the reader's finger or
   // fling is moving the list that work lands inside the scroll and reads as rows loading as they scroll, so it waits for the list to
-  // come to rest (one refresh, however many were asked for). A tap does not scroll, so a filter or radius tap is never delayed.
-  if (preserveScroll && overviewListIsScrolling() && !overviewRefreshNow) {
-    deferOverviewRefreshUntilScrollRests();
+  // come to rest, and for a held row to be let go (one refresh, however many were asked for). A tap does not scroll, so a filter
+  // or radius tap is never delayed.
+  if (preserveScroll && overviewListIsBusy() && !overviewRefreshNow) {
+    deferOverviewRefreshUntilListRests();
     return;
   }
   els.inspector.classList.add("nearby-overview");

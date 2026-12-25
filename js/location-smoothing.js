@@ -221,11 +221,13 @@ function ensureLocationGlideLoop() {
     state.locationGlideFrame = null;
     if (!state.locationGlide) return;
     if (advanceLocationGlide()) requestDraw();
-    if (state.locationGlide) {
-      state.locationGlideFrame = requestAnimationFrame(tick);
-    }
+    if (state.locationGlide) requestTick();
   };
-  state.locationGlideFrame = requestAnimationFrame(tick);
+  const requestTick = () => {
+    state.locationGlideFrameRequestedAt = performance.now();
+    state.locationGlideFrame = requestAnimationFrame(tick);
+  };
+  requestTick();
 }
 
 function advanceLocationGlide(now = performance.now()) {

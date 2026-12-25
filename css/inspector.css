@@ -1217,7 +1217,11 @@ button.settings-toggle.has-update::after {
   font-size: 1.15rem;
 }
 .settings-form .settings-refresh { border-top: 1px solid var(--line); padding-top: var(--space-3); gap: 12px; }
-.settings-form #settingsAccountBody { display: grid; gap: var(--list-gap); }
+.settings-form #settingsAccountBody,
+.settings-form #settingsDelete,
+.settings-form #settingsDelete > div { display: grid; gap: var(--list-gap); }
+/* Room to spare when it is scrolled into view: flush with the edge, rounding can leave a sliver cut off. */
+.settings-form #settingsAccountOfflineNote { scroll-margin-block: var(--space-2); }
 .settings-troubleshooting { border-top: 1px solid var(--line); padding-top: 4px; }
 .settings-troubleshooting summary {
   display: flex; align-items: center; gap: var(--space-2); min-height: 44px;
@@ -5094,6 +5098,14 @@ body.nearby-missing-open { overflow: hidden; }
 @media (hover: hover) {
   :root[data-theme="dark"] .detail-map-link.nearby-link--current:hover { background: var(--tree-fill); border-color: var(--tree); }
 }
+/* A place's era badge: the tree history card's sentence and portrait, as its own row in a place card (no age/girth card above it). */
+.place-era {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); box-sizing: border-box;
+  margin: var(--space-3) 0;
+}
+.place-era > .tree-history-icon { width: var(--monarch-pic); height: var(--monarch-pic); }
+/* The badge's portrait rises above its disc (the tree card's own head-room). */
+.place-era:has(.tree-history-badge) { margin-top: calc(var(--monarch-pic) * 0.31 + var(--space-2)); }
 
 /* ---- Coin motion (js/points-hud.js; ported from the coin art pack's motion styles) ----
    The shimmer is a cross-fade to the coin's baked shimmer frame (js/points-currency.js), never a gradient or a moving
@@ -5313,34 +5325,78 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-place-static { cursor: default; }
 /* Every difficulty tag has the same small icon (.walk-difficulty-icon) before its label. */
 .walk-difficulty-icon { flex: none; width: 28px; height: 28px; display: block; }
-/* "The walk draws itself": a card's entrance, played once when it is first seen (js/app.js armWalkEntrances sets .is-waiting until
-   then, .is-entering while it plays): the map fades in as the route draws from its start to its end, then the badge pops out with a
-   small overshoot and the text fades up out of a slight blur (about a second in all). --walk-order staggers cards seen together;
-   --walk-elapsed carries an entrance on across a re-render. Without the classes a card is simply complete. */
-@keyframes walk-map-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes walk-route-draw { from { stroke-dashoffset: 1.05; } to { stroke-dashoffset: 0; } }
-@keyframes walk-icon-pop { 0% { opacity: 0; transform: scale(0.9); } 60% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
-@keyframes walk-text-in { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
-@media (prefers-reduced-motion: no-preference) {
-  .walk-list > li.is-waiting :is(.walk-card-map > svg, .walk-card-progress, .walk-card-icon, .walk-card-foot) { opacity: 0; }
-  .walk-list > li:is(.is-waiting, .is-entering) .walk-map-draw { stroke-dasharray: 1 2; stroke-dashoffset: 1.05; }
-  .walk-list > li.is-entering { --walk-seq: calc(min(var(--walk-order, 0), 3) * var(--motion-fast) / 3 - var(--walk-elapsed, 0ms)); }
-  .walk-list > li.is-entering :is(.walk-card-map > svg, .walk-card-progress) { animation: walk-map-in var(--motion-slow) var(--ease-out) var(--walk-seq) both; }
-  .walk-list > li.is-entering .walk-map-draw { animation: walk-route-draw calc(var(--motion-slow) * 2) var(--ease-in-out) var(--walk-seq) both; }
-  .walk-list > li.is-entering .walk-card-icon { --walk-pop: walk-icon-pop var(--motion-slow) cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + var(--motion-slow) * 2) both; animation: var(--walk-pop); }
-  .walk-list > li.is-entering .walk-card-foot { animation: walk-text-in var(--motion-slow) var(--ease-out) calc(var(--walk-seq) + var(--motion-slow) * 2 + var(--motion-fast)) both; }
+/* "Unfold the map": a walk card's entrance, played once when it is first seen (js/app.js armWalkEntrances sets .is-waiting until
+   then, .is-entering while it plays). The card folds open from a hinge at its top with a small overshoot while a crease catches the
+   light, a dot walks the route as it draws, the walk's badge stamps down with a ring, then the title, stats and chips follow. On
+   /walks the town heading slides in first. --walk-order staggers cards seen together; --walk-elapsed carries an entrance on across
+   a re-render. Without the classes a card is simply complete. */
+/* The card itself never turns (its hit box stays where it will appear): its map and foot fold open as one sheet, both hinged on
+   the card's top edge (--walk-hinge is the map's height, set by playWalkCard), while the frame appears with them. */
+@keyframes walk-frame { 0% { background-color: transparent; border-color: transparent; box-shadow: none; } }
+@keyframes walk-unfold {
+  0% { opacity: 0; transform: perspective(900px) rotateX(-92deg); }
+  20% { opacity: 1; }
+  65% { transform: perspective(900px) rotateX(12deg); }
+  85% { transform: perspective(900px) rotateX(-4deg); }
+  100% { opacity: 1; transform: perspective(900px) rotateX(0deg); }
 }
-/* The Walks page, on each open: every badge swells a little and settles, one after another down the page (--walk-pulse, a step of
-   --motion-fast each), after the entrance has finished. No fill, so it never overrides the entrance before it starts. */
+@keyframes walk-crease { from { opacity: 1; } to { opacity: 0; } }
+/* Each drawn piece of a route is its own path, --walk-from into the whole drawn length, so the draw and the dot pass from one
+   piece to the next without spending any time (or distance) on the gap between them. */
+@keyframes walk-route-draw { from { stroke-dashoffset: calc((1.05 + var(--walk-from, 0)) * 1px); } to { stroke-dashoffset: calc(var(--walk-from, 0) * 1px); } }
+/* The dot is a zero-length dash, kept at the head of the draw above: the same length of time and easing. */
+@keyframes walk-walker { from { stroke-dashoffset: calc((var(--walk-from, 0) + .05) * 1px); } to { stroke-dashoffset: calc((var(--walk-from, 0) - 1) * 1px); } }
+@keyframes walk-walker-show { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes walk-stamp {
+  0% { opacity: 0; transform: scale(2.4) rotate(-24deg); }
+  60% { opacity: 1; transform: scale(0.86) rotate(5deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes walk-stamp-ring { 0% { opacity: 0; transform: scale(0.5); } 15% { opacity: 0.9; } 100% { opacity: 0; transform: scale(2.2); } }
+@keyframes walk-text-in { from { opacity: 0; transform: translateY(var(--space-3)); } to { opacity: 1; transform: none; } }
+@keyframes walk-chip-pop { 0% { opacity: 0; transform: scale(0.4); } 65% { opacity: 1; transform: scale(1.12); } 100% { opacity: 1; transform: none; } }
+@keyframes walk-progress-in { from { opacity: 0; transform: scale(0.3) rotate(-180deg); } to { opacity: 1; transform: none; } }
+@keyframes walk-heading-in { from { opacity: 0; transform: translateX(calc(var(--space-4) * -1)); letter-spacing: .3em; } to { opacity: 1; transform: none; } }
+.walk-walker { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .walk-heading-waiting { opacity: 0; }
+  .walk-heading-entering { animation: walk-heading-in calc(var(--motion-slow) * 1.5) var(--ease-out) both; }
+  .walk-list > li.is-waiting > .walk-card { opacity: 0; }
+  .walk-list > li:is(.is-waiting, .is-entering) .walk-map-draw { stroke-dasharray: 1 2; stroke-dashoffset: calc((1.05 + var(--walk-from, 0)) * 1px); }
+  .walk-list > li.is-entering { --walk-seq: calc(var(--motion-slow) / 2 + min(var(--walk-order, 0), 3) * var(--motion-slow) / 3 - var(--walk-elapsed, 0ms)); }
+  .walk-list > li.is-entering > .walk-card { animation: walk-frame var(--motion-slow) var(--ease-out) var(--walk-seq) both; }
+  .walk-list > li.is-entering > .walk-card > * { transform-origin: top center; animation: walk-unfold calc(var(--motion-slow) * 2.5) var(--ease-in-out) var(--walk-seq) both; }
+  .walk-list > li.is-entering .walk-card-map { z-index: 1; }
+  .walk-list > li.is-entering .walk-card-foot { transform-origin: 50% var(--walk-hinge, 0); }
+  .walk-list > li.is-entering .walk-card-map::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, var(--walk-crease-shade), var(--walk-crease-light) 45%, transparent);
+    animation: walk-crease calc(var(--motion-slow) * 2.3) linear calc(var(--walk-seq) + var(--motion-slow) / 2) both; }
+  .walk-list > li.is-entering .walk-map-draw { animation: walk-route-draw calc(var(--motion-slow) * 4) var(--ease-in-out) calc(var(--walk-seq) + var(--motion-slow) * 1.7) both; }
+  .walk-list > li.is-entering .walk-walker { display: inline; opacity: 0; fill: none; stroke: var(--walk-colour, var(--walk-route));
+    animation: walk-walker-show calc(var(--motion-slow) * 4) linear calc(var(--walk-seq) + var(--motion-slow) * 1.7) forwards; }
+  .walk-list > li.is-entering .walk-walker path { stroke-dasharray: .0001 2; animation: walk-walker calc(var(--motion-slow) * 4) var(--ease-in-out) calc(var(--walk-seq) + var(--motion-slow) * 1.7) both; }
+  .walk-walker-halo { stroke-width: 24; stroke-opacity: 0.25; }
+  .walk-walker-rim { stroke: var(--surface); stroke-width: 15; }
+  .walk-walker-core { stroke-width: 9; }
+  :root[data-theme="dark"] .walk-list > li.is-entering .walk-walker { stroke: var(--walk-colour-dark, var(--walk-route-dark)); }
+  .walk-list > li.is-entering .walk-card-icon { --walk-pop: walk-stamp calc(var(--motion-slow) * 1.7) var(--ease-in-out) calc(var(--walk-seq) + var(--motion-slow) * 5.2) both; animation: var(--walk-pop); }
+  .walk-list > li.is-entering .walk-card-icon::after { content: ""; position: absolute; inset: var(--space-4); border: 3px solid var(--c-reward); border-radius: 50%;
+    animation: walk-stamp-ring calc(var(--motion-slow) * 2.3) var(--ease-out) calc(var(--walk-seq) + var(--motion-slow) * 6.2) both; }
+  .walk-list > li.is-entering .walk-card-body { animation: walk-text-in calc(var(--motion-slow) * 1.2) var(--ease-out) calc(var(--walk-seq) + var(--motion-slow) * 2) both; }
+  .walk-list > li.is-entering .walk-card-chips > * { animation: walk-chip-pop calc(var(--motion-slow) * 1.2) var(--ease-out) calc(var(--walk-seq) + var(--motion-slow) * 2.6) both; }
+  .walk-list > li.is-entering .walk-card-chips > * + * { animation-delay: calc(var(--walk-seq) + var(--motion-slow) * 2.9); }
+  .walk-list > li.is-entering .walk-card-progress { animation: walk-progress-in calc(var(--motion-slow) * 1.8) var(--ease-out) calc(var(--walk-seq) + var(--motion-slow) * 2.4) both; }
+}
+/* The Walks page, on each open: every badge swells a little and settles, one after another down the page, after its entrance.
+   No fill, so it never overrides the entrance before it starts. */
 @keyframes walk-icon-pulse { 0%, 100% { transform: none; } 50% { transform: scale(1.08); } }
 @media (prefers-reduced-motion: no-preference) {
-  .walk-list--pulse .walk-card-icon { animation: walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
-  .walk-list--pulse > li.is-entering .walk-card-icon { animation: var(--walk-pop), walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
+  .walk-list--pulse .walk-card-icon { --walk-beat: walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 9 + min(var(--walk-pulse, 0), 4) * var(--motion-slow)); animation: var(--walk-beat); }
+  .walk-list--pulse > li.is-entering .walk-card-icon { animation: var(--walk-pop), var(--walk-beat); }
 }
-/* Each tile also rises in, one after another: --walk-index (set in the markup) times a third of --motion-fast, capped at 8 steps. js/app.js takes .walk-list--enter off once they have risen, so showing them again replays nothing. */
+/* An open walk's stops slide up into place one after another: --walk-index (set in the markup) times a third of --motion-fast,
+   capped at 8 steps. */
 @media (prefers-reduced-motion: no-preference) {
-  .walk-list--enter > li { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(min(var(--walk-index, 0), 8) * var(--motion-fast) / 3) both; }
-  /* An open walk's stops slide up into place the same way. */
   .walk-detail .walk-stop-item { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(min(var(--walk-index, 0), 8) * var(--motion-fast) / 3) both; }
 }
 .walk-thumb { flex: none; width: 56px; height: 56px; }
@@ -5380,16 +5436,17 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-detail p, .walk-stop-panel p, .walk-stop-panel h2, .walk-complete p { overflow-wrap: anywhere; }
 .walk-detail > .filter-rail { max-width: none; }
 .walk-detail-summary { margin: 0; color: var(--muted); }
-/* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. Columns share the width but never go below their text ("1 hr 28 min" keeps its tile). */
-.walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: var(--space-2); width: 100%; container-type: inline-size; }
+/* The figures are one chip row (N stops · km · min · coins) at the top of the walk, under the header. Chips share the width but never go below their content ("1 hr 28 min" keeps its tile); what cannot fit wraps onto a second line. */
+.walk-stats { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); width: 100%; container-type: inline-size; }
+.walk-stats > li { flex: 1 1 auto; }
 /* Stops, distance, time, difficulty and coins are all the place page's square stat chip (.walk-chip), at its size. */
 .walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip, .walk-complete .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
 .walk-stats > .walk-coin-chip, .walk-stats > .walk-difficulty-chip { min-width: 0; white-space: nowrap; }
 .walk-stat-icon { flex: none; width: 28px; height: 28px; }
 .walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
-/* On a phone (up to 430px) the three stat boxes shrink their icon, gap and padding so "3 stops" fits its tile on one line. */
-@media (max-width: 430px) {
+/* On a phone (up to 480px, the largest iPhones included) the chips shrink their icon, gap and padding so the row stays on one line. */
+@media (max-width: 480px) {
   .walk-detail .walk-chip.walk-stat, .walk-stats > .walk-coin-chip, .walk-stats > .walk-difficulty-chip { gap: var(--space-1); padding-inline: var(--space-1); }
   .walk-stat-icon { width: 18px; height: 18px; }
   .walk-stats { gap: var(--space-1); }
@@ -5403,7 +5460,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* A trail's row (distance, time, difficulty, coins) is wider than a walk's: when the row is narrow it drops the decorative chip icons so all four stay on one line. */
 @container (max-width: 400px) { .walk-stats--tight .walk-stat-icon, .walk-stats--tight .walk-difficulty-icon { display: none; } }
 .walk-stats > .walk-difficulty-chip { min-height: var(--stat-chip-h); }
-@media (max-width: 400px) { .walk-stats { display: flex; flex-wrap: wrap; } .walk-stats > li { flex: 1 1 auto; } }
 /* The coin and difficulty chips are the place page's .walk-chip; only their inner spacing is set here. */
 .walk-detail-chips { margin-bottom: 0; }
 .walk-difficulty-chip { gap: var(--space-2); }
@@ -5985,7 +6041,6 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 .walk-skel-foot { display: flex; align-items: center; gap: 12px; padding: 12px var(--space-3) var(--space-3); }
 .walk-skel-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; }
 .walk-skel-lines { flex: 1; display: grid; gap: 8px; }
-.walks-skeleton .walk-list > li { animation: none; }
 /* The /walks town heading's place: one line of the heading's own height. */
 .walk-skel-heading { width: 30%; height: 1.2em; }
 /* The "next walk" offer on the finish screen is a compact row, not the full-width card. */

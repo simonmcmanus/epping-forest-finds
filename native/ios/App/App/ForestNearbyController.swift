@@ -322,6 +322,8 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         var url: URL?
         /// A tree's `#tree=` key.
         var tree: String? = nil
+        /// A tree's arrival story.
+        var story: String? = nil
     }
 
     @available(iOS 16.1, *)
@@ -336,7 +338,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
             let item = ForestWalkActivityAttributes.NearbyItem(name: tree.name, tag: tree.tag, metres: Int(metres.rounded()),
                                                                coins: list.coins ? tree.coins : nil,
                                                                here: metres <= ForestVerify.atTreeMetres)
-            return Find(item: item, kind: "trees", metres: metres, lat: tree.lat, lon: tree.lon, url: link.url, tree: tree.key)
+            return Find(item: item, kind: "trees", metres: metres, lat: tree.lat, lon: tree.lon, url: link.url, tree: tree.key, story: tree.story)
         }.filter { $0.metres <= list.withinMetres }
         let places = (list.places ?? []).compactMap { place -> Find? in
             let metres = here.distance(from: CLLocation(latitude: place.lat, longitude: place.lon))
@@ -439,6 +441,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
             let article = "aeiouAEIOU".contains(name.first ?? "x") ? "an" : "a"
             content.headline = "You're at \(article) \(name)"
             content.detail = "Look for tag \(first.item.tag ?? "")"
+            content.story = first.story
             if list.coins, (first.item.coins ?? 0) > 0 {
                 content.linkTitle = "Verify this tree for coins"
                 content.linkURL = first.url

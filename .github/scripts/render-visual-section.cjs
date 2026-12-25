@@ -15,6 +15,9 @@ const MAX_SHOWN = 8;
 // Files whose edits can move pixels in a snapshot. Starts from the "Files in this PR that can change a snapshot" step in ci.yml, plus beta.html and contribute/, and narrows scripts/ to the page generators.
 const PIXEL_RELEVANT = /^(?:(?:index|app|admin|terms|beta)\.html|cookie-consent\.js|sw\.js|(?:css|js|data|assets|reports|netlify|contribute)\/.*|scripts\/(?:generate-|lib\/).*|test\/e2e\/__screenshots__\/.*)$/;
 const touchesPixels = (files) => files.some((file) => PIXEL_RELEVANT.test(file));
+// The design system page's screenshots (test/e2e/93-design-system.spec.js) never go into a PR description. The tests,
+// their baselines and the report artifacts are unaffected.
+const isDesignSystem = (name) => name.startsWith('design-system-');
 const comparisonHeader = '<thead><tr><th width="50%">Before</th><th width="50%">After</th></tr></thead>';
 
 // changedFiles: the PR's changed paths, or null when unknown (then nothing is filtered by scope).
@@ -81,6 +84,7 @@ function render(candidates, destination, {
         const expected = test.images.find((item) => item.name === `${stem}-expected.png`);
         const diff = test.images.find((item) => item.name === `${stem}-diff.png`);
         // One ratio describes the test's first comparison only, so it is trusted only when the test has one.
+        if (isDesignSystem(stem)) continue;
         changes.push({ stem, ratio: comparisons.length === 1 ? test.diffRatio : undefined, expected, actual, diff });
       }
       if (comparisons.length) counts.changed++;
@@ -97,11 +101,12 @@ function render(candidates, destination, {
         + (change.diff ? `<details><summary>Pixel diffs</summary>${thumbnail(change.diff, 'Diff')}</details>` : '');
       return `${label(change.stem)}<tr>${cell(change.expected ? thumbnail(change.expected, 'Before') : '<em>Baseline unavailable</em>')}${cell(after)}</tr>`;
     });
-    const addedRows = manifest.added.map((added) => `${label(added.name)}<tr>${cell('<em>Added</em>')}${cell(thumbnail(added, 'After'))}</tr>`);
+    const added = manifest.added.filter((item) => !isDesignSystem(item.name));
+    const addedRows = added.map((added) => `${label(added.name)}<tr>${cell('<em>Added</em>')}${cell(thumbnail(added, 'After'))}</tr>`);
     const summary = [
       counts.changed && `${counts.changed} changed`,
       hidden.length && `${hidden.length} hidden`,
-      manifest.added.length && `${manifest.added.length} added screenshots`,
+      added.length && `${added.length} added screenshots`,
       counts.flaky && `${counts.flaky} flaky`,
       counts.failed && `${counts.failed} failed captures`,
       counts.passed && `${counts.passed} passed`,
@@ -131,7 +136,7 @@ function readChangedFiles(file) {
   if (!file) return null;
   try { return fs.readFileSync(file, 'utf8').split('\n').map((line) => line.trim()).filter(Boolean); } catch { return null; }
 }
-module.exports = { render, touchesPixels };
+module.exports = { render, touchesPixels, isDesignSystem };
 if (require.main === module) {
   fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'visual-section.md'), render(process.env.CANDIDATES, process.env.VISUAL_DEST, {
     repository: process.env.GITHUB_REPOSITORY, sha: process.env.HEAD_SHA, runUrl: process.env.VISUAL_RUN_URL,

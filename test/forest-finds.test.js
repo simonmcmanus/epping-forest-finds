@@ -555,6 +555,8 @@ globalThis.__forestFindsTest = {
   searchResultKey,
   openSearchScreen,
   openSearchResult,
+  normalizeCowApiData,
+  applyCowData,
   setSearchQuery,
   SEARCH_RESULT_LIMIT,
   SEARCH_MIN_QUERY_LENGTH,
@@ -587,6 +589,8 @@ globalThis.__forestFindsTest = {
   walkCheckpointCoinTotalFor,
   walkCheckpointVerifyHtml,
   releaseStrandedAnimationFrames,
+  ensureLocationGlideLoop,
+  deferAnimatedNearbyRefit,
   setOverviewFilters,
   loadStoredOverviewFilters,
   saveFilterState,
@@ -656,6 +660,7 @@ globalThis.__forestFindsTest = {
   nearbyListHeading,
   syncNearbyListHeading,
   refreshNearbyListForHeading,
+  wideFramingViewport,
   HEADS_UP_BEHIND_PENALTY,
   HEADS_UP_REORDER_DEGREES,
   walkingDistanceToMetres,
@@ -853,6 +858,7 @@ globalThis.__forestFindsTest = {
   canGuideToPlaces,
   updateFarFromForest,
   isFarFromForestFix,
+  settleFarFromForestForTowns: (...args) => settleFarFromForestForTowns(...args),
   distanceToForestMetres,
   FAR_FROM_FOREST_METRES,
   FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES,
@@ -945,15 +951,12 @@ globalThis.__forestFindsTest = {
   easeAheadPinScale,
   markerFootprints,
   footprintCutEdges,
-  footprintFillShare,
   resetFootprintLayer,
   drawGroupFootprints,
   FOOTPRINT_FILL_ALPHA,
   FOOTPRINT_FILL_ALPHA_DARK,
   FOOTPRINT_STROKE_ALPHA,
-  FOOTPRINT_STROKE_MIN_ALPHA,
   OUT_OF_RING_CLUSTER_ALPHA,
-  footprintOutOfRingStrokeAlpha,
   footprintClipConvex,
   footprintProjection,
   resetMarkerGroupMemory,
@@ -984,7 +987,6 @@ globalThis.__forestFindsTest = {
   clusterKindChipColour,
   clusterKindTint,
   clusterKindStroke,
-  footprintVisibleArea,
   CLUSTER_KINDS,
   filterKindColor,
   MARKER_OVERLAP_THRESHOLD_CSS_PX,
@@ -1140,6 +1142,8 @@ globalThis.__forestFindsTest = {
   COMMUNITY_PLACE_NEAR_METRES,
   treeHistoryLine,
   treeHistory,
+  reignForYear,
+  placeEraHistory,
   treeHistoryStartYear,
   appHaptic,
   communityNudgeDismiss,
@@ -1203,6 +1207,7 @@ globalThis.__forestFindsTest = {
   pointsHudResolveIdentity,
   pointsHudRingScale,
   badgeMomentStep,
+  badgeMomentCheck,
   badgeMomentState,
   badgeMomentRankIndex,
   badgeMomentList,
@@ -1216,6 +1221,8 @@ globalThis.__forestFindsTest = {
   patchClearedDecision,
   collectionsSeed,
   collectionsNoteReport,
+  communityDeviceId,
+  communityNoteLockScreenVerify,
   collectionsPendingPatches,
   collectionsPatchCelebrated,
   collectionsRead,
@@ -1264,6 +1271,8 @@ globalThis.__forestFindsTest = {
   communityMapMarks,
   communityMarkLocation,
   communityFindAddedTree,
+  communityKnownTreeForTag,
+  communityTagUnusable,
   COMMUNITY_MOVED_COPY,
   communityHighValueKind,
   communityHighValueNote,
@@ -1315,6 +1324,9 @@ globalThis.__forestFindsTest = {
 
   vm.runInContext(script, context, { filename: "js/app.js" });
   const api = context.__forestFindsTest;
+  // Runs a snippet in the app's context and interrupts it after `ms`, so a test of a loop that must end fails
+  // rather than hanging the whole run.
+  api.runWithTimeout = (source, ms) => vm.runInContext(source, context, { timeout: ms });
 
   // boot() is stripped from the source these tests run, so do the two things it does to the
   // router: give the landing entry a depth, and declare boot over -- until then the router
@@ -1991,6 +2003,97 @@ function withRotatedMarkerFixture(run) {
     app.swapGlobalFunction("clearTimeout", realClear);
   }
 }
+
+test("lowering a raised phone re-places the map pins each frame but only regroups them now and then, and settles them at the final zoom", () => {
+  const before = app.state.aheadTransition;
+  try {
+    withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
+      for (const [name, toScreen] of [["rotated", rotated], ["flat", app.worldToScreen]]) {
+        app.dropProjectedMarkerCache();
+        app.state.aheadTransition = null;
+        app.state.viewport.scale = 2;
+        const start = counts.buildMapMarkers;
+        let ms = name === "flat" ? 20000 : 0;
+        at(ms);
+        app.buildActiveMapMarkers(toScreen, false);
+        app.state.aheadTransition = { anchorOnly: false };
+        for (let frame = 1; frame <= 66; frame += 1) {
+          at(ms + frame * 16);
+          app.state.viewport.scale = 2 - frame / 100;
+          const shown = app.buildActiveMapMarkers(toScreen, false);
+          for (const marker of shown) assert.deepEqual({ ...marker.screenPt }, { ...toScreen(marker.worldPt) }, `${name}: each pin stays on its ground`);
+        }
+        const during = counts.buildMapMarkers - start - 1;
+        assert.ok(during > 0 && during <= 8, `${name}: ${during} regroups over 66 frames of the ease`);
+        // The landing frame: the ease is over before it draws.
+        app.state.aheadTransition = null;
+        app.state.viewport.scale = 1.2;
+        at(ms + 67 * 16);
+        app.buildActiveMapMarkers(toScreen, false);
+        app.buildActiveMapMarkers(toScreen, false);
+        assert.equal(counts.buildMapMarkers - start - 1, during + 1, `${name}: regrouped once at the final zoom`);
+        // An ease cut short (a drag takes the camera) goes back to regrouping on any change of zoom.
+        app.state.aheadTransition = { anchorOnly: true };
+        app.state.viewport.scale = 1.1;
+        at(ms + 68 * 16);
+        app.buildActiveMapMarkers(toScreen, false);
+        assert.equal(counts.buildMapMarkers - start - 1, during + 2, `${name}: an interrupted ease regroups for the zoom it stopped at`);
+      }
+    });
+  } finally {
+    app.state.aheadTransition = before;
+    app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  }
+});
+
+test("while the map's zoom glides to follow the walker the pins move with it but only regroup now and then, and settle at the final zoom", () => {
+  const before = app.state.headingUpScaleEasing;
+  try {
+    withRotatedMarkerFixture(({ rotated, at, counts, armed }) => {
+      for (const [name, toScreen, ms] of [["rotated", rotated, 0], ["flat", app.worldToScreen, 20000]]) {
+        const draw = () => app.buildActiveMapMarkers(toScreen, false);
+        app.dropProjectedMarkerCache();
+        app.state.headingUpScaleEasing = false;
+        app.state.viewport.scale = 2;
+        const start = counts.buildMapMarkers;
+        at(ms);
+        draw();
+        app.state.headingUpScaleEasing = true;
+        for (let frame = 1; frame <= 66; frame += 1) {
+          at(ms + frame * 16);
+          app.state.viewport.scale = 2 - frame / 100;
+          for (const marker of draw()) assert.deepEqual({ ...marker.screenPt }, { ...toScreen(marker.worldPt) }, `${name}: each pin stays on its ground`);
+        }
+        const during = counts.buildMapMarkers - start - 1;
+        assert.ok(during > 0 && during <= 8, `${name}: ${during} regroups over 66 frames of the glide`);
+        // The glide has converged: the latch drops and the zoom stays where its last frame left it.
+        app.state.headingUpScaleEasing = false;
+        at(ms + 67 * 16);
+        draw();
+        draw();
+        assert.equal(counts.buildMapMarkers - start - 1, during + 1, `${name}: regrouped once at the final zoom`);
+        // A latch left on (a drag took the camera mid-glide) only delays a new zoom's regroup until the trailing redraw.
+        app.dropProjectedMarkerCache();
+        app.state.headingUpScaleEasing = true;
+        at(ms + 2000);
+        draw();
+        const held = counts.buildMapMarkers;
+        app.state.viewport.scale = 1.1;
+        at(ms + 2016);
+        draw();
+        assert.equal(counts.buildMapMarkers, held, `${name}: not regrouped on the frame the zoom changed`);
+        const trailing = armed.at(-1);
+        at(ms + 2016 + trailing.ms);
+        trailing.fn();
+        draw();
+        assert.equal(counts.buildMapMarkers, held + 1, `${name}: regrouped for the zoom on screen`);
+      }
+    });
+  } finally {
+    app.state.headingUpScaleEasing = before;
+    app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  }
+});
 
 test("a rotated redraw after a slow build waits four times the build cost before regrouping again, not just 150 ms", () => {
   withRotatedMarkerFixture(({ rotated, turn, at, counts }) => {
@@ -7327,6 +7430,32 @@ test("without a compass heading the nearby list is ordered by plain distance", (
   assert.equal(app.headsUpSortedEntries(entries), entries, "and the memoized array is handed straight back");
 });
 
+test("turning with a long list shows the same rows as sorting all of it, scoring only the finds close enough to reach them", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.overviewFilters = ["trees"];
+  let seed = 11;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let i = 0; i < 400; i += 1) {
+    app.state.trees.push({ id: `t${i}`, commonName: `Tree ${i}`, ...makePoint(app, (next() - 0.5) * 0.008, (next() - 0.5) * 0.013) });
+  }
+  for (const heading of [0, 90, 200, 315]) {
+    app.state.compassHeading = heading;
+    app.syncNearbyListHeading();
+    const entries = app.overviewItemsForActiveFilter();
+    const origin = app.nearbyOrigin();
+    const full = Array.from(entries, (entry, index) => ({ entry, index, score: app.headsUpScore(entry, origin, app.nearbyListHeading()) }))
+      .sort((a, b) => (a.score - b.score) || (a.index - b.index));
+    withCountedCalls(["headsUpScore"], (counts) => {
+      const sorted = app.headsUpSortedEntries(entries);
+      const rows = (list) => Array.from(list).slice(0, app.state.nearestItemsCount).map((entry) => entry.item.id).join();
+      assert.equal(rows(sorted), rows(full.map((scored) => scored.entry)), `heading ${heading}: the rows of a full sort`);
+      assert.equal(new Set(sorted).size, entries.length, "nothing is lost from the list");
+      assert.ok(counts.headsUpScore < entries.length / 2, `${counts.headsUpScore} of ${entries.length} finds scored`);
+    });
+  }
+});
+
 test("heads-up ordering never mutates the memoized nearby item list the map also reads", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -10663,6 +10792,22 @@ test("settings form shows the app version", () => {
   assertHasElement(html, "span#appVersionDisplay", "settings form should include the version span for dynamic updates");
 });
 
+test("Settings > About credits OpenStreetMap for the map data and links to its copyright page", () => {
+  const html = app.settingsFormHtml();
+  const about = html.slice(html.indexOf(">About</h3>"));
+  assertShowsText(about, "Map data © OpenStreetMap contributors", "About should credit OpenStreetMap");
+  assertElementShowsText(about, 'p.settings-description a[href="https://www.openstreetmap.org/copyright"][target="_blank"]', "OpenStreetMap");
+});
+
+test("the privacy policy tells iPhone app users what Apple Health, locked-phone location, alerts, widgets and the Watch do", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assertElementShowsText(html, "h2#iphone-app", "The iPhone app");
+  for (const topic of ["Apple Health", "Location with your phone locked", "Notifications", "Widgets", "Apple Watch"]) {
+    assert.ok(queryHtmlAll(html, "li strong").some((el) => htmlNodeText(el) === topic), `the policy should cover ${topic}`);
+  }
+  assertShowsText(html, "it never reads your Health data", "the policy should say Health is write-only");
+});
+
 test("settings form's walking-time value is hidden from assistive tech in favour of the slider's own aria-valuetext", () => {
   resetData(app);
   app.state.userLocation = null;
@@ -11280,14 +11425,21 @@ test("the wheel stops at the walking-radius floor and shows the same limit notic
   setUpWheelNearby(app);
   const floor = app.walkingRadiusFloorMinutes(app.nearbyOrigin());
 
-  for (let i = 0; i < 30; i += 1) app.updateNearbyRadiusWheel(wheelEvent(-100));
-  assert.ok(app.state.walkingDistanceMinutes >= floor, "the ring never closes past its own contents");
-  assert.equal(app.state.walkingRadiusAtFloor, true, "scrolling past the floor should raise the notice");
+  // The ring glides by elapsed time, so the notches are spaced one frame apart on a clock the test drives: left on the
+  // wall clock, a fast machine's 1 ms between calls moves the ring too little to reach the floor.
+  withAppClock(({ at }) => {
+    for (let i = 0; i < 30; i += 1) {
+      at(i * 16);
+      app.updateNearbyRadiusWheel(wheelEvent(-100));
+    }
+    assert.ok(app.state.walkingDistanceMinutes >= floor, "the ring never closes past its own contents");
+    assert.equal(app.state.walkingRadiusAtFloor, true, "scrolling past the floor should raise the notice");
 
-  // The gesture ends on a timeout rather than a pointerup, and clears the transient notice.
-  app.endNearbyRadiusWheel();
-  assert.equal(app.state.walkingRadiusAtFloor, false);
-  assert.equal(app.state.wheelRadiusMinutes, null, "the next scroll starts from where the radius ended up");
+    // The gesture ends on a timeout rather than a pointerup, and clears the transient notice.
+    app.endNearbyRadiusWheel();
+    assert.equal(app.state.walkingRadiusAtFloor, false);
+    assert.equal(app.state.wheelRadiusMinutes, null, "the next scroll starts from where the radius ended up");
+  });
 });
 
 // Runs `run` with the named app functions replaced by counting wrappers (the originals still run)
@@ -11546,6 +11698,26 @@ test("backgrounding the page drops lost fingers and drag flags during a free pan
   assert.equal(app.state.multiTouchOccurred, false);
   app.endFreePan();
   app.state.freePanPivotRelease = null;
+});
+
+test("a pinch that spreads and carries its middle past the tap slop in one sample pans only by what is past it", () => {
+  setUpWheelNearby(app);
+  const landed = { x: 100, y: 100 };
+  const moved = { x: 160, y: 100 };
+  try {
+    app.startFreePanPinch("gesture", landed, 1);
+    assert.equal(app.state.freePanPinch.waiting, true, "sanity: resting fingers have not taken the map yet");
+    const slop = 10 * app.pixelRatio();
+    const ground = app.screenToWorld(landed.x + slop, landed.y);
+    app.applyFreePanPinch(1.5, moved);
+    const now = app.worldToScreen(ground);
+    assert.ok(Math.hypot(now.x - moved.x, now.y - moved.y) < 1e-6,
+      `the ground a slop along the way is under the fingers' middle, not ${Math.hypot(now.x - moved.x, now.y - moved.y)}px off`);
+  } finally {
+    app.endAllZoomGestures({ dropPointers: true });
+    app.endFreePan();
+    app.state.freePanPivotRelease = null;
+  }
 });
 
 test("a repeated gesturestart during a Safari free-pan pinch re-bases it from the current camera", () => {
@@ -21436,6 +21608,8 @@ test("the public /contribute page lists every rank with its threshold and its ow
     assert.ok(c[1].startsWith("/assets/home/") && fs.existsSync(path.join(__dirname, "..", c[1])), `${c[2]} picture is the page's own file`);
   }
   assert.ok(!/data\/icons\//.test(html), "the page does not reference the app's icons");
+  const fan = /<div class="coin-fan">([\s\S]*?)<\/div>/.exec(html)[1];
+  assert.equal(JSON.stringify([...fan.matchAll(/src="([^"]+)"/g)].map((m) => m[1])), JSON.stringify(cards.map((c) => c[1])), "the hero fan shows the same coins in the same order");
 });
 
 test("every rank's coin has all five sizes on disk and a picture that fails to load falls back to the generic coin", () => {
@@ -24903,6 +25077,7 @@ test("under reduced motion a coin earned draws no coin, glint, flip or spark, an
 
 test("a score the server moves by 10 because it paid a new adventure reward arrives with the treasure and a count up to the confirmed total", async () => {
   await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "tree:1": { id: "r1", status: "VERIFIED", ts: 1, adventure: true } })); // made on this device
     app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify([])); // the list has been fetched: nothing paid yet
     fx.setScore(3);
     app.pointsHudSync();
@@ -24914,6 +25089,21 @@ test("a score the server moves by 10 because it paid a new adventure reward arri
     assert.equal(fx.streams().length, 8);
     fx.land(1);
     fx.settle();
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("an adventure reward another device earned arrives quietly, with no chip or burst", async () => {
+  await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "tree:1": { id: "r1", status: "VERIFIED", ts: 1, counted: true, remote: true } }));
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify([]));
+    fx.setScore(3);
+    app.pointsHudSync();
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["r1"]));
+    fx.setScore(13, Date.now() + 1e9);
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), []);
+    assert.equal(fx.coins().length, 0);
     assert.equal(fx.shown(), "13");
   });
 });
@@ -26562,6 +26752,39 @@ test("a partial plaque set does not complete a collection, and a complete one is
   }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
 });
 
+test("plaques checked on another device complete a collection without a card, even when the places load later", () => {
+  const log = { "place:id:pq0": { id: "a", status: "OPEN_CONFIRMED", ts: 1, kind: "place", counted: true }, "place:id:pq1": { id: "b", status: "OPEN_CONFIRMED", ts: 1, kind: "place", counted: true, remote: true } };
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+    app.localStorage.setItem("ff-community-collections-v1", JSON.stringify({ earned: [] }));
+    app.badgeMomentWrite({ badges: [], rank: 0 });
+    app.badgeMomentCheck();
+    assert.deepEqual(plain(app.badgeMomentRead().badges), ["loughton-plaque-hunter", "plaque-completist"]);
+  }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
+});
+
+test("re-checking a tree in a patch another device already cleared shows no patch card", () => {
+  const trees = patchTrees();
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify(verifiedLog(trees)));
+    app.collectionsNoteReport("tree:102", { id: "n", status: "VERIFIED", ts: 2 }, { id: "r102", status: "VERIFIED", ts: 1, counted: true, remote: true });
+    assert.deepEqual(plain(app.collectionsPendingPatches()), []);
+    assert.equal(app.collectionPatchesRead().length, 5, "recorded as already cleared");
+  }, { trees });
+});
+
+test("a lock screen verify of a tree another device already verified shows no patch card", () => {
+  const trees = patchTrees();
+  withCollectionData(() => {
+    const log = verifiedLog(trees);
+    log["tree:102"] = { id: "r102", status: "VERIFIED", ts: 1, counted: true, remote: true };
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+    app.communityNoteLockScreenVerify({ id: "card", target: "tree:102", deviceId: app.communityDeviceId(), lat: trees[0].latitude, lon: trees[0].longitude, ts: 2 });
+    assert.deepEqual(plain(app.collectionsPendingPatches()), []);
+    assert.equal(app.collectionPatchesRead().length, 5, "recorded as already cleared");
+  }, { trees });
+});
+
 test("a storage that refuses writes does not throw during the seed or a patch celebration, and the card is not repeated in the page", () => {
   const trees = patchTrees();
   withCollectionData(() => {
@@ -26826,6 +27049,30 @@ test("badges are earned from the score and the local log, and the rest stay lock
   assert.equal(JSON.stringify(names({ verified: 0, confirmed: 0 })), JSON.stringify(["tree-finder", "place-spotter"]));
   assert.equal(JSON.stringify(names({ verified: 10, confirmed: 1 })), JSON.stringify(["first-check", "ten-checks", "second-opinion", "tree-finder", "place-spotter"]));
   assert.ok(app.communityBadges({ verified: 1, confirmed: 0 }, {}, day(3)).locked.length > 0);
+});
+
+test("place era: a sourced year names the reign it began in, with that reign's portrait", () => {
+  const src = (extra) => ({ basis: "b", source: "https://example.org/s", verifiedOn: "2026-01-01", ...extra });
+  const plain = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
+  const line = (era) => app.placeEraHistory({ era });
+  assert.deepEqual(plain(line(src({ year: 1933 }))), { line: "From 1933, in George V's reign.", icon: "monarch-george-v" });
+  assert.deepEqual(plain(line(src({ year: 1066 }))), { line: "From 1066, in William I's reign.", icon: "monarch-william-i" });
+  assert.equal(line(src({ year: 1649 })).line, "From 1649, during the Commonwealth, when England had no monarch.");
+  assert.equal(line(src({ year: 1649 })).icon, "monarch-oliver-cromwell");
+  assert.equal(line(src({ year: 1689 })).line, "From 1689, in the reign of William III and Mary II.");
+  assert.deepEqual(plain(line(src({ year: 2022 }))), { line: "From 2022, in Charles III's reign.", icon: "monarch-charles-iii" });
+  assert.equal(line(src({ year: 2021 })).icon, "monarch-elizabeth-ii");
+});
+
+test("place era: before 1066 or ancient shows the history scroll, and no reliable year shows nothing", () => {
+  assert.deepEqual(plain(app.placeEraHistory({ era: { year: 1065, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "From 1065.", icon: "history" });
+  assert.deepEqual(plain(app.placeEraHistory({ era: { ancient: true, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "Ancient site, from before 1066.", icon: "history" });
+  assert.equal(app.placeEraHistory({ era: { year: null, reason: "r", verifiedOn: "2026-01-01" } }), null);
+  assert.equal(app.placeEraHistory({}), null);
+  assert.equal(app.placeEraHistory(null), null);
+  assert.equal(app.reignForYear(1041), null);
+  assert.equal(app.reignForYear(null), null);
+  assert.equal(app.reignForYear(1066).icon, "monarch-william-i");
 });
 
 test("a streak counts days in a row, stays alive until a full day is missed, and ignores restored and feedback entries", () => {
@@ -29801,29 +30048,19 @@ test("grouping 25000 places by kind stays fast", () => {
 });
 
 
-test("the fill thinning counts only the footprint area that is on the screen, so one drifting off the edge does not thin the rest", () => {
-  const square = (x, y, size) => ({ polygons: [[{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }]] });
-  assert.equal(app.footprintVisibleArea([square(0, 0, 50)], 100, 100), 2500, "a footprint wholly on screen counts whole");
-  assert.equal(app.footprintVisibleArea([square(80, 80, 50)], 100, 100), 400, "one half off the corner counts only what shows");
-  assert.equal(app.footprintVisibleArea([square(500, 500, 50)], 100, 100), 0, "one wholly off screen counts nothing");
-  assert.equal(app.footprintFillShare(app.footprintVisibleArea([square(-1000, -1000, 1500)], 100, 100) / 10000), 0, "one that blankets the screen thins the fill away");
-});
-
 test("the outline on the light map is a darker shade of the kind's hue than its tint, and the dark map keeps the lifted tint", () => {
   const lum = (css) => { const [r, g, b] = css.startsWith("#") ? [1, 3, 5].map((i) => parseInt(css.slice(i, i + 2), 16)) : css.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   for (const kind of app.CLUSTER_KINDS) assert.ok(lum(app.clusterKindStroke(kind)) < lum(app.CLUSTER_KIND_COLOURS[kind]), `${kind}: the light outline is darker than its hue`);
 });
 
-test("on the light map every kind's outline holds 3:1 against the ground in the ring and 2:1 once dimmed outside it", () => {
+test("on the light map the opened cluster's outline holds 3:1 against the ground for every kind", () => {
   const ground = [236, 232, 222];
   const lum = (rgb) => { const f = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); };
   const ratio = (css, alpha) => { const rgb = css.match(/\d+/g).map(Number).map((c, i) => c * alpha + ground[i] * (1 - alpha)); return (lum(ground) + 0.05) / (lum(rgb) + 0.05); };
   for (const kind of app.CLUSTER_KINDS) {
-    const stroke = app.clusterKindStroke(kind);
-    assert.ok(ratio(stroke, app.FOOTPRINT_STROKE_ALPHA) >= 3, `${kind}: in the ring ${ratio(stroke, app.FOOTPRINT_STROKE_ALPHA).toFixed(2)}:1`);
-    assert.ok(ratio(stroke, app.footprintOutOfRingStrokeAlpha()) >= 2, `${kind}: out of the ring ${ratio(stroke, app.footprintOutOfRingStrokeAlpha()).toFixed(2)}:1`);
+    const r = ratio(app.clusterKindStroke(kind), app.FOOTPRINT_STROKE_ALPHA);
+    assert.ok(r >= 3, `${kind}: ${r.toFixed(2)}:1`);
   }
-  assert.equal(app.footprintOutOfRingStrokeAlpha(), app.FOOTPRINT_STROKE_ALPHA, "outside the ring the outlines are as strong as inside");
 });
 
 test("where two kinds' footprints overlap, the layer cuts the lower one out before painting the upper, so the ground is no darker than under one", () => {
@@ -29870,14 +30107,47 @@ test("where two kinds' footprints overlap, the layer cuts the lower one out befo
   assert.ok(layerAlpha <= Math.max(fills[1].alpha, fills[3].alpha) + 1e-9, "and is no darker than the stronger single footprint");
 });
 
-test("a zoomed-out map whose footprints blanket it keeps only their outlines, and a sparse one keeps its full faint fill", () => {
-  assert.equal(app.footprintFillShare(0.1), 1, "a sparse map keeps the full faint fill");
-  assert.equal(app.footprintFillShare(0.3), 1, "the fill is untouched up to its first threshold");
-  const half = app.footprintFillShare(0.5);
-  assert.ok(half > 0 && half < 1, `between the thresholds the fill fades (${half})`);
-  assert.ok(app.footprintFillShare(0.4) > app.footprintFillShare(0.6), "more cover, less fill");
-  assert.equal(app.footprintFillShare(0.75), 0, "outline only once the areas cover three quarters of the map");
-  assert.equal(app.footprintFillShare(1), 0);
+// What drawGroupFootprints paints for two clusters: every fill's and stroke's alpha, with each footprint covering `size` of a 100 px canvas.
+function paintedFootprints(size, expanded = null) {
+  const make = (ids) => app.buildMapMarkers({ tree: new Set(ids.map((id, i) => markerItem("tree", id, i * 6, 0).item)), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set() }, markerScreen)[0];
+  const lower = make(["l1", "l2", "l3"]), upper = make(["u1", "u2", "u3"]);
+  const square = [{ x: 0, y: 0 }, { x: size, y: 0 }, { x: size, y: size }, { x: 0, y: size }];
+  const painted = { fill: [], stroke: [] };
+  const state = { globalAlpha: 1 };
+  const ctx = new Proxy({}, {
+    get(_, key) {
+      if (key === "canvas") return { width: 100, height: 100 };
+      if (key in state) return state[key];
+      if (key === "getTransform") return undefined; // no offscreen layer: every fill lands here
+      return () => { if (painted[key]) painted[key].push(state.globalAlpha); };
+    },
+    set(_, key, value) { state[key] = value; return true; },
+  });
+  const original = app.swapGlobalFunction("markerFootprints", () => [lower, upper].map((marker) => ({ marker, points: square, polygons: [square] })));
+  app.state.clusterExpanded = expanded === null ? null : [lower, upper][expanded];
+  try {
+    app.drawGroupFootprints(ctx, [lower, upper], [lower, upper], 1, false, markerScreen, {});
+  } finally {
+    app.state.clusterExpanded = null;
+    app.swapGlobalFunction("markerFootprints", original);
+  }
+  return painted;
+}
+
+test("an unopened cluster's footprint is a soft fill with no outline, however much of the map the footprints cover", () => {
+  for (const size of [20, 100]) {
+    const painted = paintedFootprints(size);
+    assert.deepEqual(painted.stroke, [], `no outline (footprints ${size}px on a 100px map)`);
+    assert.equal(painted.fill.length, 2, "each cluster still shows the ground it covers");
+    assert.ok(painted.fill.every((a) => a > 0 && a <= 0.1), `softly (${painted.fill})`);
+  }
+});
+
+test("the opened cluster's footprint keeps a clear outline and a stronger fill, and it alone is outlined", () => {
+  const painted = paintedFootprints(40, 1);
+  assert.equal(painted.stroke.length, 1, "one outline");
+  assert.ok(painted.stroke[0] >= 0.8, `clear (${painted.stroke[0]})`);
+  assert.ok(painted.fill[1] > painted.fill[0], `its fill is stronger (${painted.fill})`);
 });
 
 test("a footprint's outline skips the edges cut along a cell seam or a neighbour's face, and keeps the edges on the hull", () => {
@@ -30796,7 +31066,7 @@ test("walking near town trees fetches only the cells the ring touches, never the
   });
 });
 
-test("a ring well away from the four towns asks for no town tree file", async () => {
+test("a ring well away from the six towns asks for no town tree file", async () => {
   const fetched = [];
   await withTownTreeData(fetched, async () => {
     app.townTreeEntriesWithin(51.70, 0.05, 400);
@@ -31697,16 +31967,28 @@ test("a second report of a place whose reply was lost has its comment erased", a
   });
 });
 
+test("a second report of a place whose reply was lost is erased even if the app never sends it again", async () => {
+  await withLostReply({ openIssue: someoneElsesPlace(), photo: true }, async ({ handler, erase, extra }) => {
+    assert.equal((await handler(placeCheckEvent(extra))).statusCode, 502);
+    const { summary, github } = await erase();
+    assert.deepEqual(summary.issues.redacted, [7]);
+    assert.equal(github.issues[7].comments[0].body, communityDelete.REDACTED_BODY);
+    assert.deepEqual(summary.issues.photosToCheck, []);
+  });
+});
+
 test("sending someone else's request id records nothing against the sender", async () => {
   for (const openIssue of [null, someoneElsesPlace()]) {
     await withLostReply({ openIssue }, async ({ handler, store, extra }) => {
       const event = openIssue ? placeCheckEvent : feedbackEvent;
       await handler(event(extra));
+      const before = ["issues/", "mine/", "refs/"].flatMap((prefix) => keysWith(store, prefix));
       const attacker = await handler(event({ ...extra, deviceId: OTHER_B1 }));
       assert.equal(JSON.parse(attacker.body).duplicate, true);
-      assert.deepEqual(keysWith(store, "issues/"), []);
-      assert.deepEqual(keysWith(store, "mine/"), []);
-      assert.deepEqual(keysWith(store, "refs/"), []);
+      // Only what the first sender's own lost send left behind (a lost comment's issue number is known).
+      assert.deepEqual(["issues/", "mine/", "refs/"].flatMap((prefix) => keysWith(store, prefix)), before);
+      assert.deepEqual(keysWith(store, `issues/${OTHER_B1}/`), []);
+      assert.deepEqual(keysWith(store, `mine/${OTHER_B1}`), []);
     });
   }
 });
@@ -31731,6 +32013,707 @@ test("a comment GitHub accepted but answered with a server error is erased along
     assert.deepEqual([...summary.issues.redacted].sort((a, b) => a - b), [7, 41]);
     assert.deepEqual(summary.issues.photosToCheck, []);
   });
+});
+
+// The Nearby list under a fast turn: the clock and the trailing timer are driven by hand.
+let headingClockRuns = 0;
+function withHeadingClock(run) {
+  const clock = app.performance;
+  const realNow = clock.now;
+  // Each test starts well after the last one, as the page's monotonic clock would.
+  headingClockRuns += 1;
+  let now = Date.now() + headingClockRuns * 1e6;
+  const timers = [];
+  const renders = [];
+  clock.now = () => now;
+  const realSet = app.swapGlobalFunction("setTimeout", (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; });
+  const realSelect = app.swapGlobalFunction("selectOverview", () => renders.push({ at: now, heading: app.state.nearbyListHeading }));
+  const advance = (ms) => {
+    const end = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      timers.splice(timers.indexOf(due), 1);
+      now = due.at;
+      due.fn();
+    }
+    now = end;
+  };
+  const turnTo = (heading) => { app.state.compassHeading = heading; app.refreshNearbyListForHeading(); };
+  try {
+    resetData(app);
+    app.state.userLocation = makePoint(app, 0, 0);
+    run({ advance, turnTo, renders, timers });
+  } finally {
+    advance(10000);
+    clock.now = realNow;
+    app.swapGlobalFunction("setTimeout", realSet);
+    app.swapGlobalFunction("selectOverview", realSelect);
+  }
+}
+
+test("turning quickly re-orders the Nearby list at most once every 400ms and ends on the final heading", () => {
+  withHeadingClock(({ advance, turnTo, renders, timers }) => {
+    turnTo(0);
+    assert.equal(renders.length, 1, "the first turn after a quiet spell is immediate");
+    // 4 seconds of fast turning: 30 degrees every 100ms.
+    for (let step = 1; step <= 40; step += 1) {
+      advance(100);
+      turnTo((step * 30) % 360);
+    }
+    advance(1000);
+    for (let i = 1; i < renders.length; i += 1) {
+      assert.ok(renders[i].at - renders[i - 1].at >= 400, `re-sorts ${renders[i].at - renders[i - 1].at}ms apart`);
+    }
+    assert.ok(renders.length <= 12, `${renders.length} re-sorts in 4s of turning`);
+    assert.equal(renders.at(-1).heading, (40 * 30) % 360, "the list ends ordered by where the reader now faces");
+    assert.equal(timers.length, 0, "nothing is left waiting");
+  });
+});
+
+test("a turn after a quiet spell re-orders the Nearby list at once, and a turn taken back waits for nothing", () => {
+  withHeadingClock(({ advance, turnTo, renders, timers }) => {
+    turnTo(0);
+    advance(2000);
+    turnTo(90);
+    assert.equal(renders.length, 2);
+    advance(100);
+    turnTo(180);
+    turnTo(95);
+    advance(1000);
+    assert.equal(renders.length, 2, "facing the listed way again by the time it is due, nothing is re-drawn");
+    assert.equal(timers.length, 0);
+  });
+});
+
+test("a re-sort still waiting when the reader leaves the Nearby list does not redraw over the screen they went to", () => {
+  withHeadingClock(({ advance, turnTo, renders }) => {
+    turnTo(0);
+    advance(100);
+    turnTo(90);
+    app.state.selected = { type: "tree", item: { id: "t", ...makePoint(app, 0.001, 0) } };
+    advance(1000);
+    assert.equal(renders.length, 1);
+  });
+  app.state.selected = null;
+});
+
+test("walking about well inside the forest does not measure the whole outline again on every GPS fix", () => {
+  resetData(app);
+  useSmallForest(app);
+  let measured = 0;
+  const real = app.swapGlobalFunction("getMinDistanceToRing", (...args) => { measured += 1; return real(...args); });
+  try {
+    for (let step = 0; step < 50; step += 1) withRealFix(app, 51.6672 + step * 0.00002, 0.0375);
+    assert.equal(app.isFarFromForest(), false);
+    assert.equal(measured, 1, `${measured} full measurements for 50 fixes within a few hundred metres`);
+  } finally {
+    app.swapGlobalFunction("getMinDistanceToRing", real);
+  }
+});
+
+test("walking away from the forest and back still changes the far-away verdict at the 1,250 m line", () => {
+  resetData(app);
+  useSmallForest(app);
+  const north = 51.668;
+  const at = (metres) => { withRealFix(app, north + metres / 111320, 0.0375); return app.isFarFromForest(); };
+  for (let metres = 0; metres <= 3000; metres += 10) {
+    assert.equal(at(metres), app.distanceToForestMetres(north + metres / 111320, 0.0375) > app.FAR_FROM_FOREST_METRES, `walking out, ${metres} m`);
+  }
+  for (let metres = 3000; metres >= 0; metres -= 10) {
+    assert.equal(at(metres), app.distanceToForestMetres(north + metres / 111320, 0.0375) > app.FAR_FROM_FOREST_METRES, `walking back, ${metres} m`);
+  }
+});
+
+test("a newly loaded forest outline is measured afresh", () => {
+  resetData(app);
+  useSmallForest(app);
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.isFarFromForest(), false);
+  app.state.layers = [{ key: "forest", data: { features: [{ geometry: { type: "Polygon", coordinates: [[[0.2, 51.75], [0.201, 51.75], [0.201, 51.751], [0.2, 51.75]]] } }] } }];
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.isFarFromForest(), true);
+});
+
+test("the framing search for a picked place ends even when the camera scale is not a number, so the page cannot hang", () => {
+  resetData(app);
+  for (const scales of ["NaN, 1", "1, NaN", "NaN, NaN", "Infinity, 1"]) {
+    assert.doesNotThrow(() => app.runWithTimeout(
+      `wideFramingViewport({ x: 0, y: 0 }, { x: 1000, y: 1000 }, { x: 50, y: 50 }, 50, { x: 0, y: 0, width: 100, height: 100 }, ${scales})`,
+      2000,
+    ), `scales ${scales}`);
+  }
+});
+
+// A forest outline that failed to download lands as an empty layer (js/loader.js): there is nothing to measure against.
+function useFailedForestOutline(app) {
+  app.state.layers = [{ key: "forest", data: { type: "FeatureCollection", features: [] } }];
+}
+
+test("a forest outline that failed to download does not put a visitor standing in the forest far from it", () => {
+  resetData(app);
+  useFailedForestOutline(app);
+  assert.equal(app.distanceToForestMetres(51.6675, 0.0375), null, "there is no outline to measure from");
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.isFarFromForest(), false);
+  withRealFix(app, 51.508, -0.1281);
+  assert.equal(app.isFarFromForest(), true, "many miles away is still far, outline or not");
+});
+
+test("Find my nearest tree still gets an answer when the forest outline failed to download", () => {
+  resetData(app);
+  useFailedForestOutline(app);
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.runWithTimeout("betaTreeWishFromFix()", 1000), app.state.userLocation, "with no tree near to settle it, the fix itself is used");
+});
+
+// The frames the app asks for are held here until the test runs them.
+function withHeldFrames(run) {
+  const queue = new Map();
+  let lastId = 5000;
+  const realRequest = app.swapGlobalFunction("requestAnimationFrame", (callback) => { lastId += 1; queue.set(lastId, callback); return lastId; });
+  const realCancel = app.swapGlobalFunction("cancelAnimationFrame", (id) => { queue.delete(id); });
+  const runFrame = () => {
+    const due = [...queue.values()];
+    queue.clear();
+    due.forEach((callback) => callback(app.performance.now()));
+  };
+  try {
+    run({ queue, runFrame });
+  } finally {
+    app.releaseStrandedAnimationFrames();
+    app.swapGlobalFunction("requestAnimationFrame", realRequest);
+    app.swapGlobalFunction("cancelAnimationFrame", realCancel);
+    resetHeadingSource(app);
+  }
+}
+
+// A loop whose requested frame will never run: its handle stays parked and the request goes overdue.
+function strandFrame(loop, handle) {
+  app.state[loop] = handle;
+  app.state[`${loop}RequestedAt`] = app.performance.now() - (app.ANIMATION_FRAME_WEDGED_MS + 1000);
+}
+
+for (const [source, reading] of [
+  ["the phone's own compass events", "onDeviceOrientation({ type: \"deviceorientationabsolute\", alpha: 270, absolute: true })"],
+  ["the iPhone app's native heading", "onNativeHeading({ accuracy: 5, trueHeading: 90 })"],
+]) {
+  test(`a new direction from ${source} restarts a map and compass left still by a dropped frame`, () => {
+    resetData(app);
+    resetHeadingSource(app);
+    withHeldFrames(({ runFrame }) => {
+      strandFrame("animationFrame", 42);
+      strandFrame("compassAnimationFrame", 43);
+      app.runWithTimeout(reading, 1000);
+      runFrame();
+      assert.notEqual(app.state.animationFrame, 42, "the map can paint again");
+      assert.notEqual(app.state.compassAnimationFrame, 43, "and the compass turns again");
+    });
+  });
+}
+
+test("many direction readings while a frame is overdue ask for only one extra look", () => {
+  resetData(app);
+  resetHeadingSource(app);
+  withHeldFrames(({ queue, runFrame }) => {
+    strandFrame("animationFrame", 42);
+    strandFrame("compassAnimationFrame", 43);
+    for (let i = 0; i < 30; i += 1) app.runWithTimeout("onNativeHeading({ accuracy: 5, trueHeading: 90 })", 1000);
+    assert.equal(queue.size, 1);
+    runFrame(); // the look itself, so the next test's reading can ask for one
+  });
+});
+
+// Each loop that only its own frame keeps going: how it starts, and what running again does.
+const DEMAND_LOOPS = [
+  ["the camera refit waiting its turn", "alignHeadingUpNavigationViewport", () => app.deferAnimatedNearbyRefit({ animate: true })],
+  ["the location dot gliding to a new fix", "advanceLocationGlide", () => { app.state.locationGlide = {}; app.ensureLocationGlideLoop(); }],
+  ["the zoom settling while the compass calibrates", "navigationAnchorActive", () => { app.state.compassHeading = null; app.startCalibrationViewportSync(); }],
+];
+
+for (const [what, work, start] of DEMAND_LOOPS) {
+  for (const [how, recover] of [
+    ["the watchdog", () => assert.equal(app.recoverWedgedAnimationFrames(app.performance.now() + 60000), true)],
+    ["coming back to the app", () => app.releaseStrandedAnimationFrames()],
+  ]) {
+    test(`${what} carries on after its frame is dropped, once ${how} looks`, () => {
+      resetData(app);
+      resetHeadingSource(app);
+      withHeldFrames(({ queue, runFrame }) => {
+        let ran = 0;
+        const real = app.swapGlobalFunction(work, () => { ran += 1; return false; });
+        const draw = app.swapGlobalFunction("requestDraw", () => {}); // only the loop's own frame may do the work
+        try {
+          start();
+          queue.clear(); // the frame never runs
+          recover();
+          runFrame();
+          assert.equal(ran, 1);
+        } finally {
+          app.swapGlobalFunction(work, real);
+          app.swapGlobalFunction("requestDraw", draw);
+          app.stopCalibrationViewportSync();
+          app.state.locationGlide = null;
+          runFrame();
+        }
+      });
+    });
+  }
+}
+
+test("the watchdog leaves a waiting camera refit and location glide whose frames are not overdue", () => {
+  resetData(app);
+  resetHeadingSource(app);
+  withHeldFrames(({ queue, runFrame }) => {
+    const real = app.swapGlobalFunction("alignHeadingUpNavigationViewport", () => false);
+    try {
+      app.deferAnimatedNearbyRefit({ animate: true });
+      app.state.locationGlide = {};
+      app.ensureLocationGlideLoop();
+      const waiting = [...queue.keys()];
+      strandFrame("animationFrame", 42);
+      app.recoverWedgedAnimationFrames();
+      for (const id of waiting) assert.ok(queue.has(id), "still the same request");
+    } finally {
+      app.state.locationGlide = null;
+      runFrame();
+      app.swapGlobalFunction("alignHeadingUpNavigationViewport", real);
+    }
+  });
+});
+
+test("restarting a compass left still by a dropped frame leaves a camera move that is still running", () => {
+  resetData(app);
+  withHeldFrames(() => {
+    strandFrame("compassAnimationFrame", 43);
+    const move = { scale: 1, tx: 10, ty: 20 };
+    app.state.viewportAnimationFrame = 11;
+    app.state.viewportAnimationFrameRequestedAt = app.performance.now();
+    app.state.viewportAnimationTo = move;
+    assert.equal(app.recoverWedgedAnimationFrames(), true);
+    assert.notEqual(app.state.compassAnimationFrame, 43);
+    assert.equal(app.state.viewportAnimationFrame, 11);
+    assert.equal(app.state.viewportAnimationTo, move, "the camera still lands where it was going");
+    app.state.viewportAnimationTo = null;
+  });
+});
+
+test("a camera move whose frame is only late because the page was busy is not cut short by a direction reading", () => {
+  resetData(app);
+  resetHeadingSource(app);
+  withHeldFrames(({ queue, runFrame }) => {
+    const move = { scale: 1, tx: 10, ty: 20 };
+    // The frame is still queued and about to run: it was asked for long ago only because the page was busy since.
+    queue.set(11, () => { app.state.viewportAnimationFrameRequestedAt = app.performance.now(); });
+    strandFrame("viewportAnimationFrame", 11);
+    app.state.viewportAnimationTo = move;
+    // The compass loop is running, so the reading starts no second one.
+    app.state.compassAnimationFrame = 43;
+    app.state.compassAnimationFrameRequestedAt = app.performance.now();
+    app.runWithTimeout("onNativeHeading({ accuracy: 5, trueHeading: 90 })", 1000);
+    assert.ok([...queue.keys()].some((id) => id !== 11), "the reading queued a look behind the late frame");
+    runFrame();
+    assert.equal(app.state.viewportAnimationTo, move);
+    app.state.viewportAnimationTo = null;
+  });
+});
+
+// --- Leading zeros: a tag is printed "04404" on the tree and stored as 4404 in the register ---
+
+const zeroDevice = (letter) => `device-${letter.repeat(4)}_padpadpadpadpadpadpadpad`;
+const zeroTreeReport = (tagNumber, letter, overrides = {}) => communityReport({
+  status: "NEW_TREE", target: undefined, tagNumber, accuracy: 8, deviceId: zeroDevice(letter), ...overrides,
+});
+
+test("a tag typed with its printed leading zeros is recognised as the tree already on the map", () => {
+  const app = loadAppForTests();
+  app.state.trees = [{ recordNumber: 9, tagNumber: "4404", commonName: "Beech" }];
+  assert.equal(app.communityKnownTreeForTag("04404")?.recordNumber, 9);
+  assert.equal(app.communityKnownTreeForTag(" 004404 ")?.recordNumber, 9);
+  assert.equal(app.communityKnownTreeForTag("44040"), undefined);
+  assert.equal(app.communityTagUnusable("0000"), true, "zeros alone name no tree");
+  assert.equal(app.findTreeByHashKey("04404")?.recordNumber, 9, "an old-style link with the zero opens it");
+});
+
+test("searching a tag with its printed leading zeros finds the tree", () => {
+  const app = loadAppForTests();
+  app.state.trees = [{ recordNumber: 9, tagNumber: "4404", commonName: "Beech", latitude: 51.65, longitude: 0.04 }];
+  for (const query of ["04404", "004404", "beech 04404", "0440"]) {
+    assert.equal(app.searchMapFeatures(query)[0]?.item.recordNumber, 9, query);
+  }
+  assert.equal(app.searchMapFeatures("04405").length, 0);
+});
+
+test("two walkers who type the same new tag with and without leading zeros found one tree", () => {
+  const state = communityConsensus.computeCommunityState([zeroTreeReport("04821", "a"), zeroTreeReport("4821", "b")]);
+  assert.deepEqual(Object.keys(state.overlay), ["new:tree:tag:4821"]);
+  assert.equal(state.overlay["new:tree:tag:4821"].s, "new-confirmed");
+  assert.equal(state.overlay["new:tree:tag:4821"].tag, "4821");
+});
+
+test("a new tree whose zero-padded tag the register already holds earns no register reward", () => {
+  const register = { hasRecord: () => true, record: () => null, hasTag: (tag) => tag === "4821" };
+  const absent = { ...register, hasTag: () => false };
+  const report = zeroTreeReport("04821", "a", { ts: 1 });
+  assert.equal(communityValidation.validateAgainstRegister([report], register, 1000, register).length, 0);
+  const [paid] = communityValidation.validateAgainstRegister([report], register, 1000, absent);
+  assert.equal(paid.target, "new:tree:tag:4821");
+});
+
+test("coins already paid under a zero-padded tag are not paid a second time", () => {
+  const { mergePaidCoins } = require("../netlify/functions/lib/community-coins");
+  const device = zeroDevice("a");
+  const stored = [{ d: device, k: "newTree|new:tree:tag:04821", p: 1, n: 1 }, { d: device, k: "register|new:tree:tag:04821|NEW_TREE", p: 10, n: 1 }];
+  const state = communityConsensus.computeCommunityState(
+    [zeroTreeReport("04821", "a")],
+    [{ kind: "register", deviceId: device, target: "new:tree:tag:04821", status: "NEW_TREE" }],
+  );
+  const merged = mergePaidCoins(stored, state.paidItems, (id) => id);
+  assert.equal(merged.reduce((total, entry) => total + entry.p, 0), 11);
+});
+
+test("a device's own log keeps one entry for a new tree however many zeros its reports typed", () => {
+  const app = loadAppForTests();
+  const local = { "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1, name: "Tree 04821" } };
+  const merged = app.communityMergeRemoteReports(local, [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }]).local;
+  assert.deepEqual(Object.keys(merged), ["new:04821"]);
+});
+
+test("a device holding both spellings of a tag keeps each report once when the log refreshes", () => {
+  const app = loadAppForTests();
+  const local = {
+    "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1, name: "Tree 04821" },
+    "new:4821": { id: "report-zero-0002", status: "NEW_TREE", ts: 2, name: "Tree 4821" },
+  };
+  const merged = app.communityMergeRemoteReports(local, [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }]).local;
+  assert.deepEqual(Object.values(merged).map((entry) => entry.id).sort(), ["report-zero-0001", "report-zero-0002"]);
+});
+
+test("restoring a report typed without the zero does not add a second row beside the device's own", async () => {
+  const app = loadAppForTests({ localStorage: { "ff-community-local-v1": JSON.stringify({ "new:04821": { id: "report-zero-0001", status: "NEW_TREE", ts: 1 } }) } });
+  app.navigator.onLine = true;
+  app.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => ({ generatedAt: 1, reports: [{ id: "report-zero-0002", kind: "tree", status: "NEW_TREE", tagNumber: "4821", ts: 2 }] }) }));
+  await app.communityAdoptServerReports("restored-device-1");
+  assert.deepEqual(Object.keys(app.communityReadLocal()), ["new:04821"]);
+});
+
+// Account deletion holds against a report being filed, or retried, while or after its device is deleted.
+const { writeDeviceTombstones: tombstoneDevices } = require("../netlify/functions/lib/deleted-devices");
+const namesDevice = (store) => ["refs/", "issues/", "mine/", "photo-unfiled/"].flatMap((prefix) => keysWith(store, prefix));
+
+test("no kind of report from a deleted device reaches GitHub or the store, a retry of a lost reply included", async () => {
+  await withReportFiler(newIssue, async ({ handler, store, photos, posts }) => {
+    // The entry check reads the same store in production; the helper gives the limiter its own.
+    require("../netlify/functions/report-missing-data").setRateLimitStore(store);
+    await tombstoneDevices(store, [ERASED_A1]);
+    for (const event of [
+      feedbackEvent(withPhoto),
+      feedbackEvent({ ...withPhoto, reportType: "missing-from-nearby" }),
+      feedbackEvent({ ...withPhoto, reportType: "location-issue" }),
+      placeCheckEvent(withPhoto),
+      placeCheckEvent({ ...withPhoto, placeCheck: { status: "NEW_PLACE", key: "new:51.6,0.0", name: "Hut", category: "Other" } }),
+    ]) {
+      const refused = await handler(event);
+      assert.equal(refused.statusCode, 410);
+      assert.equal(JSON.parse(refused.body).deviceDeleted, true);
+    }
+    assert.deepEqual(posts, []);
+    assert.equal(photos.size, 0);
+    assert.deepEqual(namesDevice(store), []);
+  });
+});
+
+test("a device deleted while GitHub loses or fails its report leaves no record or unfiled photo behind", async () => {
+  const openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
+  for (const [name, issue, lost] of [
+    ["failed comment, new issue filed", openIssue, (url) => (url.endsWith("/comments") ? jsonResponse(502, {}) : newIssue())],
+    ["lost issue reply", null, lostPost],
+  ]) {
+    let store;
+    const respond = async (url) => {
+      await tombstoneDevices(store, [ERASED_A1]);
+      return lost(url);
+    };
+    respond.openIssue = issue;
+    await withReportFiler(respond, async (filer) => {
+      store = filer.store;
+      await filer.handler(placeCheckEvent(withPhoto));
+      assert.deepEqual(namesDevice(store), [], name);
+      if (!issue) assert.equal(filer.photos.size, 0, name);
+    });
+  }
+});
+
+// A report GitHub accepts while its account is being deleted: records are written first and the deletion checked
+// afterwards, so either the deletion finds them or the report takes itself back out.
+const { setDeployStamp: stampDeploy } = require("../netlify/functions/lib/deploy-context");
+
+// Runs `run` with GitHub answering for one new issue (#41) and an open place issue (#7) that is someone else's.
+// `tombstoneOn` says when the deletion lands: "github" (during the POST) or "records" (as the records are written).
+async function withReportDuringDeletion({ tombstoneOn, comment = null, production = true }, run) {
+  let filer;
+  let commented = "";
+  const respond = async (url) => {
+    const post = filer.posts.at(-1);
+    const creating = post.body && (url.endsWith("/issues") || url.endsWith("/comments"));
+    if (creating && tombstoneOn === "github") await tombstoneDevices(filer.store, [ERASED_A1]);
+    if (url.endsWith("/comments") && post.body) { commented = post.body.body; return comment ? comment() : jsonResponse(201, { id: 9 }); }
+    if (url.endsWith("/issues")) return newIssue();
+    if (url.includes("/comments?")) return jsonResponse(200, commented ? [{ id: 9, body: commented }] : []);
+    if (url.endsWith("/issues/41")) return jsonResponse(200, { number: 41, body: filer.posts.find((p) => p.url.endsWith("/issues")).body.body });
+    if (url.endsWith("/issues/7")) return jsonResponse(200, { number: 7, body: filedBy(OTHER_B1) });
+    return jsonResponse(200, {});
+  };
+  if (comment !== null) respond.openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  stampDeploy(production ? { production: true } : null);
+  try {
+    await withReportFiler(respond, async (loaded) => {
+      filer = loaded;
+      if (tombstoneOn === "records") {
+        const put = filer.store.put;
+        filer.store.put = async (key, value) => {
+          if (key.startsWith("refs/") || key.startsWith("photo-unfiled/")) await tombstoneDevices(filer.store, [ERASED_A1]);
+          return put.call(filer.store, key, value);
+        };
+      }
+      await run(filer, warnings);
+    });
+  } finally {
+    console.warn = warn;
+    stampDeploy(null);
+  }
+}
+
+for (const tombstoneOn of ["github", "records"]) {
+  test(`a report filed while its account is deleted (${tombstoneOn}) is redacted, keeps no photo or record, and says it was not sent`, async () => {
+    await withReportDuringDeletion({ tombstoneOn }, async ({ handler, store, photos, posts }) => {
+      const answer = await handler(feedbackEvent(withPhoto));
+      assert.equal(answer.statusCode, 410);
+      assert.equal(JSON.parse(answer.body).deviceDeleted, true);
+      const edit = posts.find((p) => p.url.endsWith("/issues/41") && p.body);
+      assert.equal(edit.body.state, "closed");
+      assert.doesNotMatch(edit.body.body, /tag is hard to read/);
+      assert.equal(photos.size, 0);
+      assert.deepEqual(namesDevice(store), []);
+    });
+  });
+}
+
+// Ordinary reads of a record just written can still answer "missing"; `getLatest` and atomic updates see it.
+function lagBehind(store) {
+  const get = store.get.bind(store);
+  const put = store.put.bind(store);
+  const lagging = (key) => key.startsWith("issues/") || key.startsWith("mine/");
+  store.getLatest = get;
+  store.update = async (key, fn) => { const next = await fn(await get(key)); await put(key, next); return next; };
+  store.get = store.getStrict = async (key) => (lagging(key) ? null : get(key));
+}
+
+test("a report taken back while ordinary reads still lag leaves nothing behind and keeps an earlier report's record", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "records" }, async ({ handler, store }) => {
+    lagBehind(store);
+    assert.equal((await handler(feedbackEvent(withPhoto))).statusCode, 410);
+    assert.deepEqual(namesDevice(store), []);
+  });
+  await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(201, { id: 9 }) }, async ({ handler, store }) => {
+    await store.put(`issues/${ERASED_A1}/7`, { ts: 1, photos: ["earlier.jpg"] });
+    lagBehind(store);
+    assert.equal((await handler(placeCheckEvent(withPhoto))).statusCode, 410);
+    store.get = store.getLatest;
+    assert.deepEqual((await store.get(`issues/${ERASED_A1}/7`))?.photos, ["earlier.jpg"]);
+    assert.deepEqual(keysWith(store, `mine/${ERASED_A1}`), []);
+  });
+});
+
+test("a comment filed while its account is deleted is redacted, or left for a person where it cannot be edited", async () => {
+  for (const production of [true, false]) {
+    await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(201, { id: 9 }), production }, async ({ handler, store, photos, posts }, warnings) => {
+      const answer = await handler(placeCheckEvent(withPhoto));
+      assert.equal(answer.statusCode, 410);
+      const edit = posts.find((p) => p.url.endsWith("/issues/comments/9"));
+      assert.equal(Boolean(edit), production);
+      if (!production) assert.match(warnings.join("\n"), /\[account-delete\] check by hand.*"pending":\[7\]/);
+      assert.equal(photos.size, 0);
+      assert.deepEqual(namesDevice(store), []);
+    });
+  }
+});
+
+test("a comment answered with a server error while its account is deleted files no second, new issue", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(502, {}), production: false }, async ({ handler, store, photos, posts }, warnings) => {
+    assert.equal((await handler(placeCheckEvent(withPhoto))).statusCode, 410);
+    assert.equal(posts.filter((p) => p.url.endsWith("/issues") && p.body).length, 0);
+    assert.match(warnings.join("\n"), /check by hand.*"pending":\[7\]/);
+    assert.equal(photos.size, 0);
+    assert.deepEqual(namesDevice(store), []);
+  });
+});
+
+test("a filed report whose deleted-account check cannot be read is logged by number to check by hand", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "never" }, async (filer, warnings) => {
+    let filed = false;
+    const reach = global.fetch;
+    global.fetch = async (url, options) => { if (String(url).endsWith("/issues")) filed = true; return reach(url, options); };
+    for (const method of ["get", "getStrict", "getLatest"]) {
+      const read = filer.store[method];
+      if (read) filer.store[method] = async (key) => { if (filed && key.startsWith("deleted-device/")) throw new Error("store down"); return read.call(filer.store, key); };
+    }
+    assert.equal((await filer.handler(feedbackEvent(withPhoto))).statusCode, 200);
+    assert.match(warnings.join("\n"), /\[account-delete\] check by hand.*"pending":\[41\]/);
+  });
+});
+
+for (const failing of ["write", "read"]) {
+  test(`a report taken back after its issue record could not be ${failing === "write" ? "written" : "read"} leaves an earlier report's record`, async () => {
+    await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(201, { id: 9 }), production: false }, async (filer) => {
+      const key = `issues/${ERASED_A1}/7`;
+      await filer.store.put(key, { ts: 1, photos: ["aaaa-1111.jpg"] });
+      let broken = true;
+      const methods = failing === "write" ? ["put", "update"] : ["get", "getStrict"];
+      for (const method of methods) {
+        const real = filer.store[method];
+        if (!real) continue;
+        filer.store[method] = async (k, ...rest) => {
+          // The first touch only: the take-back that follows can read and write again.
+          if (broken && k === key) { broken = false; throw new Error("store down"); }
+          return real.call(filer.store, k, ...rest);
+        };
+      }
+      assert.equal((await filer.handler(placeCheckEvent(withPhoto))).statusCode, 410);
+      assert.deepEqual((await filer.store.get(key))?.photos, ["aaaa-1111.jpg"]);
+    });
+  });
+}
+
+test("an account deleted just as a lost report's photo is noted leaves neither the photo nor the note", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "records" }, async (filer) => {
+    const reach = global.fetch;
+    global.fetch = async (url, options) => { if (String(url).endsWith("/issues")) throw new Error("socket hang up"); return reach(url, options); };
+    await filer.handler(feedbackEvent(withPhoto));
+    assert.equal(filer.photos.size, 0);
+    assert.deepEqual(namesDevice(filer.store), []);
+  });
+});
+
+// The live Nofence feed gives each collar a position and a type, and no serial number.
+const LIVE_COWS_FEED = {
+  collars: [
+    { type: "cattle", position: { type: "Point", coordinates: [0.07701, 51.6393] } },
+    { type: "cattle", position: { type: "Point", coordinates: [0.07500, 51.6405] } },
+  ],
+  pastures: [],
+};
+
+function loadLiveCows(payload = LIVE_COWS_FEED) {
+  const { cows, pastures } = app.normalizeCowApiData(payload);
+  app.applyCowData(cows, pastures, Date.now(), { persist: false });
+}
+
+function stopCowTicker() {
+  if (app.state.cowDetailTimerId != null) clearInterval(app.state.cowDetailTimerId);
+  app.state.cowDetailTimerId = null;
+}
+
+test("a live cow with no serial number is called 'Cow' in search and on its own screen, and the one picked is the one opened", () => {
+  resetData(app);
+  resetRouter(app);
+  app.state.layers = [];
+  app.state.userLocation = null;
+  loadLiveCows();
+  const results = app.searchMapFeatures("cow").filter((result) => result.type === "cow");
+  assert.equal(results.length, 2);
+  for (const result of results) assert.equal(app.searchResultName("cow", result.item), "Cow");
+  assert.notEqual(results[0].key, results[1].key, "the two cows are told apart");
+  for (const result of results) {
+    app.openSearchResult("cow", result.key);
+    stopCowTicker();
+    assert.equal(app.state.selected.item.longitude, result.item.longitude, "the picked cow is the one opened");
+    assert.equal(app.els.inspectorTitle.textContent, "Cow");
+    assert.doesNotMatch(app.els.inspectorBody.innerHTML, /Not recorded|undefined/);
+  }
+  app.state.selected = null;
+  app.state.cows = [];
+});
+
+test("the open cow stays the same animal when the live positions refresh", () => {
+  resetData(app);
+  resetRouter(app);
+  app.state.layers = [];
+  app.state.userLocation = null;
+  loadLiveCows();
+  const second = app.state.cows[1];
+  app.openSearchResult("cow", app.searchResultKey("cow", second));
+  stopCowTicker();
+  // It has wandered a few metres, and the feed lists the herd in another order.
+  loadLiveCows({ collars: [
+    LIVE_COWS_FEED.collars[0],
+    { type: "cattle", position: { type: "Point", coordinates: [0.07505, 51.64052] } },
+  ] });
+  stopCowTicker();
+  assert.equal(app.state.selected.item.longitude, 0.07505);
+  app.state.selected = null;
+  app.state.cows = [];
+});
+
+// Beside the cattle in Loughton's eastern meadows: about 1,400 m from the forest land, inside the town.
+const LOUGHTON_MEADOWS = [51.639, 0.074];
+// West of the forest, further than the walking limit and inside no forest town.
+const OUTSIDE_EVERY_TOWN = [51.66, -0.07];
+const readData = (file) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", file), "utf8"));
+
+function visitorWithRealForest(app, [latitude, longitude], { towns = true } = {}) {
+  resetData(app);
+  app.state.layers = [{ key: "forest", data: readData("epping-forest-land.geojson") }];
+  if (towns) app.setLoadedTowns(readData("towns.json"));
+  app.windowStub.location.pathname = "/nearby";
+  app.state.townSlug = null;
+  app.state.farNoticeShown = false;
+  app.state.farNoticeOpen = false;
+  app.state.farTownPending = false;
+  if (app.els.consentBanner) app.els.consentBanner.hidden = true;
+  withRealFix(app, latitude, longitude);
+}
+
+test("a visitor beside the cattle in Loughton is not told they are too far away, and Nearby stays on them", () => {
+  const app = loadAppForTests();
+  visitorWithRealForest(app, LOUGHTON_MEADOWS);
+  assert.ok(app.distanceToForestMetres(...LOUGHTON_MEADOWS) > app.FAR_FROM_FOREST_METRES, "beyond the walk from the forest land");
+  assert.equal(app.isFarFromForest(), false);
+  assert.equal(app.state.farNoticeShown, false, "no notice");
+  assert.equal(app.state.townSlug, null, "not moved to another screen");
+  assert.equal(app.nearbyOrigin(), app.state.userLocation);
+  assert.equal(app.canGuideToPlaces(), true);
+});
+
+test("outside every forest town and beyond the walk from the forest is still too far", () => {
+  const app = loadAppForTests();
+  visitorWithRealForest(app, OUTSIDE_EVERY_TOWN);
+  assert.equal(app.isFarFromForest(), true);
+  assert.equal(app.state.farNoticeShown, true);
+});
+
+test("the too-far notice waits for the towns, so it is never shown to someone who turns out to be in one", () => {
+  const app = loadAppForTests();
+  visitorWithRealForest(app, LOUGHTON_MEADOWS, { towns: false });
+  assert.equal(app.state.farNoticeShown, false, "not said while it could be wrong");
+  app.setLoadedTowns(readData("towns.json"));
+  app.settleFarFromForestForTowns();
+  assert.equal(app.isFarFromForest(), false);
+  assert.equal(app.state.farNoticeShown, false);
+});
+
+test("the too-far notice is still shown when the towns arrive or fail and the visitor is in none", () => {
+  for (const doc of [readData("towns.json"), null]) {
+    const app = loadAppForTests();
+    visitorWithRealForest(app, OUTSIDE_EVERY_TOWN, { towns: false });
+    assert.equal(app.state.farNoticeShown, false);
+    app.setLoadedTowns(doc);
+    app.settleFarFromForestForTowns();
+    assert.equal(app.state.farNoticeShown, true);
+  }
 });
 
 runRegisteredTests().catch((error) => {
