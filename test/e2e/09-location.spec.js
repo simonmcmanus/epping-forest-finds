@@ -493,6 +493,34 @@ test.describe("Location and GPS — happy path", () => {
     });
   });
 
+  test.describe("beside the cattle in a forest town, beyond the walk from the forest land", () => {
+    // Loughton's eastern meadows: about 1,400 m from the forest land, where the longhorns graze.
+    test.use({ geolocation: { latitude: 51.639, longitude: 0.074, accuracy: 10 }, permissions: ["geolocation"] });
+
+    test("the visitor is not told they are too far, and gets a route to a cow", async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await page.route("**/api/cows**", (route) => route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ collars: [{ type: "cattle", position: { type: "Point", coordinates: [0.0772, 51.6397] } }], pastures: [] }),
+      }));
+      await gotoAndWaitForMap(page);
+      await page.waitForFunction(() => loadedTowns() && state.cows.length === 1 && state.layers.some((layer) => layer.key === "forest"));
+      await waitForUiToSettle(page);
+
+      await expect(page.locator("#locationInviteBanner")).toBeHidden();
+      await expect(page.getByText("too far away to use the app fully")).toHaveCount(0);
+      await expect(page).toHaveURL(/\/nearby$/);
+
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "cow");
+      await page.locator('#mapSearchResults [data-search-type="cow"]').click();
+      await expect(page.locator("#inspectorTitle")).toHaveText("Cow");
+      await expect.poll(() => page.evaluate(() => selectedRouteMetres(selectedCompassTarget()))).toBeGreaterThan(100);
+    });
+  });
+
   test.describe("far from the forest", () => {
     // Trafalgar Square: about 21 km from High Beach, well beyond the forest.
     test.use({ geolocation: { latitude: 51.508, longitude: -0.1281, accuracy: 10 }, permissions: ["geolocation"] });

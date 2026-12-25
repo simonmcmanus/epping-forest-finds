@@ -1,8 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 
 const {
   listBusinessesForFilterKey,
@@ -171,7 +171,7 @@ test("renderEventsIndexPage handles an empty event list without crashing", () =>
 });
 
 test("generate writes one page per business under find/<slug>/, plus find/events/, and listBusinessSlugs finds them back", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "business-pages-test-"));
+  const dir = makeTempDir("business-pages-test-");
   fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
   fs.mkdirSync(path.join(dir, "data"));
   fs.writeFileSync(path.join(dir, "data", "forest-events.json"), JSON.stringify({ entries: [] }));
@@ -193,7 +193,7 @@ test("no real business slug collides with the reserved /find/events/ index", () 
 });
 
 test("listBusinessSlugs returns nothing for a site that has not generated any business pages yet", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "business-pages-empty-"));
+  const dir = makeTempDir("business-pages-empty-");
   assert.deepEqual(listBusinessSlugs(dir), []);
 });
 
@@ -274,7 +274,7 @@ test("Places close by links a neighbouring plaque to its /plaques/ page and a bu
 });
 
 test("generate writes a /plaques/<slug>/ page for every plaque on the map, none under /find/, and lists them in the sitemap", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaque-pages-"));
+  const dir = makeTempDir("plaque-pages-");
   fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
   const { loadPlaqueIndex, listPlaqueSlugs } = require("../scripts/generate-business-pages.js");
   const plaques = loadPlaqueIndex();

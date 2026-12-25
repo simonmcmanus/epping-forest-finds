@@ -283,7 +283,7 @@ function searchResultName(type, item) {
   switch (type) {
     case "tree": return treeDisplayName(item);
     case "landmark": return placeTitle(item);
-    case "cow": return `Cow ${displayValue(item.serialNo)}`;
+    case "cow": return cowName(item);
     case "path": return displayValue(item.name || item.ref || "Waymarked trail");
     case "road": return displayValue(item.name || item.ref || "Unnamed road");
     case "water": return displayValue(item.name);

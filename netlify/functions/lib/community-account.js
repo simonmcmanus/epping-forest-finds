@@ -110,7 +110,14 @@ async function adoptMarkers(store, fromKey, into) {
   return adopted;
 }
 
-async function mergeAccounts(store, fromKey, intoKey) {
+// `subs` are the logins' provider ids, the only lasting place they are kept: deleting the account needs them to remove
+// the logins at Auth0, and removes this record with it. A repeat merge adds to what is there: made while signed in as
+// the merged-away login it carries that login's id twice and not the survivor's, which must not be lost.
+async function mergeAccounts(store, fromKey, intoKey, { subs } = {}) {
+  const record = async (key) => {
+    const known = [...new Set([...((await readStrict(store, key))?.subs || []), ...(subs || [])])];
+    await store.put(key, { at: Date.now(), ...(known.length ? { subs: known } : {}) });
+  };
   const from = await canonicalAccount(store, fromKey);
   const into = await canonicalAccount(store, intoKey);
   if (from === into) {
@@ -118,12 +125,12 @@ async function mergeAccounts(store, fromKey, intoKey) {
     // moved and a device may still be listed under the old key.
     await moveBetaGrant(store, fromKey, into);
     if (fromKey !== into) {
-      await store.put(`${MERGED_PREFIX}${into}/${fromKey}`, { at: Date.now() });
+      await record(`${MERGED_PREFIX}${into}/${fromKey}`);
       for (const device of await adoptMarkers(store, fromKey, into)) await store.delete(`${markerPrefix(fromKey)}${device}`);
     }
     return { ok: true, same: true, moved: 0 };
   }
-  await store.put(`${MERGED_PREFIX}${into}/${from}`, { at: Date.now() });
+  await record(`${MERGED_PREFIX}${into}/${from}`);
   // A device whose owner record already points at `into` (a merge that stopped between its two writes) is
   // completed too: its marker under `into` was never written.
   const devices = await adoptMarkers(store, from, into);

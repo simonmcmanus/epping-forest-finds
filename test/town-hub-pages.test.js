@@ -5,8 +5,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 
 const { renderTownHubPage, generateTownHubPages, listTownPagePaths } = require("../scripts/generate-find-pages.js");
 const { loadTowns } = require("../scripts/lib/towns.js");
@@ -15,7 +15,7 @@ const APP = fs.readFileSync(path.join(ROOT, "app.html"), "utf8");
 const TOWNS = loadTowns(ROOT);
 
 function siteRoot() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "efi-hub-"));
+  const dir = makeTempDir("efi-hub-");
   fs.copyFileSync(path.join(ROOT, "app.html"), path.join(dir, "app.html"));
   fs.cpSync(path.join(ROOT, "data"), path.join(dir, "data"), { recursive: true });
   return dir;

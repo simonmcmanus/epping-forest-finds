@@ -5,8 +5,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 const { spawnSync } = require("node:child_process");
 
 const root = path.resolve(__dirname, "..");
@@ -14,7 +14,7 @@ const ways = path.join(__dirname, "fixtures", "overpass-ways.json");
 const relations = path.join(__dirname, "fixtures", "overpass-relations.json");
 
 function regenerate() {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "env-rel-"));
+  const cwd = makeTempDir("env-rel-");
   fs.mkdirSync(path.join(cwd, "data"));
   for (const f of ["local-environment.overpassql", "local-environment-relations.overpassql"]) {
     fs.copyFileSync(path.join(root, "data", f), path.join(cwd, "data", f));

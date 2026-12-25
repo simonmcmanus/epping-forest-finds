@@ -1830,6 +1830,27 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
   return recentre;
 }
 
+// The forest towns are part of the app's ground: their pages list its places and cattle graze inside them, some
+// further than the walking limit from any forest land, so a visitor inside a town's border is never far.
+function pointInForestTown(latitude, longitude) {
+  return Boolean(townForPoint(loadedTowns() || [], longitude, latitude));
+}
+
+// True while the towns are still on their way and this fix could yet turn out to be inside one.
+function farVerdictAwaitsTowns() {
+  if (loadedTowns() || townsLoadFailed() || !hasRealLocation()) return false;
+  const { latitude, longitude } = state.userLocation;
+  return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
+    <= FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
+}
+
+// The towns have arrived, or are not coming: judge the fix again and say anything that was held back.
+function settleFarFromForestForTowns() {
+  if (!hasRealLocation()) return;
+  updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
+  showFarFromForestNotice();
+}
+
 // Whether a real fix is far from the forest. Exact once the outline has loaded. Before that, a fix
 // beyond the outline's furthest reach plus the walking limit is already far: otherwise the camera
 // framed the raw fix (central London, say) until the outline arrived and then flew across to High
@@ -1837,7 +1858,7 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
 function isFarFromForestFix(latitude, longitude) {
   if (!hasRealLocation()) return false;
   const beyond = isBeyondForestDistance(latitude, longitude, FAR_FROM_FOREST_METRES);
-  if (beyond != null) return beyond;
+  if (beyond != null) return beyond && !pointInForestTown(latitude, longitude);
   return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
     > FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
 }
@@ -1851,7 +1872,7 @@ const FAR_FROM_FOREST_NOTICE_TEXT = "Directions and walking times come back once
 // would only land the visitor back on the same far-away fix. Its OK does not record a location choice.
 // Raised once per page load, and held back while the consent card is up so the two never overlap.
 function showFarFromForestNotice() {
-  if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest()) return;
+  if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest() || farVerdictAwaitsTowns()) return;
   if (whenCardSlotFree(() => {
     state.farNoticeWaiting = false;
     showFarFromForestNotice();
@@ -4654,7 +4675,7 @@ function updateDocumentTitle() {
         : selected.type === "tree"
         ? treeDisplayName(item)
         : selected.type === "cow"
-          ? `Cow ${displayValue(item.serialNo)}`
+          ? cowName(item)
           : selected.type === "railway"
             ? (item.properties?.name || item.properties?.ref || "Unnamed railway line")
             : selected.type === "environment"
@@ -11251,16 +11272,43 @@ function findPlaceByHashKey(key) {
   return null;
 }
 
+// The live feed gives many collars no serial number, so a cow is named "Cow" and told apart by where it stands.
+// How far a cow is taken to have wandered between two position refreshes and still be the same animal.
+const COW_SAME_ANIMAL_METRES = 150;
+
+function cowHasSerial(cow) {
+  return cow.serialNo !== undefined && cow.serialNo !== null && cow.serialNo !== "";
+}
+
+function cowName(cow) {
+  return cowHasSerial(cow) ? `Cow ${cow.serialNo}` : "Cow";
+}
+
 function cowKey(cow) {
-  return `cow:${String(cow.serialNo)}`;
+  return cowHasSerial(cow)
+    ? `cow:${String(cow.serialNo)}`
+    : `cow:@${Number(cow.latitude).toFixed(5)},${Number(cow.longitude).toFixed(5)}`;
+}
+
+// The cow standing where one was last seen, or null when none is that close.
+function cowNearPosition(cows, latitude, longitude) {
+  let best = null;
+  let bestMetres = COW_SAME_ANIMAL_METRES;
+  for (const cow of cows) {
+    const metres = distanceMetres(latitude, longitude, cow.latitude, cow.longitude);
+    if (metres <= bestMetres) { best = cow; bestMetres = metres; }
+  }
+  return best;
 }
 
 function findCowByKey(key) {
   const probe = String(key).trim().toLowerCase().replace(/^cow:/, "");
   for (const cow of state.cows) {
-    if (String(cow.serialNo).toLowerCase() === probe) return cow;
+    if (cowKey(cow).toLowerCase() === `cow:${probe}`) return cow;
   }
-  return null;
+  if (!probe.startsWith("@")) return null;
+  const [latitude, longitude] = probe.slice(1).split(",").map(Number);
+  return cowNearPosition(state.cows, latitude, longitude);
 }
 
 // True from the moment a location request starts until it answers, so the direction arrow can spin
@@ -11549,10 +11597,13 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
   const cowsWereMissing = !state.cows || state.cows.length === 0;
   state.cows = cows;
   state.cowPastures = pastures;
-  // The open cow is a stale object once the list is replaced: follow it by its serial number, so a cow that has
-  // moved out of reach is seen as such (and one still in reach shows its new position).
+  // The open cow is a stale object once the list is replaced: follow it by its serial number (by where it stood,
+  // without one), so a cow that has moved out of reach is seen as such (and one still in reach shows its new position).
   if (state.selected && state.selected.type === "cow" && state.selected.item) {
-    const current = cows.find((cow) => cow.serialNo === state.selected.item.serialNo);
+    const open = state.selected.item;
+    const current = cowHasSerial(open)
+      ? cows.find((cow) => cow.serialNo === open.serialNo)
+      : cowNearPosition(cows, open.latitude, open.longitude);
     if (current) state.selected.item = current;
   }
   pruneBeyondMapReach({ trees: false, landmarks: false });
