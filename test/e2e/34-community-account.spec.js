@@ -1478,14 +1478,20 @@ test.describe("Reports made on another device", () => {
     server.reports = [REPORT];
     server.points = 7;
     let down = true;
+    let refused = 0;
     await openPlace(page);
     await synced(page);
-    await page.route(/\/api\/community\/overlay\?me=[^&]*$/, (route) => down ? route.fulfill({ status: 500, body: "" }) : route.fallback());
+    await page.route(/\/api\/community\/overlay\?me=[^&]*$/, (route) => {
+      if (!down) return route.fallback();
+      refused += 1;
+      return route.fulfill({ status: 500, body: "" });
+    });
     server.reports = [REPORT, { ...REPORT, id: "otherdevicecheck00000002", outcome: "confirmed" }];
     server.points = 9;
     await later(page);
     await comeBack(page);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("ff-community-score-at-v1"))).toBeNull();
+    await expect.poll(() => refused).toBe(1);
+    await waitForFrames(page, 20);
     down = false;
     await page.reload();
     await expect(page.locator("#navPointsText")).toHaveText("9 coins");
