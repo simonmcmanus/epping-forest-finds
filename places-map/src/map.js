@@ -87,6 +87,8 @@ const LARGE = 6;
    they are there */
 const DETAILED = [5, 6];
 const COME = 0.75;
+/* and the live trees that a wood has from far off take at least this long to draw in to the size of the town's own */
+const LINGER = 1.3;
 /* a town that a mouse has rested on this long is probably about to be opened, in milliseconds */
 const DWELL = 140;
 /* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
@@ -542,7 +544,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* how much of its width the railway has from here */
   const slimOf = (px) => stature.line(px, far, framed, like().rails);
   /* how tall the `i`-th live tree of a town stands from far off, if it is there at all */
-  const crownOf = (t, i) => (t.near < 0.5 ? Math.max(t.sketch.trees.wood[i] ? stature.treeSize(like().trees) : 0, t.sketch.trees.tall[i] * like().crowns * stature.giants(ppu, far)) : 0);
+  const crownOf = (t, i) => {
+    if (t.near >= 0.5) return 0;
+    const { wood, tall } = t.sketch.trees;
+    const large = tall[i] * like().crowns * stature.giants(ppu, far);
+    /* those of the open land are a little smaller than the woods' (detail.js) */
+    return wood[i] ? Math.max(stature.treeSize(like().trees), large) : large * 0.74;
+  };
   /* what can stand in front of "You" */
   const things = () => [
     ...W.towns.flatMap((t) => t.wood.filter((q) => !q.flat).map((q) => ({ x: q.x, z: q.y, h: () => q.h * q.up * (1 - t.near), w: () => q.w * q.up * (1 - t.near), lift: () => heightOf(t) }))),
@@ -1707,7 +1715,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       else t.arrive = Math.min(1, t.arrive + dt / COME);
       t.near = own1 * t.arrive;
       const coarse = 1 - t.near * (1 - (near ? dive.settled : 0));
-      close1.show(t, { there: t.near * Math.min(1, stand), ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), like: like(), giant: stature.giants(ppu, far) });
+      /* the live woods keep their size through the jump of a town that is opened, and draw in to that of its own trees as it settles */
+      const there1 = t.near * Math.min(1, stand);
+      t.huge = calm() || !fade || t.huge === undefined ? 1 - there1 : clamp(1 - there1, t.huge - dt / LINGER, t.huge + dt / LINGER);
+      if (Math.abs(t.huge - 1 + there1) > 0.001) stir = 1;
+      close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), like: like(), giant: stature.giants(ppu, far) });
       if (t.grazed) t.grazed.near.value = t.near;
       u.grow.value = (near || grown) * coarse * (clear ? 1 : stature.crowns(ppu, far));
       u.keep.value = keep(k);

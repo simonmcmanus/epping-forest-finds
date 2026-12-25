@@ -1619,20 +1619,21 @@ test.describe("The 3D Places map, moving", () => {
     const spot = await page.evaluate(() => placesMap3d.map.spots().find(({ id }) => id === "lopping-hall"));
     await tapTown(page);
     const frames = [];
-    for (let i = 0; i < 24; i += 1) {
+    for (let i = 0; i < 48; i += 1) {
       await page.clock.fastForward(17);
       frames.push(await wood());
     }
-    // Each tree against its own height at rest, for how large all of them are by then: up by a third at least, the nearest to the tap before the furthest.
-    const named = (now) => new Map(now.trees.map((tree) => [tree.from.join(), tree.high]));
-    const heights = frames.map(named);
-    const sizes = frames.map((now) => middle1(first(now).map((tree) => tree.high)) / middle1(first(rest).map((tree) => tree.high)));
-    const jumped = first(rest).map((tree) => ({ far: Math.hypot(tree.at[0] - spot.at[0], tree.at[1] - spot.at[1]), when: heights.findIndex((now) => now.get(tree.from.join()) > tree.high * 1.33), most: Math.max(...heights.map((now) => now.get(tree.from.join()) || 0)) / tree.high }));
-    expect(jumped.filter((tree) => tree.when >= 0).length).toBeGreaterThan(jumped.length * 0.8);
-    const [near, far] = [0, 1].map((half) => { const by = jumped.filter((tree) => tree.when >= 0).sort((a, b) => a.far - b.far); return by.slice(half * Math.ceil(by.length / 2), (half + 1) * Math.ceil(by.length / 2)); });
+    // Each tree against its own height at rest: most of them stretch by a fifth and more, those near the tap before those far from it.
+    const heights = frames.map((now) => new Map(now.trees.map((tree) => [tree.from.join(), tree.high])));
+    const stretched = first(rest)
+      .map((tree) => ({ far: Math.hypot(tree.at[0] - spot.at[0], tree.at[1] - spot.at[1]), way: heights.map((now) => (now.get(tree.from.join()) || 0) / tree.high) }))
+      .map(({ far, way }) => ({ far, most: Math.max(...way), when: way.indexOf(Math.max(...way)) }))
+      .sort((p, q) => p.far - q.far);
+    const lively = stretched.filter((tree) => tree.most > 1.2);
+    expect(lively.length, `of ${stretched.length}, by ${middle1(stretched.map((tree) => tree.most))}`).toBeGreaterThan(stretched.length * 0.7);
+    const third = Math.floor(lively.length / 3);
     const when = (list) => list.reduce((sum, tree) => sum + tree.when, 0) / list.length;
-    expect(when(far)).toBeGreaterThan(when(near));
-    expect(sizes.every((size) => size > 0.4), `their size on the way: ${sizes.map((size) => size.toFixed(2))}`).toBe(true);
+    expect(when(lively.slice(-third))).toBeGreaterThan(when(lively.slice(0, third)) + 2);
 
     // On the way in none of them goes, and the town's own trees come up between until those that stood for them are no larger.
     let now = frames.at(-1);

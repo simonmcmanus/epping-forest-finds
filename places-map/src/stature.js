@@ -40,9 +40,9 @@ export const PAINTED = [
   { name: 'phone', scale: 14, pitch: S.tilt + 0.08, homes: 0.5, trees: 0.5, roads: 6, crowns: 2.4, rails: 0.3 },
   { name: 'wide', scale: 20, pitch: S.tilt, homes: 0.38, trees: 0.34, roads: 8.5, crowns: 2, rails: 0.245 },
 ];
-/* The live trees of the woods are larger than life with all of the forest in view. As it is come nearer to they stay much as large on the
-   screen, until the town's own trees are there, each of which they have become by then */
-export const giants = (ppu, far) => Math.pow(Math.max(1, ppu / far), -0.8);
+/* The live trees of the woods are larger than life with all of the forest in view. As it is come nearer to they grow a little on the screen
+   and draw in on the land, until the town's own trees are there, which are then as large */
+export const giants = (ppu, far) => Math.pow(Math.max(1, ppu / far), -0.6);
 
 /* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
    `px`: pixels of the scene to a map unit, `ppu` pixels of the page. A plain screen has no fewer of them than a sharp one has

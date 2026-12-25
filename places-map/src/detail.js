@@ -605,9 +605,10 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
     },
     /* `there`, 0 to 1: how far the painting of it from far off has given way to the live town. It begins as what is painted, every house and tree of
        it as large and in the same place (`like`, one of PAINTED), and from nearer than that view each shrinks towards its own size, and its
-       neighbours come up between. `giant`: how much of their height the live trees of the woods have from here (stature.js). `ppu`: pixels of the page to a map unit, `dpr` pixels of the scene to one of those, `tall`
+       neighbours come up between. `giant`: how much of their height the live trees of the woods have from here
+       (stature.js), and `huge` how much of that is left beside the size of the town's own. `ppu`: pixels of the page to a map unit, `dpr` pixels of the scene to one of those, `tall`
        how much of the town has come up */
-    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like, giant = 0 }) {
+    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like, giant = 0, huge = 1 }) {
       const [f, wood] = [t.fine, t.far];
       if (!f && !wood) return;
       const on = tall > 0.01 && clump > 0;
@@ -626,7 +627,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       u.grow.value = tall * clump;
       u.apart.value = apart;
       u.bulk.value = treeSize(apart);
-      u.giant.value.set(giant * like.crowns, 1 - (fine ? there : 0));
+      u.giant.value.set(giant * like.crowns, huge);
       u.lean.value = lean;
       u.sway.value = breeze ? S.sway * (0.8 + 0.4 * u.giant.value.y) : 0;
       if (!fine) return;
