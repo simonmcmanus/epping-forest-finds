@@ -31,8 +31,9 @@ const GREETING_MAX = 30;
 // repeat this rule.
 const GREETING_RE = /^[\p{L}\p{M} '’.\-\u2010\u2011]+$/u;
 const WEB_ADDRESS_RE = /\.\p{L}\p{M}*\p{L}/u;
-// Hangul fillers count as letters but draw nothing, so a name made of them would greet nobody.
-const INVISIBLE_RE = /[\u115F\u1160\u3164\uFFA0]/;
+// Characters that draw nothing (Hangul fillers, the grapheme joiner, variation selectors) pass as letters or marks:
+// they could make a blank name, or hide a web address from the rule above.
+const INVISIBLE_RE = /\p{Default_Ignorable_Code_Point}/u;
 // What the admin's private note becomes when the person it names has their account data deleted.
 const ERASED_NOTE = "Deleted account";
 // The holder of a code whose account was deleted. Not an account key (those are hex), so nothing is ever granted to it.

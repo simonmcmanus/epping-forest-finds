@@ -20,6 +20,7 @@ function openSettings() {
   transitionInspectorBody(settingsFormHtml(), "forward");
   bindSettingsHandlers();
   fillSettingsAccount();
+  if (typeof communityNameForgetFocus === "function") communityNameForgetFocus();
   if (typeof communityNameSync === "function") communityNameSync();
   springInspectorBack();
   updateCompassOverlay();

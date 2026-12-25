@@ -1037,6 +1037,23 @@ test("a token the server rejects, or an account it says is signed out, is discar
   assert.equal(flaky.Native.auth.status, "signedIn", "a server error is not a sign-out");
 });
 
+test("a refused leaderboard or name read keeps the token, so the account check can still say the account was deleted", async () => {
+  for (const path of ["/api/community/leaderboard", "/api/community/name"]) {
+    const { Native, window, inits } = withAuth({ stored: SIGNED_IN, routes: {
+      [`${PRODUCTION_ORIGIN}${path}`]: () => jsonResponse(401, {}),
+      [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => jsonResponse(200, { signedIn: false, accountDeleted: true }),
+    } });
+    await settle();
+    await window.fetch(path);
+    await settle();
+    assert.equal(Native.auth.status, "signedIn", path);
+    await window.fetch("/api/auth/me");
+    await settle();
+    assert.equal(inits.at(-1).init.headers.Authorization, `Bearer ${SIGNED_IN.token}`, "the account check still carries the token");
+    assert.equal(Native.auth.status, "signedOut");
+  }
+});
+
 test("a token past its expiry is dropped at launch; a live one is restored", async () => {
   const expired = withAuth({ stored: { ...SIGNED_IN, expiresAt: Date.now() - 1000 } });
   await settle();

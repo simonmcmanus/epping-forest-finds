@@ -605,6 +605,9 @@
     "/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track",
     "/api/community/leaderboard", "/api/community/name",
   ];
+  // Optional reads whose 401 does not drop the token: /api/auth/me decides, and can only say the account was deleted
+  // while it is still sent the token.
+  const AUTH_ME_DECIDES_PATHS = ["/api/community/leaderboard", "/api/community/name"];
   // Reading the stored token must not hold the app up if the keystore is slow: that launch starts signed out.
   const AUTH_RESTORE_TIMEOUT_MS = 4000;
   // After the browser reports it closed, a link that is already on its way (Android reports the tab
@@ -932,7 +935,7 @@
         const response = await send(url, sent ? { ...(init || {}), headers: withHeader(init && init.headers, "Authorization", `Bearer ${sent}`) } : init);
         // The server no longer knows this token (revoked, expired, or its store says signed out): drop it.
         if (sent && session && session.token === sent) {
-          if (response.status === 401) await discard(true);
+          if (response.status === 401 && !AUTH_ME_DECIDES_PATHS.includes(pathOf(url))) await discard(true);
           else if (pathOf(url) === "/api/auth/me" && response.ok && typeof response.clone === "function") {
             const body = await response.clone().json().catch(() => null);
             if (body && body.signedIn === false) await discard(true);

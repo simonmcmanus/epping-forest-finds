@@ -5724,7 +5724,7 @@ async function communityOpenContributions() {
   if (identity === "offline") communityRenderAccount(known);
   if (identity === "failed" && known && known.signedIn) {
     communityShowIdentityFailed();
-    if (typeof communityLeaderboardClear === "function") communityLeaderboardClear();
+    if (typeof communityLeaderboardHide === "function") communityLeaderboardHide();
     return;
   }
   if (typeof communityLeaderboardLoad === "function") communityLeaderboardLoad();

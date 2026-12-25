@@ -33,6 +33,8 @@ async function open(page, { me = SIGNED_IN, answer = () => json(board(ROWS)), pa
 }
 
 const section = (page) => page.locator("#communityLeaderboard");
+// A request held for a shot must not run out of its 8 s bound before the shot is taken.
+const neverTimeOut = (page) => page.addInitScript(() => { AbortSignal.timeout = () => new AbortController().signal; });
 
 async function shot(page, name) {
   await section(page).scrollIntoViewIfNeeded();
@@ -50,6 +52,8 @@ test.describe("Testers' leaderboard", () => {
     await expect(rows.nth(0)).toContainText("64 coins");
     await expect(rows.nth(3)).toContainText("You");
     await expect(rows.nth(3)).toContainText("Seedling");
+    // The visible number is hidden from screen readers, which are given it in words.
+    await expect(rows.nth(0)).toMatchAriaSnapshot(`- listitem: /Rank 1 Priya/`);
     await expect(page.getByRole("heading", { name: "Leaderboard" })).toBeVisible();
     await shot(page, "leaderboard-populated.png");
   });
@@ -67,7 +71,7 @@ test.describe("Testers' leaderboard", () => {
     await open(page, { answer: () => json(board([...top, row(27, "Sam", 2, "Seedling", true)], 31)) });
     const rows = section(page).getByRole("listitem");
     await expect(rows).toHaveCount(21);
-    await expect(rows.last()).toContainText("27");
+    await expect(rows.last()).toMatchAriaSnapshot(`- listitem: /Rank 27 Sam/`);
     await expect(rows.last()).toContainText("You");
     await rows.last().scrollIntoViewIfNeeded();
     await waitForUiToSettle(page);
@@ -76,7 +80,7 @@ test.describe("Testers' leaderboard", () => {
 
   test("snapshot: leaderboard, you are not on the board yet", async ({ page }) => {
     await open(page, { answer: () => json(board(ROWS.slice(0, 3))) });
-    await expect(section(page)).toContainText("You're not on the board yet");
+    await expect(section(page)).toContainText("You're not on the board yet. New coins appear within about an hour.");
     await shot(page, "leaderboard-not-on-board.png");
   });
 
@@ -87,6 +91,7 @@ test.describe("Testers' leaderboard", () => {
   });
 
   test("snapshot: leaderboard, loading", async ({ page }) => {
+    await neverTimeOut(page);
     await open(page, { answer: () => null });
     await expect(section(page)).toHaveAttribute("aria-busy", "true");
     await section(page).scrollIntoViewIfNeeded();
@@ -111,6 +116,39 @@ test.describe("Testers' leaderboard", () => {
     await shot(page, "leaderboard-offline.png");
     await context.setOffline(false);
     await expect(section(page).getByRole("listitem")).toHaveCount(4);
+  });
+
+  test("snapshot: leaderboard, offline with the last list still shown", async ({ page, context }) => {
+    await open(page);
+    await expect(section(page).getByRole("listitem")).toHaveCount(4);
+    await page.click("#settingsToggle");
+    await context.setOffline(true);
+    await page.click("#reportToggle");
+    await expect(section(page)).toContainText("You're offline. This is the last list loaded.");
+    await expect(section(page).getByRole("listitem")).toHaveCount(4);
+    await shot(page, "leaderboard-offline-kept.png");
+  });
+
+  test("snapshot: leaderboard, could not update, keeping the list, and Try again updates it", async ({ page }) => {
+    const later = [row(1, "Robin", 70, "Woodward"), ...ROWS.slice(1)];
+    await open(page, { answer: (n) => (n === 1 ? json(board(ROWS)) : n === 2 ? json({ error: "x" }, 503) : json(board(later))) });
+    await expect(section(page).getByRole("listitem")).toHaveCount(4);
+    await page.click("#settingsToggle");
+    await page.click("#reportToggle");
+    await expect(section(page)).toContainText("Couldn't update the leaderboard just now.");
+    await expect(section(page).getByRole("listitem")).toHaveCount(4);
+    await shot(page, "leaderboard-update-failed.png");
+    await section(page).getByRole("button", { name: "Try again" }).click();
+    await expect(section(page).getByRole("listitem").first()).toContainText("Robin");
+  });
+
+  test("a refused board asks again who is signed in", async ({ page }) => {
+    let refused = false;
+    await open(page, { path: "/nearby", answer: () => { refused = true; return json({ error: "no" }, 401); } });
+    await page.route("**/api/auth/me", (route) => route.fulfill(json(refused ? { signedIn: false } : SIGNED_IN)));
+    await page.click("#reportToggle");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in");
+    await expect(section(page)).toBeHidden();
   });
 
   test("signed out, the board is neither asked for nor shown", async ({ page }) => {
@@ -142,6 +180,15 @@ test.describe("Testers' leaderboard", () => {
     await expect(section(page)).toBeHidden();
     await expect(section(page).getByRole("listitem")).toHaveCount(0);
   });
+});
+
+// The colour other errors in Settings use, as the browser computes it.
+const errorColour = (page) => page.evaluate(() => {
+  const probe = document.body.appendChild(document.createElement("p"));
+  probe.style.color = "var(--status-error)";
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
 });
 
 const NAME_URL = "**/api/community/name";
@@ -210,9 +257,49 @@ test.describe("Choosing your leaderboard name in Settings", () => {
     await expect(nameSection(page).getByRole("status")).toHaveText("Saved. Testers now see you as Robin.");
     await expect(nameSection(page)).toContainText("Other testers see you as Robin");
     expect(sent).toEqual([{ name: "Robin" }]);
+    await expect(nameSection(page).getByRole("status")).not.toHaveCSS("color", await errorColour(page));
     await nameShot(page, "settings-name-saved.png");
     await page.click("#reportToggle");
     await expect(section(page).getByRole("listitem")).toContainText("Robin");
+  });
+
+  test("snapshot: settings leaderboard name, too many changes", async ({ page }) => {
+    const reason = "Too many name changes. Try again in an hour.";
+    await openName(page, { answer: (method) => (method === "POST" ? json({ error: reason }, 429) : json(named("Priya"))) });
+    await nameField(page).fill("Robin");
+    await saveName(page).click();
+    await expect(nameSection(page).getByRole("status")).toHaveText(reason);
+    await expect(nameSection(page).getByRole("status")).toHaveCSS("color", await errorColour(page));
+    await expect(nameField(page)).toHaveValue("Robin");
+    await expect(nameField(page)).not.toHaveAttribute("aria-invalid", "true");
+    await nameShot(page, "settings-name-rate-limited.png");
+  });
+
+  test("a failed sign-in check keeps the name typed and not saved", async ({ page }) => {
+    await openName(page);
+    await nameField(page).fill("Robin");
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ error: "x" }, 503)));
+    await page.click("#reportToggle");
+    await expect(page.getByText("Couldn't check your sign-in just now.").first()).toBeVisible();
+    await page.route("**/api/auth/me", (route) => route.fulfill(json(SIGNED_IN)));
+    await page.click("#settingsToggle");
+    await expect(nameField(page)).toHaveValue("Robin");
+  });
+
+  test("leaving before the name loads does not move focus the next time Settings is opened", async ({ page }) => {
+    await neverTimeOut(page);
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await openName(page, { path: "/community", answer: async () => { await held; return json(named("Priya")); } });
+    await section(page).getByRole("button", { name: "Change your name" }).click();
+    await expect(nameSection(page)).toContainText("Loading your name");
+    await page.click("#reportToggle");
+    await expect(section(page)).toBeVisible();
+    await page.click("#settingsToggle");
+    release();
+    await expect(nameField(page)).toHaveValue("Priya");
+    await waitForUiToSettle(page);
+    await expect(page.getByRole("heading", { name: "Leaderboard name" })).not.toBeFocused();
   });
 
   test("clearing the field goes back to the usual name", async ({ page }) => {
@@ -230,6 +317,7 @@ test.describe("Choosing your leaderboard name in Settings", () => {
     await nameField(page).fill("priya@example.test");
     await saveName(page).click();
     await expect(nameSection(page).getByRole("status")).toHaveText(reason);
+    await expect(nameSection(page).getByRole("status")).toHaveCSS("color", await errorColour(page));
     await expect(nameField(page)).toHaveValue("priya@example.test");
     await expect(nameField(page)).toHaveAttribute("aria-invalid", "true");
     await expect(nameSection(page)).toContainText("Other testers see you as Priya");
@@ -243,6 +331,7 @@ test.describe("Choosing your leaderboard name in Settings", () => {
     await nameField(page).fill("Robin");
     await saveName(page).click();
     await expect(nameSection(page).getByRole("status")).toHaveText("Couldn't save your name just now. Try again.");
+    await expect(nameSection(page).getByRole("status")).toHaveCSS("color", await errorColour(page));
     await expect(nameField(page)).toHaveValue("Robin");
     await nameShot(page, "settings-name-save-failed.png");
     // Leaving Settings and coming back keeps the unsaved name.
@@ -258,6 +347,7 @@ test.describe("Choosing your leaderboard name in Settings", () => {
     await nameField(page).fill("Robin");
     await saveName(page).click();
     await expect(nameSection(page).getByRole("status")).toHaveText("You're offline. Your name has not been saved. Try again when you're online.");
+    await expect(nameSection(page).getByRole("status")).toHaveCSS("color", await errorColour(page));
     await expect(nameField(page)).toHaveValue("Robin");
     expect(sent.filter((s) => s.method === "POST")).toHaveLength(0);
     await nameShot(page, "settings-name-offline-save.png");
@@ -276,12 +366,14 @@ test.describe("Choosing your leaderboard name in Settings", () => {
   });
 
   test("snapshot: settings leaderboard name, loading", async ({ page }) => {
+    await neverTimeOut(page);
     await openName(page, { answer: () => null });
     await expect(nameSection(page)).toContainText("Loading your name");
     await nameShot(page, "settings-name-loading.png");
   });
 
   test("snapshot: settings leaderboard name, saving", async ({ page }) => {
+    await neverTimeOut(page);
     await openName(page, { answer: (method) => (method === "POST" ? null : json(named("Priya"))) });
     await nameField(page).fill("Robin");
     await saveName(page).click();

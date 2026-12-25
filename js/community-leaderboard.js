@@ -13,7 +13,7 @@ function communityLeaderboardAccount() {
 
 function communityLeaderboardRowHtml(row, apart) {
   return `<li class="community-board-row${row.you ? " is-you" : ""}${apart ? " is-apart" : ""}" value="${Number(row.rank)}">
-      <span class="community-board-place" aria-hidden="true">${Number(row.rank)}</span>
+      <span class="community-board-place" aria-hidden="true">${Number(row.rank)}</span><span class="sr-only">Rank ${Number(row.rank)}</span>
       <span class="community-board-who"><span class="community-board-name">${escapeHtml(row.name)}${row.you ? ` <span class="community-pill">You</span>` : ""}</span><span class="community-board-rank">${escapeHtml(row.rankName)}</span></span>
       <span class="community-board-coins"><strong>${Number(row.coins)}</strong> ${pointsCurrencyWord(row.coins)}</span>
     </li>`;
@@ -24,7 +24,7 @@ function communityLeaderboardListHtml(data) {
   const own = data.rows.some((row) => row.you);
   // Your own row from further down is set apart from the top ones: the places between are not listed.
   const rows = data.rows.map((row, i) => communityLeaderboardRowHtml(row, i > 0 && row.rank > data.rows[i - 1].rank + 1)).join("");
-  return `${own ? "" : `<p class="community-account-note">You're not on the board yet. Earn ${POINTS_CURRENCY.plural} to join it.</p>`}<ol class="community-board">${rows}</ol>`;
+  return `${own ? "" : `<p class="community-account-note">You're not on the board yet. New ${POINTS_CURRENCY.plural} appear within about an hour.</p>`}<ol class="community-board">${rows}</ol>`;
 }
 
 // state: "loading" | "offline" | "error" | "ready". A list already loaded stays up beside an offline or error note.
@@ -36,6 +36,12 @@ function communityLeaderboardBodyHtml(state) {
   if (state === "error") return `<p class="community-account-note">Couldn't ${data ? "update" : "load"} the leaderboard just now. ${retry}</p>${list}`;
   if (state === "loading") return `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div><p class="sr-only">Loading the leaderboard</p>`;
   return list;
+}
+
+// A 403 asks again what this account has; a 401 asks who is signed in (which may answer that the account was deleted).
+function communityAfterRefusal(status) {
+  if (status === 403) communityRefreshFeatures();
+  if (status === 401) communityRefreshAccount().then(() => { if (typeof settingsRepaintAccount === "function") settingsRepaintAccount(); }, () => {});
 }
 
 // Part of the Community screen's markup. A list already held for this account is drawn with the screen.
@@ -60,9 +66,14 @@ function communityLeaderboardPaint(state) {
   if (body.communityPainted !== html) { body.innerHTML = html; body.communityPainted = html; }
 }
 
-// Signed out, another account, or no longer a member: nothing of the last list stays in memory or on screen.
+// Signed out, another account, or no longer a member: nothing of the list or the name stays in memory or on screen.
 function communityLeaderboardClear() {
   communityNameClear();
+  communityLeaderboardHide();
+}
+
+// The list alone goes. Used when who is signed in could not be checked: a name typed and not saved stays.
+function communityLeaderboardHide() {
   communityLeaderboardKept = null;
   communityLeaderboardSeq += 1;
   const host = document.getElementById("communityLeaderboard");
@@ -93,7 +104,7 @@ async function communityLeaderboardLoad() {
   // The server says this person may not read it (or has no such thing): the section goes.
   if (status === 401 || status === 403 || status === 404) {
     communityLeaderboardClear();
-    if (status === 403) communityRefreshFeatures();
+    communityAfterRefusal(status);
     return;
   }
   if (!data || !Array.isArray(data.rows)) return communityLeaderboardPaint(navigator.onLine ? "error" : "offline");
@@ -150,12 +161,19 @@ function communityNamePaint() {
   const status = section.querySelector("#settingsBoardNameStatus");
   if (status.textContent !== note) status.textContent = note;
   status.hidden = !note;
+  // Only a save that did not go through leaves something typed beside a note.
+  status.classList.toggle("is-error", Boolean(note) && draft !== null);
   section.querySelector('[data-action="community-name-retry"]').hidden = Boolean(data) || busy === "loading" || !navigator.onLine || !note;
   // Arrived from the leaderboard's "Change your name" (or pressed Try again): once the row is its full height.
   if (communityNameFocusWanted && busy !== "loading") {
     communityNameFocusWanted = false;
     communityNameReveal(section);
   }
+}
+
+// Settings opened afresh: an earlier wish to be taken to the name row does not carry into it.
+function communityNameForgetFocus() {
+  communityNameFocusWanted = false;
 }
 
 // A screen sliding in goes back to its top when it lands, so the scroll waits for that.
@@ -207,7 +225,7 @@ function communityNameRefused(status) {
   const section = document.getElementById("settingsBoardName");
   if (section) section.communityNameRefused = true; // not asked again by the redraw the features answer brings
   communityNameClear();
-  if (status === 403) communityRefreshFeatures();
+  communityAfterRefusal(status);
 }
 
 async function communityNameRequest(options) {
@@ -291,11 +309,13 @@ if (typeof window !== "undefined" && window.addEventListener && typeof document 
   document.addEventListener("click", (event) => {
     const control = event.target && event.target.closest && event.target.closest("[data-action='community-name-edit'], [data-action='community-name-retry']");
     if (!control) return;
-    communityNameFocusWanted = true;
     if (control.dataset.action === "community-name-edit") {
       openSettings();
+      communityNameFocusWanted = true;
+      if (communityName) communityNamePaint();
       return;
     }
+    communityNameFocusWanted = true;
     control.closest("section").querySelector("h3").focus({ preventScroll: true });
     if (communityName) communityName.note = "";
     communityNameLoad();
