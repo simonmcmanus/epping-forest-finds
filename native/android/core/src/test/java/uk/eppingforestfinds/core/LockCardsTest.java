@@ -70,7 +70,7 @@ public class LockCardsTest {
 
     @Test
     public void aDestinationShowsDistanceTimeAndWhatElseIsNear() {
-        GuideState.Destination to = new GuideState.Destination("id:9", "Loughton Camp", 51.60378, 0, "historic", "/nearby#place=id%3A9", 1L);
+        GuideState.Destination to = new GuideState.Destination("Loughton Camp", 51.60378, 0, "historic", "/nearby#place=id%3A9", 1L);
         Trend trend = new Trend();
         LockCards.destination(to, at(51.599, START), list(), Collections.<String>emptyList(), PACE, trend, START);
         LockCard card = LockCards.destination(to, at(51.600, START), list(), Collections.<String>emptyList(), PACE, trend, START);
@@ -86,7 +86,7 @@ public class LockCardsTest {
 
     @Test
     public void arrivingAtATreeOffersVerify() {
-        GuideState.Destination to = new GuideState.Destination("tree:r1", "the oak", 51.60036, 0, null, "/nearby#tree=r1", 1L);
+        GuideState.Destination to = new GuideState.Destination("the oak", 51.60036, 0, null, "/nearby#tree=r1", 1L);
         LockCard card = LockCards.destination(to, at(51.60036, START), list(), Collections.<String>emptyList(), PACE, new Trend(), START);
         assertEquals("You're at the oak", card.title);
         assertEquals(Collections.singletonList("Look for tag 4021 \u00b7 +2 coins"), card.lines);

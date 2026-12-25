@@ -432,7 +432,7 @@ final class LockScreenController {
     }
 
     private static String identity(GuideState.Destination to) {
-        return to.key + "|" + to.lat + "|" + to.lon + "|" + to.pickedAt;
+        return to.name + "|" + to.lat + "|" + to.lon + "|" + to.at;
     }
 
     private LockCard card() {

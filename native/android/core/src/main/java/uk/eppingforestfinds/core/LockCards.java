@@ -25,7 +25,7 @@ public final class LockCards {
         String treeKey = treeKey(to.path);
         card.link = "eppingforestfinds://open" + (to.path != null && to.path.startsWith("/") ? to.path : "/nearby");
         Fix here = fix != null && fix.usable(now) ? fix : null;
-        NearbyList.Find tree = nearby == null ? null : nearby.tree(treeKey != null ? treeKey : to.key);
+        NearbyList.Find tree = nearby == null ? null : nearby.tree(treeKey);
         if (tree != null && card.icon == null) card.icon = tree.icon;
         boolean arrived = false;
         if (here == null) {
@@ -50,7 +50,9 @@ public final class LockCards {
         }
         card.title = "You're at " + to.name;
         card.shortText = "Here";
-        boolean verified = verifiedTrees.contains(to.key) || (tree != null && verifiedTrees.contains(tree.target));
+        // The app's state names a verified tree as "tree:<key>".
+        boolean verified = (treeKey != null && verifiedTrees.contains("tree:" + treeKey))
+                || (tree != null && verifiedTrees.contains(tree.target));
         if (tree != null && tree.tag != null) {
             card.lines.add("Look for tag " + tree.tag
                     + (!verified && nearby.earnsCoins() && tree.coins > 0 ? " \u00b7 " + LockText.coins(tree.coins) : ""));
