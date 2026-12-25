@@ -44,7 +44,7 @@ export async function create(host) {
 
   let dead = false;
   let map = null;
-  const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.drifting), gone: () => dead });
+  const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.drifting && !map.landed), gone: () => dead });
   const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn });
 
   /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.

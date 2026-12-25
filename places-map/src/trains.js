@@ -3,9 +3,8 @@
    ones need not be drawn again for every frame a train moves. */
 import * as T from 'three';
 import { carModel } from './carriages.js';
-import { CAR, BED } from './constants.js';
+import { CAR, BED, SLOPE } from './constants.js';
 import { S } from './settings.js';
-import { SLOPE } from './scenery.js';
 import { clamp } from './util.js';
 
 const CARS = 3;
@@ -80,6 +79,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     });
   }
 
+  /* `slim`: how large the trains are, as the line they run on (stature.js). They go that much slower over the ground */
+  let slim = 1;
   function drive(dt) {
     for (const f of fleet) {
       const { r } = f;
@@ -103,7 +104,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       f.v += clamp(want - f.v, -26 * dt, S.trainPull * dt);
       if (stop && f.v < 0.4) f.v = 0;
       const was = f.d;
-      f.d += f.dir * f.v * dt;
+      f.d += f.dir * f.v * dt * Math.max(slim, 0.12);
       const at = r.stops.find((s) => (s - was) * f.dir > 0.0001 && (s - f.d) * f.dir <= 0.02);
       if (at !== undefined && at > lo && at < hi) {
         f.d = at;
@@ -122,7 +123,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     const b = W.where(r, d + 0.35);
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const p = W.where(r, d);
-    return [p[0] + ((b[1] - a[1]) / l) * lane * CAR.lane, p[1] - ((b[0] - a[0]) / l) * lane * CAR.lane];
+    return [p[0] + ((b[1] - a[1]) / l) * lane * CAR.lane * slim, p[1] - ((b[0] - a[0]) / l) * lane * CAR.lane * slim];
   }
 
   /* The trains of one town that stands alone keep to its own stretch of line: `t`, or null for the whole railway. Those
@@ -173,18 +174,19 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
 
   /* grown(k) is how much of carriage k is there, 0 to 1: they shrink away over the app's map. stands(town) is how
      much of a town is, or with null of the country between them */
-  function place(grown, stands) {
+  function place(grown, stands, size1 = 1) {
     let any = false;
+    slim = size1;
     for (const f of fleet) {
       for (let k = 0; k < CARS; k++) {
         const c = f.cars[k];
-        const d = f.d + ((CARS - 1) / 2 - k) * CAR.S;
+        const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * slim;
         let z = grown(k) * stands(over(f.r, d));
         /* in and out of the cloud at the end of its line */
-        if (z && f.span) z *= clamp(Math.min(d - f.span[0], f.span[1] - d) / CAR.S + 0.35, 0, 1);
+        if (z && f.span) z *= clamp(Math.min(d - f.span[0], f.span[1] - d) / (CAR.S * slim) + 0.35, 0, 1);
         c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4);
         any ||= c.visible;
-        const q = CAR.L * CAR.K * 0.34;
+        const q = CAR.L * CAR.K * 0.34 * slim;
         const a = onTrack(f.r, d + q, f.lane);
         const b = onTrack(f.r, d - q, f.lane);
         /* one that keeps to a town rides at its height, also where its line runs out over the edge */
@@ -192,13 +194,13 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         c.x = (a[0] + b[0]) / 2;
         c.z = (a[1] + b[1]) / 2;
         c.y = y;
-        spot.set(c.x, y + BED + 0.02, c.z);
+        spot.set(c.x, y + BED + 0.02 * slim, c.z);
         spin.setFromAxisAngle(UP, Math.atan2(a[0] - b[0], a[1] - b[1]) + (k === CARS - 1 ? Math.PI : 0));
-        at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z : 0));
+        at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z * slim : 0));
         const { parts, shade } = kinds[c.kind];
         for (const m of parts) m.setMatrixAt(c.slot, at);
         at.setPosition(0, 0, 0);
-        lay.multiplyMatrices(FLAT, at).setPosition(c.x, spot.y - 0.02, c.z);
+        lay.multiplyMatrices(FLAT, at).setPosition(c.x, spot.y - 0.02 * slim, c.z);
         shade.setMatrixAt(c.slot, lay);
       }
     }

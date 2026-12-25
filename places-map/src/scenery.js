@@ -1,6 +1,6 @@
 /* Everything that stands still: the light, the country beyond, and each town with its trees, houses, buildings and cows. */
 import * as T from 'three';
-import { DEPTH, GW, GH, PAD } from './constants.js';
+import { DEPTH, GW, GH, LIT, PAD, SUN } from './constants.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
@@ -14,10 +14,6 @@ const FIELDS = [new T.Color('#c9d6bd'), new T.Color('#222e2c')];
 const COW = 2.35;
 
 const UP = new T.Vector3(0, 1, 0);
-const SUN = [-70, 120, 55];
-const LIT = [4, 0, 14];
-/* how far a shadow runs, across and down the map, for each unit of height */
-export const SLOPE = [(LIT[0] - SUN[0]) / SUN[1], (LIT[2] - SUN[2]) / SUN[1]];
 
 export function lights(scene, phone) {
   const sky = new T.HemisphereLight('#f3f8ff', '#a9b27c', 2);
@@ -363,7 +359,7 @@ export function banks({ scene, W, groups, ends, aniso, night }) {
             const p = W.where(r, d);
             if (d < 1 || seen.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) continue;
             seen.push(p);
-            bank(p, 0.42, t, false).alone = true;
+            bank(p, 0.27, t, false).alone = true;
           }
         }
       }
