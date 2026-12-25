@@ -313,6 +313,13 @@ function keepScreenOnRowHtml() {
   return `<label class="settings-switch"><span><strong>Keep screen on</strong><span class="settings-description">Stays awake while the app is open. Uses more battery.</span></span><input type="checkbox" id="settingsKeepScreenOnToggle"${keepScreenOnEnabled() ? " checked" : ""}></label>`;
 }
 
+// The iPhone lock screen switch (js/nearby-lockscreen.js). Its place is kept, hidden while there is nothing to switch,
+// so it can arrive or leave while Settings is open.
+function nearbyLockSettingHtml() {
+  const row = typeof nearbyLockRowHtml === "function" ? nearbyLockRowHtml() : "";
+  return `<div id="settingsNearbyLockRow"${row ? "" : " hidden"}>${row}</div>`;
+}
+
 function settingsFormHtml() {
   const minutes = state.walkingDistanceMinutes;
   const online = navigator.onLine;
@@ -362,6 +369,7 @@ function settingsFormHtml() {
         <div class="settings-segments">${appearanceOptionsHtml()}</div>
       </fieldset>
       <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
+      ${nearbyLockSettingHtml()}
       <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
       ${keepScreenOnRowHtml()}
     </section>
@@ -744,6 +752,8 @@ function bindSettingsHandlers() {
       if (motionRow) motionRow.hidden = !map3dToggle.checked;
     });
   }
+  const lockRow = document.getElementById("settingsNearbyLockRow");
+  if (lockRow) lockRow.addEventListener("change", (event) => nearbyLockSet(event.target.checked));
   const screenToggle = document.getElementById("settingsKeepScreenOnToggle");
   if (screenToggle) screenToggle.addEventListener("change", () => setKeepScreenOn(screenToggle.checked));
   const mapSetupButton = document.getElementById("settingsMapSetupButton");

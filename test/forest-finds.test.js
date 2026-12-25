@@ -6235,6 +6235,27 @@ test("the Nearby list has no walking-radius chip row: the heading sentence sits 
   assert.ok(html.indexOf("nearby-summary") < html.indexOf("overview-list"), "the heading sits above the list");
 });
 
+test("the Nearby heading sentence is left out when it would only repeat the filter bar", () => {
+  resetData(app);
+  app.location.pathname = "/nearby";
+  addFixtureData(app);
+  app.state.userLocation = makePoint(app, 0.12, 0);
+  app.state.overviewFilters = ["pubs", "cafes"];
+  assert.equal(queryHtmlAll(app.overviewNearestHtml(), ".nearby-summary").length, 0, "several of the reader's own filters, around them");
+
+  // Each of these says something the filter bar does not.
+  app.state.overviewFilters = ["pubs"];
+  assert.match(app.overviewHeadingText(), /^\d+ Pubs and bars around you$/, "one category is counted, in the header");
+  app.state.overviewFilters = ["pubs", "cafes"];
+  app.state.nearbyAnchor = { latitude: 0.12, longitude: 0, point: app.state.userLocation.point };
+  assertElementText(app.overviewNearestHtml(), ".nearby-summary", "Nearest selected filters around this spot", "a spot on the map is not you");
+  app.state.nearbyAnchor = null;
+  app.state.userLocation = { ...makePoint(app, 0.12, 0), isDefault: true };
+  assertElementText(app.overviewNearestHtml(), ".nearby-summary", "Nearest selected filters around High Beach", "the stand-in is not you");
+  app.state.userLocation = null;
+  app.location.pathname = "/";
+});
+
 test("categoryLandingSurvey: a category landing browsing a #near= spot is places around there, not the survey", () => {
   resetData(app);
   addFixtureData(app);

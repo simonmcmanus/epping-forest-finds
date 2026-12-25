@@ -88,6 +88,8 @@ const closePub = (page, metres = 15) => page.evaluate((away) => {
   requestDraw();
 }, metres);
 const nudge = (page) => page.locator("#inspectorBody .nearest-hidden-near");
+// How many results sit above the line about the filters.
+const nudgePlace = (page) => page.locator("#inspectorBody .nearest-list > li:not([aria-hidden])").evaluateAll((rows) => rows.findIndex((li) => li.classList.contains("nearest-hidden-near")));
 const only = (page, keys) => page.evaluate((filters) => setOverviewFilters(filters, { persist: false }), keys);
 
 /** The part of the map the sheet leaves, the dot with its halo and the pins' heads, in CSS pixels. */
@@ -213,18 +215,27 @@ test("without a compass there is no pill and no line about the filters", async (
   await expect(nudge(page)).toHaveCount(0);
 });
 
-test("filters hiding something much closer: the list says so first, with the true distance, and Show everything clears it", async ({ page }) => {
+test("filters hiding something much closer: the list says so under its first two results, with the true distance, and Show everything clears it", async ({ page }) => {
   await openAhead(page, 0, 40);
   await expect(nudge(page), "nothing is hidden by the default filters nearby").toHaveCount(0);
   await only(page, ["pubs"]);
   await expect(nudge(page)).toHaveText(/^Your filters are hiding something \d+m away\.\s*Show everything$/);
-  expect(await page.locator("#inspectorBody .nearest-list > li:not([aria-hidden])").first().evaluate((li) => li.classList.contains("nearest-hidden-near"))).toBe(true);
+  const results = await page.locator("#inspectorBody .nearest-item").count();
+  expect(await nudgePlace(page), "below the first two results, or all there are").toBe(Math.min(2, results));
   await expect(page.getByRole("button", { name: /^Show everything/ }), "the count at the foot is not repeated").toHaveCount(1);
   const button = nudge(page).getByRole("button", { name: "Show everything" });
   expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await button.click();
   await expect(nudge(page)).toHaveCount(0);
   expect(await page.evaluate(() => state.overviewFilters.length === everythingFilterKeys().length)).toBe(true);
+});
+
+test("with a single result the line about the filters follows it", async ({ page }) => {
+  await open(page);
+  await onePlace(page, { name: "The Railway Arms", categoryLabel: "Pub" }, 90, { close: 0 });
+  await expect(nudge(page)).toBeVisible();
+  await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(1);
+  expect(await nudgePlace(page)).toBe(1);
 });
 
 test("the line about the filters keeps keyboard focus on its button as the reader walks on", async ({ page, context }) => {
@@ -267,6 +278,7 @@ test("the line about the filters arriving above rows the reader has scrolled to 
   await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 9, pointerType: "touch" })));
   await expect(nudge(page)).toContainText("7m away");
   expect(Math.abs(await rowTop() - before)).toBeLessThan(1);
+  expect(await nudgePlace(page), "below the first two of many results").toBe(2);
 });
 
 /** Only this one place matches, with the reader facing that many degrees to the left of it. */
@@ -564,6 +576,17 @@ for (const theme of ["light", "dark"]) {
     await expect(page).toHaveScreenshot(`nearby-ahead-filters-hiding-${theme}.png`);
   });
 }
+
+test("snapshot: nearby several filters picked, the line about them under the first two results", async ({ page }) => {
+  await openAhead(page, 0, 40, { frozen: true });
+  await only(page, ["pubs", "cafes"]);
+  await page.evaluate(() => { window.hiddenFindMetres = () => 20; selectOverview(); });
+  await expect(page.locator("#inspectorBody .nearby-summary")).toHaveCount(0);
+  await nudge(page).evaluate((row) => row.scrollIntoView({ block: "end" }));
+  await page.waitForFunction(() => !overviewListIsScrolling());
+  await still(page);
+  await expect(page).toHaveScreenshot("nearby-ahead-several-filters.png");
+});
 
 test("snapshot: nearby five finds ahead, nothing behind", async ({ page }) => {
   await openAhead(page, 0, 40, { frozen: true });

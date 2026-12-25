@@ -109,7 +109,7 @@ What the plain Nearby map shows in the forest while the compass is live and the 
 The small pill over the ahead view (the Nearby map while the phone is held up with a live compass) that says something within 20 m is not on the map: "Common Beech 15m behind you", "to your left" or "to your right", with an arrow that turns to it (`#aheadHint`, `js/ahead-hint.js`). Tapping it opens that place.
 
 **Filter nudge**
-The first row of the Nearby list when the filters hide something a lot closer than anything they list: "Your filters are hiding something 20m away." with Show everything (`filterNudgeRowHtml`, `js/ahead-hint.js`). It stands in for the excluded line at the foot.
+The row below the first two results of the Nearby list when the filters hide something a lot closer than anything they list: "Your filters are hiding something 20m away." with Show everything (`filterNudgeRowHtml`, `js/ahead-hint.js`). It stands in for the excluded line at the foot.
 
 **Out of radius / radius fallback**
 When no items of a given type exist within the walking radius, the nearest item of that type is shown in the list with an out-of-radius style, under a label that names the walking radius ("Outside the 10 min walk") so the greyed rows read as deliberate. When every row is a fallback, a notice also explains no results were found within the selected walking time.

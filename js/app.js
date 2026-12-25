@@ -6029,6 +6029,18 @@ function renderNearestItemsWithBeyondLabel(entries) {
   return `${renderNearestItemsHtml(inRadius)}${label}${renderNearestItemsHtml(beyond)}`;
 }
 
+// `html` (another <li>) after the first `count` result rows, or after the last where there are fewer.
+function insertAfterResults(rowsHtml, html, count = 2) {
+  if (!html) return rowsHtml;
+  const rows = rowsHtml.split(/(?<=<\/li>)/);
+  let at = 0;
+  for (let seen = 0; at < rows.length && seen < count; at += 1) {
+    if (!rows[at].startsWith('<li class="nearest-beyond-label"')) seen += 1;
+  }
+  rows.splice(at, 0, html);
+  return rows.join("");
+}
+
 // The category rail at the top of every Nearby view (spec-data-rendering.md "Nearby filter rail"): a strip of
 // one round icon per group and, under it, a peek card for the open group. Tapping an icon opens (or closes)
 // that group's card and never changes the filter set; the card holds a switch for the whole group and one
@@ -6534,6 +6546,22 @@ function nearbyTreesLoadingHtml() {
   announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-loading-note");
   return `<p class="source-note nearby-loading-note">${TREES_LOADING_TEXT}</p>`;
 }
+// "Nearest selected filters around you" says only what the filter bar above it already shows. The other wordings stay:
+// a count, a category landing, and an origin that is not the reader (a spot on the map, the High Beach stand-in).
+function summaryRestatesFilterBar() {
+  return !townCategoryContext() && !townCategoryScope() && !isNearbyCategoryLandingPath()
+    && railSelection().length > 0 && getActivePointFilterKeys().length !== 1
+    && !state.nearbyAnchor && !nearbyOrigin().isDefault;
+}
+// A line the reader is waiting on or reading as a stand-in (the trees wait, the High Beach sentence, the generated /nearby
+// page's own) may be replaced by one that is left out: its space is then kept, empty, so that no row moves.
+function summarySpaceTaken() {
+  const body = els.inspectorBody;
+  if (!body || typeof body.querySelector !== "function") return false;
+  if (body.querySelector(".nearby-summary-loading") || body.querySelector(".nearby-summary-held")) return true;
+  const line = body.querySelector(".nearby-summary");
+  return Boolean(line) && /around High Beach$/.test(String(line.textContent).trim());
+}
 function overviewSummaryHtml(withTreesLoading = true) {
   if (!forestTopLevelHeader()) return "";
   const text = overviewHeadingText();
@@ -6544,6 +6572,7 @@ function overviewSummaryHtml(withTreesLoading = true) {
     return `<p class="source-note nearby-summary"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
   }
   if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
+  if (summaryRestatesFilterBar()) return summarySpaceTaken() ? '<p class="source-note nearby-summary-held" aria-hidden="true">&nbsp;</p>' : "";
   return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
 }
 // How many places of a town the category filters leave out of its list: everything the Everything set lists in that town
@@ -6605,8 +6634,7 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const lockRowHtml = typeof nearbyLockRowHtml === "function" ? nearbyLockRowHtml() : "";
-  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${lockRowHtml}`;
+  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
   const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
@@ -6672,7 +6700,7 @@ function overviewPlacesListHtml() {
     if (nearbyTownTreesStatus()) return `${navigationHtml}${overviewCategoryContentHtml("")}`;
     return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(emptyNoun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
   }
-  // Something hidden by the filters is a lot closer than anything listed: said first, in place of the count at the foot.
+  // Something hidden by the filters is a lot closer than anything listed: said near the top, in place of the count at the foot.
   const nudgeHtml = filterNudgeRowHtml();
   if (!allEntries.length) {
     const nudgeListHtml = nudgeHtml ? `<ul class="nearest-list overview-list">${nudgeHtml}</ul>` : "";
@@ -6695,7 +6723,7 @@ function overviewPlacesListHtml() {
   const moreHtml = moreLeft > 0
     ? `<li class="nearest-more"><button type="button" class="nearest-more-btn" data-nearby-more>Show ${Math.min(moreLeft, TOWN_LIST_CHUNK)} more (${moreLeft} to go)</button></li>`
     : "";
-  const itemsHtml = nudgeHtml + renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml
+  const itemsHtml = insertAfterResults(renderNearestItemsWithBeyondLabel(shownEntries), nudgeHtml) + moreHtml
     + (nudgeHtml ? "" : nearbyExcludedRowHtml(townScope, allEntries.filter((entry) => entry.type === "landmark").length));
 
   const fallbackNotice = state.overviewOutsideRadiusFallback ? outsideSearchAreaHtml(allEntries) : "";
@@ -11205,10 +11233,11 @@ function setLocationRequestPending(pending) {
 }
 
 // The walking aids, re-evaluated on every fix and selection change (updateCompassOverlay): the screen stays awake
-// (syncScreenAwake, js/settings.js) and arriving at the find is noticed.
+// (syncScreenAwake, js/settings.js), arriving at the find is noticed and the Apple Watch is told the destination.
 function syncNativeWalkingAids() {
   syncScreenAwake();
   syncArrival();
+  if (typeof watchDestinationSync === "function") watchDestinationSync();
 }
 
 // The arrival moment (js/arrival.js): re-evaluated on every fix and selection change. Only a selected tree or

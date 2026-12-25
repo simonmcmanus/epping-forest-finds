@@ -266,7 +266,8 @@ test.describe("a walk on the iPhone lock screen", () => {
     await page.evaluate(() => window.__walk.checkIn("stop", 0));
     await endWalk(page);
     await expect(page).toHaveURL(/\/nearby$/);
-    await expect(page.locator(".nearby-lock-row").getByRole("button", { name: "Turn off" })).toBeVisible();
+    await page.locator("#settingsToggle").click();
+    await expect(page.getByRole("checkbox", { name: /^Nearby on your lock screen/ })).toBeChecked();
     expect((await progressOf(page)).reached).toEqual([0]);
     const names = (await calls(page)).map((call) => call.name).filter((name) => ["start", "stop", "startNearby"].includes(name));
     expect(names).toEqual(["start", "stop", "startNearby"]);
