@@ -4,6 +4,7 @@
    still; one that would leave the screen waits at its edge while any of its town is in sight. With a mouse a name comes
    when its town is pointed at. Where nothing can be pointed at (`always`) they all stay, and one with no clean place is
    left out. */
+import { OUTLINE } from './clouds.js';
 import { RED, ORANGE, BLUE, RAIL_BLUE, DEPTH } from './constants.js';
 import { S } from './settings.js';
 import { clamp, cnv, lerp, rnd, smooth, trace } from './util.js';
@@ -64,7 +65,17 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
   };
   const tip = (b, at, t) => (t.station ? hub(b, at) : rim(b, at));
 
-  /* the signs that say where the lines go */
+  /* the outline on the screen of the clouds at the end of a line. They lean towards us as all that is painted does */
+  const outlines = (e, c) => {
+    const m = c.matrixWorld.elements;
+    const up = [m[4] * 0.55, m[5] * 0.55 + 0.45, m[6] * 0.55];
+    const l = Math.hypot(...up);
+    return e.clouds.map((q) => {
+      const p = (u, v) => [q.x + m[0] * u * q.w + (up[0] / l) * v * q.h, q.z0 + m[1] * u * q.w + (up[1] / l) * v * q.h, q.y + m[2] * u * q.w + (up[2] / l) * v * q.h];
+      return { kind: q.kind, line: OUTLINE[q.kind].map(([u, v]) => pr(...p(q.flip ? -u : u, v), c)) };
+    });
+  };
+  /* the signs that say where the lines go, just under their clouds */
   function clouds(c) {
     const { w } = size();
     const area = free();
@@ -73,12 +84,13 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const n = 'To London';
     const tw = g.measureText(n).width;
     return ends
-      .filter((e) => !e.small && !e.plain)
+      .filter((e) => e.sign)
       .flatMap((e) => {
-        const p = pr(e.p[0], -0.6, e.p[1] + 4.2, c);
+        const p = pr(e.sign.x, e.sign.z0, e.sign.y, c);
         if (p[0] < area.x - 20 || p[0] > area.x + area.w + 20) return [];
         const x = clamp(p[0] - tw / 2, area.x + 4, Math.min(w, area.x + area.w) - tw - 4);
-        return { n, fs, x, y: p[1], box: [x - 6, p[1] - 12, tw + 12, 24] };
+        const y = p[1] + fs * 0.75;
+        return { n, fs, x, y, box: [x - 6, y - 12, tw + 12, 24] };
       });
   }
 
@@ -161,6 +173,12 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const hh = (a[1] - b[1]) * S.hoverOne;
       const up = a[1] - pr(m.q[0], S.hoverLift, m.q[1], probe)[1];
       x.fillRect(a[0] - hh * 0.5, a[1] - hh - up, hh, hh);
+    }
+    /* and the clouds */
+    for (const { line } of ends.flatMap((e) => outlines(e, probe))) {
+      x.beginPath();
+      trace(x, line);
+      x.fill();
     }
     yield;
     const d = x.getImageData(0, 0, mw, mh).data;
@@ -640,6 +658,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       return tags
         .filter((q) => q.base && q.shown)
         .map((q) => ({ slug: q.t.slug, box: [q.x, q.y, q.w, q.h], line: [tip([q.x, q.y, q.w, q.h], q.at, q.t), q.at], size: q.fs, shown: q.shown }));
+    },
+    get clouds() {
+      return ends.flatMap((e) => outlines(e, cam));
     },
     get signs() {
       return clouds(cam).map((sign) => sign.box);

@@ -2,12 +2,12 @@
    of a town. */
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { thin } from './clouds.js';
 import { smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
-/* where a line leaves the map a cloud hides its track, but not what hangs down below that, so the last of its arches stands
-   this far before the end */
-const HIDDEN = 6;
+/* the last arch of a line that leaves the map stands this far before its end, in its cloud */
+const HIDDEN = 1;
 /* a line that runs on arches through a town: how high, how wide each arch, and how long its way up is. From near it is as
    much lower as it is narrower */
 const HIGH = 1.7,
@@ -225,9 +225,10 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   };
   const slim = { value: 1 };
   /* `along`: which way its picture is repeated along the line */
-  const L = ({ along, ...o }) => {
+  const L = ({ along, ebbs, ...o }) => {
     const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o });
-    m.onBeforeCompile = (s) => {
+    /* `ebbs`: it goes out of sight on its way into the cloud at the end of its line */
+    const before = (s) => {
       s.uniforms.slim = slim;
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim;')
@@ -235,13 +236,18 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
     };
+    m.customProgramCacheKey = () => `line,${along},${!!ebbs},${!!o.vertexColors}`;
+    if (ebbs) return thin(m, W, 'mid.xy', before);
+    m.onBeforeCompile = before;
     return m;
   };
   const ties = track(rnd, lane);
   await turn();
-  const M = {
+  const [bed, brick, dim] = [tex(ties), tex(arch(rnd), false), tex(arch(rnd, true), false)];
+  const kindsOf = (ebbs) => ({
     track: L({
-      map: tex(ties),
+      ebbs,
+      map: bed,
       along: 'y',
       transparent: true,
       depthWrite: false,
@@ -249,10 +255,13 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }),
-    arch: L({ map: tex(arch(rnd), false), alphaTest: 0.5 }),
-    shut: L({ map: tex(arch(rnd, true), false), along: 'x' }),
-    plain: L({ vertexColors: true }),
-  };
+    arch: L({ ebbs, map: brick, alphaTest: 0.5 }),
+    shut: L({ ebbs, map: dim, along: 'x' }),
+    plain: L({ ebbs, vertexColors: true }),
+  });
+  /* on the towns, and between and beyond them, where a line can go into a cloud */
+  const M = kindsOf(false);
+  const beyond = kindsOf(true);
   await turn();
   const pieces = [];
   const done = new Set();
@@ -293,7 +302,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         if (s.t || s.b - s.a <= 1.2) continue;
         put('plain', plain(strip(s.p, w * 2, 0.0, s.a, PER), '#a89d8b'));
         /* its arches, from one pier to another */
-        const from = r.startOpen === 2 ? Math.ceil(HIDDEN / ARCH) * ARCH : 0;
+        const from = r.startOpen ? Math.ceil(HIDDEN / ARCH) * ARCH : 0;
         const to = r.trains ? Math.floor((r.len - HIDDEN) / ARCH) * ARCH : r.len;
         const shown = (list) => list.filter((_, i) => at[i] > from - 0.3 && at[i] < to + 0.3);
         const mid = shown(s.p);
@@ -347,7 +356,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       }
   }
   return {
-    textures: [M.track.map, M.arch.map, M.shut.map],
+    textures: [bed, brick, dim],
     /* one town's railway, or with no town the viaducts between them */
     async lay(town) {
       const kinds = { track: [], arch: [], shut: [], plain: [] };
@@ -357,7 +366,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       await turn();
       for (const [kind, list] of Object.entries(kinds)) {
         if (!list.length) continue;
-        const q = new T.Mesh(mergeGeometries(list), M[kind]);
+        const q = new T.Mesh(mergeGeometries(list), (town ? M : beyond)[kind]);
         for (const g of list) g.dispose();
         q.receiveShadow = true;
         q.castShadow = kind !== 'track';
@@ -369,7 +378,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       }
     },
     fade(v) {
-      M.track.opacity = v;
+      M.track.opacity = beyond.track.opacity = v;
     },
     /* the share of its full width that it has, seen from here */
     narrow(v) {

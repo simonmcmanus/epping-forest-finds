@@ -289,6 +289,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* the signs at the ends of the lines */
   const ends = [];
   async function basics() {
+    const sheet = art.load(['clouds']);
+    sheet.catch(ignore);
     const lamp = lights(scene, phone());
     lamp.set(night.value);
     const beyond = await country(scene, aniso, turn);
@@ -302,7 +304,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     brush = await brushes(W, turn);
     const blocks = lands({ groups, blank, sharp: land.sharp, near, cliff, grain, turn });
     const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn });
-    const sky = banks({ scene, W, groups, ends, aniso, night: cutNight });
+    const sky = banks({ scene, W, groups, ends, art, night: cutNight });
     await turn();
     const liftAt = (p) => {
       const t = W.townOf(p);
@@ -338,10 +340,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       pointed: () => (dive.on || up ? null : hover || press),
     });
     /* onto the graphics card one a frame */
-    for (const t of [...beyond.textures, grain, cliff, ...rails.textures, sky.texture, ...fleet.textures, ...you.textures]) {
+    for (const t of [...beyond.textures, grain, cliff, ...rails.textures, ...fleet.textures, ...you.textures]) {
       await turn(true);
       R.initTexture(t);
     }
+    await sheet;
     kit = { lamp, beyond, blocks, rails, sky, fleet, you, label };
     nightWas = -1;
   }
@@ -399,7 +402,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
           await close1.far(t);
           if (land.small) t.mesh.material[0].map = land.small;
           await kit.rails.lay(t);
-          kit.sky.edges(t);
+          windy.push(...kit.sky.edges(t));
         })(),
       );
     return blocks.get(t);
@@ -482,7 +485,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const [x, z] = way ? way.points[1] : [0, 0];
     for (const t of [...W.towns].sort((a, b) => Math.hypot(a.c[0] - x, a.c[1] - z) - Math.hypot(b.c[0] - x, b.c[1] - z))) await stand(t);
     await kit.rails.lay(null);
-    kit.sky.forest();
+    windy.push(...kit.sky.forest());
     if (land.wanted && !shown) await sharpen();
     await ready3d(around());
     if (!up && (!shown || opening)) {
@@ -900,7 +903,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const edges = (still = always()) => [
     ...W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]])),
     ...W.marks.map((m) => [m.stand[0], still ? m.H * S.hoverPop : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
-    ...ends.filter((e) => !e.small && !e.plain).map((e) => [e.p[0], 0, e.p[1] + 2]),
+    ...ends.filter((e) => e.sign).map((e) => [e.p[0], 0, e.p[1] + 2]),
   ];
   /* one town where it stands raised, down to the foot of its land, with its buildings at their full size */
   const outline = (t, yaw) => {
@@ -2518,7 +2521,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],
         /* where the lines go off into a cloud */
-        ends: ends.filter((e) => !e.small).map((e) => pr(e.p[0], 0, e.p[1])),
+        ends: ends.map((e) => pr(e.p[0], 0, e.p[1])),
+        /* the outline of each of their clouds */
+        clouds: kit ? kit.label.clouds : [],
         moving: moving(),
         fade,
         dist: view.dist,

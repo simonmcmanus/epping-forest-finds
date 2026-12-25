@@ -35,7 +35,8 @@ export function shapes() {
         k = i;
       }
     }
-    raw.wanstead = [q[0], ...q.slice(k)];
+    /* and on past Redbridge towards Gants Hill, so that it leaves the land as the others do */
+    raw.wanstead = [q[0], ...q.slice(k), [0.0663, 51.5765]];
   }
   /* on from Leytonstone through Leyton to Stratford, following the real line, then off towards Mile End */
   const south = [
@@ -50,14 +51,14 @@ export function shapes() {
   ];
   /* the Overground's own tracks through Walthamstow and Leyton (scripts/build-places-land.js) */
   const lines = Object.fromEntries(D.lines.map((r) => [r.n, r.p]));
-  /* `startOpen`: a train can go out at that end too, in a tunnel (1) or over the edge of the land (2). `high`: from here to
+  /* `startOpen`: a train can go out at that end too, over the edge of the land. `high`: from here to
      here it runs on arches, over the streets and over the Central line. `off`: its cloud is this much further from the land */
   const defs = [
     { n: 'main', k: 'central', p: [...raw.main, ...south], trains: 2 },
     { n: 'wanstead', k: 'central', p: [...[...raw.wanstead].reverse(), ...south], trains: 1, startOpen: 1 },
     { n: 'roding', k: 'central', p: raw.roding, trains: 0 },
     { n: 'chingford', k: 'over', p: [...[...raw.chingford].reverse(), ...lines.chingford.slice(1)], trains: 1, off: 3 },
-    { n: 'barking', k: 'over', p: lines.barking, trains: 1, startOpen: 2, off: 6, high: [[-0.0115, 51.5725], [0.0095, 51.5622]] },
+    { n: 'barking', k: 'over', p: lines.barking, trains: 1, startOpen: 1, off: 6, high: [[-0.0115, 51.5725], [0.0095, 51.5622]] },
   ];
   const routes = defs.map((r) => {
     let p = relax(
@@ -81,7 +82,7 @@ export function shapes() {
       while (k > 0 && !townOf(p[k])) k--;
       p = p.slice(0, k + 1 + spur);
     }
-    if (r.startOpen === 2) p = p.slice(Math.max(0, p.findIndex((q) => townOf(q)) - spur));
+    if (r.startOpen) p = p.slice(Math.max(0, p.findIndex((q) => townOf(q)) - spur));
     for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
     /* how far along it is the nearest to a place */
     const by = (place) => {

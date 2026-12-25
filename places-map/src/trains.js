@@ -3,6 +3,7 @@
    ones need not be drawn again for every frame a train moves. */
 import * as T from 'three';
 import { carModel } from './carriages.js';
+import { thin } from './clouds.js';
 import { CAR, BED, SLOPE } from './constants.js';
 import { rise } from './rails.js';
 import { S } from './settings.js';
@@ -31,9 +32,13 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     }
   }
   const kinds = {};
+  /* they thin out with the line, on the way into its cloud */
+  const PLACE = '(modelMatrix*instanceMatrix*vec4(transformed,1.)).xz';
   const dark = new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  thin(dark, W, PLACE);
   for (const kind of Object.keys(cars)) {
     const model = carModel(...kind.split('-').map((v) => v === 'true'), aniso);
+    for (const m of model.children) for (const q of [].concat(m.material)) thin(q, W, PLACE);
     const parts = model.children.map((m) => new T.InstancedMesh(m.geometry, m.material, cars[kind]));
     const shade = new T.InstancedMesh(model.children[0].geometry, dark, cars[kind]);
     shade.renderOrder = 2;
