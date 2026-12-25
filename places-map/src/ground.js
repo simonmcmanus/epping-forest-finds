@@ -1,7 +1,7 @@
 /* Painting the ground: one large picture laid over all the towns, and the cut edge of the land. */
 import WATER from '../data/water.json';
 import { PAD, GW, GH } from './constants.js';
-import { rnd, box, cnv, trace, soft, noise } from './util.js';
+import { rnd, box, chaikin, cnv, trace, soft, noise } from './util.js';
 import { town as streets } from './streets.js';
 /* what every painting of it uses, made once */
 export const brushes = async (W, turn) => ({
@@ -29,6 +29,58 @@ export async function ground(W, { area, scale, brush, turn, ppu, slim = 1, only,
     await turn();
   }
 }
+/* From this many pixels to a map unit on, the ground has blades of grass on it, and in the woods fallen leaves: two tiles that repeat, painted
+   when they are first wanted, whose blades and leaves stay the size they have at `AT` */
+const CLOSE = 250;
+const AT = 1300;
+const TILE = 512;
+const BLADES = ['rgba(150,188,96,.5)', 'rgba(116,158,74,.55)', 'rgba(48,82,40,.5)', 'rgba(38,66,36,.45)', 'rgba(172,200,112,.35)'];
+const LEAVES = ['rgba(150,112,58,.8)', 'rgba(122,88,48,.8)', 'rgba(176,140,74,.7)', 'rgba(92,70,42,.75)', 'rgba(160,96,52,.65)'];
+async function strewn(turn) {
+  const tile = async (many, one) => {
+    const c = cnv(TILE, TILE);
+    const g = c.getContext('2d');
+    g.lineCap = 'round';
+    for (let i = 0; i < many; i++) {
+      const [x, y] = [rnd(i, 1.7) * TILE, rnd(i, 5.3) * TILE];
+      /* what goes over an edge comes in again at the one across */
+      for (const a of x < 16 ? [0, TILE] : x > TILE - 16 ? [0, -TILE] : [0]) for (const b of y < 16 ? [0, TILE] : y > TILE - 16 ? [0, -TILE] : [0]) one(g, i, x + a, y + b);
+      if (i % 400 === 399) await turn();
+    }
+    return c;
+  };
+  const grass = await tile(5200, (g, i, x, y) => {
+    const [l, a] = [4 + rnd(i, 2) * 7, (rnd(i, 3) - 0.5) * 1.7];
+    g.strokeStyle = BLADES[i % BLADES.length];
+    g.lineWidth = 0.9 + rnd(i, 4) * 0.9;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + Math.sin(a) * l * 0.3, y - l * 0.6, x + Math.sin(a) * l, y - Math.cos(a) * l);
+    g.stroke();
+  });
+  const leaves = await tile(1500, (g, i, x, y) => {
+    g.fillStyle = LEAVES[i % LEAVES.length];
+    g.beginPath();
+    g.ellipse(x, y, 1.6 + rnd(i, 2) * 2.2, 0.9 + rnd(i, 3) * 1.1, rnd(i, 4) * 3.2, 0, 7);
+    g.fill();
+  });
+  return [grass, leaves];
+}
+/* lays a tile over what is to be painted, `area`: once, and once more larger and out of step, so that it is not seen to repeat */
+function tiled(g, tile, [a, b, c, d]) {
+  for (const [k, by] of [[1, 0], [1.37, 0.61]]) {
+    g.save();
+    g.translate(PAD[0] + by, PAD[1] + by * 0.7);
+    g.scale(k / AT, k / AT);
+    g.fillStyle = g.createPattern(tile, 'repeat');
+    g.fillRect(((a - PAD[0] - by) * AT) / k, ((b - PAD[1] - by * 0.7) * AT) / k, ((c - a) * AT) / k, ((d - b) * AT) / k);
+    g.restore();
+  }
+}
+/* A shore: what is left of the water's edge by the page's own pixels from near, and all that it has in map units from far off. The least that it
+   has, in map units, and in pixels */
+const SHORE = [[0.03, 14], [0.012, 6]];
+const shore = (wide, i, ppu) => Math.min(wide, Math.max(SHORE[i][0], SHORE[i][1] / ppu));
 /* the forest floor, soft at its edge: one small picture for all the strips */
 async function woodland(W, turn) {
   const c = cnv(Math.round(GW * 5.5), Math.round(GH * 5.5));
@@ -88,20 +140,36 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, o
   }
   g.imageSmoothingQuality = 'high';
   if (!only) await country(W, g, { forest, on, turn });
-  for (const t of towns) await streets(g, W, t, t.plan || t.sketch, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn, apart });
+  const close = scale > CLOSE;
+  if (close) brush.strewn ||= await strewn(turn);
+  /* grass over all of the open land, and leaves among it in the woods, under every path and street */
+  const strew = close && (async (woods) => {
+    const here = [area[0], y0, area[2], y1];
+    tiled(g, brush.strewn[0], here);
+    g.save();
+    g.beginPath();
+    for (const r of woods) trace(g, r);
+    g.clip();
+    tiled(g, brush.strewn[1], here);
+    g.restore();
+    await turn();
+  });
+  for (const t of towns) await streets(g, W, t, t.plan || t.sketch, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn, apart, strew });
   /* ponds */
   g.lineJoin = 'round';
   for (const v of WATER) {
     const b = box(v.o);
     if (!on(b[1] - 1, b[3] + 1)) continue;
     const k = Math.min(1, v.r / 1.3);
+    /* from close to the few corners that the map's data has are no pond's */
+    const round = (o) => (close ? chaikin(o.slice(0, -1), true, 3) : o);
     g.beginPath();
-    trace(g, v.o);
+    trace(g, round(v.o));
     g.strokeStyle = '#8a9a55';
-    g.lineWidth = 0.3 + 0.6 * k;
+    g.lineWidth = shore(0.3 + 0.6 * k, 0, ppu);
     g.stroke();
     g.strokeStyle = '#dbe3bd';
-    g.lineWidth = 0.14 + 0.3 * k;
+    g.lineWidth = shore(0.14 + 0.3 * k, 1, ppu);
     g.stroke();
     g.fillStyle = '#4f9ab4';
     g.fill();
@@ -113,11 +181,18 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, o
     q.addColorStop(1, 'rgba(220,243,246,.6)');
     g.fillStyle = q;
     g.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+    /* it is deeper away from its shore */
+    if (close)
+      for (const wide of [0.05, 0.028, 0.012]) {
+        g.strokeStyle = 'rgba(190,226,214,.2)';
+        g.lineWidth = wide;
+        g.stroke();
+      }
     for (const i of v.h) {
       g.beginPath();
-      trace(g, i);
+      trace(g, round(i));
       g.strokeStyle = '#dbe3bd';
-      g.lineWidth = 0.12;
+      g.lineWidth = shore(0.12, 1, ppu);
       g.stroke();
       g.fillStyle = '#7fa648';
       g.fill();
