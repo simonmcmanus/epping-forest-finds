@@ -1,6 +1,7 @@
 /* Where the camera goes for each stop of the page's story. A `look` says what one stop sees:
    { rail, between: [station, station], back }  along a line, behind the train that is followed, or with it coming the other way (`back`)
-   { ride: [look, look], rail, between, back }  the same from one look to another: out of the first, along the line and into the second
+   { ride: [look, look], rail, between, back, aboard }  the same from one look to another: out of the first, along the line and into the second.
+     `aboard`: behind the train from the start
    { mark: id, scale }  that landmark, so many pixels to a map unit: its foot in the middle of the foot of what is clear, and grown to fill the height of that
    { towns: [slug] } or { box: [west, south, east, north] } or {}  those towns, that ground or all of it, fitted
    { path: [[lon, lat]], yaw: [from, to], far }  on a way over the land
@@ -78,7 +79,7 @@ export function overHerd(W, h, wanted) {
 const FILLS = 0.94;
 /* a ride leaves its first look over this much of the way, and comes to its second over this much */
 const LEAVES = [0, 0.32];
-const COMES = [0.66, 1];
+const COMES = [0.56, 1];
 
 /* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
 const ROUND = 9.45;
@@ -181,7 +182,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     }
     if (o.ride) {
       const { ride: [from, into], ...rail } = o;
-      return between(between(view(from, 0, insets), view(rail, k, insets, ride), smooth(...LEAVES, k)), view(into, 0, insets), smooth(...COMES, k));
+      return between(between(view(from, 0, insets), view(rail, k, insets, ride), o.aboard ? 1 : smooth(...LEAVES, k)), view(into, 0, insets), smooth(...COMES, k));
     }
     if (o.mark) return show(o, insets, eye);
     if (o.rail) {
@@ -247,7 +248,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const share = (k) => (a[0][k] ? 1 - t : 0) + (b[0][k] ? t : 0);
     return {
       /* the train that is followed is in place before we reach it, and runs on once we leave it. One that rides is where the ride has it from the start */
-      riding: b[0].ride || t > 0.25 ? second : first,
+      riding: (t && b[0].ride) || t > 0.25 ? second : first,
       star: (t > 0.85 ? v.star : t < 0.15 && u.star) || null,
       part: { rail, stand, herd: share('herd'), tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };

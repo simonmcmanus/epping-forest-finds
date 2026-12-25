@@ -47,7 +47,7 @@
     history: { ms: 5000, light: "history" },
     train: { ms: 8000, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, streets: ["wanstead", "leytonstone", "woodford"] },
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown */
-    woodford: { ms: 20000, tells: "woodford", look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[0.27, "churchill"], [0.635, "church-all-saints"]], streets: ["woodford", "buckhurst-hill", "chingford"] },
+    woodford: { ms: 20000, tells: "woodford", look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[0.27, "churchill"], [0.635, "church-all-saints"]], streets: ["woodford", "chingford", "buckhurst-hill"] },
     loughton: { tells: "loughton", look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     trees: { ms: 9000, look: { path: [[0.098, 51.688], [0.068, 51.676], [0.05, 51.668]], yaw: [-0.75, -0.35], pitch: 0.46, far: 104, dist: 60 }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     tag: { ms: 4200, look: { tagged: true, yaw: 0.4, pitch: 0.42, dist: 32, near: 5.4 }, streets: ["high-beach", "loughton"] },
@@ -66,7 +66,8 @@
   const now = (beat = beats[step]) => STOPS[(beat.stops[beat.on] || beat.el).dataset.stop];
   /* The journey: the train waits at Woodford and takes the reader on to Loughton, by the clock, or as soon as they scroll on or press the tab.
      The beat has a screen of scrolling for each of the two, and it does not go back by itself. `rode` is how far the train has come, from 0 to 1,
-     and `pace` how much of the way it goes in a second: it draws away, brakes and turns round as a train does */
+     and `pace` how much of the way it goes in a second: it draws away, brakes and turns round as a train does. The button that stops the turns
+     stops it on its way too (`braked`) */
   const journey = beats.find(({ el }) => "each" in el.dataset);
   const RIDE = { ride: [STOPS.woodford.look, STOPS.loughton.look], rail: "main", between: ["Woodford", "Loughton"], yaw: [-0.35, -0.2], pitch: 0.5, dist: 46 };
   const SIGHT = { yaw: -0.35, pitch: 0.6, scale: 70, train: STOPS.woodford.look.train };
@@ -74,13 +75,17 @@
   let rode = 0;
   let pace = 0;
   let side = 0;
+  let braked = false;
+  /* from a landmark the camera goes to right behind the train, which stands until it is nearly there, so that the reader sees it leave */
+  let aboard = false;
   const riding = () => rode !== journey.on;
   function ride(s) {
-    const left = journey.on - rode;
-    const want = Math.sign(left) * Math.min(PACE, Math.sqrt(2 * PULL * Math.abs(left)));
+    if (aboard && flown < 0.6) return;
+    const far = journey.on - rode;
+    const want = braked ? 0 : Math.sign(far) * Math.min(PACE, Math.sqrt(2 * PULL * Math.abs(far)));
     pace += Math.min(PULL * s, Math.max(-PULL * s, want - pace));
     rode += pace * s;
-    if (Math.abs(journey.on - rode) > 0.002 && rode > 0 && rode < 1) return;
+    if (rode > 0 && rode < 1 && (braked || Math.abs(journey.on - rode) > 0.002)) return;
     rode = journey.on;
     pace = 0;
   }
@@ -155,6 +160,8 @@
   let step = -1;
   let left = null;
   let flown = 1;
+  /* how much of that way it had leaned over by then, which it does only for a beat that is scrolled to */
+  let leant = 0;
   let done = 1;
   let looked = "";
   /* the beat whose card the pointer is moving over, and how long after that it still counts */
@@ -400,7 +407,7 @@
   /* stacked, the opening's overview leaves room for the "To London" sign above the "Scroll to explore" cue */
   function seen(i) {
     const s = now(beats[i]);
-    if (beats[i] === journey && riding()) return journey.on ? RIDE : { ...RIDE, back: true };
+    if (beats[i] === journey && riding()) return { ...RIDE, back: !journey.on, aboard };
     if (i === step && sight()) return { mark: sight(), ...SIGHT };
     return (s === STOPS.trees && sub ? null : s.look) || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   }
@@ -416,7 +423,7 @@
     const next = beats[step + 1];
     /* the forest grows whole and at a distance first, wherever the page has been scrolled to meanwhile */
     if (!grown) a = b = view(0, 0);
-    else if (flown < 1) [a, t] = [left, LEAN + (1 - LEAN) * ease(flown)];
+    else if (flown < 1) [a, t] = [left, leant + (1 - leant) * ease(flown)];
     else if (next && !calm.matches) {
       /* so that the map answers the finger as the next beat comes onto the screen, gently at first: from near to a tree a small
          part of the way is far enough to lose it */
@@ -657,7 +664,8 @@
     stopped = !rests(beat);
     beat.picked = false;
     /* what is shown at Woodford stays, and goes on from there */
-    if (beats[step].tabs.length && beats[step] !== journey) done = stopped ? 1 : 0;
+    if (beats[step] === journey) braked = stopped;
+    else if (beats[step].tabs.length) done = stopped ? 1 : 0;
     signal();
     wake();
   }
@@ -665,6 +673,8 @@
   function turnTo(beat, n, picked = false, from = beat === beats[step] && view(step, done)) {
     beat.on = n;
     beat.picked = picked && beat !== journey;
+    braked = false;
+    aboard = !!n && !!from?.mix[0].mark;
     signal();
     beat.tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === n)));
     if (beat === walkBeat) follow(n);
@@ -673,13 +683,13 @@
   }
   /* another stop is on: the camera leaves the view `from` for it, and it plays from its beginning. With reduced motion both are at
      their end at once */
-  function arrive(from) {
+  function arrive(from, lean = 0) {
     const beat = beats[step];
     const s = now();
     if (calm.matches) rode = journey.on;
     lit = s.light || null;
     sub = s.sub || null;
-    left = from;
+    [left, leant] = [from, lean];
     const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
     flown = !grown || calm.matches || stays ? 1 : 0;
     done = calm.matches || !s.ms || (beat.tabs.length && !s.sights && rests(beat)) ? 1 : 0;
@@ -722,7 +732,7 @@
     side = here ? half() : Number(beats.indexOf(journey) < at);
     if (journey.on !== side) turnTo(journey, side, false, null);
     if (!here || first) [rode, pace] = [side, 0];
-    arrive(from);
+    arrive(from, LEAN);
   }
 
   /* ---------- the clock: one for the camera's way to a stop and for what plays there. It runs only while there is more to come ---------- */
@@ -757,10 +767,10 @@
       done = Math.min(1, done + ms / now().ms);
       if (done === 1 && beat.tabs.length) turnTo(beat, beat.turns[(beat.turns.indexOf(beat.on) + 1) % beat.turns.length]);
       /* from one thing to see to the next the camera goes as it does from stop to stop */
-      else if (sight() !== shown) [left, flown] = [from, 0];
+      else if (sight() !== shown) [left, flown, leant] = [from, 0, 0];
     }
     fill(beat, done);
-    return flown < 1 || (done < 1 && !waits) || (beat === journey && riding());
+    return flown < 1 || (done < 1 && !waits) || (beat === journey && riding() && (!braked || pace !== 0));
   }
 
   /* with the forest's room made, stops that share a beat are on one card, with a tab for each */
