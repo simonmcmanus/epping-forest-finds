@@ -369,6 +369,10 @@ function drawMapPinShape(ctx, x, y, size, highValue = false) {
   return { cx, cy, R };
 }
 
+// The room a painting has in a pin's head, which is 2.4 by 2 of its radius.
+const PAINTED_PIN_WIDTH = 2.05;
+const PAINTED_PIN_HEIGHT = 1.8;
+
 function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) {
   if (!src) return false;
   const img = getMapImage(src);
@@ -388,6 +392,28 @@ function drawPngMapIcon(ctx, src, x, y, size, motion = null, highValue = false) 
     if (animated) _selectedIconMotionDrawn = true;
   }
   if (!animated) ctx.drawImage(img, cx - iconSize / 2, cy - iconSize / 2, iconSize, iconSize);
+  ctx.restore();
+  return true;
+}
+
+// A place with a painting of its own (placePainting, js/categories.js) has that on its pin's face, in place of its kind's icon. The
+// building stands in the head, and where only part of it is meant to be seen (`face`: its tower, its front) that part is what fills
+// the head, and the rest runs on to the head's edge. False until the painting has come (and if it does not), so that the caller
+// draws the kind's icon.
+function drawPaintedPin(ctx, place, x, y, size) {
+  const painting = placePainting(place);
+  const img = painting && getMapImage(painting.src);
+  if (!img || !img.complete || !img.naturalWidth) return false;
+  ctx.save();
+  const { cx, cy, R } = drawMapPinShape(ctx, x, y, size);
+  const [left, top, right, bottom] = painting.face;
+  const scale = Math.min(PAINTED_PIN_WIDTH * R / ((right - left) * img.naturalWidth), PAINTED_PIN_HEIGHT * R / ((bottom - top) * img.naturalHeight));
+  const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+  const edge = Math.max(1, size * 0.04) / 2;
+  ctx.beginPath();
+  ctx.roundRect(cx - R * 1.2 + edge, cy - R + edge, R * 2.4 - edge * 2, R * 2 - edge * 2, R * 0.65 - edge);
+  ctx.clip();
+  ctx.drawImage(img, cx - w * (left + right) / 2, cy + PAINTED_PIN_HEIGHT * R / 2 - h * bottom, w, h);
   ctx.restore();
   return true;
 }
@@ -7702,6 +7728,7 @@ function shouldDrawMapIcon(type, item, nearbyIconLookup) {
 // factored out so a shrinking pin mid-merge (drawMapMarkers) can draw the same artwork
 // for its own place at its own size, not just the cluster's representative item.
 function drawLandmarkIcon(ctx, place, x, y, iconSize) {
+  if (drawPaintedPin(ctx, place, x, y, iconSize)) return true;
   if (isPubCategory(place)) {
     return drawPngMapIcon(ctx, iconPath("beer"), x, y, iconSize);
   }
@@ -8245,7 +8272,9 @@ function drawSelectedOverlay(ctx, toScreen) {
 
     const iconSlug = placeIconSlug(selectedPlace);
 
-    if (iconSlug) {
+    if (drawPaintedPin(ctx, selectedPlace, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale)) {
+      // Its own painting.
+    } else if (iconSlug) {
       // Generic landmark with PNG icon
       drawDestinationIcon(ctx, iconPath(iconSlug), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isPubCategory(selectedPlace)) {

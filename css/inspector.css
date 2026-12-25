@@ -642,6 +642,13 @@
   pointer-events: none;
 }
 
+/* A place's own painting in the box of its kind's icon (placePaintingHtml, js/categories.js): the building stands on the box's lower
+   edge, and the kind's icon is behind it until it has come. */
+.app-icon.place-painting {
+  object-position: 50% 100%;
+  background: center / contain no-repeat;
+}
+
 .nav-icon {
   width: calc(22px * var(--icon-scale));
   height: calc(22px * var(--icon-scale));

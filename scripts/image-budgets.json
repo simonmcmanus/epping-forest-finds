@@ -71,6 +71,13 @@
     "maxTotalBytes": 972800,
     "why": "all the land of the 3D Places map as it is seen from far off, one picture for a phone and one for a wider map: sharp until the live town takes over, about 14 and 20 pixels to a map unit"
   },
+  "placePaintings": {
+    "root": "data/icons/places",
+    "maxSide": 192,
+    "maxFileBytes": 8192,
+    "maxTotalBytes": 184320,
+    "why": "a painted landmark of the 3D Places map as the icon of its place: 32px in a row, 84px in a page's header, and part of it about 40px tall in a pin, all at 3x"
+  },
   "responsive": [
     {
       "source": "assets/home/tree-tag-example.jpg",
