@@ -2952,4 +2952,17 @@ test.describe("The 3D town turns into the 2D map", () => {
     await page.mouse.up();
     expect(errors).toEqual([]);
   });
+
+  test("a town whose Nearby map was landed on with a finger still comes up again", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    await goTo(page, "/places/loughton/nearby/");
+    await film(page, (at) => at.p > 0.2 && !at.clear);
+    await page.mouse.move(onTheMap(page).x, onTheMap(page).y);
+    await page.mouse.wheel(0, -60);
+    await film(page, (at) => at.clear, 3, 17);
+    await second(page);
+    await goTo(page, "/places/loughton/");
+    await film(page, raised("loughton"), 60);
+    expect(errors).toEqual([]);
+  });
 });

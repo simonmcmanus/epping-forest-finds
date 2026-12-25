@@ -188,7 +188,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
       o.ready = true;
     }
     const landing = o.p < 1;
-    if (o.now) o.p = 1;
+    if (o.now) Object.assign(o, { p: 1, now: false });
     else if (calm()) o.p = o.dir > 0 && o.ready ? 1 : 0;
     else {
       o.p = clamp(o.p + (o.dir * dt * (o.speed || 1)) / (o.dir > 0 ? IN : OUT), 0, 1);
