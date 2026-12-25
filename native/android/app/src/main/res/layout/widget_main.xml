@@ -18,6 +18,9 @@
                 <TextView android:id="@+id/widget_caption" style="@style/WidgetText.Muted" android:layout_weight="1" />
                 <TextView android:id="@+id/widget_caption_end" style="@style/WidgetText.Muted" />
             </LinearLayout>
+            <!-- A walk's name too long to share a line: on its own, whole, with the rest under it. -->
+            <TextView android:id="@+id/widget_caption_walk" style="@style/WidgetText.Muted" android:maxLines="3" android:visibility="gone" />
+            <TextView android:id="@+id/widget_caption_walk_end" style="@style/WidgetText.Muted" android:visibility="gone" />
         </LinearLayout>
         <ImageView android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_height="48dp" android:scaleType="center" android:src="@drawable/widget_refresh" android:contentDescription="@string/widget_refresh" />
     </LinearLayout>

@@ -276,7 +276,7 @@ public class ForestWidgetTest {
         at(51.668, 0.03, NOW, false);
         View[] views = draw("nothing");
         says(views[0], "Nothing matches", "Nearest café 840 m");
-        says(views[1], "No pubs or cafés within 500 m", "Change filters");
+        says(views[1], "No pubs or cafés within 500 m", " · as of 10:42", "Change filters");
         says(views[2], "Nearest café: Kings Oak Cafe", "Change filters", "Listing pubs and cafés.");
         assertEquals("eppingforestfinds://open/nearby/filter", tap(textView(views[2], "Change filters")));
         assertEquals("eppingforestfinds://open/nearby/filter", tap(textView(views[1], "Change filters")));
@@ -431,5 +431,66 @@ public class ForestWidgetTest {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION);
         WidgetLocation.saveLastKnown(app);
         assertEquals(LAT, StateStore.fix(app).lat, 0);
+    }
+
+    @Test
+    public void checkedInATapOpensThatPlace() throws IOException {
+        member(",\"visits\":{\"id:hall\":{\"count\":1,\"lastAt\":" + (NOW - MINUTE) + "}}");
+        at(LAT, LON, NOW, false);
+        for (int i = 1; i < SIZES.length; i++) {
+            View view = view(SIZES[i][0], SIZES[i][1]);
+            assertTrue(view.performClick());
+            assertEquals("eppingforestfinds://open/nearby#place=id:hall",
+                    Shadows.shadowOf(app).getNextStartedActivity().getData().toString());
+        }
+    }
+
+    @Test
+    public void atTwiceTheTextSizeNoRowOrChipIsClipped() throws IOException {
+        RuntimeEnvironment.setFontScale(2f);
+        everyState("huge-text", new int[][] {{352, 180}, {250, 180}, {352, 260}, {352, 390}, {352, 500}});
+    }
+
+    @Test
+    public void atLargerTextTagsAndWalkNamesAreNotCut() throws IOException {
+        RuntimeEnvironment.setFontScale(1.3f);
+        everyState("names", new int[][] {{170, 170}, {250, 180}, {352, 180}, {352, 390}});
+    }
+
+    /** Draws each state at each size, asserting that nothing is clipped and no tag or walk name is cut short. */
+    private void everyState(String name, int[][] sizes) throws IOException {
+        String visited = ",\"visits\":{\"id:camp\":{\"count\":1,\"lastAt\":" + (NOW - MINUTE) + "}}";
+        String[][] states = {{"nearby", ""}, {"walk", WALK}, {"destination", PICKED}, {"tree", visited}};
+        for (String[] each : states) {
+            member(each[1]);
+            StateStore.clearFix(app);
+            if (each[0].equals("tree")) at(51.6592, 0.0495, NOW, true);
+            else at(LAT, LON, NOW, true);
+            for (int[] size : sizes) {
+                View view = view(size[0], size[1]);
+                String what = name + "-" + each[0] + "-" + size[0] + "x" + size[1];
+                save(view, what);
+                assertFits(what, view);
+                if (name.equals("names")) assertNamesWhole(what, view);
+            }
+        }
+    }
+
+    private static void assertNamesWhole(String what, View view) {
+        if (view.getVisibility() != View.VISIBLE) return;
+        if (view instanceof TextView) {
+            String text = ((TextView) view).getText().toString();
+            if (text.matches(".*(tag \\d+|\\b(Oak|Beech) \\d+|Save the forest|Willingale).*")) {
+                android.text.Layout layout = ((TextView) view).getLayout();
+                int lines = Math.min(layout.getLineCount(), ((TextView) view).getMaxLines());
+                for (int i = 0; i < lines; i++) assertEquals(what + ": cut \"" + text + "\"", 0, layout.getEllipsisCount(i));
+                assertEquals(what + ": cut \"" + text + "\"", text.length(), layout.getLineEnd(lines - 1));
+                assertTrue(what + ": squashed \"" + text + "\"", view.getHeight() >= layout.getLineBottom(lines - 1));
+            }
+        } else if (view instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
+                assertNamesWhole(what, ((ViewGroup) view).getChildAt(i));
+            }
+        }
     }
 }
