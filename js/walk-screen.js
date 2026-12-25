@@ -702,8 +702,8 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
   if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex, { fit: !navigates });
   if (navigates) walkNavigateToStop();
-  // Nowhere to guide to here, so the last stop's direction arrow goes with it.
-  else updateCompassOverlay();
+  // A finished walk has nowhere to guide to, so the last stop's direction arrow goes with it.
+  else if (screen.complete) updateCompassOverlay();
   // Leaving a stop redraws no arrow, so the Watch is told here that it is no longer the destination.
   if (!navigates && typeof watchDestinationSync === "function") watchDestinationSync();
   requestDraw();

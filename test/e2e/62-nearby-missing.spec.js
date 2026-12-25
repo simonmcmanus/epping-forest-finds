@@ -232,7 +232,8 @@ test.describe("Nearby: something missing from here", () => {
     await waitForFrames(page, 20);
     expect(community).toHaveLength(1);
     expect(sent).toHaveLength(0);
-    await expect(page.getByRole("button", { name: "Send report" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Send report" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   });
 
   test("a Tree report without an accurate fix sends nothing and says what to do", async ({ page, context }) => {

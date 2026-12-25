@@ -835,8 +835,9 @@ test.describe("walks as quests", () => {
       expect(contrastOver(done.color, rowBg.backgroundColor), "'Reached' text").toBeGreaterThanOrEqual(4.5);
       await page.getByRole("button", { name: "Continue the walk" }).click();
       await page.locator('.walk-stop-row, [data-walk-end]').first().waitFor();
-      const here = await look(".walk-segments-marker", ["backgroundColor"]);
-      expect(contrastOver(here.backgroundColor, here.under), "the marker over this stop's segment").toBeGreaterThanOrEqual(3);
+      // Not reached yet, so the marker is an outline: its ring is the colour that has to stand out.
+      const here = await look(".walk-segments-marker", ["boxShadow"]);
+      expect(contrastOver(here.boxShadow.match(/rgba?\([^)]*\)/)[0], here.under), "the marker over this stop's segment").toBeGreaterThanOrEqual(3);
       const reached = await look(".walk-segment.is-reached .walk-segment-bar", ["backgroundColor"]);
       expect(contrastOver(reached.backgroundColor, reached.under), "a reached segment").toBeGreaterThanOrEqual(3);
       await page.getByRole("button", { name: "All stops" }).click();
