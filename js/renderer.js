@@ -1116,7 +1116,7 @@ function drawFrame() {
     // visually when its geographic point is the same as (or very close to) the user's fix.
     drawUser(ctx, worldToScreen, false, "dot");
     drawMapMarkers(ctx, mapMarkersToPaint(worldToScreen, false), worldToScreen);
-    drawSelectionExitMarkers(ctx, worldToScreen);
+    if (typeof placesMapBare !== "function" || !placesMapBare()) drawSelectionExitMarkers(ctx, worldToScreen);
     // The town names sit above the reader's dot and the pins.
     drawTownChoiceNames(ctx);
   }
@@ -1181,7 +1181,24 @@ function drawRaisedTownPins() {
     drawMapMarkers(ctx, mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
     drawFilterTransitionPins(ctx, placesMapToScreen);
   } else if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+  drawLandingPins(ctx);
   if (filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
+}
+
+// The pins of the 2D map that the raised town is turning into: the last of it to come, over the land as it melts.
+function drawLandingPins(ctx) {
+  const markers = placesMapLandingPins();
+  if (!markers) return;
+  drawMapMarkers(ctx, markers, placesMapToScreen);
+  if (placesMap3d.held || !hasRealSelection() || !state.selected.item.point) return;
+  const drop = placesMapPinDrop(placesMapToScreen(state.selected.item.point));
+  ctx.save();
+  if (drop) {
+    ctx.globalAlpha = drop.alpha;
+    ctx.translate(0, -drop.lift * pixelRatio());
+  }
+  drawSelectedOverlay(ctx, placesMapToScreen);
+  ctx.restore();
 }
 
 function paintOverlay() {
@@ -4251,7 +4268,7 @@ function revealMapPinsAfterZoom() {
 // frozen last build re-projected through the live camera.
 function mapMarkersToPaint(toScreen, tilted) {
   // They are on the raised 3D town, not on the 2D map that it comes up out of.
-  if (typeof placesMapPinned === "function" && placesMapPinned() && toScreen !== placesMapToScreen) return [];
+  if (typeof placesMapPinned === "function" && (placesMapPinned() || placesMapBare()) && toScreen !== placesMapToScreen) return [];
   const markers = builtMarkersToPaint(toScreen, tilted);
   // A place whose monument the 3D companion shows has no pin under it (js/places-map.js).
   return typeof placesMapPins === "function" ? placesMapPins(markers) : markers;

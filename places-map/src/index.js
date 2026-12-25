@@ -265,6 +265,15 @@ export async function create(host) {
     /* where a [lon, lat] is on the screen now, [x, y] in the page's pixels, on the land as high as it stands. The app draws its
        pins there, after each `host.onMoved()` */
     place: (lon, lat) => map.place(lon, lat),
+    /* how much of the app's map has come up through the paint on the way into it, 0 to 1: its pins come after that */
+    get melted() {
+      return dead ? 1 : map.melted;
+    },
+    /* a finger or a wheel is on the app's map before the way into it is over: it is there at once */
+    land() {
+      map.land();
+      touched();
+    },
     /* come nearer to these [lon, lat] of the raised town; false when it is as near as it goes */
     nearer(places) {
       const goes = map.nearer(places);

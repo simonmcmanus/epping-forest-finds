@@ -34,6 +34,10 @@ const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails", "ponds_streams", "
 // The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
 const PLACES_MAP_DROP_PX = 26;
 const PLACES_MAP_DROP_LATER_MS = 180;
+// The pins of the 2D map come last on the way down into it: once this much of it has come up through the painted land, and all of
+// them within this long of each other.
+const PLACES_MAP_LANDING_AT = 0.45;
+const PLACES_MAP_LANDING_LATER_MS = 60;
 const PLACES_MAP_SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|basic render/i;
 
 const placesMap3d = {
@@ -62,6 +66,9 @@ const placesMap3d = {
   // there already), and which choice they are of. `old`: pins that are on their way out, { markers, at }. `held`: the place
   // that has just been opened keeps its pin until the town has fallen into the 2D map.
   pinned: false, dropAt: 0, choice: "", old: null, held: false,
+  // On the way down into the 2D map: { markers }, its own pins. They are not in the picture of it that the land turns into, but
+  // come up over that, upright, where it has them.
+  landing: null,
   // The choice that the pins the 2D map last painted were of.
   flat: "",
   // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
@@ -199,8 +206,12 @@ function placesMapSync({ rising = false } = {}) {
   if (screen.startsWith("near:")) {
     if (placesMapRaised(s.mode) || s.mode === "falling") {
       placesMapShow(screen);
-      placesMapPaint();
-      placesMapMove(s.map.drop({ slug, stay: true }));
+      placesMapPaintLanding();
+      const landed = s.map.drop({ slug, stay: true });
+      placesMapMove(landed);
+      const { move } = s;
+      const there = () => { if (move === s.move) placesMapLanded(); };
+      Promise.resolve(landed).then(there, there);
       return;
     }
     // Arriving some other way than from 3D: wait for the map to be flat and north-up, as a town's page is.
@@ -263,11 +274,16 @@ function placesMapMark(mode) {
 
 function placesMapShow(mode) {
   const s = placesMap3d;
+  // Pins that were coming up on the way down, when that is turned round.
+  const going = s.landing && s.dropAt && !prefersReducedMotion() ? { markers: s.landing.markers, at: performance.now() } : null;
+  placesMapLanded();
   s.mode = mode;
   s.move += 1;
   s.leaving = false;
   placesMapMark(mode.split(":")[0]);
   placesMapPinTown(false);
+  s.old = s.old || going;
+  placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
   // The opening is for a reader who starts at Places. One who comes there from a town's page finds the forest standing.
   if (mode !== "forest") s.opened = true;
   s.size = "";
@@ -280,7 +296,7 @@ function placesMapDrop(tap) {
   const from = s.mode === "forest" ? { slug: tap.slug } : {};
   s.aside = from.slug ? window.location.href : "";
   placesMapShow("falling");
-  placesMapPaint();
+  placesMapPaintLanding();
   const move = s.move + 1;
   const landed = s.map.drop({ ...from, link: tap ? tap.link : undefined });
   placesMapMove(landed);
@@ -292,6 +308,49 @@ function placesMapDrop(tap) {
     placesMapSchedule();
   };
   Promise.resolve(landed).then(gone, gone);
+}
+
+// Paints the 2D map that 3D is about to turn into, without its pins, and says which those are.
+function placesMapPaintLanding() {
+  const s = placesMap3d;
+  // Filters that were changed while it was hidden have no fade left to show on it.
+  forgetFilterPins();
+  if (prefersReducedMotion()) { placesMapPaint(); return; }
+  s.landing = { markers: [] };
+  s.dropAt = 0;
+  // The pin of a place that has been opened comes down with them, and does not fade in as well.
+  if (hasRealSelection()) state.selectionTransition.startedAt = null;
+  placesMapPaint();
+  placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
+}
+function placesMapLandingMarkers() {
+  const s = placesMap3d;
+  const { landing } = s;
+  if (!landing) return;
+  // As the 2D map is going to draw them, and grouped as there.
+  s.landing = null;
+  try { landing.markers = cloneMarkersForReuse(mapMarkersToPaint(worldToScreen, false)); } finally { s.landing = landing; }
+}
+// Whether the 2D map is being painted without its pins (js/renderer.js).
+function placesMapBare() { return Boolean(placesMap3d.landing); }
+// Those pins where they are now, or null while they are still to come.
+function placesMapLandingPins() {
+  const s = placesMap3d;
+  if (!s.landing || !s.map) return null;
+  if (!s.dropAt) {
+    if (s.map.melted < PLACES_MAP_LANDING_AT) return null;
+    s.dropAt = performance.now();
+  }
+  for (const marker of s.landing.markers) Object.assign(marker.screenPt, placesMapToScreen(marker.worldPt));
+  return s.landing.markers;
+}
+// The 2D map is there, and its pins are its own again: any that are still coming down go on doing so on it.
+function placesMapLanded() {
+  const s = placesMap3d;
+  if (!s.landing) return;
+  s.landing = null;
+  placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
+  requestDraw();
 }
 
 // Puts the app's pins on the raised town, or takes them away, as the screen asks. The town stays where it is. `standing`: it was
@@ -334,15 +393,16 @@ function placesMapPinsBehind() {
 }
 // The 3D map has gone: the overlay is the 2D map's again.
 function placesMapPinsGone() {
-  Object.assign(placesMap3d, { pinned: false, held: false, old: null, dropAt: 0, choice: "" });
+  Object.assign(placesMap3d, { pinned: false, held: false, old: null, dropAt: placesMap3d.landing ? placesMap3d.dropAt : 0, choice: "" });
+  placesMapLanded();
   placesMapStage().toggleAttribute("data-pins", false);
 }
 // Whether the pins are on the raised town now, and whether the overlay (js/renderer.js) is over the 3D map: with those pins, or
 // with ones that are going.
 function placesMapPinned() { return placesMap3d.pinned && Boolean(placesMap3d.map); }
 function placesMapPinsOver() {
-  const { map, pinned, old, held } = placesMap3d;
-  return Boolean(map) && (pinned || held || Boolean(old));
+  const { map, pinned, old, held, landing } = placesMap3d;
+  return Boolean(map) && (pinned || held || Boolean(old) || Boolean(landing));
 }
 // The pins that are going, where they are now, and how much of them there still is.
 function placesMapOldPins() {
@@ -368,18 +428,21 @@ function placesMapToScreen(point) {
 // How far a pin that is dropping on to the town still is above its place, in CSS pixels, and how much of it is there.
 function placesMapPinDrop(point) {
   const s = placesMap3d;
-  if (!s.pinned || !s.dropAt) return null;
+  if (!s.dropAt) return null;
   const whole = motionToken("--motion-base", 200);
+  const later = placesMapPinsLater();
+  if (performance.now() - s.dropAt >= whole + later) return null;
   const { x, y, width, height } = bestVisibleCanvasRect();
   const far = Math.min(1, Math.hypot(point.x - x - width / 2, point.y - y - height / 2) / (Math.hypot(width, height) / 2));
-  const t = (performance.now() - s.dropAt - far * PLACES_MAP_DROP_LATER_MS) / whole;
+  const t = (performance.now() - s.dropAt - far * later) / whole;
   if (t >= 1) return null;
   const left = Math.pow(1 - Math.max(0, t), 3);
   return { alpha: 1 - left, lift: left * PLACES_MAP_DROP_PX };
 }
+function placesMapPinsLater() { return placesMap3d.pinned ? PLACES_MAP_DROP_LATER_MS : PLACES_MAP_LANDING_LATER_MS; }
 function placesMapPinsMoving() {
   const { dropAt, old } = placesMap3d;
-  return Boolean(old) || (dropAt > 0 && performance.now() - dropAt < motionToken("--motion-base", 200) + PLACES_MAP_DROP_LATER_MS);
+  return Boolean(old) || (dropAt > 0 && performance.now() - dropAt < motionToken("--motion-base", 200) + placesMapPinsLater());
 }
 // What a tap on one of those pins does, or null where there is none: a place opens as it does on the 2D map, and a group is
 // come nearer to, until that is as near as the map goes.
@@ -405,6 +468,8 @@ function placesMapHide(tap) {
   const s = placesMap3d;
   if (!s.map) return;
   const wasCovered = placesMapCovering();
+  if (wasCovered) forgetFilterPins();
+  placesMapLanded();
   s.mode = "hidden";
   s.leaving = false;
   placesMapPinTown(false);
@@ -508,7 +573,12 @@ function placesMapSnap() {
 }
 function placesMapDrew() {
   const s = placesMap3d;
-  if (s.map && !s.forced && !placesMapCovering()) { s.under = placesMapCamera(); s.map.mapDrawn(); }
+  if (s.map && !s.forced && !placesMapCovering()) {
+    placesMapLandingMarkers();
+    s.under = placesMapCamera();
+    s.map.mapDrawn();
+    if (!s.landing && s.dropAt && placesMapPinsMoving()) requestDraw();
+  }
   placesMapSchedule();
 }
 // Paints the 2D map now, for a move that starts from it (or lands on it), with its detail already in place.
@@ -516,6 +586,7 @@ function placesMapPaint() {
   const s = placesMap3d;
   s.forced = true;
   try { settleMapDetail(); draw(); } finally { s.forced = false; }
+  placesMapLandingMarkers();
   s.under = placesMapCamera();
   if (s.map) s.map.mapDrawn();
 }
@@ -582,7 +653,11 @@ function placesMapHost() {
     insets: () => placesMap3d.insets,
     pins: placesMapPinBoxes,
     pin: placesMapPin,
-    onMoved: () => { if (placesMapPinsOver()) drawOverlay(); },
+    // On the way into the 2D map there is nothing on the overlay until its pins come.
+    onMoved: () => {
+      const { landing, pinned, held, old, dropAt, map } = placesMap3d;
+      if (placesMapPinsOver() && (!landing || pinned || held || old || dropAt || map.melted >= PLACES_MAP_LANDING_AT)) drawOverlay();
+    },
     viewport: () => {
       const dpr = pixelRatio();
       return { scale: state.viewport.scale / dpr, tx: state.viewport.tx / dpr, ty: state.viewport.ty / dpr };
@@ -842,6 +917,14 @@ function wirePlacesMap3d() {
   els.canvas.addEventListener("wheel", touch, { passive: true });
   const scroller = els.inspector.querySelector(".inspector-scroll");
   if (scroller) scroller.addEventListener("scroll", () => { if (scroller.scrollTop > PLACES_MAP_SCROLLED_PX) touch(); }, { passive: true });
+  // On the way down into the 2D map a finger or a wheel on it is for that map, which is there at once.
+  const land = (event) => {
+    const s = placesMap3d;
+    if (!s.landing || !s.map || (event.target !== els.canvas && event.target !== els.overlayCanvas)) return;
+    s.dropAt = -Infinity;
+    s.map.land();
+  };
+  for (const type of ["pointerdown", "wheel"]) document.addEventListener(type, land, { capture: true, passive: true });
   const { fingers } = placesMap3d;
   document.addEventListener("pointerdown", (event) => fingers.add(event.pointerId), { capture: true, passive: true });
   for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (event) => fingers.delete(event.pointerId), { capture: true, passive: true });
