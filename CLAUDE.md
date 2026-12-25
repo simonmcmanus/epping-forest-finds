@@ -2,7 +2,8 @@
 
 Vanilla HTML/CSS/JS, phone-first, offline-first. Keep changes scoped.
 `app.html` is markup and `<script src>` tags only. Marketing (`index.html`, `assets/home/`) is an
-independent surface: never import app CSS/JS or reference app icons there at runtime.
+independent surface: never import app CSS/JS or reference app icons there at runtime (one approved exception,
+the homepage's 3D forest: `spec/spec-marketing.md` §5).
 
 **Mandatory:** before editing any app or website file, or any place data under `data/**`, invoke the
 `team` skill with the Skill tool and follow its lead playbook. Do not hand-edit those files directly

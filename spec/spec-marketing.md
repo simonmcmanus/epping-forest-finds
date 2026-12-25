@@ -464,8 +464,18 @@ The grid is 2 columns on phones, 4 from 640px and 5 from 1000px. Badge PNGs are
 160px copies in `assets/home/badges/<id>.png`. The closing call-to-action panel is flanked
 by a coin and (from 760px) a badge. No animation is added.
 
+**What the story costs** (measured on a plain local server, uncompressed,
+390px and 1440px wide): about 940 KB by the time the page has loaded, of which
+the still picture is about 80 KB and the walk badge sheet about 200 KB. Once the
+3D has started it is about 4.1 MB in all: `forest-3d.js` is 1.2 MB (about a
+third of that compressed), the tagged oak 400 KB, and the rest the forest's
+pictures and land files. Pictures on the cards are `loading="lazy"`, the walk
+badge sheet is a background fetched for its stop, and the story's JSON and 3D
+files are fetched only once the 3D starts.
+
 - Homepage CSS, JavaScript and images live together in `assets/home/`.
-  `index.html` references only that directory for local runtime assets. Brand
+  `index.html` references only that directory for local runtime assets, apart from
+  the still pictures and 3D files of the approved exception above. Brand
   and map icons are independent copies, so the homepage does not import app
   code; when the illustrated icon style changes, review and update these
   copies in the same change, preserving transparent backgrounds and readable
