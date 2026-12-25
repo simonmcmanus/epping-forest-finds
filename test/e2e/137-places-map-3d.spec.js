@@ -2685,9 +2685,16 @@ test.describe("The 3D Places map with a place open", () => {
 
   test("a pub tapped on the 3D town has its page with the camera down at it in its street, and Back is the town as it was with its pins @desktop", async ({ page, isMobile }) => {
     const errors = await openMoving(page, "/places/loughton/pubs/");
+    const lone = (pin) => pin.count === 1 && pin.free;
+    let pins = await pinsOf(page);
+    // On a small screen they are all in groups at first, which a tap parts.
+    for (let i = 0; i < 3 && !pins.some(lone); i += 1) {
+      await press(page, isMobile, pins.filter((pin) => pin.count > 1 && pin.free).sort((a, b) => b.count - a.count)[0].face);
+      await rest(page, (at) => !at.moving);
+      pins = await pinsOf(page);
+    }
     const town = await look(page);
-    const pins = await pinsOf(page);
-    const pub = pins.find((pin) => pin.count === 1 && pin.free);
+    const pub = pins.find(lone);
     await press(page, isMobile, pub.face);
     const down = await film(page, atPlace("loughton"));
     expectAlways3d(down, ["town", "place"]);

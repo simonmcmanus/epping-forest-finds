@@ -1180,7 +1180,10 @@ function drawRaisedTownPins() {
   if (placesMapPinned()) {
     drawMapMarkers(ctx, mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
     drawFilterTransitionPins(ctx, placesMapToScreen);
-  } else if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+  } else {
+    if (placesMapGuides()) drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute);
+    if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+  }
   if (filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
 }
 
@@ -3635,7 +3638,8 @@ function selectedRouteMetres(target) {
 // drawn -- a crow-flies line that flicks over to a winding route a second later reads as the
 // app changing its mind, and points the walker the wrong way in the meantime. Once the graph
 // is ready the fallback is meaningful ("we looked, there is no route") and does get drawn.
-function drawSelectedRoute(ctx) {
+// `runs`: the parts of it to draw, where not all of it can be (the raised town of the 3D Places map, js/places-map.js).
+function drawSelectedRoute(ctx, toScreen = worldToScreen, runs = (points) => [points]) {
   const target = selectedCompassTarget();
   // No shared location means no route: the stand-in origin is not where the reader is.
   if (!canGuideToPlaces() || !target) return;
@@ -3644,7 +3648,7 @@ function drawSelectedRoute(ctx) {
   if (selectedRouteIsFallback(target)) return;
 
   const dpr = pixelRatio();
-  const points = selectedRoutePoints(target).map(worldToScreen);
+  const lines = runs(selectedRoutePoints(target)).map((run) => run.map(toScreen));
   const routeLineWidth = MP.routeWidth * dpr;
   const haloLineWidth = routeLineWidth + MP.routeHaloExtra * dpr;
 
@@ -3652,8 +3656,10 @@ function drawSelectedRoute(ctx) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
+  for (const points of lines) {
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
+  }
   ctx.setLineDash([10 * dpr, 8 * dpr]);
   ctx.strokeStyle = MP.routeHalo;
   ctx.lineWidth = haloLineWidth;

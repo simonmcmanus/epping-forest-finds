@@ -1039,7 +1039,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return { v, tall };
     };
     let ppu = a.w / SPOT[phone() ? 0 : 1];
-    for (let i = 0; i < 8 && at(ppu).tall > a.h * WHOLE; i++) ppu *= 0.85;
+    for (let i = 0; m && i < 8 && at(ppu).tall > a.h * WHOLE; i++) ppu *= 0.85;
     const { v, tall } = at(ppu);
     /* its foot goes half of its height below the middle */
     const q = floor(a.x + a.w / 2, a.y + a.h / 2 + tall / 2, v, [0, 0], mid, S.lift);
@@ -2281,7 +2281,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const pin = up && settledIn() && !!host.pin?.(x, y);
       one = pin || !settledIn() || (!up && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
       if (one !== before) caught = one ? [x, y] : null;
-      const on = pin || t || one || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
+      const on = (pin && !visit) || t || one || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
       cursor(on ? 'pointer' : 'grab');
     },
     pointerup(e) {

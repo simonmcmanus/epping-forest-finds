@@ -374,7 +374,31 @@ function placesMapPinsGone() {
 function placesMapPinned() { return placesMap3d.pinned && Boolean(placesMap3d.map); }
 function placesMapPinsOver() {
   const { map, pinned, old, held } = placesMap3d;
-  return Boolean(map) && (pinned || held || Boolean(old));
+  return Boolean(map) && (pinned || held || Boolean(old) || placesMapGuides());
+}
+// With a place open on the raised town, a reader who is given directions has the walking route there too, on the town's own land:
+// beyond its edge there is nothing for it to lie on. In pieces, where it goes off that land and comes back.
+function placesMapGuides() { return placesMap3d.mode.startsWith("place:") && canGuideToPlaces(); }
+const placesMapOnLand = new WeakMap();
+function placesMapRoute(points) {
+  const slug = placesMapSlug(placesMap3d.mode);
+  const town = loadedTownBySlug(slug);
+  const here = (point) => {
+    if (placesMapOnLand.get(point)?.slug !== slug) {
+      const { longitude, latitude } = unprojectPoint(point);
+      placesMapOnLand.set(point, { slug, is: pointInTown(town, longitude, latitude) });
+    }
+    return placesMapOnLand.get(point).is;
+  };
+  const runs = [];
+  let last = false;
+  for (const point of points) {
+    const on = here(point);
+    if (on && last) runs.at(-1).push(point);
+    else if (on) runs.push([point]);
+    last = on;
+  }
+  return runs;
 }
 // The pins that are going, where they are now, and how much of them there still is.
 function placesMapOldPins() {
