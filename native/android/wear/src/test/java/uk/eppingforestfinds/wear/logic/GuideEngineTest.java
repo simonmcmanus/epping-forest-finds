@@ -1,0 +1,127 @@
+package uk.eppingforestfinds.wear.logic;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static uk.eppingforestfinds.wear.logic.Samples.NOW;
+import static uk.eppingforestfinds.wear.logic.Samples.at;
+import static uk.eppingforestfinds.wear.logic.Samples.place;
+import static uk.eppingforestfinds.wear.logic.Samples.tree;
+import static uk.eppingforestfinds.wear.logic.Samples.walk;
+
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class GuideEngineTest {
+    private final List<NearbyItem> items = new ArrayList<>();
+    private final GuideEngine engine = new GuideEngine((lat, lon, state, now) -> items, new WalkState());
+
+    private static GuideEngine.Inputs inputs(Fix fix) {
+        GuideEngine.Inputs in = new GuideEngine.Inputs();
+        in.fix = fix;
+        in.facing = 0.0;
+        in.access = GuideEngine.Access.GRANTED;
+        in.active = true;
+        in.nowMs = NOW;
+        return in;
+    }
+
+    @Test
+    public void offAWalkTheClosestFindHasTheScreenWithTheNextTwoUnderIt() {
+        items.add(tree("a", 40, 1));
+        items.add(place("Tavern", 300));
+        items.add(place("Lodge", 400));
+        items.add(place("Camp", 500));
+        Screen screen = engine.refresh(inputs(at(0)));
+        assertEquals(Screen.Kind.NEARBY_FIND, screen.kind);
+        assertEquals("Oak, tag 4021", screen.name);
+        assertEquals(2, screen.rows.size());
+        assertEquals("Lodge", screen.rows.get(1).item.name);
+        assertFalse(engine.wantsService(inputs(at(0))));
+    }
+
+    @Test
+    public void aPickedPlaceBeatsAWalkWhichBeatsNearby() {
+        items.add(place("Tavern", 50));
+        engine.receiveWalk(walk());
+        assertEquals(Screen.Kind.FOLLOWING, engine.refresh(inputs(at(-200))).kind);
+        engine.destination = Samples.destination(420, NOW);
+        Screen screen = engine.refresh(inputs(at(-200)));
+        assertEquals(Screen.Kind.DEST_AWAY, screen.kind);
+        assertEquals(1, screen.rows.size());
+        assertEquals("Tavern", screen.rows.get(0).item.name);
+        engine.destination = null;
+        assertEquals("Stop 1", engine.refresh(inputs(at(-200))).name);
+    }
+
+    @Test
+    public void alsoNearIsNeverTheTargetItself() {
+        items.add(place("The Owl", 420));
+        engine.destination = Samples.destination(420, NOW);
+        assertTrue(engine.refresh(inputs(at(0))).rows.isEmpty());
+    }
+
+    @Test
+    public void arrivingAtAPickedTreeCarriesItsTagAndStopsFollowing() {
+        items.add(tree("a", 0, 1));
+        engine.destination = new Destination("Oak", Samples.lat(0), Samples.LON, "tree-english-oak", NOW);
+        assertTrue(engine.wantsService(inputs(at(100))));
+        Screen screen = engine.refresh(inputs(at(2)));
+        assertEquals(Screen.Kind.DEST_ARRIVED, screen.kind);
+        assertEquals("4021", screen.item.tag);
+        assertFalse(engine.wantsService(inputs(at(2))));
+        assertEquals(1, engine.takeBuzzes().size());
+    }
+
+    @Test
+    public void aStopIsArrivedAtThenCheckedInByHandOnAWeakerFix() {
+        engine.receiveWalk(walk());
+        assertEquals(Screen.Kind.ARRIVED_STOP, engine.refresh(inputs(at(30))).kind);
+        engine.checkIn(inputs(at(30)));
+        Screen screen = engine.refresh(inputs(at(30)));
+        assertEquals(Screen.Kind.CHECKED_IN, screen.kind);
+        assertEquals("Stop 2", screen.next);
+        assertEquals("Story 1", screen.story);
+        engine.showNextStop();
+        assertEquals(Screen.Kind.FOLLOWING, engine.refresh(inputs(at(100))).kind);
+    }
+
+    @Test
+    public void theLastStopFinishesTheWalkAndDoneReturnsToNearby() {
+        engine.receiveWalk(walk(0, 1));
+        Screen screen = engine.refresh(inputs(at(600)));
+        assertEquals(Screen.Kind.FINISHED, screen.kind);
+        assertEquals("Story 3", screen.story);
+        assertFalse(engine.wantsService(inputs(at(600))));
+        engine.endWalk();
+        assertEquals(Screen.Kind.NEARBY_NOTHING, engine.refresh(inputs(at(600))).kind);
+    }
+
+    @Test
+    public void refusedOrApproximateLocationSaysSo() {
+        GuideEngine.Inputs in = inputs(null);
+        in.access = GuideEngine.Access.DENIED;
+        assertEquals(Screen.Kind.LOCATION_OFF, engine.refresh(in).kind);
+        in.access = GuideEngine.Access.APPROXIMATE;
+        assertEquals(Screen.Kind.PRECISE_OFF, engine.refresh(in).kind);
+        engine.receiveWalk(walk());
+        assertEquals(Screen.Kind.PRECISE_OFF, engine.refresh(in).kind);
+    }
+
+    @Test
+    public void theTileSaysWarmerAndColder() {
+        engine.destination = Samples.destination(420, NOW);
+        engine.refresh(inputs(at(0)));
+        assertNull(engine.tile(inputs(at(0))).trend);
+        engine.refresh(inputs(at(20)));
+        TileInfo warmer = engine.tile(inputs(at(20)));
+        assertEquals(Trend.Word.WARMER, warmer.trend);
+        assertEquals("Heading to", warmer.heading);
+        engine.refresh(inputs(at(0)));
+        assertEquals(Trend.Word.COLDER, engine.tile(inputs(at(0))).trend);
+        assertEquals(warmer.name, TileInfo.parse(warmer.toJson()).name);
+    }
+}
