@@ -1354,10 +1354,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         c.big = calm() ? (mine ? 1.7 : 1) : lerp(c.big || 1, mine ? 1.7 : 1, 1 - Math.exp(-14 * dt));
         c.there = Math.max(e, h.life.there(c, real));
         const H = h.H * c.k * c.big * scale * c.there;
-        at.setXYZW(i, c.q[0] + h.dx, -0.03, c.q[1] + h.dy, H);
+        at.setXYZW(i, c.q[0] + h.dx, -0.013 * H, c.q[1] + h.dy, H);
         more.setXYZ(i, (H * 4) / 3, c.tone, c.face);
         cell.setXYZW(i, (c.frame % 4) / 4, 1 - (Math.floor(c.frame / 4) + 1) / 3, 0.25, 1 / 3);
-        h.shade.setMatrixAt(i, matrix.makeScale(H * 0.52, 1, H * 0.2).setPosition(c.q[0] + h.dx + 0.1 * scale, 0.07, c.q[1] + h.dy - 0.02 * scale));
+        h.shade.setMatrixAt(i, matrix.makeScale(H * 0.52, 1, H * 0.2).setPosition(c.q[0] + h.dx + 0.1 * scale, 0.07 * scale, c.q[1] + h.dy - 0.02 * scale));
       }
       at.needsUpdate = more.needsUpdate = cell.needsUpdate = h.shade.instanceMatrix.needsUpdate = true;
       h.mesh.geometry.instanceCount = h.shade.count = n;

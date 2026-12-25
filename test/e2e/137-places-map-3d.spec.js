@@ -1145,7 +1145,7 @@ test.describe("The 3D Places map in the reader's hands", () => {
     await openMoving(page, "/places/");
     const whole = await look(page);
     const { x, y } = onTheMap(page);
-    await trackpad(page, [x, y], upTo(30, 0, 5));
+    await trackpad(page, [x, y], upTo(100, 0, 5));
     await film(page, (now) => !now.moving, 200);
     const { dist, room } = await look(page);
     expect(dist).toBeCloseTo(room[0], 0);
@@ -1168,6 +1168,8 @@ test.describe("The 3D Places map in the reader's hands", () => {
         await tell("gesturechange", (step[1][0] - step[0][0]) / 30);
         await page.clock.fastForward(17);
       }
+      // the fingers' last move can reach the page a frame later than it was sent
+      for (let i = 0; i < 4; i += 1) await page.clock.fastForward(17);
       const { dist } = await look(page);
       await send("touchEnd", []);
       await tell("gesturechange", 3.4);
