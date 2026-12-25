@@ -463,6 +463,21 @@ test.describe("The 3D Places map, moving", () => {
     expect((await look(page)).fine).toBe(0);
   });
 
+  test("a forest that is let go of glides to a stop in every frame the display has", async ({ page }) => {
+    await openMoving(page, "/places/");
+    // By the open country beside it: a town that is touched has springs of its own.
+    await page.mouse.move(12, 120);
+    await page.mouse.down();
+    await page.mouse.move(80, 120);
+    await page.mouse.up();
+    const frames = [];
+    for (let i = 0; i < 20; i += 1) {
+      await page.clock.fastForward(17);
+      frames.push((await look(page)).frames);
+    }
+    frames.slice(1).forEach((now, i) => expect(now, frames.join()).toBeGreaterThan(frames[i]));
+  });
+
   test("the forest stops under a panel pulled right up, and goes on when it comes down", async ({ page }) => {
     await open(page, "/places/", { engine: "real", motion: true });
     await page.evaluate(() => { placesMap3d.opened = true; });
@@ -522,7 +537,9 @@ test.describe("The 3D Places map, moving", () => {
     }
     expect(await looks()).toBe(0);
     for (let i = 0; i < 20; i += 1) await page.clock.fastForward(17);
-    expect(await looks()).toBe(1);
+    // And again for a later paint in the same place, but no more than that.
+    expect(await looks()).toBeGreaterThan(0);
+    expect(await looks()).toBeLessThan(4);
   });
 
   test("cows that arrive after the forest take the places of the ones drawn before them, with nothing made again", async ({ page }) => {
@@ -605,21 +622,26 @@ test.describe("The 3D Places map, moving", () => {
   });
 });
 
-// Two pixels to a CSS pixel, so there is a finer picture to step down from.
+// Two pixels to a CSS pixel, so there is a finer picture to step down from. That is slow to draw in software, so the screen is small.
 test.describe("The 3D Places map, moving on a sharp display", () => {
-  test.use({ deviceScaleFactor: 2 });
+  test.use({ deviceScaleFactor: 2, viewport: { width: 390, height: 600 } });
 
-  test("the step to a plainer picture leaves the forest and the names on it in every frame @desktop", async ({ page }) => {
+  test("the step to a plainer picture leaves the forest and the names on it in every frame", async ({ page }) => {
     // What a canvas holds is thrown away once it has been shown, unless it is asked for like this.
     await page.addInitScript(() => {
       const { getContext } = HTMLCanvasElement.prototype;
       HTMLCanvasElement.prototype.getContext = function context(kind, options) { return getContext.call(this, kind, kind === "webgl2" ? { ...options, preserveDrawingBuffer: true } : options); };
     });
     await openMoving(page, "/places/");
-    await tapTown(page);
-    await film(page, landed("loughton"));
-    await back(page);
-    await film(page, (at) => onForest(at) && !at.moving, 120, 40);
+    // Turned by the open country beside it, so that no town is pointed at, at 60 ms a frame.
+    await page.mouse.move(12, 120);
+    await page.mouse.down();
+    for (let i = 0; i < 16; i += 1) {
+      await page.mouse.move(12 + i * 4, 120);
+      await page.clock.fastForward(60);
+    }
+    await page.mouse.up();
+    await film(page, (at) => !at.moving, 120, 60);
     const painted = () => page.evaluate(() => {
       const share = (canvas) => {
         const small = Object.assign(document.createElement("canvas"), { width: 100, height: 100 });

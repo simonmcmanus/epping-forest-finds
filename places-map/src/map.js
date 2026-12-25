@@ -873,7 +873,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     wood.fleet.light();
   }
   let touched = 0;
+  /* where the camera was in the last frame, and whether it had moved by then */
   let eye = '';
+  let gliding = false;
   const eyeNow = () => `${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y}`;
   function follow(dt) {
     const f = calm() ? 1 : 1 - Math.exp(-S.follow * dt);
@@ -927,7 +929,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     regrass(dt);
     const { share } = land.sharp;
     if (land.full && share.value < 1) share.value = whole && !calm() ? Math.min(1, share.value + real / SHARPEN) : 1;
-    const still = eyeNow() === eye && stir < 0.02;
+    gliding = eyeNow() !== eye;
+    const still = !gliding && stir < 0.02;
     eye = eyeNow();
     rested = still ? rested + real * 1000 : 0;
     lighting(dt);
@@ -951,7 +954,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     fade !== shown ||
     !!after ||
     stir > 0.02 ||
-    (!dive.clear && (dive.on || introT < OPENING.length || fingers.size > 0 || eyeNow() !== eye || eye === ''));
+    (!dive.clear && (dive.on || introT < OPENING.length || fingers.size > 0 || gliding || eyeNow() !== eye));
   /* the panel is over all of it but, at its tallest, a strip along the top */
   const covered = () => {
     const { w, h } = size();
