@@ -129,26 +129,30 @@ struct CoinChip: View {
 
 /// A capsule that opens a link. On a tinted Home Screen it is outlined, so its words stay readable.
 struct PillLink: View {
-    enum Style { case solid, verify }
+    enum Style { case solid, outline, verify }
 
     @Environment(\.widgetRenderingMode) var mode
     let button: AroundYouModel.Button
     var style: Style = .solid
+    /// As wide as there is room for.
+    var wide = false
 
     var body: some View {
         let filled = style == .solid && mode == .fullColor
-        let ink = style == .verify ? Theme.rewardInk : filled ? Theme.onForest : Theme.ink
-        let edge = style == .verify ? Theme.amberLine : filled ? Color.clear : Theme.ink
+        let green = style == .outline && mode == .fullColor ? Theme.forestInk : Theme.ink
+        let ink = style == .verify ? Theme.rewardInk : filled ? Theme.onForest : green
+        let edge = style == .verify ? Theme.amberLine : filled ? Color.clear : green
         Link(destination: link(button.url)) {
             Text(button.title)
                 .font(Fonts.strong)
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .padding(.horizontal, Space.s4)
-                .padding(.vertical, Space.s1)
+                .padding(.vertical, wide ? Space.s2 : Space.s1)
+                .frame(maxWidth: wide ? .infinity : nil)
                 .background(Capsule().fill(filled ? Theme.forestInk : .clear))
                 .overlay(Capsule().strokeBorder(edge, lineWidth: 1.5))
-                .fixedSize()
+                .fixedSize(horizontal: !wide, vertical: true)
         }
     }
 }
@@ -281,6 +285,82 @@ struct LineRow: View {
             }
             if let button = row.button { PillLink(button: button, style: .verify) }
         }
+    }
+}
+
+/// One-line rows with a hairline between each.
+struct LineRows: View {
+    let rows: [AroundYouModel.Row]
+    let gap: CGFloat
+
+    var body: some View {
+        VStack(spacing: gap) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 { Hairline() }
+                LineRow(row: row)
+            }
+        }
+    }
+}
+
+/// Where to go: what this is and when it was measured, the place big with its distance, then progress and a button.
+struct GuideView: View {
+    @Environment(\.widgetRenderingMode) var mode
+    let guide: AroundYouModel.Guide
+    var compact = false
+
+    var body: some View {
+        VStack(spacing: compact ? Space.s1 : Space.s2) {
+            Link(destination: link(guide.url)) {
+                VStack(spacing: compact ? Space.s1 : Space.s2) {
+                    HStack(spacing: Space.s1) {
+                        Text(guide.caption).lineLimit(1)
+                        Text("· \(guide.suffix)").fixedSize()
+                        Spacer(minLength: 0)
+                    }
+                    .font(Fonts.small)
+                    .foregroundStyle(Theme.muted)
+                    HStack(spacing: compact ? Space.s2 : Space.s3) {
+                        Picture(path: guide.icon).frame(width: compact ? 36 : 56, height: compact ? 36 : 56)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(guide.name)
+                                .font(Fonts.heading(compact ? 17 : 20))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(compact ? 1 : 2)
+                                .minimumScaleFactor(0.75)
+                            HStack(spacing: Space.s1) {
+                                Text(guide.detail)
+                                    .font(Fonts.strong)
+                                    .foregroundStyle(Theme.forestInk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                Walker()
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    if let progress = guide.progress { segments(progress) }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let button = guide.button {
+                PillLink(button: button, style: guide.solid ? .solid : .outline, wide: true)
+            }
+        }
+    }
+
+    private func segments(_ progress: [AroundYouModel.Progress]) -> some View {
+        HStack(spacing: Space.s1) {
+            ForEach(Array(progress.enumerated()), id: \.offset) { _, step in
+                // A tinted Home Screen draws every colour alike: there the stops to come are faint.
+                Capsule()
+                    .fill(step == .done ? Theme.forestInk : step == .next ? Theme.amberLine : Theme.line)
+                    .opacity(mode != .fullColor && step == .todo ? 0.3 : 1)
+                    .frame(height: Space.s1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(progress.filter { $0 == .done }.count) of \(progress.count) stops reached")
     }
 }
 
