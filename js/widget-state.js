@@ -29,6 +29,12 @@ function widgetMember() {
   return walksEnabled() && !(Native.auth && !Native.auth.token());
 }
 
+// The place the app is navigating to (js/watch-destination.js guideDestination), in the widget's words.
+function widgetDestination() {
+  const place = typeof guideDestination === "function" ? guideDestination() : null;
+  return place ? { name: place.name, lat: place.latitude, lon: place.longitude, icon: place.icon, path: place.path, at: place.at } : null;
+}
+
 function widgetState() {
   const member = widgetMember();
   const visits = {};
@@ -41,6 +47,7 @@ function widgetState() {
     visits,
     activeWalk: member ? widgetActiveWalk() : null,
     verifiedTrees: member ? widgetVerifiedTrees() : [],
+    destination: widgetDestination(),
   };
 }
 

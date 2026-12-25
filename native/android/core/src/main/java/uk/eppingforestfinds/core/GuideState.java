@@ -38,7 +38,10 @@ public final class GuideState {
 
     /** The place the reader picked to be taken to. */
     public static final class Destination {
-        /** Name, picture and app path, and when it was picked; all but the name may be null. */
+        /**
+         * Name, picture ({@code forest/icons/<icon>.png}) and app path, and when it was picked; all but the name may be
+         * null.
+         */
         public final String name;
         public final double lat;
         public final double lon;

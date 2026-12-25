@@ -159,3 +159,40 @@ test("every picture the lock screen card can name for a place is in the folder",
   assert.deepEqual(missing, []);
   assert.ok(chips.every((key) => app.filterKindIconSlug(key)), "a find always names a picture");
 });
+
+// The destination states draw the picture the app names for the place picked (js/watch-destination.js watchIconKey).
+test("every picture a picked place can be drawn with is in the folder", () => {
+  const vm = require("vm");
+  const context = { console, URLSearchParams, projectLonLat: () => null, window: { addEventListener() {}, location: { pathname: "/" } }, document: { addEventListener() {} } };
+  vm.createContext(context);
+  for (const file of ["js/categories.js", "js/normalize.js", "js/router-rules.js", "js/inspector.js", "js/town-trees.js", "js/watch-destination.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
+  }
+  const app = vm.runInContext(`({ watchIconKey, filterKindIconSlug, townSpecies: TOWN_TREE_SPECIES_ICONS, species: TREE_SPECIES_ICON_TOKENS,
+    filters: [...PLACE_FILTER_PRIORITY, ...PLACE_FILTER_TOPIC_PRIORITY, ...PLACE_FILTER_FALLBACK_PRIORITY] })`, context);
+  const keys = new Set(["tree", "pin"]);
+  const add = (type, item) => keys.add(app.watchIconKey(type, item));
+  for (const type of ["cow", "water", "path", "road", "walkstop"]) add(type, {});
+  add("environment", { properties: { railway: "rail" } });
+  for (const { tokens } of app.species) add("tree", { commonName: tokens[0] });
+  for (const [, slug] of app.townSpecies) keys.add(slug);
+  for (const filter of app.filters) keys.add(app.filterKindIconSlug(filter));
+  for (const place of require("../scripts/generate-boot-places.js").buildBootPlaces(ROOT).places) add("landmark", place);
+  const missing = [...keys].filter((key) => key && !fs.existsSync(path.join(out, "icons", `${key}.png`)));
+  assert.deepEqual(missing, []);
+});
+
+// What js/watch-destination.js guideDestination can name, which the Android widget and lock screen draw from this folder.
+test("every picture the app can name for the destination is in the folder", () => {
+  const vm = require("vm");
+  const context = { console, URLSearchParams, projectLonLat: () => null, window: { addEventListener() {}, location: { pathname: "/" } }, document: { addEventListener() {} } };
+  vm.createContext(context);
+  for (const file of ["js/categories.js", "js/normalize.js", "js/router-rules.js", "js/inspector.js", "js/watch-destination.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
+  }
+  const guideIconSlug = vm.runInContext("guideIconSlug", context);
+  const slugs = new Set(["tree", "town-tree", "cow", "water", "walkstop", "path", "road", "environment"].map((type) => guideIconSlug(type, {})));
+  for (const place of require("../scripts/generate-boot-places.js").buildBootPlaces(ROOT).places) slugs.add(guideIconSlug("landmark", place));
+  const missing = [...slugs].filter((slug) => !slug || !fs.existsSync(path.join(out, "icons", `${slug}.png`)));
+  assert.deepEqual(missing, []);
+});

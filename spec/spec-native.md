@@ -162,10 +162,11 @@ The "Around you" home and lock screen widget (iPhone only). The widget has two i
 ```
 { "schema": 1, "updatedAt": ms, "filters": [filter keys], "walksMember": bool,
   "visits": { "<key>": { "count", "lastAt" } }, "activeWalk": { "id", "reached": [stop index], "startedAt": ms } | null,
-  "verifiedTrees": ["tree:rNNN"] }
+  "verifiedTrees": ["tree:rNNN"],
+  "destination": { "name", "lat", "lon", "icon", "path", "at": ms } | null }
 ```
 
-It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes, a report is logged, the beta answer arrives or the app's sign-in changes, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta; the widget treats one started more than 24 hours ago as not under way. Signed out in the app (no token), `walksMember` is false and `activeWalk` and `verifiedTrees` are empty, even while the device still holds an earlier beta answer (offline, say). `verifiedTrees` are the trees whose check card already shows this reader's own answer (any entry in the device's reports log), so no coin is on offer; it is empty without the beta. Nothing leaves the device.
+It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes, a report is logged, the beta answer arrives or the app's sign-in changes, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta; the widget treats one started more than 24 hours ago as not under way. Signed out in the app (no token), `walksMember` is false and `activeWalk` and `verifiedTrees` are empty, even while the device still holds an earlier beta answer (offline, say). `verifiedTrees` are the trees whose check card already shows this reader's own answer (any entry in the device's reports log), so no coin is on offer; it is empty without the beta. `destination` is the place being navigated to, from `guideDestination()` (`js/watch-destination.js`; null without it): its name, position, `icon` (a name, drawn as `icons/<icon>.png` from the [widget data](#widget-data-built), which includes every picture the app can name for a place), `path` (the page that opens it: `/nearby#place=…`, `#tree=…` and the like, or `/walks/<id>`) and when it was picked. It is the place selected with its direction arrow (the [Watch destination](#rules) rule), or a walk stop being navigated to, but never the next stop of a walk under way (a stop reached, not finished; a trail walk excepted) or of a followed walk, which is the walk. A change sends the state again. The Android widget and lock screen use it; the iPhone widget does not read it yet. Nothing leaves the device.
 
 ### Widget extension (`ios/App/EFFWidgets`)
 
@@ -189,7 +190,7 @@ Widget links are `eppingforestfinds://open/<path>`. `js/native.js` opens them.
 The base for the [Android widget](#android-widget), [lock screen guidance](#lock-screen-on-android) and a Wear OS app (the last is not built).
 
 - **Shared core (`native/android/core`)**, a `java-library` module (`uk.eppingforestfinds.core`, Java 8 target, no `android.*`, no runtime dependencies) that the app depends on and a Wear module can:
-  - `GuideState` reads the [widget state](#widget-state-shared-by-the-app) JSON, plus an optional `destination`: `{ "name", "lat", "lon", "icon", "path", "at" }` or null (`at`: when it was picked, ms). The web app does not send it yet. No state, or damaged JSON, reads as none.
+  - `GuideState` reads the [widget state](#widget-state-shared-by-the-app) JSON, plus an optional `destination`: `{ "name", "lat", "lon", "icon", "path", "at" }` or null (`at`: when it was picked, ms). `icon` names `forest/icons/<icon>.png`. No state, or damaged JSON, reads as none.
   - `GuideMode` is the one rule for what a surface does: a destination picked no more than 3 hours ago (one without `at` is ignored) beats a walk under way, which beats nearby. A walk is under way for someone with walks (`walksMember`) until 24 hours after it started, as on iPhone.
   - `Geo` measures distance and bearing as the iPhone code does.
 - **State.** The app's `ForestWidget` plugin (`ForestWidgetPlugin.java`, the same `setState` as on iPhone) keeps the string in the app's private preferences (`StateStore`, key `aroundYouState`). It stays on the device.
@@ -204,7 +205,7 @@ One resizable home screen widget (`ForestWidgetProvider`, RemoteViews, no added 
 | State | Shows |
 | --- | --- |
 | Nearby | Town (or "Epping Forest"), "Around you · as of 10:42"; up to 6 rows large, 3 medium, the nearest station last; large adds one walk within 3 km with **Start** |
-| Picked place (`destination`, which the web app does not send yet) | "Heading to", the place, distance and walking time, "Warmer"/"Colder" (large, only while live), **Open the map**, "Also near" |
+| Picked place (`destination`) | "Heading to", the place, distance and walking time, "Warmer"/"Colder" (large, only while live), **Open the map**, "Also near" |
 | On a walk (member, started under 24 h ago, within 2 km of a stop) | Walk name, "stop n of m", the next stop, a progress bar, **Continue the walk** (large), "Also near" |
 | Position over 30 minutes old | "Last seen in …" (or "near" / "away from the Forest"), ahead of a picked place or a walk and also outside the Forest; no walk offer. Small: "Last seen · 8:37", or the day when not today |
 | Nothing matches | The nearest beyond and **Change filters** (`/nearby/filter`) |
@@ -402,7 +403,7 @@ The Android app's version of the [walk](#walk-on-the-lock-screen) and [nearby](#
 
 **Asking.** The same two sheets, rows and switch, with the home screen widget said: the walk sheet reads "Your location is used only on your phone, only while a walk is running. It isn't sent. If you use the home screen widget, it keeps your last position.", and the nearby sheet adds "If you use the home screen widget, it keeps your last position." after its usual line. Turning a card on asks for location and, from Android 13, notifications. A refusal of precise location, or location switched off on the phone, is `denied`; notifications off (or the card's channel blocked) is `disabled`. A start that fails for any reason but location reads "Couldn't start. Check that notifications are on for Epping Forest Finds in your phone's Settings."
 
-**Which card.** `GuideMode`'s rule: a picked destination (from the app's [state](#widget-state-shared-by-the-app); the web app does not send one yet) beats a walk, which beats nearby. A walk followed on the lock screen counts as under way from the start. The card changes when the state does, and 3 hours after a place was picked it goes back to the walk or nearby by itself. A destination shows only while a walk or nearby card is turned on.
+**Which card.** `GuideMode`'s rule: a picked destination (`destination` in the app's [state](#widget-state-shared-by-the-app)) beats a walk, which beats nearby. A walk followed on the lock screen counts as under way from the start. The card changes when the state does, and 3 hours after a place was picked it goes back to the walk or nearby by itself. A destination shows only while a walk or nearby card is turned on.
 
 The card is silent, shows in full on the lock screen, and has a small tree icon and a category picture from the packaged [widget data](#widget-data-built). The destination and walk cards ask to be promoted (short status bar text: the distance, or "Here"); nearby does not.
 

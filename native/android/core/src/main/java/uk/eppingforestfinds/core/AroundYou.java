@@ -222,7 +222,7 @@ public final class AroundYou {
         WidgetModel.Target target = new WidgetModel.Target();
         target.name = place.name;
         target.path = model.path;
-        target.icon = place.icon != null ? place.icon : TREE_ICON;
+        target.icon = place.icon != null ? "icons/" + place.icon + ".png" : TREE_ICON;
         // The app's own item for the place, known by its link: its picture, and never listed as also near.
         String key = null;
         for (WidgetData.Item item : data.items) {

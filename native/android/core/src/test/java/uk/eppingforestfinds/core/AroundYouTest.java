@@ -191,6 +191,17 @@ public class AroundYouTest {
     }
 
     @Test
+    public void aPickedPlaceTheWidgetDoesNotListIsDrawnWithThePictureTheAppNames() throws IOException {
+        // As js/widget-state.js sends it: `icon` names forest/icons/<icon>.png.
+        String stop = ",\"destination\":{\"name\":\"Willingale plaque\",\"lat\":51.6592,\"lon\":0.0495,"
+                + "\"icon\":\"walk-start\",\"path\":\"/walks/save-the-forest\",\"at\":" + NOW + "}";
+        WidgetModel m = model(state(DEFAULT, true, stop), HALL);
+        assertEquals("icons/walk-start.png", m.target.icon);
+        assertEquals("icons/walk-start.png", m.small.icon);
+        assertEquals("/walks/save-the-forest", m.target.path);
+    }
+
+    @Test
     public void aPickedDestinationBeatsAWalkAndSaysWarmer() throws IOException {
         String picked = state(DEFAULT, true, walking(NOW) + ",\"destination\":{\"name\":\"Loughton Camp\","
                 + "\"lat\":51.6592,\"lon\":0.0495,\"path\":\"/nearby#place=id:camp\",\"at\":" + NOW + "}");

@@ -31,11 +31,11 @@ public class GuideStateTest {
     @Test
     public void readsAPickedDestination() {
         GuideState state = GuideState.parse("{\"destination\":{\"name\":\"The \\\"Oak\\\" caf\\u00e9\","
-                + "\"lat\":51.66,\"lon\":-0.05,\"icon\":\"icons/cafe.png\",\"path\":\"/nearby#place=id%3A7\",\"at\":5}}");
+                + "\"lat\":51.66,\"lon\":-0.05,\"icon\":\"cafe\",\"path\":\"/nearby#place=id%3A7\",\"at\":5}}");
         assertEquals("The \"Oak\" caf\u00e9", state.destination.name);
         assertEquals(51.66, state.destination.lat, 0);
         assertEquals(-0.05, state.destination.lon, 0);
-        assertEquals("icons/cafe.png", state.destination.icon);
+        assertEquals("cafe", state.destination.icon);
         assertEquals("/nearby#place=id%3A7", state.destination.path);
         assertEquals(Long.valueOf(5), state.destination.at);
     }
