@@ -4091,3 +4091,106 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     }
   });
 });
+
+test.describe("The edge of a raised town from close to", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // How high the cut side of the land is in the clear part of the map, in pixels: the most of it, or null where there is none.
+  const edgeOf = (page) => page.evaluate(`(() => {
+    const [left, top, right, bottom] = (${clearPart})();
+    const { land: [ring], foot: [foot] } = placesMap3d.map.state;
+    const high = ring.flatMap(([x, y], i) => (x > left && x < right && y > top && y < bottom ? [foot[i][1] - y] : []));
+    return high.length ? Math.max(...high) : null;
+  })()`);
+  // What is painted in the clear part of the map, looked at in 20 places across and 20 down: the country beyond the land is a pale grey, and nothing on the
+  // land is. How much of it is land, and whether the middle is.
+  const landSeen = async (page) => {
+    await page.addStyleTag({ content: "#walkBackButton { visibility: hidden !important; }" });
+    await startDrawing(page);
+    for (let i = 0; i < 2; i += 1) await page.clock.fastForward(FRAME);
+    const [left, top, right, bottom] = await page.evaluate(`(${clearPart})()`);
+    const shot = await page.screenshot({ clip: { x: left, y: top, width: right - left, height: bottom - top } });
+    return page.evaluate(async (data) => {
+      window.__drawing = false;
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+      context.drawImage(image, 0, 0);
+      const N = 20;
+      const land = Array.from({ length: N * N }, (_, i) => {
+        const [r, g, b] = context.getImageData(Math.floor(((i % N) + 0.5) * (image.width / N)), Math.floor((Math.floor(i / N) + 0.5) * (image.height / N)), 1, 1).data;
+        return !(Math.min(r, g, b) > 185 && Math.max(r, g, b) - Math.min(r, g, b) < 24);
+      });
+      return { share: land.filter(Boolean).length / N ** 2, middle: [9, 10].flatMap((y) => [9, 10].map((x) => land[y * N + x])).filter(Boolean).length };
+    }, shot.toString("base64"));
+  };
+  // Nearer by a wheel over a point of the clear part, a frame at a time.
+  async function closer(page, [x, y], times, each = null) {
+    await page.mouse.move(x, y);
+    const from = (await look(page)).dist;
+    for (let i = 0; i < 80 && from / (await look(page)).dist < times; i += 1) {
+      await page.mouse.wheel(0, -60);
+      await page.clock.fastForward(FRAME);
+      await each?.();
+    }
+    for (let i = 0; i < 30; i += 1) await page.clock.fastForward(FRAME);
+  }
+  const middleOf = async (page) => { const [left, top, right, bottom] = await page.evaluate(`(${clearPart})()`); return { at: [(left + right) / 2, (top + bottom) / 2], half: Math.min(right - left, bottom - top) / 2 }; };
+  async function raise(page, slug) {
+    const errors = await openMoving(page, "/places/");
+    await goTo(page, `/places/${slug}/`);
+    await film(page, raised(slug));
+    await second(page);
+    return errors;
+  }
+
+  test("all of the cut earth is seen with the town at rest, and from close to a thin lip of it that never jumps @desktop", async ({ page, isMobile }) => {
+    const errors = await raise(page, "loughton");
+    const { at, half } = await middleOf(page);
+    const rest = await edgeOf(page);
+    expect(rest).toBeGreaterThan(isMobile ? 16 : 50);
+    const start = await look(page);
+    const seen = [{ nearer: 1, edge: rest }];
+    // Near the southern edge, which is what stays in view.
+    await closer(page, [at[0], at[1] + half * 0.5], 9, async () => {
+      const edge = await edgeOf(page);
+      if (edge !== null) seen.push({ nearer: start.dist / (await look(page)).dist, edge });
+    });
+    const said = seen.map(({ nearer, edge }) => `${nearer.toFixed(1)}: ${edge.toFixed(0)}`).join(", ");
+    expect(seen.length, said).toBeGreaterThan(8);
+    seen.slice(1).forEach(({ edge }, i) => expect(Math.abs(edge - seen[i].edge), said).toBeLessThan(isMobile ? 9 : 16));
+    const close = seen.filter(({ nearer }) => nearer > 2.4);
+    expect(close.length, said).toBeGreaterThan(2);
+    for (const { edge } of close) { expect(edge, said).toBeLessThan(35); expect(edge, said).toBeGreaterThan(18); }
+    // And all of it again from where the town rests.
+    await pill(page).click();
+    await film(page, raised("loughton"));
+    await second(page);
+    expect(await edgeOf(page)).toBeCloseTo(rest, 0);
+    expect(errors).toEqual([]);
+  });
+
+  test("dragged hard in every direction from close to, the middle of the map is still the town's land, and most of the rest is @desktop", async ({ page }) => {
+    const errors = await raise(page, "loughton");
+    const { at, half } = await middleOf(page);
+    await closer(page, at, 3);
+    for (const [name, dx, dy] of [["south", 0, -1], ["east", -1, 0], ["north", 0, 1], ["west", 1, 0], ["south-west", 1, -1]]) {
+      const by = half * 0.7;
+      for (let i = 0; i < 5; i += 1) {
+        await page.mouse.move(at[0] - dx * by, at[1] - dy * by);
+        await page.mouse.down();
+        for (let k = 1; k <= 4; k += 1) { await page.mouse.move(at[0] + dx * by * (k / 2 - 1), at[1] + dy * by * (k / 2 - 1)); await page.clock.fastForward(FRAME); }
+        await page.mouse.up();
+        for (let k = 0; k < 8; k += 1) await page.clock.fastForward(FRAME);
+      }
+      await film(page, (now) => !now.moving, 80);
+      const there = await look(page);
+      const land = await landSeen(page);
+      expect(land.middle, name).toBe(4);
+      expect(land.share, name).toBeGreaterThan(0.7);
+      // It has come to rest there: nothing pulls it on.
+      for (let i = 0; i < 10; i += 1) await page.clock.fastForward(FRAME);
+      expect((await look(page)).at, name).toEqual(there.at);
+    }
+    expect(errors).toEqual([]);
+  });
+});
