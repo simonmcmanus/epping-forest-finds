@@ -418,8 +418,9 @@ function showMotionPrompt() {
   if (!map3dPreferenceOn()) return;
   try { if (localStorage.getItem(MOTION_CHOICE_KEY) === "declined") return; } catch {}
   if (els.locationInviteBanner && !els.locationInviteBanner.hidden) return;
-  // The beta welcome is a modal: the 3D offer waits until it has been shown and closed (its teardown calls back here).
-  if (typeof betaWelcomeBlocksCards === "function" && betaWelcomeBlocksCards()) return;
+  // The beta welcome is a modal, and the sign-in failed notice would cover the card: the 3D offer waits until they have
+  // closed (they call back here).
+  if (typeof betaCardsHeld === "function" && betaCardsHeld()) return;
 
   tearDownConsentCard();
   consentCardTeardown = () => {
