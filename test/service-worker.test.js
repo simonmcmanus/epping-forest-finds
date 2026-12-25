@@ -333,6 +333,54 @@ test.describe("installing", () => {
     assert.ok(!(await sw.cacheStorage.keys()).includes("forest-finds-app-0"), "the old release's cache still goes");
   });
 
+  test("a slow 3D Places map holds up neither the install for ever nor the new release's start, and is downloaded once", async () => {
+    const file = "places-map-3d";
+    let arrive;
+    const sw = loadServiceWorker({
+      update: true,
+      fastTimers: true,
+      network: (url) => (url.includes(file) ? new Promise((resolve) => { arrive = () => resolve(new Response("the new engine")); }) : new Response("ok")),
+    });
+    const old = await sw.cacheStorage.open("forest-finds-app-0");
+    await old.put(`./js/${file}.js?v=0`, new Response("the old engine"));
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    assert.ok(!(await sw.cacheStorage.keys()).includes("forest-finds-app-0"));
+    arrive();
+    await sw.settle();
+    const cache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    assert.equal(await body(await cache.match(`./js/${file}.js${sw.constant("RELEASE_QUERY")}`)), "the new engine");
+    assert.equal(sw.requested.filter(({ url }) => url.includes(file)).length, 1);
+  });
+
+  test("the install waits for the 3D Places map, so the worker is not stopped before it is saved", async () => {
+    let done = false;
+    const sw = loadServiceWorker({
+      update: true,
+      network: async (url) => {
+        if (url.includes("places-map-3d")) { await new Promise((resolve) => setTimeout(resolve, 30)); done = true; }
+        return new Response("ok");
+      },
+    });
+    await (await sw.cacheStorage.open("forest-finds-app-0")).put("./js/places-map-3d.js?v=0", new Response("the old engine"));
+    await sw.dispatchLifecycle("install");
+    assert.equal(done, true);
+  });
+
+  test("a sign-in page that answers for the 3D Places map's script is not kept as the script", async () => {
+    let signedIn = false;
+    const sw = loadServiceWorker({
+      network: (url) => (url.includes("places-map-3d") && !signedIn
+        ? new Response("<p>Sign in</p>", { headers: { "content-type": "text/html; charset=utf-8" } })
+        : new Response("the engine", { headers: { "content-type": "text/javascript" } })),
+    });
+    const script = `/js/places-map-3d.js${sw.constant("RELEASE_QUERY")}`;
+    await sw.request(script);
+    await sw.settle();
+    signedIn = true;
+    assert.equal(await body((await sw.request(script)).response), "the engine");
+  });
+
   test("the app and data caches are named from their independent version markers", () => {
     const sw = loadServiceWorker();
     const read = (file, name) => vm.runInNewContext(`${fs.readFileSync(path.join(root, file), "utf8")}\n${name}`, {});

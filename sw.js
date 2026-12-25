@@ -125,6 +125,7 @@ const APP_SHELL = [
 // Code the page downloads only when a screen wants it, so it is not part of the shell. A device that has it keeps it
 // through a release (keepOptionalCode); one that never opened that screen is not made to download it.
 const OPTIONAL_CODE = ["./js/places-map-3d.js"];
+const OPTIONAL_CODE_WAIT_MS = 30000;
 
 // DATA_SHELL: Essential data that loads with the app (install blocks until all succeed)
 const DATA_SHELL = [
@@ -813,13 +814,12 @@ async function missingFromCache(cache, urls) {
   return missing;
 }
 
-// This release's copy of each optional file that an earlier release on this device had saved, so its screen still works
-// offline after the update. An unchanged file costs one conditional request. Nothing waits for this: with no signal the
-// file is simply absent, and is downloaded when its screen next opens.
-async function keepOptionalCode() {
+// The optional files an earlier release on this device had saved and this one has not: this release's address for each,
+// with the old copy, read out of the old cache because that may be deleted before the download is done.
+async function wantedOptionalCode() {
   const cache = await caches.open(APP_CACHE_NAME);
   const earlier = (await caches.keys()).filter((name) => name !== APP_CACHE_NAME && /^forest-finds-app-/.test(name));
-  const downloads = [];
+  const wanted = [];
   for (const file of OPTIONAL_CODE) {
     const url = withRelease(file);
     if (await cache.match(url)) continue;
@@ -829,15 +829,31 @@ async function keepOptionalCode() {
       const request = (await old.keys()).find((key) => new URL(key.url).pathname === pathname);
       const saved = request && (await old.match(request));
       if (!saved) continue;
-      downloads.push(fetch(url, { headers: conditionalHeaders(saved) }).then(async (response) => {
-        if (response.status === 304) await cache.put(url, saved);
-        // Not a captive portal's sign-in page, which answers 200 for any address.
-        else if (response.ok && !/^text\/html/i.test(response.headers.get("content-type") || "")) await cache.put(url, response);
-      }).catch(() => {}));
+      wanted.push({ url, saved: new Response(await saved.arrayBuffer(), { status: saved.status, headers: saved.headers }) });
       break;
     }
   }
-  return downloads;
+  return wanted;
+}
+
+// This release's copy of each of them, so its screen still works offline after the update. An unchanged file costs one
+// conditional request. With no signal the file is simply absent, and is downloaded when its screen next opens. A
+// download that is already on its way is joined, not started again.
+let optionalCodeInFlight = null;
+function keepOptionalCode(wanted) {
+  optionalCodeInFlight = optionalCodeInFlight || caches.open(APP_CACHE_NAME).then((cache) => Promise.all(
+    wanted.map(async ({ url, saved }) => {
+      const response = await fetch(url, { headers: conditionalHeaders(saved) });
+      if (response.status === 304) await cache.put(url, saved);
+      else if (response.ok && !signInPageForCode(new URL(url, self.location.href), response)) await cache.put(url, response);
+    }).map((download) => download.catch(() => {}))
+  )).finally(() => { optionalCodeInFlight = null; });
+  return optionalCodeInFlight;
+}
+
+// A captive portal answers 200 with its sign-in page for any address. Kept as a script, that would break its screen.
+function signInPageForCode(url, response) {
+  return /\.js$/i.test(url.pathname) && /^text\/html/i.test(response.headers.get("content-type") || "");
 }
 
 async function readDataSyncState(cache) {
@@ -943,19 +959,28 @@ self.addEventListener("install", (event) => {
       });
     });
 
-  event.waitUntil(Promise.all([appReady, dataReady]).then(() => { keepOptionalCode().catch(() => {}); }));
+  // Then the optional code. The old release is still serving the page, so waiting holds nothing up, and it keeps this
+  // worker running until the download is done. One that fails or stalls does not fail the install.
+  event.waitUntil(Promise.all([appReady, dataReady]).then(() => Promise.race([
+    wantedOptionalCode().then(keepOptionalCode).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, OPTIONAL_CODE_WAIT_MS)),
+  ])));
 });
 
 self.addEventListener("activate", (event) => {
-  // Once more for anything install could not fetch, before the cache that says it was wanted is deleted.
+  // Every request the page makes waits for this, so it only reads and deletes caches. What install could not fetch is
+  // looked up before the cache that says it was wanted goes, and asked for once more when the new release is serving.
   event.waitUntil(
-    keepOptionalCode().catch(() => {}).then(() => caches.keys()).then((keys) =>
-      Promise.all(
+    wantedOptionalCode().catch(() => []).then(async (wanted) => {
+      const keys = await caches.keys();
+      await Promise.all(
         keys
           .filter((key) => key !== APP_CACHE_NAME && key !== DATA_CACHE_NAME && key !== COMMUNITY_CACHE_NAME && key !== PAGES_CACHE_NAME)
           .map((key) => caches.delete(key))
-      )
-    ).then(() => self.clients.claim())
+      );
+      await self.clients.claim();
+      if (wanted.length > 0) keepOptionalCode(wanted);
+    })
   );
 });
 
@@ -1403,7 +1428,7 @@ self.addEventListener("fetch", (event) => {
         const badIcon = /\/data\/(?:icons|places-map)\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
         // A data file is only kept when it is not an HTML page (a captive portal's sign-in page answers 200 for any URL).
         const badData = /\/data\/[^?]*\.(json|geojson)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
-        if (response.ok && !badIcon && !badData) {
+        if (response.ok && !badIcon && !badData && !signInPageForCode(requestUrl, response)) {
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }
