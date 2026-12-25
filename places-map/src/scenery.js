@@ -119,12 +119,14 @@ export async function country(scene, aniso, turn) {
   scene.add(plain, base);
   plain.visible = base.visible = false;
   const sky = new T.Color(HAZE[0]);
+  let dark = 0;
   const tone = new T.Color(FIELDS[0]);
   return {
     textures: [fields.map],
     /* the colour of the fields as they are lit now: a town that sinks among them fades into it */
     tone,
     light(night) {
+      dark = night;
       tone.lerpColors(FIELDS[0], FIELDS[1], night);
       /* darker than the land, so its shape shows */
       fields.color.setScalar(1 - night * 0.5);
@@ -132,9 +134,10 @@ export async function country(scene, aniso, turn) {
       plain.material.color.copy(sky);
       scene.fog.color.copy(sky);
     },
-    /* from close to a raised town the fields far under it, and its shadow on them, fade into the haze: 0 to 1 */
+    /* From close to a raised town the fields far under it, and its shadow on them, fade into the haze: 0 to 1. Less so at night, when the
+       haze is darker than they are and the edge of the land would be lost in it */
     calm(v) {
-      fields.opacity = 1 - 0.72 * v;
+      fields.opacity = 1 - lerp(0.72, 0.25, dark) * v;
     },
     /* with it hidden the canvas is clear glass over the app's map */
     show(on) {

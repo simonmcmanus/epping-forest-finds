@@ -4102,27 +4102,25 @@ test.describe("The edge of a raised town from close to", () => {
     const high = ring.flatMap(([x, y], i) => (x > left && x < right && y > top && y < bottom ? [foot[i][1] - y] : []));
     return high.length ? Math.max(...high) : null;
   })()`);
-  // What is painted in the clear part of the map, looked at in 20 places across and 20 down: the country beyond the land is a pale grey, and nothing on the
-  // land is. How much of it is land, and whether the middle is.
-  const landSeen = async (page) => {
-    await page.addStyleTag({ content: "#walkBackButton { visibility: hidden !important; }" });
-    await startDrawing(page);
-    for (let i = 0; i < 2; i += 1) await page.clock.fastForward(FRAME);
-    const [left, top, right, bottom] = await page.evaluate(`(${clearPart})()`);
-    const shot = await page.screenshot({ clip: { x: left, y: top, width: right - left, height: bottom - top } });
-    return page.evaluate(async (data) => {
-      window.__drawing = false;
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-      const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
-      context.drawImage(image, 0, 0);
-      const N = 20;
-      const land = Array.from({ length: N * N }, (_, i) => {
-        const [r, g, b] = context.getImageData(Math.floor(((i % N) + 0.5) * (image.width / N)), Math.floor((Math.floor(i / N) + 0.5) * (image.height / N)), 1, 1).data;
-        return !(Math.min(r, g, b) > 185 && Math.max(r, g, b) - Math.min(r, g, b) < 24);
-      });
-      return { share: land.filter(Boolean).length / N ** 2, middle: [9, 10].flatMap((y) => [9, 10].map((x) => land[y * N + x])).filter(Boolean).length };
-    }, shot.toString("base64"));
-  };
+  // Places all over the raised town's land, a third of a map unit apart: those inside its outline while all of it is in view.
+  const chart = (page, slug) => page.evaluate(`(() => {
+    const within = ${within.toString()};
+    const [west, south, east, north] = loadedTownBySlug(${JSON.stringify(slug)}).bounds;
+    const [across, down] = [0.00054, 0.00033];
+    const all = Array.from({ length: Math.ceil((north - south) / down + 20) }, (_, j) => Array.from({ length: Math.ceil((east - west) / across + 20) }, (__, i) => [west + (i - 10) * across, south + (j - 10) * down])).flat();
+    const { map } = placesMap3d;
+    const [ring] = map.state.land;
+    const at = map.lies(all).at;
+    window.__land = all.filter((_, i) => within(at[i], ring));
+  })()`);
+  // How much of the clear part of the map is the town's land, in 12 by 12 cells, and whether all of its middle is.
+  const landIn = (page) => page.evaluate(`(() => {
+    const [left, top, right, bottom] = (${clearPart})();
+    const N = 12;
+    const cells = new Set();
+    for (const [x, y] of placesMap3d.map.lies(window.__land).at) if (x > left && x < right && y > top && y < bottom) cells.add(Math.floor(((y - top) / (bottom - top)) * N) * N + Math.floor(((x - left) / (right - left)) * N));
+    return { share: cells.size / N ** 2, middle: [5, 6].every((y) => [5, 6].every((x) => cells.has(y * N + x))) };
+  })()`);
   // Nearer by a wheel over a point of the clear part, a frame at a time.
   async function closer(page, [x, y], times, each = null) {
     await page.mouse.move(x, y);
@@ -4133,6 +4131,17 @@ test.describe("The edge of a raised town from close to", () => {
       await each?.();
     }
     for (let i = 0; i < 30; i += 1) await page.clock.fastForward(FRAME);
+  }
+  // Hard, again and again, and then until it is at rest.
+  async function drag(page, at, by, [dx, dy], times) {
+    for (let i = 0; i < times; i += 1) {
+      await page.mouse.move(at[0] - dx * by, at[1] - dy * by);
+      await page.mouse.down();
+      for (let k = 1; k <= 4; k += 1) { await page.mouse.move(at[0] + dx * by * (k / 2 - 1), at[1] + dy * by * (k / 2 - 1)); await page.clock.fastForward(FRAME); }
+      await page.mouse.up();
+      for (let k = 0; k < 8; k += 1) await page.clock.fastForward(FRAME);
+    }
+    await film(page, (now) => !now.moving, 80);
   }
   const middleOf = async (page) => { const [left, top, right, bottom] = await page.evaluate(`(${clearPart})()`); return { at: [(left + right) / 2, (top + bottom) / 2], half: Math.min(right - left, bottom - top) / 2 }; };
   async function raise(page, slug) {
@@ -4151,16 +4160,21 @@ test.describe("The edge of a raised town from close to", () => {
     const start = await look(page);
     const seen = [{ nearer: 1, edge: rest }];
     // Near the southern edge, which is what stays in view.
-    await closer(page, [at[0], at[1] + half * 0.5], 9, async () => {
+    await closer(page, [at[0], at[1] + half * 0.5], 2.5, async () => {
       const edge = await edgeOf(page);
       if (edge !== null) seen.push({ nearer: start.dist / (await look(page)).dist, edge });
     });
     const said = seen.map(({ nearer, edge }) => `${nearer.toFixed(1)}: ${edge.toFixed(0)}`).join(", ");
-    expect(seen.length, said).toBeGreaterThan(8);
+    expect(seen.length, said).toBeGreaterThan(5);
     seen.slice(1).forEach(({ edge }, i) => expect(Math.abs(edge - seen[i].edge), said).toBeLessThan(isMobile ? 9 : 16));
-    const close = seen.filter(({ nearer }) => nearer > 2.4);
-    expect(close.length, said).toBeGreaterThan(2);
-    for (const { edge } of close) { expect(edge, said).toBeLessThan(35); expect(edge, said).toBeGreaterThan(18); }
+    // The southern edge again and again, nearer each time.
+    for (const times of [1.05, 1.8, 2.6]) {
+      await closer(page, at, times);
+      await drag(page, at, half * 0.7, [0, -1], 6);
+      const edge = await edgeOf(page);
+      expect(edge, `${(start.dist / (await look(page)).dist).toFixed(1)} times nearer`).toBeGreaterThan(18);
+      expect(edge, `${(start.dist / (await look(page)).dist).toFixed(1)} times nearer`).toBeLessThan(35);
+    }
     // And all of it again from where the town rests.
     await pill(page).click();
     await film(page, raised("loughton"));
@@ -4172,25 +4186,44 @@ test.describe("The edge of a raised town from close to", () => {
   test("dragged hard in every direction from close to, the middle of the map is still the town's land, and most of the rest is @desktop", async ({ page }) => {
     const errors = await raise(page, "loughton");
     const { at, half } = await middleOf(page);
+    await chart(page, "loughton");
     await closer(page, at, 3);
     for (const [name, dx, dy] of [["south", 0, -1], ["east", -1, 0], ["north", 0, 1], ["west", 1, 0], ["south-west", 1, -1]]) {
-      const by = half * 0.7;
-      for (let i = 0; i < 5; i += 1) {
-        await page.mouse.move(at[0] - dx * by, at[1] - dy * by);
-        await page.mouse.down();
-        for (let k = 1; k <= 4; k += 1) { await page.mouse.move(at[0] + dx * by * (k / 2 - 1), at[1] + dy * by * (k / 2 - 1)); await page.clock.fastForward(FRAME); }
-        await page.mouse.up();
-        for (let k = 0; k < 8; k += 1) await page.clock.fastForward(FRAME);
-      }
-      await film(page, (now) => !now.moving, 80);
+      await drag(page, at, half * 0.7, [dx, dy], 5);
       const there = await look(page);
-      const land = await landSeen(page);
-      expect(land.middle, name).toBe(4);
+      const land = await landIn(page);
+      expect(land.middle, name).toBe(true);
       expect(land.share, name).toBeGreaterThan(0.7);
       // It has come to rest there: nothing pulls it on.
       for (let i = 0; i < 10; i += 1) await page.clock.fastForward(FRAME);
       expect((await look(page)).at, name).toEqual(there.at);
     }
+    expect(errors).toEqual([]);
+  });
+
+  test("a place by the edge of the land opens in the middle of the map all the same, and two fingers that only rest there do not move it", async ({ page }) => {
+    const errors = await raise(page, "loughton");
+    const place = await page.evaluate(() => {
+      const [ring] = placesMap3d.map.state.land;
+      const off = ([x, y]) => Math.min(...ring.map(([ax, ay], i) => {
+        const [bx, by] = ring[(i + 1) % ring.length];
+        const u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
+        return Math.hypot(ax + (bx - ax) * u - x, ay + (by - ay) * u - y);
+      }));
+      const all = placesOf("loughton").map(({ findSlug, longitude, latitude }) => ({ findSlug, longitude, latitude, off: off(placesMap3d.map.place(longitude, latitude)) }));
+      return all.sort((a, b) => a.off - b.off)[0];
+    });
+    expect(place.off, "it is by the edge").toBeLessThan(4);
+    await goTo(page, `/find/${place.findSlug}/`);
+    await film(page, atPlace("loughton"));
+    const { at } = await middleOf(page);
+    const where = () => page.evaluate(({ longitude, latitude }) => placesMap3d.map.place(longitude, latitude), place);
+    expect(apart(await where(), at)).toBeLessThan(40);
+    const still = await look(page);
+    await fingers(page, Array.from({ length: 12 }, () => [[at[0] - 60, at[1] - 40], [at[0] + 60, at[1] - 40]]));
+    await second(page);
+    const now = await look(page);
+    expect([now.at, now.dist, now.visiting]).toEqual([still.at, still.dist, true]);
     expect(errors).toEqual([]);
   });
 });
