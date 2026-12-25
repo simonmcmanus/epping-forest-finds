@@ -47,22 +47,24 @@ struct Builder {
                                     button: Model.Button(title: "Sign in", url: AroundYou.url("/community")))
     }
 
-    private func coins(_ item: WidgetData.Item) -> Int? {
-        guard signedIn, item.kind == "tree", !(state?.verifiedTrees ?? []).contains(item.key) else { return nil }
-        return AroundYou.treeCoins
+    private func earnsCoin(_ item: WidgetData.Item) -> Bool {
+        signedIn && item.kind == "tree" && !(state?.verifiedTrees ?? []).contains(item.key)
     }
 
     private func stamp(_ count: Int) -> Model.Stamp? {
         count > 0 ? Model.Stamp(count: "\(count)", label: count == 1 ? "VISIT" : "VISITS") : nil
     }
 
-    private func row(_ near: Near, title: String? = nil, detail: String? = nil, walker: Bool = true, coins: Int? = nil) -> Model.Row {
-        Model.Row(icon: near.item.icon, title: title ?? Format.name(near.item), detail: detail ?? Format.travel(near.metres),
-                  walker: walker, coins: coins, button: nil, url: AroundYou.url(near.item.path))
+    /// `precise`: the fix is good enough to say "Here".
+    private func row(_ near: Near, title: String? = nil, detail: String? = nil, walker: Bool = true, coin: Bool = false,
+                     precise: Bool = false) -> Model.Row {
+        let detail = detail ?? Format.travel(near.metres, here: precise)
+        return Model.Row(icon: near.item.icon, title: title ?? Format.name(near.item), detail: detail,
+                         walker: walker && detail != "Here", coin: coin, button: nil, url: AroundYou.url(near.item.path))
     }
 
     private func linkRow(_ icon: String, _ title: String, _ detail: String, _ path: String) -> Model.Row {
-        Model.Row(icon: icon, title: title, detail: detail, walker: false, coins: nil, button: nil, url: AroundYou.url(path))
+        Model.Row(icon: icon, title: title, detail: detail, walker: false, coin: false, button: nil, url: AroundYou.url(path))
     }
 
     private func header(_ icon: String, _ title: String, _ subtitle: String?, asOf: String? = nil, strong: Bool = false,
@@ -80,23 +82,50 @@ struct Builder {
 
     // MARK: No location
 
-    func noLocation(off: Bool) -> AroundYouModel {
-        let subtitle = off ? "Location is off for this widget" : "Waiting for your location"
-        let head = header(Icon.tree, "Around you", subtitle)
+    /// `.allowed` here means allowed, with no position yet.
+    func noLocation(_ authorisation: LocationAuthorisation) -> AroundYouModel {
+        let subtitle: String
+        let small: String
+        let lock: (headline: String, detail: String?)
+        var card: Model.Card?
+        let around = signedIn ? "places, coins and walks" : "places"
+        switch authorisation {
+        case .allowed:
+            subtitle = "Waiting for your location"
+            small = subtitle
+            lock = ("Waiting for location", nil)
+        case .notDetermined:
+            subtitle = "Location is off for this widget"
+            small = "Open the app to turn on location"
+            lock = ("Location is off", "Open the app")
+            card = Model.Card(title: "See what's near you", text: "Open the app and allow location to get \(around) around you.",
+                              button: Model.Button(title: "Open the app", url: home))
+        case .denied:
+            subtitle = "Location is off for this widget"
+            small = "Turn on in iPhone Settings"
+            lock = ("Location is off", "See iPhone Settings")
+            card = Model.Card(title: "See what's near you",
+                              text: "In iPhone Settings, open Epping Forest Finds, then Location, and choose While Using the App or Widgets.",
+                              button: nil)
+        case .approximate:
+            subtitle = "Your location is approximate"
+            small = "Turn on Precise Location"
+            lock = ("Location is approximate", "Turn on Precise Location")
+            card = Model.Card(title: "Precise Location is off",
+                              text: "In iPhone Settings, open Epping Forest Finds, then Location, and turn on Precise Location.",
+                              button: nil)
+        }
+        let waiting = authorisation == .allowed
+        let head = header(Icon.tree, "Nearby", subtitle)
         var rows: [Model.Row] = []
         if walksShown { rows.append(linkRow(Icon.walkStart, "Walks", "Browse all walks", "/walks")) }
         rows.append(linkRow(Icon.stories, "Stories", "Browse the Forest's stories", "/nearby"))
-        let around = signedIn ? "places, coins and walks" : "places"
-        let card = off ? Model.Card(title: "See what's near you", text: "Allow location to get \(around) around you.",
-                                    button: Model.Button(title: "Turn on", url: home)) : nil
-        return model(off ? .locationOff : .noFix,
+        return model(waiting ? .noFix : .locationOff,
                      large: Model.Large(header: head, rows: rows, card: card, cardFirst: true, walk: nil, badges: nil),
                      medium: Model.Medium(header: head, row: rows.first),
-                     small: Model.Small(icon: Icon.tree, stamp: nil, coins: nil, title: "Around you",
-                                        subtitle: off ? "Tap to turn on location" : subtitle, walker: false),
-                     lock: Model.LockScreen(caption: "Around you", headline: off ? "Location is off" : "Waiting for location",
-                                            detail: off ? "Tap to turn on" : nil),
-                     refreshAfter: off ? 360 : 15)
+                     small: Model.Small(icon: Icon.tree, stamp: nil, coin: false, title: "Nearby", subtitle: small, walker: false),
+                     lock: Model.LockScreen(caption: "Nearby", headline: lock.headline, detail: lock.detail),
+                     refreshAfter: waiting ? 15 : 360)
     }
 
     // MARK: With a fix
@@ -206,8 +235,8 @@ struct Builder {
     /// One line: the name, a coin chip, the distance. A tree at the person's feet offers Verify.
     private func line(_ pick: Near, canVerify: Bool) -> Model.Row {
         let here = canVerify && pick.metres <= AroundYou.visitRadius
-        var line = row(pick, detail: here ? "Here" : Format.distance(pick.metres), walker: false, coins: coins(pick.item))
-        if here, pick.item.kind == "tree", line.coins != nil { line.button = Model.Button(title: "Verify", url: line.url) }
+        var line = row(pick, detail: here ? "Here" : Format.distance(pick.metres), walker: false, coin: earnsCoin(pick.item))
+        if here, line.coin { line.button = Model.Button(title: "Verify", url: line.url) }
         return line
     }
 
@@ -234,11 +263,20 @@ struct Builder {
         let picks = nearbyList(near, excluding: excluded, limit: 6)
         let few = nearbyList(near, excluding: excluded, limit: 3)
 
-        // The header's place: a landmark, or failing that any place, that the list does not already show.
+        // The place named: a landmark, or failing that any place, in the filters. The header names one the list does not
+        // already show; the small and lock screen sizes have no list, so failing that they name a listed one.
         let listedKeys = Set(picks.map { $0.item.key })
         let candidates = near.prefix { $0.metres <= AroundYou.headlineRadius }
-            .filter { $0.item.kind != "tree" && $0.item.station != true && !listedKeys.contains($0.item.key) }
-        let headline = checked ?? candidates.first { landmarkFilters.contains($0.item.filter) || $0.item.story != nil } ?? candidates.first
+            .filter { $0.item.kind != "tree" && $0.item.station != true && !matched($0.item, filters).isEmpty }
+        func named(_ from: [Near]) -> Near? {
+            from.first { landmarkFilters.contains($0.item.filter) || $0.item.story != nil } ?? from.first
+        }
+        let headline = checked ?? named(candidates.filter { !listedKeys.contains($0.item.key) })
+        let alone = headline ?? named(candidates)
+        func away(_ entry: Near) -> String {
+            canVerify && entry.metres <= AroundYou.visitRadius ? "\(Format.name(entry.item)) is here"
+                : "\(Format.name(entry.item)) is \(Format.distance(entry.metres)) away"
+        }
 
         // With only live filters on there is nothing the widget could truthfully call missing.
         let known = filters.subtracting(liveFilters)
@@ -283,10 +321,7 @@ struct Builder {
                 head = header(icon, title, "✓ Checked in at \(Format.name(checked.item))", asOf: asOf, strong: true,
                               stamp: stamp(count), url: url)
             } else {
-                let subtitle = headline.map { entry in
-                    entry.metres <= AroundYou.visitRadius ? "\(Format.name(entry.item)) is here"
-                        : "\(Format.name(entry.item)) is \(Format.distance(entry.metres)) away"
-                }
+                let subtitle = headline.map(away)
                 head = header(icon, title, subtitle, asOf: asOf, chevron: true, url: url)
             }
             for pick in picks {
@@ -306,8 +341,8 @@ struct Builder {
         else { kind = .inTown }
 
         let areaName = toForest == 0 && (checked == nil || town == nil) ? "Epping Forest" : town?.name ?? "Epping Forest"
-        var small = Model.Small(icon: icon, stamp: stamp(count), coins: nil, title: title,
-                                subtitle: checked != nil ? "✓ Checked in" : head.subtitle, walker: false)
+        var small = Model.Small(icon: icon, stamp: stamp(count), coin: false, title: title,
+                                subtitle: checked != nil ? "✓ Checked in" : head.subtitle ?? alone.map(away), walker: false)
         var lock = Model.LockScreen(caption: areaName, headline: head.subtitle ?? title, detail: nil)
         if let checked = checked {
             lock.headline = "Checked in at \(Format.name(checked.item))"
@@ -316,14 +351,14 @@ struct Builder {
             small.subtitle = nearestRow.map { "\($0.title.components(separatedBy: ":")[0]) \($0.detail.components(separatedBy: " · ")[0])" } ?? head.subtitle
             lock.headline = nearestRow?.title ?? "Nothing matches"
             lock.detail = nearestRow?.detail
-        } else if let headline = headline {
-            lock.headline = Format.name(headline.item)
-            lock.detail = headline.metres <= AroundYou.visitRadius ? "Here" : "\(Format.distance(headline.metres)) away"
+        } else if let alone = alone {
+            lock.headline = Format.name(alone.item)
+            lock.detail = canVerify && alone.metres <= AroundYou.visitRadius ? "Here" : "\(Format.distance(alone.metres)) away"
         }
         if let tree = atTree {
             let verify = "Verify this \(Format.species(tree.item))"
-            small = Model.Small(icon: tree.item.icon, stamp: nil, coins: coins(tree.item), title: verify, subtitle: "Here", walker: true)
-            lock = Model.LockScreen(caption: "You're at a tree", headline: verify, detail: "+\(AroundYou.treeCoins) coins")
+            small = Model.Small(icon: tree.item.icon, stamp: nil, coin: earnsCoin(tree.item), title: verify, subtitle: "Here", walker: false)
+            lock = Model.LockScreen(caption: "You're at a tree", headline: verify, detail: "Earn a coin")
         }
 
         var medium = Model.Medium(header: head, row: rows.first)
@@ -339,7 +374,9 @@ struct Builder {
         return model(kind, large: Model.Large(header: head, rows: rows, card: card, cardFirst: false, walk: walk, badges: nil,
                                               compact: !nothing),
                      medium: medium, small: small, lock: lock,
-                     refreshAfter: 15, notLaterThan: expiries)
+                     refreshAfter: 30, notLaterThan: expiries,
+                     // The small and lock screen widgets have one link: to what they are showing.
+                     url: (atTree ?? checked).map { AroundYou.url($0.item.path) })
     }
 
     // MARK: On a walk
@@ -375,7 +412,7 @@ struct Builder {
 
         let guide = Model.Guide(
             caption: Format.walkTitle(walk.title), suffix: "as of \(time)", icon: place?.item.icon ?? Icon.stories, name: name,
-            detail: "\(travel) · Stop \(next + 1) of \(count)",
+            detail: "\(travel) · Stop \(next + 1) of \(count)", walker: travel != "Here",
             progress: walk.stops.indices.map { reached.contains($0) ? .done : $0 == next ? .next : .todo },
             button: Model.Button(title: "Continue the walk", url: url), solid: true, url: url)
         var short = guide
@@ -388,9 +425,9 @@ struct Builder {
                      large: Model.Large(header: head, rows: rows, card: nil, cardFirst: false, walk: nil, badges: nil, compact: true,
                                         guide: guide),
                      medium: Model.Medium(header: head, row: alsoNear(rows), guide: short),
-                     small: Model.Small(icon: head.icon, stamp: nil, coins: nil, title: "You're on a walk", subtitle: "Next: \(name)", walker: false),
+                     small: Model.Small(icon: head.icon, stamp: nil, coin: false, title: "You're on a walk", subtitle: "Next: \(name)", walker: false),
                      lock: Model.LockScreen(caption: walk.title, headline: "Next: \(name)", detail: "\(travel) · as of \(time)"),
-                     refreshAfter: 5,
+                     refreshAfter: 15,
                      notLaterThan: [fix.timestamp + AroundYou.oldFixAge] + [state?.activeWalk.flatMap(walkExpiry)].compactMap { $0 }, url: url)
     }
 
@@ -406,7 +443,7 @@ struct Builder {
         let rows = nearbyList(near, excluding: Set(itself.map { $0.item.key }), limit: 4).map { line($0, canVerify: canVerify(fix)) }
 
         let guide = Model.Guide(caption: "Heading to", suffix: "as of \(time)", icon: icon, name: place.name, detail: travel,
-                                progress: nil, button: Model.Button(title: "Open the map", url: url), solid: false, url: url)
+                                walker: travel != "Here", progress: nil, button: Model.Button(title: "Open the map", url: url), solid: false, url: url)
         var short = guide
         short.suffix = time
         short.button = nil
@@ -416,10 +453,10 @@ struct Builder {
                      large: Model.Large(header: head, rows: rows, card: nil, cardFirst: false, walk: nil, badges: nil, compact: true,
                                         guide: guide),
                      medium: Model.Medium(header: head, row: alsoNear(rows), guide: short),
-                     small: Model.Small(icon: icon, stamp: nil, coins: nil, title: place.name, subtitle: travel, walker: travel != "Here",
+                     small: Model.Small(icon: icon, stamp: nil, coin: false, title: place.name, subtitle: travel, walker: travel != "Here",
                                         caption: "Heading to · \(time)"),
                      lock: Model.LockScreen(caption: "Heading to · as of \(time)", headline: place.name, detail: travel),
-                     refreshAfter: 5,
+                     refreshAfter: 15,
                      notLaterThan: [place.at + AroundYou.destinationLifetime, fix.timestamp + AroundYou.destinationLifetime], url: url)
     }
 
@@ -501,7 +538,7 @@ struct Builder {
 
         return model(.away, large: Model.Large(header: head, rows: rows, card: signInCard, cardFirst: false, walk: walk, badges: badges()),
                      medium: Model.Medium(header: header(Icon.tree, "Forest is \(distance) away", direct, asOf: time), row: rows.first),
-                     small: Model.Small(icon: Icon.tree, stamp: nil, coins: nil, title: "Forest \(distance)",
+                     small: Model.Small(icon: Icon.tree, stamp: nil, coin: false, title: "Forest \(distance)",
                                         subtitle: direct ?? target.map { Format.name($0.station.item) }, walker: false),
                      lock: Model.LockScreen(caption: "Epping Forest", headline: "\(distance) away", detail: central ? "Central line" : nil),
                      refreshAfter: 60, notLaterThan: [fix.timestamp + AroundYou.oldFixAge])
@@ -510,11 +547,13 @@ struct Builder {
     private func far(_ fix: LocationFix, near: [Near]) -> AroundYouModel {
         let head = header(Icon.tree, "Epping Forest", "Over 50 km away", asOf: "as of \(Format.clock(fix.timestamp, calendar))")
         var rows: [Model.Row] = []
-        let stories = data.items.filter { $0.story?.isEmpty == false }.sorted { $0.key < $1.key }
+        let stories = data.items.filter { $0.story?.isEmpty == false && !matched($0, filters).isEmpty }.sorted { $0.key < $1.key }
         if !stories.isEmpty {
             // A different story each day.
             let story = stories[Int(now / 86_400_000) % stories.count]
-            rows.append(linkRow(Icon.stories, "A story from the Forest", story.story ?? "", story.path))
+            var told = linkRow(Icon.stories, "A story from the Forest", story.story ?? "", story.path)
+            told.whole = true
+            rows.append(told)
         }
         rows.append(walksShown ? linkRow(Icon.walkStart, "Plan a visit", "Walks from Forest stations", "/walks")
                                : linkRow(Icon.walkStart, "Plan a visit", "Forest stations", "/nearby"))
@@ -532,8 +571,9 @@ struct Builder {
             card = Model.Card(title: "Your Forest so far", text: text, button: nil)
         }
         return model(.farAway, large: Model.Large(header: head, rows: rows, card: card, cardFirst: false, walk: nil, badges: badges()),
-                     medium: Model.Medium(header: head, row: rows.first),
-                     small: Model.Small(icon: Icon.tree, stamp: nil, coins: nil, title: "Epping Forest", subtitle: "Over 50 km away", walker: false),
+                     // The medium size has two lines for it: a longer story gives way to the plan.
+                     medium: Model.Medium(header: head, row: rows.first { !$0.whole || $0.detail.count <= AroundYou.shortStory }),
+                     small: Model.Small(icon: Icon.tree, stamp: nil, coin: false, title: "Epping Forest", subtitle: "Over 50 km away", walker: false),
                      lock: Model.LockScreen(caption: "Epping Forest", headline: "Over 50 km away", detail: nil),
                      refreshAfter: 360, notLaterThan: [fix.timestamp + AroundYou.oldFixAge])
     }
@@ -541,24 +581,25 @@ struct Builder {
     // MARK: Old fix
 
     private func old(_ fix: LocationFix, town: WidgetData.Town?, toForest: Double, near: [Near]) -> AroundYouModel {
-        let place = near.prefix { $0.metres <= 100 }.first { $0.item.kind != "tree" && $0.item.station != true && visits[$0.item.key] != nil }
-            ?? near.prefix { $0.metres <= 100 }.first { $0.item.kind != "tree" && $0.item.station != true }
+        let close = near.prefix { $0.metres <= 100 }
+            .filter { $0.item.kind != "tree" && $0.item.station != true && !matched($0.item, filters).isEmpty }
+        let place = close.first { visits[$0.item.key] != nil } ?? close.first
         let title: String
         if let town = town { title = "Last seen in \(town.name)" }
         else if toForest == 0 { title = "Last seen in the Forest" }
         else if toForest <= AroundYou.nearForest { title = "Last seen near the Forest" }
         else { title = "Last seen away from the Forest" }
-        let ago = Format.ago(now - fix.timestamp)
+        let seen = Format.seen(fix.timestamp, now: now, calendar)
         let count = place.map { visits[$0.item.key]?.count ?? 0 } ?? 0
         let icon = town?.badge ?? Icon.tree
-        let head = header(icon, title, place.map { Format.name($0.item) }, asOf: "\(ago) · opening this refreshes it", stamp: stamp(count))
+        let head = header(icon, title, place.map { Format.name($0.item) }, asOf: "\(seen) · opening the app refreshes it", stamp: stamp(count))
 
         var rows: [Model.Row] = []
         if toForest <= AroundYou.nearForest || town != nil {
             var excluded = Set<String>()
             if let place = place { excluded.insert(place.item.key) }
             rows = listed(near, excluding: excluded, limit: settings.showGettingHome ? 2 : 3).map { pick in
-                var line = row(pick, coins: coins(pick.item))
+                var line = row(pick, coin: earnsCoin(pick.item))
                 if pick.metres <= AroundYou.visitRadius { line.detail = "< 1 min" }
                 return line
             }
@@ -566,9 +607,9 @@ struct Builder {
         if let station = stationRow(near) { rows.append(station) }
         let card = Model.Card(title: "Distances may be out", text: "Tap anywhere to update.", button: nil)
         return model(.locationOld, large: Model.Large(header: head, rows: rows, card: card, cardFirst: false, walk: nil, badges: nil),
-                     medium: Model.Medium(header: head, row: rows.first { $0.coins != nil } ?? rows.first),
-                     small: Model.Small(icon: icon, stamp: stamp(count), coins: nil, title: title, subtitle: ago, walker: false),
-                     lock: Model.LockScreen(caption: title, headline: place.map { Format.name($0.item) } ?? "Distances may be out", detail: ago),
-                     refreshAfter: 15)
+                     medium: Model.Medium(header: head, row: rows.first { $0.coin } ?? rows.first),
+                     small: Model.Small(icon: icon, stamp: stamp(count), coin: false, title: title, subtitle: seen, walker: false),
+                     lock: Model.LockScreen(caption: title, headline: place.map { Format.name($0.item) } ?? "Distances may be out", detail: seen),
+                     refreshAfter: 60)
     }
 }

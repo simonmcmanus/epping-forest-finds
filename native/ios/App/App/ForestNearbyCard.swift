@@ -19,6 +19,8 @@ struct ForestNearbyList: Codable {
         var adventure: Bool?
         /// What the card says when standing at it (js/arrival-story.js).
         var story: String?
+        /// The app could not yet tell what a verify pays, so the card draws a coin with no number.
+        var unsure: Bool? = nil
     }
 
     struct Place: Codable {
@@ -94,6 +96,38 @@ enum ForestGuide {
     /// Once arrived, this far off before it is a walk again, so GPS wobble does not flip the card.
     static let leaveMetres = 15.0
 
+    /// The walk card's "at the tree" after a check-in there: shown within 10 m, and held until past 25 m.
+    static func atCheckedTree(metres: Double, was: Bool) -> Bool {
+        metres <= (was ? 25 : arriveMetres)
+    }
+
+    /// Why a card cannot follow the person, or nil. It is what the card says when this changes under it.
+    static func locationTrouble(allowed: Bool, precise: Bool) -> String? {
+        if !allowed { return "Location is off" }
+        return precise ? nil : "Precise Location is off"
+    }
+
+    static let locationRemedy = "Turn it on in iPhone Settings."
+
+    /// How long iOS may show a card's words before calling them out of date. A verify message lasts a minute.
+    static func staleSeconds(notice: Bool) -> Double {
+        notice ? 60 : 120
+    }
+
+    /// A card that was up, with no app running to see it go, and not closed by the app as it quit: the person swiped it away.
+    static func swipedWhileAway(running: Bool, closedByApp: Bool, hasCard: Bool) -> Bool {
+        !running && !closedByApp && !hasCard
+    }
+
+    /// "120 m", as the lock screen cards and widgets write a distance (EFFWidgets/Core/Format.swift).
+    static func distance(metres: Double) -> String {
+        if metres.rounded() < 1000 { return "\(Int(metres.rounded())) m" }
+        let km = metres / 1000
+        var text = String(format: km < 10 ? "%.1f" : "%.0f", km)
+        if text.hasSuffix(".0") { text.removeLast(2) }
+        return "\(text) km"
+    }
+
     static func arrived(metres: Double, was: Bool) -> Bool {
         metres <= (was ? leaveMetres : arriveMetres)
     }
@@ -151,9 +185,9 @@ enum ForestNearbyCard {
     }
 
     /// The town the reader is in, by the app's own rule (js/towns.js townForPoint: the first whose border holds them), with
-    /// its badge's name in the widget data. "Near you" outside every town.
+    /// its badge's name in the widget data. "Nearby" outside every town.
     static func heading(lat: Double, lon: Double, towns: [ForestNearbyList.Town]?) -> (title: String, icon: String?) {
-        guard let town = towns?.first(where: { contains($0.border, lat: lat, lon: lon) }) else { return ("Near you", nil) }
+        guard let town = towns?.first(where: { contains($0.border, lat: lat, lon: lon) }) else { return ("Nearby", nil) }
         return (town.name, "town-\(town.slug)-badge")
     }
 

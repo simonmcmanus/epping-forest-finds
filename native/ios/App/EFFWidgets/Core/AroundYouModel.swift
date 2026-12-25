@@ -34,11 +34,13 @@ public struct AroundYouModel: Codable, Equatable {
         public var detail: String
         /// Draw the walking figure after `detail`.
         public var walker: Bool
-        /// The "+N" coin chip.
-        public var coins: Int?
+        /// A verify here earns a coin. No number: how many depends on who else has checked, which the widget cannot know.
+        public var coin: Bool
         /// "Verify"; replaces the chevron.
         public var button: Button?
         public var url: String
+        /// `detail` is a story, shown whole: cutting it could drop the words that say it is only a legend.
+        public var whole: Bool = false
     }
     /// The dashed card.
     public struct Card: Codable, Equatable {
@@ -90,6 +92,8 @@ public struct AroundYouModel: Codable, Equatable {
         public var name: String
         /// Distance and walking time, drawn with the walking figure.
         public var detail: String
+        /// Draw the walking figure after `detail`: not once there.
+        public var walker: Bool = true
         /// On a walk: a segment for each stop.
         public var progress: [Progress]?
         public var button: Button?
@@ -123,7 +127,7 @@ public struct AroundYouModel: Codable, Equatable {
     public struct Small: Codable, Equatable {
         public var icon: String
         public var stamp: Stamp?
-        public var coins: Int?
+        public var coin: Bool
         public var title: String
         public var subtitle: String?
         public var walker: Bool

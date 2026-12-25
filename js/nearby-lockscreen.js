@@ -13,6 +13,8 @@ const NEARBY_LOCK_MAX_MS = 3 * 60 * 60 * 1000;
 const NEARBY_LOCK_SHEET_ID = "nearbyLockSheet";
 // How much the native side is handed: enough to walk a few kilometres with the app locked.
 const NEARBY_LOCK_TREES = 300;
+// Dense forest holds more than that within a few hundred metres, so there they are thinned as the tree alerts' targets
+// are (js/tree-alerts.js): the list then reaches as far as a locked walk goes.
 const NEARBY_LOCK_PLACES_PER_FILTER = 15;
 const NEARBY_LOCK_WALKS = 10;
 const NEARBY_LOCK_STATION_FILTERS = new Set(["underground", "national_rail"]);
@@ -79,6 +81,11 @@ function nearbyLockScreenShowing() {
   return isOverviewScreenActive() && !state.townChoosing && !state.walksPage && !state.overviewFiltersEphemeral && overviewScreenKey() === "nearby";
 }
 
+// Under a lock screen problem, which is always put right in iPhone Settings. Also used by the walk's row.
+function lockSettingsButtonHtml(problem) {
+  return `<button class="button button-ghost button-small settings-btn" type="button" data-lock-settings${problem ? "" : " hidden"}>Open iPhone Settings</button>`;
+}
+
 const NEARBY_LOCK_ROW_ID = "settingsNearbyLockRow"; // its place in Settings (js/settings.js)
 const NEARBY_LOCK_DESCRIPTION = "Also shows the way to a place you pick. Location stays on for up to 3 hours";
 
@@ -96,11 +103,16 @@ function nearbyLockRowHtml() {
   if (!nearbyLockAvailable() || nearbyLockWalkFollowed() || (nearbyLockStored().choice === null && !nearbyLockByWalk())) return "";
   return `<label class="settings-switch nearby-lock-setting"><span><strong>Nearby on your lock screen</strong>` +
     `<span class="settings-description" aria-live="polite">${escapeHtml(nearbyLockDescription())}</span></span>` +
-    `<input type="checkbox" id="settingsNearbyLockToggle"${nearbyLockSwitchOn() ? " checked" : ""}></label>`;
+    `<input type="checkbox" id="settingsNearbyLockToggle"${nearbyLockSwitchOn() ? " checked" : ""}></label>` +
+    lockSettingsButtonHtml(nearbyLockShownProblem());
+}
+
+function nearbyLockShownProblem() {
+  return nearbyLockOn() ? "" : nearbyLockProblem;
 }
 
 function nearbyLockDescription() {
-  return (!nearbyLockOn() && nearbyLockProblem) || NEARBY_LOCK_DESCRIPTION;
+  return nearbyLockShownProblem() || NEARBY_LOCK_DESCRIPTION;
 }
 
 // An open Settings follows what happened: the switch already there is updated, not replaced, so it keeps focus.
@@ -114,6 +126,7 @@ function nearbyLockRedraw() {
     const description = place.querySelector(".settings-description");
     // Unchanged words are left alone, so a retry is not announced again.
     if (description.textContent !== nearbyLockDescription()) description.textContent = nearbyLockDescription();
+    place.querySelector("[data-lock-settings]").hidden = !nearbyLockShownProblem();
   } else {
     place.innerHTML = html;
   }
@@ -215,8 +228,10 @@ function nearbyLockTreeEntry(tree, { coins, local, adventure }) {
   const pays = coins ? nearbyLockCoins(target, local, adventure) : 0;
   // Told when standing at it.
   const story = treeAlertsTreeStory(tree);
+  // Until the shared checks have loaded, what a verify pays is a guess: the card then draws a coin with no number.
+  const unsure = pays && !(communityOverlay.generatedAt > 0);
   return { key: treeHashKey(tree), target, name: tree.commonName || "Veteran tree", tag: treeTagLabel(tree), lat: tree.latitude, lon: tree.longitude,
-    ...(pays ? { coins: pays } : {}), ...(pays && target === adventure ? { adventure: true } : {}),
+    ...(pays ? { coins: pays } : {}), ...(unsure ? { unsure: true } : {}), ...(pays && target === adventure ? { adventure: true } : {}),
     ...(story ? { story } : {}) };
 }
 
@@ -346,9 +361,13 @@ function nearbyLockList(inputs = nearbyLockInputs()) {
       .filter((tree) => treeIsTagged(tree) && !verified.has(communityTreeTarget(tree)))
       .map((tree) => ({ tree, metres: distanceMetres(here.latitude, here.longitude, tree.latitude, tree.longitude) }))
       .filter(({ metres }) => metres <= NEARBY_LOCK_REACH_METRES)
-      .sort((a, b) => a.metres - b.metres)
-      .slice(0, NEARBY_LOCK_TREES)
-      .map(({ tree }) => nearbyLockTreeEntry(tree, { coins, local, adventure }));
+      .sort((a, b) => a.metres - b.metres);
+    // All of them where they fit.
+    list.trees = (list.trees.length <= NEARBY_LOCK_TREES ? list.trees : thinByGridCell(list.trees, {
+      limit: NEARBY_LOCK_TREES,
+      position: ({ tree }) => tree,
+      keep: ({ tree }) => communityTreeTarget(tree) === adventure,
+    })).map(({ tree }) => nearbyLockTreeEntry(tree, { coins, local, adventure }));
   }
   if (!placeFilters.length) list.places = [];
   else if (here && state.landmarks.length) list.places = nearbyLockPlaces(here, placeFilters);
@@ -414,7 +433,7 @@ function nearbyLockRun(since) {
   }).catch(async (error) => {
     if (nearbyLockStored().since !== since) return;
     await nearbyLockStop();
-    nearbyLockProblem = WALK_LOCK_PROBLEMS[error && error.code === "denied" ? "denied" : "failed"];
+    nearbyLockProblem = WALK_LOCK_PROBLEMS[walkLockReason(error)];
     nearbyLockRedraw();
   });
   return nearbyLockQueue;
@@ -443,6 +462,13 @@ function nearbyLockResume() {
   nearbyLockSupported = true;
   nearbyLockStart();
   nearbyLockRedraw();
+}
+
+/** "Stop" on the card: off, as the Settings switch turns it off. */
+function nearbyLockEnd() {
+  // The card was tapped, so the phone supports these, whether or not this module has heard yet.
+  nearbyLockSupported = true;
+  nearbyLockSet(false);
 }
 
 /** A walk took the lock screen. */
@@ -562,7 +588,7 @@ function destinationLockSync() {
     if (destinationLockSent !== key) return;
     destinationLockSent = null;
     if (!payload) return;
-    nearbyLockProblem = WALK_LOCK_PROBLEMS[error && error.code === "denied" ? "denied" : "failed"];
+    nearbyLockProblem = WALK_LOCK_PROBLEMS[walkLockReason(error)];
     nearbyLockRedraw();
   });
 }

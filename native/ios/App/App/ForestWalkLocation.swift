@@ -3,6 +3,12 @@ import CoreLocation
 /// Something that wants the walker's positions while a walk is under way.
 protocol ForestWalkLocationListener: AnyObject {
     func walkLocation(didUpdate locations: [CLLocation])
+    /// Permission or Precise Location changed: see `trouble`.
+    func walkLocationAccessChanged()
+}
+
+extension ForestWalkLocationListener {
+    func walkLocationAccessChanged() {}
 }
 
 /// The one location stream for walk features (spec/spec-native.md "Recording a walk for Apple Health").
@@ -35,6 +41,14 @@ final class ForestWalkLocation: NSObject, CLLocationManagerDelegate {
     /// False when the person has turned "Precise Location" off: fixes are then kilometres wide.
     var hasPreciseAccuracy: Bool {
         manager.accuracyAuthorization == .fullAccuracy
+    }
+
+    /// What a card says when it can no longer follow the person; nil while it can, or before there is an answer.
+    var trouble: String? {
+        let status = manager.authorizationStatus
+        guard status != .notDetermined else { return nil }
+        return ForestGuide.locationTrouble(allowed: status == .authorizedWhenInUse || status == .authorizedAlways,
+                                           precise: hasPreciseAccuracy)
     }
 
     /// Calls back with the permission status, first putting up the system prompt if it has never
@@ -90,6 +104,9 @@ final class ForestWalkLocation: NSObject, CLLocationManagerDelegate {
         authorizationWaiters = []
         waiters.forEach { $0(status) }
         refresh()
+        for case let listener as ForestWalkLocationListener in listeners.allObjects {
+            listener.walkLocationAccessChanged()
+        }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

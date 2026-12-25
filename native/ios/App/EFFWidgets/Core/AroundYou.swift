@@ -9,8 +9,6 @@ public enum AroundYou {
     static let leaveRadius = 30.0
     /// A fix less accurate than this checks nothing in (VISIT_MAX_ACCURACY_METRES).
     static let maxAccuracy = 25.0
-    /// A verify pays up to 2 (docs/community-points.md: verify plus first check or confirmation).
-    static let treeCoins = 2
 
     // The widget's own.
     /// A recorded visit reads as "checked in" this long (the app's long-stay gap, VISIT_LONG_STAY_MS).
@@ -23,6 +21,8 @@ public enum AroundYou {
     static let walkLifetime = 24.0 * 3_600_000
     /// A destination picked this long ago is forgotten, as on the Watch.
     static let destinationLifetime = 3.0 * 3_600_000
+    /// A story this short fits the medium size's two lines.
+    static let shortStory = 70
     /// Outside every town and this far from the Forest is "away".
     static let nearForest = 500.0
     static let farAway = 50_000.0
@@ -50,8 +50,8 @@ public enum AroundYou {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let builder = Builder(data: data, state: state, settings: settings, now: (now.timeIntervalSince1970 * 1000).rounded(), calendar: calendar)
-        guard authorisation == .allowed else { return builder.noLocation(off: true) }
-        guard let fix = fix else { return builder.noLocation(off: false) }
+        guard authorisation == .allowed else { return builder.noLocation(authorisation) }
+        guard let fix = fix else { return builder.noLocation(.allowed) }
         return builder.located(fix)
     }
 

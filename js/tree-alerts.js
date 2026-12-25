@@ -50,20 +50,30 @@ function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targe
     if (metres <= TREE_ALERTS_START_METRES) found.push({ id, tag, name: treeAlertName(tree, tag), lat: tree.latitude, lon: tree.longitude, metres, tree });
   }
   found.sort((a, b) => a.metres - b.metres);
+  return thinByGridCell(found, { limit, position: ({ lat, lon }) => ({ latitude: lat, longitude: lon }) })
+    .map(({ tree, ...target }) => ({ ...target, story: storyOf(tree) }));
+}
+
+// At most a couple of trees from any one patch of ground, keeping the given order (nearest first), up to `limit`.
+// `keep` marks one that is never left out. Also used for the lock screen's nearby list (js/nearby-lockscreen.js).
+function thinByGridCell(items, { limit, position, keep = () => false }) {
   const latCell = TREE_ALERTS_CELL_METRES / 111320;
   const lonCell = latCell / Math.cos((TREE_ALERTS_GRID_LATITUDE * Math.PI) / 180);
   const taken = new Map();
-  const targets = [];
-  for (const item of found) {
-    if (targets.length >= limit) break;
-    const cell = `${Math.floor(item.lat / latCell)},${Math.floor(item.lon / lonCell)}`;
+  const picked = [];
+  let held = items.filter(keep).length;
+  for (const item of items) {
+    const kept = keep(item);
+    if (picked.length + (kept ? 0 : held) >= limit && !kept) continue;
+    const { latitude, longitude } = position(item);
+    const cell = `${Math.floor(latitude / latCell)},${Math.floor(longitude / lonCell)}`;
     const count = taken.get(cell) || 0;
-    if (count >= TREE_ALERTS_PER_CELL) continue;
+    if (count >= TREE_ALERTS_PER_CELL && !kept) continue;
     taken.set(cell, count + 1);
-    const { tree, ...target } = item;
-    targets.push({ ...target, story: storyOf(tree) });
+    picked.push(item);
+    if (kept) held -= 1;
   }
-  return targets;
+  return picked;
 }
 
 // The plaques a session watches: within reach and with something to tell, nearest first. Unlike trees they

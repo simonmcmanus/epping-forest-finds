@@ -74,3 +74,20 @@ test("another stop, a walk not started, a finished walk and a trail's stop are s
     assert.equal(loadOnWalk(looking)?.path, "/walks/w", JSON.stringify(looking));
   }
 });
+
+test("a walk ended from its lock screen card is no longer under way for the widget, until another stop is reached", () => {
+  let ended = null;
+  let reached = [0, 1];
+  const app = load({
+    walksEnabled: () => true,
+    readWalkProgress: () => ({ w: { reached, startedAt: 5 } }),
+    walkLockStored: () => ({ ended }),
+  });
+  assert.equal(app.sent.at(-1).activeWalk.id, "w");
+  ended = { walkId: "w", reached: 2 };
+  app.change();
+  assert.equal(app.sent.at(-1).activeWalk, null);
+  reached = [0, 1, 2];
+  app.change();
+  assert.equal(app.sent.at(-1).activeWalk.id, "w");
+});

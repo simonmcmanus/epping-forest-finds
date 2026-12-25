@@ -9,8 +9,11 @@ let widgetPublishQueued = false;
 function widgetActiveWalk() {
   let active = null;
   let startedAt = 0;
+  // Ended from its lock screen card (js/walk-lockscreen.js), and no stop reached since.
+  const ended = typeof walkLockStored === "function" ? walkLockStored().ended : null;
   for (const [id, entry] of Object.entries(readWalkProgress())) {
     if (entry.completedAt || !entry.reached.length || entry.startedAt < startedAt) continue;
+    if (ended && ended.walkId === id && entry.reached.length <= ended.reached) continue;
     startedAt = entry.startedAt;
     active = { id, reached: entry.reached, startedAt };
   }

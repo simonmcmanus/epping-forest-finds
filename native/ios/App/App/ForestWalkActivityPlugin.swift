@@ -23,6 +23,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "shareNearby", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setDestination", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearDestination", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
 
     // Counts stops, so a start still waiting for the location answer does not outlive one. Main thread only.
@@ -60,10 +61,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let asked = self.stops
             ForestWalkLocation.shared.requestAuthorization { status in
-                if status == .denied || status == .restricted {
-                    call.reject("Location is off", "denied")
-                    return
-                }
+                if self.refuse(call, status) { return }
                 if asked != self.stops {
                     call.resolve(["started": false])
                     return
@@ -104,6 +102,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getState(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            if #available(iOS 16.1, *) { ForestWalkController.shared.noteSwipedAway() }
             call.resolve(ForestWalkController.shared.stateForClient)
         }
     }
@@ -120,10 +119,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let asked = self.nearbyStops
             ForestWalkLocation.shared.requestAuthorization { status in
-                if status == .denied || status == .restricted {
-                    call.reject("Location is off", "denied")
-                    return
-                }
+                if self.refuse(call, status) { return }
                 if asked != self.nearbyStops {
                     call.resolve(["started": false])
                     return
@@ -180,10 +176,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let asked = self.destinationStops
             ForestWalkLocation.shared.requestAuthorization { status in
-                if status == .denied || status == .restricted {
-                    call.reject("Location is off", "denied")
-                    return
-                }
+                if self.refuse(call, status) { return }
                 if asked != self.destinationStops {
                     call.resolve(["started": false])
                     return
@@ -222,8 +215,30 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getNearbyState(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            if #available(iOS 16.1, *) { ForestNearbyController.shared.noteSwipedAway() }
             call.resolve(ForestNearbyController.shared.stateForClient)
         }
+    }
+
+    /// The app's page in iPhone Settings, where a refused or imprecise location is put right.
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            call.resolve()
+        }
+    }
+
+    // A card cannot be followed without location, or with only an approximate one.
+    private func refuse(_ call: CAPPluginCall, _ status: CLAuthorizationStatus) -> Bool {
+        if status == .denied || status == .restricted {
+            call.reject("Location is off", "denied")
+            return true
+        }
+        if !ForestWalkLocation.shared.hasPreciseAccuracy {
+            call.reject("Precise Location is off", "precise")
+            return true
+        }
+        return false
     }
 
     private func decodeSnapshot(_ call: CAPPluginCall) -> ForestWalkSnapshot? {

@@ -49,6 +49,8 @@ private struct ForestWalkState: Codable {
     /// The last item's tree was verified while it was the last one.
     var lastVerified = false
     var ended = false
+    /// The app took the card away as it quit, so its absence is not a swipe.
+    var closedByApp: Bool?
 }
 
 /// What the walk card takes from ForestNearbyController, which sets itself as `companion`. This file never reaches for
@@ -65,6 +67,14 @@ protocol ForestWalkCompanion: AnyObject {
     func holds(_ card: Activity<ForestWalkActivityAttributes>) -> Bool
     /// The walk is no longer followed; `dismissed` when its card was swiped away.
     func walkEnded(dismissed: Bool)
+    /// The app is quitting, so it is about to take every card away itself.
+    func closingCards()
+}
+
+@available(iOS 16.1, *)
+extension Activity {
+    /// Still on the lock screen: a stale card is, though its words are old.
+    var isUp: Bool { activityState != .ended && activityState != .dismissed }
 }
 
 /// Follows a walk on the lock screen: checks stops and trees in within 10 m, keeps the Live Activity up to date and stops
@@ -93,6 +103,8 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
     /// Warmer or colder towards the next place, for the Watch card.
     private var trend = ForestTrend()
     private(set) var running = false
+    /// The checked-in tree the card says the person is at.
+    private var atTreeKey: String?
     private var timer: Timer?
     private var shown: Any?
     private var shownAt = Date.distantPast
@@ -129,6 +141,15 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
 
     // MARK: From the client
 
+    /// A card swiped away while the app was not running: nothing saw it go, and it is not to come back by itself.
+    @available(iOS 16.1, *)
+    func noteSwipedAway() {
+        guard let current = state, !current.ended else { return }
+        let hasCard = walkActivities().contains { $0.attributes.walkId == current.snapshot.walkId && $0.isUp }
+        guard ForestGuide.swipedWhileAway(running: running, closedByApp: current.closedByApp == true, hasCard: hasCard) else { return }
+        dismissed()
+    }
+
     @available(iOS 16.1, *)
     func start(snapshot: ForestWalkSnapshot, session: Double, metresPerMinute: Double) throws {
         let previous = state
@@ -147,7 +168,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
 
         let content = makeContent()
         let existing = Activity<ForestWalkActivityAttributes>.activities
-        var current = existing.first { $0.attributes.walkId == snapshot.walkId && $0.activityState == .active }
+        var current = existing.first { $0.attributes.walkId == snapshot.walkId && $0.isUp }
         for other in existing where other.id != current?.id { end(other, after: nil) }
         if current == nil {
             do {
@@ -164,6 +185,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
             remember(content)
         }
         if let current = current { watch(current) }
+        state?.closedByApp = nil
         running = true
         ForestWalkLocation.shared.add(self)
         scheduleTimer()
@@ -261,6 +283,11 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         refresh(alerting: alerting)
     }
 
+    func walkLocationAccessChanged() {
+        if ForestWalkLocation.shared.trouble != nil { fix = nil }
+        refresh()
+    }
+
     // MARK: The card
 
     static func distanceText(_ metres: Double) -> String {
@@ -332,7 +359,12 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         let location = fix.flatMap { abs($0.timestamp.timeIntervalSinceNow) <= Self.fixLifetime ? $0 : nil }
         guard let here = location else {
             trend = ForestTrend()
+            atTreeKey = nil
             content.headline = "Looking for your location"
+            if let trouble = ForestWalkLocation.shared.trouble {
+                content.headline = trouble
+                content.detail = ForestGuide.locationRemedy
+            }
             return content
         }
         func metres(_ i: Int) -> Double { here.distance(from: CLLocation(latitude: items[i].lat, longitude: items[i].lon)) }
@@ -341,7 +373,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
             content.distance = Self.distanceText(away)
             content.also = companion?.alsoNear(from: here, lat: items[i].lat, lon: items[i].lon)
             content.headline = items[i].name
-            content.detail = "\(Self.distanceText(away)) · \(timeText(away, pace: state!.metresPerMinute)) · \(position(i))"
+            content.detail = "\(ForestGuide.distance(metres: away)) · \(timeText(away, pace: state!.metresPerMinute)) · \(position(i))"
             content.glance = Self.wayGlance(from: here, lat: items[i].lat, lon: items[i].lon, name: items[i].name,
                                             key: "\(walk.walkId) \(items[i].key)", trend: &trend)
         }
@@ -350,13 +382,14 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         content.story = justReached?.story
         let checkedIn = ForestGlance(face: .checkedIn, distance: next.map { Self.distanceText(metres($0)) })
         // Standing at a tree that pays a coin.
-        if item.kind == "checkpoint", item.coin == true, metres(reached) <= Self.checkInMetres,
-           item.verified != true || state!.lastVerified {
-            content.headline = state!.lastVerified ? "Tree verified. 1 coin earned" : "You're at a veteran tree"
+        let atTree = ForestGuide.atCheckedTree(metres: metres(reached), was: atTreeKey == item.key)
+        atTreeKey = atTree ? item.key : nil
+        if item.kind == "checkpoint", item.coin == true, atTree, item.verified != true || state!.lastVerified {
+            content.headline = state!.lastVerified ? "Tree verified. You earned a coin" : "You're at a veteran tree"
             content.detail = "Checked in · \(position(reached))"
             content.url = link(reached)
             if !state!.lastVerified {
-                content.linkTitle = "Verify this tree for 1 coin"
+                content.linkTitle = "Verify the tree to earn a coin"
                 content.linkURL = link(reached)
                 content.glance = ForestGlance(face: .coinTree, distance: Self.distanceText(metres(reached)), name: item.name,
                                               note: "Verify the tree to earn a coin")
@@ -388,7 +421,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         let activities = Activity<ForestWalkActivityAttributes>.activities.filter { $0.attributes.walkId == state.snapshot.walkId }
         guard !activities.isEmpty else { return }
         remember(content)
-        send(content, to: activities, alerting: alerting, staleAfter: 120)
+        send(content, to: activities, alerting: alerting, staleAfter: ForestGuide.staleSeconds(notice: content.verified != nil))
     }
 
     @available(iOS 16.1, *)
@@ -485,7 +518,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         if #available(iOS 16.1, *), let walk = state?.snapshot {
             let cards = walkActivities().filter { $0.attributes.walkId == walk.walkId }
             // A picked place stays on screen: the walk's card carries it on.
-            let taken = cards.first { $0.activityState == .active }
+            let taken = cards.first { $0.isUp }
                 .map { (companion as? ForestWalkCompanion)?.takeOver($0) ?? false } ?? false
             let finished = walk.completedAt != nil
             let content = finished || taken ? makeContent() : nil
@@ -505,6 +538,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
     private func stopLocation() {
         ForestWalkLocation.shared.remove(self)
         running = false
+        atTreeKey = nil
         fix = nil
         trend = ForestTrend()
         timer?.invalidate()
@@ -531,9 +565,13 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
     // The app is being closed: location goes with it, so the card must not stay.
     @objc private func willTerminate() {
         guard #available(iOS 16.1, *) else { return }
+        // Kept before the cards go, so their absence on the next launch is not taken for a swipe.
+        state?.closedByApp = true
+        save()
+        (companion as? ForestWalkCompanion)?.closingCards()
         let done = DispatchSemaphore(value: 0)
         Task.detached {
-            for activity in Activity<ForestWalkActivityAttributes>.activities where activity.activityState == .active {
+            for activity in Activity<ForestWalkActivityAttributes>.activities where activity.isUp {
                 await activity.end(using: nil, dismissalPolicy: .immediate)
             }
             done.signal()

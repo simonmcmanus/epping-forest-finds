@@ -238,7 +238,7 @@ function widgetSettingsHtml() {
         <summary>Add the widget</summary>
         <div class="settings-refresh">
         <p class="settings-description"><strong>Home Screen</strong>. Touch and hold an empty space until the icons jiggle. Tap Edit, then Add Widget (on some iPhones, the + button). Choose Epping Forest Finds, pick small, medium or large, then tap Add Widget.</p>
-        <p class="settings-description"><strong>Lock Screen</strong>. Touch and hold the Lock Screen, tap Customise, then Lock Screen. Tap the space below the time, choose Epping Forest Finds and add Around you.</p>
+        <p class="settings-description"><strong>Lock Screen</strong>. Touch and hold the Lock Screen, tap Customise, then Lock Screen. Tap the space below the time, choose Epping Forest Finds and add Nearby.</p>
         <p class="settings-description">The widget needs iOS 17 or later.</p>
         </div>
       </details>

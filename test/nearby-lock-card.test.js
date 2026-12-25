@@ -93,6 +93,19 @@ const guide = {
 };
 const noGuide = { walk: [], words: {}, near: {}, destination: "", checkIns: {} };
 
+const card = {
+  tree: [20, 9, 18, 25, 26, 20],
+  access: { fine: { allowed: true, precise: true }, rough: { allowed: true, precise: false }, off: { allowed: false, precise: true } },
+  gone: {
+    swiped: { running: false, closedByApp: false, hasCard: false },
+    quit: { running: false, closedByApp: true, hasCard: false },
+    there: { running: false, closedByApp: false, hasCard: true },
+    running: { running: true, closedByApp: false, hasCard: false },
+  },
+  distances: [40, 999.4, 1400, 2000],
+};
+const noCard = { tree: [], access: {}, gone: {}, distances: [] };
+
 let out;
 if (!skip) {
   test.before(() => {
@@ -103,8 +116,8 @@ if (!skip) {
       path.join(ROOT, "native", "test-nearby-card", "main.swift")];
     execFileSync(SWIFTC, ["-swift-version", "5", "-o", driver, ...sources], { stdio: ["ignore", "pipe", "pipe"] });
     const run = (input) => JSON.parse(execFileSync(driver, { input: JSON.stringify(input) }));
-    const nothing = { lists: {}, headings: {}, rows: {}, events: { nowMs: 0, places: [] }, guide: noGuide };
-    out = run({ ...nothing, lists, headings, rows: asked, events, guide, bundle: bundled(path.join(dir, "squares"), JSON.stringify({ towns })) });
+    const nothing = { lists: {}, headings: {}, rows: {}, events: { nowMs: 0, places: [] }, guide: noGuide, card: noCard };
+    out = run({ ...nothing, lists, headings, rows: asked, events, guide, card, bundle: bundled(path.join(dir, "squares"), JSON.stringify({ towns })) });
     // As native/scripts/sync-www.js writes it into the app.
     out.real = run({ ...nothing, headings: Object.fromEntries(grid.map((point, index) => [index, point])),
       bundle: bundled(path.join(dir, "real"), compactJson(townsFile, false)) }).headings;
@@ -120,9 +133,9 @@ check("the card is headed with the town the reader is in, with its badge", () =>
   assert.equal(out.headings.other.title, "High Beach");
 });
 
-check("outside every town, or with no bundled borders, the card is headed Near you with no badge", () => {
-  assert.deepEqual(out.headings.outside, { title: "Near you" });
-  assert.deepEqual(out.unbundled, { title: "Near you" });
+check("outside every town, or with no bundled borders, the card is headed Nearby with no badge", () => {
+  assert.deepEqual(out.headings.outside, { title: "Nearby" });
+  assert.deepEqual(out.unbundled, { title: "Nearby" });
 });
 
 check("wherever the reader walks, the heading is the town the app itself would name, from the borders it bundles", () => {
@@ -131,7 +144,7 @@ check("wherever the reader walks, the heading is the town the app itself would n
   grid.forEach(({ lat, lon }, index) => {
     const town = townForPoint(real, lon, lat);
     if (town) named.add(town.slug);
-    assert.equal(out.real[index].title, town ? town.name : "Near you", `${lat},${lon}`);
+    assert.equal(out.real[index].title, town ? town.name : "Nearby", `${lat},${lon}`);
   });
   assert.equal(named.size, real.length, "the grid reaches every town");
 });
@@ -175,4 +188,28 @@ check("a picked tree handed over by the app reads on the phone", () => {
 
 check("a check-in under a picked place's card still says the stop reached, not the distance to the place", () => {
   assert.deepEqual(out.checkIns, { story: "An old pollard.", plain: "Stop 2 of 4", last: "All stops reached" });
+});
+
+check("after a check-in the walk card holds the tree until 25 m, so GPS wobble does not flip it", () => {
+  assert.deepEqual(out.atTree, [false, true, true, true, false, false]);
+});
+
+check("a card says when location or Precise Location is turned off under it", () => {
+  assert.deepEqual(out.trouble, { fine: "", rough: "Precise Location is off", off: "Location is off" });
+});
+
+check("a verify message goes out of date after a minute, other words after two", () => {
+  assert.deepEqual(out.stale, [60, 120]);
+});
+
+check("a card swiped away while the app was not running does not come back; one the app closed does", () => {
+  assert.deepEqual(out.gone, { swiped: true, quit: false, there: false, running: false });
+});
+
+check("the walk card writes distances as the other cards do", () => {
+  assert.deepEqual(out.distances, ["40 m", "999 m", "1.4 km", "2 km"]);
+});
+
+check("a verify whose pay the app could not tell says a coin was earned, with no number", () => {
+  assert.deepEqual(out.earned, ["1 coin earned", "2 coins earned", "You earned a coin"]);
 });

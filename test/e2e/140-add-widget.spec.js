@@ -1,5 +1,5 @@
 // @ts-check
-// Settings tells an iPhone app reader how to add the "Around you" widget (spec/spec-native.md "iPhone widgets").
+// Settings tells an iPhone app reader how to add the "Nearby" widget (spec/spec-native.md "iPhone widgets").
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
 
