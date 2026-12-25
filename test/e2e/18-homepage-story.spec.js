@@ -1026,8 +1026,9 @@ test.describe("the homepage story", () => {
     await withForest(page);
     for (const [key, name] of [["Space", "history"], ["ArrowDown", "loughton"]]) {
       for (let i = 0; i < 3; i++) await page.keyboard.press(key);
-      expect(await page.evaluate(() => scrollY - document.querySelector(".story-stops > .here").offsetTop), "it is not there at once").not.toBe(0);
+      const soon = await page.evaluate(() => scrollY);
       await expectStage(page, name);
+      expect(await page.evaluate(() => scrollY) - soon, "it was still on its way").toBeGreaterThan(20);
     }
   });
 
