@@ -60,6 +60,8 @@ export function unpack(buffer) {
   return { homes: h, trees: w, shapes: s, ways: v, areas: a };
 }
 
+/* the light in a window at night */
+const WINDOWS = 'vec3(.72,.52,.23)';
 /* storeys, where the map does not say: house, shop, works, hall */
 const STOREYS = [2, 3, 2.4, 2.6];
 const STOREY = 3 * METRE * 1.25;
@@ -180,9 +182,9 @@ function homesMaterial(uniforms) {
           diffuseColor.rgb=mix(diffuseColor.rgb,c,close);shown=close;
         }`)
       .replace('#include <emissivemap_fragment>', `
-        float in1=step(.35,fract(sin(dot(floor(cellAt),vec2(12.9,78.2))+floor(face.z*128.+.5)*.71)*4375.5));
+        float in1=step(.7,fract(sin(dot(floor(cellAt),vec2(12.9,78.2))+floor(face.z*128.+.5)*.71)*4375.5));
         float far1=1.-smoothstep(.2,.45,max(fw.x,fw.y));
-        totalEmissiveRadiance+=dusk*(roofed>.2?diffuseColor.rgb*(vec3(.10,.07,.05)+row.z*vec3(.2,.12,.08)):mix(vec3(.62,.36,.12)*step(mix(.3,.62,row.z),face.z)*(1.-row.z*.45)+diffuseColor.rgb*vec3(.16,.1,.06),vec3(1.,.66,.25)*mix(pane*in1,glass*lamp,shown)*1.5+diffuseColor.rgb*vec3(.22,.13,.05),far1));`);
+        totalEmissiveRadiance+=dusk*(diffuseColor.rgb*vec3(.07,.06,.045)+(roofed>.2?vec3(0.):${WINDOWS}*mix(.3*step(.74,face.z),mix(pane*in1,glass*lamp,shown),far1)));`);
   };
   return m;
 }
@@ -370,7 +372,7 @@ function largeMaterial(uniforms) {
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1,.15,.2),mix(.3*(1.-works),pane*.82,clear));
           /* the side of a window that catches the sky */
           diffuseColor.rgb+=vec3(.1,.14,.16)*pane*clear*step(q.x+q.y*.4,.62);
-          lit=pane*clear*step(.42,chance(floor(cell)+own*91.));
+          lit=pane*clear*step(.7,chance(floor(cell)+own*91.));
           if(close>0.){
             vec3 c=painted(what-4.,storeys,lies.xy,ax,ay,own);
             float which=lies.w-sort;
@@ -397,7 +399,7 @@ function largeMaterial(uniforms) {
             diffuseColor.rgb=mix(diffuseColor.rgb,mix(c,plain*(dot(c,vec3(.3,.6,.1))/.277),.5),close);
           }
         }else if(what<2.5)diffuseColor.rgb*=(1.-.13*step(.5,fract(lies.y/.012))*smoothstep(.6,.2,fwidth(lies.y/.012)))*(.96+.08*step(.5,fract(lies.x/.09)));`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=dusk*(vec3(1.,.68,.3)*lit*1.35+diffuseColor.rgb*vec3(.12,.08,.05));');
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=dusk*(${WINDOWS}*lit+diffuseColor.rgb*vec3(.07,.06,.045));`);
   };
   return m;
 }
@@ -434,7 +436,7 @@ async function lamps(ways, poly, uniforms, turn, beside) {
     blendSrcAlpha: T.ZeroFactor,
     blendDstAlpha: T.OneFactor,
     vertexShader: `uniform float dusk,come,size;varying float much;void main(){much=position.y*dusk*come;vec4 at=modelViewMatrix*vec4(position.x,.05,position.z,1.);at.xyz*=1.-.24/length(at.xyz);gl_Position=projectionMatrix*at;gl_PointSize=much>0.01?size*(.6+.4*position.y):0.;}`,
-    fragmentShader: `varying float much;void main(){float d=1.-min(1.,length(gl_PointCoord-.5)*2.);if(d<=0.)discard;gl_FragColor=vec4(vec3(1.,.62,.24)*(d*d*.42+pow(d,9.)*1.1)*much,0.);}`,
+    fragmentShader: `varying float much;void main(){float d=1.-min(1.,length(gl_PointCoord-.5)*2.);if(d<=0.)discard;gl_FragColor=vec4(vec3(1.,.77,.46)*(d*d*.07+pow(d,7.)*.42)*much,0.);}`,
   });
   return new T.Points(g, m);
 }

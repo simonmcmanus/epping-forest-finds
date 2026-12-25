@@ -85,9 +85,7 @@ const DWELL = 140;
 /* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
 const TOWN_POP = 1.12;
 const TOWN_KICK = 7;
-/* how strong the light is on the ground round a building at night */
-const POOL = 0.6;
-/* and how dark the shadow at its foot is */
+/* how dark the shadow at the foot of a building is */
 const SHADE = 0.45;
 /* the camera's tilt over one town: lower than over the forest, so its buildings stand tall */
 const TOWN_TILT = (44 * Math.PI) / 180;
@@ -1612,7 +1610,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.away.value = e;
       show(m.mesh, m.pop > 0.003);
       m.town.feet?.[m.order].set(m.q[0], m.q[1], m.W * 0.95 * m.size * Math.max(m.pop, 0.01), Math.min(1, m.pop) * (1 - e) * SHADE);
-      m.town.lamps?.[m.order].set(m.q[0], m.q[1] + m.W * 0.12 * m.size, m.W * 1.35 * m.size * Math.max(m.pop, 0.01), night.value * Math.min(1, m.pop) * (1 - e) * POOL);
     }
   }
 

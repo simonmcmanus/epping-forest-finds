@@ -59,6 +59,6 @@ export const PAINTED = `${STRIP}
     glass=clamp((1.-c.a)*2.,0.,1.);
     /* a shop's ground floor is one room, and a bay one a storey; elsewhere every window is its own */
     float room=s<.5&&floor1<.5?.5:s>1.5?.5:step(.6-.1*step(s,.5),f);
-    lamp=step(s<.5&&floor1<.5?.22:s<1.5?.55:.48,dice(vec2(n*2.+room*2.+own*61.,floor1+own*17.)))*(.75+.4*dice(vec2(n+own*23.,floor1*3.)));
+    lamp=step(s<.5&&floor1<.5?.45:.74,dice(vec2(n*2.+room*2.+own*61.,floor1+own*17.)))*(.75+.4*dice(vec2(n+own*23.,floor1*3.)));
     return c.rgb;
   }`;

@@ -246,8 +246,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
             if(much>0.){
               float u=abs(vMapUv.x-.5)*${WIDE.toFixed(1)},v=vMapUv.y*2.;vec2 fw=vec2(fwidth(u),fwidth(v));
               float tie=smoothstep(.27+fw.y*.6,.27-fw.y*.6,abs(fract(v)-.5))*smoothstep(1.16+fw.x*.6,1.16-fw.x*.6,u);
-              vec3 c=mix(vec3(.47,.4,.3),vec3(.1,.062,.038),tie);
-              c=mix(c,vec3(.8,.82,.8),.8*smoothstep(.13+fw.x*.6,.13-fw.x*.6,abs(u-${lane.toFixed(2)})));
+              vec3 c=mix(vec3(.3,.262,.21),vec3(.17,.138,.105),tie);
+              c=mix(c,vec3(.62,.62,.58),.7*smoothstep(.09+fw.x*.6,.09-fw.x*.6,abs(u-${lane.toFixed(2)})));
               diffuseColor.rgb=mix(diffuseColor.rgb,c,.9*much);}`);
     };
     m.customProgramCacheKey = () => `line,${along},${!!ebbs},${!!o.vertexColors}`;

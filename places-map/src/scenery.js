@@ -143,8 +143,10 @@ export async function country(scene, aniso, turn) {
 /* a town that has no herd (meadows.js) */
 export const nowhere = new T.DataTexture(new Uint8Array(4), 1, 1);
 nowhere.needsUpdate = true;
-/* most buildings of a town: at night each lights the ground round it */
-const LAMPS = 4;
+/* most buildings of a town: each has a shadow at its foot */
+const FEET = 4;
+/* the painted roofs are lit at night in places this far apart, in map units */
+const ROOM = 0.34;
 
 /* Each town's block of land: only wanted in the 3D view. The ground's painting is one picture of all of it
    (`map` small, `sharp` a finer one that comes up through it by `share`), and one finer still of a town on its own
@@ -154,8 +156,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
   async function make(t) {
     const turf = new T.MeshLambertMaterial({ map: blank });
     t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: { value: 0 }, of: '' };
-    t.lamps = Array.from({ length: LAMPS }, () => new T.Vector4());
-    t.feet = Array.from({ length: LAMPS }, () => new T.Vector4());
+    t.feet = Array.from({ length: FEET }, () => new T.Vector4());
     t.close = { value: 0 };
     t.own = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 } };
     turf.onBeforeCompile = (s) => {
@@ -163,7 +164,6 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
       s.uniforms.grazed = t.grazed.map;
       s.uniforms.grazedBox = t.grazed.box;
       s.uniforms.grazedNear = t.grazed.near;
-      s.uniforms.lamp = { value: t.lamps };
       s.uniforms.foot = { value: t.feet };
       s.uniforms.dusk = dusk;
       s.uniforms.sharp = sharp.map;
@@ -177,18 +177,14 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,grazedBox,lamp[${LAMPS}],foot[${LAMPS}];
+          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,grazedBox,foot[${FEET}];
           /* The painting of all the land is made smaller as it is, and only then turned into light, as the live houses and trees are. Of two sizes of
              it the larger is taken for longer, or its roofs would run into the streets */
           vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
         )
         .replace(
           '#include <emissivemap_fragment>',
-          `totalEmissiveRadiance+=lamps*vec3(.26,.125,.03);
-          for(int i=0;i<${LAMPS};i++){vec4 m=lamp[i];if(m.w<=0.)continue;
-            vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.75;
-            float t=1.-clamp(length(d)/m.z,0.,1.);
-            totalEmissiveRadiance+=(diffuseColor.rgb*vec3(2.1,1.1,.42)+vec3(.15,.075,.02))*m.w*t*t*(3.-2.*t);}`,
+          'totalEmissiveRadiance+=lamps*vec3(.34,.24,.1);',
         )
         .replace(
           '#include <map_fragment>',
@@ -196,8 +192,10 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
           if(ownShare<1.){
             if(share<1.)turf=painted(map,vMapUv);
             if(share>0.)turf=mix(turf,painted(sharp,vMapUv),share);}
-          /* at night there is light among the painted roofs, as in the windows of the live ones: a roof is redder than it is green */
-          vec2 seen=sqrt(turf.rg);lamps=dusk*(1.-ownShare)*(1.-nearShare)*smoothstep(.02,.17,seen.x-seen.y);
+          /* at night a window here and there is lit among the painted roofs, as in the live houses: a roof is redder than it is green */
+          lamps=0.;
+          if(dusk>0.&&ownShare<1.){vec2 seen=sqrt(turf.rg),room=vMapUv*vec2(${(GW / ROOM).toFixed(1)},${(GH / ROOM).toFixed(1)}),in1=fract(room)-.5;
+            lamps=dusk*(1.-ownShare)*(1.-nearShare)*smoothstep(.05,.17,seen.x-seen.y)*step(.8,fract(sin(dot(floor(room),vec2(12.9,78.2)))*4375.5))*smoothstep(.5,.2,length(in1));}
           if(ownShare>0.)turf=mix(turf,texture2D(own,(vMapUv-ownBox.xy)*ownBox.zw),ownShare);
           if(nearShare>0.){vec2 q=(vMapUv-nearBox.xy)*nearBox.zw,e=smoothstep(vec2(0.),vec2(.03),q)*smoothstep(vec2(0.),vec2(.03),1.-q);
             turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);}
@@ -207,7 +205,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
           float graze=texture2D(grazed,(vec2(gq.x+${PAD[0].toFixed(1)},${PAD[3].toFixed(1)}-gq.y)-grazedBox.xy)*grazedBox.zw).r*mix(.8,.4,grazedNear);
           diffuseColor.rgb=pow(mix(pow(diffuseColor.rgb,vec3(1./2.2)),vec3(.69,.804,.424),graze),vec3(2.2));
           /* the shadow at the foot of a building, which goes and shrinks with it */
-          for(int i=0;i<${LAMPS};i++){vec4 m=foot[i];if(m.w<=0.)continue;
+          for(int i=0;i<${FEET};i++){vec4 m=foot[i];if(m.w<=0.)continue;
             vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x-m.z*.3,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.5;
             float k=1.-clamp(length(d)/m.z,0.,1.);diffuseColor.rgb*=1.-m.w*k*k*(3.-2.*k);}
           float gn=texture2D(grain,gq/3.1).r*.6+texture2D(grain,gq/1.13).r*.4;diffuseColor.rgb*=.62+gn*.78;`,
