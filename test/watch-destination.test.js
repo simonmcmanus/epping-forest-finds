@@ -65,6 +65,13 @@ test("every icon the iPhone can name has a picture in the Watch app", () => {
   }
 });
 
+// The Wear OS app's picture for a key is named by Icons.drawableName (native/android/wear): lower case, "-" as "_".
+test("every icon the phone can name has a picture in the Wear OS app", () => {
+  const drawables = path.join(ROOT, "native", "android", "wear", "src", "main", "res", "drawable-nodpi");
+  const name = (key) => `place_${key.toLowerCase().replace(/-/g, "_")}.png`;
+  assert.deepEqual(sendableIconKeys().filter((key) => !fs.existsSync(path.join(drawables, name(key)))), []);
+});
+
 // Metres north of the place at 51.65.
 const at = (metres, extra = {}) => ({ lat: 51.65 + metres / 111195, accuracy: 8, age: 1, ...extra });
 const HOUR = 3600000;

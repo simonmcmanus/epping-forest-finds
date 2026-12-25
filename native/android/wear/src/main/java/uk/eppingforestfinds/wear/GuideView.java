@@ -2,6 +2,7 @@ package uk.eppingforestfinds.wear;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -25,6 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import uk.eppingforestfinds.wear.logic.Geo;
+import uk.eppingforestfinds.wear.logic.Icons;
+import uk.eppingforestfinds.wear.logic.LocationAsk;
 import uk.eppingforestfinds.wear.logic.NearbyItem;
 import uk.eppingforestfinds.wear.logic.Screen;
 import uk.eppingforestfinds.wear.logic.WalkState;
@@ -43,6 +46,7 @@ final class GuideView extends LinearLayout {
         void allowLocation();
     }
 
+    private final Activity activity;
     private final Actions actions;
     private final ScrollView scroll;
     private final LinearLayout page;
@@ -60,6 +64,7 @@ final class GuideView extends LinearLayout {
 
     GuideView(Activity activity, Actions actions) {
         super(activity);
+        this.activity = activity;
         this.actions = actions;
         DisplayMetrics metrics = getResources().getDisplayMetrics();
         width = metrics.widthPixels;
@@ -91,10 +96,15 @@ final class GuideView extends LinearLayout {
     }
 
     void show(Screen screen, WalkState walk) {
-        String next = signature(screen, walk);
+        boolean canAsk = LocationAsk.canAsk(
+                activity.getSharedPreferences(GuideController.PREFS, Context.MODE_PRIVATE)
+                        .getBoolean(GuideController.KEY_ASKED_LOCATION, false),
+                activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION));
+        // The button goes once the watch can no longer ask.
+        String next = signature(screen, walk) + '|' + canAsk;
         if (!next.equals(signature)) {
             signature = next;
-            build(screen, walk);
+            build(screen, walk, canAsk);
         }
         update(screen);
     }
@@ -128,7 +138,7 @@ final class GuideView extends LinearLayout {
         }
     }
 
-    private void build(Screen screen, WalkState walk) {
+    private void build(Screen screen, WalkState walk, boolean canAsk) {
         page.removeAllViews();
         footer.removeAllViews();
         rowDistances.clear();
@@ -160,13 +170,13 @@ final class GuideView extends LinearLayout {
                 } else {
                     notice("Location is off",
                             "On your watch, open Settings, then Apps, then Forest Finds, then Permissions, and allow Location.",
-                            true);
+                            canAsk);
                 }
                 break;
             case PRECISE_OFF:
                 notice("Precise location is off",
                         "On your watch, open Settings, then Apps, then Forest Finds, then Permissions, then Location, "
-                                + "and turn on Use precise location.", true);
+                                + "and turn on Use precise location.", canAsk);
                 break;
             case NEARBY_NOTHING:
                 add(page, picture("walking", 48));
@@ -420,8 +430,8 @@ final class GuideView extends LinearLayout {
     /** The app's picture for an icon key, or its pin where there is none. Decorative: the name is beside it. */
     private ImageView picture(String icon, int size) {
         int id = 0;
-        if (icon != null) {
-            String name = "walking".equals(icon) ? icon : "place_" + icon.replace('-', '_');
+        String name = Icons.drawableName(icon);
+        if (name != null) {
             id = getResources().getIdentifier(name, "drawable", getContext().getPackageName());
         }
         ImageView out = new ImageView(getContext());

@@ -2,6 +2,7 @@ package uk.eppingforestfinds.wear;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.AlarmManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -36,6 +37,7 @@ import com.google.android.gms.wearable.Wearable;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import uk.eppingforestfinds.core.WatchPaths;
@@ -55,15 +57,15 @@ final class GuideController implements LocationListener, SensorEventListener {
     static final String KEY_ASKED_LOCATION = "askedLocation";
     private static final String KEY_WALK = "walk";
     private static final String KEY_DESTINATION = "destination";
-    private static final String KEY_STATE = "state";
 
     static final String PATH_WALK = WatchPaths.WALK;
     static final String PATH_DESTINATION = WatchPaths.DESTINATION;
-    static final String PATH_STATE = WatchPaths.STATE;
 
     private static final long STALE_TICK_MS = 10_000;
     private static final long TAP_TICK_MS = 1000;
     private static final long TILE_EVERY_MS = 5000;
+    /** The shortest window the system gives an inexact alarm. */
+    private static final long EXPIRY_WINDOW_MS = 10 * 60 * 1000;
     private static final double HEADING_STEP = 3;
 
     private final Context context;
@@ -72,6 +74,7 @@ final class GuideController implements LocationListener, SensorEventListener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final LocationManager locations;
     private final SensorManager sensors;
+    private final AlarmManager alarms;
 
     private Runnable onChange;
     private boolean active;
@@ -86,13 +89,20 @@ final class GuideController implements LocationListener, SensorEventListener {
     private long tileRequestedAt;
     private String tileKey = "";
     private String notifiedName;
+    private Long expiryAt;
+
+    /** Wakes a sleeping watch when what it follows expires, so the service and GPS do not run on with no fix arriving. */
+    private final AlarmManager.OnAlarmListener expiry = () -> {
+        expiryAt = null;
+        refresh();
+    };
 
     private final Runnable staleTick = new Runnable() {
         @Override
         public void run() {
-            // A fix goes stale with no new one arriving.
+            // A fix goes stale, and a walk or picked place expires, with no new fix arriving.
             refresh();
-            handler.postDelayed(this, STALE_TICK_MS);
+            keepTicking();
         }
     };
 
@@ -110,10 +120,10 @@ final class GuideController implements LocationListener, SensorEventListener {
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         locations = context.getSystemService(LocationManager.class);
         sensors = context.getSystemService(SensorManager.class);
+        alarms = context.getSystemService(AlarmManager.class);
         savedWalk = prefs.getString(KEY_WALK, null);
         engine = new GuideEngine(source, WalkState.fromJson(savedWalk));
         engine.destination = Destination.parse(prefs.getString(KEY_DESTINATION, null));
-        engine.widgetState = prefs.getString(KEY_STATE, null);
         for (PendingCheckIn entry : engine.walk.pending) {
             checkIns.add(entry.path());
             // Anything not known to have been stored is put again; a data item put twice is one item.
@@ -131,12 +141,15 @@ final class GuideController implements LocationListener, SensorEventListener {
 
     void setActive(boolean value) {
         active = value;
-        handler.removeCallbacks(staleTick);
-        if (active) {
-            handler.postDelayed(staleTick, STALE_TICK_MS);
-            loadData();
-        }
+        if (active) loadData();
         refresh();
+        keepTicking();
+    }
+
+    /** While on screen, and while the service is wanted. */
+    private void keepTicking() {
+        handler.removeCallbacks(staleTick);
+        if (active || serviceWanted) handler.postDelayed(staleTick, STALE_TICK_MS);
     }
 
     void checkIn() {
@@ -186,6 +199,7 @@ final class GuideController implements LocationListener, SensorEventListener {
         // Before the service may stop: a background buzz is only felt while it runs.
         playBuzzes();
         updateService();
+        updateExpiry();
         updateSensors();
         save();
         syncCheckIns();
@@ -212,6 +226,14 @@ final class GuideController implements LocationListener, SensorEventListener {
         }
     }
 
+    private void updateExpiry() {
+        Long at = serviceWanted ? engine.serviceExpiresAt(inputs()) : null;
+        if (Objects.equals(at, expiryAt)) return;
+        alarms.cancel(expiry);
+        expiryAt = at;
+        if (at != null) alarms.setWindow(AlarmManager.RTC_WAKEUP, at, EXPIRY_WINDOW_MS, "expiry", expiry, handler);
+    }
+
     /** The name of the place or stop being walked to, for the watch face. */
     String guidingName() {
         String name = engine.targetName(System.currentTimeMillis());
@@ -226,6 +248,7 @@ final class GuideController implements LocationListener, SensorEventListener {
     /** By us, or by the system. */
     void onServiceDestroyed() {
         serviceStopped();
+        updateExpiry();
         updateSensors();
     }
 
@@ -284,6 +307,11 @@ final class GuideController implements LocationListener, SensorEventListener {
         fix = toFix(location);
         course = location.hasBearing() && location.hasSpeed() && location.getSpeed() > 0.5 ? (double) location.getBearing() : null;
         refresh();
+        // The timer stalls while the CPU sleeps; each fix wakes it. The engine spaces the taps.
+        if (serviceWanted) {
+            engine.tapOnApproach(inputs());
+            playBuzzes();
+        }
     }
 
     @Override
@@ -327,9 +355,6 @@ final class GuideController implements LocationListener, SensorEventListener {
         } else if (PATH_DESTINATION.equals(path)) {
             engine.destination = Destination.parse(value);
             prefs.edit().putString(KEY_DESTINATION, value == null ? "" : value).apply();
-        } else if (PATH_STATE.equals(path)) {
-            engine.widgetState = value;
-            prefs.edit().putString(KEY_STATE, value).apply();
         } else {
             return;
         }
@@ -340,7 +365,6 @@ final class GuideController implements LocationListener, SensorEventListener {
     static String valueKey(String path) {
         if (PATH_WALK.equals(path)) return WatchPaths.WALK_KEY;
         if (PATH_DESTINATION.equals(path)) return WatchPaths.DESTINATION_KEY;
-        if (PATH_STATE.equals(path)) return WatchPaths.STATE_KEY;
         return null;
     }
 
@@ -438,7 +462,8 @@ final class GuideController implements LocationListener, SensorEventListener {
         TileInfo next = engine.tile(inputs());
         TileInfo last = TileInfo.parse(prefs.getString(KEY_TILE, null));
         // A screen with no distance yet does not wipe a recent one for the same place.
-        if (next.metres == null && next.name != null && last != null && next.name.equals(last.name) && last.isFresh(next.at)) return;
+        if (next.metres == null && next.name != null && last != null && next.name.equals(last.name)
+                && Objects.equals(next.until, last.until) && last.isFresh(next.at)) return;
         String json = next.toJson();
         if (json.equals(prefs.getString(KEY_TILE, null))) return;
         prefs.edit().putString(KEY_TILE, json).apply();

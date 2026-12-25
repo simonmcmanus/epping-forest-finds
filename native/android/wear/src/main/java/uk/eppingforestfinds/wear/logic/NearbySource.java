@@ -11,7 +11,7 @@ import java.util.List;
  * so it must answer quickly (cache if need be).
  */
 public interface NearbySource {
-    /** @param widgetState the phone's /eff/state JSON (filters, visits, verifiedTrees), or null before any arrived. */
+    /** @param widgetState the phone's widget state JSON (filters, visits, verifiedTrees), or null: the phone does not send it yet. */
     List<NearbyItem> near(double lat, double lon, String widgetState, long nowMs);
 
     /** Nothing nearby: stands in until the shared module is wired up. */

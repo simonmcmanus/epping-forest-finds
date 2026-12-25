@@ -50,7 +50,8 @@ public class GuideTileService extends TileService {
         LayoutElementBuilders.Column.Builder column = new LayoutElementBuilders.Column.Builder()
                 .setWidth(DimensionBuilders.expand())
                 .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER);
-        if (info == null || info.name == null) {
+        String name = info == null ? null : info.name(System.currentTimeMillis());
+        if (name == null) {
             column.addContent(text("Forest Finds", 14, R.color.muted, false, 1));
             column.addContent(text("Open to see what’s close", 14, R.color.ink, false, 2));
         } else {
@@ -62,7 +63,7 @@ public class GuideTileService extends TileService {
                 column.addContent(text(warmer ? "Warmer" : "Colder", 14, warmer ? R.color.gold : R.color.colder, true, 1));
             }
             if (fresh && info.metres != null) column.addContent(text(Geo.format(info.metres), 30, R.color.ink, true, 1));
-            column.addContent(text(info.name, 14, R.color.ink, false, 2));
+            column.addContent(text(name, 14, R.color.ink, false, 2));
         }
         column.addContent(new LayoutElementBuilders.Spacer.Builder().setHeight(DimensionBuilders.dp(8)).build());
         column.addContent(openButton());

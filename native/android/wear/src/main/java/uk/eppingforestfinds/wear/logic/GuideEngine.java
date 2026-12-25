@@ -43,9 +43,6 @@ public final class GuideEngine {
 
     public WalkState walk;
     public Destination destination;
-    /** The phone's /eff/state JSON, handed to the nearby source. */
-    public String widgetState;
-
     private final NearbySource source;
     private final NearbyGuide finds = new NearbyGuide();
     private final DestinationGuide journey = new DestinationGuide();
@@ -110,6 +107,15 @@ public final class GuideEngine {
         return place || walk.isFollowing(in.nowMs);
     }
 
+    /** When {@link #wantsService} will turn false by time alone, however long no fix arrives; null when it is false. */
+    public Long serviceExpiresAt(Inputs in) {
+        if (!wantsService(in)) return null;
+        long end = 0;
+        if (hasDestination(in.nowMs) && !journey.hasArrived(destination)) end = destination.at + Destination.LIFETIME_MS;
+        if (walk.isFollowing(in.nowMs)) end = Math.max(end, walk.staleAt() + 1);
+        return end;
+    }
+
     /** One warmer or colder tap, if due. Call about once a second while the service runs. */
     public void tapOnApproach(Inputs in) {
         if (screen.kind != Screen.Kind.FOLLOWING && screen.kind != Screen.Kind.ARRIVED_STOP) return;
@@ -158,7 +164,7 @@ public final class GuideEngine {
     }
 
     private List<NearbyItem> nearby(Inputs in) {
-        return source.near(in.fix.latitude, in.fix.longitude, widgetState, in.nowMs);
+        return source.near(in.fix.latitude, in.fix.longitude, null, in.nowMs);
     }
 
     private Double arrow(Inputs in, double lat, double lon) {
@@ -282,15 +288,18 @@ public final class GuideEngine {
         String heading = screen.isNearby() ? "Near you" : "Heading to";
         String name = null;
         Double metres = null;
+        Long until = null;
         GuideMode mode = heading(in.nowMs);
         if (mode == GuideMode.DESTINATION) {
             name = destination.name;
+            until = destination.at + Destination.LIFETIME_MS;
             if (screen.kind == Screen.Kind.DEST_AWAY || screen.kind == Screen.Kind.DEST_ARRIVED) metres = screen.metres;
         } else if (mode == GuideMode.WALK) {
             Integer next = walk.nextStop();
             if (next != null) {
                 WalkSnapshot.Item stop = walk.stops().get(next);
                 name = stop.name;
+                until = walk.staleAt() + 1;
                 if (Reach.isTrusted(in.fix, in.nowMs)) metres = in.fix.metresTo(stop.lat, stop.lon);
             }
         } else if (screen.kind == Screen.Kind.NEARBY_FIND || screen.kind == Screen.Kind.NEARBY_ARRIVED) {
@@ -303,6 +312,6 @@ public final class GuideEngine {
         } else {
             trendWord = trend.feed(name, metres, in.fix.speed);
         }
-        return new TileInfo(heading, name, metres, trendWord, metres == null ? in.nowMs : in.fix.time);
+        return new TileInfo(heading, name, metres, trendWord, metres == null ? in.nowMs : in.fix.time, until);
     }
 }

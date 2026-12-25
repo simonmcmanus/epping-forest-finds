@@ -299,7 +299,13 @@
   const WATCH_WALK_KEY = "ff-watch-walk-v1";
   // When a walk was last sent for its own sake (not just for a coin): the Watch follows it for 12 hours from then.
   const WATCH_ACTIVE_KEY = "ff-watch-walk-at-v1";
+  // A send that fails (an Android phone with no watch app) is not repeated on every fix, only after this long.
+  const WATCH_RETRY_MS = 60 * 1000;
   function watchLink(ForestWatch) {
+    // What the last send of each kind failed with, and when.
+    let failedWalk = null;
+    let failedDestination = null;
+    const justFailed = (failed, value) => failed !== null && failed.value === value && Date.now() - failed.at < WATCH_RETRY_MS;
     let sent = null;
     // The destination last sent ("" for none); null until the first, which clears what an earlier launch left there.
     let sentDestination = null;
@@ -319,24 +325,34 @@
         const stamped = { ...snapshot, openedAt, ...(coinOnly ? { activeAt: this.activeAt } : {}) };
         const { updatedAt, activeAt, ...content } = stamped;
         const key = JSON.stringify(content);
-        if (key === sent) return;
+        if (key === sent || justFailed(failedWalk, key)) return;
         sent = key;
+        failedWalk = null;
         try {
           localStorage.setItem(WATCH_WALK_KEY, snapshot.walkId);
           if (!coinOnly) localStorage.setItem(WATCH_ACTIVE_KEY, String(updatedAt));
         } catch {}
-        Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(stamped) })).catch(() => { if (sent === key) sent = null; });
+        Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(stamped) })).catch(() => {
+          if (sent !== key) return;
+          sent = null;
+          failedWalk = { value: key, at: Date.now() };
+        });
       },
       // { name, latitude, longitude, icon, at } for the place being navigated to (js/watch-destination.js), or null.
       destination(place) {
         const json = place ? JSON.stringify(place) : "";
         // An app build whose plugin has no such call goes without.
-        if (json === sentDestination || typeof ForestWatch.destination !== "function") return;
+        if (json === sentDestination || justFailed(failedDestination, json) || typeof ForestWatch.destination !== "function") return;
         sentDestination = json;
-        Promise.resolve(ForestWatch.destination({ destination: json })).catch(() => { if (sentDestination === json) sentDestination = null; });
+        failedDestination = null;
+        Promise.resolve(ForestWatch.destination({ destination: json })).catch(() => {
+          if (sentDestination !== json) return;
+          sentDestination = null;
+          failedDestination = { value: json, at: Date.now() };
+        });
       },
       // The walker opened the walk screen or started again: the next send goes even if unchanged.
-      opened() { openedAt = Date.now(); sent = null; },
+      opened() { openedAt = Date.now(); sent = null; failedWalk = null; },
       // fn({ walkId, stopIndex, checkedAt }). The plugin keeps each check-in until ack(), and those it still holds are
       // handed over once this is listening, so fn must cope with a repeat.
       onCheckIn(fn) {

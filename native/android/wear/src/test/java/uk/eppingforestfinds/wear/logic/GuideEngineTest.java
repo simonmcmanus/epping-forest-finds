@@ -112,6 +112,38 @@ public class GuideEngineTest {
     }
 
     @Test
+    public void followingEndsByItselfWhenThePickedPlaceAndTheWalkExpire() {
+        assertNull(engine.serviceExpiresAt(inputs(null)));
+        engine.destination = Samples.destination(420, NOW);
+        Long place = engine.serviceExpiresAt(inputs(null));
+        assertEquals(Long.valueOf(NOW + Destination.LIFETIME_MS), place);
+        engine.receiveWalk(walk());
+        long end = engine.serviceExpiresAt(inputs(null));
+        assertEquals(NOW + WalkState.STALE_AFTER_MS + 1, end);
+        GuideEngine.Inputs later = inputs(null);
+        later.nowMs = end - 1;
+        assertTrue(engine.wantsService(later));
+        later.nowMs = end;
+        assertFalse(engine.wantsService(later));
+        assertNull(engine.serviceExpiresAt(later));
+    }
+
+    @Test
+    public void theTileStopsNamingATargetThatHasExpired() {
+        engine.destination = Samples.destination(420, NOW);
+        engine.refresh(inputs(at(0)));
+        TileInfo tile = TileInfo.parse(engine.tile(inputs(at(0))).toJson());
+        assertEquals("The Owl", tile.name(NOW + Destination.LIFETIME_MS - 1));
+        assertNull(tile.name(NOW + Destination.LIFETIME_MS));
+        engine.destination = null;
+        engine.receiveWalk(walk());
+        engine.refresh(inputs(at(-200)));
+        tile = TileInfo.parse(engine.tile(inputs(at(-200))).toJson());
+        assertEquals("Stop 1", tile.name(NOW + WalkState.STALE_AFTER_MS));
+        assertNull(tile.name(NOW + WalkState.STALE_AFTER_MS + 1));
+    }
+
+    @Test
     public void theTileSaysWarmerAndColder() {
         engine.destination = Samples.destination(420, NOW);
         engine.refresh(inputs(at(0)));

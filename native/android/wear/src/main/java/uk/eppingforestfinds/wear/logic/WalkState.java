@@ -83,11 +83,15 @@ public final class WalkState {
     }
 
     public boolean isStale(long nowMs) {
-        if (snapshot == null) return false;
+        return snapshot != null && nowMs > staleAt();
+    }
+
+    /** The last moment the walk is still followed; only for a walk with a snapshot. */
+    public long staleAt() {
         long checked = 0;
         for (PendingCheckIn entry : pending) if (entry.walkId.equals(snapshot.walkId)) checked = Math.max(checked, entry.checkedAt);
         long active = snapshot.activeAt != null ? snapshot.activeAt : snapshot.updatedAt;
-        return nowMs - Math.max(active, checked) > STALE_AFTER_MS;
+        return Math.max(active, checked) + STALE_AFTER_MS;
     }
 
     /** A walk the watch can show: one with stops, not ended and not stale. It may be finished. */

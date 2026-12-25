@@ -15,17 +15,25 @@ public final class TileInfo {
     public final Double metres;
     public final Trend.Word trend;
     public final long at;
+    /** When the target expires and is no longer named; null for one that does not. */
+    public final Long until;
 
-    public TileInfo(String heading, String name, Double metres, Trend.Word trend, long at) {
+    public TileInfo(String heading, String name, Double metres, Trend.Word trend, long at, Long until) {
         this.heading = heading;
         this.name = name;
         this.metres = metres;
         this.trend = trend;
         this.at = at;
+        this.until = until;
     }
 
     public boolean isFresh(long nowMs) {
         return nowMs - at <= FRESH_MS;
+    }
+
+    /** The target to name now; null when there is none or it has expired. */
+    public String name(long nowMs) {
+        return until != null && nowMs >= until ? null : name;
     }
 
     public String toJson() {
@@ -34,6 +42,7 @@ public final class TileInfo {
             if (name != null) out.put("name", name);
             if (metres != null) out.put("metres", metres.doubleValue());
             if (trend != null) out.put("trend", trend.name());
+            if (until != null) out.put("until", until.longValue());
             return out.toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
@@ -46,7 +55,8 @@ public final class TileInfo {
             JSONObject from = new JSONObject(json);
             return new TileInfo(from.getString("heading"), from.has("name") ? from.getString("name") : null,
                     from.has("metres") ? from.getDouble("metres") : null,
-                    from.has("trend") ? Trend.Word.valueOf(from.getString("trend")) : null, from.getLong("at"));
+                    from.has("trend") ? Trend.Word.valueOf(from.getString("trend")) : null, from.getLong("at"),
+                    from.has("until") ? from.getLong("until") : null);
         } catch (JSONException | IllegalArgumentException e) {
             return null;
         }

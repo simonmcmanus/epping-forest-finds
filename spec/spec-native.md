@@ -192,7 +192,7 @@ The base for an Android home screen widget, lock screen guidance and the [Wear O
   - `GuideState` reads the [widget state](#widget-state-shared-by-the-app) JSON, plus an optional `destination`: `{ "key", "name", "lat", "lon", "icon", "path", "pickedAt" }` or null. The web app does not send it yet. No state, or damaged JSON, reads as none.
   - `GuideMode` is the one rule for what a surface does (the watch gives it its own destination and walk): a picked destination beats a walk under way, which beats nearby. A walk is under way for someone with walks (`walksMember`) until 24 hours after it started, as on iPhone.
   - `Geo` measures distance and bearing as the iPhone code does.
-- **State.** The app's `ForestWidget` plugin (`ForestWidgetPlugin.java`, the same `setState` as on iPhone) keeps the string in the app's private preferences (`StateStore`, key `aroundYouState`) and passes it to a paired [Wear OS](#wear-os) watch. It goes nowhere else.
+- **State.** The app's `ForestWidget` plugin (`ForestWidgetPlugin.java`, the same `setState` as on iPhone) keeps the string in the app's private preferences (`StateStore`, key `aroundYouState`). It goes nowhere else.
 - **Data.** `scripts/build-widget-data.js` also writes the [widget data](#widget-data-built), the same bytes, to `android/core-assets/forest/` (gitignored). The app and the Wear OS app each package it under `forest/` in their assets.
 
 ## Changes to the Existing Client
@@ -604,14 +604,14 @@ The Apple Watch's [screens](#screens), with these differences:
 | Nearby tree or place | Two rows with the next finds |
 | At a nearby or picked tree | "You’re at the oak" (the species), "Look for tag N", and where it pays, the coin pill and **Verify on your phone**, which opens the tree's page in the phone app (`eppingforestfinds://open/nearby#tree=<key>`) |
 | Walk finished | **Done** |
-| Location refused, off or approximate | What to turn on in the watch's Settings, with **Allow location** where the watch can still ask |
+| Location refused, off or approximate | What to turn on in the watch's Settings, with **Allow location** where the watch can still ask (not after a permanent refusal) |
 
-A tile (a swipe from the watch face) shows the target's name and distance with Warmer or Colder, a distance older than 2 minutes dropped, and **Open**.
+A tile (a swipe from the watch face) shows the target's name and distance with Warmer or Colder, a distance older than 2 minutes dropped, an expired picked place or walk no longer named, and **Open**.
 
 ### Rules
 
 - Destination, arrival, automatic check-in, stale walk, next stop, **I’m here**, **Next stop**, **End walk** and the warmer and colder taps follow the Apple Watch's [rules](#rules).
-- While there is a walk or a picked place still to get to, a foreground location service keeps the watch following with the screen off, shown on the watch face as "Heading to <name>" (notification permission is asked then). It starts only from the screen. There is no workout session and no Health permission.
+- While there is a walk or a picked place still to get to, a foreground location service keeps the watch following with the screen off, shown on the watch face as "Heading to <name>" (notification permission is asked then). It starts only from the screen, and stops when the walk (12 hours) or picked place (3 hours) expires, even if no location fix arrives (a sleeping watch may be some minutes late). Taps are timed by location fixes as well as a timer. There is no workout session and no Health permission.
 - No coin-earned moment and no tree or place pictures beyond the app's icons.
 
 ### Phone and watch
@@ -622,10 +622,9 @@ The client sends exactly what it sends the Apple Watch (`Native.watch`, [Phone a
 | --- | --- | --- |
 | `/eff/walk` | phone to watch | `snapshot`: the walk snapshot JSON |
 | `/eff/destination` | phone to watch | `destination`: the destination JSON, `""` for none |
-| `/eff/state` | phone to watch | `state`: the [widget state](#widget-state-shared-by-the-app) JSON, put by `ForestWidget` |
 | `/eff/checkin/<walkId>/<stopIndex>` | watch to phone | `walkId`, `stopIndex`, `checkedAt`; the watch deletes it once a snapshot shows the stop reached |
 
-`ForestWatchListenerService` stores a check-in (the newest 50) whether or not the app is running, until the client acknowledges it. There is no nearby list. On a phone without Google Play services, or with no watch, nothing is delivered and the app behaves as before.
+`ForestWatchListenerService` stores a check-in (the newest 50) whether or not the app is running, until the client acknowledges it. There is no nearby list, and the [widget state](#widget-state-shared-by-the-app) is not sent to the watch. On a phone without Google Play services, or with no watch, nothing is delivered and the app behaves as before; a walk or destination the plugin could not store is tried again at most once a minute (also on iPhone), sooner if it changes.
 
 The data goes only to the person's own paired watches (Google's Data Layer may relay it through Google's servers, encrypted, when the two are not directly connected). The watch's position stays on the watch.
 

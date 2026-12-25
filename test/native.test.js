@@ -1698,6 +1698,33 @@ test("the Watch is sent each change once, and nothing outside the iPhone app", (
   assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "an Android app without the Wear OS link has no watch");
 });
 
+test("a watch that cannot be told is not tried again on every fix", async () => {
+  const ForestWatch = fakeForestWatch();
+  let tries = 0;
+  ForestWatch.destination = ForestWatch.send = async () => { tries += 1; throw new Error("no watch"); };
+  const { Native, context } = loadNative({ capacitor: withPlugins({ ForestWatch }) });
+  const at = (ms) => vm.runInContext(`Date.now = () => ${ms}`, context);
+  const place = { name: "The Owl", latitude: 51.65, longitude: 0.05, icon: "beer", at: 1 };
+  const snapshot = { v: 1, walkId: "royal", updatedAt: 1 };
+  const fix = async () => { Native.watch.destination(place); Native.watch.send(snapshot); await settle(); };
+  at(1000);
+  await fix();
+  at(2000);
+  await fix();
+  assert.equal(tries, 2, "one each");
+  // Something new goes at once, and the same is tried again after a while.
+  Native.watch.destination({ ...place, name: "The Oak" });
+  await settle();
+  assert.equal(tries, 3);
+  at(70000);
+  await fix();
+  assert.equal(tries, 5);
+  // Opening the walk again tries straight away.
+  Native.watch.opened();
+  await fix();
+  assert.equal(tries, 6);
+});
+
 test("\"Start again\" on the phone is not undone by a check-in the Watch made before it", () => {
   const { context, ForestWatch, progress } = loadWatchApp();
   const before = Date.now() - 60000;
