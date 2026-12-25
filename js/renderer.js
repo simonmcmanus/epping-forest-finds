@@ -1187,7 +1187,6 @@ function drawRaisedTownPins() {
       drawMapMarkers(ctx, changing.going.markers, placesMapToScreen, true, { allowSelectionExit: true, markerOpacity: () => 1 - changing.share });
     }
     drawMapMarkers(ctx, markers, placesMapToScreen, true, changing ? { markerOpacity: (_, __, marker) => (changing.coming.has(marker) ? changing.share : 1) } : {});
-    drawFilterTransitionPins(ctx, placesMapToScreen);
   } else {
     placesMapAsOpen(() => {
       if (placesMapGuides()) drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute);
@@ -1195,7 +1194,7 @@ function drawRaisedTownPins() {
     });
   }
   drawLandingPins(ctx);
-  if (changing || crowdWorking() || filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
+  if (changing || crowdWorking() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
 }
 
 // Draws pins once where nobody sees them: what a group of thousands of trees has to work out for its face is done before

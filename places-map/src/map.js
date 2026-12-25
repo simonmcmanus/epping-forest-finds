@@ -70,7 +70,7 @@ const CROWD_TIME = 0.75;
 const PIN = 48;
 /* A raised town has this much more room above its land than its margin, with pins on it or not, so that it need not move when they come: a group with
    its number on it stands up 52 pixels from its place. No more than this share of the height that no panel covers */
-const PINS = [43, 0.14];
+const PINS = [43, 0.17];
 /* Down to one place in the raised town: this much of its land across the clear part of the screen, in map units, [phone, wider], and how
    long the way takes, to it and back, or along the ground from one to the next for each screen of it. A landmark of the town is seen
    whole, with no more than this share of the height that is clear */

@@ -457,7 +457,8 @@ function placesMapPinTown(standing) {
   }
   if (on !== s.pinned || choice !== s.choice) {
     const still = prefersReducedMotion();
-    // A chip that is turned on or off brings its own pins and takes its own away (js/renderer.js).
+    // A chip that is turned on or off: the groups that stay stand, and the others go and come softly (changeCrowd, js/renderer.js). Not
+    // each of its places as a pin of its own, as on the 2D map: here they were in groups, and there can be thousands of them.
     const chip = on && s.pinned && filterPinTransitionActive();
     // The 2D map that the town comes up out of may have had these pins already: those go as it sets off.
     const there = on && !standing && s.painted.length > 0 && s.flat === choice;
@@ -468,7 +469,7 @@ function placesMapPinTown(standing) {
     s.dropAt = !on || still || chip ? 0 : performance.now() + (standing ? 0 : PLACES_MAP_DROP_LATER_MS);
     s.fresh = on && !chip;
     // The filters changed on the way here, for a map that showed none of these pins.
-    if (on !== s.pinned) forgetFilterPins();
+    if (on || s.pinned) forgetFilterPins();
     s.pinned = on;
     s.choice = choice;
     requestDraw();

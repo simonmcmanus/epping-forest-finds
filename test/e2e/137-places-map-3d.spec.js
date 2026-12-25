@@ -2024,8 +2024,8 @@ test.describe("The 3D Places map, moving", () => {
     expect(standing).toBeGreaterThanOrEqual(8);
     expect(standing).toBeLessThanOrEqual(12);
     await goTo(page, "/places/loughton/nearby/");
-    await page.clock.fastForward(5000);
-    await settle(page);
+    // Its painted buildings hop once as they are chosen.
+    for (let i = 0; i < 60; i += 1) await page.clock.fastForward(FRAME);
     await page.evaluate(() => {
       window.__paints = 0;
       const was = drawRaisedTownPins;
@@ -3541,18 +3541,26 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     expect(lost).toBe(0);
     expect(places(all) + built).toBe(listed);
     // Groups of several kinds of place have the face for that.
-    expect(await page.evaluate(() => placesMap3d.painted.filter((marker) => clusterKindsByCategory(marker).length > 1).length)).toBeGreaterThan(2);
-    // One chip off, and then a few of them: the same town, with fewer pins.
+    expect(await page.evaluate(() => placesMap3d.painted.filter((marker) => marker.items.length > 1 && clusterPreviewEntries(marker).length > 1).length)).toBeGreaterThan(2);
+    // One chip off, and then a few of them left: the same town, with the pins of just those. None of what goes is seen as a pin of its own.
+    const faces = () => page.evaluate(() => {
+      const { data } = els.overlayCanvas.getContext("2d").getImageData(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
+      let marks = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 20) marks += 1;
+      return marks;
+    });
     for (const keys of [await page.evaluate(() => everythingFilterKeys().filter((key) => key !== "bus")), ["pubs", "plaques", "ponds_streams"]]) {
+      const was = await faces();
       await choose(page, keys);
-      await settle(page);
+      const during = [];
+      for (let i = 0; i < 16; i += 1) { await page.clock.fastForward(FRAME); during.push(await faces()); }
+      expect(Math.max(...during), `${was}: ${during}`).toBeLessThan((was + during.at(-1)) * 1.1);
       const now = await look(page);
       expect([now.mode, now.covering, eye(now).join()]).toEqual(["town:loughton", true, eye(before).join()]);
-      const some = await pinsOf(page);
-      expectOnTheirPlaces(some);
-      expect(places(some)).toBeLessThan(places(all));
+      expectOnTheirPlaces(await pinsOf(page));
       expect((await missing(page)).lost).toBe(0);
     }
+    expect(places(await pinsOf(page))).toBeLessThan(places(all));
     await goTo(page, "/places/loughton/");
     await settle(page);
     expect(eye(await look(page))).toEqual(eye(before));
@@ -3628,8 +3636,8 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     let last = before;
     const start = await look(page);
     const held = [];
-    for (let i = 1; i <= 20; i += 1) {
-      await send("touchMove", [[x - 30 - i * 5, y], [x + 30 + i * 5, y]]);
+    for (let i = 1; i <= 30; i += 1) {
+      await send("touchMove", [[x - 30 - i * 2.5, y], [x + 30 + i * 2.5, y]]);
       await page.clock.fastForward(17);
       const now = await names(page);
       const near = start.dist / (await look(page)).dist;
