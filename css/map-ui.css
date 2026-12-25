@@ -1196,6 +1196,8 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   transition: opacity var(--motion-screen) var(--ease-out);
 }
 .places-map-still-picture img.is-there { opacity: 1; }
+/* A town's own springs up as soon as it has arrived, and is not there before that. */
+.places-map-still.is-up .places-map-still-picture img { opacity: 1; transition: none; }
 /* While the 3D forest is on its way (placesMapWake, js/places-map.js): clumps of trees where its towns will be, and a light that
    goes over the land from the south to the north. Only transform and opacity move. */
 .places-map-waking {

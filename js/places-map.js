@@ -24,12 +24,8 @@ const PLACES_MAP_RELEASE_MS = 600000;
 const PLACES_MAP_BACK_MS = 5000;
 // A context lost in front of the reader is worth another try, but not one that goes again within this.
 const PLACES_MAP_STEADY_MS = 60000;
-// The panel has been scrolled, not only nudged.
-const PLACES_MAP_SCROLLED_PX = 8;
 // How long the panel's size has held still when it is measured.
 const PLACES_MAP_SETTLED_MS = 80;
-// How soon a town page asks again whether its map has come to rest.
-const PLACES_MAP_RETRY_MS = 200;
 // What the 2D map shows better than a few pins can: walks and trails are lines on the ground. (Water is pins there too.)
 const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails"]);
 // The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
@@ -52,9 +48,8 @@ const placesMap3d = {
   opened: false, move: 0, leaving: false, forced: false, under: "",
   // The click that is about to change the screen: the engine's move follows once the app has changed it.
   tap: null,
-  // The screen the last sync saw, and whether the reader has used its map or panel since it came: a town page that opened on
-  // the 2D map only turns into the 3D town while they have not.
-  screen: "", page: "", touched: false, retry: 0,
+  // The screen the last sync saw.
+  screen: "", retry: 0,
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
   before: null, sheet: null,
   // When the graphics context was last lost in front of the reader, and when the page last came back into view.
@@ -63,7 +58,8 @@ const placesMap3d = {
   turned: NaN, turning: 0, turns: false,
   // What was open before Places: the town, and whether it was a view of the map at all.
   came: null,
-  // The still picture of the forest, while it stands in for the 3D one: { el, of, kind, src, going, and where it is }.
+  // The still picture of the forest, or of one town (`slug`), while it stands in for the 3D one: { el, of, slug, kind, src, going, and
+  // where it is }. `up`: until when it is on its way up, on the clock of performance.now().
   still: null,
   release: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, marks: null,
   // The markers the 2D map last painted: the engine clears its trees from over them.
@@ -75,6 +71,8 @@ const placesMap3d = {
   // `behind`: Settings or the like was over it when the pin was last drawn.
   // `fresh`: they have just come (js/renderer.js, crowdMarkers).
   pinned: false, fresh: false, dropAt: 0, choice: "", old: null, held: false, spot: null, place: null, behind: false,
+  // The 2D map has been on the screen.
+  seen: false,
   // On the way down into the 2D map: { markers }, its own pins. They are not in the picture of it that the land turns into, but
   // come up over that, upright, where it has them; under a town's small buildings only once the 2D map itself is there.
   landing: null,
@@ -93,6 +91,8 @@ const placesMap3d = {
   aside: "",
   // Pointers down anywhere on the page.
   fingers: new Set(),
+  // The still pictures of towns that have been fetched ahead, by their address.
+  stills: new Map(),
   // What has been asked for before the engine was there to do it (placesMapAsk): the script, the files of the pictures by their
   // address until the engine takes them, and how much of the wait is over. `unsent`: a script that could not be downloaded.
   // `ahead`: the idle fetching of a visit has had its turn.
@@ -127,6 +127,7 @@ function placesMapScreen() {
   if (!state.dataLoaded || !loadedTowns() || walkScreen()) return "none";
   if (state.townChoosing && placesMapBehind()) return "forest";
   if (placesMapUnder()) return placesMap3d.mode;
+  if (placesMapStillUnderPanel()) return `town:${placesMap3d.still.slug}`;
   if (!isOverviewScreenActive()) return placesMapPlace() || "none";
   if (state.townChoosing) return "forest";
   const group = placesMapGroup();
@@ -162,6 +163,8 @@ function placesMapBehind() {
 // The same over a raised town, or over a place in it: that stays behind the panel as it is, with its pins. Not behind Filters, which
 // are chosen for what the map shows.
 function placesMapUnder() { return placesMapTown(placesMap3d.mode) && !state.filterScreenOpen && placesMapBehind(); }
+// And over the still picture of a town, which goes on waiting for its live one.
+function placesMapStillUnderPanel() { return placesMapStanding() && Boolean(placesMap3d.still.slug) && placesMap3d.mode === "hidden" && !state.filterScreenOpen && placesMapBehind(); }
 // The pins that stay there, where the town has them now, or null while no such panel is over it.
 function placesMapKeptPins() {
   if (!placesMapPinned() || !placesMapUnder()) return null;
@@ -227,18 +230,16 @@ function placesMapSync({ rising = false } = {}) {
   s.tap = null;
   if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
-  // Another page of the same town is a new screen too: its Nearby tab, or a category.
-  const page = `${screen} ${window.location.pathname}`;
-  if (page !== s.page) Object.assign(s, { page, touched: false });
   s.screen = screen;
   if (screen !== "forest") s.came = placesMapHere();
   placesMapKeep(screen !== "none");
   if (screen !== "none" && !s.map) placesMapLoad();
   placesMapStill(screen);
   placesMapWakeTown(screen);
-  // What comes after the still picture waits until it has gone.
-  if (!s.map || (s.still && screen !== "forest" && s.mode === "hidden")) return;
   const slug = placesMapSlug(screen);
+  // What comes after the still picture waits until it has gone, unless that is of the very town that is to come.
+  const stands = placesMapStanding() && Boolean(s.still.slug) && screen === `town:${s.still.slug}`;
+  if (!s.map || (s.still && screen !== "forest" && s.mode === "hidden" && !stands)) return;
   if (screen === "none") {
     if (s.mode === "hidden" || s.mode === "falling") {
       if (s.aside && s.aside !== window.location.href) s.aside = "";
@@ -260,7 +261,7 @@ function placesMapSync({ rising = false } = {}) {
   const opens = screen === "forest" && s.mode === "hidden" && placesMapOpens();
   const part = opens ? "opening" : screen;
   if (!s.map.has(part) && !screen.startsWith("place:")) {
-    if (s.mode !== "hidden" && s.mode !== "falling") placesMapHide();
+    if (s.mode !== "hidden" && s.mode !== "falling") { placesMapHide(); placesMapStill(screen); }
     placesMapPrepare(screen, part);
     return;
   }
@@ -308,16 +309,21 @@ function placesMapSync({ rising = false } = {}) {
     placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, links: placesMapLinks(item) }));
     return;
   }
-  // A town by itself. It comes up out of the 2D map in one move, so not while that map is moving, nor under the hand of a
-  // reader who is already using it: then it stays as it is until they next open the town.
-  if (!placesMapRaised(s.mode)) {
-    if (s.touched || !placesMapFlat()) return;
-    if (!rising && placesMapBusy()) {
+  // A town by itself takes the place of its still picture, unseen, once that has come to rest.
+  if (stands && s.mode === "hidden") {
+    const left = s.still.up - performance.now();
+    if (left > 0) {
       clearTimeout(s.retry);
-      s.retry = setTimeout(placesMapSchedule, PLACES_MAP_RETRY_MS);
+      s.retry = setTimeout(placesMapSchedule, left);
       return;
     }
+    placesMapShow(screen);
+    placesMapAwake();
+    placesMapMove(s.map.enter({ slug, animate: false }));
+    placesMapStillUnder();
+    return;
   }
+  // Or it comes up at once, out of whatever the 2D map is showing.
   const covered = placesMapRaised(s.mode);
   placesMapShow(screen);
   // The picture it comes up out of. From 3D the 2D map stays hidden, and is painted when the town falls into it. A town with
@@ -760,6 +766,8 @@ function placesMapMove(promise) {
 function placesMapLeave() {
   const s = placesMap3d;
   if (s.mode === "forest" || !map3dPreferenceOn()) return;
+  // What is left of a town's still picture is not in the way of the live forest.
+  if (s.still && s.still.slug && s.still.going) placesMapStillGone();
   if (!s.map || !s.map.has("forest") || s.still) { placesMapStillUp(); return; }
   // Up out of whatever the 2D map is showing.
   if (s.mode === "hidden" && !(s.opened && placesMapRises())) return;
@@ -797,8 +805,8 @@ function placesMapCamera() { return `${state.viewport.scale},${state.viewport.tx
 function placesMapSnap() {
   const s = placesMap3d;
   const screen = placesMapScreen();
-  // Back to the forest while there is no 3D map of it: its still picture comes out of what is there now, too.
-  if (screen === "forest") placesMapStill(screen);
+  // The forest, or a town, while there is no 3D map of it: its still picture comes out of what is there now, too.
+  if (screen === "forest" || screen.startsWith("town:")) placesMapStill(screen);
   if (placesMapStanding() && s.mode === "hidden") return true;
   if (!s.map) return false;
   // Back to a town from a view of its map: it comes up out of the picture that is there now, before the camera leaves it.
@@ -816,6 +824,7 @@ function placesMapSnap() {
 }
 function placesMapDrew() {
   const s = placesMap3d;
+  if (!placesMapStanding()) s.seen = true;
   if (s.map && !s.forced && !placesMapCovering()) {
     placesMapLandingMarkers();
     s.under = placesMapCamera();
@@ -1019,8 +1028,9 @@ function placesMapAsk() {
   if (s.map || s.failed || !map3dPreferenceOn() || !placesMapSupported()) return;
   const arrived = (share) => { s.here += share; placesMapWakeShare(); };
   if (!s.script && !window.PlacesMap3d) placesMapLoadScript().then(() => arrived(PLACES_MAP_SCRIPT_SHARE), () => {});
+  // A town paints its own land.
   for (const { url, share } of placesMapFirst()) {
-    if (s.asked.has(url)) continue;
+    if (s.asked.has(url) || (s.still && s.still.slug && url.includes("/ground/"))) continue;
     const file = placesMapFetch(url);
     s.asked.set(url, file);
     file.then((is) => is && arrived(share));
@@ -1030,6 +1040,7 @@ function placesMapAsk() {
 // with little urgency, one thing after another, so that a tap on Places finds it here. Once a visit, on a good connection, only
 // what this device has not kept already, and no further once the page is hidden or the signal gone.
 const PLACES_MAP_AHEAD_MS = 5000;
+const PLACES_MAP_AHEAD_TOWNS = 3;
 function placesMapAheadAllowed() {
   const s = placesMap3d;
   const { connection } = navigator;
@@ -1054,6 +1065,7 @@ async function placesMapFetchAhead() {
   try {
     if (!window.PlacesMap3d && !s.script && !(await kept(placesMapEngine()))) await (s.coming = plain(placesMapEngine()));
     if (!stop.signal.aborted && !(await kept(still))) await plain(still);
+    for (const slug of placesMapTownsInView().slice(0, PLACES_MAP_AHEAD_TOWNS)) if (!stop.signal.aborted) await placesMapStillAhead(slug, "low");
     for (const { url, share } of placesMapFirst()) {
       if (stop.signal.aborted || s.asked.has(url) || await kept(url)) continue;
       const file = placesMapFetch(url, low);
@@ -1084,6 +1096,40 @@ function placesMapAheadSoon() {
 }
 function placesMapAheadAgain() {
   if (placesMap3d.looked !== window.location.href && state.dataLoaded && !placesMapBusy()) placesMapAheadSoon();
+}
+// The town whose page a link, a row of the list or the still picture of the forest leads to there, or null.
+function placesMapLeadsTo(event) {
+  const { target } = event;
+  if (!target || !target.closest) return null;
+  const row = target.closest("[data-forest-town]");
+  if (row) return row.dataset.forestTown;
+  const link = target.closest("a[href]");
+  if (link) return link.origin === window.location.origin ? (/^\/places\/([a-z0-9-]+)\//.exec(link.pathname) || [])[1] || null : null;
+  return event.type === "pointerdown" && target.closest(".places-map-still") ? placesMapStillTownAt(event) : null;
+}
+// Its page is about to be opened: its still picture is on its way, and the engine, if it is there, makes the town.
+function placesMapAheadTown(slug) {
+  const s = placesMap3d;
+  if (!slug || !PLACES_MAP_STILLS.town[slug] || s.failed || s.supported === false || !map3dPreferenceOn() || !placesMapSupported()) return;
+  const screen = `town:${slug}`;
+  if (s.map && s.map.has(screen)) return;
+  placesMapStillAhead(slug);
+  if (s.map) s.map.prepare(screen).catch(() => {});
+}
+// The still picture of a town, whole and ready to be shown.
+function placesMapStillAhead(slug, priority = "high") {
+  const { src } = placesMapStillLook("town", placesMapStage().clientWidth < 800 ? "phone" : "wide", slug);
+  const { stills } = placesMap3d;
+  if (!stills.has(src)) stills.set(src, Object.assign(new Image(), { alt: "", draggable: false, decoding: "async", fetchPriority: priority, src }));
+  return placesMapArrives(stills.get(src)).then(() => {}, () => { stills.delete(src); });
+}
+const placesMapArrives = (image) => (image.decode ? image.decode() : new Promise((there, not) => Object.assign(image, { onload: there, onerror: not })));
+// The towns whose middles the 2D map shows, those nearest to the middle of it first.
+function placesMapTownsInView() {
+  const { width, height } = els.canvas;
+  return (loadedTowns() || []).filter(({ slug }) => PLACES_MAP_STILLS.town[slug]).map(({ slug, bounds: [w, s, e, n] }) => ({ slug, ...worldToScreen(projectLonLat((w + e) / 2, (s + n) / 2)) }))
+    .filter(({ x, y }) => x > 0 && x < width && y > 0 && y < height)
+    .sort((a, b) => Math.hypot(a.x - width / 2, a.y - height / 2) - Math.hypot(b.x - width / 2, b.y - height / 2)).map(({ slug }) => slug);
 }
 // The engine asks for a picture: the file of it that is here or on its way, once. Nothing, and it fetches it itself.
 function placesMapTake(url) {
@@ -1124,7 +1170,7 @@ function placesMapLoad() {
   if (!s.still) Object.assign(new Image(), { fetchPriority: "low", src: placesMapStillLook("forest", placesMapStillBox("forest").kind).src });
   // Under the still picture nothing else is waited for.
   if (s.still) {
-    if (!s.waking || s.waking.town) placesMapWake();
+    if (!s.still.slug && (!s.waking || s.waking.town)) placesMapWake();
     placesMapAsk();
     placesMapBuild();
     return;
@@ -1179,6 +1225,17 @@ function placesMapLinks(item) {
   return [placePagePath(item), item.findSlug && `/find/${item.findSlug}/`, `/nearby#place=${placeHashKey(item)}`];
 }
 
+// The town whose row in the list on /places the mouse or the keyboard is on (setTownHover, js/app.js) rises on the 3D map as it does
+// under the mouse there. Between two rows it stays up for a moment, so that the next is gone to with nothing coming down between.
+const PLACES_MAP_ROW_MS = 140;
+function placesMapPoint(slug) {
+  const s = placesMap3d;
+  clearTimeout(s.pointing);
+  const to = () => { if (s.map) s.map.point(s.mode === "forest" ? slug : null); };
+  if (slug) to();
+  else s.pointing = setTimeout(to, PLACES_MAP_ROW_MS);
+}
+
 function wirePlacesMap3d() {
   const hover = (event) => {
     const s = placesMap3d;
@@ -1192,12 +1249,10 @@ function wirePlacesMap3d() {
   };
   els.canvas.addEventListener("pointermove", hover);
   els.canvas.addEventListener("pointerleave", hover);
-  // The reader has begun to use the 2D map or the panel.
-  const touch = () => { placesMap3d.touched = true; };
-  els.canvas.addEventListener("pointerdown", touch, { passive: true });
-  els.canvas.addEventListener("wheel", touch, { passive: true });
-  const scroller = els.inspector.querySelector(".inspector-scroll");
-  if (scroller) scroller.addEventListener("scroll", () => { if (scroller.scrollTop > PLACES_MAP_SCROLLED_PX) touch(); }, { passive: true });
+  // A finger or the mouse has gone down on what leads to a town's page, or the keyboard has come to it.
+  const ahead = (event) => placesMapAheadTown(placesMapLeadsTo(event));
+  document.addEventListener("pointerdown", ahead, { capture: true, passive: true });
+  document.addEventListener("focusin", ahead);
   // On the way down into the 2D map a finger or a wheel on it is for that map, which is there at once.
   const land = (event) => {
     const s = placesMap3d;
@@ -1295,10 +1350,11 @@ function placesMapCloseSheet({ toTown }) {
 // moment, clumps of trees come up where the towns are going to, from the south to the north, and sunlight goes over the land.
 // If it takes longer than that, a pill says what is happening and how far it is; after some seconds it says that the signal is
 // slow, and that the list is there. All of it leaves as the towns begin to spring up. It moves by transform and opacity alone.
-const PLACES_MAP_WAKE_MS = { life: 400, words: 700, slow: 8000, off: 240 };
+const PLACES_MAP_WAKE_MS = { life: 400, words: 700, town: 3000, slow: 8000, off: 240 };
 const PLACES_MAP_WAKE_WORDS = { growing: "Growing the forest", slow: "Slow signal, but it's growing. The list of places is ready" };
 
-// `town`: the name of the one that a page of its own is waiting for, over its 2D map. There it is the first words alone.
+// `town`: the name of the one that a page of its own is waiting for, over its still picture. There it is the first words alone, and only
+// after some seconds: the town is there to look at. Without its picture they come as soon as over the forest.
 function placesMapWake(town) {
   const s = placesMap3d;
   placesMapAwake();
@@ -1309,9 +1365,10 @@ function placesMapWake(town) {
   pill.append(bar);
   placesMapStage().append(pill);
   const say = (words) => { text.textContent = words; pill.classList.add("is-there"); };
-  const { life, words, slow } = PLACES_MAP_WAKE_MS;
+  const { life, words, slow, town: late } = PLACES_MAP_WAKE_MS;
+  const bare = () => !(s.still && s.still.there);
   bar.hidden = Boolean(town);
-  s.waking = { pill, bar, town, land: null, timers: town ? [setTimeout(() => say(`Growing ${town}`), words)] : [
+  s.waking = { pill, bar, town, land: null, timers: town ? [setTimeout(() => bare() && say(`Growing ${town}`), words), setTimeout(() => say(`Growing ${town}`), late)] : [
     setTimeout(placesMapWakeLand, life),
     setTimeout(() => say(PLACES_MAP_WAKE_WORDS.growing), words),
     setTimeout(() => say(PLACES_MAP_WAKE_WORDS.slow), slow),
@@ -1319,10 +1376,10 @@ function placesMapWake(town) {
   placesMapWakeShare();
   placesMapWakePlace();
 }
-// A town's page that was opened by itself shows the 2D map until the town can come up out of it, unless the reader uses that first.
+// Over the still picture of a town: its name.
 function placesMapWakeTown(screen) {
   const s = placesMap3d;
-  const due = screen.startsWith("town:") && s.mode === "hidden" && !s.still && !s.touched && !s.failed && !(s.map && s.map.has(screen)) && placesMapSupported();
+  const due = screen.startsWith("town:") && s.mode === "hidden" && !(s.still && !s.still.slug) && !s.failed && !(s.map && s.map.has(screen)) && placesMapSupported();
   const town = due ? loadedTownBySlug(placesMapSlug(screen)) : null;
   const was = s.waking && s.waking.town;
   if (was && (!town || town.name !== was)) placesMapAwake();
@@ -1423,7 +1480,18 @@ function placesMapAwake() {
 // 3D map fades in over it. A small seed of it is in this file, for the moment until the picture itself has arrived.
 // There are two of it. "land" is how the opening begins, flat and seen from straight above, for a reader who is going to see
 // that; "forest" is all of it standing, for everybody else.
-const PLACES_MAP_STILL_MS = { up: 760, off: 420, seen: 110 };
+// A town that is still to be made has one of its own ("town"), raised by itself. It springs up out of where the town lies on the 2D
+// map, which goes at once: no town page is that map first on a device that has the 3D one. Its tone alone is there until it has arrived.
+const PLACES_MAP_STILL_MS = { up: 760, off: 420, seen: 110, town: 560 };
+// A town's begins at this share of its height, and no smaller or larger than this against the size it comes to.
+const PLACES_MAP_STILL_FLAT = 0.3;
+const PLACES_MAP_STILL_FROM = [0.2, 1.4];
+// The share of the clear part of the map that a raised town takes, and the room above its land for pins, in pixels and as the most of the
+// height, as the engine frames it (`frame` and `PINS`, places-map/src/map.js).
+const PLACES_MAP_STILL_TOWN = [0.95, 0.94];
+const PLACES_MAP_STILL_PINS = [43, 0.17];
+// The height of the screens that their pictures were drawn on (`TOWNS`, scripts/render-places-map-stills.js).
+const PLACES_MAP_STILL_DRAWN = { phone: 844 * 1.4, wide: 800 * 1.3 };
 // The nearest its zoom out begins and its zoom in ends.
 const PLACES_MAP_STILL_ZOOM = 7;
 // A screen this many times as high as the forest on it sees it from as far off as a tablet does.
@@ -1433,11 +1501,21 @@ const PLACES_MAP_STILL_REACH = 0.13;
 
 // It is there, and not on its way off: nothing under it can be seen.
 function placesMapStanding() { return Boolean(placesMap3d.still) && !placesMap3d.still.going; }
-// Before the towns have come /places/ is known by its address.
+// The town that the address is a page of, if that has it raised: not for its walks or trails alone.
+function placesMapStillAddress() {
+  const [, slug, part] = /^\/places\/([a-z0-9-]+)\/(?:([a-z0-9-]+)\/?)?$/.exec(window.location.pathname) || [];
+  if (!slug || !PLACES_MAP_STILLS.town[slug] || PLACES_MAP_FLAT.has(String(part).replace(/-/g, "_"))) return null;
+  const chosen = typeof filterKeysFromQuery === "function" ? filterKeysFromQuery(window.location.search) : [];
+  return chosen.length && chosen.every((key) => PLACES_MAP_FLAT.has(key)) ? null : slug;
+}
+// What a still picture stands in for on this screen: "forest", a town by its slug, or null. Before the towns have come, and the app has
+// opened its first screen, that is known by the address.
 function placesMapStillDue(screen) {
-  const s = placesMap3d;
-  const here = screen === "forest" || (onTownsPage() && !(state.dataLoaded && loadedTowns()));
-  return here && !s.failed && map3dPreferenceOn() && placesMapSupported();
+  const early = !(state.dataLoaded && loadedTowns());
+  const address = early || (typeof routerBooting !== "undefined" && routerBooting) ? placesMapStillAddress() : null;
+  const is = screen === "forest" || (early && onTownsPage()) ? "forest" : screen.startsWith("town:") ? placesMapSlug(screen) : address;
+  if (!is || (is !== "forest" && !PLACES_MAP_STILLS.town[is])) return null;
+  return !placesMap3d.failed && map3dPreferenceOn() && placesMapSupported() ? is : null;
 }
 // The towns are going to spring up when the 3D forest comes: the first time, and not over a picture in which they stand already.
 function placesMapOpens() {
@@ -1446,8 +1524,16 @@ function placesMapOpens() {
 }
 function placesMapStill(screen) {
   const s = placesMap3d;
-  if (!placesMapStillDue(screen)) placesMapStillOff(screen);
-  else if (s.mode === "hidden" && !(s.map && (s.map.has("forest") || (placesMapOpens() && s.map.has("opening"))))) placesMapStillUp();
+  const is = placesMapStillDue(screen);
+  if (!is) { placesMapStillOff(screen); return; }
+  if (s.mode !== "hidden") return;
+  if (is === "forest") {
+    if (!(s.map && (s.map.has("forest") || (placesMapOpens() && s.map.has("opening"))))) placesMapStillUp();
+    return;
+  }
+  // A town that is made rises by itself, if it can come up out of what is there now.
+  if (placesMapStanding() && s.still.slug === is) placesMapStillFollow();
+  else if (!(s.map && s.map.has(`town:${is}`) && (prefersReducedMotion() || placesMapFlat()))) placesMapStillUp({ town: is });
 }
 
 // The share of the clear part of the map that the forest takes across and down, and how far to the right of its middle that is,
@@ -1457,13 +1543,43 @@ function placesMapStillShare({ w, h }, phone, mouse) {
   if (mouse) return [0.98, 0.97, 0];
   return [Math.min(0.87, Math.max(0.4, (phone ? 2.61 : 2.35) - 666 / w)), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
 }
-function placesMapStillBox(of) {
+function placesMapStillArea() {
   const s = placesMap3d;
   s.size = "";
   placesMapMeasure();
   const stage = placesMapStage().getBoundingClientRect();
   const { insets } = s;
-  const area = { x: insets.left + 8, y: insets.top + 8, w: Math.max(80, stage.width - insets.left - insets.right - 16), h: Math.max(80, stage.height - insets.top - insets.bottom - 16) };
+  return { stage, area: { x: insets.left + 8, y: insets.top + 8, w: Math.max(80, stage.width - insets.left - insets.right - 16), h: Math.max(80, stage.height - insets.top - insets.bottom - 16) } };
+}
+// How deep the land of a town looks for its width where it is so wide (a share of the screen's height): the wider, the nearer the camera is, and
+// the more the land draws together towards the back. It is known for the two screens that the pictures were drawn for.
+function placesMapStillDepth(slug, wide) {
+  const [[a, deepA], [b, deepB]] = Object.entries(PLACES_MAP_STILL_DRAWN).map(([kind, tall]) => { const [,, x0,, x1, y1, land] = PLACES_MAP_STILLS.town[slug][kind]; return [(x1 - x0) / tall, (y1 - land) / (x1 - x0)]; });
+  return deepA + ((deepB - deepA) * (wide - a)) / (b - a);
+}
+// A town by itself fills the width or the height, whichever it comes to first. `land`: where its land is, across and down.
+function placesMapStillTownBox(slug) {
+  const { stage, area } = placesMapStillArea();
+  const kind = stage.width < 800 ? "phone" : "wide";
+  const [w, h, x0,, x1, y1, land] = PLACES_MAP_STILLS.town[slug][kind];
+  // Its tallest building has room to grow under a mouse, which a finger does not need: a phone's picture tells how high it stands there.
+  const [,, a0, aTop, a1,, aLand] = PLACES_MAP_STILLS.town[slug][window.matchMedia("(hover: hover) and (pointer: fine)").matches ? "wide" : "phone"];
+  const top = land - ((aLand - aTop) / (a1 - a0)) * (x1 - x0);
+  const pins = Math.min(PLACES_MAP_STILL_PINS[0], area.h * PLACES_MAP_STILL_PINS[1]);
+  const tall = area.h * PLACES_MAP_STILL_TOWN[1];
+  // `k` across, and `d` down
+  let [k, d] = [0, 0];
+  let lean = 1;
+  for (let i = 0; i < 4; i += 1) {
+    k = Math.min((area.w * PLACES_MAP_STILL_TOWN[0]) / (x1 - x0), tall / (y1 - top) / lean, (tall - pins) / (y1 - land) / lean);
+    lean = (placesMapStillDepth(slug, (k * (x1 - x0)) / stage.height) * (x1 - x0)) / (y1 - land);
+    d = k * lean;
+  }
+  const head = Math.min(top * d, land * d - pins);
+  return { of: "town", kind, x: area.x + area.w / 2 - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - (head + y1 * d) / 2, w: w * k, h: h * d, area, land: [x0 * k, land * d, x1 * k, y1 * d] };
+}
+function placesMapStillBox(of) {
+  const { stage, area } = placesMapStillArea();
   const phone = stage.width < 800;
   const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const share = placesMapStillShare(area, phone, mouse);
@@ -1478,24 +1594,27 @@ function placesMapStillBox(of) {
   const wide = fit("wide");
   return stage.height / wide.land > PLACES_MAP_STILL_FAR ? fit("tall") : wide;
 }
-function placesMapStillLook(of, kind) {
+function placesMapStillLook(of, kind, slug = null) {
   const theme = window.ForestFindsTheme && window.ForestFindsTheme.resolved() === "dark" ? "dark" : "light";
+  if (slug) return { tone: PLACES_MAP_STILLS.town[slug][kind][theme === "dark" ? 8 : 7], src: `./data/places-map/still/town-${slug}-${kind}-${theme}.webp` };
   return { ...PLACES_MAP_STILLS[of][kind][theme], src: `./data/places-map/still/${of}-${kind}-${theme}.webp` };
 }
 // Puts it where the 3D forest is going to be, in the reader's theme.
 function placesMapStillPlace() {
   const { still } = placesMap3d;
   if (!still) return;
-  const box = placesMapStillBox(still.of);
-  const { src, tone, seed } = placesMapStillLook(box.of, box.kind);
+  const box = still.slug ? placesMapStillTownBox(still.slug) : placesMapStillBox(still.of);
+  const { src, tone, seed } = placesMapStillLook(box.of, box.kind, still.slug);
   const picture = still.el.firstElementChild;
   if (still.src !== src) {
     still.src = src;
     still.el.style.backgroundColor = tone;
-    picture.style.backgroundImage = `url(${seed})`;
-    const sharp = Object.assign(new Image(), { alt: "", draggable: false, decoding: "async", fetchPriority: "high" });
-    sharp.onload = () => sharp.classList.add("is-there");
-    sharp.src = src;
+    if (seed) picture.style.backgroundImage = `url(${seed})`;
+    const { stills } = placesMap3d;
+    const sharp = stills.get(src) || Object.assign(new Image(), { alt: "", draggable: false, decoding: "async", fetchPriority: "high" });
+    stills.delete(src);
+    if (!still.slug) sharp.onload = () => sharp.classList.add("is-there");
+    if (!sharp.src) sharp.src = src;
     picture.replaceChildren(sharp, ...[...picture.children].filter((el) => el !== still.sharp));
     still.sharp = sharp;
   }
@@ -1504,7 +1623,7 @@ function placesMapStillPlace() {
   placesMapWakePlace();
 }
 const placesMapStillTown = (still, slug) => {
-  const at = PLACES_MAP_STILLS[still.of][still.kind].towns[slug];
+  const at = still.slug ? null : PLACES_MAP_STILLS[still.of][still.kind].towns[slug];
   return at ? { x: still.x + at[0] * still.w, y: still.y + at[1] * still.h } : null;
 };
 // What the 2D map is showing: a town, or something somewhere in one.
@@ -1533,12 +1652,76 @@ function placesMapStillOver({ slug, detail }) {
 }
 const placesMapStillAt = ({ zoom, dx, dy }) => `translate(${dx}px, ${dy}px) scale(${zoom})`;
 
-// `at`: with no move, where the 3D forest is or has just been.
-function placesMapStillUp({ at = false } = {}) {
+// Where a town lies on what is there now, on the map or on the still picture of the forest, and how large against its own still picture.
+// Null where nothing has been there yet, or it is not a view that a town can come up out of.
+function placesMapStillFrom(still, was) {
+  const { x, y, w, h } = still.area;
+  const near = (from) => ({ x: clamp(from.x, x - w / 4, x + w * 1.25), y: clamp(from.y, y - h / 4, y + h * 1.25), zoom: clamp(from.zoom, ...PLACES_MAP_STILL_FROM) });
+  if (was) { const at = placesMapStillTown(was, still.slug); return at && near({ ...at, zoom: 0 }); }
+  const town = placesMap3d.seen && placesMapFlat() ? loadedTownBySlug(still.slug) : null;
+  if (!town) return null;
+  const [west, south, east, north] = town.bounds;
+  const dpr = pixelRatio();
+  const [a, b] = [[west, north], [east, south]].map((at) => worldToScreen(projectLonLat(...at)));
+  return near({ x: (a.x + b.x) / 2 / dpr, y: (a.y + b.y) / 2 / dpr, zoom: (b.x - a.x) / dpr / (still.land[2] - still.land[0]) });
+}
+// The foot of a town's picture that it springs up from: a little below the middle of its land.
+const placesMapStillFoot = ({ land: [x0, y0, x1, y1] }) => ({ x: (x0 + x1) / 2, y: y0 + (y1 - y0) * 0.62 });
+// How it lies on its way: `size` and `height` are 1 at the end, and `way` how much of the way there is left.
+function placesMapStillLies(still, from, { size, height, way }) {
+  const foot = placesMapStillFoot(still);
+  return `translate(${from ? (from.x - still.x - foot.x) * way : 0}px, ${from ? (from.y - still.y - foot.y) * way : 0}px) scale(${size}, ${size * height})`;
+}
+// A spring that has come to rest at 1: past it once by `over`, and back.
+const placesMapSpring = (t, over) => (t >= 1 ? 1 : 1 - Math.exp(Math.log(over) * t * 2.3) * Math.cos(Math.PI * t * 2.3));
+// It springs up once it has arrived. With nothing there before it, in its place.
+function placesMapStillRise(still, was) {
+  const picture = still.el.firstElementChild;
+  const from = prefersReducedMotion() ? null : placesMapStillFrom(still, was);
+  const foot = placesMapStillFoot(still);
+  picture.style.transformOrigin = `${foot.x}px ${foot.y}px`;
+  const rise = () => {
+    const s = placesMap3d;
+    if (s.still !== still || still.going || s.mode !== "hidden") return;
+    still.there = true;
+    still.el.classList.add("is-up");
+    if (prefersReducedMotion()) return;
+    still.up = performance.now() + PLACES_MAP_STILL_MS.town;
+    const steps = 28;
+    const zoom = from ? from.zoom : 0.86;
+    picture.animate(Array.from({ length: steps + 1 }, (_, i) => {
+      const t = i / steps;
+      const size = zoom + (1 - zoom) * placesMapSpring(t, 0.06);
+      const height = PLACES_MAP_STILL_FLAT + (1 - PLACES_MAP_STILL_FLAT) * placesMapSpring(t, 0.2);
+      return { transform: placesMapStillLies(still, from, { size, height, way: 1 - placesMapSpring(t, 0.04) }), opacity: Math.min(1, i / 4) };
+    }), { duration: PLACES_MAP_STILL_MS.town });
+  };
+  const { sharp } = still;
+  if (sharp.complete && sharp.naturalWidth) rise();
+  else placesMapArrives(sharp).then(rise, () => {});
+}
+// The panel has changed size: the picture goes where the live town is going to be now.
+function placesMapStillFollow() {
+  const { still } = placesMap3d;
+  if (!still.up || performance.now() < still.up || !placesMapMeasure()) return;
+  const { x, y, w } = still;
+  placesMapStillPlace();
+  if (prefersReducedMotion()) return;
+  const foot = placesMapStillFoot(still);
+  const picture = still.el.firstElementChild;
+  picture.style.transformOrigin = "0 0";
+  picture.animate([{ transform: `translate(${x - still.x}px, ${y - still.y}px) scale(${w / still.w})` }, { transform: "none" }], { duration: motionToken("--motion-base", 200), easing: "ease-out" })
+    .onfinish = () => { picture.style.transformOrigin = `${foot.x}px ${foot.y}px`; };
+}
+// `at`: with no move, where the 3D forest is or has just been. `town`: of that town, not of the forest.
+function placesMapStillUp({ at = false, town = null } = {}) {
   const s = placesMap3d;
-  if (s.still && !s.still.going) return;
+  // One of something else that is there stays under this one until this has covered it.
+  const was = placesMapStanding() ? s.still : null;
+  if (was && was.slug === town) return;
   if (s.failed || !map3dPreferenceOn() || !placesMapSupported()) return;
-  if (s.still) placesMapStillGone();
+  if (was) placesMapAwake();
+  else if (s.still) placesMapStillGone();
   const el = document.createElement("div");
   el.className = "places-map-still";
   el.setAttribute("aria-hidden", "true");
@@ -1546,16 +1729,20 @@ function placesMapStillUp({ at = false } = {}) {
   el.addEventListener("click", placesMapStillTap);
   // After a town or a place it is a way back, not the start of a visit, so there is no opening to follow.
   if (s.came && (s.came.slug || s.came.detail)) s.opened = true;
-  s.still = { el, going: false, src: "", of: !at && placesMapOpens() ? "land" : "forest" };
-  placesMapStage().prepend(el);
+  s.still = { el, going: false, src: "", slug: town, of: town ? "town" : !at && placesMapOpens() ? "land" : "forest", up: 0 };
+  if (was) was.el.after(el);
+  else placesMapStage().prepend(el);
   placesMapStillPlace();
   placesMapAsk();
   // Under the live forest it only waits for the page to come back.
-  if (s.mode !== "forest") placesMapWake();
+  if (s.mode !== "forest" && !town) placesMapWake();
   placesMapMark(s.mode === "forest" ? "forest" : "hidden");
+  const covers = () => was && was.el.remove();
+  if (at || prefersReducedMotion() || !(was || (state.dataLoaded && els.canvas.width))) covers();
+  else el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: PLACES_MAP_STILL_MS.seen }).onfinish = covers;
+  if (town) { placesMapStillRise(s.still, was); return; }
   if (at || prefersReducedMotion()) return;
   const from = s.came && state.dataLoaded && loadedTowns() ? placesMapStillOver(s.came) : null;
-  if (state.dataLoaded && els.canvas.width) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: PLACES_MAP_STILL_MS.seen });
   if (!from) return;
   const picture = el.firstElementChild;
   picture.style.transformOrigin = from.origin;
@@ -1579,12 +1766,17 @@ function placesMapStillOff(screen) {
   placesMapPaint();
   if (s.mode === "hidden") placesMapMark("hidden");
   const picture = still.el.firstElementChild;
-  const into = !s.failed && screen !== "forest" ? placesMapStillOver(placesMapHere()) : null;
+  // A town's goes down flat into its place on that map.
+  if (still.slug && !prefersReducedMotion()) {
+    const from = placesMapStillFrom(still);
+    if (from) picture.animate([{}, { transform: placesMapStillLies(still, from, { size: from.zoom, height: PLACES_MAP_STILL_FLAT, way: 1 }) }], { duration: PLACES_MAP_STILL_MS.off, easing: "cubic-bezier(0.5, 0, 0.2, 1)", fill: "forwards" });
+  }
+  const into = !s.failed && screen !== "forest" && !still.slug ? placesMapStillOver(placesMapHere()) : null;
   if (into) {
     picture.style.transformOrigin = into.origin;
     picture.animate([{ transform: placesMapStillAt({ zoom: 1, dx: 0, dy: 0 }) }, { transform: placesMapStillAt(into) }], { duration: PLACES_MAP_STILL_MS.off, easing: "cubic-bezier(0.5, 0, 0.2, 1)", fill: "forwards" });
   }
-  const fade = still.el.animate([{ opacity: 1 }, { opacity: 1, offset: into ? 0.35 : 0 }, { opacity: 0 }], { duration: prefersReducedMotion() ? 0 : PLACES_MAP_STILL_MS.off, fill: "forwards" });
+  const fade = still.el.animate([{ opacity: 1 }, { opacity: 1, offset: into ? 0.35 : still.slug ? 0.15 : 0 }, { opacity: 0 }], { duration: prefersReducedMotion() ? 0 : PLACES_MAP_STILL_MS.off, fill: "forwards" });
   fade.onfinish = () => { if (s.still === still) placesMapStillGone(); };
   requestDraw();
 }
@@ -1595,7 +1787,7 @@ function placesMapStillUnder() {
   const wait = () => {
     const s = placesMap3d;
     if (s.still !== still || still.going) return;
-    if (s.map && s.mode === "forest" && s.map.covering) placesMapStillGone();
+    if (s.map && placesMapRaised(s.mode) && s.map.covering) placesMapStillGone();
     else requestAnimationFrame(wait);
   };
   wait();
@@ -1610,12 +1802,17 @@ function placesMapStillGone() {
   placesMapSchedule();
 }
 function placesMapStillTap(event) {
+  const town = placesMapStillTownAt(event);
+  if (town) placesMapOpenTown(town);
+}
+// The town that is there on the still picture of the forest, or null.
+function placesMapStillTownAt(event) {
   const { still } = placesMap3d;
-  if (!placesMapStanding() || !state.dataLoaded || !loadedTowns()) return;
+  if (!placesMapStanding() || still.slug || !state.dataLoaded || !loadedTowns()) return null;
   const box = placesMapStage().getBoundingClientRect();
   const from = (slug) => { const at = placesMapStillTown(still, slug); return Math.hypot(at.x + box.left - event.clientX, at.y + box.top - event.clientY); };
   const [nearest] = Object.keys(PLACES_MAP_STILLS[still.of][still.kind].towns).filter((slug) => loadedTownBySlug(slug)).sort((a, b) => from(a) - from(b));
-  if (nearest && from(nearest) < still.h * PLACES_MAP_STILL_REACH) placesMapOpenTown(nearest);
+  return nearest && from(nearest) < still.h * PLACES_MAP_STILL_REACH ? nearest : null;
 }
 
 // stills:start (written by scripts/render-places-map-stills.js; do not edit)
@@ -1660,9 +1857,33 @@ const PLACES_MAP_STILLS = {
       dark: {"tone":"#252f37","seed":"data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAAAwBQCdASokACoAPtFcpUyoLieiKrqsAcAaCWcA0nATO2zLJzpQ8UzLDuEu6DQxA4FWAAD+7reZnTt09l87tF8zTShH72lQzx/unDjnjNW2yMOAAxqX2g1F4oICvl8T6Hp0gU8pPAA="},
     },
   },
+  // width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night
+  town: {
+    "loughton": {"phone":[500,464,48.8,48.4,451.2,415.4,69.6,"#d9e2c8","#3b4a59"],"wide":[1316,1162,127.3,127,1188.7,1035,180.2,"#dbe4cc","#364452"]},
+    "epping": {"phone":[558,487,53.6,54.4,504.4,432.5,86.5,"#dae2cc","#354250"],"wide":[1316,1130,127,127.9,1189,1002.1,203.8,"#dfe7d2","#333f4b"]},
+    "buckhurst-hill": {"phone":[584,504,56.5,56.2,527.5,447.8,101.4,"#d5dec5","#3a4858"],"wide":[1316,1156,127,127.8,1189,1028.2,265,"#dbe4cd","#354350"]},
+    "theydon-bois": {"phone":[606,489,58.9,58.1,547.1,430.5,84.5,"#dbe4cb","#3a4857"],"wide":[1316,1042,127,127.8,1189,914.2,184.5,"#dee6cf","#374452"]},
+    "chingford": {"phone":[382,441,37.3,36.8,344.7,404.4,58.6,"#d9e0c8","#3b4959"],"wide":[1028,1158,99.1,100,928.9,1058,179.5,"#dce4cd","#374553"]},
+    "woodford": {"phone":[364,440,35.2,35.4,328.8,404.5,58.5,"#d7dfc7","#3b4959"],"wide":[986,1148,95.3,95.1,890.7,1052.9,156.4,"#dee5cd","#384653"]},
+    "wanstead": {"phone":[616,482,60,60,556,422.2,88.8,"#dbe3c8","#3c4b59"],"wide":[1316,1026,127,127.3,1189,898.7,190,"#dce4cb","#384653"]},
+    "leytonstone": {"phone":[286,428,27.5,27.5,258.5,400.5,54.5,"#d9e0c7","#3b4957"],"wide":[782,1110,75.7,76,706.3,1034,146.8,"#dce3cc","#374350"]},
+    "walthamstow": {"phone":[576,480,55.8,55.5,520.2,424.5,78.5,"#e0e6cc","#3d4c5b"],"wide":[1316,1070,127.5,127.1,1188.5,942.9,178.8,"#dfe6cd","#394654"]},
+    "leyton": {"phone":[598,492,57.8,58.2,540.2,434.5,88.5,"#dee5cb","#3c4a59"],"wide":[1316,1062,127.1,127.4,1188.9,934.6,193.7,"#e1e8d0","#384553"]},
+    "waltham-abbey": {"phone":[478,457,46.1,46.3,431.9,410.4,64.6,"#dce4cc","#374552"],"wide":[1212,1182,117.6,117,1094.4,1065,165.4,"#dde6d0","#33404c"]},
+    "high-beach": {"phone":[402,437,39,39,363,398.4,52.6,"#dee6cd","#3a4957"],"wide":[1048,1137,101.6,101.8,946.4,1035.4,137.6,"#dee6cf","#364451"]},
+  },
 };
 // stills:end
 
+// The homepage had its own 3D forest up when the reader chose Places or a town there: there is nothing to find out about this device first.
+try {
+  if (sessionStorage.getItem("ff-from-forest") !== null) {
+    sessionStorage.removeItem("ff-from-forest");
+    if (!(navigator.connection && navigator.connection.saveData)) placesMap3d.supported = true;
+  }
+} catch { /* no storage: it is found out */ }
+// A visit that begins at a town's page: the still picture of that town.
+if (typeof document !== "undefined" && typeof onTownsPage === "function" && document.getElementById("placesMapStage") && placesMapStillAddress() && map3dPreferenceOn() && placesMapSupported()) placesMapStillAhead(placesMapStillAddress());
 // A visit that begins at Places: what the forest begins on is on its way before the rest of the app is, its still picture first. On
 // a phone there is only one that it can be.
 if (typeof document !== "undefined" && typeof fetch === "function" && typeof onTownsPage === "function" && document.getElementById("placesMapStage") && onTownsPage() && map3dPreferenceOn() && placesMapSupported()) {

@@ -26,6 +26,7 @@ function element(animations) {
     setAttribute() {},
     append(child) { el.children.push(child); child.parent = el; },
     prepend(child) { el.children.unshift(child); child.parent = el; },
+    after(child) { const { children } = el.parent; children.splice(children.indexOf(el) + 1, 0, child); child.parent = el.parent; },
     replaceChildren(...children) { el.children = children; },
     remove() { el.parent.children = el.parent.children.filter((child) => child !== el); },
     addEventListener(type, run) { el.runs[type] = run; },
@@ -489,42 +490,40 @@ test("a town page opened directly comes up in 3D by itself, and the forest is ne
   const app = harness();
   await app.show("/places/loughton/");
   assert.equal(app.stage.dataset.mode, "town");
-  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]]);
+  assert.deepEqual(app.moved(), [["enter", { slug: "loughton", animate: false }]]);
   await app.wait();
   await app.settle();
   assert.deepEqual(app.calls.filter(([name]) => name === "prepare"), [["prepare", "town:loughton"]]);
   assert.equal(app.stage.dataset.mode, "town");
 });
 
-test("a town page whose map or panel has been used before its 3D is ready stays on the 2D map until the town is next opened", async () => {
-  for (const use of [(app) => { app.uses("pointerdown"); app.uses("pointerup"); }, (app) => app.uses("wheel"), (app) => { app.scroller.scrollTop = 40; app.uses("scroll"); }]) {
+test("a town that is still to be made has its own picture up from the start, whatever the reader does meanwhile, and the live town takes its place", async () => {
+  for (const use of [() => {}, (app) => { app.uses("pointerdown"); app.uses("pointerup"); }, (app) => app.uses("wheel"), (app) => { app.scroller.scrollTop = 40; app.uses("scroll"); }]) {
     const app = harness({ town: "later" });
     await app.show("/places/loughton/");
+    assert.equal(app.stage.dataset.mode, "still");
+    assert.match(app.stage.children[0].firstElementChild.children[0].src, /still\/town-loughton-phone-light\.webp$/);
+    // The 2D map under it is not painted, and its camera lands at once.
+    assert.equal(app.run("placesMapCovering()"), true);
+    assert.equal(app.run("placesMapSnap()"), true);
     use(app);
     app.arrive();
     await app.settle();
-    assert.deepEqual(app.moved(), []);
-    await app.show("/find/hall/");
-    await app.show("/places/loughton/");
-    assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]]);
+    assert.equal(app.stage.dataset.mode, "town");
+    assert.deepEqual(app.moved(), [["enter", { slug: "loughton", animate: false }]]);
   }
-  // A page that only came back to its top has not been scrolled.
-  const app = harness({ town: "later" });
-  await app.show("/places/loughton/");
-  app.uses("scroll");
-  app.arrive();
-  await app.settle();
-  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]]);
 });
 
-test("a town does not come up out of a 2D map that is still moving", async () => {
+test("a town that is made comes up at once out of the 2D map, though that is still moving or in the reader's hand", async () => {
   const app = harness();
+  await app.show("/places/");
+  await app.show("/nearby");
+  await app.land();
   app.context.state.viewportAnimationFrame = 7;
+  app.uses("pointerdown");
   await app.show("/places/loughton/");
-  assert.deepEqual(app.moved(), []);
-  app.context.state.viewportAnimationFrame = null;
-  await app.settle();
-  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]]);
+  assert.deepEqual(app.moved().at(-1), ["enter", { slug: "loughton" }]);
+  assert.equal(app.stage.dataset.mode, "town");
 });
 
 test("from a town page opened directly, Places is a still picture of the forest until the forest is there, which then comes in over it with no opening", async () => {
@@ -541,7 +540,7 @@ test("from a town page opened directly, Places is a still picture of the forest 
   app.arrive();
   await app.settle();
   assert.equal(app.stage.dataset.mode, "forest");
-  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }], ["hide", {}], ["open", { animate: false }]]);
+  assert.deepEqual(app.moved(), [["enter", { slug: "loughton", animate: false }], ["hide", {}], ["open", { animate: false }]]);
   await app.land();
   assert.deepEqual(app.stage.children, []);
 });
@@ -609,7 +608,7 @@ test("a category chosen on a raised town leaves the town where it is and puts it
 test("a category's own address comes up in 3D with its pins, and a group of them that can part no further is listed with the town still there", async () => {
   const app = harness();
   await app.show("/places/loughton/pubs/");
-  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]]);
+  assert.deepEqual(app.moved(), [["enter", { slug: "loughton", animate: false }]]);
   assert.equal(app.run("placesMapPinned()"), true);
   await app.land();
   // The app lists them on an address of its own.
@@ -617,7 +616,7 @@ test("a category's own address comes up in 3D with its pins, and a group of them
   app.context.state.clusterExpanded = group;
   app.context.goTo("/nearby");
   await app.settle();
-  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]], "it has not moved");
+  assert.deepEqual(app.moved(), [["enter", { slug: "loughton", animate: false }]], "it has not moved");
   assert.equal(app.stage.dataset.mode, "town");
   assert.equal(app.run("placesMapPinned()"), true);
   // One with a place off its land is for the 2D map, and so is any that was opened there.
@@ -1017,7 +1016,7 @@ test("what is tapped on a raised town opens as its own page, and its trees as th
     [{ kind: "place", link: "/find/hall/" }, ["navigate", "/find/hall/"], ["drop", { link: "/find/hall/" }]],
     [{ kind: "cow", serial: "C 1" }, ["navigate", "/nearby#cow=C%201"], ["drop", {}]],
     // Their pins come on to the town, which stays where it is.
-    [{ kind: "trees" }, ["chip", "/places/loughton/nearby/", "trees"], ["enter", { slug: "loughton" }]],
+    [{ kind: "trees" }, ["chip", "/places/loughton/nearby/", "trees"], ["enter", { slug: "loughton", animate: false }]],
   ]) {
     const app = harness();
     await app.show("/places/loughton/");
@@ -1154,17 +1153,21 @@ test("the words that the forest is growing come after a moment, change when it t
   assert.deepEqual(words(), []);
 });
 
-test("a town's own page says that the town is growing over its 2D map, until it comes up or the reader uses the map", async () => {
-  for (const touched of [false, true]) {
+test("a town's own page says that the town is growing until it is there, at once while its picture has not arrived and after some seconds over that", async () => {
+  for (const arrived of [false, true]) {
     const app = harness({ town: "later" });
     const words = () => app.stage.children.filter((el) => /map-wait-pill/.test(el.className) && !/is-going/.test(el.className)).map((el) => el.children[0].textContent || "");
-    await app.show("/places/loughton/");
+    app.context.goTo("/places/loughton/");
+    app.run("placesMapStillUp({ town: 'loughton' })");
+    if (arrived) app.run("placesMap3d.still.there = true");
+    // The app is at rest, and less than a second has passed.
     await app.settle();
+    assert.deepEqual(words(), [arrived ? "" : "Growing Loughton"]);
+    await app.wait();
     assert.deepEqual(words(), ["Growing Loughton"]);
-    if (touched) app.uses("wheel");
-    else app.arrive();
+    app.arrive();
     await app.settle();
-    assert.equal(app.stage.dataset.mode || "hidden", touched ? "hidden" : "town");
+    assert.equal(app.stage.dataset.mode, "town");
     assert.deepEqual(words(), []);
   }
 });

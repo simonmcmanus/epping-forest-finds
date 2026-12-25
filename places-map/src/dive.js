@@ -6,7 +6,8 @@
    the app's map. The pins are not part of that picture: the app puts them on it as the paint goes (`melted`). It follows one
    number, p, and a way in that is turned round halfway goes back along it.
    Out: the land lies under the app's map from the first frame, and is what is seen round its picture as the camera pulls
-   away. The picture melts as everything bounces up through it (`out`; map.js has the bouncing). */
+   away. The picture melts as everything bounces up through it (`out`; map.js has the bouncing). Up into one town (`rise`) that
+   is one quick leap: the camera sets off at full speed, and the picture has gone before it is seen as a sheet in open country. */
 import * as T from 'three';
 import { KX, clamp, cnv, ease, lerp, smooth, xy } from './util.js';
 
@@ -25,6 +26,12 @@ const TONES = [0.42, 0.88];
 const STAY = 0.88;
 /* its picture covers only what the app's camera will show: none of it is seen while the view is this many times as wide as that, and all of it from */
 const COVER = [1.22, 1.06];
+/* up into one town: how long it takes, how hard the camera brakes, by when it has leaned down, and the picture of the app's map goes between
+   these: how many times as much is in view as it covers */
+const RISE = 0.58;
+const LEAP = 2.8;
+const LEANT = 0.5;
+const COVERS = [1.05, 1.9];
 /* on the way out the picture of the app's map is all there until MELT and gone by GONE, and its softened edge is this much of it */
 const MELT = 0.06;
 const GONE = 0.5;
@@ -157,14 +164,15 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     going = { slug, mark: null, stay, p: 1, dir: 1, start: { ...view }, ready: true };
     sheet.visible = false;
   }
-  /* back up: `start` is where the camera ends */
-  function home() {
+  /* back up: `start` is where the camera ends. `rise`: into one town, from the app's map whatever that shows */
+  function home(rise = false) {
     if (!going || going.dir < 0) return;
     const half = going.p < 1;
     if (!half) copy();
     going.dir = -1;
     going.out = !half;
-    going.speed = half ? 1.3 : 1;
+    going.rise = rise && !half;
+    going.speed = half ? 1.3 : going.rise ? OUT / RISE : 1;
     going.back = above(held || drawn || here());
     if (!half) going.start = homeward();
     if (calm()) going.p = 0;
@@ -213,8 +221,8 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     const { p, start } = o;
     const yaw = Math.round(start.yaw / (2 * Math.PI)) * 2 * Math.PI;
     /* either way it sets off at once, and comes to rest softly */
-    const e = o.out ? 1 - ease(1 - p) : smooth(0, 0.1, p) * (1 - Math.pow(1 - p, GLIDE));
-    const t = o.out ? 1 - smooth(0, 0.9, 1 - p) : e;
+    const e = o.rise ? 1 - smooth(0, 0.12, 1 - p) * (1 - Math.pow(p, LEAP)) : o.out ? 1 - ease(1 - p) : smooth(0, 0.1, p) * (1 - Math.pow(1 - p, GLIDE));
+    const t = o.out ? 1 - smooth(0, o.rise ? LEANT : 0.9, 1 - p) : e;
     view.dist = start.dist * Math.pow(goal.dist / start.dist, e);
     view.x = lerp(start.x, goal.x, e);
     view.z = lerp(start.z, goal.z, e);
@@ -223,7 +231,9 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     view.pitch = lerp(start.pitch, goal.pitch, t);
     if (!held) return;
     if (o.out) {
-      const op = 1 - smooth(MELT, GONE, 1 - p);
+      const { w, h } = size();
+      const beside = Math.max(Math.abs(view.x - goal.x) / w, Math.abs(view.z - goal.z) / h) * goal.k;
+      const op = (1 - smooth(MELT, GONE, 1 - p)) * (o.rise ? 1 - smooth(...COVERS, view.dist / goal.dist + 2 * beside) : 1);
       lay(held, { lines: op, tones: op, small: 1, soft: SOFT * smooth(0, 0.12, 1 - p) });
       return;
     }
