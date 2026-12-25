@@ -30,12 +30,13 @@ export const crowns = (ppu, far) => Math.max(0.55, Math.pow(Math.max(1, ppu / fa
    picture at every distance */
 export const PICTURE = 6.5;
 
-/* From far off all the land is one painting with the houses, trees and streets on it (painting.js), as they are drawn live in this
-   view, on a phone and on a wider map: `ppu` pixels of the page to a map unit, two of the scene to each of those. `scale`: how many the painting
-   has itself. It is painted as seen from the camera's resting tilt */
+/* From far off all the land is one painting with the houses, trees and streets on it (painting.js), and the live town that is come nearer
+   to begins just as it is there. One for a phone and one for a wider map. `scale`: its own pixels to a map unit. `homes` and `trees`: how
+   far apart they are, and so how large. `roads`: the streets are as wide as with this many pixels of the page to a map unit. It is painted as
+   seen from the camera's resting tilt */
 export const PAINTED = [
-  { name: 'phone', ppu: 8, scale: 14, pitch: S.tilt + 0.08 },
-  { name: 'wide', ppu: 12, scale: 20, pitch: S.tilt },
+  { name: 'phone', scale: 14, pitch: S.tilt + 0.08, homes: 0.5, trees: 0.5, roads: 6 },
+  { name: 'wide', scale: 20, pitch: S.tilt, homes: 0.38, trees: 0.34, roads: 8.5 },
 ];
 
 /* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
@@ -43,9 +44,6 @@ export const PAINTED = [
    with a town or more in view */
 export const houseGap = (px, ppu) => clamp(6.6 / px, 0.043, clamp(3.3 / ppu, 0.5, 1));
 export const treeGap = (px, ppu) => clamp(8.2 / px, 0.25, clamp(4.1 / ppu, 0.7, 1.25));
-
-/* how far apart they are in the painting */
-export const spaced = ({ ppu }) => ({ homes: houseGap(ppu * 2, ppu), trees: treeGap(ppu * 2, ppu) });
 
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
 const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];

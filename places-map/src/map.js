@@ -549,7 +549,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* which painting of the land this screen has */
   const like = () => stature.PAINTED[phone() ? 0 : 1];
   /* how tall the live trees of a town's woods stand from far off, if they are there at all */
-  const crownOf = (t) => (t.near < 0.5 ? stature.treeSize(stature.spaced(like()).trees) : 0);
+  const crownOf = (t) => (t.near < 0.5 ? stature.treeSize(like().trees) : 0);
   /* what can stand in front of "You" */
   const things = () => [
     ...W.towns.flatMap((t) => t.wood.filter((q) => !q.flat).map((q) => ({ x: q.x, z: q.y, h: () => q.h * q.up * (1 - t.near), w: () => q.w * q.up * (1 - t.near), lift: () => heightOf(t) }))),
@@ -749,7 +749,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* the ground along the opening's way, before it begins */
   async function path(at) {
     const scale = Math.min(FINEST, Math.sqrt((PATCH[phone() ? 0 : 1] * OPENING.share) / ((at[2] - at[0]) * (at[3] - at[1]))));
-    const full = await paint(at, scale, { ppu: like().ppu });
+    const full = await paint(at, scale, { ppu: like().roads });
     dropNear();
     cover(near.box.value, at);
     Object.assign(near, { at, scale });
@@ -802,7 +802,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       .slice(0, LARGE)
       .map((m) => m.id);
     const want = [...seen];
-    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(Math.min(stature.spaced(like()).trees, stature.treeGap(k, ppuNow()))), COW_TALL * stature.cow(ppuNow(), far, framed)];
+    const [trees, cows] = [W.townOf([view.x, view.z])?.near > 0.5 ? 0.45 : stature.treeSize(Math.min(like().trees, stature.treeGap(k, ppuNow()))), COW_TALL * stature.cow(ppuNow(), far, framed)];
     if (trees * k > (SIZES.trees[1] / 2) * 1.2) want.push('trees');
     if (W.herds.length && cows * k > (SIZES.cows[1] / 3) * 1.2) want.push('cows');
     large = [...seen, ...large.filter((id) => !seen.includes(id))];

@@ -109,7 +109,7 @@ function settled({ across, down, at }, colour) {
 }
 
 /* `g` is in map units already. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
-export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
+export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced }) {
   const { homes: h, trees: w, shapes, ways, areas } = plan;
   const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
   const ring = (p) => {
@@ -193,7 +193,8 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
     }
   };
   /* 1 when the whole town is in view, and its small streets, gardens and shadows are to be quieter; 0 from near */
-  const calm = rows(houseGap(shown, ppu));
+  const gap = spaced?.homes || houseGap(shown, ppu);
+  const calm = rows(gap);
   /* every garden, in greens of its own; from far off they are all one soft green, for the pale streets to show against */
   const greens = ['#ccd79a', '#bdd083', '#d5d9a8', '#b4c97b'].map((c) => [mixed(c, '#ccd094', calm * 0.88), []]);
   for (let i = 0; i < h.n && !plan.built; i++) if (on(h.y[i] - 0.4, h.y[i] + 0.4) && h.x[i] > sides[0] - 0.4 && h.x[i] < sides[1] + 0.4) greens[Math.floor(rnd(h.y[i], h.x[i]) * 4)][1].push(i);
@@ -326,7 +327,6 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
     }
 
   /* ---------- what falls on it: the shadows of the houses and the trees as they are drawn from this far off ---------- */
-  const gap = houseGap(shown, ppu);
   const out = [0, 0, 0, 0];
   /* a few hundred at a time */
   const some = async () => {
@@ -355,7 +355,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn }) {
   }
   g.fill();
   await turn();
-  const apart = treeGap(shown, ppu);
+  const apart = spaced?.trees || treeGap(shown, ppu);
   const r = treeSize(apart) * 0.27;
   g.fillStyle = `rgba(22,40,20,${0.3 - 0.08 * calm})`;
   g.beginPath();

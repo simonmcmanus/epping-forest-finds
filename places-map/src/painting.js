@@ -30,7 +30,8 @@ function seenFrom(cam, pitch, [a, b, c, d]) {
 
 /* `index`: which of PAINTED. The answer is a canvas with all of PAD on it */
 export async function painting({ index, base, tile = 660, over = 2 }) {
-  const { ppu, scale, pitch } = PAINTED[index];
+  const like = PAINTED[index];
+  const { scale, pitch, roads } = like;
   const W = buildWorld();
   const turn = async () => {};
   turn.along = turn;
@@ -70,7 +71,7 @@ export async function painting({ index, base, tile = 660, over = 2 }) {
       return [[-w, up * 0.6], [w, up * 0.6], [0, up], [-w * 0.7, up * 0.9], [w * 0.7, up * 0.9]].every(([a, b]) => W.townOf([x + a - b * kx, y - b * kz]) === t);
     };
     await close.build(t, turn);
-    close.show(t, { there: 1, ppu, dpr: 2, lean: 0.55, tall: 1, breeze: false, clump: 1, slim: RAILS, like: PAINTED[index] });
+    close.show(t, { there: 1, ppu: roads, dpr: 1, lean: 0.55, tall: 1, breeze: false, clump: 1, slim: RAILS, like });
     for (const o of Object.values(t.fine)) if (o.isObject3D) o.frustumCulled = false;
     const { material: m, geometry: g } = t.fine.trees;
     m.fragmentShader = m.fragmentShader.replace('gl_FragColor=vec4(k,c.a);', `gl_FragColor=vec4(k/vec3(${E.map((v) => v.toFixed(5)).join()}),c.a);`);
@@ -96,7 +97,7 @@ export async function painting({ index, base, tile = 660, over = 2 }) {
       if (!W.towns.some((t) => t.box[2] > area[0] && t.box[0] < area[2] && t.box[3] > area[1] && t.box[1] < area[3])) continue;
       const floor = cnv(tile * over, tile * over);
       const f = floor.getContext('2d');
-      await ground(W, { area, scale: (tile * over) / (area[2] - area[0]), brush, turn, ppu, slim: 0, deepest: tile * over }, (c, top) => f.drawImage(c, 0, top));
+      await ground(W, { area, scale: (tile * over) / (area[2] - area[0]), brush, turn, ppu: roads, apart: like, slim: 0, deepest: tile * over }, (c, top) => f.drawImage(c, 0, top));
       const map = new T.CanvasTexture(floor);
       map.colorSpace = T.SRGBColorSpace;
       under.map = map;

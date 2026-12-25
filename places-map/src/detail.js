@@ -7,7 +7,7 @@ import { GONE } from './pace.js';
 import { S } from './settings.js';
 import { KINDS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
-import { houseGap, kerb, least, rows, spaced, treeGap, treeSize } from './stature.js';
+import { houseGap, kerb, least, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
 import { box, distLine, inPoly, rnd, smooth } from './util.js';
 
@@ -491,27 +491,27 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
        neighbours come up between. `ppu`: pixels of the page to a map unit, `dpr` pixels of the scene to one of those, `tall`
        how much of the town has come up */
     show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like }) {
-      const [f, first] = [t.fine, t.far];
-      if (!f && !first) return;
+      const [f, wood] = [t.fine, t.far];
+      if (!f && !wood) return;
       const on = tall > 0.01 && clump > 0;
       const fine = !!f && there > 0.004;
       const px = ppu * dpr;
       for (const k of ['homes', 'large', 'trees']) if (f) f[k].visible = on && fine;
       if (f) f.lit.visible = on && fine && dusk.value > 0.01;
-      if (first) first.trees.visible = on && !fine;
+      if (wood) wood.trees.visible = on && !fine;
       t.drawn = null;
       if (!on) return;
-      const least1 = spaced(like);
-      const gap = Math.min(houseGap(px, ppu), least1.homes);
-      const apart = fine ? Math.min(treeGap(px, ppu), least1.trees) : least1.trees;
-      const u = (fine ? f : first).trees.material.uniforms;
+      const from = (first, now) => first * Math.pow(Math.min(1, now / first), fine ? there : 0);
+      const gap = from(like.homes, houseGap(px, ppu));
+      const apart = from(like.trees, treeGap(px, ppu));
+      const u = (fine ? f : wood).trees.material.uniforms;
       u.grow.value = tall * clump;
       u.apart.value = apart;
       u.bulk.value = treeSize(apart);
       u.lean.value = lean;
       u.sway.value = breeze ? S.sway * 0.8 : 0;
       if (!fine) return;
-      const near = Math.max(ppu, like.ppu);
+      const near = like.roads * Math.pow(Math.max(1, ppu / like.roads), there);
       const { shared } = t;
       shared.gap.value = gap;
       shared.bed.value = BED * slim + gap * 0.25;
