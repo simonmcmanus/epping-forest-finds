@@ -20,7 +20,9 @@ const KICK = 3;
 const SINK = [0.03, 0.32];
 const GLIDE = 3.4;
 const LINES = [0.3, 0.62];
-const TONES = [0.42, 0.95];
+const TONES = [0.42, 0.88];
+/* with the town's small things staying on over the app's map it is there a little sooner, less than a pixel short: its pins come up behind those */
+const STAY = 0.88;
 /* its picture covers only what the app's camera will show: none of it is seen while the view is this many times as wide as that, and all of it from */
 const COVER = [1.22, 1.06];
 /* on the way out the picture of the app's map is all there until MELT and gone by GONE, and its softened edge is this much of it */
@@ -191,6 +193,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     else {
       o.p = clamp(o.p + (o.dir * dt * (o.speed || 1)) / (o.dir > 0 ? IN : OUT), 0, 1);
       if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, LINES[0]);
+      if (o.dir > 0 && o.stay && o.p >= STAY) o.p = 1;
     }
     if (o.dir < 0 && o.p <= 0) {
       Object.assign(view, o.start);

@@ -67,7 +67,7 @@ const placesMap3d = {
   // that has just been opened keeps its pin until the town has fallen into the 2D map.
   pinned: false, dropAt: 0, choice: "", old: null, held: false,
   // On the way down into the 2D map: { markers }, its own pins. They are not in the picture of it that the land turns into, but
-  // come up over that, upright, where it has them.
+  // come up over that, upright, where it has them; under a town's small buildings only once the 2D map itself is there.
   landing: null,
   // The choice that the pins the 2D map last painted were of.
   flat: "",
@@ -210,7 +210,7 @@ function placesMapSync({ rising = false } = {}) {
       const landed = s.map.drop({ slug, stay: true });
       placesMapMove(landed);
       const { move } = s;
-      const there = () => { if (move === s.move) placesMapLanded(); };
+      const there = () => { if (move === s.move) placesMapLanded({ there: true }); };
       Promise.resolve(landed).then(there, there);
       return;
     }
@@ -336,7 +336,7 @@ function placesMapBare() { return Boolean(placesMap3d.landing); }
 // Those pins where they are now, or null while they are still to come.
 function placesMapLandingPins() {
   const s = placesMap3d;
-  if (!s.landing || !s.map) return null;
+  if (!s.landing || !s.map || s.mode !== "falling") return null;
   if (!s.dropAt) {
     if (s.map.melted < PLACES_MAP_LANDING_AT) return null;
     s.dropAt = performance.now();
@@ -345,9 +345,10 @@ function placesMapLandingPins() {
   return s.landing.markers;
 }
 // The 2D map is there, and its pins are its own again: any that are still coming down go on doing so on it.
-function placesMapLanded() {
+function placesMapLanded({ there = false } = {}) {
   const s = placesMap3d;
   if (!s.landing) return;
+  if (there && !s.dropAt) s.dropAt = performance.now();
   s.landing = null;
   placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
   requestDraw();
@@ -401,8 +402,8 @@ function placesMapPinsGone() {
 // with ones that are going.
 function placesMapPinned() { return placesMap3d.pinned && Boolean(placesMap3d.map); }
 function placesMapPinsOver() {
-  const { map, pinned, old, held, landing } = placesMap3d;
-  return Boolean(map) && (pinned || held || Boolean(old) || Boolean(landing));
+  const { map, mode, pinned, old, held, landing } = placesMap3d;
+  return Boolean(map) && (pinned || held || Boolean(old) || (Boolean(landing) && mode === "falling"));
 }
 // The pins that are going, where they are now, and how much of them there still is.
 function placesMapOldPins() {

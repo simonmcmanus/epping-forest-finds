@@ -1732,7 +1732,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (Math.abs(t.huge - 1 + there1) > 0.001) stir = 1;
       close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), roofs: falling ? ROOFS : 0, breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), like: like(), giant: stature.giants(ppu, held) });
       if (t.grazed) t.grazed.near.value = t.near;
-      u.grow.value = (near || grown) * coarse * (clear ? 1 : stature.crowns(ppu, far));
+      u.grow.value = (near || grown) * coarse * lerp(stature.crowns(ppu, far), 1, near ? dive.settled : 0);
       u.keep.value = keep(k);
       if (clear) for (const q of t.uniforms) q.dim.value = 0;
       show(t.trees, (near > 0 || grown > 0.01) && coarse > 0.01);
