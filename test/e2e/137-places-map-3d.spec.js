@@ -901,9 +901,10 @@ test.describe("The 3D Places map in the reader's hands", () => {
       expect(now.apart, `frame ${i + 1}`).toBeLessThanOrEqual(inward[i].apart);
       expect(now.apart / inward[i].apart, `frame ${i + 1}: from ${inward[i].apart} to ${now.apart}`).toBeGreaterThan(0.85);
     });
-    // From nearer still there are more of them between.
-    await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 3);
-    const nearer = await frames(300, (now) => !now.moving);
+    // From nearer still, once the camera has landed, there are more of them between.
+    await frames(300, (now) => !now.moving);
+    await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 8);
+    const nearer = await frames(300, (now) => !now.moving && now.houses > inward.at(-1).houses);
     expect(nearer.at(-1).houses).toBeGreaterThan(inward.at(-1).houses * 1.5);
     nearer.slice(1).forEach((now, i) => expect(now.houses, `frame ${i + 1} nearer`).toBeGreaterThanOrEqual(nearer[i].houses));
     await page.evaluate(() => history.back());
