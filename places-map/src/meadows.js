@@ -45,7 +45,8 @@ export function meadows(W) {
       let near = null;
       let d = 1e9;
       for (const q of places) {
-        const e = far(q.at, targets[i]);
+        /* as the view has it, or a herd would stand in a column: there is more room up it than across */
+        const e = Math.hypot((q.v[0] - view(...targets[i])[0]) / ACROSS, (q.v[1] - view(...targets[i])[1]) / DOWN);
         if (e < d && !cows.some((o) => close(o.v, q.v, size * Math.min(share, o.share)))) [near, d] = [q, e];
       }
       if (!near) break;
@@ -84,8 +85,8 @@ export function meadows(W) {
       for (const loose of [LOOSE, 1]) {
         const cows = [];
         const few = put(cows, reach, targets.slice(0, FEW), size * loose, 1);
-        /* rather large than many, once there are enough of them, and as near to their collars as that allows */
-        const score = size * (0.3 + 0.7 * Math.min(1, few / least)) * (1 + 0.12 * Math.max(0, few - least)) * (loose > 1 && few >= least ? 1.15 : 1) - d * 0.1;
+        /* large, but not so large that a herd is only a few in a row, and as near to their collars as that allows */
+        const score = Math.pow(size, 0.8) * (0.3 + 0.7 * Math.min(1, few / least)) * (1 + 0.15 * Math.max(0, few - least)) * (loose > 1 && few >= least ? 1.15 : 1) - d * 0.1;
         if (few && (!best || score > best.score)) best = { at, cows, reach, few, score, size };
       }
     }
@@ -97,8 +98,8 @@ export function meadows(W) {
     const f = fieldFor(h.ring);
     if (!f) return null;
     const c = f.at || h.c;
-    /* with no collars they stand anyhow round the middle of it */
-    const targets = h.cows.length ? h.cows.map((q) => [c[0] + q[0] - h.c[0], c[1] + q[1] - h.c[1]]) : Array.from({ length: h.n }, (_, i) => [c[0] + Math.cos((i + 1) * 2.4) * Math.sqrt(i + 1) * 0.9, c[1] + Math.sin((i + 1) * 2.4) * Math.sqrt(i + 1) * 0.6]);
+    /* with no collars, or on a field that only stands for theirs, they stand anyhow round the middle of it */
+    const targets = h.cows.length && !f.at ? h.cows : Array.from({ length: h.n }, (_, i) => [c[0] + Math.cos((i + 1) * 2.4) * Math.sqrt(i + 1) * 0.9, c[1] + Math.sin((i + 1) * 2.4) * Math.sqrt(i + 1) * 0.6]);
     let best = null;
     for (const size of SIZES) {
       if (best && best.size > size && best.score > size * 1.6) break;

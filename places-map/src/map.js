@@ -2162,6 +2162,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
   };
   listeners.pointercancel = listeners.pointerup;
+  /* a trackpad's pinch, which is no wheel in Safari but three events of its own */
+  for (const [type, is] of [['gesturestart', { starts: true }], ['gesturechange', {}], ['gestureend', { over: true }]])
+    listeners[type] = (e) => {
+      e.preventDefault();
+      if (live()) takeOver();
+      if (!live() || !settledIn()) return;
+      const { left, top } = canvas.getBoundingClientRect();
+      if (grip.pinched(e.clientX - left, e.clientY - top, e.scale, ((e.rotation || 0) * Math.PI) / 180, is)) api.home();
+    };
   const hears = Object.entries(listeners).map(([n, f]) => [
     n,
     (e) => {
@@ -2169,7 +2178,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       changed();
     },
   ]);
-  for (const [n, f] of hears) canvas.addEventListener(n, f, { passive: n !== 'wheel' && n !== 'contextmenu' });
+  for (const [n, f] of hears) canvas.addEventListener(n, f, { passive: !/^(wheel|contextmenu|gesture)/.test(n) });
 
   const glass = (on) => {
     canvas.style.pointerEvents = on ? 'none' : 'auto';
