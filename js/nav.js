@@ -3649,6 +3649,7 @@ function startFreePanPinch(kind, point, distance) {
       const live = state.freePanPinch;
       live.baseScale = state.viewport.scale;
       live.baseDistance = distance;
+      live.ratioBase = 1;
       live.world = focus.world;
       live.offset = { x: focus.at.x - point.x, y: focus.at.y - point.y };
     }
@@ -3669,7 +3670,7 @@ function startFreePanPinch(kind, point, distance) {
   if (!waiting) takeCameraForPinch();
 }
 
-// The pinch takes the camera, from the view on screen now and where the fingers landed, so the ground that is under them
+// The pinch takes the camera, from the view on screen now and the fingers' middle (pinch.from), so the ground under them
 // then stays under them.
 function takeCameraForPinch() {
   const pinch = state.freePanPinch;
@@ -3684,7 +3685,11 @@ function takeCameraForPinch() {
   beginPanLimitGesture();
   const focus = freePanZoomFocus(point);
   pinch.baseScale = state.viewport.scale;
-  if (pinch.gestureBaseScale != null) pinch.gestureBaseScale = pinch.baseScale;
+  if (pinch.gestureBaseScale != null) {
+    pinch.gestureBaseScale = pinch.baseScale;
+    // Safari's scale runs from its gesturestart, so it has the same slop to take off.
+    pinch.gestureRatioBase = pinch.ratioBase || 1;
+  }
   pinch.world = focus.world;
   // How far the fingers' middle sits from the point the zoom is anchored on (non-zero only on the fallback).
   pinch.offset = { x: focus.at.x - point.x, y: focus.at.y - point.y };
@@ -3698,14 +3703,30 @@ function freePanPinchMoved(pinch, ratio, point) {
   return moved > TOUCH_TAP_SLOP_PX || Math.abs(ratio - 1) * pinch.span > TOUCH_TAP_SLOP_PX;
 }
 
+// The slop a waiting pinch crossed told it from a resting hand, so it is not then zoomed or panned in one step: only
+// what is past it applies, as with a finger drag. A pinch that has also carried its middle past the slop keeps the
+// anchor where it landed.
+function spendPinchSlop(pinch, ratio, point) {
+  const grown = (ratio - 1) * pinch.span;
+  const pinched = Math.abs(grown) > TOUCH_TAP_SLOP_PX;
+  pinch.ratioBase = pinched ? 1 + (Math.sign(grown) * TOUCH_TAP_SLOP_PX) / pinch.span : ratio;
+  const dx = point.x - pinch.from.x;
+  const dy = point.y - pinch.from.y;
+  const carried = Math.hypot(dx, dy);
+  const reach = TOUCH_TAP_SLOP_PX * pixelRatio();
+  if (carried <= reach) pinch.from = point;
+  else if (!pinched) pinch.from = { x: pinch.from.x + (dx / carried) * reach, y: pinch.from.y + (dy / carried) * reach };
+}
+
 function applyFreePanPinch(ratio, point) {
   const pinch = state.freePanPinch;
   if (!pinch || !(ratio > 0) || !Number.isFinite(ratio)) return;
   if (pinch.waiting) {
     if (!freePanPinchMoved(pinch, ratio, point)) return;
+    spendPinchSlop(pinch, ratio, point);
     takeCameraForPinch();
   }
-  const scale = clamp(pinch.baseScale * ratio, freePanScaleFloor(pinch.baseScale), freePanScaleCeiling(pinch.baseScale));
+  const scale = clamp(pinch.baseScale * (ratio / (pinch.ratioBase || 1)), freePanScaleFloor(pinch.baseScale), freePanScaleCeiling(pinch.baseScale));
   const to = viewportTranslationFor(pinch.world, { x: point.x + pinch.offset.x, y: point.y + pinch.offset.y }, scale);
   state.viewport.scale = scale;
   state.viewport.tx = to.tx;
@@ -3726,6 +3747,24 @@ function updateFreePanPinch() {
   const mid = currentPinchMidpoint();
   if (!pinch || pinch.kind !== "pointers" || distance == null || !mid || !pinch.baseDistance) return;
   applyFreePanPinch(distance / pinch.baseDistance, mid);
+}
+
+// The pinch is the first two fingers down. When one of them lifts with a third still on the map, it is measured afresh
+// from the new pair: against the old pair's spread, fingers that have not moved would read as a zoom.
+function rebaseFreePanPinch() {
+  const pinch = state.freePanPinch;
+  const distance = currentPinchDistance();
+  const mid = currentPinchMidpoint();
+  if (!pinch || pinch.kind !== "pointers" || !distance || !mid) return;
+  pinch.baseDistance = distance;
+  pinch.span = distance;
+  pinch.from = mid;
+  if (pinch.waiting) return;
+  // A pinch already zooming carries on from the view it has reached, about the new pair's middle.
+  const focus = freePanZoomFocus(mid);
+  pinch.world = focus.world;
+  pinch.offset = { x: focus.at.x - mid.x, y: focus.at.y - mid.y };
+  pinch.ratioBase = pinch.baseScale / state.viewport.scale;
 }
 
 function endFreePanPinch({ settle = true } = {}) {
@@ -4519,11 +4558,13 @@ function setupMapCanvasHandlers() {
   // Shared tail of pointerup/pointercancel. Whichever fingers are left on the glass decide what
   // happens next -- a gesture is only really over once state.activePointers is empty.
   function endMapPointer(event) {
+    const place = Array.from(state.activePointers.keys()).indexOf(event.pointerId);
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
     const wasRingPinch = state.pinchActive || _ringPinchEndedEarly;
     const pinchNeverMoved = Boolean(state.freePanPinch && state.freePanPinch.waiting);
     if (state.activePointers.size === 0) _ringPinchEndedEarly = false;
+    if (state.activePointers.size >= 2 && (place === 0 || place === 1)) rebaseFreePanPinch();
     if (state.activePointers.size < 2) {
       endNearbyRadiusPinch();
       // Only the pinch the pointers started: a Safari gesture pinch ends on its own gestureend (or its
@@ -4536,6 +4577,7 @@ function setupMapCanvasHandlers() {
           // watchdog, ends it.
           pinch.kind = "gesture";
           pinch.baseScale = pinch.gestureBaseScale;
+          pinch.ratioBase = pinch.gestureRatioBase || 1;
           armFreePanGestureWatchdog();
         } else endFreePanPinch();
       }
@@ -4663,7 +4705,10 @@ function setupMapCanvasHandlers() {
       if (live && live.kind === "gesture") armFreePanGestureWatchdog();
       // Remember where the camera was when Safari's gesture began (every gesturestart refreshes it): its `scale` is relative to that, and if the
       // browser then claims the touches (pointercancel) the gesture takes the pinch over from here.
-      else if (live) live.gestureBaseScale = state.viewport.scale;
+      else if (live) {
+        live.gestureBaseScale = state.viewport.scale;
+        live.gestureRatioBase = 1;
+      }
       return;
     }
     if (!zoomInputResizesNearbyRadius()) return;

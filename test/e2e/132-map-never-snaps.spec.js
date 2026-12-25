@@ -402,3 +402,82 @@ for (const { view, pitch } of COMPASS_VIEWS) {
     expect(moves, "one camera move").toBeLessThanOrEqual(1);
   });
 }
+
+// Two fingers that only rest on an open place leave the map following, so a pinch waits for them to move before it takes
+// the camera. The distance they cross to get there is not zoomed in one go once it does.
+for (const input of ["two fingers", "a Safari trackpad pinch"]) {
+  test(`pinching an open place apart with ${input} zooms from where it starts, with no jump`, async ({ page }) => {
+    await openFacing(page, PLACE);
+    const scales = await page.evaluate((kind) => {
+      els.canvas.setPointerCapture = () => {};
+      els.canvas.releasePointerCapture = () => {};
+      const rect = els.canvas.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height * 0.3;
+      const seen = [state.viewport.scale];
+      if (kind === "two fingers") {
+        const send = (type, id, clientX) => els.canvas.dispatchEvent(new PointerEvent(type, {
+          pointerId: id, pointerType: "touch", clientX, clientY: y, bubbles: true, cancelable: true,
+        }));
+        send("pointerdown", 6001, x - 75);
+        send("pointerdown", 6002, x + 75);
+        for (let i = 1; i <= 20; i += 1) {
+          send("pointermove", 6001, x - 75 - i);
+          send("pointermove", 6002, x + 75 + i);
+          seen.push(state.viewport.scale);
+        }
+        send("pointerup", 6001, x - 95);
+        send("pointerup", 6002, x + 95);
+      } else {
+        const send = (type, scale) => els.canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { scale, clientX: x, clientY: y }));
+        send("gesturestart", 1);
+        for (let i = 1; i <= 20; i += 1) {
+          send("gesturechange", 1 + i / 100);
+          seen.push(state.viewport.scale);
+        }
+        send("gestureend", 1.2);
+      }
+      return seen;
+    }, input);
+    const steps = scales.slice(1).map((scale, i) => Math.abs(Math.log(scale / scales[i])));
+    expect(Math.log(scales[scales.length - 1] / scales[0]), "the pinch zoomed the map").toBeGreaterThan(0.08);
+    expect(Math.max(...steps), "no one step jumps").toBeLessThan(0.03);
+  });
+}
+
+test("three fingers resting on an open place leave it following when one of the first two lifts", async ({ page }) => {
+  await openFacing(page, PLACE);
+  const seen = await page.evaluate(() => {
+    els.canvas.setPointerCapture = () => {};
+    els.canvas.releasePointerCapture = () => {};
+    const rect = els.canvas.getBoundingClientRect();
+    const send = (type, id, dx) => els.canvas.dispatchEvent(new PointerEvent(type, {
+      pointerId: id, pointerType: "touch", clientX: rect.left + rect.width / 2 + dx, clientY: rect.top + rect.height * 0.3,
+      bubbles: true, cancelable: true,
+    }));
+    const before = state.viewport.scale;
+    send("pointerdown", 6101, -20);
+    send("pointerdown", 6102, 20);
+    send("pointerdown", 6103, 140);
+    send("pointerup", 6101, -20);
+    // The jitter of a resting hand.
+    send("pointermove", 6102, 21);
+    send("pointermove", 6103, 141);
+    const resting = { freePan: state.freePan, zoomed: state.viewport.scale / before };
+    send("pointermove", 6103, 200);
+    const pinched = { freePan: state.freePan, zoomed: state.viewport.scale / before };
+    // Another finger down and one of the pair up, mid-pinch: the zoom carries on from where it is.
+    send("pointerdown", 6104, -100);
+    send("pointerup", 6102, 21);
+    send("pointermove", 6104, -101);
+    const swapped = state.viewport.scale / before;
+    send("pointerup", 6103, 200);
+    send("pointerup", 6104, -101);
+    return { resting, pinched, swapped };
+  });
+  expect(seen.resting.freePan, "resting fingers do not stop the map following").toBe(false);
+  expect(seen.resting.zoomed).toBeCloseTo(1, 5);
+  expect(seen.pinched.freePan, "the two still down can pinch").toBe(true);
+  expect(seen.pinched.zoomed).toBeGreaterThan(1.1);
+  expect(Math.abs(Math.log(seen.swapped / seen.pinched.zoomed)), "swapping a finger does not jump the zoom").toBeLessThan(0.03);
+});
