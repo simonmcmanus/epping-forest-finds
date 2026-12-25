@@ -35,9 +35,9 @@
   }
 
   // The arrivals, or null however it fails. Nothing about the reader goes with the request: no cookies and no page address.
-  async function fetchCentralArrivals({ fetch, signal }) {
+  async function fetchArrivals(url, { fetch, signal }) {
     try {
-      const response = await fetch(URL_CENTRAL, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
+      const response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
       if (!response.ok) return null;
       const arrivals = await response.json();
       return Array.isArray(arrivals) ? arrivals : null;
@@ -46,10 +46,17 @@
     }
   }
 
+  const fetchCentralArrivals = (options) => fetchArrivals(URL_CENTRAL, options);
+
   // `start` while the map is on screen, `stop` when it is not. `onTrains` is given the trains, or [] when there is nothing
-  // live to go by. Nothing is asked while the page is hidden or offline, or for a reader who saves data.
+  // live to go by. js/tfl-live-buses.js asks its own question with it (`url`, `read`, `every`, `good`). Nothing is asked while the page is hidden or offline, or for a reader who saves data.
   function poller({
     onTrains,
+    url = URL_CENTRAL,
+    read = estimate,
+    every = EVERY_MS,
+    flag = "__ffLiveTrainsOn",
+    good = () => true,
     fetch = (...args) => root.fetch(...args),
     now = () => Date.now(),
     setTimeout = (run, ms) => root.setTimeout(run, ms),
@@ -71,7 +78,7 @@
     };
     // An automated browser asks only when a test sets __ffLiveTrainsOn, so that screenshots do not move with the timetable.
     const may = () => wanted && document.visibilityState === "visible" && navigator.onLine !== false
-      && !(navigator.connection && navigator.connection.saveData) && (!navigator.webdriver || window.__ffLiveTrainsOn === true);
+      && !(navigator.connection && navigator.connection.saveData) && good(navigator.connection) && (!navigator.webdriver || window[flag] === true);
 
     function quiet() {
       if (round) round.abort();
@@ -83,11 +90,11 @@
       const mine = new AbortController();
       round = mine;
       const late = setTimeout(() => mine.abort(), GIVE_UP_MS);
-      const arrivals = await fetchCentralArrivals({ fetch, signal: mine.signal });
+      const arrivals = await fetchArrivals(url, { fetch, signal: mine.signal });
       clearTimeout(late);
       if (round !== mine) return;
-      tell(estimate(arrivals, now()));
-      timer = setTimeout(ask, EVERY_MS);
+      tell(read(arrivals, now()));
+      timer = setTimeout(ask, every);
     }
     function check() {
       if (!may()) {
@@ -117,7 +124,7 @@
     };
   }
 
-  const api = { estimate, fetchCentralArrivals, poller };
+  const api = { estimate, fetchArrivals, fetchCentralArrivals, poller };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.TflLiveTrains = api;
 })(typeof window !== "undefined" ? window : globalThis);

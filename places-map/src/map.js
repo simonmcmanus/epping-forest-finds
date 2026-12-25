@@ -14,6 +14,7 @@ import { banks, country, HAZE, lands, lights, nowhere, pasture, standing } from 
 import { railway } from './rails.js';
 import { trains } from './trains.js';
 import { targetsFor } from './live.js';
+import { busfleet } from './busfleet.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
@@ -343,6 +344,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let kitting = null;
   /* the real trains as the app last said, for when there are trains to steer */
   let real = [];
+  let realBuses = [];
   let brush = null;
   /* the signs at the ends of the lines */
   const ends = [];
@@ -367,6 +369,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return t ? heightOf(t) : 0;
     };
     const fleet = await trains({ W, scene, aniso, night, liftAt, heightOf, turn });
+    const buses = busfleet({ scene, W, groups, aniso, night, heightOf });
     const you = youMarker({
       aniso, calm, font, pr, cam, size, lean, dark: () => host.dark(),
       things: (p, t) => [...things().filter((q) => Math.hypot(q.x - p[0], q.z - p[1]) < 48), ...(t ? close1.round(t, p, 4) : [])],
@@ -402,12 +405,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       pointed: () => (dive.on || up ? null : hover || press),
     });
     /* onto the graphics card one a frame */
-    for (const t of [...beyond.textures, grain, cliff, ...rails.textures, ...fleet.textures, ...you.textures]) {
+    for (const t of [...beyond.textures, grain, cliff, ...rails.textures, ...fleet.textures, ...buses.textures, ...you.textures]) {
       await turn(true);
       R.initTexture(t);
     }
-    kit = { lamp, beyond, blocks, rails, sky, fleet, you, label };
+    kit = { lamp, beyond, blocks, rails, sky, fleet, buses, you, label };
     fleet.steer(targetsFor(W, real));
+    buses.steer(realBuses);
     nightWas = -1;
   }
   const base = () => (kitting ||= basics());
@@ -1616,7 +1620,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
   /* the railway, the clouds at its ends and the trains */
   function running(dt) {
-    const { rails, sky, fleet } = kit;
+    const { rails, sky, fleet, buses } = kit;
     /* a town's own share of this is in `stands` on the way out of the app's map */
     const there = dive.on ? 1 - dive.gone : 1;
     if (growth) bridge.y = FLAT * (1 - LAND.at(growth.t - OPENING.bridge));
@@ -1633,9 +1637,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       op.value = there * clouded * (!c.alone ? stands(c.town) * (up ? 1 : bridge.stand) : c.town === up ? smooth(0.4, 1, alone) : 0);
       show(c.mesh, op.value > 0);
     }
-    if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
+    if (!calm() && !(growth && growth.t < OPENING.trains[0])) {
+      fleet.drive(dt);
+      buses.drive(dt);
+    }
     const slim = slimOf(ppu);
-    fleet.place(() => there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(ppu, far, framed));
+    const out = there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
+    const big = stature.train(ppu, far, framed);
+    fleet.place(() => out, stands, slim, big);
+    buses.place(out, stands, big, slim, ppu);
     rails.narrow(slim, stature.mapped(ppu, far, framed));
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
@@ -2054,6 +2064,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     kit.lamp.set(night.value);
     kit.beyond.light(night.value);
     kit.fleet.light();
+    kit.buses.light();
   }
   let touched = 0;
   /* where the camera was in the last frame, and whether it had moved by then */
@@ -2915,6 +2926,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       real = list;
       kit?.fleet.steer(targetsFor(W, real));
     },
+    /* the real buses, as `busTargets` takes them (buses.js); none, and neither they nor their lines are drawn */
+    buses(list) {
+      realBuses = list;
+      kit?.buses.steer(list);
+    },
     /* off the screen, over the app's own next move. `link` is the page being opened: its building shrinks towards its pin */
     hide({ link } = {}) {
       reset();
@@ -3050,6 +3066,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         /* how far along the opening is, in seconds, or null once it is over or the reader has the camera */
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
+        buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],
         /* where the lines go off into a cloud */

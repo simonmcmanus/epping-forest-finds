@@ -305,6 +305,11 @@ export async function create(host) {
       map.live(list);
       touched();
     },
+    /* the real buses, [{ id, line, stop, seconds, way }] (js/tfl-live-buses.js) */
+    buses(list) {
+      map.buses(list);
+      touched();
+    },
     hit: (x, y) => map.hit(x, y),
     hover(x, y) {
       if (map.hover(x, y)) touched();

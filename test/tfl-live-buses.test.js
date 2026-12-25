@@ -1,0 +1,151 @@
+"use strict";
+// Live buses on the 3D Places map: the routes they are drawn on, what is read from TfL, when, and where each bus goes.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { engine, layout } = require("../scripts/build-places-map.js");
+
+const DATA = path.join(__dirname, "../places-map/data/bus-routes.json");
+const NOW = Date.parse("2026-12-28T10:00:00Z");
+const bus = () => require("../js/tfl-live-buses.js");
+let made = null;
+const map = () => (made ||= engine("buses.js"));
+
+// As TfL's /Line/{ids}/Arrivals answers, cut down to the fields that are read.
+const arrival = (vehicleId, naptanId, timeToStation, { lineId = "20", direction = "inbound", ago = 10 } = {}) => ({
+  vehicleId, naptanId, lineId, timeToStation, direction, timestamp: new Date(NOW - ago * 1000).toISOString(),
+});
+
+test("each bus is put at the next stop it is due at", () => {
+  const list = bus().estimate([
+    arrival("LX1", "B", 200), arrival("LX1", "A", 70), arrival("LX2", "C", 40, { direction: "outbound" }),
+    arrival("LX1", "D", 30, { lineId: "397", direction: "" }),
+  ], NOW);
+  assert.deepEqual(list, [
+    { id: "LX1", line: "20", stop: "A", seconds: 60, way: 0 },
+    { id: "LX2", line: "20", stop: "C", seconds: 30, way: 1 },
+    { id: "LX1", line: "397", stop: "D", seconds: 20, way: undefined },
+  ]);
+});
+
+test("an answer that makes no sense, or is more than two minutes old, shows no bus", () => {
+  const { estimate } = bus();
+  for (const bad of [null, {}, "oops", [null, {}, { vehicleId: "1" }]]) assert.deepEqual(estimate(bad, NOW), []);
+  assert.deepEqual(estimate([arrival("LX1", "A", 30, { ago: 121 })], NOW), []);
+});
+
+function setup({ onLine = true, connection = { saveData: false, effectiveType: "4g" }, visibility = "visible" } = {}) {
+  const asked = [];
+  const heard = [];
+  const listeners = {};
+  const listen = (type, run) => { (listeners[type] ||= new Set()).add(run); };
+  const unlisten = (type, run) => { listeners[type]?.delete(run); };
+  const world = {
+    document: { visibilityState: visibility, addEventListener: listen, removeEventListener: unlisten },
+    window: { addEventListener: listen, removeEventListener: unlisten },
+    navigator: { onLine, connection },
+  };
+  const poller = bus().poller({
+    ...world,
+    onBuses: (list) => heard.push(list.length),
+    fetch: async (url, options) => { asked.push({ url, options }); return { ok: true, json: async () => [arrival("LX1", "A", 30)] }; },
+    now: () => NOW,
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+  });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const emit = async (type) => { for (const run of [...(listeners[type] || [])]) run(); await settle(); };
+  return { poller, world, asked, heard, settle, emit };
+}
+
+test("TfL is asked once for all the routes while the map is on screen, sending nothing about the reader", async () => {
+  const t = setup();
+  t.poller.start();
+  await t.settle();
+  assert.equal(t.asked.length, 1);
+  assert.equal(t.asked[0].url, `https://api.tfl.gov.uk/Line/${bus().ROUTES.join(",")}/Arrivals`);
+  assert.equal(t.asked[0].options.credentials, "omit");
+  assert.equal(t.asked[0].options.referrerPolicy, "no-referrer");
+  assert.deepEqual(t.heard, [1]);
+  t.world.document.visibilityState = "hidden";
+  await t.emit("visibilitychange");
+  assert.deepEqual(t.heard, [1, 0]);
+});
+
+test("nothing is asked offline, when saving data, on a slow connection or in a hidden page", async () => {
+  for (const options of [{ onLine: false }, { connection: { saveData: true } }, { connection: { effectiveType: "3g" } }, { visibility: "hidden" }]) {
+    const t = setup(options);
+    t.poller.start();
+    await t.settle();
+    assert.equal(t.asked.length, 0, JSON.stringify(options));
+  }
+});
+
+test("the routes that are asked about are the ones the map has lines for, and their lines are small", () => {
+  const text = fs.readFileSync(DATA, "utf8");
+  assert.deepEqual(bus().ROUTES, JSON.parse(text).order);
+  assert.ok(Buffer.byteLength(text) < 150 * 1024, `${Buffer.byteLength(text)} bytes`);
+});
+
+test("every route line is on the land of the forest's towns, where a bus can be drawn", async () => {
+  const [{ ROUTES }, { towns }] = await Promise.all([map(), layout()]);
+  const off = [];
+  for (const route of ROUTES) {
+    assert.ok(route.pieces.length, `${route.line} has no line`);
+    assert.ok(route.stops.every((s, i) => !i || s.d >= route.stops[i - 1].d), `${route.line} has stops out of order`);
+    for (const { town, points } of route.pieces) {
+      const poly = towns.find((t) => t.slug === town).poly;
+      const xs = poly.filter((_, i) => !(i % 2)), ys = poly.filter((_, i) => i % 2);
+      for (const [x, y] of points)
+        if (x < Math.min(...xs) - 0.5 || x > Math.max(...xs) + 0.5 || y < Math.min(...ys) - 0.5 || y > Math.max(...ys) + 0.5) off.push([route.line, town, x, y]);
+    }
+  }
+  assert.deepEqual(off.slice(0, 5), []);
+});
+
+test("no route line cuts straight across the streets", async () => {
+  const { ROUTES } = await map();
+  // The longest straight run of road on any of them is under a kilometre (9 map units).
+  const long = ROUTES.flatMap((route) => route.pieces.flatMap(({ points }) =>
+    points.slice(1).map((p, i) => [route.line, Math.round(Math.hypot(p[0] - points[i][0], p[1] - points[i][1]))]).filter(([, l]) => l > 9)));
+  assert.deepEqual(long.slice(0, 5), []);
+});
+
+// A way and two of its stops that are both on its drawn line.
+async function ride() {
+  const m = await map();
+  for (const route of m.ROUTES)
+    for (let i = 1; i < route.stops.length; i++) {
+      const [a, b] = [route.stops[i - 1], route.stops[i]];
+      if (b.d - a.d > 2 && m.where(route, a.d) && m.where(route, b.d)) return { m, route, a, b };
+    }
+  throw new Error("no stretch of any route is drawn");
+}
+
+test("a bus is drawn on its way to the stop it is due at, and never back past the one before", async () => {
+  const { m, route, a, b } = await ride();
+  const list = (seconds) => m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds, way: route.way }]);
+  assert.equal(m.along(list(0)[0]), b.d);
+  assert.ok(Math.abs(m.along(list(20)[0]) - (b.d - 20 * m.SPEED)) < 1e-9);
+  assert.equal(m.along(list(900)[0]), a.d);
+  assert.deepEqual(m.busTargets([{ id: "x", line: "999", stop: b.stop, seconds: 1 }, { id: "y", line: route.line, stop: "nowhere", seconds: 1 }]), []);
+});
+
+test("between answers a bus creeps on smoothly, waits when it is ahead of itself, and goes when TfL drops it", async () => {
+  const { m, route, b } = await ride();
+  const list = (seconds) => m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds, way: route.way }]);
+  const fleet = new Map();
+  m.steer(fleet, list(30));
+  const [one] = fleet.values();
+  const start = one.d;
+  for (let i = 0; i < 100; i++) m.drive(fleet, 0.1);
+  assert.ok(Math.abs(one.d - start - 10 * m.SPEED) < 0.01, `${one.d - start}`);
+  // A later answer that puts it a little further back does not make it reverse.
+  const held = one.d;
+  m.steer(fleet, list(30));
+  m.drive(fleet, 0.1);
+  assert.equal(one.d, held);
+  m.steer(fleet, []);
+  assert.equal(fleet.size, 0);
+});

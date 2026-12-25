@@ -18,7 +18,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
   let made;
   const making = new Promise((done) => { made = done; });
   let ready = !window.__fake3dHold;
-  const fake = window.__fake3d = { calls: [], trains: [], host, monuments: [], hit: null, tapped: null, finish() { ready = true; made(true); } };
+  const fake = window.__fake3d = { calls: [], trains: [], buses: [], host, monuments: [], hit: null, tapped: null, finish() { ready = true; made(true); } };
   let town = null;
   const show = (on) => { canvas.style.pointerEvents = on ? "auto" : "none"; canvas.style.opacity = on ? "1" : "0"; map.covering = on; };
   canvas.addEventListener("click", () => (town ? host.onOpen({ slug: town, ...fake.tapped }) : host.onTown("loughton", { x: 1, y: 1 })));
@@ -40,6 +40,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false, spread: (at, out) => out.fill(160) },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
     live(list) { fake.trains.push(list.map((train) => train.station)); },
+    buses(list) { fake.buses.push(list.map((bus) => bus.line)); },
     hit: () => fake.hit,
     hover() {}, mapDrawn() {}, fresh() {}, resize() {},
     destroy() { fake.calls.push("destroy"); canvas.remove(); },
@@ -322,6 +323,26 @@ test.describe("The 3D Places map's live trains", () => {
     await page.evaluate(() => navigateInApp("/walks"));
     await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await expect.poll(() => page.evaluate(() => window.__fake3d.trains.at(-1))).toEqual([]);
+    expect(asked).toBe(1);
+  });
+
+  test("TfL is asked about buses while the forest is in 3D, and they go once the 2D map is showing @desktop", async ({ page }) => {
+    let asked = 0;
+    await page.route("https://api.tfl.gov.uk/**", (route) => {
+      asked++;
+      return route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        contentType: "application/json",
+        body: JSON.stringify([{ vehicleId: "LX1", lineId: "20", naptanId: "1500IM1055", timeToStation: 60, direction: "inbound", timestamp: new Date().toISOString() }]),
+      });
+    });
+    await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+    await open(page, "/places/", { motion: true });
+    await expectForest(page);
+    await expect.poll(() => page.evaluate(() => window.__fake3d.buses.at(-1))).toEqual(["20"]);
+    await page.evaluate(() => navigateInApp("/walks"));
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect.poll(() => page.evaluate(() => window.__fake3d.buses.at(-1))).toEqual([]);
     expect(asked).toBe(1);
   });
 });
