@@ -1,4 +1,5 @@
 import UIKit
+import AppIntents
 import Capacitor
 
 @UIApplicationMain
@@ -7,7 +8,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // An app update brings new phrases: register their values again, even if the saved lists do not change.
+        if #available(iOS 16.0, *) {
+            ForestShortcuts.updateAppShortcutParameters()
+        }
+        // The lock screen card's Verify button, which may be what launched the app.
+        if #available(iOS 17.0, *) {
+            ForestVerifyTreeIntent.run = { key in await ForestNearbyController.shared.verify(key: key) }
+        }
         return true
     }
 
