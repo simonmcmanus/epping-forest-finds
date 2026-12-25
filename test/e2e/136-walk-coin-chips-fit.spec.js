@@ -6,7 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
-// A walk whose checkpoints pay coins: stops, distance, time and coins, the four-chip row the owner saw cut off on a 440px iPhone.
+// The longest curated walk whose checkpoints pay coins (the longest figures): stops, distance, time and coins, the four-chip row the owner saw cut off on a 440px iPhone.
 async function openCoinWalk(page, width) {
   await page.setViewportSize({ width, height: 956 });
   await skipOnboarding(page);
@@ -18,7 +18,7 @@ async function openCoinWalk(page, width) {
     localStorage.setItem("ff-theme", "dark");
   });
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
-  await gotoAndWaitForMap(page, "/walks/lodge-and-connaught-water");
+  await gotoAndWaitForMap(page, "/walks/loughton-pub-trail");
   await expect(page.locator(".walk-stats .walk-coin-chip")).toBeVisible();
   await expect(page.locator("#loadingOverlay")).toBeHidden();
   await waitForUiToSettle(page);
