@@ -221,8 +221,9 @@ function visitCell(lat, lon) {
  * is a real one.
  *
  * For places, when none is within VISIT_RADIUS_METRES, the nearest within VISIT_PLACE_NEAR_METRES counts instead, but not
- * while another place it has yet to leave is still within VISIT_PLACE_NEAR_METRES of the fix, so jitter between neighbours
- * cannot stamp a second one.
+ * while another place it has yet to leave is still within VISIT_PLACE_NEAR_METRES of the fix. Jitter between neighbours
+ * cannot stamp a second one only while the fix stays within VISIT_PLACE_NEAR_METRES of that counted place; once the fix
+ * is further than that, the 10-25 m band counts again, even if jitter caused the wander.
  *
  * One stay is one visit. A place with no visit yet counts at once. A place already logged counts again only when the phone
  * has been outside its leave distance since (leave and return) AND VISIT_MIN_GAP_MS has passed since its last visit,
