@@ -25,7 +25,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       const dir = r.n === 'main' && i ? -1 : 1;
       const units = Array.from({ length: CARS }, (_, k) => {
         const kind = `${r.k === 'central'}-${k === 0 || k === CARS - 1}`;
-        return { kind, slot: cars[kind]++, x: 0, z: 0, visible: false };
+        return { kind, slot: cars[kind]++, x: 0, y: 0, z: 0, visible: false };
       });
       fleet.push({ r, cars: units, d, dir, lane: dir, dwell: 0, v: 0 });
     }
@@ -163,6 +163,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         const y = c.visible && f.span ? heightOf(only) : c.visible ? (liftAt(W.where(f.r, d + q)) + liftAt(W.where(f.r, d - q))) / 2 : 0;
         c.x = (a[0] + b[0]) / 2;
         c.z = (a[1] + b[1]) / 2;
+        c.y = y;
         spot.set(c.x, y + BED + 0.02, c.z);
         spin.setFromAxisAngle(UP, Math.atan2(a[0] - b[0], a[1] - b[1]) + (k === CARS - 1 ? Math.PI : 0));
         at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z : 0));
@@ -189,5 +190,11 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     for (const { parts } of each) for (const m of parts) for (const q of [].concat(m.material)) q.emissive.setScalar(q.emissiveMap ? 0.07 + night.value * 0.85 : 0.012 + night.value * 0.07);
   };
   const textures = each.flatMap(({ parts }) => parts.flatMap((m) => [].concat(m.material).flatMap((q) => [q.map, q.emissiveMap].filter(Boolean))));
-  return { drive, place, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]) };
+  return {
+    /* the carriages there are to see */
+    get running() {
+      return fleet.flatMap((f) => f.cars.filter((c) => c.visible));
+    },
+    drive, place, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
+  };
 }

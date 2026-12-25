@@ -1818,6 +1818,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         towns: W.towns.map((t) => ({ slug: t.slug, there: stands(t), y: heightOf(t) })),
         /* the edge of a town's land on the screen: the raised one's, or every one's in the forest */
         land: (up ? [up] : W.towns).map((t) => t.poly.filter((_, i) => i % 3 === 0).map((p) => pr(p[0], heightOf(t), p[1]))),
+        carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],
         moving: moving(),

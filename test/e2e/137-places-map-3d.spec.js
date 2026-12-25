@@ -401,6 +401,10 @@ const clearPart = () => {
   const { left, top, right, bottom } = placesMap3d.insets;
   return [left, top, width - right, height - bottom];
 };
+const within = ([x, y], ring) => ring.reduce((odd, [ax, ay], i) => {
+  const [bx, by] = ring[(i + ring.length - 1) % ring.length];
+  return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd;
+}, false);
 const chooseReal = async (page, slug) => {
   await page.evaluate((town) => chooseTown(town), slug);
   await settled(page, `/places/${slug}/`);
@@ -608,10 +612,6 @@ test.describe("The 3D Places map's names on a touch screen", () => {
     return { names: names.filter((name) => name.shown > 0.98), coming: names.filter((name) => name.shown > 0 && name.shown <= 0.98).length, signs, land, room: (${clearPart})() };
   })()`);
   const over = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
-  const within = ([x, y], ring) => ring.reduce((odd, [ax, ay], i) => {
-    const [bx, by] = ring[(i + ring.length - 1) % ring.length];
-    return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd;
-  }, false);
   // Every name that is there is easy to read, on clear country, and by itself.
   function expectClean({ names: placed, signs, land, room }) {
     placed.forEach(({ slug, box, size }, i) => {
@@ -666,7 +666,7 @@ const look = (page) => page.evaluate(() => {
   const { map, mode } = placesMap3d;
   const canvas = document.querySelector(".places-map-3d-scene");
   const marks = map.spots().filter((spot) => spot.seen).map(({ id, pop }) => [id, pop]);
-  const { land, names, signs, ...now } = map.state;
+  const { land, names, signs, carriages, ...now } = map.state;
   return {
     ...now,
     there: Object.fromEntries(now.towns.map((town) => [town.slug, town.there])),
@@ -879,6 +879,28 @@ test.describe("The 3D Places map, moving", () => {
     const fading = frames.filter((at) => at.opacity > 0 && at.opacity < 1);
     expect(fading.length).toBeGreaterThan(2);
     frames.slice(1).forEach((at, i) => expect(at.scale / frames[i].scale, frames.map((f) => f.scale).join()).toBeLessThan(2));
+  });
+
+  test("the trains of a raised town stay on its land, out to the cloud at its edge", async ({ page }) => {
+    await openMoving(page, "/places/epping/");
+    const off = [];
+    let seen = 0;
+    for (let i = 0; i < 150; i += 1) {
+      await page.clock.fastForward(100);
+      const { carriages, land } = await page.evaluate(() => placesMap3d.map.state);
+      seen += carriages.length;
+      const [ring] = land;
+      for (const [x, y] of carriages) {
+        const far = Math.min(...ring.map(([ax, ay], n) => {
+          const [bx, by] = ring[(n + 1) % ring.length];
+          const u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (Math.hypot(bx - ax, by - ay) ** 2 || 1)));
+          return Math.hypot(x - ax - u * (bx - ax), y - ay - u * (by - ay));
+        }));
+        if (!within([x, y], ring) && far > 8) off.push([i, Math.round(x), Math.round(y), Math.round(far)]);
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
+    expect(off).toEqual([]);
   });
 
   test("a neighbour opened from a raised town rises as that one drops, or fades in when its land is not made yet", async ({ page }) => {
