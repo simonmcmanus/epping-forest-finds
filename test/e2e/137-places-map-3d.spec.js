@@ -1338,8 +1338,8 @@ test.describe("The 3D Places map's opening", () => {
     }
     return { errors, frames };
   }
-  // The towns from the south to the north.
-  const northward = (page) => page.evaluate(() => loadedTowns().map(({ slug, bounds: [, s, , n] }) => [slug, (s + n) / 2]).sort((a, b) => a[1] - b[1]).map(([slug]) => slug));
+  // How far north the middle of each town is, in kilometres.
+  const northings = (page) => page.evaluate(() => loadedTowns().map(({ slug, bounds: [, s, , n] }) => [slug, ((s + n) / 2) * 111.2]));
   const LYING = -4.9;
   // The names are always there where nothing can be pointed at. With a mouse only the one that is pointed at is.
   const named = (page) => page.evaluate(() => !window.matchMedia("(hover: hover) and (pointer: fine)").matches);
@@ -1366,11 +1366,14 @@ test.describe("The 3D Places map's opening", () => {
       expect(dist, about).toBeLessThan(last.dist * 1.45);
     }
     // One town after the other, about a second between the first and the last. Each goes past its height, and back to it.
-    const starts = (await northward(page)).map((slug) => frames.findIndex((at) => at.there[slug] > 0));
-    starts.slice(1).forEach((at, i) => expect(at, String(starts)).toBeGreaterThanOrEqual(starts[i]));
-    expect(seconds(starts[0])).toBeLessThan(0.6);
-    expect(seconds(starts.at(-1) - starts[0]), String(starts)).toBeGreaterThan(0.8);
-    expect(seconds(starts.at(-1) - starts[0]), String(starts)).toBeLessThan(1.5);
+    const starts = (await northings(page)).map(([slug, north]) => ({ slug, north, at: frames.findIndex((now) => now.there[slug] > 0) }));
+    const order = starts.map(({ slug, north, at }) => `${slug} ${north.toFixed(1)}: ${at}`).join();
+    for (const a of starts) for (const b of starts) if (b.north - a.north > 1) expect(b.at, `${a.slug}, ${b.slug} in ${order}`).toBeGreaterThan(a.at);
+    const begun = starts.map(({ at }) => at).sort((a, b) => a - b);
+    expect(new Set(begun).size, order).toBeGreaterThan(TOWNS - 3);
+    expect(seconds(begun[0])).toBeLessThan(0.6);
+    expect(seconds(begun.at(-1) - begun[0]), order).toBeGreaterThan(0.8);
+    expect(seconds(begun.at(-1) - begun[0]), order).toBeLessThan(1.5);
     for (const slug of Object.keys(first.high)) {
       const high = frames.map((at) => at.high[slug]);
       expect(Math.max(...high), `${slug}: ${high.map((y) => y.toFixed(1))}`).toBeGreaterThan(0.6);
