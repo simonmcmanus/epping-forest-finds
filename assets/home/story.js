@@ -27,9 +27,11 @@
   const LEAVE_MS = 450;
   const WALK_TURN_MS = 4600;
   const TAG = "6664";
-  /* the least of the screen that the opening's forest is given, and what the twelve towns' name signs need of it */
-  const LEAST = 160;
+  /* what the twelve towns' name signs need of the screen */
   const SIGNS = { wide: 340, high: 240 };
+  /* The whole forest is never made smaller than this much of a screen `h` high: from further off it is out of the camera's
+     sight. Where there is less room than that, its foot is behind the card or the cookie banner */
+  const least = (h) => h * 0.33 + 16;
 
   /* ---------- the stops: what the camera looks at, what is lit, and whose streets it needs ---------- */
   const WIDE = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.95] };
@@ -214,8 +216,12 @@
       /* a ride's card is what the scrolling drives, so it always waits */
       s.classList.toggle("is-tall", !s.classList.contains("ride") && high + 16 > h);
     }
-    story.classList.toggle("no-cue", cue.offsetTop - asked < hero.offsetTop + hero.offsetHeight + 8);
+    /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
+    story.classList.toggle("no-cue", cue.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
   }
+  const wordsEnd = () => hero.offsetTop + hero.offsetHeight;
+  /* what the cue and the banner take of the opening's foot */
+  const footed = () => (story.classList.contains("no-cue") ? 16 : steps[0].offsetHeight - cue.offsetTop + 2) + asked;
   const resettle = () => {
     settle();
     if (live) onScroll();
@@ -234,17 +240,18 @@
       return { left, right: 10, top: i === 0 && !mouse.matches && right > left ? bottom + scrollY : 16, bottom: 10 + asked };
     }
     if (i === 0) {
-      /* under the words, and above the cue. On a small phone it would sooner be partly behind the banner than too small to see */
-      const top = Math.min(hero.offsetTop + hero.offsetHeight, h - 48);
-      return { left: 0, right: 0, top, bottom: Math.max(0, Math.min((story.classList.contains("no-cue") ? 16 : 58) + asked, h - top - LEAST)) };
+      const top = Math.min(wordsEnd(), h - 48);
+      return { left: 0, right: 0, top, bottom: Math.max(0, Math.min(footed(), h - top - least(h))) };
     }
     if (i === steps.length - 1) return { left: 0, right: 0, top: 20, bottom: Math.max(h * 0.35, asked) };
-    return { left: 0, right: 0, top: stops[i].light ? 46 : 8, bottom: Math.min(card.offsetHeight + 16 + asked, h * 0.72) };
+    const top = stops[i].light ? 46 : 8;
+    return { left: 0, right: 0, top, bottom: Math.min(card.offsetHeight + 16 + asked, close(stops[i]) ? h * 0.72 : h - top - least(h)) };
   }
-  /* how much of the towns' names is wanted: none where they have not the room */
+  /* how much of the towns' names is wanted: none where there is not the room for them all */
   function named(i) {
-    const { left, top, right, bottom } = clear(i);
-    return stops[i].names && back.clientWidth - left - right >= SIGNS.wide && back.clientHeight - top - bottom >= SIGNS.high ? 1 : 0;
+    const { left, right } = clear(i);
+    const high = stacked ? back.clientHeight - wordsEnd() - footed() : back.clientHeight - 26 - asked;
+    return stops[i].names && back.clientWidth - left - right >= SIGNS.wide && high >= SIGNS.high ? 1 : 0;
   }
   /* where the scroll has got to: `k` is how far through stop `i` we are, and `t` how far on the way to the one after it */
   function along() {
