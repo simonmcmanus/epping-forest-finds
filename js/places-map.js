@@ -63,8 +63,9 @@ const placesMap3d = {
   painted: [],
   // The raised town has the app's pins of the chosen places on it: since when they have been dropping on to it (0: they were
   // there already), and which choice they are of. `old`: pins that are on their way out, { markers, at }. `held`: the place
-  // that has just been opened keeps its pin until the town has fallen into the 2D map.
-  pinned: false, dropAt: 0, choice: "", old: null, held: false,
+  // that has just been opened keeps its pin until the town has fallen into the 2D map, and for as long as the town stays up behind
+  // its page. `spot`: where that pin is, which stays there when the others drop in round it again.
+  pinned: false, dropAt: 0, choice: "", old: null, held: false, spot: null,
   // The choice that the pins the 2D map last painted were of.
   flat: "",
   // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
@@ -326,8 +327,13 @@ function placesMapPinTown(standing) {
   const choice = on ? placesMapChoice() : "";
   // The place that is open has its pin there, in the app's look for the one that is selected. Not one with a building of its own.
   const at = s.mode.startsWith("place:");
-  if (at) s.held = !s.map.monuments(placesMapSlug(s.mode)).some((mark) => placesMapLinks(state.selected.item).includes(mark.link));
-  else if (s.mode !== "falling") s.held = false;
+  if (at) {
+    s.held = !s.map.monuments(placesMapSlug(s.mode)).some((mark) => placesMapLinks(state.selected.item).includes(mark.link));
+    s.spot = s.held ? state.selected.item.point : null;
+  } else if (s.mode !== "falling") {
+    if (!s.held && !placesMapPinsMoving()) s.spot = null;
+    s.held = false;
+  }
   if (on !== s.pinned || choice !== s.choice) {
     const still = prefersReducedMotion();
     // A chip that is turned on or off brings its own pins and takes its own away (js/renderer.js).
@@ -355,11 +361,12 @@ function placesMapChoice() { return `${window.location.pathname}|${state.overvie
 // The app has gone on to another choice or another screen, and the 3D map has not followed yet: its pins stay as they are.
 function placesMapPinsBehind() {
   const s = placesMap3d;
+  if (s.held && s.mode.startsWith("place:")) return placesMapScreen() !== s.mode;
   return placesMapPinned() && (placesMapChoice() !== s.choice || placesMapScreen() !== s.mode);
 }
 // The 3D map has gone: the overlay is the 2D map's again.
 function placesMapPinsGone() {
-  Object.assign(placesMap3d, { pinned: false, held: false, old: null, dropAt: 0, choice: "" });
+  Object.assign(placesMap3d, { pinned: false, held: false, old: null, spot: null, dropAt: 0, choice: "" });
   placesMapStage().toggleAttribute("data-pins", false);
 }
 // Whether the pins are on the raised town now, and whether the overlay (js/renderer.js) is over the 3D map: with those pins, or
@@ -394,6 +401,8 @@ function placesMapToScreen(point) {
 function placesMapPinDrop(point) {
   const s = placesMap3d;
   if (!s.pinned || !s.dropAt) return null;
+  const stands = s.spot && placesMapToScreen(s.spot);
+  if (stands && Math.hypot(point.x - stands.x, point.y - stands.y) < 1) return null;
   const whole = motionToken("--motion-base", 200);
   const { x, y, width, height } = bestVisibleCanvasRect();
   const far = Math.min(1, Math.hypot(point.x - x - width / 2, point.y - y - height / 2) / (Math.hypot(width, height) / 2));
