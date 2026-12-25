@@ -436,7 +436,7 @@ async function lamps(ways, poly, uniforms, turn, beside) {
     blendSrcAlpha: T.ZeroFactor,
     blendDstAlpha: T.OneFactor,
     vertexShader: `uniform float dusk,come,size;varying float much;void main(){much=position.y*dusk*come;vec4 at=modelViewMatrix*vec4(position.x,.05,position.z,1.);at.xyz*=1.-.24/length(at.xyz);gl_Position=projectionMatrix*at;gl_PointSize=much>0.01?size*(.6+.4*position.y):0.;}`,
-    fragmentShader: `varying float much;void main(){float d=1.-min(1.,length(gl_PointCoord-.5)*2.);if(d<=0.)discard;gl_FragColor=vec4(vec3(1.,.77,.46)*(d*d*.07+pow(d,7.)*.42)*much,0.);}`,
+    fragmentShader: `varying float much;void main(){float d=1.-min(1.,length(gl_PointCoord-.5)*2.);if(d<=0.)discard;gl_FragColor=vec4(vec3(1.,.79,.5)*(d*d*.045+pow(d,6.)*.2)*much,0.);}`,
   });
   return new T.Points(g, m);
 }

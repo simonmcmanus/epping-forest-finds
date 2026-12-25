@@ -184,7 +184,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, dusk, turn }) 
         )
         .replace(
           '#include <emissivemap_fragment>',
-          'totalEmissiveRadiance+=lamps*vec3(.34,.24,.1);',
+          'totalEmissiveRadiance+=lamps*vec3(.36,.27,.12);',
         )
         .replace(
           '#include <map_fragment>',

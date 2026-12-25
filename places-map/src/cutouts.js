@@ -7,9 +7,9 @@ import * as T from 'three';
 const PANES = 16;
 const panesOf = (list) => Array.from({ length: PANES }, (_, i) => new T.Vector4(...(list[i] || [2, 2, 2, 2])));
 /* the light of the night on a painting: moonlight on the trees and cows, and on a building a little more of it, not as blue
-   and a trace lighter at its foot, with a soft light in its windows */
+   and a trace lighter at its foot, with a soft light in its windows. By that light brick is less red than it is by day */
 const MOON = 'k*mix(vec3(1.),vec3(.34,.43,.5),night)';
-const DUSK = `mix(k,mix(k/mix(.72,1.06,smoothstep(0.,.45,hh))*mix(1.05,1.,smoothstep(0.,.5,hh))*vec3(.52,.47,.405),vec3(.68,.49,.22),glass()),night)`;
+const DUSK = `mix(k,mix(mix(vec3(dot(k,vec3(.3,.59,.11))),k,.72)/mix(.72,1.06,smoothstep(0.,.45,hh))*mix(1.05,1.,smoothstep(0.,.5,hh))*vec3(.45,.413,.368),vec3(.68,.51,.25),glass()),night)`;
 export function cutouts(tex, items, o = {}) {
   const geo = new T.InstancedBufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3));
