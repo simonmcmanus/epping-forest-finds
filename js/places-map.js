@@ -58,6 +58,8 @@ const placesMap3d = {
   before: null, sheet: null,
   // When the graphics context was last lost in front of the reader, and when the page last came back into view.
   lostAt: -Infinity, backAt: -Infinity,
+  // The turn of the camera that the panel's arrows were last drawn for, and the timer for when it rests.
+  turned: NaN, turning: 0, turns: false,
   // What was open before Places: the town, and whether it was a view of the map at all.
   came: null,
   // The still picture of the forest, while it stands in for the 3D one: { el, of, kind, src, going, and where it is }.
@@ -334,6 +336,10 @@ function placesMapPrepare(screen, part = screen) {
 function placesMapMark(mode) {
   const { still } = placesMap3d;
   placesMapStage().dataset.mode = still && (mode === "hidden" || mode === "leaving") ? (still.going ? "leaving" : "still") : mode;
+  // The arrows of the panel point as seen on the map that is showing.
+  const town = mode === "town" || mode === "place";
+  if (town !== placesMap3d.turns) placesMapArrows();
+  placesMap3d.turns = town;
 }
 
 function placesMapShow(mode) {
@@ -487,6 +493,54 @@ function placesMapPinsOver() {
 // With a place open on the raised town, a reader who is given directions has the walking route there too, on the town's own land:
 // beyond its edge there is nothing for it to lie on. In pieces, where it goes off that land and comes back.
 function placesMapGuides() { return placesMap3d.mode.startsWith("place:") && canGuideToPlaces(); }
+// "You" stands on the 3D map, which is under this canvas: the route begins at the edge of its dot and goes behind its bubble.
+function placesMapBehindYou(ctx) {
+  const { map } = placesMap3d;
+  const you = map.you && map.you();
+  if (!you) return;
+  const [x, y] = you.foot;
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.scale(pixelRatio(), pixelRatio());
+  ctx.beginPath();
+  ctx.ellipse(x, y, 13, 13 * map.lens.lean, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (you.bubble) {
+    const [left, top, width, height] = you.bubble;
+    ctx.beginPath();
+    ctx.roundRect(left, top, width, height * 0.78, height * 0.36);
+    ctx.moveTo(left + width * 0.32, top + height * 0.7);
+    ctx.lineTo(x, top + height);
+    ctx.lineTo(left + width * 0.68, top + height * 0.7);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+// Which way a place lies from the reader on the 3D town, in degrees from straight up the screen, for the arrows of the panel. Null while
+// the 2D map is what shows. A place or a reader behind the camera has no point on the screen: then it is the way over the ground.
+function placesMapArrowAngle({ latitude, longitude }) {
+  const { map, mode } = placesMap3d;
+  if (!map || !placesMapTown(mode) || !Number.isFinite(map.lens?.yaw) || !state.userLocation) return null;
+  const here = state.userLocation;
+  const [from, to] = [map.place(here.longitude, here.latitude), map.place(longitude, latitude)];
+  if (from && to && Math.hypot(to[0] - from[0], to[1] - from[1]) > 1) return normalizeDegrees((Math.atan2(to[0] - from[0], from[1] - to[1]) * 180) / Math.PI);
+  return normalizeDegrees(bearingDegrees(here.latitude, here.longitude, latitude, longitude) + (map.lens.yaw * 180) / Math.PI);
+}
+// They turn with the camera: as it turns by a degree or more, and once more when it has come to rest.
+function placesMapArrowsTurn(now) {
+  const s = placesMap3d;
+  const yaw = placesMapTown(s.mode) ? s.map?.lens?.yaw : NaN;
+  if (!Number.isFinite(yaw)) return;
+  clearTimeout(s.turning);
+  if (!now) s.turning = setTimeout(() => placesMapArrowsTurn(true), PLACES_MAP_SETTLED_MS);
+  if (!now && Math.abs(yaw - s.turned) < Math.PI / 180) return;
+  s.turned = yaw;
+  placesMapArrows();
+}
+function placesMapArrows() {
+  updateOverviewDirectionArrows({ snap: true });
+  updateCompassOverlay({ snap: true });
+}
 const placesMapOnLand = new WeakMap();
 function placesMapRoute(points) {
   const slug = placesMapSlug(placesMap3d.mode);
@@ -747,7 +801,7 @@ function placesMapHomePill() {
   const { map, mode, away } = placesMap3d;
   if (!map || !away || !placesMapRaised(mode)) return null;
   // With a place open it leads back to that, in the words the 2D map has for it.
-  if (mode.startsWith("place:")) return { name: "Back to the place", go: () => map.home() };
+  if (mode.startsWith("place:")) return { name: recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
   return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home() };
 }
@@ -776,6 +830,7 @@ function placesMapHost() {
     pin: placesMapPin,
     // On the way into the 2D map there is nothing on the overlay until its pins come.
     onMoved: () => {
+      placesMapArrowsTurn();
       const { landing, pinned, held, old, dropAt, map } = placesMap3d;
       if (placesMapPinsOver() && (!landing || pinned || held || old || dropAt || map.melted >= PLACES_MAP_LANDING_AT)) drawOverlay();
     },
@@ -786,6 +841,8 @@ function placesMapHost() {
     dark: () => Boolean(window.ForestFindsTheme) && window.ForestFindsTheme.resolved() === "dark",
     calm: prefersReducedMotion,
     you: () => (hasRealLocation() ? { lon: state.userLocation.longitude, lat: state.userLocation.latitude } : null),
+    // Which way the phone faces, in degrees from north, while the 2D map would show it (drawUserRadarOverlay, js/renderer.js).
+    facing: () => (hasRealLocation() && state.userInMapArea && Number.isFinite(state.compassHeading) ? normalizeDegrees(state.compassHeading) : null),
     // Many collars have no serial number: such a cow is known by where it stands, as in her own address (cowKey, js/app.js).
     cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cowKey(cow).replace("cow:", "") })),
     pastures: () => state.cowPastures,

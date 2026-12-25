@@ -1,14 +1,26 @@
-/* You: a solid marker standing on the land, so it shrinks, tilts and rises with the map. Trees and buildings can pass in
-   front of it. When something does, it waits a moment, then springs up on its stem until it shows above them, and
-   settles back down once the view is clear. */
+/* You: a solid marker standing on the land, so it tilts and rises with the map. Trees and buildings can pass in front of it. When something
+   does, it comes up on its stem by as much as shows it above them, and back down once the view is clear. Its foot is the 2D map's blue dot,
+   lying on the land, and from there a soft cone on the ground shows which way the phone faces while the app knows. */
 import * as T from 'three';
-import { cnv } from './util.js';
+import { METRE } from './plan.js';
+import { clamp, cnv, lerp, smooth } from './util.js';
+/* the app's own two blues, by day and at night */
 const BLUE = '#1f5eff',
-  WAIT_UP = 0.28,
-  WAIT_DOWN = 0.5,
-  TOP = 40,
-  STEP = 0.7;
-export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
+  NIGHT = '#70a3ff',
+  /* In pixels of the page, wherever on a raised town it stands: the bubble's picture, as large as one of the app's pins, and the dot's */
+  WIDE = 49,
+  DOT = 25,
+  /* what stands in front lifts it the further the more of its width that covers, all the way from this many pixels, and never by more than the other */
+  SOFT = 14,
+  HIGH = 150,
+  /* The 2D map's cone (drawUserRadarOverlay, js/renderer.js): so long, or this many pixels, and so many degrees to either side */
+  CONE = 80 * METRE,
+  LEAST = 64,
+  SPREAD = 24,
+  /* a new fix no further off than this, in map units, is a step: it goes there over the ground */
+  STEPS = 4;
+const short = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
+export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, facing, dark, opened }) {
   const paint = (w, h, f) => {
     const c = cnv(w, h);
     f(c.getContext('2d'));
@@ -49,15 +61,42 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
       g.fillText('You', 192, 136);
     }),
     RATIO = 320 / 384;
+  /* as the 2D map draws it (drawUser, js/renderer.js), 12.5 pixels of the page from its middle to its edge */
   const disc = paint(256, 256, (g) => {
+    const round = (r, fill, line, w) => {
+      g.beginPath();
+      g.arc(128, 128, r, 0, 7);
+      g.fillStyle = fill;
+      g.fill();
+      if (!w) return;
+      g.strokeStyle = line;
+      g.lineWidth = w;
+      g.stroke();
+    };
+    round(119, 'rgba(31,94,255,.2)', 'rgba(255,255,255,.9)', 12);
+    round(70, BLUE, '#fff', 28);
+    round(21, '#fff');
+  });
+  /* the cone, pointing north from the middle of the lower edge. White, to be given the blue of the day or the night */
+  const fan = paint(512, 512, (g) => {
+    const [x, y, r, s] = [256, 508, 500, (SPREAD * Math.PI) / 180];
+    const q = g.createRadialGradient(x, y, r * 0.05, x, y, r);
+    q.addColorStop(0, 'rgba(255,255,255,.85)');
+    q.addColorStop(0.55, 'rgba(255,255,255,.48)');
+    q.addColorStop(1, 'rgba(255,255,255,.14)');
     g.beginPath();
-    g.arc(128, 128, 120, 0, 7);
-    g.fillStyle = '#fff';
+    g.moveTo(x, y);
+    g.arc(x, y, r, -Math.PI / 2 - s, -Math.PI / 2 + s);
+    g.closePath();
+    g.fillStyle = q;
     g.fill();
-    g.beginPath();
-    g.arc(128, 128, 86, 0, 7);
-    g.fillStyle = BLUE;
-    g.fill();
+    g.lineWidth = 8;
+    [0.42, 0.7, 0.985].forEach((k, i) => {
+      g.beginPath();
+      g.arc(x, y, r * k, -Math.PI / 2 - s, -Math.PI / 2 + s);
+      g.strokeStyle = `rgba(255,255,255,${[0.5, 0.65, 0.95][i]})`;
+      g.stroke();
+    });
   });
   const ring = paint(256, 256, (g) => {
     const q = g.createRadialGradient(128, 128, 20, 128, 128, 126);
@@ -70,8 +109,12 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
   });
   const root = new T.Group();
   root.visible = false;
+  /* where the reader is, and where it is drawn now */
   let at = null,
+    on = [0, 0],
     near = [],
+    near0 = null,
+    made = null,
     ground = null,
     floor = 0;
   const flat = new T.PlaneGeometry(1, 1);
@@ -82,7 +125,11 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
     root.add(m);
     return m;
   };
-  const wave = add(new T.Mesh(flat, new T.MeshBasicMaterial(o(ring))), 20),
+  const flat1 = new T.PlaneGeometry(1, 1);
+  flat1.rotateX(-Math.PI / 2);
+  flat1.translate(0, 0, -0.5);
+  const cone = add(new T.Mesh(flat1, new T.MeshBasicMaterial(o(fan))), 19),
+    wave = add(new T.Mesh(flat, new T.MeshBasicMaterial(o(ring))), 20),
     dot = add(new T.Mesh(flat, new T.MeshBasicMaterial(o(disc))), 21);
   const rod = new T.CylinderGeometry(1, 1, 1, 10);
   rod.translate(0, 0.5, 0);
@@ -95,52 +142,73 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
   const bubble = add(new T.Sprite(new T.SpriteMaterial(o(pin))), 24);
   bubble.center.set(0.5, 0.02);
   const up = new T.Vector3(),
-    fwd = new T.Vector3();
+    fwd = new T.Vector3(),
+    foot = new T.Vector3();
+  /* over the whole forest it is as wide as this, in map units */
   const wide = (px) => Math.min(Math.max(7.4, 36 / px), 76 / px);
+  /* `y`: how far up it is, in pixels of the page, with its speed, and how far it wants to be */
   let y = 0,
     v = 0,
     goal = 0,
-    held = 0,
-    n = 0,
     rest = 0,
-    fresh = false;
-  /* the lowest the bubble can sit and still be seen past everything standing nearer the camera */
-  function clear(H, px) {
-    up.setFromMatrixColumn(cam.matrixWorld, 1);
+    fresh = false,
+    /* how much of the bubble there is: none where it would stand over the pin of the place that is open */
+    full = 1,
+    alone = false,
+    /* the way the phone faces, in degrees from north, how much of the cone there is, and whether either is changing */
+    face = 0,
+    glow = 0,
+    busy = false,
+    shape = { W: 0, px: 1, len: 0, height: 0 };
+  /* how many pixels of the page a map unit takes just where it stands: the land of a raised town is much nearer the camera than the open ground */
+  function here() {
     cam.getWorldDirection(fwd);
+    up.setFromMatrixColumn(cam.matrixWorld, 1);
+    foot.set(on[0], (root.parent?.position.y || 0) + floor, on[1]);
+    const deep = Math.max(0.5, (foot.x - cam.position.x) * fwd.x + (foot.y - cam.position.y) * fwd.y + (foot.z - cam.position.z) * fwd.z);
+    return size().h / (2 * deep * Math.tan((cam.fov * Math.PI) / 360));
+  }
+  /* how far up the bubble has to be to be seen past everything standing nearer the camera, by no more than that. It changes evenly as things
+     pass before it, so that it does not jump while the map is turned */
+  function clear(W, px) {
     const L = lean(),
       a = up.x * L,
       b = 1 - L + up.y * L,
       c = up.z * L,
       l = Math.hypot(a, b, c),
-      base = root.parent.position.y,
       fl = Math.hypot(fwd.x, fwd.z) || 1,
-      boxes = [];
+      p0 = pr(foot.x, foot.y, foot.z),
+      [x0, x1, low] = [p0[0] - W * 0.45, p0[0] + W * 0.45, p0[1] - W * RATIO * 0.22],
+      beside = -Math.min(0.1, 1.5 / px);
+    let most = 0;
     for (const q of near) {
-      const d = ((q.x - at[0]) * fwd.x + (q.z - at[1]) * fwd.z) / fl;
-      if (d > -0.1) continue;
-      const h = q.h() * 0.92,
-        g = q.lift(),
+      const [dx, dz] = [q.x - on[0], q.z - on[1]];
+      const off = (dx * fwd.x + dz * fwd.z) / fl;
+      if (off > beside) continue;
+      const w = q.w() * px * 0.36;
+      if ((Math.abs(dx * fwd.z - dz * fwd.x) / fl) * px > (W / 2 + w) * 1.5 + SOFT) continue;
+      const h = q.h() * 0.92;
+      /* too small, or so far before it that it is seen over that: what is behind the camera is among these */
+      if (h * px < 3 || -off > h * 3) continue;
+      const g = q.lift(),
         p = pr(q.x, g, q.z),
-        t = pr(q.x + (a / l) * h, g + (b / l) * h, q.z + (c / l) * h),
-        r = q.w() * px * 0.36;
-      boxes.push([Math.min(p[0], t[0]) - r, t[1], Math.max(p[0], t[0]) + r, p[1]]);
+        t = q.stiff ? pr(q.x, g + h, q.z) : pr(q.x + (a / l) * h, g + (b / l) * h, q.z + (c / l) * h),
+        over = Math.min(x1, Math.max(p[0], t[0]) + w) - Math.max(x0, Math.min(p[0], t[0]) - w);
+      if (over > 0 && t[1] < low) most = Math.max(most, (low - t[1]) * smooth(0, SOFT, over));
     }
-    const hw = H * px * 0.43,
-      hh = H * RATIO * px;
-    for (let r = 0; r <= TOP; r += STEP) {
-      const p = pr(at[0], base + floor + 0.16 + r, at[1]),
-        x0 = p[0] - hw,
-        x1 = p[0] + hw,
-        y0 = p[1] - hh * 0.95,
-        y1 = p[1] - hh * 0.2;
-      if (!boxes.some((k) => k[0] < x1 && k[2] > x0 && k[1] < y1 && k[3] > y0)) return r;
-    }
-    return 0;
+    return Math.min(HIGH, most);
+  }
+  /* the pin of the place that is open is so near that one of them would hide the other */
+  function crowded(W) {
+    const pin = opened();
+    if (!pin) return false;
+    const p = pr(foot.x, foot.y, foot.z),
+      more = alone ? 8 : 0;
+    return Math.abs(pin[0] - p[0]) < W + more && p[1] - goal - W * RATIO < pin[1] + more && p[1] > pin[1] - W - more;
   }
   return {
     root,
-    textures: [pin, disc, ring],
+    textures: [pin, disc, ring, fan],
     /* stand here, on this piece of land (or on the open ground, `depth` lower); null takes the marker away */
     place(spot, group, depth) {
       if (!spot) {
@@ -148,58 +216,111 @@ export function youMarker({ aniso, calm, font, pr, cam, things, lean }) {
         return;
       }
       if (at && at[0] === spot[0] && at[1] === spot[1] && ground === group) return;
+      if (!at || !root.visible || calm() || Math.hypot(spot[0] - on[0], spot[1] - on[1]) > STEPS) {
+        on = [...spot];
+        fresh = true;
+      }
       at = spot;
       ground = group;
       floor = -depth;
-      fresh = true;
-      root.position.set(at[0], floor + 0.16, at[1]);
       group.add(root);
-      near = things().filter((q) => Math.hypot(q.x - at[0], q.z - at[1]) < 48);
     },
-    /* `still`: nothing near it has moved, so what hides it has not changed either */
-    step(dt, now, px, shown, still) {
+    /* it is still on its way somewhere, or turning */
+    get lively() {
+      return busy;
+    },
+    /* the app knows something that is not to be seen yet: another way that the phone faces */
+    get stale() {
+      const f = facing();
+      return !!at && ((f === null) !== (glow === 0) || (f !== null && Math.abs(short(f - face)) > 1));
+    },
+    /* where it is on the screen, for tests: its foot, the bubble's box, and which way the cone points there, in degrees from straight up */
+    spot() {
+      if (!at || !root.visible) return null;
+      here();
+      const p = pr(foot.x, foot.y, foot.z),
+        a = (face * Math.PI) / 180,
+        q = pr(foot.x + Math.sin(a) * 0.05, foot.y, foot.z - Math.cos(a) * 0.05),
+        W = shape.W * full * 0.964;
+      return {
+        foot: p,
+        bubble: full > 0.02 ? [p[0] - W / 2, p[1] - y - shape.W * full * RATIO * 0.96, W, shape.W * full * RATIO * 0.94] : null,
+        rise: y,
+        cone: glow ? { there: glow, long: shape.len, points: (Math.atan2(q[0] - p[0], p[1] - q[1]) * 180) / Math.PI } : null,
+      };
+    },
+    /* `px`: pixels to a map unit on the open ground. `raised`, 0 to 1: how far it is a town that is seen, and not the whole forest.
+       `still`: nothing near it has moved, so what hides it has not changed either. `town`: the one it stands on */
+    step(dt, now, { px: open, raised, shown, still, town }) {
       root.visible = !!at && shown > 0.01;
-      if (!root.visible) return;
-      const H = wide(px) * shown;
-      rest = still ? rest + 1 : 0;
+      if (!root.visible) {
+        busy = false;
+        return;
+      }
+      const to = Math.hypot(at[0] - on[0], at[1] - on[1]),
+        k = calm() || to < 0.002 ? 1 : 1 - Math.exp(-dt * 4);
+      on[0] = lerp(on[0], at[0], k);
+      on[1] = lerp(on[1], at[1], k);
+      if (!near0 || made !== (town?.fine || null) || Math.hypot(on[0] - near0[0], on[1] - near0[1]) > 0.5) {
+        near = things(on, town);
+        near0 = [...on];
+        made = town?.fine || null;
+        rest = 0;
+      }
+      const px = here(),
+        W = lerp(wide(open) * px, WIDE, raised),
+        D = lerp(W * 0.42, DOT, raised) * shown;
+      rest = still && k === 1 ? rest + 1 : 0;
+      const want = rest < 40 || fresh ? clear(W, px) : goal;
+      const before = [y, full, face, glow];
+      /* up as far as it has to be at once, and down again only slowly, or it would nod at every tree that goes by */
+      goal = want > goal || fresh || calm() ? want : lerp(goal, want, 1 - Math.exp(-dt * 3.2));
+      alone = crowded(W);
+      const f = facing();
+      if (f !== null) face += glow ? short(f - face) * (calm() ? 1 : 1 - Math.exp(-dt * 20)) : short(f - face);
+      if (calm()) glow = f === null ? 0 : 1;
+      else glow = clamp(glow + (f === null ? -dt / 0.6 : dt / 0.3), 0, 1);
       /* where it has just come it is in sight from the start */
-      if (fresh) {
-        fresh = false;
-        y = goal = clear(wide(px), px);
-      }
-      if (rest < 40 && (n++ % 5 === 0 || calm())) {
-        const want = clear(wide(px), px),
-          t = now / 1000;
-        if (Math.abs(want - goal) < STEP * 0.9) held = 0;
-        else {
-          held = held || t;
-          if (calm() || t - held > (want > goal ? WAIT_UP : WAIT_DOWN)) {
-            goal = want;
-            held = 0;
-          }
-        }
-      }
-      if (calm()) {
+      if (calm() || fresh) {
         y = goal;
         v = 0;
-      } else
+        full = alone ? 0 : 1;
+      } else {
+        full = clamp(full + ((alone ? -1 : 1) * dt) / 0.2, 0, 1);
         for (let i = 0; i < 4; i++) {
-          v += (((goal - y) * 120 - v * 13) * dt) / 4;
+          v += (((goal - y) * 110 - v * 17) * dt) / 4;
           y += (v * dt) / 4;
         }
-      const top = Math.max(0, y) * shown,
-        D = H * 0.3,
+      }
+      fresh = false;
+      busy = k < 1 || Math.abs(y - before[0]) > 0.05 || full !== before[1] || Math.abs(face - before[2]) > 0.05 || glow !== before[3];
+      const size1 = smooth(0, 1, full),
+        H = (W * shown * size1) / px,
+        low = (0.16 * Math.min(1, 8 / px)) + floor,
+        /* a tree or a house just behind it leans or reaches over it: it is drawn a little nearer than it stands, and as large as if it were not */
+        by = 14 / px / Math.max(1, foot.distanceTo(cam.position)),
+        top = (Math.max(0, y) * shown * size1) / px / Math.max(0.35, up.y),
         u = calm() ? 0.5 : (now % 2600) / 2600;
-      bubble.scale.set(H, H * RATIO, 1);
-      bubble.position.y = top;
-      dot.scale.setScalar(D);
+      shape = { W: W * shown, px, len: 0, height: top };
+      root.position.set(on[0], low, on[1]);
+      bubble.visible = size1 > 0.01;
+      bubble.scale.set(H * (1 - by), H * RATIO * (1 - by), 1);
+      bubble.position.set((cam.position.x - on[0]) * by, lerp(top, cam.position.y - foot.y, by), (cam.position.z - on[1]) * by);
+      dot.scale.setScalar(D / px);
       stems.forEach((m, i) => {
         const r = H * (i ? 0.026 : 0.05);
-        m.visible = top > 0.3;
+        m.visible = y * shown * size1 > 2;
         m.scale.set(r, top + H * 0.06, r);
       });
-      wave.scale.setScalar(D * (1 + u * 2.6));
-      wave.material.opacity = 1 - u;
+      wave.scale.setScalar((D / px) * (0.7 + u * 1.9));
+      wave.material.opacity = (1 - u) * lerp(1, 0.6, raised);
+      const len = Math.min(size().w * 0.45, Math.max(CONE * px, LEAST * raised)) * shown;
+      shape.len = len;
+      cone.visible = glow > 0.01 && len > D * 0.6;
+      cone.scale.setScalar(len / px);
+      cone.rotation.y = (-face * Math.PI) / 180;
+      cone.material.color.set(dark() ? NIGHT : BLUE);
+      cone.material.opacity = smooth(0, 1, glow) * raised;
     },
   };
 }

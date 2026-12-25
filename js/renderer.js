@@ -1190,7 +1190,7 @@ function drawRaisedTownPins() {
     drawFilterTransitionPins(ctx, placesMapToScreen);
   } else {
     placesMapAsOpen(() => {
-      if (placesMapGuides()) drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute);
+      if (placesMapGuides()) { drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute); placesMapBehindYou(ctx); }
       if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
     });
   }
