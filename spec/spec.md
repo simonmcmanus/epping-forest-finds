@@ -665,7 +665,7 @@ the only one.
 The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps at least 3:1 contrast against both the panel behind it and the field fill; the input inside draws no border of its own.
 
 - **What it searches:** veteran trees (common or Latin species name, generic “tree”/“trees”
-  type, and tag number), places
+  type, and tag number, with or without the leading zeros printed on the tag), places
   (name, category group and subcategory, and useful source metadata such as address and OSM
   classification), roads, waymarked trails, water features, railway lines, and the live cows by
   serial number. This means searches such as “Food”, “Cafés”, or a venue's street can discover
