@@ -43,33 +43,82 @@ struct LargeView: View {
 
     var body: some View {
         // The first of these that fits.
-        ViewThatFits(in: .vertical) {
-            layout(gap: Space.s3, stops: true, extras: true, card: true)
-            layout(gap: Space.s2, stops: true, extras: true, card: true)
-            layout(gap: Space.s2, stops: false, extras: true, card: true)
-            layout(gap: Space.s2, stops: false, extras: false, card: true)
-            layout(gap: Space.s1, stops: false, extras: false, card: false)
+        Group {
+            if let guide = large.guide {
+                ViewThatFits(in: .vertical) {
+                    guided(guide, gap: Space.s2, rows: large.rows.count)
+                    guided(guide, gap: Space.s1, rows: 2)
+                    guided(guide, gap: Space.s1, rows: 0)
+                }
+            } else if large.compact {
+                // Rows go first; the walk is the last thing to give way.
+                ViewThatFits(in: .vertical) {
+                    layout(gap: Space.s2, rows: 6, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 6, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 5, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 4, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 3, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 2, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 1, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 1, badges: false, extras: true, card: false)
+                    layout(gap: Space.s1, rows: 0, badges: false, extras: true, card: false)
+                    layout(gap: Space.s1, rows: 3, extras: false, card: false)
+                }
+            } else {
+                ViewThatFits(in: .vertical) {
+                    layout(gap: Space.s3, stops: true, extras: true, card: true)
+                    layout(gap: Space.s2, stops: true, extras: true, card: true)
+                    layout(gap: Space.s2, stops: false, extras: true, card: true)
+                    layout(gap: Space.s2, badges: false, extras: true, card: true)
+                    layout(gap: Space.s2, rows: 1, badges: false, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 1, badges: false, extras: true, card: false)
+                    layout(gap: Space.s1, rows: 0, badges: false, extras: true, card: false)
+                    layout(gap: Space.s1, extras: false, card: false)
+                }
+            }
         }
         .padding(Space.s4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// Header, card (when first), rows, card, walk, badges.
-    private func layout(gap: CGFloat, stops: Bool, extras: Bool, card: Bool) -> some View {
+    /// Where to go, its button, then up to `rows` of what else is near.
+    private func guided(_ guide: AroundYouModel.Guide, gap: CGFloat, rows: Int) -> some View {
+        let near = Array(large.rows.prefix(rows))
+        return VStack(spacing: gap) {
+            GuideView(guide: guide)
+            if !near.isEmpty {
+                Hairline()
+                Text("ALSO NEAR")
+                    .font(Fonts.small.weight(.semibold))
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                LineRows(rows: near, gap: gap)
+            }
+        }
+    }
+
+    /// Header, card (when first), rows, card, walk, badges. One-line rows put the walk at the foot.
+    private func layout(gap: CGFloat, stops: Bool = false, rows: Int = 6, badges: Bool = true, extras: Bool, card: Bool) -> some View {
         VStack(spacing: gap) {
             HStack(spacing: Space.s1) {
-                HeaderView(header: large.header)
+                HeaderView(header: large.header, compact: large.compact)
                 FiltersLink(height: 44)
             }
             if large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
-            if !large.rows.isEmpty {
+            if !large.rows.isEmpty && rows > 0 {
                 Hairline()
-                ForEach(Array(large.rows.enumerated()), id: \.offset) { _, row in RowView(row: row) }
+                if large.compact {
+                    LineRows(rows: Array(large.rows.prefix(rows)), gap: gap)
+                } else {
+                    ForEach(Array(large.rows.prefix(rows).enumerated()), id: \.offset) { _, row in RowView(row: row) }
+                }
             }
             if !large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
             if extras {
+                if large.compact { Spacer(minLength: 0) }
                 if let walk = large.walk { WalkCardView(walk: walk, showStops: stops) }
-                if let badges = large.badges { BadgesView(badges: badges) }
+                if badges, let towns = large.badges { BadgesView(badges: towns) }
             }
         }
     }
@@ -79,46 +128,62 @@ struct MediumView: View {
     let medium: AroundYouModel.Medium
 
     var body: some View {
-        VStack(spacing: Space.s2) {
-            if let walk = medium.walkRow {
-                // The nearest match and the nearest walk.
-                HStack(alignment: .firstTextBaseline, spacing: Space.s1) {
-                    Link(destination: link(medium.header.url)) {
-                        HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
-                            Text(medium.header.title)
-                                .font(Fonts.heading(16))
-                                .foregroundStyle(Theme.ink)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            Spacer(minLength: 0)
-                            if let label = medium.label { Text(label).font(Fonts.small).foregroundStyle(Theme.muted).lineLimit(1) }
-                        }
-                        .accessibilityElement(children: .combine)
+        Group {
+            if let guide = medium.guide {
+                VStack(spacing: Space.s1) {
+                    GuideView(guide: guide, compact: true)
+                    if let row = medium.row {
+                        Hairline()
+                        LineRow(row: row)
                     }
-                    FiltersLink()
                 }
-                Spacer(minLength: 0)
-                if let row = medium.row {
-                    Hairline()
-                    LineRow(row: row)
-                    Spacer(minLength: 0)
+            } else if let time = medium.time {
+                // The first of these that fits.
+                ViewThatFits(in: .vertical) {
+                    list(time: time, rows: medium.rows.count)
+                    list(time: time, rows: 2)
                 }
-                Hairline()
-                LineRow(row: walk)
             } else {
-                HStack(spacing: Space.s1) {
-                    HeaderView(header: medium.header, compact: true)
-                    FiltersLink(height: 44)
-                }
-                Spacer(minLength: 0)
-                if let row = medium.row {
-                    Hairline()
-                    RowView(row: row)
+                VStack(spacing: Space.s2) {
+                    HStack(spacing: Space.s1) {
+                        HeaderView(header: medium.header, compact: true)
+                        FiltersLink(height: 44)
+                    }
+                    Spacer(minLength: 0)
+                    if let row = medium.row {
+                        Hairline()
+                        RowView(row: row)
+                    }
                 }
             }
         }
         .padding(.horizontal, Space.s4)
         .padding(.vertical, Space.s3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// The town and time on one line, then the rows.
+    private func list(time: String, rows: Int) -> some View {
+        VStack(spacing: Space.s1) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s1) {
+                Link(destination: link(medium.header.url)) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s1) {
+                        Text(medium.header.title)
+                            .font(Fonts.heading(16))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Text("· \(time)").font(Fonts.small).foregroundStyle(Theme.muted).fixedSize()
+                        Spacer(minLength: 0)
+                        if let label = medium.label { Text(label).font(Fonts.small).foregroundStyle(Theme.muted).lineLimit(1) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                FiltersLink()
+            }
+            Hairline()
+            LineRows(rows: Array(medium.rows.prefix(rows)), gap: Space.s1)
+        }
     }
 }
 
@@ -128,7 +193,8 @@ struct SmallView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
-                Picture(path: small.icon).frame(width: 44, height: 48, alignment: .topLeading)
+                Picture(path: small.icon)
+                    .frame(width: small.caption == nil ? 44 : 36, height: small.caption == nil ? 48 : 36, alignment: .topLeading)
                 Spacer(minLength: 0)
                 if let stamp = small.stamp {
                     VisitStamp(stamp: stamp, diameter: 48)
@@ -137,6 +203,9 @@ struct SmallView: View {
                 }
             }
             Spacer(minLength: Space.s1)
+            if let caption = small.caption {
+                Text(caption).font(Fonts.small).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            }
             Text(small.title)
                 .font(Fonts.heading(15, relativeTo: .subheadline))
                 .foregroundStyle(Theme.ink)

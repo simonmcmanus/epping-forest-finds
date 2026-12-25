@@ -77,6 +77,31 @@ const reads = {
   list: JSON.stringify({ v: 2, since: 1000, until: 1500, withinMetres: 800, items: [] }),
 };
 
+// What else the Watch lists under the find on screen ("shown"), or under the place being walked to ("target").
+const around = [tree("oak", 40, { coins: 1 })];
+const town = [place("Tavern", 300, { icon: "beer" }), place("Loughton station", 700, { station: true }), place("Lodge", 500)];
+const camp = { name: "Loughton Camp", lat: north(420), lon: 0.05 };
+const beside = (extra) => ({ trees: around, places: town, fix: at(0), ...extra });
+const besides = {
+  then: beside({ shown: "oak" }),
+  thenAfterAPlace: beside({ shown: "Tavern" }),
+  thenReach: beside({ shown: "oak", places: [place("Far lodge", 900), place("Loughton station", 2000, { station: true })] }),
+  thenEnded: beside({ shown: "oak", places: [place("Fair", 20, { ends: 1799999999000 }), place("Lodge", 500)] }),
+  alsoNear: beside({ target: camp }),
+  alsoNearSkipsTheTarget: beside({ target: camp, fix: at(420), trees: [], places: [place("Loughton Camp", 420), place("Tavern", 300)] }),
+  // A walk stop's own name for a plaque: the same spot, or the same name a few metres off, is still the target.
+  alsoNearSameSpot: beside({ target: camp, fix: at(420), places: [place("Iron Age hillfort", 421), place("Tavern", 300)], trees: [] }),
+  alsoNearRenamed: beside({ target: camp, fix: at(420), places: [place("Blue Plaque: Loughton Camp", 432), place("Tavern", 300)], trees: [] }),
+  alsoNearNamesake: beside({ target: camp, fix: at(420), places: [place("Loughton Camp", 480)], trees: [] }),
+  alsoNearSameSpecies: beside({ target: { name: "Common Beech", lat: north(0), lon: 0.05 }, trees: [tree("target", 0), tree("next", 12)], places: [] }),
+  alsoNearReach: beside({ target: camp, trees: [tree("far", 900)], places: [] }),
+  noList: beside({ target: camp, trees: undefined, places: undefined }),
+  listOver: beside({ target: camp, expired: true }),
+  noFix: beside({ target: camp, fix: null }),
+  poorFix: beside({ target: camp, fix: at(0, { accuracy: 80 }) }),
+  oldFix: beside({ shown: "oak", fix: at(0, { age: 130 }) }),
+};
+
 let out;
 if (!skip) {
   test.before(() => {
@@ -87,7 +112,7 @@ if (!skip) {
       path.join(app, "ForestWatch", "CoinMoment.swift"), path.join(app, "ForestWatch", "NearbyLogic.swift"),
       path.join(ROOT, "native", "test-nearby", "main.swift")];
     execFileSync(SWIFTC, ["-swift-version", "5", "-o", driver, ...sources], { stdio: ["ignore", "pipe", "pipe"] });
-    out = JSON.parse(execFileSync(driver, { input: JSON.stringify({ sends, shows, walks, reads }) }));
+    out = JSON.parse(execFileSync(driver, { input: JSON.stringify({ sends, shows, walks, reads, besides }) }));
     fs.rmSync(dir, { recursive: true, force: true });
   });
 }
@@ -185,4 +210,33 @@ check("the Watch drops an event that has ended since the iPhone sent it", () => 
 check("for a list whose events have all ended, the shared current() filter counts no live items, so the Watch shows nothing (WalkModel location gating is not run on Linux)", () => {
   assert.deepEqual(sights("endedOnly"), [["nothing", null]]);
   assert.deepEqual([out.live.endedOnly, out.live.eventOver, out.live.eventOn], [0, 1, 2]);
+});
+
+const listed = (name) => out.besides[name].map((o) => [o.name, o.metres]);
+
+check("under the closest find the Watch lists the next two, nearest first", () => {
+  assert.deepEqual(listed("then"), [["Tavern", 300], ["Lodge", 500]]);
+  assert.deepEqual(listed("thenAfterAPlace"), [["oak", 40], ["Lodge", 500]]);
+});
+
+check("the next finds keep to the card's reach and leave out ended events", () => {
+  assert.deepEqual(listed("thenReach"), [["Loughton station", 2000]]);
+  assert.deepEqual(listed("thenEnded"), [["Lodge", 500]]);
+});
+
+check("on the way somewhere the Watch lists the nearest other find, with its coin where a verify pays", () => {
+  assert.deepEqual(out.besides.alsoNear, [{ name: "oak", metres: 40, coins: 1 }]);
+  assert.deepEqual(listed("alsoNearReach"), []);
+});
+
+check("the place being walked to is never listed as also near", () => {
+  for (const name of ["alsoNearSkipsTheTarget", "alsoNearSameSpot", "alsoNearRenamed"]) {
+    assert.deepEqual(listed(name), [["Tavern", 120]], name);
+  }
+  assert.deepEqual(listed("alsoNearSameSpecies"), [["next", 12]]);
+  assert.deepEqual(listed("alsoNearNamesake"), [["Loughton Camp", 60]]);
+});
+
+check("nothing extra is listed without a current list and a fix good enough for a distance", () => {
+  for (const name of ["noList", "listOver", "noFix", "poorFix", "oldFix"]) assert.deepEqual(listed(name), [], name);
 });

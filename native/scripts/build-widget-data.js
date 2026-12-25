@@ -22,12 +22,13 @@ function loadAppRules() {
   // js/inspector.js (placeTitle) wires a click listener as it loads.
   const context = { console, URLSearchParams, projectLonLat: () => null, window: { addEventListener() {}, location: { pathname: "/" } }, document: { addEventListener() {} } };
   vm.createContext(context);
-  for (const file of ["js/categories.js", "js/normalize.js", "js/router-rules.js", "js/inspector.js", "js/walks.js", "js/walk-checkpoints.js"]) {
+  for (const file of ["js/categories.js", "js/normalize.js", "js/router-rules.js", "js/inspector.js", "js/town-trees.js", "js/walks.js",
+    "js/walk-checkpoints.js"]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
   }
   return vm.runInContext(`({ FILTER_SUBFILTERS, iconPath, placeLabelFilterKey, placeIconSlug, filterKindIconSlug, placeTitle, placeHashKey,
     treeVisitKey, treeHashKey, treeDisplayName, treeTagLabel, treeSpeciesIconPath, extractWaterFeatures, waterHashKey, routeParam,
-    distanceMetres, walkingDistanceToMetres, isUsableWalk, walkLengthKm, checkpointsFor, checkpointEarnsCoin, checkpointTitleText, ICON_PATHS,
+    TREE_SPECIES_ICON_TOKENS, TOWN_TREE_SPECIES_ICONS, distanceMetres, walkingDistanceToMetres, isUsableWalk, walkLengthKm, checkpointsFor, checkpointEarnsCoin, checkpointTitleText, ICON_PATHS,
     PLACE_FILTER_PRIORITY, PLACE_FILTER_TOPIC_PRIORITY, PLACE_FILTER_FALLBACK_PRIORITY, LANDMARK_TAG_ICONS })`, context);
 }
 
@@ -92,6 +93,13 @@ function build({ out = OUT } = {}) {
     if (slug && rules.iconPath(slug)) icon(slug);
   }
   icon("walking-large");
+  // A picked place (the destination states) is drawn with whatever picture the app names for it (js/watch-destination.js watchIconKey).
+  for (const slug of ["tree", "pin", "cow", "ponds", "waymarked", "road", "railway", ...rules.TOWN_TREE_SPECIES_ICONS.map(([, slug]) => slug)]) icon(slug);
+  for (const { tokens } of rules.TREE_SPECIES_ICON_TOKENS) {
+    const src = rules.treeSpeciesIconPath(tokens[0]);
+    const slug = src && Object.keys(rules.ICON_PATHS).find((key) => rules.ICON_PATHS[key] === src);
+    if (slug) icon(slug);
+  }
   picture("stories", "data/icons/stories.png");
   picture("walk-start", "data/icons/walk-start.png");
   picture("coin", "data/icons/coin/coin-front-64.png");
@@ -105,6 +113,9 @@ function build({ out = OUT } = {}) {
   const lineOfStation = new Map(readJson("data/station-lines.json").lines.flatMap((line) => line.stations.map((station) => [station.id, line.name])));
 
   for (const place of buildBootPlaces(ROOT).places) {
+    // Gates, benches and the like are not listed, but can be picked.
+    const own = rules.placeIconSlug(place);
+    if (own) icon(own);
     const filter = rules.placeLabelFilterKey(place);
     if (!filter) continue;
     const key = rules.placeHashKey(place);
