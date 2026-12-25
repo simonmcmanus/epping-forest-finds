@@ -130,8 +130,10 @@ test.describe("a walk on the iPhone lock screen", () => {
       handleOpenPath(`/nearby#tree=${treeHashKey(tree)}`);
     });
     await expect.poll(async () => (await calls(page, "setDestination")).length).toBe(1);
+    // Opening the app with nothing picked already said so once.
+    const cleared = (await calls(page, "clearDestination")).length;
     await page.evaluate(() => window.__walk.open("eppingforestfinds://end-destination"));
-    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(1);
+    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(cleared + 1);
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
     // The walk stays followed, so the card drops back to it.
     expect(await calls(page, "stop")).toEqual([]);
