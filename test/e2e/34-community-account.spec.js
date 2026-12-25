@@ -1368,6 +1368,30 @@ test.describe("Reports made on another device", () => {
       }), PLACE_KEY)).toEqual([true]);
   });
 
+  // What this page reads after another tab has deleted the account (removed) or found it signed out.
+  for (const [name, stored] of [["deleted", null], ["signed out of", { signedIn: false }]]) {
+    test(`once the account is ${name} in another tab, this one neither pulls its reports nor sends a check for it`, async ({ page }) => {
+      const server = await mockServer(page);
+      await openPlace(page);
+      await synced(page);
+      const before = server.lists;
+      server.reports = [REPORT];
+      await page.evaluate((value) => {
+        if (value) localStorage.setItem("ff-community-account-v1", JSON.stringify(value));
+        else localStorage.removeItem("ff-community-account-v1");
+      }, stored);
+      await page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 61000; });
+      await comeBack(page);
+      await page.evaluate(() => communitySyncAccount({ force: true }));
+      expect(server.lists).toBe(before);
+      await expect(marker(page)).toHaveCount(0);
+      await confirm(page);
+      await waitForFrames(page, 20);
+      expect(await queued(page)).toBe(0);
+      expect(server.posted).toHaveLength(0);
+    });
+  }
+
   test("returning to the app picks up a place checked elsewhere since, on the page already open", async ({ page }) => {
     const server = await mockServer(page);
     await openPlace(page);
@@ -1395,6 +1419,21 @@ test.describe("Reports made on another device", () => {
     await synced(page);
     server.reports = [REPORT];
     await comeBack(page);
+    await expect(marker(page)).toContainText("You have verified this location");
+  });
+
+  test("a report list slower than the sync waits for still shows when it arrives", async ({ page }) => {
+    const server = await mockServer(page);
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(/\/api\/community\/overlay\?me=[^&]*&list=1/, async (route) => {
+      await held;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, reports: [REPORT] }) });
+    });
+    await openPlace(page);
+    await synced(page); // the sync has stopped waiting
+    await expect(marker(page)).toHaveCount(0);
+    release();
     await expect(marker(page)).toContainText("You have verified this location");
   });
 

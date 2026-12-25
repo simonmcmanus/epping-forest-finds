@@ -3428,8 +3428,21 @@ function setupCommunityOverlayRefresh() {
 // online, and after signing in from the app. At most once a minute per account and never two at once. Nothing is
 // asked for anyone who is not signed in.
 const COMMUNITY_SYNC_MIN_GAP_MS = 60 * 1000;
+// How long a sync waits for the report list. The request itself is left running, so a late answer is still merged.
+const COMMUNITY_SYNC_WAIT_MS = 6000;
 const communitySyncedAt = new Map(); // request scope -> time
 let communitySyncInflight = null;
+
+// Another tab has since deleted the account, signed out or switched: what this page remembers no longer stands.
+// The app has one page and asks its token instead. Unreadable storage says nothing either way.
+function communityAccountLeftElsewhere() {
+  const known = communityReadAccount();
+  if (Native.auth || !known?.signedIn) return false;
+  try {
+    const stored = JSON.parse(localStorage.getItem(COMMUNITY_ACCOUNT_KEY));
+    return !stored?.signedIn || stored.account !== known.account;
+  } catch { return false; }
+}
 
 // Signed in as far as this device knows (the app's token, or the account this browser remembers): asks no server.
 async function communityStoredSignedIn() {
@@ -3438,7 +3451,7 @@ async function communityStoredSignedIn() {
     await Native.auth.ready;
     return Boolean(Native.auth.token());
   }
-  return Boolean(communityReadAccount()?.signedIn);
+  return Boolean(communityReadAccount()?.signedIn) && !communityAccountLeftElsewhere();
 }
 
 async function communitySignedIn() {
@@ -3454,7 +3467,11 @@ function communitySyncAccount({ force = false } = {}) {
     if (!navigator.onLine || !(await communitySignedIn())) return false;
     const scope = communityRequestScope();
     if (!force && Date.now() - (communitySyncedAt.get(scope) || 0) < COMMUNITY_SYNC_MIN_GAP_MS) return false;
-    const [pulled] = await Promise.all([communityRefreshLog(), communityRefreshScore(true)]);
+    let timer;
+    const waited = new Promise((resolve) => { timer = setTimeout(resolve, COMMUNITY_SYNC_WAIT_MS); });
+    const [pulled] = await Promise.all([Promise.race([communityRefreshLog(), waited]), communityRefreshScore(true)]);
+    clearTimeout(timer);
+    if (!pulled) communitySyncedAt.delete(scope); // a list that never came does not count against the limit
     return Boolean(pulled);
   })().catch(() => false).finally(() => { communitySyncInflight = null; });
   return communitySyncInflight;
@@ -5061,12 +5078,12 @@ async function communityRefreshLog() {
   try {
     const scope = communityRequestScope();
     communitySyncedAt.set(scope, Date.now()); // the Community screen's pull counts towards communitySyncAccount's limit
-    // The timeout covers the body too, so a request that hangs cannot hold communitySyncAccount for ever.
-    const data = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`, { signal: AbortSignal.timeout(6000) })
+    const data = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(communityDeviceId())}&list=1`)
       .then((response) => (response.ok ? response.json() : null))
       .catch(() => null);
     if (!data) { communitySyncedAt.delete(scope); return; }
-    if (communityRequestScope() !== scope) return; // the account changed while it was in flight: not this scope's answer
+    // The account changed while it was in flight, here or in another tab: not this scope's answer.
+    if (communityRequestScope() !== scope || communityAccountLeftElsewhere()) return;
     const outcomes = {};
     const paid = [];
     const firstPaid = [];
