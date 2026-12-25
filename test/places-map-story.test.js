@@ -311,7 +311,10 @@ test("the signs of history over the whole forest are few enough to read, and cou
 // The looks the page asks for, one of each kind.
 const LOOKS = {
   train: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 },
-  town: { towns: ["woodford"], yaw: -0.35, pitch: 0.62, share: [1.6, 1.45] },
+  woodford: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] },
+  statue: { mark: "churchill", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
+  church: { mark: "church-all-saints", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
+  town: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
   trees: { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] },
   tag: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },
@@ -581,8 +584,8 @@ test("every stop of the story has a view to go to, on a phone and on a desktop",
       W,
       size: () => ({ w, h }),
       phone: () => w < 800,
-      tilt: () => 0.9,
       cam: { fov: 24 },
+      tilt: () => 0.9,
       // Stands in for the camera's fitting: the middle of what is to be seen.
       fit: (points, yaw, pitch) => {
         fitted++;
@@ -669,6 +672,120 @@ test("the followed train goes where the page has been scrolled to, at once for a
   assert.equal(train.d, 30);
   lead.hold(null);
   assert.ok(!lead.has(train));
+});
+
+test("a train that waits at a station stands as it came, and goes over to the other track as it draws away the other way", async () => {
+  const { leader } = await engine("story/story.js");
+  const train = { r: { n: "main" }, d: 21, dir: -1, lane: -1 };
+  const lead = leader([train]);
+  const go = (o, seconds) => { for (let t = 0; t < seconds; t += 0.05) { lead.hold(o); lead.drive(0.05); } };
+  go({ r: { n: "main" }, d: 20 }, 3);
+  assert.ok(Math.abs(train.d - 20) < 0.01);
+  assert.deepEqual([train.dir, train.lane], [-1, -1], "it does not change tracks while it stands");
+  go({ r: { n: "main" }, d: 22, way: 1 }, 0.3);
+  assert.ok(train.lane > -1 && train.lane < 0, "nor in one jump");
+  go({ r: { n: "main" }, d: 30, way: 1 }, 2);
+  assert.equal(train.lane, 1);
+});
+
+test("a train that is ahead of the followed one and going its way turns back, and any other is left alone", async () => {
+  const { leader } = await engine("story/story.js");
+  const at = (n, d, dir) => ({ r: { n }, d, dir, lane: dir, v: 5, dwell: 1 });
+  const [led, ahead, behind, meeting, branch] = [at("main", 100, -1), at("main", 80, -1), at("main", 110, -1), at("main", 90, 1), at("wanstead", 90, -1)];
+  const lead = leader([led, ahead, behind, meeting, branch]);
+  lead.hold({ r: { n: "main" }, d: 98, way: -1 });
+  lead.drive(0.05);
+  assert.deepEqual([ahead.dir, ahead.v, ahead.dwell], [1, 0, 0]);
+  for (const [other, dir] of [[behind, -1], [meeting, 1], [branch, -1]]) assert.deepEqual([other.dir, other.v, other.dwell], [dir, 5, 1]);
+});
+
+// The camera of the journey from Woodford to Loughton over the map's real land, on one of the screens above.
+async function journey(screen) {
+  const [W, { stops }] = await Promise.all([forest(), engine("story/stops.js")]);
+  const [w, h, insets] = screen;
+  const { cam, clear, aim, pr, fit } = lens(screen);
+  const view = stops({ W, size: () => ({ w, h }), phone: () => w < 800, cam, fit, tilt: () => 0.9, insets: () => insets, within: (_, work) => work(), walk: () => null, arrived: () => 1, everything: () => [] });
+  const look = (o, k = 0) => {
+    const to = {};
+    const found = view.aim(to, [[o, k, insets], [o, k, insets], 0]);
+    aim(to);
+    return { to, ...found };
+  };
+  /* the top of a painting this tall, which leans back towards us (`crown`, map.js) */
+  const crown = ([x, y], tall) => {
+    const v = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(0.55).add(new T.Vector3(0, 0.45, 0)).normalize().multiplyScalar(tall);
+    return pr(x + v.x, v.y, y + v.z);
+  };
+  return { W, clear, pr, look, view, insets, crown };
+}
+const RIDE = { ride: [LOOKS.woodford, LOOKS.town], rail: "main", between: ["Woodford", "Loughton"], yaw: [-0.35, -0.2], pitch: 0.5, dist: 46 };
+
+test("a landmark that is shown stands in the middle of the foot of the clear part of the screen, and fills nearly all of its height", async () => {
+  for (const screen of SCREENS) {
+    const { W, clear: [left, top, right, bottom], pr, look, crown } = await journey(screen);
+    for (const name of ["statue", "church"]) {
+      const { star } = look(LOOKS[name]);
+      const m = W.marks.find((mark) => mark.id === LOOKS[name].mark);
+      assert.equal(star.m, m);
+      const foot = pr(m.p[0], 0, m.p[1]);
+      assert.ok(Math.abs(foot[0] - (left + right) / 2) < 1, `${name}: across, ${foot[0]}`);
+      assert.ok(Math.abs(foot[1] - bottom) < 1, `${name}: its foot, ${foot[1]} for ${bottom}`);
+      const share = (foot[1] - crown(m.p, star.tall)[1]) / (bottom - top);
+      assert.ok(Math.abs(share - 0.94) < 0.005, `${name}: ${share} of the height`);
+    }
+    assert.equal(look(LOOKS.woodford).star, null);
+  }
+});
+
+test("the ride leaves the view of Woodford, keeps its train in the clear part of the screen all the way, and comes to the view of Loughton, as it does the other way round", async () => {
+  for (const screen of SCREENS) {
+    const { clear: [left, top, right, bottom], pr, look, W } = await journey(screen);
+    const [from, into] = [look(LOOKS.woodford), look(LOOKS.town)];
+    const near = (a, b, what) => { for (const k of ["x", "z", "yaw", "pitch", "dist"]) assert.ok(Math.abs(a[k] - b[k]) < 1e-6, `${what}: ${k}`); };
+    near(look(RIDE, 0).to, from.to, "from Woodford");
+    near(look(RIDE, 1).to, into.to, "to Loughton");
+    let last = null;
+    for (let k = 0; k <= 1.0001; k += 0.05) {
+      const { to, part, riding } = look(RIDE, k);
+      const [x, y] = W.where(riding.r, riding.d);
+      const at = pr(x, 0, y);
+      assert.ok(at[0] > left && at[0] < right && at[1] > top && at[1] < bottom, `${screen[0]}px, ${k.toFixed(2)} of the way: ${at.map(Math.round)}`);
+      /* evenly along the line, and no jump of the camera */
+      if (last) {
+        assert.ok(Math.abs(last.riding.d - riding.d - (from.riding.d - into.riding.d) / 20) < 0.01);
+        assert.ok(Math.abs(Math.log(to.dist / last.to.dist)) < 0.35 && Math.abs(to.yaw - last.to.yaw) < 0.05, `the camera at ${k.toFixed(2)}`);
+      }
+      assert.ok(part.rail >= 0 && part.rail <= 1 && part.rail + part.stand > 0.99, "there is a train to be drawn large all the way");
+      last = { to, riding };
+      const back = look({ ...RIDE, back: true }, k);
+      near(back.to, to, "the way back is the same way");
+      assert.deepEqual([back.riding.d, back.riding.way], [riding.d, -riding.way]);
+    }
+  }
+});
+
+test("the train is where the ride has it from its first moment to its last, whatever the camera is coming from", async () => {
+  const { view, insets } = await journey(SCREENS[0]);
+  for (const from of [LOOKS.woodford, LOOKS.church]) {
+    for (const t of [0, 0.02, 0.2, 0.5, 1]) {
+      const here = [RIDE, 0.3, insets];
+      const { riding } = view.aim({}, [t ? [from, 0, insets] : here, here, t]);
+      assert.ok(riding && Math.abs(riding.d - view.aim({}, [here, here, 0]).riding.d) < 1e-9, `${t} of the way in`);
+      assert.equal(riding.way, -1);
+    }
+  }
+});
+
+test("trees make way in front of the tagged tree, and no others", async () => {
+  const { dress, inFront } = await engine("story/story.js");
+  const { TAGGED } = await engine("constants.js");
+  const { xy } = await engine("util.js");
+  const [x, y] = xy(TAGGED.lon, TAGGED.lat);
+  const spots = [[x + 1, y + 2], [x, y - 8], [x + 30, y]];
+  const mesh = wood(spots);
+  dress(mesh, false, { value: null });
+  assert.deepEqual([...mesh.geometry.attributes.room.array], [0, 1, 1]);
+  assert.ok(inFront(...spots[0]) && !inFront(...spots[1]));
 });
 
 test("a drag, a pinch or a wheel stays the page's own, and a tap opens the town under it", async () => {

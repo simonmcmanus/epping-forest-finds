@@ -228,7 +228,7 @@ the story, and the map does the rest by itself.
 | Food | Places to eat and drink: restaurants, cafés, pubs and bars | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
 | Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, Tube, rail and bus counts | `/nearby/transport/` |
-| Woodford, Loughton | Each town's pubs, cafés, restaurants, veteran trees, shops and historic places | `/places/` and `/places/<town>/` |
+| Woodford, Loughton | Each town's pubs, cafés, restaurants, veteran trees, shops and historic places. Woodford also has two landmarks, each with its painting and a fact (below) | `/places/` and `/places/<town>/` |
 | Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks were measured | `/nearby/trees/` |
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when it took root, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/trees/` |
 | Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
@@ -237,10 +237,11 @@ the story, and the map does the rest by itself.
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
 
 **Ten beats.** With the 3D forest the thirteen stops are ten beats, and each beat
-between the hero and the waiting list is one screen of scrolling, so the whole
-story is about ten screens long. Nature, food and history share one card, and so
-do Woodford and Loughton: a row of tabs across the top of the card names them,
-and one of them is on at a time. A card taller than the screen scrolls past
+between the hero and the waiting list is one screen of scrolling, but for the one
+of Woodford and Loughton, which has a screen for each of the two (`data-each`). So
+the whole story is about eleven screens long. Nature, food and history share one
+card, and so do Woodford and Loughton: a row of tabs across the top of the card
+names them, and one of them is on at a time. A card taller than the screen scrolls past
 whole. Without the 3D every stop keeps a card of its own, one under another.
 
 ### The 3D forest
@@ -314,18 +315,51 @@ not by scrolling, and it plays again when the reader comes back:
 | --- | --- |
 | Nature, food, history | Take turns, 5 seconds each, and light their kind on the map |
 | Train | Rides from Leytonstone to Woodford in 8 seconds, naming the next stop, and stands there |
-| Woodford, Loughton | Take turns, 5 seconds each, seen from so near that the edges of the town go past the clear part of the screen |
+| Woodford | The train waits at the station for 20 seconds, while Churchill's statue and All Saints' Church are shown one after the other |
+| Loughton | The train takes the reader there from Woodford in about 5 seconds and stays |
 | Veteran trees | The camera glides low over the woods between High Beach and Loughton Camp for 14 seconds, at one pace until it comes to rest at the end: single trees from side to side, with no edge of the land and no sky in view |
 | Tag 6664 | The number is typed in, the record fills in and the coin is paid, in 4.2 seconds |
 | Longhorns | The camera goes slowly round the herd for 9 seconds |
 | Walks | The three walks on the tiles take turns, 7 seconds each. Only the walk that is on is drawn |
 
+**The journey from Woodford to Loughton.** The view of Woodford has the station with
+the waiting train, the statue and the church in it. After 5 seconds the camera goes
+near to the statue, and 7 seconds later to the church. Each grows on the map until
+it fills the room over its caption, a small card with its name and a fact that
+points at its foot, and is itself again as the camera leaves. Then the train leaves
+by itself, with the camera behind it all the way to Loughton station, where both
+stop. The journey does not go back or begin again by itself. A reader who scrolls
+past the middle of the beat's two screens, or presses Loughton's tab, sends the
+train off at once, and scrolling back up past the middle, or Woodford's tab, brings
+them back with it. In the middle of a ride it turns round where it is. Whoever the
+clock has taken to Loughton stays there as they scroll on. Who comes from above
+finds the train at Woodford, and who comes from below at Loughton. The line under
+Woodford's tab fills over the whole wait, and the one under Loughton's as the train
+rides. A pressed tab does not hold the train here, and the button that stops the
+turns does: with the landmark that is on, or on its way. Another train that is
+ahead of it on its track turns back. A card taller than the screen has no second
+screen, and goes by the clock and the tabs.
+
+The names and facts are in the card's own markup as a list, so that they are there
+without JavaScript, without the 3D and with reduced motion, as two rows with the
+landmarks' paintings from `/data/places-map/`. Where the map shows them itself the
+list is for screen readers only and the card keeps its height; the caption on the
+map is `aria-hidden`. On a phone the painting on the card's edge makes way for the
+caption, and with next to no room the caption has the name only. The facts:
+
+- **Sir Winston Churchill**, unveiled in 1959 with him there: Historic England, list
+  entry 1430402 (31 October 1959, “among the 5,000 strong crowd was Churchill
+  himself”). MP for Woodford 1945 to 1964: Hansard.
+- **All Saints' Church**, built in 1874: Historic England, list entry 1358005, and the
+  Victoria County History of Essex, volume 6. Churchill was born on 30 November 1874:
+  Hansard.
+
 **Turns.** A line under the tab or tile that is on fills as its time runs, then
 the next takes its turn. A tab or a walk that is pressed stays on, and a tile
 that is pressed stops the turns too, until the reader goes to another beat. The
-turns wait while the pointer moves over the card, until it leaves, and while the
-keyboard is in the card. A page scrolled under a mouse that lies still does not
-hold them up. Each card that takes turns has a small round button that stops
+turns wait while the pointer moves over the card and for 4 seconds after it last
+moved there, and while the keyboard is in the card. A page scrolled under a mouse
+that lies still does not hold them up, nor does a mouse left lying on the card. Each card that takes turns has a small round button that stops
 them (WCAG 2.2.2), at the end of the tabs or beside the number of walks. It
 shows two bars, “Stop changing by itself”, while they go on, and an arrow,
 “Change by itself”, while they rest, also when a tab or a tile has been pressed.

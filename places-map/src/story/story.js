@@ -3,8 +3,8 @@
    quiet.js in its place (scripts/build-places-map.js). map.js, trains.js and index.js call it. */
 import * as T from 'three';
 import { cutouts } from '../cutouts.js';
-import { TAGGED } from '../constants.js';
-import { clamp, lerp, xy } from '../util.js';
+import { CAR, TAGGED } from '../constants.js';
+import { clamp, lerp, smooth, xy } from '../util.js';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
 import { gather, signs } from './signs.js';
@@ -74,22 +74,32 @@ export const storyApi = (tale, touched) => ({
   streets: (slugs) => tale.streets(slugs),
 });
 
-/* one train goes where the page has been scrolled to */
+/* One train goes where the page has been scrolled to, and waits where it is told to. Another on its line that is no further ahead of it than this
+   and going its way turns back, so that it never comes up against one */
+const AHEAD = 45;
 export function leader(fleet) {
   let led = null;
   return {
     has: (f) => f === led?.f,
     drive(dt) {
-      if (led) led.f.d += (led.d - led.f.d) * (1 - Math.exp(-7 * dt));
+      if (!led) return;
+      const { f } = led;
+      f.d += (led.d - f.d) * (1 - Math.exp(-7 * dt));
+      /* turned round, it goes over to the other track as it draws away */
+      f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
+      for (const o of fleet) {
+        const far = (o.d - f.d) * f.dir;
+        if (o !== f && o.r.n === f.r.n && o.dir === f.dir && far > 0 && far < AHEAD) Object.assign(o, { dir: -o.dir, v: 0, dwell: 0 });
+      }
     },
-    /* `o`: the line, how far along it and which way, or null to let it run on. `still`: with no movement wanted */
+    /* `o`: the line, how far along it and which way, if it is to go, or null to let it run on. `still`: with no movement wanted */
     hold(o, still) {
       const f = o && fleet.find((v) => v.r.n === o.r.n);
       if (led && led.f !== f) Object.assign(led.f, { v: 0, dwell: 0.6 });
       led = f ? { f, d: o.d } : null;
       if (!f) return;
-      f.dir = f.lane = o.way;
-      if (still || Math.abs(f.d - o.d) > 25) f.d = o.d;
+      if (o.way) f.dir = o.way;
+      if (still || Math.abs(f.d - o.d) > 25) Object.assign(f, { d: o.d, lane: f.dir });
     },
   };
 }
@@ -157,7 +167,14 @@ function wild(W, all, R, phone) {
   return placed;
 }
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, night, changed, tilt, dive, point, hop, covers, ready, up, detail, reframe }) {
+/* how large the train that is followed is, and how long one that waits is on the screen, in pixels: [phone, wider]. The tracks are as wide as
+   their trains, or those that go the other way would come through them */
+const RUNS = 0.56;
+const WAITS = [92, 150];
+/* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
+const GROWS = 0.45;
+
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, night, changed, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   const strolls = walks({ W, scene, base, night, changed, cam, size, phone });
@@ -172,14 +189,18 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let fleet = null;
   let lead = null;
   let riding = null;
+  /* the landmark that is shown, and how tall it is to be */
+  let star = null;
   /* how tall the tagged tree was when the view was last worked out: it comes down to size as its town's streets arrive */
   let aimedAt = 0;
   let restKey = '';
   let dead = false;
   let now = 0;
   /* how much of the way in it is to the train, the cows and the tag */
-  const nowhere = { rail: 0, herd: 0, tag: 0, glade: 0 };
+  const nowhere = { rail: 0, stand: 0, herd: 0, tag: 0, glade: 0 };
   let part = nowhere;
+  /* how large a train is that is this long on the screen from here */
+  const waiting = () => (WAITS[phone() ? 0 : 1] * 2 * Math.tan((cam.fov * Math.PI) / 360) * to.dist) / (size().h * 3 * CAR.S);
   const loose = () => !looking || !!host.free?.();
 
   /* ---------- the forest comes up over a still picture of itself, exactly as it is there and as still. Once it covers that, `done` is
@@ -372,7 +393,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!o) {
         part = nowhere;
         glade.value = 0;
-        riding = null;
+        riding = star = null;
         lead?.hold(null);
       }
       if (!reframe()) return null;
@@ -398,6 +419,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       glade.value = part.glade;
       facing = looking.mix.slice(0, 2).find(([o]) => o.tagged)?.[0].yaw ?? facing;
       riding = found.riding;
+      /* seen from so near it needs its large painting */
+      if (found.star && found.star.m !== star?.m) larger(found.star.m.id);
+      star = found.star;
       lead?.hold(riding, calm());
     },
     /* a town's name with no place that is clean and near enough for this is left out */
@@ -411,8 +435,19 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     loose: (real) => Math.max(real, MORE.at(-1)),
     many: (real) => real * (1 - part.herd),
     /* and so is the train, on a track that is narrow enough to be drawn as it is from near (rails.js) */
-    rails: (slim) => lerp(slim, 0.45, part.rail),
-    train: (big) => lerp(big, 0.58, part.rail),
+    rails: (slim) => lerp(lerp(slim, Math.max(slim, waiting()), part.stand), RUNS, part.rail),
+    train: (big) => lerp(lerp(big, Math.max(big, waiting()), part.stand), RUNS, part.rail),
+    /* How large landmark `m` is to be, which is `goal` for one that is not shown. From when it begins to grow until it is itself again it stays
+       on the ground, and nothing stands in front of it (`shown`) */
+    star(m, goal, dt) {
+      const on = !!looking && star?.m === m;
+      if (on) m.tall = star.tall;
+      m.grown = clamp((m.grown || 0) + (on ? dt : -dt) / GROWS, 0, 1);
+      const shown = m.grown > 0 || (!!m.shown && Math.abs(m.pop - 1) > 0.03);
+      if (shown !== !!m.shown) m.mesh.material.depthFunc = shown ? T.AlwaysDepth : T.LessEqualDepth;
+      m.shown = shown;
+      return m.grown ? lerp(goal, Math.max(goal, m.tall / (m.H * m.size)), smooth(0, 1, m.grown)) : goal;
+    },
     /* on the homepage a drag or a wheel is the page's own: only a tap, and a mouse's pointing, are for the map */
     guard(listeners, tap) {
       let from = null;

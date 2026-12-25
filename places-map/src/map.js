@@ -1964,7 +1964,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         continue;
       }
       const size1 = own ? kept(m, k) : 1;
-      const goal = wanted(m, size1);
+      const goal = tale.star(m, wanted(m, size1), dt);
       if (up !== m.town) m.out = false;
       else if (!m.out && goal > 1) {
         m.out = true;
@@ -2012,7 +2012,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       m.turn = turn * (1 - e);
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
-      m.mesh.position.y = Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e);
+      m.mesh.position.y = m.shown ? 0 : Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e);
       const u = m.mesh.material.uniforms;
       u.pop.value = Math.max(0, m.pop) * m.size;
       u.heading.value.set(Math.cos(m.turn), Math.sin(m.turn));
@@ -2713,6 +2713,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     ready: () => all,
     up: () => !!up,
     detail: (slug) => detail(townBy(slug), false),
+    larger: (id) => {
+      large = [id, ...large.filter((v) => v !== id)];
+      art.larger(id).then((is) => is && changed()).catch(ignore);
+    },
     /* the page has moved: false until there is something to move over */
     reframe: () => {
       if (kit && !up) frame();
