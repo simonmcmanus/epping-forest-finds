@@ -265,15 +265,18 @@ function mapMarkersForHit(toScreen, tilted) {
   return markers;
 }
 
+// The projection the pins are drawn through now, and whether each is drawn at its own scale (js/renderer.js): the flat map's, a
+// turned or tilted one's, or that of the raised town of the 3D Places map.
+function pinProjection() {
+  if (typeof placesMapPinned === "function" && placesMapPinned()) return { toScreen: placesMapToScreen, tilted: true, raised: true };
+  if (tiltActive()) return { toScreen: worldToScreenForOverlayTilted, tilted: true };
+  return nearbyHeadingUpActive() ? { toScreen: worldToScreenForOverlay, tilted: true } : { toScreen: worldToScreen, tilted: false };
+}
+
 function findHit(screen, world) {
   const dpr = pixelRatio();
   const mapScale = mapEmojiScale();
-  const tilted = tiltActive() || nearbyHeadingUpActive();
-  const toScreen = tiltActive()
-    ? worldToScreenForOverlayTilted
-    : nearbyHeadingUpActive()
-      ? worldToScreenForOverlay
-      : worldToScreen;
+  const { toScreen, tilted, raised } = pinProjection();
   // Compact pin head: half-width R*1.2, half-height R; centre R*1.3 above the tip.
   // Unselected pins drive overview taps; use MAP_ICON_SCALE_UNSELECTED for accurate centering.
   const pinScaleFor = item => tilted ? mapMarkerPinScale(item, true) : mapScale;
@@ -380,6 +383,8 @@ function findHit(screen, world) {
     }
   }
   if (bestWater) return bestWater;
+  // The streets and paths of the raised 3D town are its own: only the pins on it are the app's.
+  if (raised) return { type: "none" };
 
   let bestPath = null;
   const pathClickRadius = 12 * dpr;
@@ -466,9 +471,7 @@ function findHit(screen, world) {
 function pinDrawnOverCluster(screen, cluster) {
   const hit = findHit(screen, screenToWorld(screen.x, screen.y));
   if (!hit || hit.type === "none" || !MARKER_TYPES.includes(hit.type) || !hit.item || !hit.item.point) return null;
-  const toScreen = tiltActive() ? worldToScreenForOverlayTilted
-    : nearbyHeadingUpActive() ? worldToScreenForOverlay : worldToScreen;
-  return toScreen(hit.item.point).y > cluster.screenPt.y ? hit : null;
+  return pinProjection().toScreen(hit.item.point).y > cluster.screenPt.y ? hit : null;
 }
 
 // The group marker under the tap, or null (a lone pin, or open ground). Built by the same pass
@@ -478,9 +481,7 @@ function pinDrawnOverCluster(screen, cluster) {
 function findClusterHit(screen) {
   const dpr = pixelRatio();
   const isTilted = tiltActive();
-  const tilted = isTilted || nearbyHeadingUpActive();
-  const toScreen = isTilted ? worldToScreenForOverlayTilted
-    : nearbyHeadingUpActive() ? worldToScreenForOverlay : worldToScreen;
+  const { toScreen, tilted } = pinProjection();
   let hit = null;
   for (const marker of mapMarkersForHit(toScreen, tilted)) {
     if (marker.items.length < 2) continue;

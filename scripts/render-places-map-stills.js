@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Draws the still pictures of the 3D Places map that stand in for it until it is there: data/places-map/still/*.webp, and the
- * numbers and small seeds of them in js/places-map.js (between "stills:start" and "stills:end").
+ * numbers and small seeds of them in js/places-map.js (between "stills:start" and "stills:end"). For each screen there are two:
+ * `forest`, all of it standing, and `land`, flat and from straight above, which is the first frame of the opening.
  *
- *   npm run build:places-map && npm run picture:places-map
+ *   npm run build:places-map && npm run picture:places-map [-- land] [-- tall]   (all of them, or only those)
  *
  * Run it after anything that changes how the whole forest looks or lies: places-map/, its pictures, a town's outline. It opens
  * the app itself with the real engine, so the pictures are the live map's own first frame, wider than any screen shows it.
@@ -22,6 +23,10 @@ const QUALITY = 0.7;
 // The most a still picture may weigh, as the image budget test has it: one over it is written at a lower quality.
 const MOST = require("./image-budgets.json").places3dStill.maxFileBytes;
 const SEED = { width: 36, quality: 0.5 };
+// How they are named: all of the forest standing, and the flat land that the opening begins with.
+const KINDS = ["forest", "land"];
+const only = process.argv.slice(2);
+const wanted = (name) => KINDS.filter((of) => only.every((word) => word === of || word === name));
 // `like`: the screen whose view of the forest this is, seen from as far off. `size`: the screen it is drawn on, `centre` where
 // on that its middle is (shares), and `fine` its pixels to a CSS pixel. `crop` is the part of it that is
 // kept (shares), all of it if not said. The country runs into one flat tone over `edge` of each side.
@@ -56,6 +61,8 @@ async function open(browser, { viewport, touch, theme, fine = 1 }) {
   return page;
 }
 const still = (page) => page.waitForFunction(() => { const { moving, sharp } = placesMap3d.map.state; return !moving && sharp === 1; }, null, { timeout: 60000 });
+// All of it standing, or flat as the opening begins.
+const pose = async (page, of) => { await page.evaluate((flat) => { placesMap3d.map.open({ still: flat }); }, of === "land"); await still(page); };
 const lies = (page) => page.evaluate(() => {
   const middles = loadedTowns().map(({ bounds: [w, s, e, n] }) => [(w + e) / 2, (s + n) / 2]);
   const { boxes, at } = placesMap3d.map.lies(middles);
@@ -63,13 +70,24 @@ const lies = (page) => page.evaluate(() => {
 });
 
 async function shoot(browser, name, theme) {
-  const { like, touch, size, centre, fine, edge, crop = [0, 0, 1, 1] } = SHOTS[name];
+  const { like, touch, size, fine } = SHOTS[name];
   const model = await open(browser, { viewport: like, touch, theme });
-  await still(model);
+  await pose(model, "forest");
   const { far } = await lies(model);
   await model.context().close();
   const page = await open(browser, { viewport: size, touch, theme, fine });
-  // The part it may use is made larger or smaller until it is seen from as far off as on the screen it is like.
+  await settle(page, name, far);
+  const made = {};
+  for (const of of wanted(name)) made[of] = await draw(page, of, name, theme);
+  await page.context().close();
+  return made;
+}
+
+// The part of the screen that both pictures may use: made larger or smaller until the forest is seen from as far off as on the
+// screen it is like. The flat land lies in the same part.
+async function settle(page, name, far) {
+  const { size, centre } = SHOTS[name];
+  await pose(page, "forest");
   let [w, h] = [size.width * 0.6, size.height * 0.7];
   for (let i = 0; i < 12; i += 1) {
     const now = await page.evaluate(({ w, h, centre }) => {
@@ -84,6 +102,11 @@ async function shoot(browser, name, theme) {
     w *= now / far;
     h *= now / far;
   }
+}
+
+async function draw(page, of, name, theme) {
+  const { size, edge, crop = [0, 0, 1, 1] } = SHOTS[name];
+  await pose(page, of);
   await page.waitForTimeout(600);
   await still(page);
   await page.waitForTimeout(300);
@@ -122,8 +145,7 @@ async function shoot(browser, name, theme) {
     for (let q = quality - 0.04; q > 0.1 && atob(picture.split(",")[1]).length > most; q -= 0.04) picture = canvas.toDataURL("image/webp", q);
     return { tone, width: W, height: H, seed: small.toDataURL("image/webp", seed.quality), picture };
   }, { png, edge, crop, seed: SEED, quality: QUALITY, most: MOST });
-  await page.context().close();
-  const file = `forest-${name}-${theme}.webp`;
+  const file = `${of}-${name}-${theme}.webp`;
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, file), bare(made.picture));
   const [across, down] = [crop[2] - crop[0], crop[3] - crop[1]];
@@ -142,23 +164,26 @@ async function main() {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
   try {
     await new Promise((done) => setTimeout(done, 1500));
-    const all = {};
-    for (const name of Object.keys(SHOTS)) {
-      const [light, dark] = await Promise.all(["light", "dark"].map((theme) => shoot(browser, name, theme)));
-      const { size, boxes, towns } = light;
-      all[name] = { size, boxes, towns, light: light.look, dark: dark.look };
-    }
-    const lines = Object.entries(all).map(([name, { size, boxes, towns, light, dark }]) => [
-      `  ${name}: {`,
-      `    size: ${JSON.stringify(size)}, boxes: ${JSON.stringify(boxes)},`,
-      `    towns: ${JSON.stringify(towns)},`,
-      `    light: ${JSON.stringify(light)},`,
-      `    dark: ${JSON.stringify(dark)},`,
-      "  },",
-    ].join("\n"));
     const text = fs.readFileSync(APP, "utf8");
-    const now = text.replace(/(\/\/ stills:start.*\n)[\s\S]*?(\/\/ stills:end)/, (_, a, b) => `${a}const PLACES_MAP_STILLS = {\n${lines.join("\n")}\n};\n${b}`);
-    fs.writeFileSync(APP, now);
+    const table = /(\/\/ stills:start.*\n)([\s\S]*?)(\/\/ stills:end)/;
+    const all = new Function(`${table.exec(text)[2]}; return PLACES_MAP_STILLS;`)();
+    for (const name of Object.keys(SHOTS)) {
+      if (!wanted(name).length) continue;
+      const [light, dark] = await Promise.all(["light", "dark"].map((theme) => shoot(browser, name, theme)));
+      for (const of of wanted(name)) {
+        const { size, boxes, towns, look } = light[of];
+        (all[of] ||= {})[name] = { size, boxes, towns, light: look, dark: dark[of].look };
+      }
+    }
+    const lines = (of) => Object.entries(all[of]).map(([name, { size, boxes, towns, light, dark }]) => [
+      `    ${name}: {`,
+      `      size: ${JSON.stringify(size)}, boxes: ${JSON.stringify(boxes)},`,
+      `      towns: ${JSON.stringify(towns)},`,
+      `      light: ${JSON.stringify(light)},`,
+      `      dark: ${JSON.stringify(dark)},`,
+      "    },",
+    ].join("\n"));
+    fs.writeFileSync(APP, text.replace(table, (_, a, was, b) => `${a}const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}};\n${b}`));
   } finally {
     await browser.close();
     server.kill();

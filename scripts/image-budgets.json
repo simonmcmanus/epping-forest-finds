@@ -54,15 +54,22 @@
     "root": "data/places-map/close",
     "maxHeight": 1024,
     "maxFileBytes": 300000,
-    "maxTotalBytes": 2650000,
-    "why": "the same pictures for a map zoomed right in, where a building is up to 1100 pixels tall: only those in view are downloaded"
+    "maxTotalBytes": 2793682,
+    "why": "the same pictures for a map zoomed right in, where a building is up to 1100 pixels tall, and one sheet of painted fronts for the streets: only those in view are downloaded"
   },
   "places3dStill": {
     "root": "data/places-map/still",
     "maxHeight": 1800,
     "maxFileBytes": 90000,
-    "maxTotalBytes": 420000,
-    "why": "the whole forest as one picture, shown until the 3D map is there: a phone or computer downloads the one for its screen and theme"
+    "maxTotalBytes": 860000,
+    "why": "the whole forest as one picture, shown until the 3D map is there: standing, or flat as the opening begins. A phone or computer downloads one of the twelve, for its screen, theme and visit"
+  },
+  "places3dGround": {
+    "root": "data/places-map/ground",
+    "maxHeight": 3700,
+    "maxFileBytes": { "phone": 358400, "wide": 614400 },
+    "maxTotalBytes": 972800,
+    "why": "all the land of the 3D Places map as it is seen from far off, one picture for a phone and one for a wider map: sharp until the live town takes over, about 14 and 20 pixels to a map unit"
   },
   "responsive": [
     {

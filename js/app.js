@@ -8388,8 +8388,9 @@ function startCameraOriginTransition() {
   // A pick from an expanded group leaves outgoingIconLookup null (the !state.selectionCluster guard below), so
   // there is no outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
   // pick sets the record just before state.selected changes, so the validated reader cannot see it yet.
+  // Nor do the pins of the raised 3D town leave on the 2D map: they go with it (js/places-map.js).
   state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHidden
-    && !state.selectionCluster
+    && !state.selectionCluster && !(typeof placesMapPinned === "function" && placesMapPinned())
     && typeof activeIconLookup === "function"
     ? activeIconLookup()
     : null;

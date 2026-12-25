@@ -4,7 +4,6 @@ export const storyApi = () => ({});
 export const leader = () => ({ has: () => false, drive: () => {}, hold: () => {} });
 export const story = () => ({
   on: false,
-  rising: false,
   names: 1,
   ready: () => {},
   unrest: () => {},

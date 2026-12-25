@@ -10,9 +10,10 @@ import { font } from './names.js';
 import { pacer, GONE } from './pace.js';
 import { pictures } from './pictures.js';
 import { keeper } from './quality.js';
+import { PAINTED } from './stature.js';
 
 /* the pictures, all in data/places-map/ */
-export const PICTURES = ['clouds.webp', ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
+export const PICTURES = ['clouds.webp', 'close/fronts.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
 
 /* the towns that have land, without starting anything */
 export const landed = () => LAYOUT.towns.map((t) => t.slug);
@@ -49,7 +50,7 @@ export async function create(given) {
 
   let dead = false;
   let map = null;
-  const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.drifting && !map.landed), gone: () => dead });
+  const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.landed), along: () => !!map?.opening, gone: () => dead });
   const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn });
 
   /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.
@@ -125,7 +126,7 @@ export async function create(given) {
     chained = false;
     if (dead) return;
     const gap = map.gap();
-    const found = fine < FINE.length - 1 ? quality(t, gap === 0 && !map.drifting, follows) : '';
+    const found = fine < FINE.length - 1 ? quality(t, gap === 0, follows) : '';
     if (found === 'empty') return next(0);
     /* never during a move: the change of size would be a stutter of its own */
     if (found === 'slow') {
@@ -220,7 +221,7 @@ export async function create(given) {
     return done;
   };
   return {
-    /* Can this screen be shown now? "opening", the first part of the forest, enough for open({ animate: true }) to begin on;
+    /* Can this screen be shown now? "opening", as much of the forest as open({ animate: true }) begins on;
        "forest", all of it; "town:<slug>", that town raised by itself; or "near:<slug>", its trees,
        buildings and cows small over the app's map */
     has,
@@ -267,6 +268,20 @@ export async function create(given) {
     },
     /* the monuments that stand on a town, so the app can leave out their own pins */
     monuments: (slug) => MARKS.filter((m) => m.t === slug).map(({ id, link }) => ({ id, link })),
+    /* where a [lon, lat] is on the screen now, [x, y] in the page's pixels, on the land as high as it stands. The app draws its
+       pins there, after each `host.onMoved()` */
+    place: (lon, lat) => map.place(lon, lat),
+    /* come nearer to these [lon, lat] of the raised town; false when it is as near as it goes */
+    nearer(places) {
+      const goes = map.nearer(places);
+      if (goes) touched();
+      return goes;
+    },
+    /* its buildings with these links hop */
+    hop(links) {
+      map.hop(links);
+      touched();
+    },
     hit: (x, y) => map.hit(x, y),
     hover(x, y) {
       if (map.hover(x, y)) touched();

@@ -69,6 +69,12 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     hit: () => null,
     hover: () => {},
     fresh: () => { calls.push(["fresh"]); },
+    // The raised town's own camera: a place is ten times its degrees across the page.
+    place: (lon, lat) => [lon * 10, lat * 10],
+    // As near as it goes: a group of pins cannot be come nearer to.
+    nearest: false,
+    nearer: (places) => { calls.push(["nearer", places]); return !map.nearest; },
+    hop: (links) => { calls.push(["hop", [...links]]); },
   };
   for (const name of ["resize", "destroy", "companion", "mapDrawn", "slim"]) map[name] = (...args) => { calls.push([name, ...args]); };
   for (const name of ["open", "enter", "leave", "drop"]) {
@@ -84,7 +90,8 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   }
   const rect = { left: 0, top: 0, width: 400, height: 800 };
   const animations = [];
-  const stage = Object.assign(element(animations), { dataset: {}, getBoundingClientRect: () => rect });
+  const stage = Object.assign(element(animations), { dataset: {}, marked: new Set(), getBoundingClientRect: () => rect });
+  stage.toggleAttribute = (name, on) => { stage.marked[on ? "add" : "delete"](name); };
   const frames = [];
   const scroller = { scrollTop: 0, addEventListener: (type, run) => listeners.push([type, run]) };
   let host = null;
@@ -151,6 +158,21 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     chooseTown: (slug) => { calls.push(["chooseTown", slug]); context.goTo(`/places/${slug}/`); },
     navigateInApp: (link) => { calls.push(["navigate", link]); context.goTo(link); },
     townTabPathFor: (slug, tab) => `/places/${slug}/${tab}/`,
+    townCategoryRoute: (pathname) => { const match = /^\/places\/([a-z-]+)\/(pubs|cafes|churches)\/$/.exec(pathname); return match && { townSlug: match[1], categorySlug: match[2] }; },
+    // The app's pins: what is chosen, what a tap is on, and what is drawn.
+    chosen: [],
+    activeIconLookup: () => ({ landmark: new Set(context.chosen) }),
+    filterPinTransitionActive: () => false,
+    forgetFilterPins: () => { calls.push(["forgetFilterPins"]); },
+    cloneMarkersForReuse: (markers) => markers.map((marker) => ({ ...marker, screenPt: { x: 0, y: 0 } })),
+    motionToken: (name, fallback) => fallback,
+    hasRealSelection: () => Boolean(context.state.selected),
+    drawOverlay: () => calls.push(["overlay"]),
+    under: {},
+    findClusterHit: () => context.under.cluster || null,
+    pinDrawnOverCluster: () => null,
+    findHit: () => context.under.hit || { type: "none" },
+    handleMapClick: ({ clientX, clientY }) => calls.push(["click", clientX, clientY]),
     openTownChip: (href, chip) => { calls.push(["chip", href, chip]); context.goTo(href); context.state.overviewFilters = [chip]; },
     placePagePath: (item) => (item.findSlug ? `/find/${item.findSlug}/` : null),
     placeHashKey: (item) => `id:${item.id}`,
@@ -178,6 +200,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     context.location.href = `https://app.test${url}`;
     context.state.townChoosing = pathname === "/places/";
     context.state.townSlug = town ? town[1] : context.state.townSlug;
+    const category = context.townCategoryRoute(pathname);
+    if (category) context.state.overviewFilters = [category.categorySlug];
+    else if (town && !town[2]) context.state.overviewFilters = ["trees", "pubs"];
     context.state.selected = /^\/(find\/|nearby$)/.test(pathname) && url !== "/nearby" ? { type: "landmark" } : null;
     context.searching = pathname === "/nearby/search";
   };
@@ -238,12 +263,16 @@ test("nothing is loaded on Nearby", async () => {
   assert.deepEqual(app.calls.filter(([name]) => name === "create"), []);
 });
 
-test("the first time the forest has its opening, over its still picture and never the 2D map, and is simply there afterwards", async () => {
+// The picture that stands in for the forest, by its file.
+const stillOf = (app) => /still\/([a-z]+)-phone-light\.webp$/.exec(app.stage.children[0].firstElementChild.children[0].src)[1];
+
+test("the first time the forest has its opening, over a still picture of the flat land it begins with and never the 2D map, and is simply there afterwards", async () => {
   const app = harness();
   app.context.goTo("/places/");
   app.run("placesMapDrew()");
   await tick();
   assert.equal(app.stage.dataset.mode, "still");
+  assert.equal(stillOf(app), "land");
   assert.equal(app.run("placesMapCovering()"), true);
   await app.settle();
   assert.equal(app.calls.some(([name]) => name === "paint"), false);
@@ -321,10 +350,25 @@ test("an opening whose forest cannot be finished gives way to the 2D map", async
   assert.equal(app.calls.some(([name]) => name === "destroy"), true);
 });
 
-test("with reduced motion the forest has no opening", async () => {
+test("with reduced motion the forest has no opening, and its still picture has every town standing", async () => {
   const app = harness({ calm: true });
-  await app.show("/places/");
+  app.context.goTo("/places/");
+  app.run("placesMapDrew()");
+  await tick();
+  assert.equal(stillOf(app), "forest");
+  await app.settle();
   assert.deepEqual(app.moved()[0][1], { animate: false });
+});
+
+test("a finger on the flat land that opens nothing leaves it the opening: the towns never stand there at a stroke", async () => {
+  const app = harness();
+  app.context.goTo("/places/");
+  app.run("placesMapDrew()");
+  await tick();
+  app.uses("pointerdown");
+  app.uses("pointerup");
+  await app.settle();
+  assert.deepEqual(app.moved()[0][1], { animate: true });
 });
 
 test("the 2D map is not painted while the forest hides it, and its camera lands at once", async () => {
@@ -358,7 +402,7 @@ test("leaving the forest for a screen that is not a view of the map paints the 2
 });
 
 test("from a raised town a view of the map falls into it: the 2D camera lands at once, and nothing is left over it at the end", async () => {
-  for (const url of ["/find/hall/", "/places/loughton/pubs/", "/places/loughton/walks/"]) {
+  for (const url of ["/find/hall/", "/places/loughton/walks/"]) {
     const app = harness();
     await app.show("/places/loughton/");
     await app.land();
@@ -465,6 +509,7 @@ test("from a town page opened directly, Places is a still picture of the forest 
   await app.show("/places/");
   await app.land();
   assert.equal(app.stage.dataset.mode, "still");
+  assert.equal(stillOf(app), "forest");
   assert.equal(app.run("placesMapCovering()"), true);
   assert.equal(app.run("placesMapSnap()"), true);
   assert.deepEqual(app.calls.filter(([name]) => name === "prepare").at(-1), ["prepare", "forest"]);
@@ -476,21 +521,139 @@ test("from a town page opened directly, Places is a still picture of the forest 
   assert.deepEqual(app.stage.children, []);
 });
 
-test("a town's Nearby tab keeps its small buildings with everything showing, and has nothing over it with a filter on", async () => {
+test("a town's Nearby tab is the 2D map with its small buildings with everything showing, and the raised town with some filters on", async () => {
   const app = harness();
   await app.show("/places/loughton/");
   await app.show("/places/loughton/nearby/");
   assert.equal(app.stage.dataset.mode, "near");
   assert.deepEqual(app.moved().at(-1), ["drop", { slug: "loughton", stay: true }]);
+  assert.equal(app.run("placesMapPinned()"), false);
+  await app.land();
   app.context.state.overviewFilters = ["pubs"];
   await app.settle();
-  assert.deepEqual(app.moved().at(-1), ["hide", {}]);
+  assert.deepEqual(app.moved().at(-1), ["enter", { slug: "loughton" }]);
+  assert.equal(app.stage.dataset.mode, "town");
+  assert.equal(app.run("placesMapPinned()"), true);
   await app.land();
-  assert.equal(app.stage.dataset.mode, "hidden");
+  // What is lines, areas or thousands on the ground is for the 2D map alone.
+  for (const key of ["trees", "walks", "waymarked_trails", "ponds_streams"]) {
+    app.context.state.overviewFilters = [key, "cafes"];
+    await app.settle();
+    assert.deepEqual(app.moved().at(-1), ["drop", {}], key);
+    await app.land();
+    assert.equal(app.stage.dataset.mode, "hidden", key);
+    assert.equal(app.run("placesMapPinned()"), false, key);
+    app.context.state.overviewFilters = ["pubs"];
+    await app.settle();
+    assert.equal(app.stage.dataset.mode, "town", key);
+    await app.land();
+  }
   app.context.state.overviewFilters = ["trees", "pubs"];
   await app.settle();
-  assert.deepEqual(app.moved().at(-1), ["companion", "loughton"]);
+  assert.deepEqual(app.moved().at(-1), ["drop", { slug: "loughton", stay: true }]);
   assert.equal(app.stage.dataset.mode, "near");
+});
+
+test("a category chosen on a raised town leaves the town where it is and puts its pins over it, and Back takes them away", async () => {
+  const app = harness();
+  await app.show("/places/loughton/");
+  await app.land();
+  assert.equal(app.stage.marked.has("data-pins"), false);
+  const before = app.moved().length;
+  for (const url of ["/places/loughton/pubs/", "/places/loughton/cafes/"]) {
+    app.context.goTo(url);
+    assert.equal(app.run("placesMapSnap()"), true, "the 2D camera lands at once, out of sight");
+    await app.settle();
+    assert.equal(app.run("placesMapPinned()"), true, url);
+    assert.equal(app.stage.marked.has("data-pins"), true, url);
+    assert.equal(app.stage.dataset.mode, "town", url);
+  }
+  await app.show("/places/loughton/");
+  assert.equal(app.run("placesMapPinned()"), false);
+  assert.equal(app.moved().length, before, "the 3D map never moved");
+  // The old pins fade first, over the town still.
+  assert.equal(app.stage.marked.has("data-pins"), true);
+  app.run("placesMap3d.old.at -= 1000; placesMapOldPins()");
+  assert.equal(app.stage.marked.has("data-pins"), false);
+});
+
+test("a category's own address comes up in 3D with its pins, and a group opened on the 2D map keeps that map", async () => {
+  const app = harness();
+  await app.show("/places/loughton/pubs/");
+  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]]);
+  assert.equal(app.run("placesMapPinned()"), true);
+  await app.land();
+  app.context.state.clusterExpanded = { items: [] };
+  await app.settle();
+  assert.deepEqual(app.moved().at(-1), ["drop", {}]);
+  assert.equal(app.run("placesMapPinned()"), false);
+});
+
+test("the pins on a raised town go through its own camera, and are drawn again whenever that has moved", async () => {
+  const app = harness();
+  await app.show("/places/loughton/");
+  await app.land();
+  app.host().onMoved();
+  assert.equal(app.calls.some(([name]) => name === "overlay"), false, "a town without pins has nothing to draw");
+  await app.show("/places/loughton/pubs/");
+  app.host().onMoved();
+  assert.equal(app.calls.filter(([name]) => name === "overlay").length, 1);
+  // Two pixels of the canvas to one of the page.
+  assert.deepEqual({ ...app.run("placesMapToScreen({ x: 3, y: 4 })") }, { x: 60, y: 80 });
+  app.map.place = () => null;
+  assert.equal(Number.isNaN(app.run("placesMapToScreen({ x: 3, y: 4 })").x), true, "a place behind the camera is nowhere on the screen");
+});
+
+test("a tap on a pin of a raised town opens it as on the 2D map, and one on a group comes nearer for as long as it can", async () => {
+  const app = harness();
+  const tap = () => app.host().pin(50, 60);
+  await app.show("/places/loughton/");
+  await app.land();
+  app.context.under = { hit: { type: "landmark" } };
+  assert.equal(tap(), null, "no pins, nothing to tap");
+  await app.show("/places/loughton/pubs/");
+  app.calls.length = 0;
+  tap()();
+  assert.deepEqual(app.calls, [["click", 50, 60]]);
+  app.context.under = {};
+  assert.equal(tap(), null, "beside the pins a tap is the town's own");
+  app.context.under = { cluster: { items: [{ longitude: 1, latitude: 2 }, { longitude: 3, latitude: 4 }] } };
+  app.calls.length = 0;
+  tap()();
+  assert.deepEqual(JSON.parse(JSON.stringify(app.calls)), [["nearer", [[1, 2], [3, 4]]], ["haptic", "select"]]);
+  app.map.nearest = true;
+  app.calls.length = 0;
+  tap()();
+  assert.deepEqual(app.calls.map(([name]) => name), ["nearer", "click"]);
+});
+
+test("the pin of a place that is opened stays over the town until that has fallen into the 2D map", async () => {
+  const app = harness();
+  await app.show("/places/loughton/pubs/");
+  await app.land();
+  app.context.goTo("/find/hall/");
+  app.context.state.selected = { type: "landmark", item: { point: { x: 1, y: 2 } } };
+  app.context.state.selectionTransition = { startedAt: 5 };
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "falling");
+  assert.equal(app.run("placesMapPinned()"), false);
+  assert.equal(app.stage.marked.has("data-pins"), true);
+  assert.equal(app.context.state.selectionTransition.startedAt, null, "it does not fade in at its place: it has been there all along");
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.stage.marked.has("data-pins"), false);
+});
+
+test("a building that is one of the places chosen has no pin of its own, and hops", async () => {
+  const app = harness();
+  app.context.chosen = [{ findSlug: "hall" }, { findSlug: "inn" }];
+  await app.show("/places/loughton/");
+  await app.land();
+  assert.equal(app.calls.some(([name]) => name === "hop"), false);
+  await app.show("/places/loughton/pubs/");
+  assert.deepEqual(app.calls.filter(([name]) => name === "hop"), [["hop", ["/find/hall/"]]]);
+  const markers = app.run(`placesMapPins([{ items: [{ findSlug: "hall" }] }, { items: [{ findSlug: "inn" }] }, { items: [{ findSlug: "hall" }, { findSlug: "inn" }] }])`);
+  assert.deepEqual(JSON.parse(JSON.stringify(markers)).map(({ items }) => items.map((item) => item.findSlug)), [["inn"], ["hall", "inn"]]);
 });
 
 test("a forest that cannot be made for a reader who has gone on to another screen takes nothing from it", async () => {

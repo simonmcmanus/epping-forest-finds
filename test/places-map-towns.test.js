@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
-const { town, pack, sources, forest, WAYS, AREAS } = require("../scripts/build-places-towns.js");
+const { town, pack, sources, forest, WAYS, AREAS, KIND } = require("../scripts/build-places-towns.js");
 const slugs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => t.slug);
 const served = (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`));
 const read = async (file) => (await import("../places-map/src/detail.js")).unpack(Uint8Array.from(file).buffer);
@@ -51,18 +51,12 @@ test("what is packed comes back out as it was", async () => {
 // The piece of the bundle that all the towns are drawn from while the whole forest is in view.
 const fromFar = async () => (await import("../places-map/src/sketch.js")).read(new Uint8Array(forest(slugs))).map((plan) => plan());
 
-test("from far off a town is the first houses and forest trees of its own file, each just as it is there", async () => {
-  const { FIRST } = await import("../places-map/src/detail.js");
+test("the trees that stand live on the painting of the land are the first of each town's woods, each just as it is in the town's own file", async () => {
   const plans = await fromFar();
   assert.equal(plans.length, slugs.length);
   for (const [i, slug] of slugs.entries()) {
     const [far, near] = [plans[i], await read(served(slug))];
-    const { n } = far.homes;
-    assert.ok(n > 60 && n < near.homes.n, `${slug}: ${n} houses`);
-    for (const key of ["x", "y", "long", "short", "an", "gap", "from", "off", "kind", "levels", "road"]) assert.deepEqual(Array.from(far.homes[key]), Array.from(near.homes[key].slice(0, n)), `${slug}: ${key}`);
-    // None that would be drawn from further off than the last of them has been left out.
-    assert.ok(near.homes.gap[n] < FIRST.homes);
-    const wood = Array.from(near.trees.x, (_, k) => k).filter((k) => near.trees.wood[k] && near.trees.gap[k] >= FIRST.trees);
+    const wood = Array.from(near.trees.x, (_, k) => k).filter((k) => near.trees.wood[k] && near.trees.gap[k] >= 0.8);
     for (const key of ["x", "y", "gap", "kind"]) assert.deepEqual(Array.from(far.trees[key]), wood.map((k) => near.trees[key][k]), `${slug}: trees' ${key}`);
   }
 });
@@ -89,7 +83,7 @@ test("from far off a town's streets, woods and built-up ground lie where they do
 
 test("all the towns from far off are one small piece", () => {
   const size = forest(slugs).length / slugs.length;
-  assert.ok(size < 11 * 1024, `${Math.round(size / 1024)} KB a town`);
+  assert.ok(size < 8 * 1024, `${Math.round(size / 1024)} KB a town`);
 });
 
 test("a wifi sign-in page, an empty answer or half a file is no town", async () => {
@@ -113,6 +107,10 @@ test("Loughton is laid out as Loughton is", async () => {
   assert.equal(onLine, 0, "no house stands on the railway");
   assert.ok(t.homes.n > 4500, `${t.homes.n} houses`);
   for (const kind of ["pitch", "parking", "allotments", "churchyard", "school"]) assert.ok(t.areas.some((a) => a.kind === AREAS[kind]), `it has its ${kind}`);
+  // where the app itself has shops and cafés the buildings they are in have shop fronts
+  const shops = [...t.shapes.filter((o) => o.kind === KIND.shop).map((o) => o.p), ...Array.from({ length: t.homes.n }, (_, i) => i).filter((i) => t.homes.kind[i] === KIND.shop).map((i) => [[t.homes.x[i], t.homes.y[i]]])];
+  const along = shops.filter((p) => p.some((q) => main.some((w) => toLine(q, w.p) < 0.35))).length;
+  assert.ok(along > 30, `${along} buildings with shops along its main road`);
 });
 
 test("landmarks are giants over the forest, about a third of that over a town and near their real size in the street, with no jump between", async () => {
@@ -141,4 +139,74 @@ test("houses, trees and streets draw in evenly from the whole forest down to the
       was = now;
     }
   }
+});
+
+test("a shop has painted fronts on its side to the street alone: whole ones, near their own shape, and the right way round", async () => {
+  const { larger } = await import("../places-map/src/detail.js");
+  // 33 m by 13 m, three storeys, with a street along its south side and none anywhere else
+  for (const turn of [0, 0.7, 2.2, 4]) {
+    const at = ([x, y]) => [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)];
+    const p = [[0, 0], [0.3, 0], [0.3, 0.12], [0, 0.12]].map(at);
+    const street = [[-1, 0.2], [1.3, 0.2]].map(at);
+    const boxed = (q) => [Math.min(...q.map((v) => v[0])), Math.min(...q.map((v) => v[1])), Math.max(...q.map((v) => v[0])), Math.max(...q.map((v) => v[1]))];
+    const g = await larger([{ kind: 1, levels: 3, p, box: boxed(p) }], [{ kind: 1, p: street, box: boxed(street) }], async () => {});
+    const { position, normal, how } = g.attributes;
+    const walls = new Map();
+    for (let i = 0; i < position.count; i++) {
+      const what = Math.round(how.getZ(i)) % 8;
+      if (Math.abs(normal.getY(i)) > 0.1 || what < 4) continue;
+      const out = [normal.getX(i), normal.getZ(i)].map((v) => v.toFixed(2)).join();
+      if (!walls.has(out)) walls.set(out, []);
+      walls.get(out).push({ x: position.getX(i), y: position.getY(i), z: position.getZ(i), along: how.getX(i), up: how.getY(i), what, out: [normal.getX(i), normal.getZ(i)] });
+    }
+    const shops = [...walls.values()].filter((wall) => wall[0].what === 4);
+    assert.equal(walls.size, 4);
+    assert.equal(shops.length, 1, "one side has the shops");
+    const [wall] = shops;
+    const south = at([0, 1]);
+    assert.ok(wall[0].out[0] * south[0] + wall[0].out[1] * south[1] > 0.99, "the one to the street");
+    const [left, right] = [wall.reduce((a, b) => (b.along < a.along ? b : a)), wall.reduce((a, b) => (b.along > a.along ? b : a))];
+    const [n, long, tall] = [right.along - left.along, Math.hypot(right.x - left.x, right.z - left.z), Math.max(...wall.map((c) => c.y))];
+    assert.ok(Math.abs(left.along) < 1e-6 && Math.abs(n - Math.round(n)) < 1e-6 && n >= 2, `${n} whole fronts`);
+    assert.ok(Math.abs(Math.log(long / n / tall / 0.376)) < Math.log(1.42), "each about as wide for its height as it is painted");
+    // seen from the street, up and to the right of who stands there
+    const toRight = [wall[0].out[1], -wall[0].out[0]];
+    assert.ok((right.x - left.x) * toRight[0] + (right.z - left.z) * toRight[1] > 0.29, "from left to right, so that it is never seen in a mirror");
+    assert.ok(wall.every((c) => (c.up > 0.5) === (c.y > tall / 2)), "with its feet on the ground");
+  }
+});
+
+test("a wall of any height has whole storeys of the painting, and one too narrow for a front has none", async () => {
+  const { laid, SHOPS, HOUSES, BAYS } = await import("../places-map/src/fronts.js");
+  const storey = 0.0337;
+  for (const strip of [SHOPS, HOUSES, BAYS]) {
+    let was = 0;
+    for (const k of [1, 2, 3, 4, 7]) {
+      const { high, n } = laid(strip, k, 0.6, k * storey);
+      assert.ok(high > was, `${k} storeys come higher up the strip than ${k - 1}`);
+      assert.ok(high / k > 0.27 && high / k < 0.6, `and a storey is much the same height at ${k}: ${(high / k).toFixed(2)}`);
+      assert.ok(Number.isInteger(n) && n >= 1);
+      was = high;
+    }
+    assert.equal(laid(strip, 3, 0.006, 3 * storey), null);
+  }
+});
+
+test("a footpath is painted as sand and a stream as water", async () => {
+  const { town: ground } = await import("../places-map/src/streets.js");
+  // Just enough of a canvas to say what colour each line was drawn in. Like a real one, it takes no notice of what is no colour.
+  const drawn = [];
+  let [points, colour] = [[], "#000000"];
+  const canvas = new Proxy({ beginPath: () => { points = []; }, moveTo: (...p) => points.push(p), lineTo: (...p) => points.push(p), stroke: () => drawn.push({ colour, at: points.map((p) => p.join()) }) }, {
+    get: (own, key) => own[key] || (() => {}),
+    set: (own, key, value) => { if (key === "strokeStyle" && /^(#[0-9a-f]{6}|rgba?\(.+\))$/.test(value)) colour = value; return true; },
+  });
+  const way = (kind, y) => ({ kind, p: [[1, y], [4, y]], box: [1, y, 4, y] });
+  const plan = { homes: { n: 0, x: [], y: [] }, trees: { n: 0 }, shapes: [], areas: [], ways: [way(WAYS.path, 2), way(WAYS.stream, 3)] };
+  const t = { poly: [[0, 0], [5, 0], [5, 5], [0, 5]], box: [0, 0, 5, 5] };
+  await ground(canvas, { forest: [], rivers: [], routes: [] }, t, plan, { on: () => true, sides: [0, 5], ppu: 200, px: 200, slim: 1, turn: async () => {} });
+  const last = (y) => drawn.filter((line) => line.at.includes(`1,${y}`)).at(-1).colour;
+  const [path, stream] = [last(2), last(3)].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  assert.ok(path[0] > path[2] + 40, `the footpath is warm: ${path}`);
+  assert.ok(stream[2] > stream[0] + 40, `the stream is blue: ${stream}`);
 });

@@ -2800,6 +2800,8 @@ function markerGroupingPaused() {
   // Self-healing: a transition that has gone is dropped before the answer is given, so nothing that
   // asks (a tap's hit test, the paint) can see a pause that nothing is holding open any more.
   if (_markerPauseSources.size) reconcileMarkerPauses();
+  // On the raised 3D town the pins go by its own camera, not by the 2D one that moves out of sight behind it.
+  if (typeof placesMapPinned === "function" && placesMapPinned()) return false;
   return _zoomGestureSources.size > 0 || _markerPauseSources.size > 0;
 }
 

@@ -8,12 +8,14 @@ import { leader } from 'places-map:story';
 import { CAR, BED, SLOPE } from './constants.js';
 import { rise } from './rails.js';
 import { S } from './settings.js';
-import { clamp } from './util.js';
+import { clamp, lerp } from './util.js';
 
 const CARS = 3;
 /* seconds a train is out of sight at the edge of a town that stands alone */
 const AWAY = 1.6;
 const LENGTH = CARS * CAR.S;
+/* how much a carriage shines by day */
+const DAY = 0.42;
 
 /* laid flat on the track along the light (scenery.js) */
 const FLAT = new T.Matrix4().set(1, SLOPE[0], 0, 0, 0, 0, 0, 0, 0, SLOPE[1], 1, 0, 0, 0, 0, 1);
@@ -157,34 +159,6 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     }
   }
 
-  /* For the opening: a train waits at the station nearest to `spot`, if there is one in sight, until let go(), and then
-     leaves the way `towards` is */
-  let held = null;
-  function wait(spot, towards) {
-    let far = 16;
-    let stop = null;
-    for (const r of W.routes) {
-      if (!r.trains) continue;
-      for (const d of r.stops) {
-        const p = W.where(r, d);
-        const q = Math.hypot(p[0] - spot[0], p[1] - spot[1]);
-        if (q < far && d > LENGTH && d < r.len - LENGTH) [far, stop] = [q, { r, d }];
-      }
-    }
-    if (!stop) return;
-    const to = (d) => {
-      const p = W.where(stop.r, d);
-      return Math.hypot(p[0] - towards[0], p[1] - towards[1]);
-    };
-    const dir = to(stop.d + 6) < to(stop.d - 6) ? 1 : -1;
-    held = fleet.find((f) => f.r === stop.r);
-    Object.assign(held, { d: stop.d, dir, lane: dir, v: 0, dwell: 1e9 });
-  }
-  function go() {
-    if (held) held.dwell = 0;
-    held = null;
-  }
-
   /* grown(k) is how much of carriage k is there, 0 to 1: they shrink away over the app's map. stands(town) is how
      much of a town is, or with null of the country between them */
   function place(grown, stands, wide = 1, large = wide) {
@@ -232,9 +206,13 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   }
 
   const near = (p, far) => fleet.some((f) => f.cars.some((c) => c.visible && Math.hypot(c.x - p[0], c.z - p[1]) < far));
-  /* lit windows at night */
+  /* A carriage shines a little with its own painting (carriages.js), so that it is white and red and not a grey one in its own shade: by
+     day, and more so at night, when its windows are lit. The light of the night is blue, and this makes up for that */
   const light = () => {
-    for (const { parts } of each) for (const m of parts) for (const q of [].concat(m.material)) q.emissive.setScalar(q.emissiveMap ? 0.07 + night.value * 0.85 : 0.012 + night.value * 0.07);
+    const n = night.value;
+    for (const { parts } of each)
+      for (const m of parts)
+        for (const q of [].concat(m.material)) q.emissiveMap ? q.emissive.setRGB(lerp(DAY, 1.2, n), lerp(DAY, 1.05, n), lerp(DAY, 0.74, n)) : q.emissive.setScalar(0.03 + n * 0.09);
   };
   const textures = each.flatMap(({ parts }) => parts.flatMap((m) => [].concat(m.material).flatMap((q) => [q.map, q.emissiveMap].filter(Boolean))));
   return {
@@ -242,6 +220,6 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     get running() {
       return fleet.flatMap((f) => f.cars.filter((c) => c.visible));
     },
-    drive, place, lead, keepTo, wait, go, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
+    drive, place, lead, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
   };
 }

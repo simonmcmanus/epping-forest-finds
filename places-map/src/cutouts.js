@@ -1,13 +1,18 @@
 /* Cut-out paintings that always face us, sharing the scene's depth so they sit in front of and behind each other.
    Pictures are held the right way up (flipY off, so they can be decoded off the main thread) and turned over here.
    `before`: it hides what is up to this much nearer to us than it is itself.
-   `panes` makes it a building: at night it is floodlit from the ground and its windows are lit (data/panes.json). */
+   `sprouts`: trees that come up in a ripple, from this place on the map and for so many seconds now (opening.js).
+   `panes` makes it a building: at night it is a little lighter and warmer than the trees, and some light is on in its
+   windows (data/panes.json). */
 import * as T from 'three';
+import { STANDS } from './opening.js';
+import { OPENING } from './settings.js';
 const PANES = 16;
 const panesOf = (list) => Array.from({ length: PANES }, (_, i) => new T.Vector4(...(list[i] || [2, 2, 2, 2])));
-/* the light of the night on a painting: moonlight on the trees and cows, floodlights on a building */
+/* the light of the night on a painting: moonlight on the trees and cows, and on a building a little more of it, not as blue
+   and a trace lighter at its foot, with a soft light in its windows. By that light brick is less red than it is by day */
 const MOON = 'k*mix(vec3(1.),vec3(.34,.43,.5),night)';
-const FLOOD = `mix(k,mix(k*mix(1.12,.8,smoothstep(0.,1.,hh))/mix(.72,1.06,smoothstep(0.,.45,hh))*vec3(1.02,.87,.68),vec3(1.,.63,.2)*1.08,glass()),night)`;
+const DUSK = `mix(k,mix(mix(vec3(dot(k,vec3(.3,.59,.11))),k,.72)/mix(.72,1.06,smoothstep(0.,.45,hh))*mix(1.05,1.,smoothstep(0.,.5,hh))*vec3(.45,.413,.368),vec3(.68,.51,.25),glass()),night)`;
 export function cutouts(tex, items, o = {}) {
   const geo = new T.InstancedBufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3));
@@ -50,6 +55,7 @@ export function cutouts(tex, items, o = {}) {
          in front of a herd (`grazed`, from meadows.js) */
       ...(o.grazed ? { apart: { value: 1 }, bulk: { value: 1 }, grazed: o.grazed.map, grazedBox: o.grazed.box, grazedNear: o.grazed.near } : {}),
       night: o.night || { value: 0 },
+      ...(o.sprouts ? { sprouts: o.sprouts } : {}),
       ...(o.panes ? { panes: { value: panesOf(o.panes) } } : {}),
     },
     transparent: !!o.cloud,
@@ -67,9 +73,9 @@ export function cutouts(tex, items, o = {}) {
           blendSrcAlpha: T.OneFactor,
           blendDstAlpha: T.OneFactor,
         }),
-    vertexShader: `attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute float gap;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;
+    vertexShader: `attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute float gap;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;${o.sprouts ? `uniform vec3 sprouts;float sprung(float t){return ${STANDS.glsl};}` : ''}
       void main(){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-      u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? '*bulk*smoothstep(apart,apart*1.18,gap);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;float s=${o.cloud ? 'sway*sin(time*.12+at.x*.7)' : 'sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2)'};
+      u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? '*bulk*smoothstep(apart,apart*1.18,gap);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};${o.sprouts ? `gr*=sprung(sprouts.z-distance(at.xz,sprouts.xy)*${OPENING.ripple}-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.1);` : ''}float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;float s=${o.cloud ? 'sway*sin(time*.12+at.x*.7)' : 'sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2)'};
       vec3 a=at.xyz${o.grazed ? '*vec3(1.,gr,1.)' : ''}+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
       vec3 p=a+r*(position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*position.y*at.w*gr*pop*(1.+give+kb);vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);${o.before ? `vec4 q=projectionMatrix*(modelViewMatrix*vec4(p,1.)+vec4(0.,0.,${o.before.toFixed(1)},0.));gl_Position.z=q.z/q.w*gl_Position.w;` : ''}}`,
     fragmentShader: `uniform sampler2D map;uniform float dim,op,night;varying vec2 vUv;varying float tone,hh;
@@ -77,7 +83,7 @@ export function cutouts(tex, items, o = {}) {
       float glass(){float w=0.;for(int i=0;i<${PANES};i++){vec4 p=panes[i];w=max(w,step(p.x,vUv.x)*step(vUv.x,p.z)*step(p.y,vUv.y)*step(vUv.y,p.w));}
         return w*smoothstep(.13,.04,dot(c.rgb,vec3(.3,.59,.11)));}` : 'vec4 c;'}
       void main(){c=texture2D(map,vUv);${o.cloud ? 'c.a*=op;if(c.a<.004)discard;' : 'float a=c.a;a=clamp((a-.42)/max(fwidth(a),.0001)+.5,0.,1.);if(a<.02)discard;c.a=a;'}
-      vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh))*${o.cloud ? '0.+1.' : '1.'};k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.cloud ? 'c.rgb*mix(vec3(1.),vec3(.16,.19,.25),night)' : o.panes ? FLOOD : MOON};gl_FragColor=vec4(k,c.a);
+      vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh))*${o.cloud ? '0.+1.' : '1.'};k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.cloud ? 'c.rgb*mix(vec3(1.),vec3(.16,.19,.25),night)' : o.panes ? DUSK : MOON};gl_FragColor=vec4(k,c.a);
 #include <colorspace_fragment>
       }`,
   });

@@ -139,7 +139,6 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let fleet = null;
   let lead = null;
   let strolls = null;
-  let rising = false;
   let riding = null;
   /* how tall the tagged tree was when the view was last worked out: it comes down to size as its town's streets arrive */
   let aimedAt = 0;
@@ -277,9 +276,6 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     get on() {
       return !!looking;
     },
-    get rising() {
-      return rising;
-    },
     /* how much of the towns' names is wanted */
     get names() {
       return looking && !dive.on ? (looking.names ?? 1) : 1;
@@ -327,12 +323,6 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       part = found.part;
       riding = found.riding;
       lead?.hold(riding, calm());
-    },
-    /* the whole forest, sunk, to come up out of the ground from the middle outwards. `ms` to a map unit */
-    bury(anim, bridge, [x, y], ms = 15) {
-      for (const t of W.towns) Object.assign(anim[t.i], { stand: 0, out: 0, speed: 0, rising: false, wait: 200 + Math.hypot(t.c[0] - x, t.c[1] - y) * ms });
-      Object.assign(bridge, { stand: 0, wait: 900 });
-      rising = true;
     },
     /* a herd that the story has come to see is large enough to be looked at: `real` is its share of its full size, `px`
        what the whole of that takes on the screen */
@@ -396,19 +386,17 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     async ahead(slugs) {
       for (const slug of slugs) if (ready() && !up() && !dead) await detail(slug).catch(() => {});
     },
-    /* true while something of its own is on its way. `there`: how much of the forest is, `dist`: how far off the camera is,
-       `staging`: land is still coming up or going down */
-    step(dt, there, dist, staging) {
+    /* true while something of its own is on its way. `there`: how much of it there is to be, `dist`: how far off the camera is */
+    step(dt, there, dist) {
       now += dt;
-      if (rising && !staging) rising = false;
       if (looking && looking.mix.slice(0, 2).some(([o]) => o.tagged) && view.oakTall() !== aimedAt) {
         reframe();
         changed();
       }
       const unit = (2 * dist * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
       const tagged = pulse(dt);
-      const flagged = flagging(dt, rising ? 0 : there);
-      const walked = strolls?.step(dt, rising ? 0 : there, unit * (phone() ? 0.72 : 1), calm());
+      const flagged = flagging(dt, there);
+      const walked = strolls?.step(dt, there, unit * (phone() ? 0.72 : 1), calm());
       if (strolls) trod.value.copy(strolls.trod);
       trees();
       return tagged || flagged || !!walked;
