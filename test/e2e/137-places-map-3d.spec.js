@@ -4097,7 +4097,7 @@ test.describe("The 3D Places map, a town pointed at in the list", () => {
   test.use({ deviceScaleFactor: 1 });
   const row = (page, slug) => page.locator(`.forest-about [data-forest-town="${slug}"]`);
   // How high each town stands that is not flat on the ground.
-  const heights = (page) => page.evaluate(() => Object.fromEntries(placesMap3d.map.state.towns.filter((town) => Math.abs(town.y) > 0.4).map((town) => [town.slug, town.y])));
+  const heights = (page) => page.evaluate(() => Object.fromEntries(placesMap3d.map.state.towns.filter((town) => Math.abs(town.y) > 0.4).map((town) => [town.slug, Math.round(town.y * 10) / 10])));
   const risen = async (page) => Object.keys(await heights(page));
   const moveOn = async (page, ms) => { for (let i = 0; i < ms / 50; i += 1) await page.clock.fastForward(50); };
 
@@ -4166,9 +4166,12 @@ test.describe("The 3D Places map, a town pointed at in the list", () => {
     }
     expect(raised("loughton")(await look(page))).toBe(true);
     expect(least).toBeGreaterThan(loughton * 0.9);
-    // On the town's own page a row is a neighbour's: nothing rises for it.
+    // On the town's own page a row is a neighbour's, and nothing happens on the map for it.
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
-    expect(await risen(page)).toEqual(["loughton"]);
+    const stands = await heights(page);
+    await page.locator(".town-neighbour").first().hover();
+    await moveOn(page, 1000);
+    expect(await heights(page)).toEqual(stands);
     expect(errors).toEqual([]);
   });
 });
