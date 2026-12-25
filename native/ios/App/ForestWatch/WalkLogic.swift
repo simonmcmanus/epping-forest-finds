@@ -272,6 +272,9 @@ struct ApproachTaps {
     private var mark: Fix?
     private var movedAt: Date?
 
+    /// Walking away from `target`: from its "colder" tap until the walker closes in again.
+    func isAway(from target: String) -> Bool { self.target == target && farthest != nil }
+
     /// For a new walk or an ended one. A quiet spell after an alert still runs out.
     mutating func reset() {
         let quiet = quietUntil
@@ -336,6 +339,71 @@ struct ApproachTaps {
         if let last = lastTap, now.timeIntervalSince(last) < interval - 0.25 { return nil }
         lastTap = now
         return .closer
+    }
+}
+
+/// What VoiceOver reads on the Watch.
+enum Spoken {
+    static func distance(_ metres: Double) -> String {
+        let short = Geo.format(metres)
+        let km = short.hasSuffix("km")
+        let number = String(short.dropLast(km ? 2 : 1))
+        return "\(number) \(km ? "kilometre" : "metre")\(number == "1" ? "" : "s")"
+    }
+
+    /// Where an arrow turned this many degrees from straight ahead points.
+    static func direction(_ degrees: Double) -> String {
+        let turn = (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        let names = ["ahead", "ahead and right", "right", "behind and right", "behind", "behind and left", "left", "ahead and left"]
+        return names[Int((turn + 22.5) / 45) % 8]
+    }
+
+    private static let kinds = [
+        "art": "art", "beer": "pub", "celebrities": "famous people", "crown": "royal history", "education": "school",
+        "event": "event", "film": "film", "ghost": "ghost story", "historic": "historic place", "literature": "literature",
+        "medicine": "medicine", "plaques": "plaque", "blue-plaques": "blue plaque", "politics": "politics", "ponds": "pond",
+        "science": "science", "social-history": "social history", "waymarked": "path", "walking-large": "walk stop",
+        "wwII": "Second World War", "national-rail": "railway station", "underground": "Underground station",
+        "bus": "bus stop",
+    ]
+
+    /// The words for a place's picture; nil for the pin, which says nothing.
+    private static func kind(_ icon: String?) -> String? {
+        guard let icon = icon, !icon.isEmpty, icon != "pin" else { return nil }
+        if let known = kinds[icon] { return known }
+        if icon.hasPrefix("landmark-") { return icon.dropFirst(9).replacingOccurrences(of: "-", with: " ") }
+        if icon.hasPrefix("tree-") { return icon.dropFirst(5).replacingOccurrences(of: "-", with: " ") + " tree" }
+        return icon.replacingOccurrences(of: "-", with: " ")
+    }
+
+    /// A name, with what its picture shows where the name does not already say it.
+    static func place(_ name: String, icon: String?) -> String {
+        guard let kind = kind(icon) else { return name }
+        let said = kind.hasSuffix(" tree") ? String(kind.dropLast(5)) : kind
+        return name.lowercased().contains(said.lowercased()) ? name : "\(name), \(kind)"
+    }
+
+    /// The arrow, distance and name as one sentence.
+    static func target(_ name: String, icon: String?, metres: Double, arrow: Double?, coins: String?, away: Bool) -> String {
+        [place(name, icon: icon), distance(metres), arrow.map { direction($0) }, away ? "further away" : nil, coins]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// A find listed under the target.
+    static func row(_ name: String, icon: String?, metres: Double, coins: String?) -> String {
+        target(name, icon: icon, metres: metres, arrow: nil, coins: coins, away: false)
+    }
+}
+
+/// A screen as VoiceOver hears of it: `kind` says which screen, whatever the distance on it.
+struct ScreenNews: Equatable {
+    var kind: String
+    var text: String
+
+    /// What to announce on moving between screens; nil on the first, or on the same kind again.
+    static func say(_ next: ScreenNews, after previous: ScreenNews?) -> String? {
+        guard let previous = previous, previous.kind != next.kind else { return nil }
+        return next.text
     }
 }
 
