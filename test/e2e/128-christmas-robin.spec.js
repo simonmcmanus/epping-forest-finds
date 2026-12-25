@@ -448,20 +448,118 @@ test.describe("with motion", () => {
       window.__robinMoves = [];
       document.addEventListener("animationstart", (event) => window.__robinMoves.push(event.animationName), true);
     });
-    for (let i = 0; i < 2; i += 1) {
+    // Both performances are short, so each switch waits for the start to be recorded, not for a class still to be there.
+    const started = (pattern, times) => page.waitForFunction(
+      ([source, count]) => window.__robinMoves.filter((name) => new RegExp(source).test(name)).length >= count,
+      [pattern, times],
+    );
+    for (let i = 1; i <= 2; i += 1) {
       await page.click("#settingsToggle");
-      await expect(page.locator(".christmas-robin.is-leaving")).toHaveCount(1);
+      await started("^christmas-robin-leave$", i);
       await page.click("#nearbyToggle");
-      await expect(page.locator(".christmas-robin.is-returning")).toHaveCount(1);
+      await started("^christmas-robin-(return|cross)$", i);
     }
     await expectAtRest(page);
     await expectPerched(page);
-    const moves = await page.evaluate(() => window.__robinMoves);
-    expect(moves).toContain("christmas-robin-leave");
-    expect(moves).toContain("christmas-robin-return");
     await waitForUiToSettle(page);
     await page.clock.fastForward(40_000);
     await expect(visiting(page)).toHaveCount(1);
+  });
+
+  test("leaving Nearby while the robin is at the title, he takes off from the title", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    await page.evaluate(() => {
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName !== "christmas-robin-visit-out") return;
+        document.querySelector(".christmas-robin").getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 600; });
+        window.__robinVisitHeld = true;
+      }, true);
+    });
+    await holdPerformances(page);
+    const perch = await birdBox(page);
+    await page.clock.fastForward(9_000);
+    await page.waitForFunction(() => /** @type {any} */ (window).__robinVisitHeld);
+    const there = await birdBox(page);
+    expect(Math.hypot(there.left - perch.left, there.top - perch.top)).toBeGreaterThan(8);
+
+    await page.click("#settingsToggle");
+    await heldPerformance(page, "christmas-robin-leave");
+    const [start] = await birdAt(page, [0]);
+    expect(Math.abs(start.left - there.left)).toBeLessThanOrEqual(3);
+    expect(Math.abs(start.top - there.top)).toBeLessThanOrEqual(8);
+  });
+
+  test("leaving Nearby during the first flight, the robin takes off from mid air", { tag: "@desktop" }, async ({ page }) => {
+    await page.addInitScript(() => {
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName !== "christmas-robin-fly") return;
+        document.querySelector(".christmas-robin").getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 600; });
+        window.__robinFlightHeld = true;
+      }, true);
+    });
+    await open(page);
+    await page.waitForFunction(() => /** @type {any} */ (window).__robinFlightHeld);
+    await waitForUiToSettle(page);
+    await holdPerformances(page);
+    const there = await birdBox(page);
+    expect(await awayFromPerch(page)).toBeGreaterThan(8);
+
+    await page.click("#settingsToggle");
+    await heldPerformance(page, "christmas-robin-leave");
+    const [start] = await birdAt(page, [0]);
+    expect(Math.abs(start.left - there.left)).toBeLessThanOrEqual(3);
+    expect(Math.abs(start.top - there.top)).toBeLessThanOrEqual(8);
+  });
+
+  for (const [when, time] of [["as he crouches", 100], ["once he is in the air", 420]]) {
+    test(`switching back to Nearby ${when}, the robin flies home from where he is`, { tag: "@desktop" }, async ({ page }) => {
+      await openSettled(page);
+      await holdPerformances(page);
+      const perch = await birdBox(page);
+      await page.click("#settingsToggle");
+      await heldPerformance(page, "christmas-robin-leave");
+      const [there] = await birdAt(page, [time]);
+
+      await page.click("#nearbyToggle");
+      await page.waitForFunction(() => /^christmas-robin-(return|cross)$/.test(/** @type {any} */ (window).__robinHeld)
+        && /** @type {any} */ (window).__robinHeld !== "christmas-robin-leave");
+      const [start, half, home] = await birdAt(page, [0, 300, 900]);
+      expect(Math.abs(start.left - there.left)).toBeLessThanOrEqual(3);
+      expect(Math.abs(start.top - there.top)).toBeLessThanOrEqual(8);
+      expect(half.left).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(home.left - perch.left)).toBeLessThanOrEqual(2);
+      expect(Math.abs(home.top - perch.top)).toBeLessThanOrEqual(2);
+      await playPerformance(page);
+      await expectAtRest(page);
+      await expectPerched(page);
+    });
+  }
+
+  test("tapping the sheet's handle does not bring out a robin that has nowhere to perch", { tag: "@desktop" }, async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) > 760, "only the bottom sheet has a drag handle");
+    await openSettled(page);
+    await page.evaluate(() => {
+      const box = document.querySelector(".christmas-robin").getBoundingClientRect();
+      const button = document.createElement("button");
+      button.id = "inTheWay";
+      button.setAttribute("aria-label", "In the way");
+      Object.assign(button.style, { position: "fixed", left: "0", top: `${box.top}px`, width: "100vw", height: `${box.height}px`, zIndex: "50" });
+      document.body.append(button);
+    });
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+    await expectAtRest(page);
+    await page.evaluate(() => {
+      window.__robinMoves = [];
+      document.addEventListener("animationstart", (event) => window.__robinMoves.push(event.animationName), true);
+    });
+    const frames = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+    await page.locator("#inspectorDragHandle").hover();
+    await page.mouse.down();
+    await frames();
+    await page.mouse.up();
+    await frames();
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name.startsWith("christmas-robin")))).toEqual([]);
+    await expect(page.locator(".christmas-robin")).toBeHidden();
   });
 
   test("a dialog hides a departing robin at once", { tag: "@desktop" }, async ({ page }) => {

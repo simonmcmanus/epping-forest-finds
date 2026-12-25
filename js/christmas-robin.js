@@ -156,16 +156,17 @@ function christmasRobinFollow() {
   button.classList.toggle("is-crowded", panel.offsetTop < button.offsetHeight); // no room above a full-height sheet
 }
 
-// Plays one performance, or none, in place of whatever was playing. The class goes when its animations end.
-function christmasRobinPerform(act) {
+// Plays one performance, or none, in place of whatever was playing. The classes go when its animations end.
+// `variants` change how css/map-ui.css plays it: is-recalled (a swoop back from where it is), is-rightward (turned that way).
+function christmasRobinPerform(act, variants = []) {
   const robin = christmasRobin;
   const { button } = robin;
   const turn = ++robin.turn;
-  button.classList.remove(...CHRISTMAS_ROBIN_ACTS);
+  button.classList.remove(...CHRISTMAS_ROBIN_ACTS, "is-recalled", "is-rightward");
   button.inert = act === "is-leaving"; // on its way off it cannot be tapped or focused
   if (!act) return;
   void button.offsetWidth; // the same one again starts from the top
-  button.classList.add(act);
+  button.classList.add(act, ...variants);
   Promise.allSettled(button.getAnimations({ subtree: true }).map((move) => move.finished)).then(() => {
     if (christmasRobin !== robin || robin.turn !== turn) return;
     christmasRobinPerform(null);
@@ -173,9 +174,10 @@ function christmasRobinPerform(act) {
   });
 }
 
-// Starts whatever the change since the last look calls for. `from` is where the bird was drawn, as an offset from its
-// perch (mid visit or mid flight it is not on it); `moved` is how far along the edge the perch has gone.
-function christmasRobinReact(out, from, moved) {
+// Starts whatever the change since the last look calls for. `from` is where the bird was drawn, as an offset from the
+// perch it had (mid visit or mid flight it is not on it); `moved` is how far along the edge the perch has gone, and
+// `shifted` how far the perch is now from the one it had, in both directions, however it got there.
+function christmasRobinReact(out, from, moved, shifted) {
   const { button, out: was, beenOut } = christmasRobin;
   const arriving = button.classList.contains("is-arriving");
   const startFrom = (x, y) => {
@@ -195,7 +197,13 @@ function christmasRobinReact(out, from, moved) {
     christmasRobinPerform("is-leaving");
   } else if (out && was === false && beenOut && !arriving) {
     button.classList.remove("is-turned"); // beak first
-    christmasRobinPerform("is-returning");
+    if (!button.classList.contains("is-leaving")) {
+      christmasRobinPerform("is-returning");
+      return;
+    }
+    // Not gone yet: it comes home from where it is, turned round if that is any way to the right.
+    startFrom(from.x - shifted.x, from.y - shifted.y);
+    christmasRobinPerform("is-returning", from.x - shifted.x < -button.offsetWidth ? ["is-recalled", "is-rightward"] : ["is-recalled"]);
   } else if (out && was && Math.abs(moved) > 2 && !arriving && !button.classList.contains("is-returning")) {
     christmasRobinEndVisit();
     startFrom(from.x + moved, from.y);
@@ -212,7 +220,7 @@ function christmasRobinPlace() {
   if (panel.classList.contains("is-dragging")) {
     christmasRobinPerform(null);
     christmasRobinFollow();
-    christmasRobin.out = home && !button.classList.contains("is-crowded");
+    christmasRobin.out = home && !button.classList.contains("is-crowded") && !button.classList.contains("is-blocked");
     return;
   }
   const perch = ["--robin-top", "--robin-right"].map((name) => [name, button.style.getPropertyValue(name)]);
@@ -257,7 +265,12 @@ function christmasRobinPlace() {
   if (blocked && document.activeElement === button) document.getElementById("mapCanvas")?.focus({ preventScroll: true });
   button.classList.toggle("is-blocked", blocked);
   if (still) christmasRobinPerform(null);
-  else christmasRobinReact(out, { x: drawn.m41, y: drawn.m42 }, christmasRobin.shift - shift);
+  else {
+    const gone = (name, was) => (parseFloat(was) || 0) - (parseFloat(button.style.getPropertyValue(name)) || 0);
+    const [[, top], [, right]] = perch;
+    christmasRobinReact(out, { x: drawn.m41, y: drawn.m42 }, christmasRobin.shift - shift,
+      { x: gone("--robin-right", right), y: -gone("--robin-top", top) });
+  }
   christmasRobin.out = out;
   christmasRobin.beenOut ||= out;
 }
@@ -397,6 +410,8 @@ function christmasRobinVisit() {
     const now = offset();
     // 4px: a small settle of the layout is not the title moving.
     if (!now || Math.abs(now.x - from.x) > 4 || Math.abs(now.y - from.y) > 4 || !christmasRobinMayVisit(christmasRobin)) {
+      // If its perch has gone it takes off from here (christmasRobinPlace ends the visit), not from back on the perch.
+      christmasRobinPlace();
       christmasRobinEndVisit();
       return;
     }
@@ -445,7 +460,10 @@ function syncChristmasRobin(panel, now = new Date()) {
   });
   // The flight starts the first time the robin is on screen (CSS), and the snow and the session mark go with it.
   button.addEventListener("animationstart", (event) => {
-    if (event.animationName !== "christmas-robin-fly" || christmasRobinSeen()) return;
+    if (event.animationName !== "christmas-robin-fly") return;
+    // Under way, it is not cut off by its panel going (css/map-ui.css), so it can take off from where it has got to.
+    button.classList.add("is-underway");
+    if (christmasRobinSeen()) return;
     try { sessionStorage.setItem(CHRISTMAS_ROBIN_SEEN_KEY, "1"); } catch { /* it may play again after a reload */ }
     christmasSnowFall(stage);
   });
