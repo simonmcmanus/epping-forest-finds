@@ -82,7 +82,7 @@ export function buildWorld() {
   }
   const marks = MARKS.map((m, i) => {
     const [x, y, H, X, Y, w, up] = LAYOUT.marks[m.id];
-    return { ...m, panes: PANES[m.id], p: xy(m.x, m.y), order: MARKS.slice(0, i).filter((o) => o.t === m.t).length, stand: [x, y], q: [x, y], H, v: { X, Y, w, up }, town: towns.find((t) => t.slug === m.t) };
+    return { ...m, panes: PANES[m.id], p: xy(m.x, m.y), order: MARKS.slice(0, i).filter((o) => o.t === m.t).length, stand: [x, y], q: [x, y], H, size: 1, v: { X, Y, w, up }, town: towns.find((t) => t.slug === m.t) };
   });
   return {
     towns,

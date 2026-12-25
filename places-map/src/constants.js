@@ -18,3 +18,7 @@ export const PAD = [-46, -76, 62, 102],
   GH = PAD[3] - PAD[1];
 /* the kinds of tree in the picture of trees (trees.webp), in the order they are painted there */
 export const KINDS = ['beech', 'oak', 'hornbeam', 'holly', 'birch', 'lime', 'plane'];
+/* the sun: where it is, where it shines, and how far a shadow runs, across and down the map, for each unit of height */
+export const SUN = [-70, 120, 55],
+  LIT = [4, 0, 14],
+  SLOPE = [(LIT[0] - SUN[0]) / SUN[1], (LIT[2] - SUN[2]) / SUN[1]];

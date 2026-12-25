@@ -1,0 +1,38 @@
+/* How big things are drawn. From far off a church stands as tall as a hill, so that it can be seen; the nearer the camera
+   comes the closer everything is to its real size, so a town looks like the town. It all follows from one number: how
+   many pixels a map unit (about 111 m) takes on the screen, `ppu`, against what it is with the whole forest in view, `far`. */
+import { clamp, smooth } from './util.js';
+
+const share = (ppu, far, by, least) => Math.max(least, Math.pow(Math.max(1, ppu / far), -by));
+/* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
+export const landmark = (ppu, far) => share(ppu, far, 0.66, 0.03);
+export const cow = (ppu, far) => share(ppu, far, 0.6, 0.05);
+/* the railway and its trains, down to their real width */
+export const line = (ppu, far) => share(ppu, far, 0.82, 0.058);
+/* how much of a town's own streets, houses and trees is there */
+export const fineness = (ppu, far) => smooth(1.3, 2, ppu / far);
+
+/* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
+   `px`: pixels of the scene to a map unit */
+export const houseGap = (px) => clamp(6.6 / px, 0.05, 0.5);
+export const treeGap = (px) => clamp(8.2 / px, 0.25, 0.7);
+
+/* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
+const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
+const SEEN = [4.4, 4.2, 3.6, 3, 1.7, 0.7, 0.6, 0.7];
+export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / ppu);
+/* half of what a house has to keep clear of: the street it stands on, by its kind */
+export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
+/* how large a tree is from far off and from near, for how far apart they are */
+export const treeSize = (apart) => Math.max(0.3, apart * 1.95);
+/* how large a house is drawn: its length, its depth, how far it is moved back from the street, and what its height is times */
+export function drawn(long, short, turned, off, road, gap, ppu, out) {
+  const l = Math.max(long, gap * 0.76);
+  const s = Math.max(short, Math.min(gap * 0.54, l));
+  const half = (Math.abs(Math.cos(turned)) * l + Math.abs(Math.sin(turned)) * s) / 2;
+  out[0] = l;
+  out[1] = s;
+  out[2] = Math.max(0, kerb(ppu, road) + half - off);
+  out[3] = Math.max(1, (s / short) * 0.85);
+  return out;
+}

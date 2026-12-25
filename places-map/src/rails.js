@@ -9,10 +9,12 @@ const cnv = (w, h) => {
   c.height = h;
   return c;
 };
-/* a strip along the line: u runs across, v along it by distance, so sleepers keep their spacing */
-function strip(p, w, y, from, per) {
+/* a strip along the line: u runs across, v along it by distance, so sleepers keep their spacing. `mid` is the middle of
+   the line beside each of its points: from near all of it draws in towards that (`slim`), to the width it really has */
+function strip(p, w, y, from, per, mid = p) {
   const v = [],
     uv = [],
+    m = [],
     ix = [];
   let d = from;
   p.forEach((q, i) => {
@@ -24,31 +26,35 @@ function strip(p, w, y, from, per) {
     if (i) d += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]);
     v.push(q[0] + nx, y, q[1] + ny, q[0] - nx, y, q[1] - ny);
     uv.push(0, d / per, 1, d / per);
+    m.push(...mid[i], ...mid[i]);
     if (i) {
       const k = i * 2;
       ix.push(k - 2, k, k - 1, k - 1, k, k + 1);
     }
   });
-  return geo(v, uv, ix);
+  return geo(v, uv, ix, m);
 }
-function wall(p, top, bottom, from) {
+function wall(p, top, bottom, from, mid) {
   const v = [],
     uv = [],
+    m = [],
     ix = [];
   let d = from;
   p.forEach((q, i) => {
     if (i) d += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]);
     v.push(q[0], top, q[1], q[0], bottom, q[1]);
     uv.push(d / ARCH, 1, d / ARCH, 0);
+    m.push(...mid[i], ...mid[i]);
     if (i) {
       const k = i * 2;
       ix.push(k - 2, k - 1, k, k - 1, k + 1, k);
     }
   });
-  return geo(v, uv, ix);
+  return geo(v, uv, ix, m);
 }
-function geo(v, uv, ix) {
+function geo(v, uv, ix, mid) {
   const g = new T.BufferGeometry();
+  g.setAttribute('mid', new T.Float32BufferAttribute(mid, 2));
   g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(ix);
@@ -166,8 +172,10 @@ function arch(rnd) {
   g.fill();
   return c;
 }
-/* a plain-coloured piece: these are all joined into one shape for each town, so they cost one draw between them */
-function plain(g, colour) {
+/* a plain-coloured piece: these are all joined into one shape for each town, so they cost one draw between them. `mid`: the
+   point that it draws in to, if it is not a strip */
+function plain(g, colour, mid) {
+  if (mid) g.setAttribute('mid', new T.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => mid).flat(), 2));
   g = g.index ? g.toNonIndexed() : g;
   g.deleteAttribute('uv');
   const c = new T.Color(colour);
@@ -185,7 +193,19 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     t.wrapS = t.wrapT = T.RepeatWrapping;
     return t;
   };
-  const L = (o) => new T.MeshLambertMaterial({ side: T.DoubleSide, ...o });
+  const slim = { value: 1 };
+  const L = (o) => {
+    const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o });
+    m.onBeforeCompile = (s) => {
+      s.uniforms.slim = slim;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 mid;uniform float slim;')
+        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}`)
+        /* more sleepers as they get smaller, twice as many at a time so that they do not creep along the line */
+        .replace('#include <uv_vertex>', `#include <uv_vertex>${o.transparent ? '\nvMapUv.y*=exp2(floor(.5-log2(slim)));' : ''}`);
+    };
+    return m;
+  };
   const ties = track(rnd, lane);
   await turn();
   const M = {
@@ -220,8 +240,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         put('plain', plain(strip(s.p, w * 2, 0.0, s.a, PER), '#a89d8b'));
         for (const sd of [-w, w]) {
           const p = shift(s.p, sd);
-          put('arch', wall(p, 0.42, -depth, s.a));
-          put('plain', plain(strip(p, 0.26, 0.43, s.a, PER), '#dccdae'));
+          put('arch', wall(p, 0.42, -depth, s.a, s.p));
+          put('plain', plain(strip(p, 0.26, 0.43, s.a, PER, s.p), '#dccdae'));
         }
         for (let d = Math.ceil(s.a / ARCH) * ARCH; d < s.b - (s.b > r.len - 1 ? 3.2 : 0); d += ARCH) {
           const a = W.where(r, d),
@@ -229,7 +249,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
           const g = new T.BoxGeometry(w * 2 - 0.06, depth - 0.2, 0.72);
           g.rotateY(Math.atan2(b[0] - a[0], b[1] - a[1]));
           g.translate(a[0], -depth / 2 - 0.2, a[1]);
-          put('plain', plain(g, '#8a583f'));
+          put('plain', plain(g, '#8a583f', a));
         }
         await turn();
       }
@@ -259,7 +279,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               const g = new T.BoxGeometry(w, h, 0.68);
               g.rotateY(yaw);
               g.translate((a[0] + b[0]) / 2 + nx * o, h / 2, (a[1] + b[1]) / 2 + ny * o);
-              put('plain', plain(g, col));
+              put('plain', plain(g, col, c));
             }
           }
       }
@@ -288,6 +308,10 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     },
     fade(v) {
       M.track.opacity = v;
+    },
+    /* the share of its full width that it has, seen from here */
+    narrow(v) {
+      slim.value = v;
     },
     show(on) {
       for (const q of pieces) q.visible = on;

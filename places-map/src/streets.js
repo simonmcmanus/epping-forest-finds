@@ -1,0 +1,194 @@
+/* The ground of one town as it is: gardens, parks, pitches, woods, car parks and every street, painted over the plain fields
+   that ground.js gives a town seen from far off. `ppu` is how many pixels of the page a map unit takes in the view it is
+   for: from far off streets are drawn wider than they are, so that their pattern can be read. */
+import { rnd, trace } from './util.js';
+import { drawn, houseGap, treeGap, treeSize, wide } from './stature.js';
+import { SLOPE } from './constants.js';
+
+/* the kinds of area and of way, by number: AREAS and WAYS in scripts/build-places-towns.js */
+const FILL = ['#cdd28b', '#b9d07d', '#a6cf69', '#b9d284', '#97b364', '#ced68c', '#a8925f', '#a5c479', '#c6d194', '#a3cb66', '#4f7a3d', '#cfc8b4', '#8cc452', '#d9bd86', '#b5ad6c', '#a9d25c', '#8fb596'];
+const FARM = ['#d4d792', '#c2ce83', '#d9d79a', '#b6c878', '#cdd189'];
+const [FARMLAND, GRASS, PARK, , , , ALLOTMENTS, CHURCHYARD, SCHOOL, GOLF, WOOD, PARKING, PITCH] = Array(13).keys();
+/* these go under the forest, and all the others over it */
+const UNDER = [FARMLAND, GRASS, PARK, SCHOOL, GOLF];
+const ROAD = ['#f2d79c', '#fffaf0', '#fdf5e4', '#fbf3e0', '#f1e8d2', '#dfd6bd'];
+const EDGE = ['#a5824a', '#a89668', '#a89668', '#aa9a70', '#a9a077', '#b3aa86'];
+const SAND = '#dfcb97';
+const STREAM = '#5fa6bd';
+
+/* the light, as ground.js has it: how far a shadow runs for each unit of height */
+const AWAY = [SLOPE[0], SLOPE[1]];
+
+/* `g` is in map units already. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
+export async function town(g, W, t, { on, sides, ppu, px, turn }) {
+  const { homes: h, trees: w, shapes, ways, areas } = t.plan;
+  const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
+  const ring = (p) => {
+    g.beginPath();
+    trace(g, p);
+  };
+  g.save();
+  g.beginPath();
+  trace(g, t.poly);
+  g.clip();
+  g.lineJoin = g.lineCap = 'round';
+  g.fillStyle = '#c3d089';
+  g.fillRect(t.box[0] - 1, t.box[1] - 1, t.box[2] - t.box[0] + 2, t.box[3] - t.box[1] + 2);
+
+  /* ---------- the land ---------- */
+  /* lines across an area, `step` apart, each `thick`: mown grass, a ploughed field, rows of beans */
+  const striped = (b, an, step, thick, colour) => {
+    if (step * px < 2.4) return;
+    const [cx, cy, r] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, Math.hypot(b[2] - b[0], b[3] - b[1]) / 2];
+    g.save();
+    g.clip();
+    g.translate(cx, cy);
+    g.rotate(an);
+    g.fillStyle = colour;
+    for (let v = -r; v < r; v += step) g.fillRect(-r, v, r * 2, thick);
+    g.restore();
+  };
+  const lying = (p) => {
+    /* the way its longest side runs */
+    let [best, an] = [0, 0];
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l > best) [best, an] = [l, Math.atan2(b[1] - a[1], b[0] - a[0])];
+    });
+    return an;
+  };
+  const paint = (o) => {
+    if (!seen(o.box, 0.1)) return;
+    const k = rnd(o.p[0][0], o.p[0][1]);
+    ring(o.p);
+    g.fillStyle = o.kind === FARMLAND ? FARM[Math.floor(k * 5)] : FILL[o.kind];
+    g.fill();
+    if (o.kind === FARMLAND) striped(o.box, lying(o.p), 0.12, 0.045, 'rgba(120,132,58,.16)');
+    else if (o.kind === PARK || o.kind === GOLF) striped(o.box, lying(o.p) + 0.5, 0.18, 0.09, 'rgba(226,246,158,.34)');
+    else if (o.kind === ALLOTMENTS) {
+      striped(o.box, lying(o.p), 0.05, 0.024, '#7ea04a');
+      striped(o.box, lying(o.p) + Math.PI / 2, 0.19, 0.022, '#cdbb8c');
+    } else if (o.kind === CHURCHYARD) striped(o.box, lying(o.p), 0.045, 0.012, 'rgba(240,240,224,.7)');
+    else if (o.kind === PARKING) striped(o.box, lying(o.p) + Math.PI / 2, 0.026, 0.0035, 'rgba(255,255,255,.85)');
+    if (o.kind === PITCH) {
+      striped(o.box, lying(o.p) + Math.PI / 2, 0.12, 0.06, 'rgba(206,240,140,.5)');
+      ring(o.p);
+      g.strokeStyle = 'rgba(255,255,255,.9)';
+      g.lineWidth = Math.max(0.008, 0.7 / ppu);
+      g.stroke();
+    } else if (o.kind === PARK || o.kind === SCHOOL || o.kind === FARMLAND || o.kind === ALLOTMENTS) {
+      ring(o.p);
+      g.strokeStyle = 'rgba(92,122,58,.5)';
+      g.lineWidth = Math.max(0.02, 0.6 / ppu);
+      g.stroke();
+    }
+  };
+  /* every garden, in greens of its own */
+  const greens = ['#ccd79a', '#bdd083', '#d5d9a8', '#b4c97b'].map((c) => [c, []]);
+  for (let i = 0; i < h.n; i++) if (on(h.y[i] - 0.4, h.y[i] + 0.4) && h.x[i] > sides[0] - 0.4 && h.x[i] < sides[1] + 0.4) greens[Math.floor(rnd(h.y[i], h.x[i]) * 4)][1].push(i);
+  for (const o of areas) if (UNDER.includes(o.kind)) paint(o);
+  await turn();
+  for (const [colour, list] of greens) {
+    g.fillStyle = colour;
+    g.beginPath();
+    for (const i of list) {
+      const [c, s] = [Math.cos(h.from[i]), Math.sin(h.from[i])];
+      const wide2 = Math.min(0.5, Math.max(h.long[i], 0.1)) / 2 + 0.02;
+      const [a, b] = [-Math.min(h.off[i], 0.16), 0.24];
+      const [x, y] = [h.x[i], h.y[i]];
+      g.moveTo(x + c * a - s * wide2, y + s * a + c * wide2);
+      g.lineTo(x + c * b - s * wide2, y + s * b + c * wide2);
+      g.lineTo(x + c * b + s * wide2, y + s * b - c * wide2);
+      g.lineTo(x + c * a + s * wide2, y + s * a - c * wide2);
+      g.closePath();
+    }
+    g.fill();
+  }
+  await turn();
+  /* the forest, a little ragged at its edge, and lighter there */
+  const woods = [...W.forest, ...areas.filter((o) => o.kind === WOOD && seen(o.box, 0.2)).map((o) => o.p)];
+  g.strokeStyle = 'rgba(112,146,72,.75)';
+  g.lineWidth = 0.13;
+  g.fillStyle = FILL[WOOD];
+  for (const r of woods) {
+    ring(r);
+    g.stroke();
+  }
+  for (const r of woods) {
+    ring(r);
+    g.fill();
+  }
+  for (const o of areas) if (!UNDER.includes(o.kind) && o.kind !== WOOD) paint(o);
+  await turn();
+
+  /* ---------- the ways ---------- */
+  const draw = (kinds, colour, extra) => {
+    for (const k of kinds) {
+      g.beginPath();
+      for (const v of ways) if (v.kind === k && seen(v.box, 0.3)) v.p.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
+      g.strokeStyle = colour[k] || colour;
+      g.lineWidth = wide(k, ppu) + extra;
+      g.stroke();
+    }
+  };
+  draw([7], '#cfdcae', 0.03);
+  draw([7], STREAM, 0);
+  g.globalAlpha = 0.75;
+  draw([6], SAND, 0);
+  g.globalAlpha = 1;
+  const rim = Math.max(0.018, 1.1 / ppu);
+  draw([5], EDGE, rim * 0.5);
+  draw([5], ROAD, 0);
+  draw([4, 3, 2, 1, 0], EDGE, rim);
+  draw([4, 3, 2, 1, 0], ROAD, 0);
+  await turn();
+  /* a line down the middle, once there is room for one */
+  if (wide(1, ppu) * px > 11) {
+    g.setLineDash([0.036, 0.036]);
+    g.lineCap = 'butt';
+    g.strokeStyle = 'rgba(150,136,104,.75)';
+    g.lineWidth = 0.006;
+    g.beginPath();
+    for (const v of ways) if (v.kind > 0 && v.kind < 4 && seen(v.box, 0.3)) v.p.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
+    g.stroke();
+    g.setLineDash([]);
+  }
+
+  /* ---------- what falls on it: the shadows of the houses and the trees as they are drawn from this far off ---------- */
+  const gap = houseGap(px);
+  const out = [0, 0, 0, 0];
+  g.fillStyle = 'rgba(38,46,30,.4)';
+  g.beginPath();
+  for (let i = 0; i < h.n && h.gap[i] >= gap; i++) {
+    if (!on(h.y[i] - 1, h.y[i] + 1) || h.x[i] < sides[0] - 1 || h.x[i] > sides[1] + 1) continue;
+    drawn(h.long[i], h.short[i], h.from[i] - h.an[i], h.off[i], h.road[i], gap, ppu, out);
+    const tall = 0.055 * out[3];
+    const [c, s, l, d] = [Math.cos(h.an[i]), Math.sin(h.an[i]), out[0] / 2, out[1] / 2];
+    const [x, y] = [h.x[i] + Math.cos(h.from[i]) * out[2] + AWAY[0] * tall * 0.8, h.y[i] + Math.sin(h.from[i]) * out[2] + AWAY[1] * tall * 0.8];
+    g.moveTo(x + l * c - d * s, y + l * s + d * c);
+    g.lineTo(x - l * c - d * s, y - l * s + d * c);
+    g.lineTo(x - l * c + d * s, y - l * s - d * c);
+    g.lineTo(x + l * c + d * s, y + l * s - d * c);
+    g.closePath();
+  }
+  for (const o of shapes) {
+    if (!seen(o.box, 0.2)) continue;
+    trace(g, o.p.map(([x, y]) => [x + AWAY[0] * 0.1, y + AWAY[1] * 0.1]));
+  }
+  g.fill();
+  await turn();
+  const apart = treeGap(px);
+  const r = treeSize(apart) * 0.34;
+  g.fillStyle = 'rgba(22,40,20,.34)';
+  g.beginPath();
+  for (let i = 0; i < w.n; i++) {
+    if (w.gap[i] < apart || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
+    const [x, y] = [w.x[i] + r * 0.5, w.y[i]];
+    g.moveTo(x + r, y);
+    g.ellipse(x, y, r, r * 0.5, 0.1, 0, 7);
+  }
+  g.fill();
+  g.restore();
+  await turn();
+}

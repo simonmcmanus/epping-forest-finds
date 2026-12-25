@@ -77,7 +77,7 @@ async function bundle() {
   return result.outputFiles[0].text;
 }
 
-module.exports = { bundle, OUTPUT };
+module.exports = { bundle, layout, OUTPUT };
 
 if (require.main === module) {
   bundle().then((text) => {

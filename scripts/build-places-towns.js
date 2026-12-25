@@ -1,0 +1,490 @@
+#!/usr/bin/env node
+"use strict";
+// Makes the close-up detail of each town on the 3D Places map, data/places-map/towns/<slug>.bin: its streets, every
+// building's footprint, its parks, pitches, allotments and car parks, and its trees, packed small. places-map/src/detail.js
+// reads it back when a town is gone into. test/places-map-towns.test.js checks the two against each other.
+//
+//   node scripts/build-places-towns.js            all the towns, from the app's data and places-map/data/osm-towns.json.gz
+//   node scripts/build-places-towns.js loughton   only that one
+//   node scripts/build-places-towns.js --fetch    asks OpenStreetMap (Overpass) for that second file again first
+//
+// Streets, paths, streams, parks, woods and the veteran trees are the app's own data. Buildings, pitches, allotments,
+// churchyards, school grounds and car parks are OpenStreetMap's, which the app credits. Garden, hedge and street trees,
+// and those that fill the woods between the recorded ones, are made up.
+
+const fs = require("node:fs");
+const path = require("node:path");
+const zlib = require("node:zlib");
+const { layout } = require("./build-places-map.js");
+
+const ROOT = path.join(__dirname, "..");
+const OUT = path.join(ROOT, "data/places-map/towns");
+const EXTRA = path.join(ROOT, "places-map/data/osm-towns.json.gz");
+const read = (file) => JSON.parse(fs.readFileSync(path.join(ROOT, "data", file), "utf8"));
+
+// ---- the map's own units: a thousandth of a degree of latitude, about 111 m (places-map/src/util.js) ----
+const KX = Math.cos((51.65 * Math.PI) / 180);
+const xy = ([lon, lat]) => [(lon - 0.035) * KX * 1000, (51.64 - lat) * 1000];
+const METRE = 1 / 111.2;
+
+// ---- what each thing is, as a number in the file. Kept in step with places-map/src/detail.js ----
+const WAYS = { motorway: 0, primary: 1, secondary: 2, tertiary: 3, residential: 4, service: 5, path: 6, stream: 7 };
+const WAY_OF = {
+  motorway: 0, motorway_link: 1, trunk: 1, trunk_link: 1, primary: 1, primary_link: 1, secondary: 2, secondary_link: 2, tertiary: 3, tertiary_link: 3,
+  residential: 4, unclassified: 4, living_street: 4, road: 4, pedestrian: 4, service: 5,
+};
+const AREAS = { farmland: 0, grass: 1, park: 2, garden: 3, scrub: 4, meadow: 5, allotments: 6, churchyard: 7, school: 8, golf: 9, wood: 10, parking: 11, pitch: 12, playground: 13, heath: 14, green: 15, wetland: 16 };
+const KIND = { house: 0, shop: 1, works: 2, hall: 3 };
+const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
+
+// ---- shapes ----
+const rnd = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
+const boxOf = (p) => p.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
+const area = (p) => p.reduce((s, [x, y], i) => { const [a, b] = p[(i + 1) % p.length]; return s + x * b - a * y; }, 0) / 2;
+function centre(p) {
+  const a = area(p);
+  if (Math.abs(a) < 1e-9) return p[0];
+  const c = [0, 0];
+  p.forEach(([x, y], i) => { const [u, v] = p[(i + 1) % p.length]; const k = x * v - u * y; c[0] += (x + u) * k; c[1] += (y + v) * k; });
+  return [c[0] / (6 * a), c[1] / (6 * a)];
+}
+function inPoly(x, y, p) {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [a, b] = p[i], [d, e] = p[j];
+    if (b > y !== e > y && x < ((d - a) * (y - b)) / (e - b) + a) c = !c;
+  }
+  return c;
+}
+function nearestOn(x, y, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return [a[0] + dx * u, a[1] + dy * u];
+}
+// Douglas-Peucker
+function simpler(p, gap) {
+  if (p.length < 3) return p;
+  const keep = new Uint8Array(p.length);
+  keep[0] = keep[p.length - 1] = 1;
+  const todo = [[0, p.length - 1]];
+  while (todo.length) {
+    const [i, j] = todo.pop();
+    let far = gap, at = 0;
+    for (let k = i + 1; k < j; k++) {
+      const q = nearestOn(...p[k], p[i], p[j]);
+      const d = Math.hypot(p[k][0] - q[0], p[k][1] - q[1]);
+      if (d > far) [far, at] = [d, k];
+    }
+    if (at) { keep[at] = 1; todo.push([i, at], [at, j]); }
+  }
+  return p.filter((_, i) => keep[i]);
+}
+const open = (r) => (r.length > 2 && Math.hypot(r[0][0] - r[r.length - 1][0], r[0][1] - r[r.length - 1][1]) < 1e-6 ? r.slice(0, -1) : r);
+function simplerRing(r, gap) {
+  if (r.length < 5) return r;
+  // from the two corners furthest apart, so neither is lost
+  let far = 0;
+  r.forEach((q, i) => { if (Math.hypot(q[0] - r[0][0], q[1] - r[0][1]) > Math.hypot(r[far][0] - r[0][0], r[far][1] - r[0][1])) far = i; });
+  return [...simpler(r.slice(0, far + 1), gap).slice(0, -1), ...simpler([...r.slice(far), r[0]], gap).slice(0, -1)];
+}
+// the smallest rectangle round a footprint: its middle, long side, short side and the way the long side lies
+function rectangle(p) {
+  const s = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => { const h = []; for (const q of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+  const hull = [...half(s), ...half(s.reverse())];
+  let best = null;
+  hull.forEach((a, i) => {
+    const b = hull[(i + 1) % hull.length];
+    const an = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const [c, d] = [Math.cos(an), Math.sin(an)];
+    const box = boxOf(hull.map(([x, y]) => [x * c + y * d, y * c - x * d]));
+    const [w, h] = [box[2] - box[0], box[3] - box[1]];
+    if (best && best.size <= w * h) return;
+    const [u, v] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    best = { size: w * h, at: [u * c - v * d, u * d + v * c], long: Math.max(w, h), short: Math.min(w, h), an: w >= h ? an : an + Math.PI / 2 };
+  });
+  return best;
+}
+
+// A yes-or-no picture of the town, five and a half metres to a square, to ask what is at a point
+class Mask {
+  constructor([x0, y0, x1, y1], cell = 0.05) {
+    Object.assign(this, { x0, y0, cell, w: Math.ceil((x1 - x0) / cell) + 1, h: Math.ceil((y1 - y0) / cell) + 1 });
+    this.on = new Uint8Array(this.w * this.h);
+  }
+  at(x, y) {
+    const i = Math.floor((x - this.x0) / this.cell), j = Math.floor((y - this.y0) / this.cell);
+    return i < 0 || j < 0 || i >= this.w || j >= this.h ? 0 : this.on[j * this.w + i];
+  }
+  fill(ring, value = 1) {
+    const b = boxOf(ring);
+    for (let j = Math.max(0, Math.floor((b[1] - this.y0) / this.cell)); j <= Math.min(this.h - 1, (b[3] - this.y0) / this.cell); j++) {
+      const y = this.y0 + (j + 0.5) * this.cell;
+      const cuts = [];
+      ring.forEach(([ax, ay], i) => { const [bx, by] = ring[(i + 1) % ring.length]; if (ay > y !== by > y) cuts.push(ax + ((bx - ax) * (y - ay)) / (by - ay)); });
+      cuts.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < cuts.length; k += 2)
+        for (let i = Math.max(0, Math.round((cuts[k] - this.x0) / this.cell)); i < Math.min(this.w, Math.round((cuts[k + 1] - this.x0) / this.cell)); i++) this.on[j * this.w + i] = value;
+    }
+  }
+  line(p, wide, value = 1) {
+    const r = Math.ceil(wide / this.cell);
+    for (let k = 1; k < p.length; k++) {
+      const [a, b] = [p[k - 1], p[k]];
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / this.cell));
+      for (let s = 0; s <= n; s++) {
+        const x = a[0] + ((b[0] - a[0]) * s) / n, y = a[1] + ((b[1] - a[1]) * s) / n;
+        const ci = Math.floor((x - this.x0) / this.cell), cj = Math.floor((y - this.y0) / this.cell);
+        for (let j = Math.max(0, cj - r); j <= Math.min(this.h - 1, cj + r); j++)
+          for (let i = Math.max(0, ci - r); i <= Math.min(this.w - 1, ci + r); i++)
+            if (Math.hypot(this.x0 + (i + 0.5) * this.cell - x, this.y0 + (j + 0.5) * this.cell - y) <= wide) this.on[j * this.w + i] = value;
+      }
+    }
+  }
+}
+
+// points by the square they are in, to find those near one
+class Near {
+  constructor(cell) { this.cell = cell; this.map = new Map(); }
+  add(x, y, v) { const k = `${Math.floor(x / this.cell)},${Math.floor(y / this.cell)}`; const l = this.map.get(k); l ? l.push(v) : this.map.set(k, [v]); }
+  * by(x, y, r) {
+    const n = Math.ceil(r / this.cell), i0 = Math.floor(x / this.cell), j0 = Math.floor(y / this.cell);
+    for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) yield* this.map.get(`${i},${j}`) || [];
+  }
+}
+
+// How far apart things have to be before each one is shown: `gap` is large for the few that are there from far off, evenly
+// spread, and small for the many that fill in between them from nearer. The first of the list are asked first.
+const WIDEST = 1.6;
+const NARROWEST = 0.05;
+function spread(list, widest = WIDEST) {
+  const taken = [];
+  let left = list;
+  for (let gap = widest; gap > NARROWEST; gap *= 0.88) {
+    const grid = new Near(gap);
+    for (const q of taken) grid.add(q.x, q.y, q);
+    const rest = [];
+    for (const q of left) {
+      let free = true;
+      for (const o of grid.by(q.x, q.y, gap)) if (Math.hypot(o.x - q.x, o.y - q.y) < gap) { free = false; break; }
+      if (!free) { rest.push(q); continue; }
+      q.gap = gap;
+      taken.push(q);
+      grid.add(q.x, q.y, q);
+    }
+    left = rest;
+  }
+  for (const q of left) q.gap = NARROWEST;
+  return [...taken, ...left];
+}
+const gapByte = (gap) => Math.max(0, Math.min(255, Math.round(Math.log(gap / 0.04) * 64)));
+
+// ---- what there is to go by ----
+const linesOf = (g) => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : g.type === "Polygon" ? g.coordinates.slice(0, 1) : []);
+const ringsOf = (g) => (g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map((p) => p[0]) : []);
+
+let shared = null;
+async function sources() {
+  if (shared) return shared;
+  const map = await layout();
+  const { MARKS } = await import("../places-map/src/monuments.js");
+  map.spots = MARKS.map((m) => xy([m.x, m.y]));
+  map.water = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8")).map((v) => v.o);
+  const ways = [];
+  const add = (kind, name, line) => ways.push({ kind, name, p: line.map(xy) });
+  for (const f of read("local-roads.geojson").features) {
+    const kind = WAY_OF[f.properties.highway];
+    if (kind !== undefined) for (const l of linesOf(f.geometry)) add(kind, f.properties.name || "", l);
+  }
+  for (const f of read("local-paths.geojson").features) for (const l of linesOf(f.geometry)) add(WAYS.path, "", l);
+  const areas = [];
+  const lies = (kind, ring) => ring.length > 3 && areas.push({ kind, p: open(ring.map(xy)) });
+  for (const f of read("local-environment.geojson").features) {
+    const { leisure, landuse, natural, waterway } = f.properties;
+    if (waterway && ["river", "stream", "ditch", "drain", "canal"].includes(waterway)) for (const l of linesOf(f.geometry)) add(WAYS.stream, waterway === "river" ? "river" : "", l);
+    const kind = { park: "park", common: "park", garden: "garden" }[leisure] || { recreation_ground: "park", meadow: "meadow" }[landuse] || { scrub: "scrub", grassland: "meadow", heath: "heath", wetland: "wetland" }[natural];
+    if (kind) for (const r of ringsOf(f.geometry)) lies(AREAS[kind], r);
+  }
+  const extra = JSON.parse(zlib.gunzipSync(fs.readFileSync(EXTRA)));
+  for (const [kind, flat] of extra.areas) lies(AREAS[kind], pairs(flat));
+  const trees = fs.readdirSync(path.join(ROOT, "data/trees")).filter((f) => /^chunk-/.test(f)).flatMap((f) => read(`trees/${f}`).trees.map((t) => ({ p: xy([t.location.wgs84.longitude, t.location.wgs84.latitude]), latin: t.latinName || "" })))
+    .concat(fs.readdirSync(path.join(ROOT, "data/town-trees")).flatMap((f) => read(`town-trees/${f}`).trees || []).map((t) => ({ p: xy([t.lon, t.lat]), latin: t.species?.latin || "", street: true })));
+  shared = { map, ways, areas, trees, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
+  return shared;
+}
+// [lon, lat, dlon, dlat, ...] in hundred-thousandths of a degree
+function pairs(flat) {
+  const out = [];
+  let x = 0, y = 0;
+  for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; out.push([x / 1e5, y / 1e5]); }
+  return out;
+}
+const kindOf = (latin) => {
+  const l = latin.toLowerCase();
+  const has = [["fagus", 0], ["quercus", 1], ["carpinus", 2], ["ilex", 3], ["betula", 4], ["tilia", 5], ["platanus", 6], ["acer", 6], ["aesculus", 5], ["fraxinus", 4], ["prunus", 4]].find(([k]) => l.startsWith(k));
+  return has ? has[1] : null;
+};
+
+// ---- one town ----
+async function town(slug) {
+  const { map, ways, areas, trees, buildings } = await sources();
+  const t = map.towns.find((o) => o.slug === slug);
+  const i = map.towns.indexOf(t);
+  const poly = [];
+  for (let k = 0; k < t.poly.length; k += 2) poly.push([t.poly[k], t.poly[k + 1]]);
+  const box = boxOf(poly);
+  const reach = [box[0] - 0.4, box[1] - 0.4, box[2] + 0.4, box[3] + 0.4];
+  const meets = (b) => b[2] > reach[0] && b[0] < reach[2] && b[3] > reach[1] && b[1] < reach[3];
+  const land = new Mask(reach);
+  land.fill(poly);
+  const edge = new Mask(reach);
+  edge.line([...poly, poly[0]], 0.12);
+  const near = new Mask(reach);
+  near.fill(poly);
+  near.line([...poly, poly[0]], 0.3);
+
+  // the ways that are on it, cut where they leave it
+  const lines = [];
+  for (const w of ways) {
+    if (!meets(boxOf(w.p))) continue;
+    let run = [];
+    const done = () => { if (run.length > 1) lines.push({ kind: w.kind, name: w.name, p: simpler(run, w.kind < 5 ? 0.012 : 0.022) }); run = []; };
+    w.p.forEach((q, k) => {
+      const a = w.p[k - 1];
+      if (a) {
+        const n = Math.ceil(Math.hypot(q[0] - a[0], q[1] - a[1]) / 0.25);
+        for (let s = 1; s < n; s++) { const m = [a[0] + ((q[0] - a[0]) * s) / n, a[1] + ((q[1] - a[1]) * s) / n]; near.at(...m) ? run.push(m) : done(); }
+      }
+      near.at(...q) ? run.push(q) : done();
+    });
+    done();
+  }
+  lines.sort((a, b) => a.kind - b.kind);
+  const streets = new Near(0.5);
+  for (const w of lines) {
+    if (w.kind > 5) continue;
+    for (let k = 1; k < w.p.length; k++) {
+      const [a, b] = [w.p[k - 1], w.p[k]];
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.4));
+      for (let s = 0; s < n; s++) streets.add(a[0] + ((b[0] - a[0]) * (s + 0.5)) / n, a[1] + ((b[1] - a[1]) * (s + 0.5)) / n, { a, b, kind: w.kind });
+    }
+  }
+  const street = (x, y, far, most = 4) => {
+    let best = null;
+    for (const s of streets.by(x, y, far)) {
+      if (s.kind > most) continue;
+      const q = nearestOn(x, y, s.a, s.b);
+      const d = Math.hypot(x - q[0], y - q[1]);
+      if (d < far && (!best || d < best.d)) best = { d, q, kind: s.kind };
+    }
+    return best;
+  };
+
+  // the railway, which is smoother on this map than it is
+  const rails = map.routes.map((r) => { const p = []; for (let k = 0; k < r.p.length; k += 2) p.push([r.p[k], r.p[k + 1]]); return p; });
+  const line = new Mask(reach);
+  for (const p of rails) line.line(p, 0.1);
+
+  // its buildings: a box with a pitched roof for a house or a terrace, the real outline for one that is large and no box
+  const marks = map.spots.filter((p) => inPoly(...p, poly));
+  const homes = [], shapes = [];
+  for (const b of buildings) {
+    const c = centre(b.p);
+    if (!land.at(...c) || edge.at(...c) || line.at(...c)) continue;
+    const size = Math.abs(area(b.p)) / METRE ** 2;
+    if (size < 26 || (b.kind === "shed" && size < 60)) continue;
+    if (marks.some((m) => Math.hypot(m[0] - c[0], m[1] - c[1]) < 0.17)) continue;
+    const r = rectangle(b.p);
+    const full = size / (r.size / METRE ** 2);
+    const kind = KIND[b.kind] ?? (size > 900 ? KIND.works : KIND.house);
+    if (size > 420 && (full < 0.8 || size > 1500)) {
+      shapes.push({ kind, levels: b.levels, p: simplerRing(b.p, 0.012), c });
+      continue;
+    }
+    // an L or a T keeps its area, not its reach
+    const k = Math.sqrt(Math.max(0.5, full));
+    homes.push({ x: r.at[0], y: r.at[1], long: r.long * (r.long > 2 * r.short ? 1 : k), short: r.short * k, an: r.an, kind, levels: b.levels, size });
+  }
+  const order = homes.map((h) => [h.size > 260 ? 0 : 1, rnd(h.x, h.y), h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((v) => v[2]);
+  const spaced = spread(order);
+  for (const h of spaced) {
+    const s = street(h.x, h.y, 0.55);
+    h.from = s ? Math.atan2(h.y - s.q[1], h.x - s.q[0]) : 0;
+    h.off = s ? s.d : 0.55;
+    h.road = s ? Math.max(1, s.kind) : WAYS.residential;
+  }
+
+  // open land, the largest first so that what lies on it is on top
+  const fields = areas.filter((a) => meets(boxOf(a.p)) && a.p.some((q) => land.at(...q))).map((a) => ({ ...a, p: simplerRing(a.p, 0.02), size: Math.abs(area(a.p)) })).filter((a) => a.p.length > 2 && a.size > 0.0016);
+  const rank = (a) => (a.kind >= AREAS.parking ? 2 : a.kind === AREAS.wood ? 1 : 0);
+  fields.sort((a, b) => rank(a) - rank(b) || b.size - a.size);
+
+  // ---- its trees ----
+  const wood = new Mask(reach);
+  for (const r of map.forest) { const p = []; for (let k = 0; k < r.length; k += 2) p.push([r[k], r[k + 1]]); if (meets(boxOf(p))) wood.fill(p); }
+  for (const a of fields) if (a.kind === AREAS.wood) wood.fill(a.p);
+  for (const a of fields) if (a.kind === AREAS.heath || a.kind === AREAS.meadow) wood.fill(a.p, 0);
+  const taken = new Mask(reach);
+  for (const w of lines) if (w.kind < 6) taken.line(w.p, [0.17, 0.12, 0.1, 0.09, 0.075, 0.045][w.kind]);
+  for (const w of lines) if (w.kind === WAYS.path) taken.line(w.p, 0.03);
+  for (const p of rails) taken.line(p, 0.16);
+  for (const a of fields) if ([AREAS.pitch, AREAS.parking, AREAS.allotments].includes(a.kind)) taken.fill(a.p);
+  for (const v of map.water) taken.fill(v);
+  for (const b of [...shapes.map((s) => s.p)]) taken.fill(b);
+  for (const h of homes) {
+    const [c, s, l, w] = [Math.cos(h.an), Math.sin(h.an), h.long / 2, h.short / 2];
+    taken.fill([[l, w], [-l, w], [-l, -w], [l, -w]].map(([u, v]) => [h.x + u * c - v * s, h.y + u * s + v * c]));
+  }
+  const free = (x, y) => land.at(x, y) && !edge.at(x, y) && !taken.at(x, y);
+  const known = trees.filter((q) => free(...q.p)).map((q) => ({ x: q.p[0], y: q.p[1], kind: kindOf(q.latin) ?? 1, wood: !!wood.at(...q.p), real: true }));
+  const planted = [];
+  const mix = new Near(2);
+  for (const q of known) mix.add(q.x, q.y, q);
+  const like = (x, y, k) => { const l = [...mix.by(x, y, 1)]; return l.length > 5 ? l[Math.floor(k * l.length)].kind : [0, 1, 1, 2, 2, 4, 5][Math.floor(k * 7)]; };
+  const plant = (x, y, kind) => free(x, y) && planted.push({ x, y, kind, wood: !!wood.at(x, y) });
+  // the woods, filled between the recorded trees
+  const STEP = 0.31;
+  for (let y = box[1], n = 0; y < box[3]; y += STEP * 0.86, n++)
+    for (let x = box[0] + ((n % 2) * STEP) / 2; x < box[2]; x += STEP) {
+      const a = x + (rnd(x, y) - 0.5) * STEP * 0.7, b = y + (rnd(y, x) - 0.5) * STEP * 0.7;
+      if (wood.at(a, b)) plant(a, b, like(a, b, rnd(a, b)));
+      else if (rnd(b, a) < 0.02) plant(a, b, 1);
+    }
+  // gardens: behind about a third of the houses, on the side away from the street
+  for (const h of homes) {
+    const k = rnd(h.y, h.x);
+    if (k > 0.4) continue;
+    const d = 0.13 + rnd(h.x * 3, h.y) * 0.16, an = h.from + (rnd(h.x, h.y * 5) - 0.5) * 1.2;
+    plant(h.x + Math.cos(an) * d, h.y + Math.sin(an) * d, [1, 4, 5, 3, 4, 2][Math.floor((k / 0.4) * 6)]);
+  }
+  // along the streams, the railway and here and there a street; and the hedges round parks and fields
+  const along = (p, off, step, share, kind) => {
+    for (let k = 1; k < p.length; k++) {
+      const [a, b] = [p[k - 1], p[k]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let d = step / 2; d < l; d += step) {
+        const x = a[0] + ((b[0] - a[0]) * d) / l, y = a[1] + ((b[1] - a[1]) * d) / l;
+        for (const side of [-1, 1]) {
+          if (rnd(x * side, y) > share) continue;
+          const o = off * (0.9 + rnd(y, x * side) * 0.6) * side;
+          plant(x - ((b[1] - a[1]) / l) * o, y + ((b[0] - a[0]) / l) * o, kind(x, y));
+        }
+      }
+    }
+  };
+  for (const w of lines) {
+    if (w.kind === WAYS.stream) along(w.p, 0.09, 0.22, 0.42, () => 4);
+    else if (w.kind < 4) along(w.p, 0.17, 0.5, 0.22, (x) => (rnd(x, 2) > 0.5 ? 6 : 5));
+    else if (w.kind === 4) along(w.p, 0.13, 0.6, 0.1, (x) => (rnd(x, 3) > 0.5 ? 4 : 5));
+  }
+  for (const p of rails) along(p, 0.24, 0.26, 0.4, (x) => (rnd(x, 1) > 0.5 ? 1 : 4));
+  for (const a of fields) if ([AREAS.park, AREAS.meadow, AREAS.farmland, AREAS.golf, AREAS.school, AREAS.churchyard].includes(a.kind)) along([...a.p, a.p[0]], 0.04, 0.3, 0.3, (x) => (rnd(x, 4) > 0.4 ? 1 : 2));
+  const all = spread([...known.sort((a, b) => rnd(a.x, a.y) - rnd(b.x, b.y)), ...planted], 1.6).filter((q) => q.gap > (q.wood ? 0.19 : 0.12));
+
+  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, real: known.length };
+}
+
+// ---- the file: a header, then two-byte numbers, then one-byte ones ----
+const MAGIC = 0x31544650; // "PFT1"
+function pack(d) {
+  const [x0, y0, x1, y1] = d.box;
+  const unit = Math.max(x1 - x0, y1 - y0) / 65535;
+  const at = ([x, y]) => [Math.max(0, Math.min(65535, Math.round((x - x0) / unit))), Math.max(0, Math.min(65535, Math.round((y - y0) / unit)))];
+  const many = (list) => list.flatMap((o) => o.p.flatMap(at));
+  const wide = [
+    d.homes.flatMap((h) => at([h.x, h.y])),
+    d.trees.flatMap((q) => at([q.x, q.y])),
+    ...[d.shapes, d.ways, d.areas].flatMap((l) => [l.map((o) => o.p.length), many(l)]),
+  ];
+  const turn = (an, whole) => Math.round((((an % whole) + whole) % whole) / whole * 256) & 255;
+  const metres = (v, k) => Math.max(1, Math.min(255, Math.round(v / METRE / k)));
+  const thin = [
+    ...d.homes.flatMap((h) => [metres(h.long, 0.5), metres(h.short, 0.5), turn(h.an, Math.PI), gapByte(h.gap), turn(h.from, Math.PI * 2), Math.min(255, Math.round(h.off * 400)), h.kind | (Math.min(7, h.levels || 0) << 2) | ((h.road - 1) << 5)]),
+    ...d.trees.flatMap((q) => [q.kind | (q.wood ? 8 : 0), gapByte(q.gap)]),
+    ...d.shapes.map((o) => o.kind | (Math.min(7, o.levels || 0) << 3)),
+    ...d.ways.map((o) => o.kind),
+    ...d.areas.map((o) => o.kind),
+  ];
+  const counts = [d.homes.length, d.trees.length, d.shapes.length, wide[3].length / 2, d.ways.length, wide[5].length / 2, d.areas.length, wide[7].length / 2];
+  const two = Uint16Array.from(wide.flat());
+  const head = Buffer.alloc(4 + 12 + counts.length * 4);
+  head.writeUInt32LE(MAGIC, 0);
+  [x0, y0, unit].forEach((v, k) => head.writeFloatLE(v, 4 + k * 4));
+  counts.forEach((v, k) => head.writeUInt32LE(v, 16 + k * 4));
+  return Buffer.concat([head, Buffer.from(two.buffer), Buffer.from(thin)]);
+}
+
+// ---- asking OpenStreetMap ----
+const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+async function ask(query) {
+  for (let round = 0; round < 4; round++) {
+    for (const url of SERVERS) {
+      try {
+        const answer = await fetch(url, { method: "POST", body: new URLSearchParams({ data: query }), headers: { "User-Agent": "places-map-build/1.0" } });
+        if (answer.ok) return (await answer.json()).elements;
+      } catch { /* the next one */ }
+      await new Promise((done) => setTimeout(done, 5000));
+    }
+  }
+  throw new Error("OpenStreetMap did not answer");
+}
+const AREA_TAGS = [
+  ["natural", { wood: "wood" }],
+  ["leisure", { pitch: "pitch", golf_course: "golf", playground: "playground", track: "pitch" }],
+  ["amenity", { parking: "parking", school: "school", college: "school", grave_yard: "churchyard" }],
+  ["landuse", { allotments: "allotments", cemetery: "churchyard", churchyard: "churchyard", farmland: "farmland", orchard: "allotments", grass: "grass", village_green: "green", forest: "wood" }],
+  ["golf", { green: "pitch" }],
+];
+const BUILDING = {
+  shed: /^(garage|garages|shed|carport|greenhouse|roof|hut|service|kiosk|toilets)$/,
+  shop: /^(retail|commercial|shop|supermarket|office|pub|hotel|mixed)$/,
+  works: /^(industrial|warehouse|hangar|manufacture|depot|train_station|sports_centre|sports_hall)$/,
+  hall: /^(school|college|university|church|chapel|hospital|public|civic|library|hall|community_centre|kindergarten|mosque|synagogue|temple|cathedral)$/,
+};
+// Only what lies on or beside the towns, in whole hundred-thousandths of a degree from one point to the next
+async function reduce(elements) {
+  const { towns } = await layout();
+  const boxes = towns.map((t) => boxOf(Array.from({ length: t.poly.length / 2 }, (_, k) => [t.poly[k * 2], t.poly[k * 2 + 1]])));
+  const buildings = [], areas = [];
+  for (const e of elements) {
+    if (e.type !== "way" || !e.geometry || e.geometry.length < 4) continue;
+    const p = e.geometry.map((q) => [q.lon, q.lat]);
+    const b = boxOf(p.map(xy));
+    if (!boxes.some((o) => b[2] > o[0] && b[0] < o[2] && b[3] > o[1] && b[1] < o[3])) continue;
+    let was = [0, 0];
+    const flat = p.flatMap(([lon, lat]) => { const q = [Math.round(lon * 1e5), Math.round(lat * 1e5)]; const d = [q[0] - was[0], q[1] - was[1]]; was = q; return d; });
+    if (e.tags.building) {
+      const kind = Object.keys(BUILDING).find((k) => BUILDING[k].test(e.tags.building)) || (e.tags.shop ? "shop" : "");
+      buildings.push([kind, Math.round(Number(e.tags["building:levels"]) || 0), flat]);
+      continue;
+    }
+    for (const [tag, kinds] of AREA_TAGS) if (kinds[e.tags[tag]]) { areas.push([kinds[e.tags[tag]], flat]); break; }
+  }
+  return { buildings, areas };
+}
+async function fetchExtra() {
+  const box = "(51.548,-0.030,51.718,0.140)";
+  const of = (parts) => `[out:json][timeout:170];(${parts.map((p) => `way${p}${box};`).join("")});out geom tags;`;
+  const land = await ask(of(AREA_TAGS.map(([tag, kinds]) => `["${tag}"~"^(${Object.keys(kinds).join("|")})$"]`)));
+  save(await reduce([...land, ...(await ask(of(['["building"]'])))]));
+}
+const save = (extra) => fs.writeFileSync(EXTRA, zlib.gzipSync(JSON.stringify(extra), { level: 9 }));
+
+module.exports = { town, pack, reduce, save, sources, WAYS, AREAS, KIND, TREES };
+
+if (require.main === module) {
+  (async () => {
+    const args = process.argv.slice(2);
+    if (args.includes("--fetch")) await fetchExtra();
+    const only = args.filter((a) => !a.startsWith("--"));
+    fs.mkdirSync(OUT, { recursive: true });
+    for (const { slug } of (await sources()).map.towns) {
+      if (only.length && !only.includes(slug)) continue;
+      const d = await town(slug);
+      const file = pack(d);
+      fs.writeFileSync(path.join(OUT, `${slug}.bin`), file);
+      console.log(`${slug}: ${Math.round(file.length / 1024)} KB (${Math.round(zlib.gzipSync(file).length / 1024)} KB gzipped), ${d.homes.length} houses, ${d.shapes.length} larger buildings, ${d.ways.length} ways, ${d.areas.length} areas, ${d.trees.length} trees, ${d.trees.filter((q) => q.real).length} of them recorded`);
+    }
+  })().catch((error) => { console.error(error); process.exitCode = 1; });
+}
