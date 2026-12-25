@@ -72,9 +72,9 @@ const placesMap3d = {
   fingers: new Set(),
   // What has been asked for before the engine was there to do it (placesMapAsk): the script, the files of the pictures by their
   // address until the engine takes them, and how much of the wait is over. `ahead`: the idle fetching of a visit has had its turn.
-  script: null, asked: new Map(), here: 0, ahead: false,
-  // What says that the forest is on its way (placesMapWake): { land, pill, timers }.
-  waking: null,
+  script: null, asked: new Map(), here: 0, ahead: false, coming: null,
+  // What says that the forest is on its way (placesMapWake): { land, pill, timers }. `woken`: who waits for that to be over.
+  waking: null, woken: [],
 };
 
 function placesMapStage() { return document.getElementById("placesMapStage"); }
@@ -640,13 +640,14 @@ function placesMapEngine() { return PLACES_MAP_SCRIPT.replace("places-map.js", "
 function placesMapLoadScript() {
   if (window.PlacesMap3d) return Promise.resolve();
   const s = placesMap3d;
-  s.script = s.script || new Promise((resolve, reject) => {
+  // One that is being fetched ahead is not asked for twice.
+  s.script = s.script || Promise.resolve(s.coming).then(() => new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = placesMapEngine();
     script.onload = () => (window.PlacesMap3d ? resolve() : reject(new Error("no PlacesMap3d")));
     script.onerror = () => { script.remove(); reject(new Error("the 3D map did not load")); };
     document.head.appendChild(script);
-  });
+  }));
   s.script.catch(() => { s.script = null; });
   return s.script;
 }
@@ -677,6 +678,55 @@ function placesMapAsk() {
     s.asked.set(url, file);
     file.then((is) => is && arrived(share));
   }
+}
+// The reader is on another screen and the app is at rest: a few seconds after it has opened, what the forest begins on is fetched
+// with little urgency, one thing after another, so that a tap on Places finds it here. Once a visit, on a good connection, only
+// what this device has not kept already, and no further once the page is hidden or the signal gone.
+const PLACES_MAP_AHEAD_MS = 5000;
+function placesMapAheadAllowed() {
+  const s = placesMap3d;
+  const { connection } = navigator;
+  return !s.ahead && !s.map && !s.loading && !s.failed && !s.still && navigator.onLine !== false && document.visibilityState === "visible"
+    && !(connection && (connection.saveData || (connection.effectiveType && connection.effectiveType !== "4g")))
+    && state.dataLoaded && placesMapScreen() === "none" && map3dPreferenceOn() && placesMapSupported();
+}
+async function placesMapFetchAhead() {
+  const s = placesMap3d;
+  if (!placesMapAheadAllowed()) return;
+  s.ahead = true;
+  const stop = new AbortController();
+  const quit = () => { if (document.visibilityState !== "visible" || navigator.onLine === false) stop.abort(); };
+  window.addEventListener("offline", quit);
+  document.addEventListener("visibilitychange", quit);
+  const kept = async (url) => { try { return Boolean(await caches.match(new URL(url, document.baseURI).href)); } catch { return false; } };
+  const low = { priority: "low", signal: stop.signal };
+  const wide = placesMapStage().clientWidth >= 800;
+  const still = placesMapStillLook(prefersReducedMotion() ? "forest" : "land", wide ? "wide" : "phone").src;
+  // The script and the still picture are found again in the browser's own cache or the service worker's.
+  const plain = (url) => fetch(url, low).then((answer) => answer.blob()).then(() => {}, () => {});
+  try {
+    if (!window.PlacesMap3d && !s.script && !(await kept(placesMapEngine()))) await (s.coming = plain(placesMapEngine()));
+    if (!stop.signal.aborted && !(await kept(still))) await plain(still);
+    for (const { url, share } of placesMapFirst()) {
+      if (stop.signal.aborted || s.asked.has(url) || await kept(url)) continue;
+      const file = placesMapFetch(url, low);
+      s.asked.set(url, file);
+      if (await file) s.here += share;
+      else s.asked.delete(url);
+    }
+  } finally {
+    s.coming = null;
+    window.removeEventListener("offline", quit);
+    document.removeEventListener("visibilitychange", quit);
+  }
+}
+// Not while the reader's finger is down or the map moves, nor before the app's own data is in.
+function placesMapAheadSoon() {
+  setTimeout(() => {
+    if (placesMap3d.ahead || placesMap3d.map) return;
+    if (!state.dataLoaded || placesMapBusy() || !placesMapAheadAllowed()) { placesMapAheadSoon(); return; }
+    placesMapFetchAhead();
+  }, PLACES_MAP_AHEAD_MS);
 }
 // The engine asks for a picture: the file of it that is here or on its way, once. Nothing, and it fetches it itself.
 function placesMapTake(url) {
@@ -813,6 +863,7 @@ function wirePlacesMap3d() {
     if (s.mode === "forest") placesMapStillUp({ at: true });
     else if (s.map && s.mode === "hidden" && s.map.slim) s.map.slim();
   });
+  placesMapAheadSoon();
   // A download that failed for want of signal is worth one more go when it comes back.
   window.addEventListener("online", () => { if (!placesMap3d.map && !placesMap3d.loading) { placesMap3d.failed = false; placesMapSchedule(); } });
 }
@@ -916,6 +967,13 @@ function placesMapWakeLand() {
   const there = () => land.classList.add("is-there");
   clumps.decode ? clumps.decode().then(there, () => {}) : (clumps.onload = there);
 }
+// Resolves once the forest has begun to come up, or something else is on the screen: what is large and not needed for it can wait
+// for that, though not for ever.
+function placesMapWoken() {
+  const s = placesMap3d;
+  if (!s.waking) return Promise.resolve();
+  return new Promise((go) => { s.woken.push(go); setTimeout(go, PLACES_MAP_WAKE_MS.slow); });
+}
 // How much of what is needed has arrived.
 function placesMapWakeShare() {
   const { waking, here } = placesMap3d;
@@ -936,6 +994,7 @@ function placesMapAwake() {
   if (!waking) return;
   s.waking = null;
   waking.timers.forEach(clearTimeout);
+  s.woken.splice(0).forEach((go) => go());
   const parts = [waking.pill, waking.land].filter(Boolean);
   for (const el of parts) el.classList.add("is-going");
   setTimeout(() => parts.forEach((el) => el.remove()), prefersReducedMotion() ? 0 : PLACES_MAP_WAKE_MS.off);
@@ -1018,7 +1077,11 @@ function placesMapStillPlace() {
     still.src = src;
     still.el.style.backgroundColor = tone;
     picture.style.backgroundImage = `url(${seed})`;
-    picture.replaceChildren(Object.assign(new Image(), { alt: "", draggable: false, decoding: "async", src }));
+    const sharp = Object.assign(new Image(), { alt: "", draggable: false, decoding: "async", fetchPriority: "high" });
+    sharp.onload = () => sharp.classList.add("is-there");
+    sharp.src = src;
+    picture.querySelector("img")?.remove();
+    picture.prepend(sharp);
   }
   Object.assign(still, box);
   for (const [side, value] of [["left", box.x], ["top", box.y], ["width", box.w], ["height", box.h]]) picture.style[side] = `${value}px`;
@@ -1183,5 +1246,10 @@ const PLACES_MAP_STILLS = {
 };
 // stills:end
 
-// A visit that begins at Places: what the forest begins on is on its way before the rest of the app is.
-if (typeof document !== "undefined" && typeof fetch === "function" && typeof onTownsPage === "function" && document.getElementById("placesMapStage") && onTownsPage()) placesMapAsk();
+// A visit that begins at Places: what the forest begins on is on its way before the rest of the app is, its still picture first. On
+// a phone there is only one that it can be.
+if (typeof document !== "undefined" && typeof fetch === "function" && typeof onTownsPage === "function" && document.getElementById("placesMapStage") && onTownsPage() && map3dPreferenceOn() && placesMapSupported()) {
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (placesMapStage().clientWidth < 800) Object.assign(new Image(), { fetchPriority: "high", src: placesMapStillLook(calm ? "forest" : "land", "phone").src });
+  placesMapAsk();
+}

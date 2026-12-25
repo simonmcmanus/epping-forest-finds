@@ -405,6 +405,9 @@ async function loadMapData() {
   setLoadStep("forest", "loading");
 
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // On Places the 3D forest goes first (placesMapWoken, js/places-map.js; some seconds at most): the trees, paths and roads are
+  // three times as large as all that it begins on, and nothing on that screen shows them. Anywhere else this waits for nothing.
+  const forestFirst = () => (typeof placesMapWoken === "function" ? placesMapWoken() : null);
 
   const loadJson = loadJsonWithin;
 
@@ -418,6 +421,7 @@ async function loadMapData() {
     const index = await loadJson(indexUrl, timeoutMs);
     const chunks = Array.isArray(index && index.chunks) ? index.chunks : [];
     if (chunks.length === 0) throw new Error("Tree chunk index empty");
+    await forestFirst();
 
     const results = new Array(chunks.length);
     const maxConcurrent = Math.min(6, chunks.length);
@@ -917,12 +921,13 @@ async function loadMapData() {
   const placesSettledOrWaited = Promise.race([placesPromise.catch(() => null), delay(8000)]);
   const pathsAndRoadsTurn = launchIsCategoryLanding || launchNeeds("path", "road")
     ? Promise.resolve()
-    : placesSettledOrWaited.then(() => idleThen(500));
+    : placesSettledOrWaited.then(forestFirst).then(() => idleThen(500));
 
   // The full place sources are fetched (for the offline cache) and checked against the boot file once the browser is
   // idle after the places are in. A mismatch rebuilds the places from the sources, as before the boot file existed.
   // Part of initialMapDownloads (below): SYNC_DATA must not start before this page has fetched and handed over the landmark files.
   const bootVerifiedPromise = placesPromise
+    .then(forestFirst)
     .then(() => (bootPlaces ? idleThen(1000).then(() => bootPlacesAreCurrent(bootPlaces)) : true))
     .then((current) => {
       if (current) return null;
