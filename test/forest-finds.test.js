@@ -22058,6 +22058,8 @@ function nearbyCardInputs(filters, over = {}) {
   resetData(app);
   const here = makePoint(app, 51.6612, 0.0431);
   app.state.landmarks = [{ name: "Far Hall", category: "public_hall", categoryTags: ["public_hall"], ...makePoint(app, 51.7, 0.2) }];
+  // Loaded, and nowhere near: with no tree loaded the app does not know yet whether there is one close.
+  app.state.trees = filters.includes("trees") ? [{ id: 9, tagNumber: 9009, commonName: "Oak", ...makePoint(app, 51.75, 0.2) }] : [];
   app.state.cowLastUpdatedAt = 1000;
   return { here, treesOn: filters.includes("trees"), placeFilters: filters.filter((key) => key !== "trees"), walksMember: false,
     coins: false, withinMetres: Math.round(app.walkingDistanceToMetres(30)), verified: new Set(), ...over };
@@ -22106,22 +22108,32 @@ test("the lock screen card does not say there are no trees when the ones near ar
   assert.equal(app.nearbyLockList(inputs).empty.text, "No unverified trees within 30 min");
 });
 
-test("the lock screen card is told the borders of the towns around, to head itself with the one the reader is in", () => {
-  const before = app.loadedTowns();
-  try {
-    app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
-    const inputs = nearbyCardInputs(["pubs"]);
-    const [town] = TOWN_FIXTURE_TOWNS();
-    inputs.here = makePoint(app, town.border[0][1], town.border[0][0]);
-    const sent = app.nearbyLockList(inputs).towns;
-    assert.ok(sent.some((entry) => entry.slug === town.slug && entry.name === town.name && entry.border.length === town.border.length));
-    inputs.here = makePoint(app, 52.9, -1.1);
-    assert.equal(app.nearbyLockList(inputs).towns.length, 0, "no town is sent from far away");
-    app.setLoadedTowns(null);
-    assert.equal(app.nearbyLockList(inputs).towns, undefined, "not known yet");
-  } finally {
-    app.setLoadedTowns(before ? { towns: before } : null);
-  }
+test("the lock screen card is given nothing-near words only when nothing is within reach", () => {
+  const sent = (filters, latitude, over = {}) => {
+    const inputs = nearbyCardInputs(filters, over);
+    app.state.landmarks = [{ name: "The Owl", category: "pub", categoryTags: ["pub"], ...makePoint(app, latitude, 0.0431) }];
+    return app.nearbyLockList(inputs);
+  };
+  const near = sent(["pubs"], 51.662);
+  assert.equal(near.places.length, 1);
+  assert.equal(near.empty, undefined);
+  // Listed for later (within 5 km), but outside the walking radius now.
+  const further = sent(["pubs"], 51.695);
+  assert.equal(further.places.length, 1);
+  assert.equal(further.empty.text, "No pubs within 30 min");
+
+  const inputs = nearbyCardInputs(["trees"]);
+  app.state.trees = [{ id: 1, tagNumber: 1001, commonName: "Oak", ...makePoint(app, 51.6613, 0.0431) }];
+  assert.equal(app.nearbyLockList(inputs).empty, undefined, "a tree is in reach");
+});
+
+test("the lock screen card lists an event that is on within reach, and not as nothing near", () => {
+  const inputs = nearbyCardInputs(["events"]);
+  app.state.landmarks = [{ name: "Forest Fair", category: "event", categoryTags: ["event"], dataSource: "event",
+    ...makePoint(app, 51.663, 0.0431) }];
+  const list = app.nearbyLockList(inputs);
+  assert.deepEqual(Array.from(list.places, (place) => [place.kind, place.name, place.icon]), [["events", "Forest Fair", "event"]]);
+  assert.equal(list.empty, undefined);
 });
 
 test("a tree is high value only while checking it could still earn this walker something", () => {

@@ -10,6 +10,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 
+const { townForPoint } = require("../js/towns.js");
+const { compactJson, selectFiles } = require("../native/scripts/sync-www.js");
+
 const ROOT = path.join(__dirname, "..");
 const SWIFTC = process.env.SWIFTC || "swiftc";
 const missing = !process.env.SWIFTC && spawnSync(SWIFTC, ["--version"]).error;
@@ -22,18 +25,30 @@ const towns = [
   { slug: "loughton", name: "Loughton", border: square(0.04, 51.64, 0.08, 51.66) },
   { slug: "high-beach", name: "High Beach", border: square(0.02, 51.65, 0.05, 51.67) },
 ];
-// What an app from before towns and the empty state sends, and what it sends now.
+// The borders the app bundles for its own pages, which the card reads for itself. The made-up squares first.
+const bundled = (dir, text) => {
+  fs.mkdirSync(path.join(dir, "public", "data"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "public", "data", "towns.json"), text);
+  return dir;
+};
+const townsFile = fs.readFileSync(path.join(ROOT, "data", "towns.json"), "utf8");
+const real = JSON.parse(townsFile).towns;
+// A grid over every town's bounds and a margin round them: each town, the gaps between them and open country.
+const bounds = real.map((town) => town.bounds);
+const span = (low, high) => Array.from({ length: 60 }, (_, i) => Math.min(...bounds.map((b) => b[low])) - 0.01 +
+  i * (Math.max(...bounds.map((b) => b[high])) - Math.min(...bounds.map((b) => b[low])) + 0.02) / 59);
+const grid = span(1, 3).flatMap((lat) => span(0, 2).map((lon) => ({ lat, lon })));
+// What an app from before the empty state sends, and what it sends now.
 const lists = {
   old: JSON.stringify(base),
-  now: JSON.stringify({ ...base, towns, empty: { icons: ["cow"], text: "No cows within 30 min" } }),
+  now: JSON.stringify({ ...base, empty: { icons: ["cow"], text: "No cows within 30 min" } }),
 };
-const at = (list, lat, lon) => ({ list, lat, lon });
+const at = (lat, lon) => ({ lat, lon });
 const headings = {
-  inTown: at("now", 51.645, 0.07),
-  overlap: at("now", 51.655, 0.045),
-  other: at("now", 51.665, 0.03),
-  outside: at("now", 51.7, 0.07),
-  oldApp: at("old", 51.645, 0.07),
+  inTown: at(51.645, 0.07),
+  overlap: at(51.655, 0.045),
+  other: at(51.665, 0.03),
+  outside: at(51.7, 0.07),
 };
 const rows = (kinds, over = {}) => ({ kinds, atTree: false, walk: false, ...over });
 const asked = {
@@ -53,7 +68,13 @@ if (!skip) {
     const sources = [path.join(app, "ForestVerify.swift"), path.join(app, "ForestNearbyCard.swift"),
       path.join(ROOT, "native", "test-nearby-card", "main.swift")];
     execFileSync(SWIFTC, ["-swift-version", "5", "-o", driver, ...sources], { stdio: ["ignore", "pipe", "pipe"] });
-    out = JSON.parse(execFileSync(driver, { input: JSON.stringify({ lists, headings, rows: asked }) }));
+    const run = (input) => JSON.parse(execFileSync(driver, { input: JSON.stringify(input) }));
+    const nothing = { lists: {}, headings: {}, rows: {} };
+    out = run({ ...nothing, lists, headings, rows: asked, bundle: bundled(path.join(dir, "squares"), JSON.stringify({ towns })) });
+    // As native/scripts/sync-www.js writes it into the app.
+    out.real = run({ ...nothing, headings: Object.fromEntries(grid.map((point, index) => [index, point])),
+      bundle: bundled(path.join(dir, "real"), compactJson(townsFile, false)) }).headings;
+    out.unbundled = run({ ...nothing, headings: { here: at(51.645, 0.07) }, bundle: path.join(dir, "none") }).headings.here;
     fs.rmSync(dir, { recursive: true, force: true });
   });
 }
@@ -65,9 +86,20 @@ check("the card is headed with the town the reader is in, with its badge", () =>
   assert.equal(out.headings.other.title, "High Beach");
 });
 
-check("outside every town, or before the towns are known, the card is headed Near you with no badge", () => {
+check("outside every town, or with no bundled borders, the card is headed Near you with no badge", () => {
   assert.deepEqual(out.headings.outside, { title: "Near you" });
-  assert.deepEqual(out.headings.oldApp, { title: "Near you" });
+  assert.deepEqual(out.unbundled, { title: "Near you" });
+});
+
+check("wherever the reader walks, the heading is the town the app itself would name, from the borders it bundles", () => {
+  assert.ok(selectFiles(["data/towns.json"]).length, "the app ships the borders");
+  const named = new Set();
+  grid.forEach(({ lat, lon }, index) => {
+    const town = townForPoint(real, lon, lat);
+    if (town) named.add(town.slug);
+    assert.equal(out.real[index].title, town ? town.name : "Near you", `${lat},${lon}`);
+  });
+  assert.equal(named.size, real.length, "the grid reaches every town");
 });
 
 check("one small row under the closest find: the walk, else one more find of another kind", () => {

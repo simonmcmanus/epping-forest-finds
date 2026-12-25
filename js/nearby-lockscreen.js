@@ -282,26 +282,22 @@ function nearbyLockEmpty({ here, treesOn, placeFilters, withinMetres, verified }
   };
 }
 
-// The borders of the towns around, so the native side can head the card with the one the reader is in as they walk.
-// The same borders, in the same order, as the app's own townForPoint (js/towns.js).
-function nearbyLockTowns(here, towns) {
-  const round = (value) => Math.round(value * 1e5) / 1e5;
-  return towns.filter(({ bounds: [west, south, east, north] }) => distanceMetres(here.latitude, here.longitude,
-    Math.min(Math.max(here.latitude, south), north), Math.min(Math.max(here.longitude, west), east)) <= NEARBY_LOCK_REACH_METRES)
-    .map(({ slug, name, border }) => ({ slug, name, border: border.map(([lon, lat]) => [round(lon), round(lat)]) }));
+// Nothing the card lists is within reach of `here`, by the native side's rule (ForestNearbyController.swift finds): the
+// walking radius, stations further. False while either half is not known.
+function nearbyLockNothingInReach({ trees, places, withinMetres }, here) {
+  if (!here || !trees || !places) return false;
+  return !trees.concat(places).some((find) => distanceMetres(here.latitude, here.longitude, find.lat, find.lon) <=
+    (find.station ? Math.max(NEARBY_LOCK_REACH_METRES, withinMetres) : withinMetres));
 }
 
 /**
- * { v, coins, withinMetres, trees, places, walks, towns, empty }. A tree's coins are what a verify of it pays, left out when that is
+ * { v, coins, withinMetres, trees, places, walks, empty }. A tree's coins are what a verify of it pays, left out when that is
  * nothing or this person cannot earn coins. A list that is null is not known yet (no position, or nothing loaded), so the
  * native side keeps what it has; [] is nothing to show (filtered off, or no walks for this person).
  */
 function nearbyLockList(inputs = nearbyLockInputs()) {
   const { here, treesOn, placeFilters, walksMember, coins, withinMetres, verified } = inputs;
   const list = { v: 2, coins, withinMetres, trees: null, places: null, walks: null };
-  const empty = nearbyLockEmpty(inputs);
-  if (empty) list.empty = empty;
-  if (here && loadedTowns()) list.towns = nearbyLockTowns(here, loadedTowns());
   const verify = nearbyLockVerifyContext(coins);
   if (verify) list.verify = verify;
   if (!treesOn) list.trees = [];
@@ -325,6 +321,8 @@ function nearbyLockList(inputs = nearbyLockInputs()) {
   else if (here && state.landmarks.length) list.places = nearbyLockPlaces(here, placeFilters);
   if (!walksMember) list.walks = [];
   else if (here && loadedWalks()) list.walks = nearbyLockWalks(here);
+  const empty = nearbyLockNothingInReach(list, here) && nearbyLockEmpty(inputs);
+  if (empty) list.empty = empty;
   return list;
 }
 
@@ -333,7 +331,7 @@ function nearbyLockKeyOf({ here, treesOn, placeFilters, walksMember, coins, with
   const pays = coins && [communityOverlay.generatedAt, Object.entries(communityReadLocal()).filter(([, entry]) => entry && !entry.failed).map(([target]) => target).sort(), nearbyLockAdventureTarget()];
   // Cows move: each refresh the app makes is a new list while they are on.
   const loaded = [state.trees.length, state.landmarks.length, state.waterFeatures.length, (walksMember && loadedWalks() || []).length,
-    (loadedTowns() || []).length, placeFilters.includes("cows") && state.cowLastUpdatedAt];
+    placeFilters.includes("cows") && state.cowLastUpdatedAt];
   return JSON.stringify([here && here.latitude.toFixed(3), here && here.longitude.toFixed(3), loaded, treesOn, placeFilters, walksMember, coins, withinMetres, [...verified].sort(), pays, nearbyLockVerifyContext(coins)]);
 }
 

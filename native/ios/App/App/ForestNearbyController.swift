@@ -35,6 +35,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
 
     private var state: ForestNearbyState?
     private var list: ForestNearbyList?
+    private lazy var towns = ForestNearbyCard.bundledTowns(in: Bundle.main.bundleURL)
     private var fix: CLLocation?
     /// Where the iPhone was when it last chose what to send the Watch app.
     private var sharedFrom: CLLocation?
@@ -137,7 +138,6 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         if merged.trees == nil { merged.trees = list?.trees }
         if merged.places == nil { merged.places = list?.places }
         if merged.walks == nil { merged.walks = list?.walks }
-        if merged.towns == nil { merged.towns = list?.towns }
         list = merged
         shareWithWatch()
     }
@@ -379,7 +379,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         content.glance = ForestGlance(face: .message)
         let location = fix.flatMap { abs($0.timestamp.timeIntervalSinceNow) <= ForestVerify.fixLifetime ? $0 : nil }
         if let here = location {
-            let heading = ForestNearbyCard.heading(lat: here.coordinate.latitude, lon: here.coordinate.longitude, towns: list?.towns)
+            let heading = ForestNearbyCard.heading(lat: here.coordinate.latitude, lon: here.coordinate.longitude, towns: towns)
             content.title = heading.title
             content.townIcon = heading.icon
         }

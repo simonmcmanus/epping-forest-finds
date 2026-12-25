@@ -3,7 +3,7 @@
 // sheet that asks, the switch in Settings and the list of trees, places and walks handed to the phone. window.__FORCE_NATIVE_SHIM__ stands in for the
 // iOS shell and its ForestWalkActivity plugin; the card itself is the Swift half, on the spec's manual device checklist.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, mockEventsApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const HERE = { latitude: 51.665, longitude: 0.045 };
 const STORE_KEY = "ff-nearby-lockscreen-v1";
@@ -65,11 +65,13 @@ async function runInApp(page, { platform }) {
   }, [platform, HERE]);
 }
 
-async function openNearby(page, { shim = true, platform = "ios", community = true, filters = null, local = null, badgeCards = false } = {}) {
+async function openNearby(page, { shim = true, platform = "ios", community = true, filters = null, local = null, badgeCards = false, cows = null } = {}) {
   // The helpers otherwise treat every badge as already celebrated, which would keep the card shut.
   if (badgeCards) await page.addInitScript(() => { window.__ffBadgeMomentOn = true; });
   await skipOnboarding(page);
   await mockCowApi(page);
+  // Routes added later win: these positions instead of the usual ones.
+  if (cows) await page.route("**/api/cows**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(cows) }));
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
   if (shim) await runInApp(page, { platform });
   await page.addInitScript(([filterKey, filters, local]) => {
@@ -189,29 +191,42 @@ test.describe("nearby trees on the iPhone lock screen", () => {
   });
 
   test("every place filter that is on is listed, a few of each, and a changed filter sends a new list", async ({ page }) => {
+    await mockEventsApi(page, [{ id: "e2e-fair", name: "Forest Fair", lat: HERE.latitude + 0.002, lon: HERE.longitude,
+      startsAt: new Date(Date.now() - 3600e3).toISOString(), endsAt: new Date(Date.now() + 3600e3).toISOString() }]);
     await openNearby(page, { filters: ["trees", "pubs", "plaques", "ponds_streams", "cows", "events"] });
     await accept(page);
     const list = await lastList(page);
     expect(list.trees.length).toBeGreaterThan(0);
     const kinds = list.places.map((place) => place.kind);
-    // Cows are where the app last fetched them; events are listed when there are any about.
-    expect(new Set(kinds.filter((kind) => kind !== "events"))).toEqual(new Set(["pubs", "plaques", "ponds_streams", "cows"]));
+    // Cows are where the app last fetched them.
+    expect(new Set(kinds)).toEqual(new Set(["pubs", "plaques", "ponds_streams", "cows", "events"]));
+    expect(list.places.find((place) => place.kind === "events").name).toBe("Forest Fair");
     for (const kind of new Set(kinds)) expect(kinds.filter((k) => k === kind).length).toBeLessThanOrEqual(15);
     await page.evaluate(() => { setOverviewFilters(["cafes"]); });
     await expect.poll(async () => (await lastList(page)).places.map((place) => place.kind)[0]).toBe("cafes");
     expect((await lastList(page)).trees).toEqual([]);
   });
 
-  test("with only cows on it asks, and hands over the fetched cows and what to say when none is near", async ({ page }) => {
+  test("with only cows on it asks, and hands over the fetched cows", async ({ page }) => {
     await openNearby(page, { filters: ["cows"] });
     await page.waitForFunction(() => state.cows.length > 0);
     await accept(page);
     await expect.poll(async () => (await lastList(page)).places?.[0]?.kind).toBe("cows");
     const list = await lastList(page);
-    expect(list.empty.icons).toEqual(["cow"]);
-    expect(list.empty.text).toMatch(/^No cows within \d+ min$/);
+    expect(list).not.toHaveProperty("empty");
     await page.evaluate((path) => window.__lock.open(`eppingforestfinds://open${path}`), list.places[0].path);
     await expect(page).toHaveURL(/#cow=/);
+  });
+
+  test("with no cow near, the card is given what to say instead", async ({ page }) => {
+    // The only cow is over 6 km away, further than the card lists.
+    await openNearby(page, { filters: ["cows"], cows: { collars: [{ serialNo: "FAR-1", type: "cattle", position: { coordinates: [HERE.longitude, HERE.latitude + 0.06] } }], pastures: [] } });
+    await page.waitForFunction(() => state.cows.length > 0);
+    await accept(page);
+    const list = await lastList(page);
+    expect(list.places).toEqual([]);
+    expect(list.empty.icons).toEqual(["cow"]);
+    expect(list.empty.text).toMatch(/^No cows within \d+ min$/);
   });
 
   test("without the walks beta the card is given no walks", async ({ page }) => {

@@ -64,13 +64,19 @@ struct ForestNearbyList: Codable {
     var walks: [Walk]?
     /// Where the Verify button sends a check; nil for no button.
     var verify: ForestVerifyContext?
-    /// The borders of the towns around, in the app's order; nil until the app has them.
-    var towns: [Town]?
-    /// What the card says when nothing is within reach; nil with no filter to name.
+    /// What the card says when nothing is within reach; nil unless nothing was when the list was made.
     var empty: Empty?
 }
 
 enum ForestNearbyCard {
+    /// Every town's border, from the data/towns.json the app ships for its own pages (public/), in the app's order; nil if
+    /// it cannot be read. Read here, so the heading holds wherever the reader goes without the app sending a list.
+    static func bundledTowns(in bundle: URL) -> [ForestNearbyList.Town]? {
+        struct File: Decodable { var towns: [ForestNearbyList.Town] }
+        let url = bundle.appendingPathComponent("public/data/towns.json")
+        return (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(File.self, from: $0) }?.towns
+    }
+
     /// The town the reader is in, by the app's own rule (js/towns.js townForPoint: the first whose border holds them), with
     /// its badge's name in the widget data. "Near you" outside every town.
     static func heading(lat: Double, lon: Double, towns: [ForestNearbyList.Town]?) -> (title: String, icon: String?) {
