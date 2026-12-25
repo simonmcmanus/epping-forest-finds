@@ -6,7 +6,8 @@ import { cutouts } from './cutouts.js';
 import { GONE } from './pace.js';
 import { S } from './settings.js';
 import { KINDS } from './constants.js';
-import { houseGap, kerb, treeGap, treeSize } from './stature.js';
+import { houseGap, kerb, least, rows, treeGap, treeSize } from './stature.js';
+import { lived } from './streets.js';
 import { box, distLine, inPoly, rnd, smooth } from './util.js';
 
 const MAGIC = 0x31544650;
@@ -69,8 +70,9 @@ export function unpack(buffer) {
   for (let j = 0; j < trees; j++, k += 2) {
     w.kind[j] = one[k] & 7;
     w.wood[j] = one[k] >> 3;
-    /* a garden's or a street's tree waits until it is seen from nearer than one of the forest's */
-    w.gap[j] = gapOf(one[k + 1]) * (w.wood[j] ? 1 : 0.5);
+    /* a garden's or a street's tree waits until it is seen from nearer than one of the forest's: few of them with the whole
+       town in view, and more than of those from close to */
+    w.gap[j] = w.wood[j] ? gapOf(one[k + 1]) : 0.25 * Math.pow(gapOf(one[k + 1]) / 0.42, 0.5);
   }
   for (const o of s) [o.kind, o.levels] = [one[k] & 7, one[k++] >> 3];
   for (const o of v) o.kind = one[k++];
@@ -119,7 +121,7 @@ function homesMaterial(uniforms) {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 spot,how,look;uniform float gap,come;uniform vec4 edge;uniform vec2 hub;
+        attribute vec4 spot,how,look;uniform float gap,come;uniform vec3 row;uniform vec4 edge;uniform vec2 hub;
         varying vec3 tint;varying vec3 face;varying float roofed;
         ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}
         vec3 stretched;float tallness;mat2 turned;`)
@@ -127,7 +129,7 @@ function homesMaterial(uniforms) {
         float there=smoothstep(gap,gap*1.18,how.y);
         /* they come up from the middle of the town outwards */
         float wave=clamp(come*2.2-distance(spot.xy,hub)*.045,0.,1.);there*=wave*wave*(3.-2.*wave)*(1.+.5*sin(wave*3.14159)*(1.-wave));
-        float L=max(spot.z,gap*.76),D=max(spot.w,min(gap*.54,L));
+        float L=max(spot.z,row.x),D=max(spot.w,min(row.y,L));
         float flat1=step(1.5,look.y);
         tallness=look.z*max(1.,D/spot.w*.85);
         float ridge=min(D*.42,tallness*.9)*mix(1.,.22,flat1);
@@ -141,13 +143,16 @@ function homesMaterial(uniforms) {
         stretched=vec3(spot.x+on.x,(up-(over>1.05&&position.y<1.5?ridge*.16:0.))*there,spot.y+on.y);
         vec3 wayOut=roofed>.75?normalize(vec3(0.,D*.5,normal.z*ridge)):normal;
         vec3 objectNormal=vec3(turned*wayOut.xz,wayOut.y).xzy;
-        tint=roofed>.75?(flat1>.5?plainOf(look.x):roofOf(look.x)):roofed>.25?${rgb('#a4573d')}:wallOf(fract(look.x*7.3));
+        /* from far off a row is its roofs, all of a kind, and its pale walls are held back until it is come nearer to */
+        vec3 top=mix(flat1>.5?plainOf(look.x):roofOf(look.x),flat1>.5?${rgb('#c4ac90')}:${rgb('#c57a56')},row.z*.68);
+        tint=roofed>.75?top:roofed>.25?${rgb('#a4573d')}:wallOf(fract(look.x*7.3));
         if(flat1>.5&&roofed<.25)tint=mix(tint,plainOf(fract(look.x*3.1)),.6);
+        if(roofed<.75)tint=mix(tint,top*.8,row.z*.8);
         face=vec3(abs(normal.x)>.5?position.z*D:position.x*L,up,look.x);`)
       .replace('#include <begin_vertex>', 'vec3 transformed=stretched;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float dusk;varying vec3 tint;varying vec3 face;varying float roofed;float pane;`)
+        uniform float dusk;uniform vec3 row;varying vec3 tint;varying vec3 face;varying float roofed;float pane;`)
       .replace('#include <map_fragment>', `
         diffuseColor.rgb*=tint;
         /* windows, once there are pixels enough for them */
@@ -159,41 +164,178 @@ function homesMaterial(uniforms) {
       .replace('#include <emissivemap_fragment>', `
         float in1=step(.35,fract(sin(dot(floor(cellAt),vec2(12.9,78.2))+face.z*91.)*4375.5));
         float far1=1.-smoothstep(.2,.45,max(fw.x,fw.y));
-        totalEmissiveRadiance+=dusk*(roofed>.2?diffuseColor.rgb*vec3(.10,.07,.05):mix(vec3(.62,.36,.12)*step(.3,face.z),vec3(1.,.66,.25)*pane*in1*1.5+diffuseColor.rgb*vec3(.22,.13,.05),far1));`);
+        totalEmissiveRadiance+=dusk*(roofed>.2?diffuseColor.rgb*(vec3(.10,.07,.05)+row.z*vec3(.2,.12,.08)):mix(vec3(.62,.36,.12)*step(mix(.3,.62,row.z),face.z)*(1.-row.z*.45)+diffuseColor.rgb*vec3(.16,.1,.06),vec3(1.,.66,.25)*pane*in1*1.5+diffuseColor.rgb*vec3(.22,.13,.05),far1));`);
   };
   return m;
 }
 
 /* ---------- the larger buildings, by their real outline ---------- */
+const BRICK = ['#c98a67', '#b9714f', '#dcc6a0', '#e9dfca', '#cfa482', '#d9b48c'];
+const SHEET = ['#cdd3d2', '#b9c6cb', '#d8d2c2', '#c3c9bd'];
+const FELT = ['#b9b3a6', '#c6bfae', '#a9aba8', '#b3a996', '#9fa8ab'];
+const METAL = ['#b7c0c2', '#a5b3b9', '#c9c6bb', '#aab59f'];
+/* an outline drawn in by `w` all round, or null where it is too narrow for that. `least`: of its area, this much stays */
+function drawnIn(p, w, least) {
+  const n = p.length;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const [a, b, c] = [p[(i + n - 1) % n], p[i], p[(i + 1) % n]];
+    const u = b.clone().sub(a).normalize();
+    const v = c.clone().sub(b).normalize();
+    const m = new T.Vector2(-(u.y + v.y), u.x + v.x);
+    const l = m.length();
+    if (l < 0.25) return null;
+    m.multiplyScalar(1 / l);
+    out.push(b.clone().addScaledVector(m, Math.min(w / Math.max(0.35, m.y * u.x - m.x * u.y), w * 2.4)));
+  }
+  if (T.ShapeUtils.area(out) < T.ShapeUtils.area(p) * least) return null;
+  for (let i = 0; i < n; i++) if (p[(i + 1) % n].clone().sub(p[i]).dot(out[(i + 1) % n].clone().sub(out[i])) <= 0) return null;
+  return out;
+}
+/* Every corner has `how`: a place on its wall (along, up) or its roof (along the building, across), what it is (0 a wall, 1 a
+   flat roof, 2 tiles, 3 a parapet or a box), and its kind and its own chance. Painted pictures can be laid by the same places */
 async function larger(shapes, turn) {
-  const [at, way, tint] = [[], [], []];
+  const [at, way, tint, how] = [[], [], [], []];
   const c = new T.Color();
+  const pick = (all, k) => c.set(all[Math.floor(k * all.length) % all.length]).toArray();
   for (const o of shapes) {
     const p = o.p.map(([x, y]) => new T.Vector2(x, y));
     if (T.ShapeUtils.area(p) < 0) p.reverse();
     const k = rnd(o.p[0][0], o.p[0][1]);
+    const size = T.ShapeUtils.area(p);
     const high = (o.levels || STOREYS[o.kind]) * STOREY;
-    const roof = c.set(o.kind === 0 || (o.kind === 3 && k < 0.6) ? ROOFS[Math.floor(k * 7)] : PLAIN[Math.floor(k * 4)]).toArray();
-    const walls = c.set(o.kind === 2 ? PLAIN[Math.floor((k * 9) % 4)] : WALLS[Math.floor((k * 13) % 6)]).toArray();
-    const put = (q, y, n, col) => (at.push(q.x, y, q.y), way.push(...n), tint.push(...col));
+    const mark = o.kind + Math.min(0.99, k);
+    const works = o.kind === 2;
+    let [long, an] = [0, 0];
     p.forEach((a, i) => {
       const b = p[(i + 1) % p.length];
-      const l = a.distanceTo(b) || 1;
-      const n = [(b.y - a.y) / l, 0, -(b.x - a.x) / l];
-      for (const [q, y] of [[a, 0], [b, high], [b, 0], [a, 0], [a, high], [b, high]]) put(q, y, n, walls);
+      const l = a.distanceTo(b);
+      if (l > long) [long, an] = [l, Math.atan2(b.y - a.y, b.x - a.x)];
     });
-    for (const f of T.ShapeUtils.triangulateShape(p, [])) for (const i of [f[0], f[2], f[1]]) put(p[i], high, [0, 1, 0], roof);
+    const [cs, sn] = [Math.cos(an), Math.sin(an)];
+    const lies = (q) => [(q.x - p[0].x) * cs + (q.y - p[0].y) * sn, (q.y - p[0].y) * cs - (q.x - p[0].x) * sn];
+    const put = (q, y, n, col, u, v, what) => (at.push(q.x, y, q.y), way.push(...n), tint.push(...col), how.push(u, v, what, mark));
+    /* one side of a ring: from the outline `p` at one height to the outline `r` at another */
+    const side = (a, b, y0, a2, b2, y1, n, col, what, from = 0) => {
+      const l = a.distanceTo(b);
+      const run = Math.hypot(y1 - y0, a.distanceTo(a2) * 0.7);
+      for (const [q, y, u, v] of [[a, y0, 0, 0], [b2, y1, l, run], [b, y0, l, 0], [a, y0, 0, 0], [a2, y1, 0, run], [b2, y1, l, run]]) put(q, y, n, col, u, from + v, what);
+    };
+    const outward = (a, b) => {
+      const l = a.distanceTo(b) || 1;
+      return [(b.y - a.y) / l, -(b.x - a.x) / l];
+    };
+    const each = (f) => p.forEach((a, i) => f(a, p[(i + 1) % p.length], i, (i + 1) % p.length));
+    const lid = (r, y, col, what) => {
+      for (const f of T.ShapeUtils.triangulateShape(r, [])) for (const i of [f[0], f[2], f[1]]) put(r[i], y, [0, 1, 0], col, ...lies(r[i]), what);
+    };
+    const walls = pick(works ? SHEET : o.kind === 0 ? WALLS : BRICK, (k * 13) % 1);
+    each((a, b) => {
+      const n = outward(a, b);
+      side(a, b, 0, a, b, high, [n[0], 0, n[1]], walls, 0);
+    });
+    /* tiles over a church hall, a small school, a house or a row of shops; felt or metal behind a parapet over the rest */
+    let slopes = null;
+    let wide = 0;
+    if (o.kind === 0 || (o.kind === 3 && (size < 0.07 || k < 0.4)) || (o.kind === 1 && k < 0.55 && size < 0.08)) for (wide of [0.075, 0.055, 0.04, 0.028]) if ((slopes = drawnIn(p, wide, 0.015))) break;
+    if (slopes) {
+      const roof = pick(ROOFS, (k * 7) % 1);
+      const up = high + wide * 0.62;
+      each((a, b, i, j) => {
+        const n = outward(a, b);
+        side(a, b, high, slopes[i], slopes[j], up, [n[0] * 0.53, 0.85, n[1] * 0.53], roof, 2);
+      });
+      lid(slopes, up, roof, 2);
+      await turn();
+      continue;
+    }
+    const roof = pick(works ? METAL : FELT, (k * 5) % 1);
+    const rim = drawnIn(p, 0.0085, 0.3);
+    if (!rim) {
+      lid(p, high, roof, 1);
+      await turn();
+      continue;
+    }
+    const pale = walls.map((v) => Math.min(1, v * 0.7 + 0.3));
+    const low = high - 0.0075;
+    each((a, b, i, j) => {
+      const n = outward(a, b);
+      side(a, b, high, rim[i], rim[j], high, [0, 1, 0], pale, 3);
+      side(rim[j], rim[i], low, rim[j], rim[i], high, [-n[0], 0, -n[1]], walls, 3);
+    });
+    const inner = T.ShapeUtils.triangulateShape(rim, []);
+    lid(rim, low, roof, 1);
+    /* the boxes that stand on such a roof */
+    if (size > 0.018) {
+      const middles = inner
+        .map((f) => f.map((i) => rim[i]))
+        .map((f) => ({ q: new T.Vector2((f[0].x + f[1].x + f[2].x) / 3, (f[0].y + f[1].y + f[2].y) / 3), a: Math.abs(T.ShapeUtils.area(f)) }))
+        .filter((f) => f.a > 0.004)
+        .sort((a, b) => b.a - a.a)
+        .slice(0, Math.min(5, 1 + Math.floor(size / 0.06)));
+      for (const { q, a } of middles) {
+        const [l, w, h] = [0.011 + 0.012 * rnd(a, k), 0.008 + 0.007 * rnd(k, a), 0.009 + 0.006 * rnd(q.x, q.y)];
+        const r = [[-l, -w], [l, -w], [l, w], [-l, w]].map(([x, y]) => new T.Vector2(q.x + x * cs - y * sn, q.y + x * sn + y * cs));
+        const box = pick(['#dfe0da', '#c8cccb', '#b9b2a2'], rnd(q.y, a));
+        r.forEach((e, i) => {
+          const f = r[(i + 1) % 4];
+          const n = outward(e, f);
+          side(e, f, low, e, f, low + h, [n[0], 0, n[1]], box, 3);
+        });
+        for (const i of [0, 2, 1, 0, 3, 2]) put(r[i], low + h, [0, 1, 0], box, 0, 0, 3);
+      }
+    }
     await turn();
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(at, 3));
   g.setAttribute('normal', new T.Float32BufferAttribute(way, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(tint, 3));
+  g.setAttribute('how', new T.Float32BufferAttribute(how, 4));
   return g;
+}
+function largeMaterial(uniforms) {
+  const m = new T.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 how;varying vec4 lies;').replace('#include <begin_vertex>', '#include <begin_vertex>\nlies=how;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float dusk;varying vec4 lies;float lit;
+        float chance(vec2 c){return fract(sin(dot(c,vec2(12.9,78.2)))*4375.5);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        lit=0.;float what=floor(lies.z+.5),sort=floor(lies.w),own=fract(lies.w);
+        if(what<.5){
+          /* bands of windows, storey by storey; a works has them high up and far between */
+          float works=step(1.5,sort)*step(sort,2.5);
+          vec2 cell=lies.xy/vec2(mix(.026+.012*own,.075,works),${STOREY.toFixed(5)});vec2 q=fract(cell),fw=fwidth(cell);
+          float clear=smoothstep(.5,.2,max(fw.x,fw.y));
+          float pane=step(.12,q.x)*step(q.x,.88)*step(mix(.34,.62,works),q.y)*step(q.y,mix(.8,.86,works));
+          float panel=step(.12,q.x)*step(q.x,.88)*step(.1,q.y)*step(q.y,.3)*step(.55,own)*(1.-works);
+          diffuseColor.rgb=mix(diffuseColor.rgb,own>.8?vec3(.33,.5,.55):vec3(.52,.62,.5),panel*.6*clear);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1,.15,.2),mix(.3*(1.-works),pane*.82,clear));
+          /* the side of a window that catches the sky */
+          diffuseColor.rgb+=vec3(.1,.14,.16)*pane*clear*step(q.x+q.y*.4,.62);
+          lit=pane*clear*step(.42,chance(floor(cell)+own*91.));
+        }else if(what<1.5){
+          /* a flat roof: laid in strips, some of them newer, with a light let in here and there */
+          vec2 strip=lies.xy/vec2(.21,.034);vec2 j=fract(strip),fw=fwidth(strip);
+          diffuseColor.rgb*=.93+.13*chance(vec2(floor(strip.x*.5),floor(strip.y*.25))+own*37.);
+          diffuseColor.rgb*=1.-.14*smoothstep(.9,.97,j.y)*smoothstep(.5,.15,fw.y);
+          vec2 sky=lies.xy/vec2(.13,.1);vec2 r=abs(fract(sky)-.5);vec2 fs=fwidth(sky);
+          float there=step(.6,chance(floor(sky)+own*53.))*smoothstep(.35,.12,max(fs.x,fs.y));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.42,.4),there*step(r.x,.19)*step(r.y,.15));
+          float glass=there*step(r.x,.155)*step(r.y,.11);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.8,.84),glass);
+          lit=glass*.35;
+        }else if(what<2.5)diffuseColor.rgb*=(1.-.13*step(.5,fract(lies.y/.012))*smoothstep(.6,.2,fwidth(lies.y/.012)))*(.96+.08*step(.5,fract(lies.x/.09)));`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=dusk*(vec3(1.,.68,.3)*lit*1.35+diffuseColor.rgb*vec3(.12,.08,.05));');
+  };
+  return m;
 }
 
 /* ---------- street lamps, along the main roads at night ---------- */
-async function lamps(ways, poly, uniforms, turn) {
+async function lamps(ways, poly, uniforms, turn, beside) {
   const at = [];
   for (const w of ways) {
     if (w.kind < 1 || w.kind > 4) continue;
@@ -204,8 +346,8 @@ async function lamps(ways, poly, uniforms, turn) {
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       for (; left < l; left += step) {
         const [x, y] = [a[0] + ((b[0] - a[0]) * left) / l, a[1] + ((b[1] - a[1]) * left) / l];
-        /* a road goes on past the edge of the land, and its lamps do not */
-        if (inPoly(x, y, poly) && distLine(x, y, poly, true) > 0.6) at.push(x, w.kind < 4 ? 1 : 0.55, y);
+        /* a road goes on past the edge of the land and through the forest, and its lamps do not */
+        if (beside(x, y) && inPoly(x, y, poly) && distLine(x, y, poly, true) > 0.6) at.push(x, w.kind < 4 ? 1 : 0.55, y);
       }
       left -= l;
     }
@@ -258,7 +400,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
   async function build(t) {
     if (t.fine || !t.plan) return;
     const { homes: h, trees: w, shapes, ways } = t.plan;
-    const shared = { gap: { value: 0.3 }, edge: { value: new T.Vector4() }, come: { value: 0 }, hub: { value: new T.Vector2(...t.c) }, dusk };
+    const shared = { gap: { value: 0.3 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, come: { value: 0 }, hub: { value: new T.Vector2(...t.c) }, dusk };
     const g = gable();
     const spot = new Float32Array(h.n * 4);
     const how = new Float32Array(h.n * 4);
@@ -274,7 +416,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
     g.setAttribute('look', new T.InstancedBufferAttribute(look, 4));
     const homes = new T.Mesh(g, homesMaterial(shared));
     await turn();
-    const large = new T.Mesh(await larger(shapes, turn), new T.MeshLambertMaterial({ vertexColors: true }));
+    const large = new T.Mesh(await larger(shapes, turn), largeMaterial({ dusk }));
     await turn();
     const items = [];
     for (let i = 0; i < w.n; i++) {
@@ -286,7 +428,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
     const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, spread: t.meadows });
     trees.renderOrder = 2;
     await turn();
-    const lit = await lamps(ways, t.poly, { dusk, come: { value: 0 }, size: { value: 8 } }, turn);
+    const lit = await lamps(ways, t.poly, { dusk, come: { value: 0 }, size: { value: 8 } }, turn, lived(t.plan));
     lit.renderOrder = 6;
     const sphere = new T.Sphere(new T.Vector3(t.c[0], 1, t.c[1]), t.reach + 4);
     for (const o of [homes, large, trees, lit]) {
@@ -321,6 +463,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
       const gap = houseGap(ppu * dpr);
       const apart = treeGap(ppu * dpr);
       f.shared.gap.value = gap;
+      f.shared.row.value.set(...least(gap), rows(gap));
       f.shared.edge.value.set(kerb(ppu, 1), kerb(ppu, 2), kerb(ppu, 3), kerb(ppu, 4));
       f.shared.come.value = there;
       f.homes.geometry.instanceCount = many(f.gaps, gap);
