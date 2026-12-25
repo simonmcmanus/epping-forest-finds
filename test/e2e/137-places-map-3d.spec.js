@@ -2210,7 +2210,7 @@ test.describe("The 3D Places map's still picture", () => {
     await page.clock.fastForward(8000);
     await expect(words(page)).toHaveText("Slow signal, but it's growing. The list of places is ready");
     await placesList(page);
-    await page.locator('#inspector a[href="/places/epping/"]').first().click();
+    await page.locator("[data-forest-panel]").getByText("Epping", { exact: true }).click();
     await expect(page).toHaveURL(/\/places\/epping\/$/);
     await expect(words(page)).toHaveCount(0);
     expect(errors).toEqual([]);
@@ -2379,11 +2379,12 @@ test.describe("The 3D Places map's still picture", () => {
         // The first frame of the live map, while it is still coming in over the picture.
         await page.evaluate(() => {
           const middles = loadedTowns().map(({ bounds: [w, s, e, n] }) => [(w + e) / 2, (s + n) / 2]);
-          const look = setInterval(() => {
+          const look = new MutationObserver(() => {
             if (!placesMap3d.map || placesMap3d.mode !== "forest") return;
-            clearInterval(look);
+            look.disconnect();
             window.__first = { opening: placesMap3d.map.state.opening, at: placesMap3d.map.lies(middles).at, under: Boolean(placesMap3d.still) };
-          }, 1);
+          });
+          look.observe(placesMapStage(), { attributes: true });
         });
         arrive();
         const first = await (await page.waitForFunction(() => window.__first)).jsonValue();

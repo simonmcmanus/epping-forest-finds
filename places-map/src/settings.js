@@ -63,8 +63,8 @@ export const OPENING = {
   ripple: 0.014,
   /* the trains, the clouds and the names come in, and the ends of the viaducts, which go into the clouds, come up with them */
   trains: [1.2, 1.5],
-  clouds: [1, 1.6],
-  tips: 1.08,
+  clouds: [0.95, 1.5],
+  tips: 1.2,
   names: [1.7, 2.3],
   /* when the reader takes over, what is not up yet springs up at once, and all of it goes this many times as fast */
   hurry: 2,

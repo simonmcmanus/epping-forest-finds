@@ -1320,8 +1320,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const there = dive.on ? 1 - dive.gone : 1;
     if (growth) bridge.y = FLAT * (1 - LAND.at(growth.t - OPENING.bridge));
     else bridge.y = calm() || bridge.y > -0.01 ? 0 : bridge.y * Math.exp(-14 * dt);
-    /* where a line goes on into its cloud, it comes up with that */
-    rails.tips(growth ? FLAT * (1 - LAND.at(growth.t - OPENING.tips)) : 0);
+    /* where a line goes on into its cloud, it comes up from under the country with that */
+    rails.tips(growth ? -1.6 * DOWN * (1 - LAND.at(growth.t - OPENING.tips)) : 0);
     const down = bridge.y - sunk(bridge.stand);
     if (links.position.y !== down) land.stale = true;
     links.position.y = down;
