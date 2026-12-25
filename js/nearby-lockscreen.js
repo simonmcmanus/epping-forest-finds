@@ -1,5 +1,5 @@
 // What is near you on the iPhone's lock screen, when not on a walk (spec/spec-native.md "Nearby on the lock screen"): the
-// sheet that asks, the row on Nearby and the trees, places and walks the native side chooses from while the phone is locked. Everything
+// sheet that asks, the switch in Settings and the trees, places and walks the native side chooses from while the phone is locked. Everything
 // here does nothing unless Native.walkActivity exists and the phone supports Live Activities, so the website and Android are
 // unchanged. Loaded after walk-lockscreen.js; wired by app.js (wireNearbyLockScreen).
 //
@@ -66,27 +66,32 @@ function nearbyLockScreenShowing() {
   return isOverviewScreenActive() && !state.townChoosing && !state.walksPage && !state.overviewFiltersEphemeral && overviewScreenKey() === "nearby";
 }
 
-/** The row on Nearby, once the question has been answered; "" on the website, where the feature does not exist. */
+const NEARBY_LOCK_ROW_ID = "settingsNearbyLockRow"; // its place in Settings (js/settings.js)
+const NEARBY_LOCK_DESCRIPTION = "Location stays on for up to 3 hours";
+
+/** The Settings switch, once the question has been answered; "" on the website, where the feature does not exist. */
 function nearbyLockRowHtml() {
-  if (!nearbyLockAvailable() || !nearbyLockScreenShowing() || nearbyLockWalkFollowed()) return "";
-  if (nearbyLockStored().choice === null) return "";
+  if (!nearbyLockAvailable() || nearbyLockWalkFollowed() || nearbyLockStored().choice === null) return "";
   const on = nearbyLockOn();
-  const problem = on ? "" : nearbyLockProblem;
-  return `<div class="settings-switch walk-lock-row nearby-lock-row"><span><strong>Nearby on your lock screen</strong>` +
-    `<span class="settings-description">${escapeHtml(problem || "Location stays on for up to 3 hours")}</span></span>` +
-    `<button class="button button-ghost" type="button" data-nearby-lock-toggle>${on ? "Turn off" : "Turn on"}</button></div>`;
+  return `<label class="settings-switch nearby-lock-setting"><span><strong>Nearby on your lock screen</strong>` +
+    `<span class="settings-description" aria-live="polite">${escapeHtml((!on && nearbyLockProblem) || NEARBY_LOCK_DESCRIPTION)}</span></span>` +
+    `<input type="checkbox" id="settingsNearbyLockToggle"${on ? " checked" : ""}></label>`;
 }
 
-// The redraw replaces the row, so keyboard and VoiceOver focus goes back to its new button: always after that button
-// was used (`pressed`), otherwise only if it had it.
-function nearbyLockRedraw(pressed = false) {
-  if (!nearbyLockScreenShowing()) return;
-  const refocus = pressed || Boolean(document.activeElement && document.activeElement.closest("[data-nearby-lock-toggle]"));
-  // A deliberate tap redraws now, even straight after a scroll.
-  if (pressed) overviewRefreshNow = true;
-  try { selectOverview(); } finally { if (pressed) overviewRefreshNow = false; }
-  const button = refocus && els.inspectorBody.querySelector("[data-nearby-lock-toggle]");
-  if (button) button.focus({ preventScroll: true });
+// An open Settings follows what happened: the switch already there is updated, not replaced, so it keeps focus.
+function nearbyLockRedraw() {
+  const place = document.getElementById(NEARBY_LOCK_ROW_ID);
+  if (!place) return;
+  const html = nearbyLockRowHtml();
+  const input = html && place.querySelector("input");
+  if (input) {
+    const on = nearbyLockOn();
+    input.checked = on;
+    place.querySelector(".settings-description").textContent = (!on && nearbyLockProblem) || NEARBY_LOCK_DESCRIPTION;
+  } else {
+    place.innerHTML = html;
+  }
+  place.hidden = !html;
 }
 
 /** After Nearby is drawn: a changed filter or position goes to the card at once, and the question is asked if it is due. */
@@ -368,16 +373,16 @@ function nearbyLockReplaced() {
   if (nearbyLockStored().since !== null) nearbyLockStop();
 }
 
-/** The row's button. */
-function nearbyLockToggle() {
+/** The Settings switch. */
+function nearbyLockSet(on) {
   if (!nearbyLockAvailable()) return;
-  if (nearbyLockOn()) {
+  if (on) {
+    nearbyLockStart();
+  } else {
     nearbyLockStore({ choice: "off" });
     nearbyLockStop();
-  } else {
-    nearbyLockStart();
   }
-  nearbyLockRedraw(true);
+  nearbyLockRedraw();
 }
 
 // Matches what the app believes with what the phone did while it was away: ended (3 hours, swiped away) or stopped by closing.

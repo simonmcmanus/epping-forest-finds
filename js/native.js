@@ -291,6 +291,8 @@
   const WATCH_ACTIVE_KEY = "ff-watch-walk-at-v1";
   function watchLink(ForestWatch) {
     let sent = null;
+    // The destination last sent ("" for none); null until the first, which clears what an earlier launch left there.
+    let sentDestination = null;
     // When the walk screen was last opened or started again: the Watch stays ended until this is newer (0: not since launch).
     let openedAt = 0;
     return {
@@ -314,6 +316,14 @@
           if (!coinOnly) localStorage.setItem(WATCH_ACTIVE_KEY, String(updatedAt));
         } catch {}
         Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(stamped) })).catch(() => { if (sent === key) sent = null; });
+      },
+      // { name, latitude, longitude, icon, at } for the place being navigated to (js/watch-destination.js), or null.
+      destination(place) {
+        const json = place ? JSON.stringify(place) : "";
+        // An app build whose plugin has no such call goes without.
+        if (json === sentDestination || typeof ForestWatch.destination !== "function") return;
+        sentDestination = json;
+        Promise.resolve(ForestWatch.destination({ destination: json })).catch(() => { if (sentDestination === json) sentDestination = null; });
       },
       // The walker opened the walk screen or started again: the next send goes even if unchanged.
       opened() { openedAt = Date.now(); sent = null; },

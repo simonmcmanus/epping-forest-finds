@@ -1,40 +1,43 @@
 import Foundation
 
-// Test driver for test/forest-glance.test.js: reads {arrows, directions, cards, earns} and prints what ForestGlance makes of each.
+// Test driver for test/forest-glance.test.js: reads {trends, cards, earns} and prints what ForestGlance makes of each.
 
-struct Fix: Codable {
-    var fromLat: Double, fromLon: Double, toLat: Double, toLon: Double
-    var speed: Double, course: Double, courseAccuracy: Double
-}
-struct Heading: Codable {
-    var degrees: Double
-    var northUp: Bool
+struct Step: Decodable {
+    var target: String, metres: Double, speed: Double
+    init(from decoder: Decoder) throws {
+        var values = try decoder.unkeyedContainer()
+        target = try values.decode(String.self)
+        metres = try values.decode(Double.self)
+        speed = try values.decode(Double.self)
+    }
 }
 struct Earn: Codable {
     var pays: Int?
     var atTree: Bool
 }
-struct Input: Codable {
-    var arrows: [String: Fix]
-    var directions: [Heading]
+struct Input: Decodable {
+    var trends: [String: [Step?]]
     var cards: [ForestGlance]
     var earns: [Earn]
 }
 struct Output: Codable {
-    var arrows: [String: Heading]
-    var directions: [String]
+    var trends: [String: [String]]
     var cards: [ForestGlance]
     var notes: [String?]
 }
 
 let input = try JSONDecoder().decode(Input.self, from: FileHandle.standardInput.readDataToEndOfFile())
 let out = Output(
-    arrows: input.arrows.mapValues { fix in
-        let arrow = ForestGlance.arrow(fromLat: fix.fromLat, fromLon: fix.fromLon, toLat: fix.toLat, toLon: fix.toLon,
-                                       speed: fix.speed, course: fix.course, courseAccuracy: fix.courseAccuracy)
-        return Heading(degrees: arrow.degrees, northUp: arrow.northUp)
+    trends: input.trends.mapValues { steps in
+        var trend = ForestTrend()
+        return steps.map { step in
+            guard let step = step else {
+                trend = ForestTrend()
+                return "none"
+            }
+            return trend.feed(target: step.target, metres: step.metres, speed: step.speed)?.rawValue ?? "none"
+        }
     },
-    directions: input.directions.map { ForestGlance.direction($0.degrees, northUp: $0.northUp) },
     cards: input.cards,
     notes: input.earns.map { ForestGlance.earnNote(pays: $0.pays, atTree: $0.atTree) })
 FileHandle.standardOutput.write(try JSONEncoder().encode(out))

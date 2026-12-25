@@ -6,7 +6,7 @@
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
-	<!-- The Watch's location stays on the Watch: nothing is collected. -->
+	<!-- The Watch's location (on a walk, or showing what is near) stays on the Watch: nothing is collected. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
