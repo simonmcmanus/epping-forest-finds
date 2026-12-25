@@ -10,8 +10,8 @@
     "motion": 0
   },
   "inspector.css": {
-    "colour": 283,
-    "spacing": 93,
+    "colour": 282,
+    "spacing": 91,
     "motion": 47
   },
   "loading.css": {
@@ -30,6 +30,11 @@
     "motion": 18
   },
   "tracking.css": {
+    "colour": 0,
+    "spacing": 0,
+    "motion": 0
+  },
+  "tree-photos.css": {
     "colour": 0,
     "spacing": 0,
     "motion": 0
