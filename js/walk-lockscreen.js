@@ -47,6 +47,7 @@ function walkLockStore(changes) {
 // A walk ended from its card is not under way for the widget (js/widget-state.js) until another stop is reached or it is
 // started again. `reached` is how many stops it had; null takes the mark away.
 function walkLockMarkEnded(walkId, reached = ((readWalkProgress()[walkId] || {}).reached || []).length) {
+  if (!walkLockPlugin()) return; // the website has no card to end, so it stores nothing
   const ended = { ...walkLockStored().ended };
   if (reached === null) delete ended[walkId]; else ended[walkId] = reached;
   walkLockStore({ ended });

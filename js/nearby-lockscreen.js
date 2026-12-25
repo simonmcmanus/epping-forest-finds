@@ -87,8 +87,9 @@ function nearbyLockByWalk() {
   return nearbyLockStored().choice === null && walkLockStored().choice === "on";
 }
 
+// Off while a picked place the walks answer covers is refused: nothing is on the lock screen.
 function nearbyLockSwitchOn() {
-  return nearbyLockOn() || nearbyLockByWalk();
+  return nearbyLockOn() || (nearbyLockByWalk() && !nearbyLockProblem);
 }
 
 /** The Settings switch, once there is something to turn off or the question has been answered; "" on the website. */

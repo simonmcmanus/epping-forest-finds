@@ -630,6 +630,7 @@ test.describe("what a picked place may do on the iPhone lock screen", () => {
     await expect.poll(async () => (await calls(page, "setDestination")).length, { timeout: 15_000 }).toBeGreaterThan(tries);
     await openSettings(page);
     await expect(row(page)).toContainText("Check that Live Activities are on");
+    await expect(toggle(page)).not.toBeChecked();
     await page.evaluate(() => window.__lock.refuseDestination(""));
     const refused = (await calls(page, "setDestination")).length;
     // Settings closed again, back on the tree.
@@ -638,6 +639,7 @@ test.describe("what a picked place may do on the iPhone lock screen", () => {
     await expect.poll(async () => (await calls(page, "setDestination")).length).toBeGreaterThan(refused);
     await openSettings(page);
     await expect(row(page)).not.toContainText("Check that Live Activities are on");
+    await expect(toggle(page)).toBeChecked();
   });
 
   test("an app reloaded with nothing picked tells the phone so, once", async ({ page }) => {

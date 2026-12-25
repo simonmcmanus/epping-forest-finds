@@ -43,10 +43,13 @@ test("without a way to ask for the destination the widget is told there is none"
 });
 
 // js/watch-destination.js and js/widget-state.js together, on a walk screen looking at stop `stopIndex`.
-function loadOnWalk({ stopIndex, reached, completedAt = null, routeKind }) {
+function loadOnWalk({ stopIndex, reached, completedAt = null, routeKind, startedAt = Date.now() - 3600000, endedAt, newer }) {
   const stop = { name: "Stop", latitude: 51.66, longitude: 0.05 };
   const walk = { id: "w", stops: [stop, stop, stop, stop], routeKind };
+  const progress = { w: { reached, completedAt, startedAt }, ...(newer ? { newer: { reached: [0], completedAt: null, startedAt: startedAt + 1 } } : {}) };
   const app = load({
+    readWalkProgress: () => progress,
+    walkLockStored: () => ({ ended: endedAt === undefined ? {} : { w: endedAt } }),
     Native: { widget: { setState: async () => true }, watch: null },
     state: { selected: { type: "walk", walkId: "w", stopIndex, navTarget: stop } },
     loadedWalkById: () => walk,
@@ -75,19 +78,29 @@ test("another stop, a walk not started, a finished walk and a trail's stop are s
   }
 });
 
+test("the next stop of a walk the widget no longer shows as under way is a place to head to", () => {
+  for (const looking of [
+    { stopIndex: 1, reached: [0], startedAt: Date.now() - 25 * 3600000 },
+    { stopIndex: 1, reached: [0], endedAt: 1 },
+    { stopIndex: 1, reached: [0], newer: true },
+  ]) {
+    assert.equal(loadOnWalk(looking)?.path, "/walks/w", JSON.stringify(looking));
+  }
+});
+
 // js/walk-lockscreen.js and js/widget-state.js together: "End walk" on the lock-screen card.
-function loadEnding({ reached, following = "w" }) {
+function loadEnding({ reached, following = "w", walkActivity = { stop: async () => {} } }) {
   const progress = { w: { reached, startedAt: 1000, completedAt: null } };
   const stored = new Map([["ff-walk-lockscreen-v1", JSON.stringify({ choice: "on", following: following && { walkId: following, since: Date.now() } })]]);
   const app = load({
-    Native: { widget: null },
+    Native: { widget: null, walkActivity },
     walksEnabled: () => true,
     readWalkProgress: () => progress,
     localStorage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) },
     loadedWalks: () => null,
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "walk-lockscreen.js"), "utf8"), app.context);
-  return { context: app.context, progress, active: () => app.context.widgetState().activeWalk };
+  return { context: app.context, progress, stored, active: () => app.context.widgetState().activeWalk };
 }
 
 test("a walk ended from its lock-screen card is no longer on the widget, until it is carried on", () => {
@@ -117,4 +130,14 @@ test("ending the latest walk does not bring an older one back to the widget", ()
   app.progress.older = { reached: [0], startedAt: 500, completedAt: null };
   app.context.walkLockEnd("w");
   assert.equal(app.active(), null);
+});
+
+test("on the website, starting a walk or starting it again stores nothing for the lock screen", () => {
+  const app = loadEnding({ reached: [0], walkActivity: null });
+  app.stored.clear();
+  app.context.walkScreen = () => ({ walkId: "w" });
+  app.context.loadedWalkById = () => null;
+  app.context.walkLockStartWalk(() => {});
+  app.context.walkLockRestart("w");
+  assert.deepEqual([...app.stored.keys()], []);
 });
