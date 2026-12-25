@@ -187,7 +187,10 @@ which writes every figure marked `data-fig` or `data-bar` in the stops, the walk
 badge list and the Loughton line into `index.html`, and writes
 `assets/home/story/grid.json` (places, veteran trees by type and age, and water
 in a grid, for the signs), `towns.json` (each town's places by filter group, and
-`agesIn`) and `walks.json` (name, length, start, simplified route and badge).
+`agesIn`) and `walks.json` (name, length, start, route to within 3 m, stops and
+badge). The featured walks (`FEATURED`: Turpin's trail, A royal hunting forest
+and the Loughton pub crawl) lead both it and the badge list, and the build fails
+when one is missing from the data.
 `test/home-story.test.js` fails when any of them is stale. Tree ages are the
 app's own estimate (`estimateTreeAgeFromGirth` in `js/app.js`), reckoned for the
 year in `towns.json` `agesIn`: a check keeps that year, and only a write moves it
