@@ -929,7 +929,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const { w, h } = area();
     if (w >= 560) return [0.62, 0.94];
     if (!always()) return [0.98, 0.97];
-    return [clamp((phone() ? 2.1 : 1.93) - 475 / w, 0.5, 0.87), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
+    return [clamp((phone() ? 2.61 : 2.35) - 666 / w, 0.4, 0.87), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
   };
   function frame() {
     Object.assign(rests, up ? fit(outline(up, YAW), YAW, TOWN_TILT, [0.95, 0.94]) : fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()));

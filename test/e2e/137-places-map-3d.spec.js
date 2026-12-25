@@ -1710,7 +1710,7 @@ test.describe("The 3D Places map from close to on a sharp display", () => {
     const asked = largeOnes(page);
     await openMoving(page, "/places/");
     const { at } = (await spotsOf(page))["lopping-hall"];
-    await comeIn(page, at, 16);
+    await comeIn(page, at, 20);
     await film(page, (now) => !now.moving, 200, 17);
     await page.clock.resume();
     await restsWithin(page, 30);
@@ -1726,7 +1726,7 @@ test.describe("The 3D Places map from close to on a sharp display", () => {
     await page.route("**/places-map/towns/*.bin", (route) => route.abort());
     await openMoving(page, "/places/");
     expect(asked).toEqual([]);
-    await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 16);
+    await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 20);
     await film(page, (now) => !now.moving, 200, 17);
     expect(asked).toEqual([]);
     await page.clock.resume();

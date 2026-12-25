@@ -706,7 +706,7 @@ function placesMapStill(screen) {
 function placesMapStillShare({ w, h }, phone, mouse) {
   if (w >= 560) return [0.62, 0.94, 0];
   if (mouse) return [0.98, 0.97, 0];
-  return [Math.min(0.87, Math.max(0.5, (phone ? 2.1 : 1.93) - 475 / w)), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
+  return [Math.min(0.87, Math.max(0.4, (phone ? 2.61 : 2.35) - 666 / w)), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
 }
 function placesMapStillBox() {
   const s = placesMap3d;
