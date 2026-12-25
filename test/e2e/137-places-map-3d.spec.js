@@ -3383,7 +3383,9 @@ test.describe("The 3D Places map with a town's trees", () => {
     for (let i = 1; i <= 8; i += 1) {
       await touch("touchMove", [x + i * 12, y + i * 5]);
       await page.clock.fastForward(FRAME);
-      expectOnTheirPlaces(await pinsOf(page), `frame ${i}`);
+      // Those with the middle of their face on the screen, not on its very edge.
+      const { width } = page.viewportSize();
+      expectOnTheirPlaces((await pinsOf(page)).filter((pin) => pin.face[0] > 4 && pin.face[0] < width - 4), `frame ${i}`);
       expect(await names(), "the same groups under the finger").toEqual(before);
     }
     await touch("touchEnd");

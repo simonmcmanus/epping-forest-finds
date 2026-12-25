@@ -29,8 +29,8 @@ const PLACES_MAP_SCROLLED_PX = 8;
 const PLACES_MAP_SETTLED_MS = 80;
 // How soon a town page asks again whether its map has come to rest.
 const PLACES_MAP_RETRY_MS = 200;
-// What the 2D map shows better than a few pins can: walks, trails and water are lines and areas on the ground.
-const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails", "ponds_streams"]);
+// What the 2D map shows better than a few pins can: walks and trails are lines on the ground. (Water is pins there too.)
+const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails"]);
 // The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
 const PLACES_MAP_DROP_PX = 26;
 const PLACES_MAP_DROP_LATER_MS = 180;
