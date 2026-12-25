@@ -162,7 +162,7 @@ function homesMaterial(uniforms) {
         /* tiles */
         if(roofed>.75)diffuseColor.rgb*=1.-.13*step(.5,fract(face.x/.012))*smoothstep(.6,.2,fwidth(face.x/.012));`)
       .replace('#include <emissivemap_fragment>', `
-        float in1=step(.35,fract(sin(dot(floor(cellAt),vec2(12.9,78.2))+face.z*91.)*4375.5));
+        float in1=step(.35,fract(sin(dot(floor(cellAt),vec2(12.9,78.2))+floor(face.z*128.+.5)*.71)*4375.5));
         float far1=1.-smoothstep(.2,.45,max(fw.x,fw.y));
         totalEmissiveRadiance+=dusk*(roofed>.2?diffuseColor.rgb*(vec3(.10,.07,.05)+row.z*vec3(.2,.12,.08)):mix(vec3(.62,.36,.12)*step(mix(.3,.62,row.z),face.z)*(1.-row.z*.45)+diffuseColor.rgb*vec3(.16,.1,.06),vec3(1.,.66,.25)*pane*in1*1.5+diffuseColor.rgb*vec3(.22,.13,.05),far1));`);
   };
@@ -171,9 +171,9 @@ function homesMaterial(uniforms) {
 
 /* ---------- the larger buildings, by their real outline ---------- */
 const BRICK = ['#c98a67', '#b9714f', '#dcc6a0', '#e9dfca', '#cfa482', '#d9b48c'];
-const SHEET = ['#cdd3d2', '#b9c6cb', '#d8d2c2', '#c3c9bd'];
-const FELT = ['#b9b3a6', '#c6bfae', '#a9aba8', '#b3a996', '#9fa8ab'];
-const METAL = ['#b7c0c2', '#a5b3b9', '#c9c6bb', '#aab59f'];
+const SHEET = ['#dcd9cc', '#bccac8', '#e0d3b6', '#c6cdb6', '#d3b497'];
+const FELT = ['#cbbd9f', '#bda98c', '#c9c2b1', '#a9b08a', '#c39c80', '#b4ada0'];
+const METAL = ['#c3c6bd', '#a9b9b8', '#cdc3aa', '#a8b596', '#c4a084'];
 /* an outline drawn in by `w` all round, or null where it is too narrow for that. `least`: of its area, this much stays */
 function drawnIn(p, w, least) {
   const n = p.length;
@@ -250,7 +250,7 @@ async function larger(shapes, turn) {
       continue;
     }
     const roof = pick(works ? METAL : FELT, (k * 5) % 1);
-    const rim = drawnIn(p, 0.0085, 0.3);
+    const rim = [0.0085, 0.005, 0.0028].reduce((r, w) => r || drawnIn(p, w, 0.3), null);
     if (!rim) {
       lid(p, high, roof, 1);
       await turn();
@@ -304,7 +304,8 @@ function largeMaterial(uniforms) {
         uniform float dusk;varying vec4 lies;float lit;
         float chance(vec2 c){return fract(sin(dot(c,vec2(12.9,78.2)))*4375.5);}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        lit=0.;float what=floor(lies.z+.5),sort=floor(lies.w),own=fract(lies.w);
+        /* what is one number all over a building comes to a pixel a hair off, which the chances below would make much of */
+        lit=0.;float what=floor(lies.z+.5),sort=floor(lies.w+.004),own=floor((lies.w-sort)*64.+.5)/64.;
         if(what<.5){
           /* bands of windows, storey by storey; a works has them high up and far between */
           float works=step(1.5,sort)*step(sort,2.5);
@@ -323,10 +324,10 @@ function largeMaterial(uniforms) {
           diffuseColor.rgb*=.93+.13*chance(vec2(floor(strip.x*.5),floor(strip.y*.25))+own*37.);
           diffuseColor.rgb*=1.-.14*smoothstep(.9,.97,j.y)*smoothstep(.5,.15,fw.y);
           vec2 sky=lies.xy/vec2(.13,.1);vec2 r=abs(fract(sky)-.5);vec2 fs=fwidth(sky);
-          float there=step(.6,chance(floor(sky)+own*53.))*smoothstep(.35,.12,max(fs.x,fs.y));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.42,.4),there*step(r.x,.19)*step(r.y,.15));
-          float glass=there*step(r.x,.155)*step(r.y,.11);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.8,.84),glass);
+          float there=step(.52,chance(floor(sky*vec2(.5,1.))+own*53.))*smoothstep(.4,.14,max(fs.x,fs.y));
+          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.62,there*step(r.x,.27)*step(r.y,.16));
+          float glass=there*step(r.x,.235)*step(r.y,.115)*step(.03,r.x);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.68,.74),glass);
           lit=glass*.35;
         }else if(what<2.5)diffuseColor.rgb*=(1.-.13*step(.5,fract(lies.y/.012))*smoothstep(.6,.2,fwidth(lies.y/.012)))*(.96+.08*step(.5,fract(lies.x/.09)));`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=dusk*(vec3(1.,.68,.3)*lit*1.35+diffuseColor.rgb*vec3(.12,.08,.05));');
