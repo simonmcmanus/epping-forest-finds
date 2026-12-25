@@ -56,7 +56,7 @@ test("ages are the app's own estimate, and move on only with the year they are r
 test("each walk wears its own badge, whatever order the walks come in and whatever is added", () => {
   const walks = json("assets/home/story/walks.json");
   const source = ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
-  assert.deepEqual(walks.map((w) => w.id), source.map((w) => w.id));
+  assert.deepEqual(walks.map((w) => w.id).sort(), source.map((w) => w.id).sort());
   for (const walk of walks) assert.equal(walk.badge, story.BADGE_CELLS[walk.id] ?? story.FALLBACK_BADGE, walk.id);
   const cells = Object.values(story.BADGE_CELLS);
   assert.equal(new Set(cells).size, cells.length, "no two walks share a cell");
@@ -66,13 +66,75 @@ test("each walk wears its own badge, whatever order the walks come in and whatev
   }
 });
 
+const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-crawl"];
+const sourceWalks = () => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
+
+test("the Turpin walk, the forest history and a pub crawl lead the walks, and the rest keep their order", () => {
+  const others = sourceWalks().map((w) => w.id).filter((id) => !FEATURED.includes(id));
+  assert.deepEqual(json("assets/home/story/walks.json").map((w) => w.id), [...FEATURED, ...others]);
+});
+
+test("the strip shows the walks in the story's order, marks the featured three and says each known length", () => {
+  const walks = json("assets/home/story/walks.json");
+  const items = [...stop("walks").matchAll(/<li data-walk="([^"]+)"([^>]*)>(.*?)<\/li>/g)];
+  assert.deepEqual(items.map((m) => m[1]), walks.map((w) => w.id));
+  for (const [index, [, id, attributes, inside]] of items.entries()) {
+    assert.equal(/ data-featured\b/.test(attributes), FEATURED.includes(id), id);
+    const shown = /<span class="walk-km">([^<]*)<\/span>/.exec(inside)?.[1];
+    assert.equal(shown, walks[index].km ? `${walks[index].km.toFixed(1)} km` : undefined, id);
+  }
+});
+
+test("a featured walk that leaves the data stops the build, by name", (t) => {
+  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "story-"));
+  t.after(() => fs.rmSync(root, { recursive: true }));
+  fs.mkdirSync(path.join(root, "data"));
+  for (const file of ["data/walks.json", "data/walks-trails.json"]) {
+    const walks = json(file).walks.filter((w) => w.id !== "loughton-pub-crawl");
+    fs.writeFileSync(path.join(root, file), JSON.stringify({ walks }));
+  }
+  assert.throws(() => story.buildWalks(root), /features the walk "loughton-pub-crawl"/);
+});
+
+test("each walk's line stays within 3 m of its real route", () => {
+  const { walkRoutePieces } = require("../js/walks.js");
+  const metres = 111195;
+  const k = Math.cos((51.65 * Math.PI) / 180);
+  const xy = ([lon, lat]) => [lon * k * metres, lat * metres];
+  const away = (p, a, b) => {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+  };
+  const source = new Map(sourceWalks().map((w) => [w.id, w]));
+  for (const walk of json("assets/home/story/walks.json")) {
+    const real = walkRoutePieces(source.get(walk.id)).sort((a, b) => b.length - a.length)[0] || [];
+    const line = walk.line.map(xy);
+    let worst = 0;
+    for (const point of real) {
+      const p = xy(point);
+      worst = Math.max(worst, Math.min(...line.map((a, i) => away(p, a, line[i + 1] || a))));
+    }
+    assert.ok(worst <= 3, `${walk.id}: ${worst.toFixed(1)} m`);
+  }
+});
+
+test("the featured walks name their stops in walking order, where the data puts them", () => {
+  const source = new Map(json("data/walks.json").walks.map((w) => [w.id, w]));
+  const walks = json("assets/home/story/walks.json");
+  for (const id of FEATURED) {
+    const expected = source.get(id).stops.map((s) => [Number(s.lon.toFixed(5)), Number(s.lat.toFixed(5)), s.name]);
+    assert.deepEqual(walks.find((w) => w.id === id).stops, expected, id);
+  }
+});
+
 test("a walk's simplified route keeps its ends and its corners", () => {
   const line = [[0, 51], [0.001, 51], [0.002, 51], [0.002, 51.002]];
   assert.deepEqual(story.simplify(line), [[0, 51], [0.002, 51], [0.002, 51.002]]);
 });
 
 test("the story's files stay small", () => {
-  for (const [file, limit] of [["grid.json", 60000], ["walks.json", 40000], ["towns.json", 8000]]) {
+  for (const [file, limit] of [["grid.json", 60000], ["walks.json", 60000], ["towns.json", 8000]]) {
     assert.ok(fs.statSync(path.join(ROOT, "assets/home/story", file)).size < limit, file);
   }
 });

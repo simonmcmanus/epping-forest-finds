@@ -6,7 +6,7 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, for pointing at a town
- *   walks.json  each walk's name, length, start, simplified route and badge
+ *   walks.json  each walk's name, length, start, route (to within 3 m), stops and badge, the featured walks first
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
  *
  * Usage:
@@ -33,7 +33,10 @@ const EXCLUDED_KEYS = new Set(["cows"]);
 const KINDS = [["beech", /fagus/], ["oak", /quercus/], ["hornbeam", /carpinus/]];
 const AGES = [["under100", 0], ["from100", 100], ["from150", 150], ["over200", 200]];
 const TAG = "6664";
-const ROUTE_TOLERANCE = 0.00012;
+// In degrees of latitude: about 2.8 m, so that with the rounding to five places a line is never 3 m from its route.
+const ROUTE_TOLERANCE = 0.000025;
+// The walks the story puts forward, in the order the owner named them. They lead walks.json and the strip.
+const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-crawl"];
 /*
  * The cell of each walk's badge in assets/home/story/walk-badges.webp, 11 to a row. By id, so that a new walk or a new
  * order can never move another walk's badge; a walk with no badge of its own wears FALLBACK_BADGE.
@@ -188,7 +191,13 @@ function simplify(points, tolerance = ROUTE_TOLERANCE) {
 
 function buildWalks(root) {
   const { walkRoutePieces } = require("../js/walks.js");
-  const walks = ["data/walks.json", "data/walks-trails.json"].flatMap((file) => read(root, file).walks);
+  const all = ["data/walks.json", "data/walks-trails.json"].flatMap((file) => read(root, file).walks);
+  const featured = FEATURED.map((id) => {
+    const walk = all.find((w) => w.id === id);
+    if (!walk) throw new Error(`The homepage features the walk "${id}", which is not in the walks data`);
+    return walk;
+  });
+  const walks = [...featured, ...all.filter((w) => !FEATURED.includes(w.id))];
   const five = (n) => Number(n.toFixed(5));
   return walks.map((walk) => {
     // A leg with no walkable route is a gap, never a straight line: the longest piece stands for the walk.
@@ -201,6 +210,8 @@ function buildWalks(root) {
       at: [walk.start.lon, walk.start.lat],
       line: simplify(line).map(([lon, lat]) => [five(lon), five(lat)]),
       badge: BADGE_CELLS[walk.id] ?? FALLBACK_BADGE,
+      // One stop is only the start, which `at` has already.
+      ...(walk.stops?.length > 1 ? { stops: walk.stops.map((s) => [five(s.lon), five(s.lat), s.name]) } : {}),
     };
   });
 }
@@ -253,7 +264,9 @@ function tagRecord({ tagged, taggedAge }, year) {
 function badgeStrip(walks) {
   return walks.map((w) => {
     const km = w.km ? ` data-km="${w.km}"` : "";
-    return `<li data-walk="${escapeHtml(w.id)}"${km}><i class="walk-badge" style="--col:${w.badge % 11};--row:${Math.floor(w.badge / 11)}"></i><span class="badge-name">${escapeHtml(w.name)}</span></li>`;
+    const featured = FEATURED.includes(w.id) ? " data-featured" : "";
+    const length = w.km ? `<span class="walk-km">${w.km.toFixed(1)} km</span>` : "";
+    return `<li data-walk="${escapeHtml(w.id)}"${km}${featured}><i class="walk-badge" style="--col:${w.badge % 11};--row:${Math.floor(w.badge / 11)}"></i><span class="badge-name">${escapeHtml(w.name)}</span>${length}</li>`;
   }).join("\n            ");
 }
 
@@ -308,7 +321,7 @@ function sync({ check = false, root = ROOT } = {}) {
   return { stale };
 }
 
-module.exports = { sync, build, updatePage, simplify, ageEstimator, buildWalks, BADGE_CELLS, FALLBACK_BADGE };
+module.exports = { sync, build, updatePage, simplify, ageEstimator, buildWalks, BADGE_CELLS, FALLBACK_BADGE, FEATURED };
 
 if (require.main === module) {
   const check = process.argv.includes("--check");
