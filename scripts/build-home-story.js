@@ -7,6 +7,7 @@
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, for pointing at a town
  *   walks.json  each walk's name, length, start, route (to within 3 m), stops and badge, the featured walks first
+ * The walks card itself is written into index.html too: the featured walks on tiles, their stops, and a row of the others.
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
  *
  * Usage:
@@ -35,7 +36,7 @@ const AGES = [["under100", 0], ["from100", 100], ["from150", 150], ["over200", 2
 const TAG = "6664";
 // In degrees of latitude: about 2.8 m, so that with the rounding to five places a line is never 3 m from its route.
 const ROUTE_TOLERANCE = 0.000025;
-// The walks the story puts forward, in the order the owner named them. They lead walks.json and the strip.
+// The walks the story puts forward, in the order the owner named them. They lead walks.json and are the tiles of the walks card.
 const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-crawl"];
 /*
  * The cell of each walk's badge in assets/home/story/walk-badges.webp, 11 to a row. By id, so that a new walk or a new
@@ -207,6 +208,7 @@ function buildWalks(root) {
       // A note to the editors inside a title is not part of the walk's name.
       name: walk.title.replace(/\s*\([^)]*verify before publishing[^)]*\)/i, ""),
       km: walk.km ?? null,
+      from: walk.start.name,
       at: [walk.start.lon, walk.start.lat],
       line: simplify(line).map(([lon, lat]) => [five(lon), five(lat)]),
       badge: BADGE_CELLS[walk.id] ?? FALLBACK_BADGE,
@@ -261,13 +263,33 @@ function tagRecord({ tagged, taggedAge }, year) {
   };
 }
 
-function badgeStrip(walks) {
-  return walks.map((w) => {
-    const km = w.km ? ` data-km="${w.km}"` : "";
-    const featured = FEATURED.includes(w.id) ? " data-featured" : "";
-    const length = w.km ? `<span class="walk-km">${w.km.toFixed(1)} km</span>` : "";
-    return `<li data-walk="${escapeHtml(w.id)}"${km}${featured}><i class="walk-badge" style="--col:${w.badge % 11};--row:${Math.floor(w.badge / 11)}"></i><span class="badge-name">${escapeHtml(w.name)}</span>${length}</li>`;
-  }).join("\n            ");
+/** The colours that the forest draws the walks in, by their place in the list: the engine's own, so card and map always agree. */
+function walkColours() {
+  const found = /COLOURS = \[([^\]]+)\]/.exec(fs.readFileSync(path.join(ROOT, "places-map/src/story/walk-lines.js"), "utf8"));
+  if (!found) throw new Error("places-map/src/story/walk-lines.js has no COLOURS");
+  return found[1].match(/#\w{6}/g);
+}
+
+/** The walks card: a tile for each featured walk, the stops of those, and the others in a row of badges. */
+function walkCard(walks) {
+  const colours = walkColours();
+  const colour = (w) => `style="--walk:${colours[walks.indexOf(w) % colours.length]}"`;
+  const item = (w, box, words) => `<li data-walk="${escapeHtml(w.id)}" ${colour(w)}><${box}><i class="walk-badge" style="--col:${w.badge % 11};--row:${Math.floor(w.badge / 11)}"></i>${words}</div></li>`;
+  const named = (w, before) => `<strong>${escapeHtml(w.name)}</strong>${w.km ? `${before}<span>${w.km.toFixed(1)} km</span>` : ""}`;
+  const [tiles, others] = [walks.slice(0, FEATURED.length), walks.slice(FEATURED.length)];
+  return [
+    `<ul class="facts walk-tiles" style="--n:${tiles.length}">`,
+    ...tiles.map((w) => `  ${item(w, 'div class="fact"', named(w, " "))}`),
+    "</ul>",
+    '<div class="walk-ways">',
+    ...tiles.map((w) => `  <ol aria-label="${escapeHtml(w.name)}: stops" ${colour(w)}>${w.stops.map((s) => `<li>${escapeHtml(s[2])}</li>`).join(" ")}</ol>`),
+    "</div>",
+    `<div class="walk-more" role="toolbar" aria-label="The other ${others.length} walks">`,
+    "  <ul>",
+    ...others.map((w) => `    ${item(w, "div", `<span class="badge-name">${named(w, ", ")}</span>`)}`),
+    "  </ul>",
+    "</div>",
+  ].map((line) => `\n          ${line}`).join("");
 }
 
 /** Puts every figure into the page. A figure is marked in the markup: data-fig names what an element's text is. */
@@ -277,7 +299,7 @@ function updatePage(html, { text, bars, walks, trees }) {
     return `${open}${escapeHtml(text[key])}${close}`;
   });
   out = out.replace(/(data-bar="([\w-]+)" style="--h:)\d+%/g, (whole, open, key) => `${open}${bars[key]}%`);
-  out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}\n            ${badgeStrip(walks)}${end}`);
+  out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}${walkCard(walks)}${end}`);
   return out.replace(/(data-town-line="loughton">)[^<]*(<)/, `$1${escapeHtml(trees.loughtonLine)}$2`);
 }
 
