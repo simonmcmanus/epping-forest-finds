@@ -1172,4 +1172,118 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   display: block;
   width: 100%;
   height: 100%;
+  opacity: 0;
+  transition: opacity var(--motion-screen) var(--ease-out);
+}
+.places-map-still-picture img.is-there { opacity: 1; }
+/* While the 3D forest is on its way (placesMapWake, js/places-map.js): clumps of trees where its towns will be, and a light that
+   goes over the land from the south to the north. Only transform and opacity move. */
+.places-map-waking {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* The whole of it comes and goes here, and not on the layer round it, which would keep the light from mixing with the land. */
+.places-map-waking-light {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity var(--motion-slow) ease;
+}
+.places-map-waking.is-there .places-map-waking-light { opacity: 1; }
+:root[data-theme="dark"] .places-map-waking.is-there .places-map-waking-light { opacity: 0.45; }
+.places-map-waking-light::before {
+  content: "";
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 0;
+  height: 40%;
+  background: radial-gradient(closest-side, var(--on-fill), transparent);
+  animation: places-map-light var(--motion-waking) linear infinite;
+}
+@keyframes places-map-light {
+  from { transform: translateY(170%); opacity: 0; }
+  25%, 70% { opacity: 1; }
+  to { transform: translateY(0); opacity: 0; }
+}
+.places-map-clump {
+  position: absolute;
+  visibility: hidden;
+  width: 5.2%;
+  aspect-ratio: 1;
+  margin: -4.6% 0 0 -2.6%;
+  background-size: 300% 100%;
+  transform-origin: 50% 90%;
+}
+.places-map-waking.is-there .places-map-clump {
+  visibility: visible;
+  animation:
+    places-map-sprout var(--motion-slow) var(--ease-out) calc(var(--nth) * var(--motion-stagger)) backwards,
+    places-map-breathe var(--motion-waking) ease-in-out calc(var(--motion-slow) + var(--nth) * var(--motion-stagger) * 3) infinite alternate;
+}
+:root .places-map-waking.is-going .places-map-waking-light { opacity: 0; transition-duration: var(--motion-base); }
+.places-map-waking.is-going .places-map-clump { animation: places-map-sprout var(--motion-base) var(--ease-in-out) reverse forwards; }
+@keyframes places-map-sprout {
+  from { transform: scale(0); }
+  70% { transform: scale(1.12, 1.18); }
+}
+@keyframes places-map-breathe { to { transform: scale(1.05, 1.09) rotate(1deg); } }
+/* What a map says while its reader waits for it, in the shape and the corner of the "Whole forest" pill but no button. The line along
+   its foot is how much has arrived. It is empty until there is something to say. */
+.map-wait-pill {
+  position: absolute;
+  left: var(--space-4);
+  bottom: calc(var(--space-5) + var(--safe-bottom));
+  z-index: 1;
+  /* Also over the 2D map of a town that is still to come up in 3D, where nothing else of the stage is seen. */
+  visibility: visible;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--stat-chip-radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(var(--across, 0), var(--space-3));
+  transition: opacity var(--motion-base) ease, transform var(--motion-slow) var(--ease-out);
+}
+.map-wait-pill.is-there { opacity: 1; transform: translate(var(--across, 0), 0); }
+.map-wait-pill.is-going { opacity: 0; transform: translate(var(--across, 0), var(--space-2)); }
+/* On a phone it is in the middle, just over the sheet (`--foot`, js/places-map.js): the forest leaves a little room there. */
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  .map-wait-pill { --across: -50%; left: 50%; bottom: calc(var(--foot, 0px) + var(--space-4)); }
+}
+.map-wait-bar[hidden] { display: none; }
+.map-wait-bar {
+  height: 3px;
+  margin-top: var(--space-1);
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-tint);
+}
+.map-wait-bar::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cta);
+  transform: scaleX(var(--share, 0));
+  transform-origin: 0 50%;
+  transition: transform var(--motion-screen) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .places-map-still-picture img { transition: none; }
+  .map-wait-pill, .map-wait-bar::before { transition: none; }
 }

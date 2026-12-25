@@ -16,7 +16,7 @@ import { trains } from './trains.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
-import { between, births, come, LAND, MARK, STANDS } from './opening.js';
+import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
 import { details } from './detail.js';
 import * as stature from './stature.js';
@@ -312,8 +312,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* the signs at the ends of the lines */
   const ends = [];
   async function basics() {
-    const sheet = art.load(['clouds']);
-    sheet.catch(ignore);
     const lamp = lights(scene, phone());
     lamp.set(night.value);
     const beyond = await country(scene, aniso, turn);
@@ -367,7 +365,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       await turn(true);
       R.initTexture(t);
     }
-    await sheet;
     kit = { lamp, beyond, blocks, rails, sky, fleet, you, label };
     nightWas = -1;
   }
@@ -456,8 +453,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* one town of the forest. The pictures of its landmarks can still be on their way */
   async function stand(t) {
     raise(t).catch(ignore);
-    await Promise.all([rooted(t), block(t)]);
-    t.mesh.material[0].map = land.small;
+    plant(t);
+    await block(t);
     if (t.made) return;
     clearFor(grazing(), [t]);
     await ready3d([groups[t.i]]);
@@ -466,21 +463,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     changed();
   }
   const around = () => scene.children.filter((o) => !o.isLight && !groups.includes(o));
-  /* What the opening needs: all of the land, its railway and its trees. A landmark whose picture is still on its way hops up
-     when that is there, and the names get their places while it goes on */
+  /* What the opening needs: all of the land, its railway and its trees. It is made while the pictures of those are on their way, and
+     those are asked for first. A landmark whose picture is still on its way hops up when that is there: they are asked for in the
+     order in which they come up. The names get their places while it goes on */
   let begun = false;
   let beginning = null;
   const begins = () => (beginning ||= (async () => {
     land.wanted = true;
-    pictured().catch(ignore);
-    art.load(['trees', ...W.marks.map((m) => m.id)]).catch(ignore);
-    await Promise.all([cattle(), base()]);
-    await under3d();
-    await sharpen();
-    for (const t of W.towns) await stand(t);
+    const pictures = Promise.all([under3d().then(sharpen), art.load(['trees', 'clouds']), cattle()]);
+    pictures.catch(ignore);
+    const rising = fromSouth(W);
+    art.queue(rising.flatMap((t) => W.marks.filter((m) => m.town === t).map((m) => m.id)));
+    await base();
+    for (const t of rising) await stand(t);
     await kit.rails.lay(null);
     windy.push(...kit.sky.forest());
     await ready3d(around());
+    await pictures;
+    await Promise.all(W.towns.map(rooted));
+    for (const t of W.towns) t.mesh.material[0].map = land.small;
     begun = true;
   })().catch((error) => {
     beginning = null;
@@ -1264,7 +1265,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     veil = 0;
   }
   function grow(dt) {
-    if (growth.still || fade < 1) dt = 0;
+    if (growth.still) dt = 0;
     growth.t += dt * growth.rate;
     if (opening) {
       /* a panel that has changed size since moves where it ends, and not at a stroke */
@@ -1319,6 +1320,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const there = dive.on ? 1 - dive.gone : 1;
     if (growth) bridge.y = FLAT * (1 - LAND.at(growth.t - OPENING.bridge));
     else bridge.y = calm() || bridge.y > -0.01 ? 0 : bridge.y * Math.exp(-14 * dt);
+    /* where a line goes on into its cloud, it comes up from under the country with that */
+    rails.tips(growth ? -1.6 * DOWN * (1 - LAND.at(growth.t - OPENING.tips)) : 0);
     const down = bridge.y - sunk(bridge.stand);
     if (links.position.y !== down) land.stale = true;
     links.position.y = down;
@@ -1805,7 +1808,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     giant = stature.landmark(ppuNow(), far, framed);
     dive.step(dt);
     centre(dt);
-    fade = calm() ? shown : clamp(fade + (Math.sign(shown - fade) * real) / FADE, 0, 1);
+    fade = calm() ? shown : clamp(fade + (Math.sign(shown - fade) * real) / (growth ? OPENING.fade : FADE), 0, 1);
     if (Math.abs(fade - shown) < 0.001) fade = shown;
     if (!fade && !shown) {
       /* or the next time it is shown would begin with a flash of this one's last frame */

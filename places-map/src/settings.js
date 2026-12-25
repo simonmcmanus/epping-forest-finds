@@ -46,23 +46,26 @@ export const S = {
 /* The opening (opening.js): when each thing happens in it, in seconds */
 export const OPENING = {
   /* all of it is over by then */
-  length: 3,
+  length: 2.3,
+  /* it comes in over the still picture of its own first frame in this long, and has begun by then */
+  fade: 0.12,
   /* the camera leans down from straight above to where it rests */
-  camera: [0.08, 2.4],
+  camera: [0.05, 2.05],
   /* The southernmost town springs up then, each of the others this long after the one south of it, and the viaducts between them */
-  first: 0.3,
-  apart: 0.09,
-  bridge: 0.85,
+  first: 0.14,
+  apart: 0.07,
+  bridge: 0.62,
   /* the first of a town's landmarks hops up this long after its land, and the others this long after one another, with so many leaves */
-  marks: 0.27,
-  next: 0.08,
+  marks: 0.21,
+  next: 0.065,
   leaves: 9,
   /* a tree comes up this much later for each map unit that it is from the middle of its town */
-  ripple: 0.017,
-  /* the trains, the clouds and the names come in */
-  trains: [1.55, 1.95],
-  clouds: [1.6, 2.4],
-  names: [2.2, 3],
+  ripple: 0.014,
+  /* the trains, the clouds and the names come in, and the ends of the viaducts, which go into the clouds, come up with them */
+  trains: [1.2, 1.5],
+  clouds: [0.95, 1.5],
+  tips: 1.2,
+  names: [1.7, 2.3],
   /* when the reader takes over, what is not up yet springs up at once, and all of it goes this many times as fast */
   hurry: 2,
 };
