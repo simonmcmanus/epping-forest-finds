@@ -2160,6 +2160,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     get moving() {
       return (shown > 0 || fade > 0) && moving();
     },
+    /* the camera has come to a raised town, where what stands on it still springs, and the town still settles to the middle
+       of what the panel leaves, by a few pixels in all: its own streets are not to wait for that */
+    get landed() {
+      if (!up || shown !== 1 || fade !== shown || stir > 0.6 || after || flight || staging || dive.on || grip.busy || bound()) return false;
+      const m = middle();
+      return view.dist === to.dist && PARTS.every((k) => view[k] === to[k]) && Math.hypot(m.x - off.x, m.y - off.y) < 4;
+    },
     /* it is showing the start of the opening while the rest is made */
     get drifting() {
       return drifting();

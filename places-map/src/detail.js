@@ -7,7 +7,7 @@ import { GONE } from './pace.js';
 import { S } from './settings.js';
 import { KINDS } from './constants.js';
 import { houseGap, kerb, treeGap, treeSize } from './stature.js';
-import { box, rnd, smooth } from './util.js';
+import { box, distLine, inPoly, rnd, smooth } from './util.js';
 
 const MAGIC = 0x31544650;
 const HEAD = 16 + 8 * 4;
@@ -193,7 +193,7 @@ async function larger(shapes, turn) {
 }
 
 /* ---------- street lamps, along the main roads at night ---------- */
-function lamps(ways, uniforms) {
+async function lamps(ways, poly, uniforms, turn) {
   const at = [];
   for (const w of ways) {
     if (w.kind < 1 || w.kind > 4) continue;
@@ -202,9 +202,14 @@ function lamps(ways, uniforms) {
     for (let i = 1; i < w.p.length; i++) {
       const [a, b] = [w.p[i - 1], w.p[i]];
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      for (; left < l; left += step) at.push(a[0] + ((b[0] - a[0]) * left) / l, w.kind < 4 ? 1 : 0.55, a[1] + ((b[1] - a[1]) * left) / l);
+      for (; left < l; left += step) {
+        const [x, y] = [a[0] + ((b[0] - a[0]) * left) / l, a[1] + ((b[1] - a[1]) * left) / l];
+        /* a road goes on past the edge of the land, and its lamps do not */
+        if (inPoly(x, y, poly) && distLine(x, y, poly, true) > 0.6) at.push(x, w.kind < 4 ? 1 : 0.55, y);
+      }
       left -= l;
     }
+    await turn();
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(at, 3));
@@ -281,7 +286,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
     const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, spread: t.meadows });
     trees.renderOrder = 2;
     await turn();
-    const lit = lamps(ways, { dusk, come: { value: 0 }, size: { value: 8 } });
+    const lit = await lamps(ways, t.poly, { dusk, come: { value: 0 }, size: { value: 8 } }, turn);
     lit.renderOrder = 6;
     const sphere = new T.Sphere(new T.Vector3(t.c[0], 1, t.c[1]), t.reach + 4);
     for (const o of [homes, large, trees, lit]) {
