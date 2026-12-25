@@ -3,7 +3,7 @@
    its middle outwards, then its landmarks one after another. All of that goes by one clock, in seconds, so every part of it is a
    sum of the time alone. map.js moves things by it. */
 import { OPENING, S } from './settings.js';
-import { clamp, lerp, smooth } from './util.js';
+import { clamp, lerp } from './util.js';
 
 /* A spring let go at 0 that comes to rest at 1, past it and back: where it is after `t` seconds, and how fast it goes. They are the
    same springs as those that everything else on the map moves by (settings.js) */
@@ -28,9 +28,10 @@ export function births(W) {
   for (const m of W.marks) m.born = m.town.born + OPENING.marks + m.order * OPENING.next;
 }
 
-/* the camera on its way from the one view to the other */
+/* the camera on its way from the one view to the other: soon under way, so that the land is seen to rise, and long in settling */
 export function between(from, to, t, out) {
-  const e = smooth(...OPENING.camera, t);
+  const u = come(OPENING.camera, t);
+  const e = 1 - (1 - u) ** 3 * (1 + 3 * u);
   for (const k of ['x', 'z', 'yaw', 'pitch']) out[k] = lerp(from[k], to[k], e);
   out.dist = from.dist * Math.pow(to.dist / from.dist, e);
   return out;

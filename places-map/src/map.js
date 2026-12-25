@@ -875,6 +875,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     c.position.set(v.x + Math.sin(v.yaw) * cosP * v.dist, Math.sin(v.pitch) * v.dist, v.z + Math.cos(v.yaw) * cosP * v.dist);
     c.rotation.set(-v.pitch, v.yaw, 0);
     c.aspect = w / h;
+    /* a tablet sees the flat land from very far off, where it is only just over the country round it */
+    c.near = Math.max(1, v.dist * 0.1);
+    c.far = Math.max(1400, v.dist * 1.6);
     c.setViewOffset(w, h, m.x * v.free, m.y * v.free, w, h);
     c.updateMatrixWorld();
   }
@@ -1082,7 +1085,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let steep = HIGH;
   const leans = (dist, bend) => {
     const n = nearness(dist);
-    steep = clamp(lerp(rests.pitch, LEAN, n) + bend, HIGH, steep);
     return clamp(lerp(rests.pitch, LEAN, n) + bend, lerp(...LOW, n), steep);
   };
   const grip = hands({ view, edges: bounds, pitch: leans, ground: floor, size, tan: TAN, calm });
@@ -1238,7 +1240,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      picture of that. Null once everything is up */
   let growth = null;
   /* all of the land from straight above with north at the top, as much of the screen as it has at rest */
-  const above = () => fit(W.towns.flatMap((t) => rim[t.i].map(([x, z]) => [x, FLAT, z])), 0, Math.PI / 2, share());
+  const lying = () => W.towns.flatMap((t) => rim[t.i].map(([x, z]) => [x, FLAT, z]));
+  const above = () => fit(lying(), 0, Math.PI / 2, share());
   function begin(still) {
     births(W);
     growth = { t: 0, rate: 1, still };
@@ -1782,6 +1785,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (flight) flying(dt);
     if (flight || dive.on || opening) grip.wait();
     else if (grip.step(real)) {
+      steep = clamp(view.pitch, HIGH, steep);
       along();
       Object.assign(to, view);
     } else follow(dt);
@@ -2508,7 +2512,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const held = strayed && !flight ? { ...to } : null;
       frame();
       if (held) Object.assign(to, held, { dist: clamp(held.dist, nearest0, room) });
-      if (opening && screen) Object.assign(opening, { from: above(), to: { ...rests } });
+      if (opening && (screen || growth.still)) Object.assign(opening, { from: above(), to: { ...rests } });
       if (dive.on || opening) return;
       if (!screen) {
         /* a move that was on its way to the old framing sets off again for this one from where it has got to */
@@ -2526,10 +2530,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
        goes by, without a mouse and with one, and each of these [lon, lat] */
     lies: (places) => ({
       boxes: [true, false].map((still) => {
-        const at = edges(still).map((p) => pr(...p));
+        const at = (growth ? lying() : edges(still)).map((p) => pr(...p));
         return [Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2])));
       }),
-      at: places.map(([lon, lat]) => xy(lon, lat)).map(([x, z]) => pr(x, 0, z)),
+      at: places.map(([lon, lat]) => xy(lon, lat)).map((p) => pr(p[0], heightOf(W.townOf(p) || W.towns[0]), p[1])),
     }),
     treeSpots: () => {
       const t = townBy(dive.slug);
