@@ -208,8 +208,8 @@ never gates content or a link.
 The page is a scroll story followed by the reference sections. Each stop of the
 story is a `<section>` with a card of real figures and real links, over a
 picture of the forest that stays behind the cards. Where the device can draw it,
-the app's 3D forest takes the picture's place and the camera goes where the page
-has been scrolled to.
+the app's 3D forest takes the picture's place, one swipe brings the next beat of
+the story, and the map does the rest by itself.
 
 ### The story's stops, in order
 
@@ -224,9 +224,16 @@ has been scrolled to.
 | Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks were measured | `/nearby/trees/` |
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when it took root, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/trees/` |
 | Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
-| Walks (Beta) | How many walks, a badge for each, and the chosen walk's name and length | `#signup` (join the beta) |
+| Walks (Beta) | How many walks, a badge for each, and the name and length of the walk that is on | `#signup` (join the beta) |
 | What are you here for? | A total and a tile for each filter group | `/nearby`, or the chosen group's `/nearby/<group>/` |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
+
+**Ten beats.** With the 3D forest the thirteen stops are ten beats, and each beat
+between the hero and the waiting list is one screen of scrolling, so the whole
+story is about ten screens long. Nature, food and history share one card, and so
+do Woodford and Loughton: a row of tabs across the top of the card names them,
+and one of them is on at a time. A card taller than the screen scrolls past
+whole. Without the 3D every stop keeps a card of its own, one under another.
 
 ### The 3D forest
 
@@ -251,14 +258,44 @@ fails, the standing forest comes back.
 3D map (`supported()` in `story.js`). The camera's room is made before the first
 paint, so nothing jumps when the forest takes over from the still. The land lies
 flat and then town after town springs up, unless reduced motion is on or the
-reader has already scrolled well down, when the forest appears complete.
+reader has already scrolled more than a screen and a half down, when the forest
+appears complete.
+
+**The camera goes by itself.** A beat is reached when its top has come above a
+line 70% down the screen where the card is under the forest, and 55% down where
+it is beside it. The camera then flies there in about 1.2 seconds, however the
+reader scrolls on or stops. Before that, scrolling towards a beat only leans the
+camera that way, by up to 12% of the way. A card that has been read fades out as
+the next beat is reached, so that no card covers the forest while the camera
+moves; a card still to come is never hidden. A beat is reached in the same way
+before the 3D has started and after it has failed, only without the camera.
+
+**What plays there** starts once the camera is nearly there and goes by the clock,
+not by scrolling, and it plays again when the reader comes back:
+
+| Beat | By itself |
+| --- | --- |
+| Nature, food, history | Take turns, 5 seconds each, and light their kind on the map |
+| Train | Rides from Leytonstone to Woodford in 8 seconds, naming the next stop, and stands there |
+| Woodford, Loughton | Take turns, 5 seconds each |
+| Veteran trees | The camera goes over the trees for 9 seconds |
+| Tag 6664 | The number is typed in, the record fills in and the coin is paid, in 4.2 seconds |
+| Longhorns | The camera goes slowly round the herd for 9 seconds |
+| Walks | The walks marked `data-featured` (the first three where none is) take turns, 7 seconds each. Only the walk that is on is drawn |
+
+**Turns.** A line under the tab that is on fills as its time runs, then the next
+takes its turn. A tab or a walk's badge that is pressed stays on, and a tile that
+is pressed stops the turns too, until the reader goes to another beat. The turns
+wait while the pointer moves over the card, until it leaves, and while the
+keyboard is in the card. A page scrolled under a mouse that lies still does not
+hold them up. The clock (`play()` in `story.js`) runs only while something is
+moving, the story is on the screen and the 3D is up.
 
 **What changes with it.** Tiles that can show their kind become toggle buttons:
 pressing one lights only that kind, and the tree types and ages pull the camera
 back over the whole forest. Signs say what is where. On the filters stop,
-pointing at a town gives that town's figures. The walks are drawn and, until the
-reader picks one, take turns. The longhorns are placed where the cow feed
-(`/api/cows`) last reported them, or on the engine's own pastures.
+pointing at a town gives that town's figures. The longhorns are placed where the
+cow feed (`/api/cows`) last reported them, or on the engine's own pastures.
 
 **Leaving for the map.** An ordinary left click on a link to another page starts
 a short move in: the cards fade and the page changes after 450ms, timed by the
@@ -277,11 +314,14 @@ loaded, never with data saving, without WebGL2 or on software drawing.
 ### Accessibility and motion in the story
 
 Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
-line speaks only after the reader presses something; the walks that take turns
-are not announced, and they pause while the walk card is hovered or focused and
-stop once the reader picks one. With reduced motion the camera jumps between
-stops, walks do not take turns, the coin does not fly and nothing pulses or
-slides.
+line speaks only after the reader presses something; what takes turns is not
+announced. The tabs of a shared card are buttons with `aria-pressed` in a named
+group. The stops that are not on are only out of sight: a screen reader reads all
+of them, as on the plain page, and keyboard focus that moves into one of them
+turns the card to it. A card that has been read is shown again while the keyboard
+is in it. With reduced motion the camera jumps between stops, each stop is at its
+end at once, nothing takes turns by itself (the tabs and badges still work), the
+coin does not fly and nothing pulses or slides.
 
 **Motion** elsewhere stays subtle. Below the story, section headings, intros and
 cards fade up about 16px as they scroll into view, siblings in a row staggered
@@ -1530,11 +1570,12 @@ Per the project's completion checklist:
   requests and failures preserve the form for retry;
   the honeypot rejects silently; the map links open the map.
   `test/e2e/18-homepage-story.spec.js` covers the story: the stops without
-  JavaScript, the still picture, the tiles, the walks and the links.
+  JavaScript, the still picture, the beats and what plays there, the turns, the
+  tiles, the walks and the links.
 - **Story data** — `test/home-story.test.js` (§4).
 - **Screenshot** — `test/e2e/31-public-snapshots.spec.js` covers the homepage on
   desktop and mobile, while `test/e2e/32-public-nojs-snapshots.spec.js` covers
-  its desktop no-JavaScript render. The story spec has a `snapshot:` for each stop, `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
+  its desktop no-JavaScript render. The story spec has a `snapshot:` for each stop and for the cards that stops share with the 3D, `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
   `snapshot:` test in `test/e2e/18-homepage.spec.js`. Baselines live in the flat
   `test/e2e/__screenshots__/` directory and are generated by the Linux CI
   visual-snapshot job.
