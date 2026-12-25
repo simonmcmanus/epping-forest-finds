@@ -27,7 +27,7 @@ public final class NearbyGuide {
     }
 
     /** The find arrived at and not yet left. */
-    private String atId;
+    private NearbyItem at;
     private final Set<String> tapped = new HashSet<>();
 
     /** {@code items} are the source's, best first: a tree at hand comes first, else the best ranked. */
@@ -45,17 +45,19 @@ public final class NearbyGuide {
                 tree = item;
                 treeMetres = metres;
             }
-            if (item.id.equals(atId)) held = item;
+            if (at != null && item.id.equals(at.id)) held = item;
         }
+        // The list holds only the nearest tree: a neighbour taking its place does not mean the walker has left this one.
+        if (held == null && at != null && at.isTree && items.stream().anyMatch(item -> item.isTree)) held = at;
         if (held != null) {
             double metres = fix.metresTo(held.lat, held.lon);
             if (metres <= LEAVE_METRES && (held.isTree || tree == null)) return new Sight(Kind.AT, held, metres, false);
         }
-        atId = null;
+        at = null;
         NearbyItem first = tree != null ? tree : items.get(0);
         double metres = fix.metresTo(first.lat, first.lon);
         if (!good || metres > AT_TREE_METRES) return new Sight(Kind.AWAY, first, metres, false);
-        atId = first.id;
+        at = first;
         return new Sight(Kind.AT, first, metres, tapped.add(first.id));
     }
 }

@@ -37,6 +37,24 @@ public class NearbyGuideTest {
     }
 
     @Test
+    public void aTreeArrivedAtIsHeldWhenANearerOneTakesItsPlaceInTheList() {
+        assertTrue(look(Collections.singletonList(tree("a", 0, 0)), at(0)).tap);
+        // The short list holds only the nearest tree, so walking a little way swaps a neighbour in.
+        List<NearbyItem> neighbour = Collections.singletonList(tree("b", 17, 0));
+        NearbyGuide.Sight held = look(neighbour, at(12));
+        assertEquals("tree:a", held.item.id);
+        assertEquals(NearbyGuide.Kind.AT, held.kind);
+        assertFalse(held.tap);
+        assertEquals("tree:b", look(neighbour, at(16)).item.id);
+    }
+
+    @Test
+    public void aTreeArrivedAtGoesWithTheTreesFilter() {
+        look(Collections.singletonList(tree("a", 0, 0)), at(0));
+        assertEquals("Tavern", look(Collections.singletonList(place("Tavern", 100)), at(1)).item.name);
+    }
+
+    @Test
     public void onlyAGoodFixArrives() {
         List<NearbyItem> items = Collections.singletonList(tree("a", 0, 0));
         assertEquals(NearbyGuide.Kind.AWAY, look(items, at(5, 40, 1)).kind);
