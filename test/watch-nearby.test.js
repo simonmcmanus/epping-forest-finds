@@ -182,7 +182,7 @@ check("the Watch drops an event that has ended since the iPhone sent it", () => 
   assert.deepEqual(sights("eventOn"), [["at", "Fair"]]);
 });
 
-check("a list whose events have all ended has nothing live, so the Watch shows nothing and keeps location off for it", () => {
+check("for a list whose events have all ended, the shared current() filter counts no live items, so the Watch shows nothing (WalkModel location gating is not run on Linux)", () => {
   assert.deepEqual(sights("endedOnly"), [["nothing", null]]);
   assert.deepEqual([out.live.endedOnly, out.live.eventOver, out.live.eventOn], [0, 1, 2]);
 });
