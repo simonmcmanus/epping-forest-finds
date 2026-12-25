@@ -87,7 +87,10 @@ public final class AroundYou {
     private WidgetModel build(LocationFix fix) {
         GuideMode mode = GuideMode.of(in.state, in.now);
         List<Nearby.Near> near = fix == null ? Collections.<Nearby.Near>emptyList() : Nearby.sorted(data.items, fix.lat, fix.lon);
-        if (mode == GuideMode.DESTINATION) {
+        // An old position guides nowhere: it is where the reader was, whatever they were doing (Builder.located).
+        if (fix != null && in.now - fix.at > OLD_FIX_AGE) {
+            lastSeen(fix, near);
+        } else if (mode == GuideMode.DESTINATION) {
             destination(fix, near);
         } else if (fix == null) {
             noLocation();
@@ -133,9 +136,18 @@ public final class AroundYou {
         return row;
     }
 
+    /** Only a fresh, accurate fix can say "Here" or offer Verify. */
+    private boolean precise(LocationFix fix) {
+        return fix.accuracy >= 0 && fix.accuracy <= MAX_ACCURACY && in.now - fix.at <= VERIFY_FIX_AGE;
+    }
+
+    /** How far the walk's next stop or the picked place is. */
+    private String travel(double metres, LocationFix fix) {
+        return metres <= VISIT_RADIUS && !precise(fix) ? "< 10 m" : Format.travel(metres);
+    }
+
     private WidgetModel.Row row(Nearby.Near near, LocationFix fix) {
-        boolean precise = fix.accuracy >= 0 && fix.accuracy <= MAX_ACCURACY && in.now - fix.at <= VERIFY_FIX_AGE;
-        // An imprecise or stale fix cannot say "Here".
+        boolean precise = precise(fix);
         String detail = near.metres > VISIT_RADIUS ? Format.distance(near.metres) : precise ? "Here" : "< 10 m";
         WidgetModel.Row row = linkRow(near.item.icon, Format.name(near.item), detail, near.item.path);
         row.shortTitle = Format.shortName(near.item);
@@ -214,7 +226,7 @@ public final class AroundYou {
             target.longMeta = target.meta;
         } else {
             double metres = Geo.metres(fix.lat, fix.lon, place.lat, place.lon);
-            target.meta = Format.travel(metres);
+            target.meta = travel(metres, fix);
             target.longMeta = target.meta;
             if (fix.isLive(in.now) && in.before != null) {
                 double gained = Geo.metres(in.before.lat, in.before.lon, place.lat, place.lon) - metres;
@@ -257,7 +269,7 @@ public final class AroundYou {
         WidgetModel.Target target = new WidgetModel.Target();
         target.icon = walk.badge;
         target.name = Format.stopName(stop.name);
-        target.meta = Format.travel(metres);
+        target.meta = travel(metres, fix);
         target.longMeta = target.meta + " · Stop " + (next + 1) + " of " + walk.stops.size();
         target.path = walk.path;
         model.target = target;
@@ -304,8 +316,7 @@ public final class AroundYou {
         WidgetData.Town town = town(fix.lat, fix.lon);
         double toForest = Geo.metresTo(data.forest, fix.lat, fix.lon);
         boolean away = town == null && toForest > NEAR_FOREST;
-        if (in.now - fix.at > OLD_FIX_AGE && !away) lastSeen(fix, town, toForest, near);
-        else if (away && toForest > FAR_AWAY) far(fix, near);
+        if (away && toForest > FAR_AWAY) far(fix, near);
         else if (away) away(fix, toForest, near);
         else around(fix, town, toForest, near);
     }
@@ -443,15 +454,21 @@ public final class AroundYou {
 
     // An old position.
 
-    private void lastSeen(LocationFix fix, WidgetData.Town town, double toForest, List<Nearby.Near> near) {
+    private void lastSeen(LocationFix fix, List<Nearby.Near> near) {
         model.kind = WidgetModel.Kind.LAST_SEEN;
-        String title = town != null ? town.name : toForest == 0 ? "the Forest" : "near the Forest";
-        heading("Last seen " + (town == null && toForest > 0 ? "" : "in ") + title, asOf(fix), "");
+        WidgetData.Town town = town(fix.lat, fix.lon);
+        double toForest = Geo.metresTo(data.forest, fix.lat, fix.lon);
+        String where = town != null ? "in " + town.name : toForest == 0 ? "in the Forest"
+                : toForest <= NEAR_FOREST ? "near the Forest" : "away from the Forest";
+        heading("Last seen " + where, asOf(fix), "");
         for (Nearby.Near pick : Nearby.withStation(near, Nearby.filters(in.state), Collections.<String>emptySet(), in.nearbyRows)) {
             model.rows.add(row(pick, fix));
         }
         model.banner = banner(null, "Distances may be out", "Tap the arrow to update.", null, "/nearby");
-        addSmallNearby(town != null ? town.name : "Last seen", fix, "Distances may be out");
+        addSmallNearby("Last seen", fix, "Distances may be out");
+        // The small size has no other room to say the position is old.
+        String day = Format.day(fix.at, in.now, in.timeZone);
+        model.small.caption = "Last seen · " + (day.equals("today") ? Format.clock(fix.at, in.timeZone) : day);
     }
 
     // Away from the Forest.

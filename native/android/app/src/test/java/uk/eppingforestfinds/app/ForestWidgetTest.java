@@ -322,6 +322,70 @@ public class ForestWidgetTest {
     }
 
     @Test
+    public void theShortestMediumWidgetsCutNothingOff() throws IOException {
+        String[][] states = {{"walk", WALK}, {"destination", PICKED}, {"nearby", ""}};
+        for (String[] each : states) {
+            member(each[1]);
+            at(LAT, LON, NOW, true);
+            assertFitsShortMedium(each[0]);
+        }
+        member("");
+        StateStore.clearFix(app);
+        at(LAT, LON, NOW - 125 * MINUTE, false);
+        assertFitsShortMedium("last seen");
+        StateStore.clearFix(app);
+        at(51.655 - 8000 * METRE, 0.05, NOW, false);
+        assertFitsShortMedium("away");
+        StateStore.clearFix(app);
+        at(52.95, -1.15, NOW, false);
+        assertFitsShortMedium("far");
+        StateStore.clearFix(app);
+        assertFitsShortMedium("no fix");
+        state("\"pubs\",\"cafes\"", true, "");
+        at(51.668, 0.03, NOW, false);
+        assertFitsShortMedium("nothing");
+        Shadows.shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION);
+        assertFitsShortMedium("location off");
+    }
+
+    private void assertFitsShortMedium(String what) throws IOException {
+        for (int height : new int[] {140, 147, 153, 156, 158, 160, 161, 162, 163, 165, 180}) {
+            View view = view(250, height);
+            save(view, "short-" + what.replace(' ', '-') + "-" + height);
+            assertFits(what + " at " + height, view);
+        }
+    }
+
+    private void keepsLastKnown() {
+        android.location.LocationManager manager = app.getSystemService(android.location.LocationManager.class);
+        android.location.Location location = new android.location.Location("gps");
+        location.setLatitude(LAT);
+        location.setLongitude(LON);
+        location.setAccuracy(5);
+        location.setTime(System.currentTimeMillis());
+        Shadows.shadowOf(manager).setProviderEnabled("gps", true);
+        Shadows.shadowOf(manager).setLastKnownLocation("gps", location);
+    }
+
+    @Test
+    public void withNoWidgetTheAppKeepsNoPosition() {
+        keepsLastKnown();
+        WidgetLocation.saveLastKnown(app);
+        assertNull(StateStore.fix(app));
+    }
+
+    @Test
+    public void onceLocationIsRefusedThePositionIsForgottenEvenWithNoWidget() {
+        at(LAT, LON, NOW, false);
+        Shadows.shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION);
+        ForestWidgetProvider.updateAll(app);
+        assertNull("Forgotten on a redraw", StateStore.fix(app));
+        at(LAT, LON, NOW, false);
+        WidgetLocation.saveLastKnown(app);
+        assertNull("Forgotten as the app is left", StateStore.fix(app));
+    }
+
+    @Test
     public void largerTextShowsFewerRowsAndCutsNothingOff() throws IOException {
         member("");
         at(LAT, LON, NOW, false);
@@ -359,14 +423,8 @@ public class ForestWidgetTest {
 
     @Test
     public void theAppSavesWhereItWasOnlyWithPermission() {
-        android.location.LocationManager manager = app.getSystemService(android.location.LocationManager.class);
-        android.location.Location location = new android.location.Location("gps");
-        location.setLatitude(LAT);
-        location.setLongitude(LON);
-        location.setAccuracy(5);
-        location.setTime(System.currentTimeMillis());
-        Shadows.shadowOf(manager).setProviderEnabled("gps", true);
-        Shadows.shadowOf(manager).setLastKnownLocation("gps", location);
+        Shadows.shadowOf(AppWidgetManager.getInstance(app)).createWidget(ForestWidgetProvider.class, R.layout.widget_loading);
+        keepsLastKnown();
         Shadows.shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION);
         WidgetLocation.saveLastKnown(app);
         assertNull(StateStore.fix(app));

@@ -32,11 +32,24 @@ public class ForestWidgetProvider extends AppWidgetProvider {
     /** Redraws every widget on the home screen. Safe to call often and from any thread; does nothing without one. */
     public static void updateAll(Context context) {
         Context app = context.getApplicationContext();
-        AppWidgetManager manager = AppWidgetManager.getInstance(app);
-        if (manager == null) return;
-        int[] ids = manager.getAppWidgetIds(new ComponentName(app, ForestWidgetProvider.class));
+        // Before looking for widgets: a refused position is forgotten with or without one.
+        if (!WidgetLocation.allowed(app)) StateStore.clearFix(app);
+        int[] ids = widgets(app);
         if (ids.length == 0) return;
-        DRAWING.execute(() -> draw(app, manager, ids));
+        DRAWING.execute(() -> draw(app, AppWidgetManager.getInstance(app), ids));
+    }
+
+    /** The widgets on the home screen. */
+    static int[] widgets(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        return manager == null ? new int[0]
+                : manager.getAppWidgetIds(new ComponentName(context, ForestWidgetProvider.class));
+    }
+
+    /** The last widget was removed: nothing is left to show the position. */
+    @Override
+    public void onDisabled(Context context) {
+        StateStore.clearFix(context);
     }
 
     @Override
