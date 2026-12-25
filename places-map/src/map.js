@@ -65,6 +65,8 @@ const PARTED = [0.62, 0.5];
 const PIN = 48;
 /* how far they go down: out of sight with whatever stands on them */
 const DOWN = DEPTH + 1.4;
+/* on the way into the app's map: what is left of the height of a town's houses once it has fallen, so that the ground is not empty before it melts */
+const ROOFS = 0.05;
 /* and where the land lies as the opening begins: level with the country round it */
 const FLAT = -DEPTH + 0.05;
 /* the names, and the clouds at its edges, take this long to go or come */
@@ -438,7 +440,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (land.small) t.mesh.material[0].map = land.small;
     if (t.made) return;
     clearFor(grazing());
-    await ready3d([groups[t.i], ...scene.children.filter((o) => !o.isLight && !groups.includes(o) && o !== links)]);
+    await ready3d([groups[t.i], dive.sheet, ...scene.children.filter((o) => !o.isLight && !groups.includes(o) && o !== links && o !== dive.sheet)]);
     t.made = true;
   }
   /* the small painting of all the ground, which is kept */
@@ -515,7 +517,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (foreseen) return;
     foreseen = true;
     await turn(true);
-    for (const o of await close1.samples(W.towns[0])) {
+    for (const o of [...(await close1.samples(W.towns[0])), dive.sheet]) {
       await shader(o);
       await turn();
     }
@@ -1577,8 +1579,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         m.speed *= m.k / k;
       }
       m.k = dive.clear ? k : 0;
+      /* on the way into the app's map it goes with that, straight to the size it has there or into the ground, and does not bounce */
+      const falls = own && !dive.clear && !dive.back && !calm();
+      m.from = falls ? (m.from ?? m.pop) : null;
       if (growth) hop(m);
-      else if (calm()) {
+      else if (falls) {
+        m.pop = lerp(m.from, goal, goal ? dive.settled : dive.gone);
+        m.speed = 0;
+      } else if (calm()) {
         m.pop = goal;
         m.speed = 0;
       } else {
@@ -1700,6 +1708,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     held = !held || calm() ? far : up ? held : lerp(held, far, 1 - Math.exp(-6 * dt));
     const { on, slug, clear } = dive;
     const there = on ? 1 - dive.gone : 1;
+    /* on the way into the app's map the houses go down to their roofs, and those lie on the ground until it has turned into the map */
+    const falling = on && !clear && !dive.back;
     for (const t of W.towns) {
       const own = on && t.slug === slug;
       t.here = on ? (own && !clear ? 1 : toward(t.here || 0, own ? 1 : 0, dt)) : 0;
@@ -1725,12 +1735,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       t.near = own1 * t.arrive;
       const coarse = 1 - t.near * (1 - (near ? dive.settled : 0));
       /* the live woods keep their size through the jump of a town that is opened, and draw in to that of its own trees as it settles */
-      const there1 = t.near * Math.min(1, stand);
+      const there1 = t.near * (falling ? 1 : Math.min(1, stand));
       t.huge = calm() || !fade || t.huge === undefined ? 1 - there1 : clamp(1 - there1, t.huge - dt / LINGER, t.huge + dt / LINGER);
       if (Math.abs(t.huge - 1 + there1) > 0.001) stir = 1;
-      close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), like: like(), giant: stature.giants(ppu, held) });
+      close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), roofs: falling ? ROOFS : 0, breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), like: like(), giant: stature.giants(ppu, held) });
       if (t.grazed) t.grazed.near.value = t.near;
-      u.grow.value = (near || grown) * coarse * (clear ? 1 : stature.crowns(ppu, far));
+      u.grow.value = (near || grown) * coarse * lerp(stature.crowns(ppu, far), 1, near ? dive.settled : 0);
       u.keep.value = keep(k);
       if (clear) for (const q of t.uniforms) q.dim.value = 0;
       show(t.trees, (near > 0 || grown > 0.01) && coarse > 0.01);
@@ -1891,7 +1901,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (host.onMoved) {
       const t = pinned();
       const where = `${eye},${size().w},${size().h},${t ? heightOf(t) : 0}`;
-      if (where !== movedAt) host.onMoved();
+      if (where !== movedAt || (dive.on && whole)) host.onMoved();
       movedAt = where;
     }
     if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
@@ -2293,7 +2303,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     after = finished = null;
     what().then((v) => done?.(v));
   }
-  const spanOf = (t) => Math.max(t.box[2] - t.box[0], t.box[3] - t.box[1]);
   const parts = (name) => {
     const [kind, slug] = name.split(':');
     return { kind, t: townBy(slug) };
@@ -2406,7 +2415,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       if (!same) {
         dive.stop();
-        dive.stand(slug, { stay: false, from: t.c, span: spanOf(t) });
+        dive.stand(slug, { stay: false });
         Object.assign(view, dive.above(host.viewport()));
       }
       fade = 1;
@@ -2424,7 +2433,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const mark = (link && W.marks.find((m) => m.town === t && m.link === link)) || null;
       if (!up && !dive.on) resume = strayed ? { ...view } : null;
       if (stay && t.base) underPins(t, true);
-      if (!dive.on) dive.go({ slug: t.slug, from: t.c, span: spanOf(t), stay, mark });
+      if (!dive.on) dive.go({ slug: t.slug, stay, mark });
       else {
         if (dive.back) dive.turn();
         dive.focus({ stay, mark });
@@ -2446,7 +2455,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         const far = (t) => Math.hypot(t.c[0] - v.x, t.c[1] - v.z);
         const t = W.townOf([v.x, v.z]) || W.towns.reduce((a, b) => (far(b) < far(a) ? b : a));
         dive.stop();
-        dive.stand(t.slug, { stay: false, from: [v.x, v.z] });
+        dive.stand(t.slug, { stay: false });
         Object.assign(view, v);
         eye = '';
       }
@@ -2539,6 +2548,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return true;
     },
     /* the raised town's buildings with these links hop: what was chosen is one of them */
+    /* the reader's hand is on the app's map before the way into it is over */
+    land: () => dive.land(),
+    get melted() {
+      return dive.melted;
+    },
     hop(links) {
       if (!calm()) for (const m of W.marks) if (m.town === up && links.includes(m.link)) m.speed += S.markKick;
     },

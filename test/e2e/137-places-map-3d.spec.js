@@ -2828,3 +2828,197 @@ test.describe("The 3D Places map, small things", () => {
     await expect.poll(async () => { await page.clock.fastForward(FRAME); return page.locator(".places-map-clump").count(); }).toBe(0);
   });
 });
+
+// The way from a raised town into the app's own 2D map, read off the screen a frame at a time.
+test.describe("The 3D town turns into the 2D map", () => {
+  // Places on the ground, spread over the map as the 2D camera, which is there already, is going to show it.
+  const spread = (page) => page.evaluate((clear) => {
+    const [left, top, right, bottom] = new Function(`return (${clear})()`)();
+    const dpr = pixelRatio();
+    const places = [];
+    for (let i = 0; i < 12; i += 1) for (let j = 0; j < 12; j += 1) {
+      const { longitude, latitude } = unprojectPoint(screenToWorld((left + 14 + ((right - left - 28) * i) / 11) * dpr, (top + 14 + ((bottom - top - 28) * j) / 11) * dpr));
+      places.push([longitude, latitude]);
+    }
+    return places;
+  }, clearPart.toString());
+  // The screen now: the colour of each of those places (null for one that is out of sight), as the middle of a small patch of it, and how even that is.
+  const colours = async (page, places) => {
+    const clip = await page.evaluate((clear) => { const [x, y, right, bottom] = new Function(`return (${clear})()`)(); return { x, y, width: right - x, height: bottom - y }; }, clearPart.toString());
+    const shot = await page.screenshot({ clip });
+    return page.evaluate(async ({ png, places, clip }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+      context.drawImage(image, 0, 0);
+      const k = image.width / clip.width;
+      return places.map(([lon, lat]) => {
+        const [x, y] = placesMap3d.map.place(lon, lat) || [-1, -1];
+        if (x < clip.x + 6 || y < clip.y + 6 || x > clip.x + clip.width - 6 || y > clip.y + clip.height - 6) return null;
+        const size = Math.round(9 * k);
+        const { data } = context.getImageData(Math.round((x - clip.x) * k - size / 2), Math.round((y - clip.y) * k - size / 2), size, size);
+        const channel = [0, 1, 2].map((c) => Array.from({ length: size * size }, (_, i) => data[i * 4 + c]).sort((a, b) => a - b));
+        return { colour: channel.map((all) => all[all.length >> 1]), rough: Math.max(...channel.map((all) => all[Math.floor(all.length * 0.9)] - all[Math.floor(all.length * 0.1)])) };
+      });
+    }, { png: shot.toString("base64"), places, clip });
+  };
+  // How much of the screen has a pin on it that stands over the 3D picture, by its strength.
+  const upright = (page) => page.evaluate(() => {
+    const { width, height } = els.overlayCanvas;
+    if (getComputedStyle(placesMapStage()).zIndex !== "0") return 0;
+    const { data } = els.overlayCanvas.getContext("2d").getImageData(0, 0, width, height);
+    let sum = 0;
+    for (let i = 3; i < data.length; i += 16) sum += data[i];
+    return sum / 255 / (data.length / 16);
+  });
+  const openTrees = (page) => page.evaluate(() => document.querySelector('#inspectorBody a[data-town-chip="trees"]').click());
+  const middleOf = (list, share = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))];
+  // How much of the clear part of the map, or of the pins on it, differs between two pictures of it.
+  const differs = (page, [a, b], { pins = false } = {}) => page.evaluate(async ({ pictures, pins }) => {
+    let wide;
+    const [one, two] = await Promise.all(pictures.map(async (png) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+      context.drawImage(image, 0, 0);
+      wide = image.width;
+      return context.getImageData(0, 0, image.width, image.height).data;
+    }));
+    const { insets } = placesMap3d;
+    const k = wide / (placesMapStage().getBoundingClientRect().width - insets.left - insets.right);
+    // The middle of each pin, with its picture on it.
+    const boxes = pins ? placesMapPinBoxes().map(({ x, y, w, h }) => [x + w * 0.3 - insets.left, y + h * 0.35 - insets.top, x + w * 0.6 - insets.left, y + h * 0.65 - insets.top].map((v) => v * k)) : null;
+    let other = 0;
+    let all = 0;
+    for (let i = 0; i < one.length; i += 4) {
+      const [x, y] = [(i / 4) % wide, Math.floor(i / 4 / wide)];
+      if (boxes && !boxes.some((box) => x > box[0] && y > box[1] && x < box[2] && y < box[3])) continue;
+      all += 1;
+      if (Math.abs(one[i] - two[i]) + Math.abs(one[i + 1] - two[i + 1]) + Math.abs(one[i + 2] - two[i + 2]) > 60) other += 1;
+    }
+    return other / all;
+  }, { pictures: [a, b].map((shot) => shot.toString("base64")), pins });
+  const picture = async (page) => {
+    const [x, y, right, bottom] = await page.evaluate(`(${clearPart})()`);
+    return page.screenshot({ clip: { x, y, width: right - x, height: bottom - y } });
+  };
+
+  for (const theme of ["light", "dark"]) {
+    test(`the painted land turns into the 2D map everywhere at once, and only then come the pins, ${theme}`, async ({ page }) => {
+      test.slow();
+      await page.emulateMedia({ colorScheme: theme });
+      const errors = await openMoving(page, "/places/loughton/");
+      await openTrees(page);
+      await page.clock.fastForward(FRAME);
+      const places = await spread(page);
+      const frames = [];
+      for (let i = 0; i < 40; i += 1) {
+        const at = await look(page);
+        frames.push({ p: at.p, stage: at.stage, pins: await upright(page), seen: await colours(page, places) });
+        if (gone(at)) break;
+        await page.clock.fastForward(FRAME);
+      }
+      await second(page);
+      // No pin stands on these places at the end, nor just above them where they drop from.
+      const boxes = await page.evaluate(() => placesMapPinBoxes());
+      const last = await colours(page, places);
+      const where = await page.evaluate((all) => all.map(([lon, lat]) => placesMap3d.map.place(lon, lat)), places);
+      const clear = where.map((at) => at && !boxes.some((box) => at[0] > box.x - 12 && at[0] < box.x + box.w + 12 && at[1] > box.y - 40 && at[1] < box.y + box.h + 12));
+      const falling = frames.filter((at) => at.stage === "falling");
+      // The last frame in which all of it is still painted.
+      const painted = falling.findLast((at) => at.p <= 0.3);
+      // Of each place that is one plain colour on either: how far it has gone from the one to the other.
+      const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+      const plain = places.map((_, i) => i).filter((i) => clear[i] && last[i] && painted.seen[i] && last[i].rough < 14 && painted.seen[i].rough < 60 && far(last[i].colour, painted.seen[i].colour) > 45);
+      expect(plain.length).toBeGreaterThan(20);
+      const turned = falling.filter((at) => at.p > 0.3).map((at) => {
+        const share = plain.filter((i) => at.seen[i]).map((i) => {
+          const [from, to, now] = [painted.seen[i].colour, last[i].colour, at.seen[i].colour];
+          return to.reduce((sum, v, c) => sum + (v - from[c]) * (now[c] - from[c]), 0) / far(to, from) ** 2;
+        });
+        return { p: at.p, pins: at.pins, least: middleOf(share, 0.1), half: middleOf(share), most: middleOf(share, 0.9) };
+      });
+      const said = JSON.stringify(turned.map((at) => Object.values(at).map((v) => Number(v.toFixed(3)))));
+      // No part of the town is the plain map while another is still painted.
+      for (const at of turned) expect(at.most - at.least, said).toBeLessThan(0.4);
+      // It takes several frames, and never turns back.
+      expect(turned.filter((at) => at.half > 0.1 && at.half < 0.9).length, said).toBeGreaterThan(2);
+      turned.slice(1).forEach((at, i) => expect(at.half, said).toBeGreaterThan(turned[i].half - 0.06));
+      // The pins come when the paint is going, and are all there at the end.
+      const all = turned.at(-1).pins;
+      expect(all, said).toBeGreaterThan(0.01);
+      expect(turned.find((at) => at.pins > all * 0.1).half, said).toBeGreaterThan(0.35);
+      expect(turned.at(-1).half, said).toBeGreaterThan(0.9);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("the 2D map is there within 0.8 of a second of the tap, its pins upright where they stay, and no other pin is seen after", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    await openTrees(page);
+    let shots = [];
+    let bare;
+    let time = 0;
+    for (; time < 2000; time += 40) {
+      await page.clock.fastForward(40);
+      const at = await look(page);
+      if (gone(at)) break;
+      if (at.p < 0.85) continue;
+      shots = [...shots.slice(-1), await picture(page)];
+      // What lies on the ground under them.
+      await page.evaluate(() => { els.overlayCanvas.style.visibility = "hidden"; });
+      bare = await picture(page);
+      await page.evaluate(() => { els.overlayCanvas.style.visibility = ""; });
+    }
+    expect(time).toBeLessThanOrEqual(800);
+    const after = [];
+    for (let i = 0; i < 8; i += 1) { after.push(await picture(page)); await page.clock.fastForward(40); }
+    await second(page);
+    const last = await picture(page);
+    // Five groups of trees, each a card with its point down: they cover a good part of the map, and all of that is off the ground.
+    const cards = await differs(page, [bare, last]);
+    expect(cards).toBeGreaterThan(0.03);
+    // The last frame of the way down is the 2D map as it stays, pins and all, and so is every one after that.
+    for (const shot of [shots.at(-1), ...after]) expect(await differs(page, [shot, last])).toBeLessThan(cards * 0.25);
+    expect(errors).toEqual([]);
+  });
+
+  test("a finger on the map during the way down has the 2D map under it at once", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    await openTrees(page);
+    await film(page, (at) => at.stage === "falling" && at.p > 0.2);
+    const { x, y } = onTheMap(page);
+    const before = await page.evaluate(() => state.viewport.tx);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.clock.fastForward(17);
+    await page.clock.fastForward(17);
+    const now = await look(page);
+    expect(now.stage).toBe("hidden");
+    // With all of its pins: they are as they stay. (The country round the town gets its colours back under a finger.) Then the map goes with the finger.
+    const first = await picture(page);
+    for (let i = 0; i < 6; i += 1) await page.clock.fastForward(FRAME);
+    expect(await page.evaluate(() => placesMap3d.painted.length)).toBeGreaterThan(3);
+    expect(await differs(page, [first, await picture(page)], { pins: true })).toBeLessThan(0.05);
+    await page.mouse.move(x + 40, y, { steps: 4 });
+    await page.clock.fastForward(34);
+    expect(Math.abs(await page.evaluate(() => state.viewport.tx) - before)).toBeGreaterThan(20);
+    await page.mouse.up();
+    expect(errors).toEqual([]);
+  });
+
+  test("a town whose Nearby map was landed on with a finger still comes up again", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    await goTo(page, "/places/loughton/nearby/");
+    await film(page, (at) => at.p > 0.2 && !at.clear);
+    await page.mouse.move(onTheMap(page).x, onTheMap(page).y);
+    await page.mouse.wheel(0, -60);
+    await film(page, (at) => at.clear, 3, 17);
+    await second(page);
+    await goTo(page, "/places/loughton/");
+    await film(page, raised("loughton"), 60);
+    expect(errors).toEqual([]);
+  });
+});

@@ -1116,7 +1116,7 @@ function drawFrame() {
     // visually when its geographic point is the same as (or very close to) the user's fix.
     drawUser(ctx, worldToScreen, false, "dot");
     drawMapMarkers(ctx, mapMarkersToPaint(worldToScreen, false), worldToScreen);
-    drawSelectionExitMarkers(ctx, worldToScreen);
+    if (typeof placesMapBare !== "function" || !placesMapBare()) drawSelectionExitMarkers(ctx, worldToScreen);
     // The town names sit above the reader's dot and the pins.
     drawTownChoiceNames(ctx);
   }
@@ -1181,7 +1181,31 @@ function drawRaisedTownPins() {
     drawMapMarkers(ctx, mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
     drawFilterTransitionPins(ctx, placesMapToScreen);
   } else if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+  drawLandingPins(ctx);
   if (filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
+}
+
+// Draws pins once where nobody sees them: what a group of thousands of trees has to work out for its face is done before
+// anything moves, and not in the middle of the move that brings it.
+let _unseenPins = null;
+function warmMapMarkers(markers, toScreen) {
+  _unseenPins = _unseenPins || Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+  if (_unseenPins) drawMapMarkers(_unseenPins, markers, toScreen);
+}
+// The pins of the 2D map that the raised town is turning into: the last of it to come, over the land as it melts.
+function drawLandingPins(ctx) {
+  const markers = placesMapLandingPins();
+  if (!markers) return;
+  drawMapMarkers(ctx, markers, placesMapToScreen);
+  if (placesMap3d.held || !hasRealSelection() || !state.selected.item.point) return;
+  const drop = placesMapPinDrop(placesMapToScreen(state.selected.item.point));
+  ctx.save();
+  if (drop) {
+    ctx.globalAlpha = drop.alpha;
+    ctx.translate(0, -drop.lift * pixelRatio());
+  }
+  drawSelectedOverlay(ctx, placesMapToScreen);
+  ctx.restore();
 }
 
 function paintOverlay() {
@@ -4251,7 +4275,7 @@ function revealMapPinsAfterZoom() {
 // frozen last build re-projected through the live camera.
 function mapMarkersToPaint(toScreen, tilted) {
   // They are on the raised 3D town, not on the 2D map that it comes up out of.
-  if (typeof placesMapPinned === "function" && placesMapPinned() && toScreen !== placesMapToScreen) return [];
+  if (typeof placesMapPinned === "function" && (placesMapPinned() || placesMapBare()) && toScreen !== placesMapToScreen) return [];
   const markers = builtMarkersToPaint(toScreen, tilted);
   // A place whose monument the 3D companion shows has no pin under it (js/places-map.js).
   return typeof placesMapPins === "function" ? placesMapPins(markers) : markers;
@@ -7207,7 +7231,9 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   const outside = ringOutsideSet();
   // Not on the raised 3D town, whose ground is a painting of its own.
   const raised = typeof placesMapToScreen === "function" && toScreen === placesMapToScreen;
-  if (!raised) drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching, outside);
+  // On a map that a 3D town has just turned into they come in softly: they were not on the town.
+  const come = typeof placesMapShades === "function" ? placesMapShades() : 1;
+  if (!raised) drawGroupFootprints(ctx, markers, visible, reveal * come, tilted, toScreen, options, reaching, outside);
   for (let markerIndex = 0; markerIndex < visible.length; markerIndex += 1) {
     const marker = visible[markerIndex];
     const transitionOpacity = options.markerOpacity

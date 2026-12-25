@@ -607,17 +607,19 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
        it as large and in the same place (`like`, one of PAINTED), and from nearer than that view each shrinks towards its own size, and its
        neighbours come up between. `giant`: how much of their height the live trees of the woods have from here
        (stature.js), and `huge` how much of that is left beside the size of the town's own. `ppu`: pixels of the page to a map unit, `dpr` pixels of the scene to one of those, `tall`
-       how much of the town has come up */
-    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like, giant = 0, huge = 1 }) {
+       how much of the town has come up, and `roofs` how much of the height of its houses is left when nothing else of it is */
+    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like, giant = 0, huge = 1, roofs = 0 }) {
       const [f, wood] = [t.fine, t.far];
       if (!f && !wood) return;
-      const on = tall > 0.01 && clump > 0;
+      const stands = tall > 0.01 && clump > 0;
+      const on = stands || roofs > 0;
       const fine = !!f && there > 0.004;
       const px = ppu * dpr;
       if (on && fine) comeCloser(px, breeze);
-      for (const k of ['homes', 'large', 'trees']) if (f) f[k].visible = on && fine;
-      if (f) f.lit.visible = on && fine && dusk.value > 0.01;
-      if (wood) wood.trees.visible = on && !fine;
+      for (const k of ['homes', 'large']) if (f) f[k].visible = on && fine;
+      if (f) f.trees.visible = stands && fine;
+      if (f) f.lit.visible = stands && fine && dusk.value > 0.01;
+      if (wood) wood.trees.visible = stands && !fine;
       t.drawn = on && !fine ? { painted: true, apart: like.homes } : null;
       if (!on) return;
       const from = (first, now) => first * Math.pow(Math.min(1, now / first), fine ? there : 0);
@@ -638,9 +640,9 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       shared.row.value.set(...least(gap), rows(gap));
       shared.edge.value.set(kerb(near, 1), kerb(near, 2), kerb(near, 3), kerb(near, 4));
       f.homes.geometry.instanceCount = many(f.gaps, gap);
-      f.homes.scale.y = tall;
+      f.homes.scale.y = Math.max(tall, roofs);
       t.drawn = { houses: f.homes.geometry.instanceCount, apart: gap };
-      f.large.scale.y = Math.max(0.001, tall * (1.1 + Math.min(1.1, 7 / near)));
+      f.large.scale.y = Math.max(0.001, Math.max(tall, roofs) * (1.1 + Math.min(1.1, 7 / near)));
       f.lit.material.uniforms.come.value = smooth(0.5, 1, there);
       f.lit.material.uniforms.size.value = Math.max(5, Math.min(90, ppu * 0.42)) * dpr;
     },

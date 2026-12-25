@@ -76,6 +76,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     nearest: false,
     nearer: (places) => { calls.push(["nearer", places]); return !map.nearest; },
     hop: (links) => { calls.push(["hop", [...links]]); },
+    // How much of the 2D map has come up through the painted land on the way down into it.
+    melted: 0,
+    land: () => { calls.push(["land"]); },
   };
   for (const name of ["resize", "destroy", "companion", "mapDrawn", "slim"]) map[name] = (...args) => { calls.push([name, ...args]); };
   for (const name of ["open", "enter", "leave", "drop"]) {
@@ -119,10 +122,10 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     townForPoint: () => TOWNS[0],
     loadedTownBySlug: (slug) => TOWNS.find((town) => town.slug === slug) || null,
     requestDraw: () => calls.push(["requestDraw"]),
-    draw: () => calls.push(["paint"]),
+    draw: () => calls.push(["paint", ...(vm.runInContext("placesMapBare()", context) ? ["bare"] : [])]),
     settleMapDetail: () => {},
     navigator: { connection: { saveData } },
-    state: { dataLoaded: true, townChoosing: false, townSlug: null, walksPage: false, viewportAnimationFrame: null, selected: null, viewport: { scale: 200, tx: 20, ty: 40 }, overviewFilters: ["trees", "pubs"], cows: [], cowPastures: [], userLocation: null },
+    state: { dataLoaded: true, townChoosing: false, townSlug: null, walksPage: false, viewportAnimationFrame: null, selected: null, selectionTransition: { startedAt: null }, viewport: { scale: 200, tx: 20, ty: 40 }, overviewFilters: ["trees", "pubs"], cows: [], cowPastures: [], userLocation: null },
     els: {
       canvas: { style: {}, addEventListener: (type, run) => listeners.push([type, run]) },
       inspector: { getBoundingClientRect: () => ({ left: 0, top: 800 - context.panel, width: 400, height: context.panel }), classList: { contains: (name) => name === "minimized" && context.panel < 100, add: () => {}, remove: () => {} }, querySelector: () => scroller },
@@ -173,6 +176,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     activeIconLookup: () => ({ landmark: new Set(context.chosen) }),
     filterPinTransitionActive: () => false,
     forgetFilterPins: () => { calls.push(["forgetFilterPins"]); },
+    // As js/renderer.js: none on the 2D map while they are kept back.
+    markers: [],
+    mapMarkersToPaint: () => (vm.runInContext("placesMapBare()", context) ? [] : vm.runInContext("placesMapPins", context)(context.markers)),
     cloneMarkersForReuse: (markers) => markers.map((marker) => ({ ...marker, screenPt: { x: 0, y: 0 } })),
     motionToken: (name, fallback) => fallback,
     hasRealSelection: () => Boolean(context.state.selected),
@@ -235,7 +241,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   const enter = async (slug) => { await show("/places/"); await land(); context.chooseTown(slug); await settle(); };
   // Everything that was waiting for time to pass, however long.
   const wait = async () => { for (const [id, timer] of [...timers]) { timers.delete(id); timer.run(); } await tick(); await tick(); };
-  const uses = (what) => listeners.filter(([type]) => type === what).forEach(([, run]) => run({}));
+  const uses = (what) => listeners.filter(([type]) => type === what).forEach(([, run]) => run({ target: context.els.canvas }));
   const comeBack = async () => { listeners.filter(([type]) => type === "visibilitychange").forEach(([, run]) => run()); await settle(); };
   // Copied out of the vm realm so deep equality compares values.
   const moved = () => JSON.parse(JSON.stringify(calls.filter(([name]) => ["open", "enter", "leave", "drop", "companion", "hide"].includes(name))));
@@ -735,6 +741,54 @@ test("on the way down into a view of the map it is painted again only if its cam
   assert.equal(app.run("placesMapCovering()"), true);
   app.context.state.viewport.ty += 50;
   assert.equal(app.run("placesMapCovering()"), false);
+});
+
+test("the 2D map is painted without its pins for the way down into it: they come up over the land once most of it has turned into that map", async () => {
+  const app = harness();
+  app.context.markers = [{ items: [{ id: 1 }], worldPt: { x: 3, y: 4 } }];
+  await app.show("/places/loughton/");
+  await app.land();
+  app.calls.length = 0;
+  await app.show("/find/hall/");
+  assert.equal(app.stage.dataset.mode, "falling");
+  const paints = app.calls.filter(([name]) => name === "paint");
+  assert.deepEqual(paints, [["paint", "bare"]], "one picture of it, and none of its pins in that");
+  assert.equal(app.calls.findIndex(([name]) => name === "forgetFilterPins") < app.calls.findIndex(([name]) => name === "paint"), true, "filters that changed out of sight have no fade left to show");
+  const pins = () => JSON.parse(JSON.stringify(app.run("placesMapLandingPins()")));
+  assert.equal(pins(), null, "nothing of them while the land is still painted");
+  app.map.melted = 0.6;
+  // Each on its place as the 3D camera sees it just then, a little above it and still faint.
+  assert.deepEqual(pins().map(({ screenPt }) => screenPt), [{ x: 60, y: 80 }]);
+  const drop = app.run("placesMapPinDrop({ x: 400, y: 400 })");
+  assert.ok(drop.lift > 0 && drop.alpha < 1);
+  await app.land();
+  assert.equal(app.run("placesMapBare()"), false, "from the landing on the 2D map draws them itself");
+  assert.equal(pins(), null);
+  assert.equal(app.stage.marked.has("data-pins"), false);
+});
+
+test("a finger or a wheel on the map during the way down is for the 2D map, which is there at once", async () => {
+  for (const what of ["pointerdown", "wheel"]) {
+    const app = harness();
+    await app.show("/places/loughton/");
+    await app.land();
+    app.uses(what);
+    assert.equal(app.calls.some(([name]) => name === "land"), false, "not on the town that is standing");
+    await app.show("/find/hall/");
+    app.uses(what);
+    assert.equal(app.calls.filter(([name]) => name === "land").length, 1);
+    app.run("placesMap3d.map.melted = 1; placesMapLandingPins()");
+    assert.equal(app.run("placesMapPinDrop({ x: 400, y: 400 })"), null, "with its pins standing");
+  }
+});
+
+test("without movement there is no way down: the 2D map has its pins from the first", async () => {
+  const app = harness({ calm: true });
+  await app.show("/places/loughton/");
+  await app.land();
+  app.calls.length = 0;
+  await app.show("/find/hall/");
+  assert.deepEqual(app.calls.filter(([name]) => name === "paint")[0], ["paint"]);
 });
 
 test("the engine makes nothing while a finger is down, the camera is moving or a screen is sliding", async () => {
