@@ -77,7 +77,7 @@ const PATCH = [2.4e6, 5e6];
 const LARGE = 6;
 /* Towns that have their real streets and houses at one time: [phone, wider]. They come up over this long, in seconds, once
    they are there */
-const DETAILED = [4, 5];
+const DETAILED = [5, 6];
 const COME = 0.75;
 /* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
 const TOWN_POP = 1.12;
@@ -535,7 +535,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* ---------- the ground's painting ---------- */
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
-  async function paint(where, scale, on = turn, ppu = 0) {
+  async function paint(where, scale, on = turn, ppu = 0, only) {
     let t = null;
     const at = new T.Vector2();
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
@@ -559,7 +559,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       R.copyTextureToTexture(new T.CanvasTexture(strip), t, null, at.set(0, height - top - strip.height));
     };
     try {
-      await ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, ...(ppu && { giant: stature.landmark(ppu, far, framed), slim: stature.line(ppu, far, framed) }) }, put);
+      await ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, ...(ppu && { giant: stature.landmark(ppu, far, framed), slim: stature.line(ppu, far, framed) }) }, put);
     } catch (error) {
       t?.dispose();
       throw error;
@@ -613,7 +613,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         for (const k of ['large', 'trees', 'lit']) await shader(t.fine[k]);
         await turn();
       }
-      const full = await paint([a, b, c, d], grain, turn, clamp(grain / size().dpr, far, up === t ? ppuNow() : 1e9));
+      const full = await paint([a, b, c, d], grain, turn, clamp(grain / size().dpr, far, up === t ? ppuNow() : 1e9), t.plan && t);
       t.own.grain = grain;
       forgoGround(t);
       t.own.full = t.own.map.value = full;

@@ -13,14 +13,15 @@ export const brushes = async (W, turn) => ({
 /* The ground is painted and handed to the graphics card a strip at a time, so no one step is long. `area` is the part of
    it to paint, west, north, east and south, and `scale` pixels to a map unit; `put(canvas, top)` takes each strip, and
    turn() lets the page have the main thread back. `ppu` is given for one that is to be seen from near, and is how many
-   pixels of the page a map unit has there: towns whose streets have been fetched then get them (streets.js). */
-export async function ground(W, { area, scale, brush, turn, ppu = 0, giant = 1, slim = 1 }, put) {
+   pixels of the page a map unit has there: towns whose streets have been fetched then get them (streets.js). `only`: the
+   one such town that it is for, and nothing of what is round it is painted */
+export async function ground(W, { area, scale, brush, turn, ppu = 0, giant = 1, slim = 1, only }, put) {
   const width = Math.round((area[2] - area[0]) * scale);
   const height = Math.round((area[3] - area[1]) * scale);
   const deep = Math.ceil(Math.min(height, 260));
   for (let top = 0; top < height; top += deep) {
     const c = cnv(width, Math.min(deep, height - top));
-    await strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, slim });
+    await strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, slim, only });
     await turn(true);
     put(c, top, width, height);
     /* hand its memory back now, not whenever the browser next tidies up */
@@ -54,7 +55,70 @@ function lie(q, area, width, height, top) {
 const TINT = ['#b9cb7c', '#aec573', '#b4c777', '#bccd80', '#adc271', '#b7c97a', '#b0c474', '#bdce83', '#b3c678'];
 const FIELDS = ['#cbd38a', '#a3bd68', '#c9cc86', '#97b562', '#d6d197', '#b6cb7d'];
 
-async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, slim }) {
+/* what lies across the towns: the forest floor, the main roads and the greens */
+async function country(W, g, { area, width, height, top, tall, forest, on, turn }) {
+  g.globalAlpha = 0.8;
+  g.drawImage(forest[0], PAD[0], PAD[1], GW, GH);
+  g.globalAlpha = 0.55;
+  g.drawImage(forest[1], PAD[0], PAD[1], GW, GH);
+  g.globalAlpha = 1;
+  /* main roads, faint: drawn whole on their own sheet first so joins and twin carriageways never show darker */
+  const rm = cnv(width, tall),
+    rg = rm.getContext('2d');
+  lie(rg, area, width, height, top);
+  rg.lineCap = rg.lineJoin = 'round';
+  for (const [extra, col] of [
+    [0.2, '#8d9468'],
+    [0, '#efe6cb'],
+  ])
+    ROADS.forEach((set, k) => {
+      rg.strokeStyle = col;
+      rg.lineWidth = [0.3, 0.42, 0.66][k] + extra;
+      rg.beginPath();
+      for (const p of set) {
+        if (!p.some((q) => on(q[1] - 1, q[1] + 1)) && !on(Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[1])))) continue;
+        p.forEach((q, i) => (i ? rg.lineTo(...q) : rg.moveTo(...q)));
+      }
+      rg.stroke();
+    });
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 0.5;
+  g.drawImage(rm, 0, 0);
+  g.restore();
+  rm.width = rm.height = 0;
+  await turn();
+  /* village greens: mown stripes, a daisy edge and a pale path round them */
+  for (const v of W.greens)
+    for (const r of v.rings) {
+      const b = box(r);
+      if (!on(b[1] - 1, b[3] + 1)) continue;
+      g.lineJoin = 'round';
+      for (const [wd, c] of [
+        [1.5, 'rgba(176,201,110,.55)'],
+        [0.62, '#e9dfb8'],
+        [0.3, '#c9d98a'],
+      ]) {
+        g.beginPath();
+        trace(g, r);
+        g.strokeStyle = c;
+        g.lineWidth = wd;
+        g.stroke();
+      }
+      g.save();
+      g.beginPath();
+      trace(g, r);
+      g.fillStyle = '#a9d25c';
+      g.fill();
+      g.clip();
+      g.fillStyle = 'rgba(214,240,140,.6)';
+      g.translate(b[0], b[1]);
+      g.rotate(-0.75);
+      for (let i = -20; i < 30; i += 2) g.fillRect(-20, i * 0.42, 60, 0.42);
+      g.restore();
+    }
+}
+async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, slim, only }) {
   const { forest, drifts, speckle } = brush;
   const { width } = c;
   const g = c.getContext('2d');
@@ -64,7 +128,7 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, 
   const y1 = area[1] + ((top + c.height) / height) * tall;
   /* is anything between these heights on this strip? */
   const on = (a, b) => b > y0 && a < y1;
-  const towns = W.towns.filter((t) => on(t.box[1] - 1, t.box[3] + 1) && t.box[2] > area[0] && t.box[0] < area[2]);
+  const towns = (only ? [only] : W.towns).filter((t) => on(t.box[1] - 1, t.box[3] + 1) && t.box[2] > area[0] && t.box[0] < area[2]);
   g.fillStyle = '#b4c777';
   g.fillRect(PAD[0], y0 - 1, GW, y1 - y0 + 2);
   for (const t of towns) {
@@ -139,66 +203,7 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, 
     }
   await turn();
   g.imageSmoothingQuality = 'high';
-  g.globalAlpha = 0.8;
-  g.drawImage(forest[0], PAD[0], PAD[1], GW, GH);
-  g.globalAlpha = 0.55;
-  g.drawImage(forest[1], PAD[0], PAD[1], GW, GH);
-  g.globalAlpha = 1;
-  /* main roads, faint: drawn whole on their own sheet first so joins and twin carriageways never show darker */
-  const rm = cnv(width, c.height),
-    rg = rm.getContext('2d');
-  lie(rg, area, width, height, top);
-  rg.lineCap = rg.lineJoin = 'round';
-  for (const [extra, col] of [
-    [0.2, '#8d9468'],
-    [0, '#efe6cb'],
-  ])
-    ROADS.forEach((set, k) => {
-      rg.strokeStyle = col;
-      rg.lineWidth = [0.3, 0.42, 0.66][k] + extra;
-      rg.beginPath();
-      for (const p of set) {
-        if (!p.some((q) => on(q[1] - 1, q[1] + 1)) && !on(Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[1])))) continue;
-        p.forEach((q, i) => (i ? rg.lineTo(...q) : rg.moveTo(...q)));
-      }
-      rg.stroke();
-    });
-  g.save();
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.globalAlpha = 0.5;
-  g.drawImage(rm, 0, 0);
-  g.restore();
-  rm.width = rm.height = 0;
-  await turn();
-  /* village greens: mown stripes, a daisy edge and a pale path round them */
-  for (const v of W.greens)
-    for (const r of v.rings) {
-      const b = box(r);
-      if (!on(b[1] - 1, b[3] + 1)) continue;
-      g.lineJoin = 'round';
-      for (const [wd, c] of [
-        [1.5, 'rgba(176,201,110,.55)'],
-        [0.62, '#e9dfb8'],
-        [0.3, '#c9d98a'],
-      ]) {
-        g.beginPath();
-        trace(g, r);
-        g.strokeStyle = c;
-        g.lineWidth = wd;
-        g.stroke();
-      }
-      g.save();
-      g.beginPath();
-      trace(g, r);
-      g.fillStyle = '#a9d25c';
-      g.fill();
-      g.clip();
-      g.fillStyle = 'rgba(214,240,140,.6)';
-      g.translate(b[0], b[1]);
-      g.rotate(-0.75);
-      for (let i = -20; i < 30; i += 2) g.fillRect(-20, i * 0.42, 60, 0.42);
-      g.restore();
-    }
+  if (!only) await country(W, g, { area, width, height, top, tall: c.height, forest, on, turn });
   for (const t of near) await streets(g, W, t, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn });
   /* ponds */
   g.lineJoin = 'round';

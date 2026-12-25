@@ -105,7 +105,11 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
   /* every garden, in greens of its own */
   const greens = ['#ccd79a', '#bdd083', '#d5d9a8', '#b4c97b'].map((c) => [c, []]);
   for (let i = 0; i < h.n; i++) if (on(h.y[i] - 0.4, h.y[i] + 0.4) && h.x[i] > sides[0] - 0.4 && h.x[i] < sides[1] + 0.4) greens[Math.floor(rnd(h.y[i], h.x[i]) * 4)][1].push(i);
-  for (const o of areas) if (UNDER.includes(o.kind)) paint(o);
+  for (const o of areas)
+    if (UNDER.includes(o.kind)) {
+      paint(o);
+      await turn();
+    }
   await turn();
   for (const [colour, list] of greens) {
     g.fillStyle = colour;
@@ -122,6 +126,7 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
       g.closePath();
     }
     g.fill();
+    await turn();
   }
   await turn();
   /* the forest, a little ragged at its edge, and lighter there */
@@ -137,29 +142,34 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
     ring(r);
     g.fill();
   }
-  for (const o of areas) if (!UNDER.includes(o.kind) && o.kind !== WOOD) paint(o);
+  for (const o of areas)
+    if (!UNDER.includes(o.kind) && o.kind !== WOOD) {
+      paint(o);
+      await turn();
+    }
   await turn();
 
   /* ---------- the ways ---------- */
-  const draw = (kinds, colour, extra) => {
+  const draw = async (kinds, colour, extra) => {
     for (const k of kinds) {
       g.beginPath();
       for (const v of ways) if (v.kind === k && seen(v.box, 0.3)) v.p.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
       g.strokeStyle = colour[k] || colour;
       g.lineWidth = wide(k, ppu) + extra;
       g.stroke();
+      await turn();
     }
   };
-  draw([7], '#cfdcae', 0.03);
-  draw([7], STREAM, 0);
+  await draw([7], '#cfdcae', 0.03);
+  await draw([7], STREAM, 0);
   g.globalAlpha = 0.75;
-  draw([6], SAND, 0);
+  await draw([6], SAND, 0);
   g.globalAlpha = 1;
   const rim = Math.max(0.018, 1.1 / ppu);
-  draw([5], EDGE, rim * 0.5);
-  draw([5], ROAD, 0);
-  draw([4, 3, 2, 1, 0], EDGE, rim);
-  draw([4, 3, 2, 1, 0], ROAD, 0);
+  await draw([5], EDGE, rim * 0.5);
+  await draw([5], ROAD, 0);
+  await draw([4, 3, 2, 1, 0], EDGE, rim);
+  await draw([4, 3, 2, 1, 0], ROAD, 0);
   await turn();
   /* a line down the middle, once there is room for one */
   if (wide(1, ppu) * px > 11) {
@@ -201,9 +211,16 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
   /* ---------- what falls on it: the shadows of the houses and the trees as they are drawn from this far off ---------- */
   const gap = houseGap(px);
   const out = [0, 0, 0, 0];
+  /* a few hundred at a time */
+  const some = async () => {
+    g.fill();
+    await turn();
+    g.beginPath();
+  };
   g.fillStyle = 'rgba(38,46,30,.4)';
   g.beginPath();
   for (let i = 0; i < h.n && h.gap[i] >= gap; i++) {
+    if (i % 400 === 399) await some();
     if (!on(h.y[i] - 1, h.y[i] + 1) || h.x[i] < sides[0] - 1 || h.x[i] > sides[1] + 1) continue;
     drawn(h.long[i], h.short[i], h.from[i] - h.an[i], h.off[i], h.road[i], gap, ppu, out);
     const tall = 0.055 * out[3];
@@ -226,6 +243,7 @@ export async function town(g, W, t, { on, sides, ppu, px, slim, turn }) {
   g.fillStyle = 'rgba(22,40,20,.3)';
   g.beginPath();
   for (let i = 0; i < w.n; i++) {
+    if (i % 400 === 399) await some();
     if (w.gap[i] < apart || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
     const [x, y] = [w.x[i] + r * 0.42, w.y[i]];
     g.moveTo(x + r, y);
