@@ -271,6 +271,11 @@ export async function create(host) {
       if (goes) touched();
       return goes;
     },
+    /* its buildings with these links hop */
+    hop(links) {
+      map.hop(links);
+      touched();
+    },
     hit: (x, y) => map.hit(x, y),
     hover(x, y) {
       if (map.hover(x, y)) touched();

@@ -1018,7 +1018,7 @@ function drawFrame() {
   // Wholly hidden under the 3D Places map: nothing here would be seen. The panel's footprint is still read afresh.
   if (typeof placesMapCovering === "function" && placesMapCovering()) {
     if (typeof dropFrameOverlapRect === "function") dropFrameOverlapRect();
-    if (placesMapPinned()) drawRaisedTownPins();
+    if (placesMapPinsOver()) drawRaisedTownPins();
     return;
   }
   if (typeof prepareCanvasForDraw === "function") prepareCanvasForDraw();
@@ -1127,7 +1127,7 @@ function drawFrame() {
 function drawOverlay() {
   // The ahead view is about to be entered or left, which only a full draw does (syncAheadView): what is painted stays up for
   // that one frame rather than the pins of a view the map is not in.
-  if (typeof placesMapPinned === "function" && placesMapPinned()) { drawRaisedTownPins(); return; }
+  if (typeof placesMapPinsOver === "function" && placesMapPinsOver()) { drawRaisedTownPins(); return; }
   if (aheadViewOutOfStep()) { requestDraw(); return; }
   if (typeof placesMapCovering === "function" && placesMapCovering()) return;
   // The compass loop repaints the overlay on its own, outside draw(): that is a painted frame too (tilt.js).
@@ -1149,9 +1149,13 @@ function drawRaisedTownPins() {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(state.canvasMotion.scale, 0, 0, state.canvasMotion.scale, 0, 0);
   ctx.clearRect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
-  drawMapMarkers(ctx, mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
-  drawFilterTransitionPins(ctx, placesMapToScreen);
-  if (filterPinTransitionActive() || placesMapPinsDropping() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
+  const old = placesMapOldPins();
+  if (old) drawMapMarkers(ctx, old.markers, placesMapToScreen, true, { allowSelectionExit: true, markerOpacity: () => old.alpha });
+  if (placesMapPinned()) {
+    drawMapMarkers(ctx, mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
+    drawFilterTransitionPins(ctx, placesMapToScreen);
+  } else if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+  if (filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
 }
 
 function paintOverlay() {

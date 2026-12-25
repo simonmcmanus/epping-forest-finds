@@ -61,6 +61,8 @@ const HOME = 0.7;
 /* nearer to a group of the app's pins, which then take up this share of the width and height that no panel covers */
 const NEARER = 0.6;
 const PARTED = [0.62, 0.5];
+/* how far such a pin stands up from its place, in pixels of the page */
+const PIN = 48;
 /* how far they go down: out of sight with whatever stands on them */
 const DOWN = DEPTH + 1.4;
 /* the names, and the clouds at its edges, take this long to go or come */
@@ -2515,19 +2517,37 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
        as near as it goes already */
     nearer(places) {
       if (!up || !live() || flight || view.dist < nearest0 * 1.06) return false;
-      const on = places.map(([lon, lat]) => xy(lon, lat)).map(([x, z]) => [x, heightOf(up), z]);
+      const high = heightOf(up);
+      const on = places.map(([lon, lat]) => xy(lon, lat));
+      const mid = [0, 1].map((k) => (Math.min(...on.map((q) => q[k])) + Math.max(...on.map((q) => q[k]))) / 2);
+      const [a, m] = [area(), middle()];
       const bend = view.pitch - leans(view.dist, 0);
-      let v = { ...view };
-      /* it leans lower the nearer it is, and how near depends on how low it leans */
-      for (let i = 0; i < 3; i++) {
-        v = fit(on, view.yaw, v.pitch, PARTED);
-        v.dist = clamp(v.dist, nearest0, view.dist * 0.6);
-        v.pitch = leans(v.dist, bend);
+      /* over the middle of them, from this far: how much of its share they take. A pin stands up from its place, so they are a
+         little below the middle of the screen */
+      const over = (dist) => {
+        const v = { ...view, dist, pitch: leans(dist, bend) };
+        const q = floor(a.x + a.w / 2, a.y + a.h / 2 + PIN / 2, v, [0, 0], m, high);
+        v.x += mid[0] - q[0];
+        v.z += mid[1] - q[1];
+        aim(probe, v, m);
+        const at = on.map(([x, z]) => pr(x, high, z, probe));
+        const [w, h] = [0, 1].map((k) => Math.max(...at.map((p) => p[k])) - Math.min(...at.map((p) => p[k])));
+        return { v, takes: Math.max(w / (a.w * PARTED[0]), h / (a.h * PARTED[1])) };
+      };
+      let [near, far] = [nearest0, Math.max(nearest0, view.dist * 0.6)];
+      for (let i = 0; i < 14; i++) {
+        const half = Math.sqrt(near * far);
+        if (over(half).takes > 1) near = half;
+        else far = half;
       }
       grip.clear();
-      Object.assign(to, v);
+      Object.assign(to, over(far).v);
       fly(NEARER);
       return true;
+    },
+    /* the raised town's buildings with these links hop: what was chosen is one of them */
+    hop(links) {
+      if (!calm()) for (const m of W.marks) if (m.town === up && links.includes(m.link)) m.speed += S.markKick;
     },
     /* off the screen, over the app's own next move. `link` is the page being opened: its building shrinks towards its pin */
     hide({ link } = {}) {
