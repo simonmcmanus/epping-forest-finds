@@ -176,6 +176,7 @@ test.describe("Choosing your leaderboard name in Settings", () => {
   test("snapshot: settings leaderboard name, with the name testers see", async ({ page }) => {
     await openName(page);
     await expect(nameSection(page)).toContainText("Other testers see you as Priya");
+    await expect(page.locator("h3.settings-section-title").filter({ visible: true }).nth(1)).toHaveText("Leaderboard name");
     await expect(nameField(page)).toHaveValue("Priya");
     await expect(nameField(page)).toHaveAttribute("placeholder", DEFAULT_NAME);
     await nameShot(page, "settings-name.png");
