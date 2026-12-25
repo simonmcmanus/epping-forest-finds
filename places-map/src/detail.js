@@ -241,7 +241,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
         (async () => {
           const answer = await fetch(`${base}towns/${t.slug}.bin`);
           const buffer = answer.ok ? await answer.arrayBuffer() : new ArrayBuffer(0);
-          await turn();
+          await turn.along();
           t.plan = unpack(buffer);
           return t.plan;
         })()
@@ -254,8 +254,8 @@ export function details({ art, groups, base, night, dusk, turn }) {
     return asked.get(t);
   }
 
-  /* everything that stands on it, not yet to be seen. Resolves once it is in the scene */
-  async function build(t) {
+  /* everything that stands on it, not yet to be seen. Resolves once it is in the scene. `turn`: the pace it is made at */
+  async function build(t, turn) {
     if (t.fine || !t.plan) return;
     const { homes: h, trees: w, shapes, ways } = t.plan;
     const shared = { gap: { value: 0.3 }, edge: { value: new T.Vector4() }, come: { value: 0 }, hub: { value: new T.Vector2(...t.c) }, dusk };
@@ -283,7 +283,7 @@ export function details({ art, groups, base, night, dusk, turn }) {
       items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(x + 3, y) * 0.22, gap: w.gap[i] });
       if (i % 1000 === 999) await turn();
     }
-    const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, spread: t.meadows });
+    const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, spread: t.meadows, hub: t.c });
     trees.renderOrder = 2;
     await turn();
     const lit = await lamps(ways, t.poly, { dusk, come: { value: 0 }, size: { value: 8 } }, turn);
@@ -310,6 +310,16 @@ export function details({ art, groups, base, night, dusk, turn }) {
   return {
     load,
     build,
+    /* One of each thing that a town is made of, never seen, for the graphics card to make their shaders by. They stay: it
+       keeps a shader for as long as something uses it */
+    async samples(like) {
+      const one = (n, keys) => ({ n, ...Object.fromEntries(keys.map((k) => [k, new Float32Array(n).fill(0.1)])) });
+      const [x, y] = like.c;
+      const p = [[x, y], [x + 0.1, y], [x + 0.1, y + 0.1]];
+      const t = { ...like, fine: null, plan: { homes: { ...one(1, ['x', 'y', 'long', 'short', 'an', 'gap', 'from', 'off']), kind: [0], levels: [2], road: [1] }, trees: { ...one(1, ['x', 'y', 'gap']), kind: [0], wood: [0] }, shapes: [{ p, kind: 0, levels: 2 }], ways: [] } };
+      await build(t, turn);
+      return ['homes', 'large', 'trees', 'lit'].map((k) => t.fine[k]);
+    },
     /* `there`, 0 to 1, how much of it is, `ppu` pixels of the page to a map unit, `dpr` pixels of the scene to one of those */
     show(t, { there, ppu, dpr, lean, tall, breeze }) {
       const f = t.fine;
@@ -327,7 +337,8 @@ export function details({ art, groups, base, night, dusk, turn }) {
       f.homes.scale.y = tall;
       f.large.scale.y = Math.max(0.001, tall * smooth(0.1, 0.7, there) * (1.1 + Math.min(1.1, 7 / ppu)));
       const u = f.trees.material.uniforms;
-      u.grow.value = smooth(0, 0.8, there) * tall;
+      u.grow.value = tall;
+      u.come.value = there;
       u.apart.value = apart;
       u.bulk.value = treeSize(apart);
       u.lean.value = lean;

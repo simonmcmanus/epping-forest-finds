@@ -15,10 +15,10 @@ export const brushes = async (W, turn) => ({
    turn() lets the page have the main thread back. `ppu` is given for one that is to be seen from near, and is how many
    pixels of the page a map unit has there: towns whose streets have been fetched then get them (streets.js). `only`: the
    one such town that it is for, and nothing of what is round it is painted */
-export async function ground(W, { area, scale, brush, turn, ppu = 0, giant = 1, slim = 1, only }, put) {
+export async function ground(W, { area, scale, brush, turn, ppu = 0, giant = 1, slim = 1, only, deepest = 260 }, put) {
   const width = Math.round((area[2] - area[0]) * scale);
   const height = Math.round((area[3] - area[1]) * scale);
-  const deep = Math.ceil(Math.min(height, 260));
+  const deep = Math.ceil(Math.min(height, deepest));
   for (let top = 0; top < height; top += deep) {
     const c = cnv(width, Math.min(deep, height - top));
     await strip(W, { c, top, area, height, brush, turn, scale, ppu, giant, slim, only });

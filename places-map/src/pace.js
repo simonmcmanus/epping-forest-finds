@@ -1,6 +1,9 @@
 /* Sharing the main thread. The map is made in short pieces: turn() is awaited between them and, once a piece has run
    long enough, hands the page back before the next. Nothing is made while the page is busy with a move or a touch. */
 const PIECE = 6;
+/* What a move is waiting for is made during it, one piece after each frame has been drawn: as long as is left of the frame,
+   and never less than the second of these */
+const WITHIN = [11, 2.5];
 
 /* the app went away (or the map did) while something was being made */
 export const GONE = new Error('The 3D map has gone');
@@ -15,14 +18,25 @@ export function pacer({ busy, gone }) {
       port.port2.postMessage(0);
     });
   const frame = () => new Promise((done) => requestAnimationFrame(done));
+  let until = 0;
   let from = performance.now();
   /* turn(true) always waits for the next frame: for one step that is heavy by itself, such as an upload */
-  return async function turn(whole = false) {
+  async function turn(whole = false) {
     if (!whole && performance.now() - from < PIECE) return;
     if (whole) await frame();
     await task();
     while (!gone() && busy()) await new Promise((done) => setTimeout(done, 50));
     if (gone()) throw GONE;
     from = performance.now();
+  }
+  turn.along = async (whole = false) => {
+    if (!busy()) return turn(whole);
+    if (!whole && performance.now() < until) return;
+    const at = await frame();
+    await task();
+    if (gone()) throw GONE;
+    from = performance.now();
+    until = Math.max(at + WITHIN[0], from + WITHIN[1]);
   };
+  return turn;
 }
