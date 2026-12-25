@@ -9,6 +9,7 @@ import android.app.AlarmManager;
 import android.app.Application;
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.location.Location;
@@ -130,6 +131,7 @@ public class LockScreenTest {
 
     @Test
     public void theHomeScreenWidgetMovesOnlyAfterTenMetresOrAMinute() {
+        Shadows.shadowOf(AppWidgetManager.getInstance(app)).createWidget(ForestWidgetProvider.class, R.layout.widget_loading);
         startNearby();
         fix(51.66);
         assertEquals(51.66, StateStore.fix(app).lat, 1e-7);
@@ -141,6 +143,15 @@ public class LockScreenTest {
         later = 61_000;
         fix(51.6601);
         assertTrue("an unmoved phone is still live", StateStore.fix(app).at - before >= 60_000);
+    }
+
+    @Test
+    public void withNoHomeScreenWidgetTheLockScreenKeepsNoPosition() {
+        startNearby();
+        fix(51.66);
+        later = 61_000;
+        fix(51.6601);
+        assertNull(StateStore.fix(app));
     }
 
     @Test

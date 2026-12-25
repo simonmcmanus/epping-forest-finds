@@ -109,6 +109,13 @@ async function startFollowing(page) {
 }
 
 test.describe("a walk on the iPhone lock screen", () => {
+  test("the Android app's question says the home screen widget keeps the last position", async ({ page }) => {
+    await openWalkPage(page, { platform: "android" });
+    await startButton(page).click();
+    await expect(sheet(page)).toContainText("Your location is used only on your phone, only while a walk is running. It isn't sent. If you use the home screen widget, it keeps your last position.");
+    await expect(sheet(page)).not.toContainText("saved");
+  });
+
   test("the first Start asks once; saying yes follows the walk and the row can turn it off and on", async ({ page }) => {
     await openWalkPage(page);
     await expect(row(page)).toContainText("On your lock screen");

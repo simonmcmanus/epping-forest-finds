@@ -40,7 +40,8 @@ import uk.eppingforestfinds.core.WalkSession;
 /**
  * Follows a walk, or what is near, on the lock screen (spec/spec-native.md "Lock screen on Android"): the Android half of
  * ForestWalkController.swift and ForestNearbyController.swift, with one notification between them. Location runs only while a
- * card is up. No position is sent; only the last one is kept, on the phone, for the widget. Use on the main thread.
+ * card is up. No position is sent; with a home screen widget placed, the last one is kept on the phone for it, and
+ * otherwise none is. Use on the main thread.
  */
 final class LockScreenController {
     /** How a start ended. */
@@ -467,8 +468,11 @@ final class LockScreenController {
         if (widgetFix == null || next.metresTo(widgetFix.lat, widgetFix.lon) >= WIDGET_MOVE_METRES
                 || next.at - widgetFix.at >= WIDGET_REFRESH_MS) {
             widgetFix = next;
-            StateStore.saveFix(app, next.lat, next.lon, next.accuracy, next.at, true);
-            ForestWidgetProvider.updateAll(app);
+            // With no widget there is nothing to keep it for.
+            if (ForestWidgetProvider.widgets(app).length > 0) {
+                StateStore.saveFix(app, next.lat, next.lon, next.accuracy, next.at, true);
+                ForestWidgetProvider.updateAll(app);
+            }
         }
         boolean alert = false;
         if (following() && walk.onFix(next, now)) {

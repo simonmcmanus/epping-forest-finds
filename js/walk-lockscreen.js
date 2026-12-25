@@ -66,6 +66,12 @@ function walkLockRedraw(pressed = false) {
   if (button) button.focus({ preventScroll: true });
 }
 
+// Android's home screen widget keeps the phone's last position while a card is up, so the questions there say so.
+function lockScreenPrivacyText(text, android = text) {
+  if (typeof Native === "undefined" || Native.platform !== "android") return text;
+  return `${android} If you use the home screen widget, it keeps your last position.`;
+}
+
 // The one-time question both lock-screen cards ask (this walk's and the nearby one): yes, or Not now / close.
 function openLockScreenSheet({ id, title: titleText, body: bodyText, small: smallText }, answer) {
   if (document.getElementById(id)) return;
@@ -105,7 +111,10 @@ function openWalkLockSheet(answer) {
     id: WALK_LOCK_SHEET_ID,
     title: "Follow this walk on your lock screen?",
     body: "See your next stop, how far it is and your coins while your phone is locked.",
-    small: "Your location is used only on your phone, only while a walk is running. It isn't saved or sent.",
+    small: lockScreenPrivacyText(
+      "Your location is used only on your phone, only while a walk is running. It isn't saved or sent.",
+      "Your location is used only on your phone, only while a walk is running. It isn't sent.",
+    ),
   }, answer);
 }
 

@@ -114,7 +114,7 @@ function nearbyLockMaybeAsk() {
     id: NEARBY_LOCK_SHEET_ID,
     title: "Show what is near you on your lock screen?",
     body: "See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.",
-    small: "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
+    small: lockScreenPrivacyText("Location stays on for up to 3 hours. The card sends it only when you verify a tree."),
   }, (accepted) => {
     if (accepted) nearbyLockStart();
     else nearbyLockStore({ choice: "off" });
