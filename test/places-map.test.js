@@ -196,6 +196,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     openTownChip: (href, chip) => { calls.push(["chip", href, chip]); context.goTo(href); context.state.overviewFilters = [chip]; },
     placePagePath: (item) => (item.findSlug ? `/find/${item.findSlug}/` : null),
     placeHashKey: (item) => `id:${item.id}`,
+    SELECTION_ROUTES: [{ type: "landmark", toKey: (item) => `id:${item.id}` }, { type: "tree", toKey: (item) => `r${item.recordNumber}` }, { type: "town-tree", toKey: (item) => item.id }, { type: "addedtree", toKey: (item) => item.tag }],
     cowKey: (cow) => (cow.serialNo ? `cow:${cow.serialNo}` : `cow:@${cow.latitude.toFixed(5)},${cow.longitude.toFixed(5)}`),
     setting,
     searching: false,
@@ -556,8 +557,17 @@ test("a town's Nearby tab is the 2D map with its small buildings with everything
   assert.equal(app.stage.dataset.mode, "town");
   assert.equal(app.run("placesMapPinned()"), true);
   await app.land();
-  // What is lines, areas or thousands on the ground is for the 2D map alone.
-  for (const key of ["trees", "walks", "waymarked_trails", "ponds_streams"]) {
+  // Trees and water have their pins on the town like any other places.
+  const stood = app.moved().length;
+  for (const key of ["trees", "ponds_streams"]) {
+    app.context.state.overviewFilters = [key];
+    await app.settle();
+    assert.equal(app.moved().length, stood, key);
+    assert.equal(app.stage.dataset.mode, "town", key);
+    assert.equal(app.run("placesMapPinned()"), true, key);
+  }
+  // What is lines on the ground is for the 2D map alone.
+  for (const key of ["walks", "waymarked_trails"]) {
     app.context.state.overviewFilters = [key, "cafes"];
     await app.settle();
     assert.deepEqual(app.moved().at(-1), ["drop", {}], key);
@@ -680,9 +690,27 @@ test("a place opened from a raised town keeps it, with its own pin alone, and Ba
   assert.equal(app.run("placesMapPinned()"), true);
 });
 
-test("a place opened from the 2D map stays on it, and so does a tree or a cow opened from a raised town", async () => {
+test("a tree opened from a raised town keeps it, with its own pin, whether it is of the register, the town's or one that was added", async () => {
+  const at = { longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+  for (const [type, item, key] of [["tree", { ...at, recordNumber: 7 }, "tree:r7"], ["town-tree", { ...at, id: "l-3" }, "town-tree:l-3"], ["addedtree", { ...at, tag: "a9" }, "addedtree:a9"]]) {
+    const app = harness();
+    await app.show("/places/loughton/");
+    await app.land();
+    app.context.goTo("/nearby#tree=r7");
+    app.context.state.selected = { type, item };
+    app.context.state.selectionTransition = { startedAt: 5 };
+    await app.settle();
+    assert.equal(app.run("placesMapScreen()"), `place:loughton:${key}`);
+    assert.equal(app.stage.dataset.mode, "place", type);
+    assert.equal(app.stage.marked.has("data-pins"), true, type);
+    assert.deepEqual(app.moved().at(-1).slice(0, 1), ["visit"], type);
+    assert.equal(app.calls.some(([name]) => name === "drop"), false, type);
+  }
+});
+
+test("a place or a tree opened from the 2D map stays on it, and so does a cow opened from a raised town", async () => {
   const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
-  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/nearby/", "landmark", "hide"], ["/places/loughton/", "cow", "drop"], ["/places/loughton/", "tree", "drop"]]) {
+  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/nearby/", "landmark", "hide"], ["/nearby", "tree", null], ["/places/loughton/nearby/", "tree", "hide"], ["/places/loughton/", "cow", "drop"]]) {
     const app = harness();
     await app.show(from);
     await app.land();
@@ -902,16 +930,35 @@ test("a town with no move back still ends on the forest", async () => {
   assert.deepEqual(app.moved().at(-1), ["open", { animate: false }]);
 });
 
+// Search with something found, which is on the 2D map.
+const find = (app) => { Object.assign(app.context.state, { searchScreenOpen: true, searchHighlightResults: [{}] }); return app.show("/nearby/search"); };
+
 test("any other way out of a town page fades the 3D map off", async () => {
-  for (const url of ["/nearby/search"]) {
+  const app = harness();
+  await app.show("/places/loughton/");
+  await find(app);
+  assert.equal(app.stage.dataset.mode, "leaving");
+  assert.deepEqual(app.moved().at(-1), ["hide", {}]);
+  assert.equal(app.calls.some(([name]) => name === "leave"), false);
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+});
+
+test("an empty Search opened over a raised town leaves it there with its pins, and coming back finds it as it was", async () => {
+  for (const url of ["/places/loughton/", "/places/loughton/pubs/"]) {
     const app = harness();
-    await app.show("/places/loughton/");
+    app.context.markers = [{ items: [{ id: 1 }], worldPt: { x: 1, y: 1 }, screenPt: { x: 0, y: 0 } }];
     await app.show(url);
-    assert.equal(app.stage.dataset.mode, "leaving", url);
-    assert.deepEqual(app.moved().at(-1), ["hide", {}], url);
-    assert.equal(app.calls.some(([name]) => name === "leave"), false, url);
     await app.land();
-    assert.equal(app.stage.dataset.mode, "hidden", url);
+    const before = app.moved();
+    const pinned = app.run("placesMapPinned()");
+    await app.show("/nearby/search");
+    assert.equal(app.stage.dataset.mode, "town", url);
+    assert.equal(app.run("placesMapPinned()"), pinned, url);
+    assert.equal(app.run("placesMapPinsBehind()"), false, url);
+    await app.show(url);
+    assert.equal(app.run("placesMapPinned()"), pinned, url);
+    assert.deepEqual(app.moved(), before, url);
   }
 });
 
@@ -930,7 +977,7 @@ test("Back and Forward in quick succession end on the screen the app is on", asy
 test("a town page left and come back to before the fade is over stays up", async () => {
   const app = harness();
   await app.show("/places/loughton/");
-  await app.show("/nearby/search");
+  await find(app);
   await app.show("/places/loughton/");
   await app.land();
   assert.equal(app.stage.dataset.mode, "town");
@@ -954,9 +1001,10 @@ test("on a town's map a tap on a monument opens it, its 2D pin is not drawn, and
 
 test("what is tapped on a raised town opens as its own page, and its trees as the town's trees", async () => {
   for (const [what, call, move] of [
-    [{ kind: "place", link: "/find/hall/" }, ["navigate", "/find/hall/"], { link: "/find/hall/" }],
-    [{ kind: "cow", serial: "C 1" }, ["navigate", "/nearby#cow=C%201"], {}],
-    [{ kind: "trees" }, ["chip", "/places/loughton/nearby/", "trees"], {}],
+    [{ kind: "place", link: "/find/hall/" }, ["navigate", "/find/hall/"], ["drop", { link: "/find/hall/" }]],
+    [{ kind: "cow", serial: "C 1" }, ["navigate", "/nearby#cow=C%201"], ["drop", {}]],
+    // Their pins come on to the town, which stays where it is.
+    [{ kind: "trees" }, ["chip", "/places/loughton/nearby/", "trees"], ["enter", { slug: "loughton" }]],
   ]) {
     const app = harness();
     await app.show("/places/loughton/");
@@ -964,7 +1012,7 @@ test("what is tapped on a raised town opens as its own page, and its trees as th
     app.host().onOpen({ slug: "loughton", ...what });
     await app.settle();
     assert.deepEqual(app.calls.filter(([name]) => ["haptic", "navigate", "chip"].includes(name)), [["haptic", "select"], call]);
-    assert.deepEqual(app.moved().at(-1), ["drop", move]);
+    assert.deepEqual(app.moved().at(-1), move);
   }
 });
 
@@ -1180,6 +1228,32 @@ for (const [why, options, most] of [
     assert.deepEqual(app.context.downloads, []);
   });
 }
+
+test("a script that does not arrive is asked for once, and once more when the signal is back", async () => {
+  const app = harness();
+  app.context.PlacesMap3d = undefined;
+  let asked = 0;
+  app.context.document.head.appendChild = (el) => {
+    if (el.rel === "preload") return;
+    asked += 1;
+    el.parent = { children: [el] };
+    queueMicrotask(() => el.onerror());
+  };
+  // The early request of a page that opens on Places, which has failed before the app is there to ask.
+  app.context.goTo("/places/");
+  app.run("placesMapAsk()");
+  for (let i = 0; i < 6; i += 1) await tick();
+  assert.equal(asked, 1);
+  await app.settle();
+  await app.land();
+  await app.show("/places/loughton/");
+  await app.show("/places/");
+  assert.equal(asked, 1);
+  assert.equal(app.stage.dataset.mode, "hidden");
+  app.uses("online");
+  await app.settle();
+  assert.equal(asked, 2);
+});
 
 test("once what Places begins on has been fetched ahead, the app is not woken for it again", async () => {
   const app = harness();

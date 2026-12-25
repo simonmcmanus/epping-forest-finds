@@ -581,6 +581,8 @@ globalThis.__forestFindsTest = {
   clusterTapStats,
   expandedClusterMinScale,
   groupMapMarkers,
+  crowdField,
+  groupCrowd,
   exitClusterExpansion,
   findTreeByHashKey,
   treeDisplayName,
@@ -1314,7 +1316,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/places-map.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/places-map.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -1693,6 +1695,65 @@ const loneWidth = () => {
   const [face] = app.markerPaintedRects(0, 0, 1, app.pixelRatio(), app.mapEmojiScale());
   return face.right - face.left;
 };
+
+// A town's thousands of trees on the raised 3D town (groupCrowd): seen here from straight above, `scale` pixels to a map unit, moved by `x` and `y`.
+const crowdTrees = (count, spread, seed = 7) => {
+  const next = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  return Array.from({ length: count }, (_, i) => ({ id: `t${i}`, commonName: "Oak", longitude: next() * spread, latitude: next() * spread, point: { x: i, y: 0 } }));
+};
+const crowdOf = (trees, rest = {}) => app.crowdField({ tree: new Set(trees), ...rest }, (places) => Float64Array.from(places.flat()));
+const crowdView = ({ scale, x = 0, y = 0, nearer = 10, width = 390, height = 400 }) => ({
+  scale, lean: 1, nearer, lone: app.mapEmojiScale(), width, height,
+  spread: (at, out) => { for (let i = 0; i < at.length; i += 2) { out[i] = at[i] * scale + x; out[i + 1] = at[i + 1] * scale + y; } return out; },
+});
+const crowdFaces = (field, groups, view) => groups.map((group) => {
+  const [x, y] = view.spread(field.land.slice(group.anchor * 2, group.anchor * 2 + 2), [0, 0]);
+  return { count: group.members.length, x, y, rects: app.markerPaintedRects(x, y, group.members.length, 1, group.members.length > 1 ? 1 : view.lone) };
+});
+
+test("thousands of trees on the raised town are all in one group each, and no face lies over another, from all of the town to one street", () => {
+  const trees = crowdTrees(6000, 40);
+  const field = crowdOf(trees);
+  for (const scale of [6, 9, 20, 48, 130, 300]) {
+    const view = crowdView({ scale, x: scale > 9 ? -20 * scale : 0, y: scale > 9 ? -20 * scale : 0, nearer: 300 / scale });
+    const { groups } = app.groupCrowd(field, view);
+    const members = groups.flatMap((group) => group.members);
+    assert.equal(new Set(members).size, members.length, `no tree is counted twice at ${scale}`);
+    if (scale <= 9) assert.equal(members.length, trees.length, "with all of the town in view the numbers add up to all of its trees");
+    const faces = crowdFaces(field, groups, view);
+    faces.forEach((a, i) => faces.slice(i + 1).forEach((b) => {
+      const deep = Math.max(...a.rects.flatMap((p) => b.rects.map((q) => Math.min(Math.min(p.right, q.right) - Math.max(p.left, q.left), Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)))));
+      assert.ok(deep <= 2.01, `faces of ${a.count} and ${b.count} overlap by ${deep} at ${scale}`);
+    }));
+    // Each group stands on one of its own trees.
+    for (const group of groups) assert.ok(group.members.includes(group.anchor));
+  }
+});
+
+test("a group of trees on the raised town keeps its number and its tree wherever the map is moved to", () => {
+  const field = crowdOf(crowdTrees(6000, 40));
+  const told = (view, step) => {
+    const { groups, step: now } = app.groupCrowd(field, view, step);
+    return { step: now, faces: crowdFaces(field, groups, view).map((face, i) => ({ ...face, tree: groups[i].anchor })) };
+  };
+  const first = told(crowdView({ scale: 48, x: -800, y: -800 }));
+  const seen = (face) => face.x > 80 && face.x < 310 && face.y > 120 && face.y < 340;
+  const shown = first.faces.filter(seen);
+  assert.ok(shown.length > 3);
+  for (const [dx, dy] of [[90, 0], [-120, 60], [40, -110]]) {
+    const then = told(crowdView({ scale: 48, x: -800 + dx, y: -800 + dy }), first.step);
+    const still = shown.filter((face) => then.faces.some((other) => other.tree === face.tree && other.count === face.count));
+    assert.equal(still.length, shown.length, `moved by ${dx}, ${dy}`);
+  }
+});
+
+test("on the raised town trees that stand apart are pins of their own, those that touch are one group, and a pub that is clear of them stays by itself", () => {
+  const at = (id, x, y) => ({ id, commonName: "Oak", longitude: x, latitude: y, point: { x, y } });
+  const pub = { ...at("pub", 3, 1), category: "pub" };
+  const field = crowdOf([at("a", 1, 1), at("b", 1.02, 1.01), at("c", 1.8, 2.4)], { landmark: new Set([pub]) });
+  const { groups } = app.groupCrowd(field, crowdView({ scale: 100, nearer: 1 }));
+  assert.equal(groups.map((group) => group.members.map((i) => field.items[i].id).sort().join("+")).sort().join(" "), "a+b c pub");
+});
 
 test("two lone pins merge only once their painted pins overlap by more than the overlap threshold", () => {
   const w = loneWidth(), t = markerOverlapThreshold();

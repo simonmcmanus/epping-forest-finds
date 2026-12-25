@@ -274,6 +274,12 @@ export async function create(given) {
     /* where a [lon, lat] is on the screen now, [x, y] in the page's pixels, on the land as high as it stands. The app draws its
        pins there, after each `host.onMoved()` */
     place: (lon, lat) => map.place(lon, lat),
+    /* the same for thousands of places at once: where they are on the land, and that on the screen; and how the town is seen now */
+    flat: (places) => map.flat(places),
+    spread: (at, out) => map.spread(at, out),
+    get lens() {
+      return map.lens;
+    },
     /* how much of the app's map has come up through the paint on the way into it, 0 to 1: its pins come after that */
     get melted() {
       return dead ? 1 : map.melted;

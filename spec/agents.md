@@ -184,6 +184,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/points-currency.js` — the one place for the name ("coin") and icon of the points currency; loaded before `community.js`
 - `js/haptics.js` — the one shared haptic helper (`appHaptic`); loaded before `community.js`
 - `js/arrival.js` — arrival moment rules, the arrival line and the one-shot celebration (pin hop, ripple, leaves). Loaded after `points-hud.js`, before `app.js`
+- `js/community-leaderboard.js` — the beta testers' leaderboard section on the Community screen (fetch, states, redraw of that section only). Loaded after `community.js`
 - `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (the leaf pop and the treasure coin, then the count-up); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
 - `js/sunset.js` — the Nearby sunset line: `sunsetTime` (standard solar calculation for the Forest centre) and `sunsetLineText`; pure. Loaded after `arrival.js`, before `adventure.js`
 - `js/badge-moment.js` — the new-badge and rank-up card: the pure `badgeMomentStep` decision, the per-account record of what was celebrated, the modal card, share and confetti (its own burst plan, in the points HUD's piece look). Loaded after `points-hud.js`, before `app.js`
