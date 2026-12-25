@@ -8,7 +8,7 @@
 // account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
 // device, the reward records (`validations`), its paid-coin ledger entries (and a `deleted-coins/<device>` tombstone that stops a rebuild under way, or started moments later, from paying it again), and the device's entry in its score shard. The snapshot is then
 // rebuilt, so the overlay and scores no longer include it. With `includeAccount`, the name on each beta invite the account
-// used is removed too; the invite stays used and access is unchanged.
+// used, and any leaderboard name they chose, is removed too; the invite stays used and access is unchanged.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
 // hold no device id (only an opaque reporter reference), but their text is the person's. An issue is not
@@ -137,7 +137,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   // Its beta code tries are under the same HMAC, behind a `beta-try-` prefix (lib/beta-access.js, takeTry).
   if (includeAccount && account) {
     const hash = dailyKeyHash(account);
-    for (const prefix of [`accounts/${hash}-`, `accounts/beta-try-${hash}-`]) {
+    for (const prefix of [`accounts/${hash}-`, `accounts/beta-try-${hash}-`, `accounts/beta-name-${hash}-`]) {
       for (const key of await listAll(store, prefix)) { await store.delete(key); summary.counters += 1; }
     }
   }
@@ -275,7 +275,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
         if (aliases[i] && merged.has(aliases[i].to) && !merged.has(from)) { merged.add(from); grew = true; }
       }
     }
-    // The names on their beta invites, while the aliases still say which logins were theirs.
+    // Their chosen name and the names on their beta invites, while the aliases still say which logins were theirs.
     summary.invites = await eraseBetaNames(store, merged);
     if (!holdOwn) {
       for (const [i, key] of aliasKeys.entries()) if (aliases[i] && merged.has(aliases[i].to)) await store.delete(key);

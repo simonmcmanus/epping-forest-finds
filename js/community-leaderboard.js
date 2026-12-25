@@ -44,7 +44,7 @@ function communityLeaderboardHtml() {
   const kept = communityIdentityConfirmed && communityLeaderboardKept && communityLeaderboardKept.account === communityLeaderboardAccount();
   return `<section class="settings-section community-reports community-leaderboard" id="communityLeaderboard" aria-labelledby="communityLeaderboardHeading"${kept ? "" : " hidden"}>
       <h3 class="settings-section-title" id="communityLeaderboardHeading" tabindex="-1">Leaderboard</h3>
-      <p class="community-board-about">Only beta testers can see this. Updated about every hour.</p>
+      <p class="community-board-about">Only beta testers can see this. Updated about every hour. <button type="button" class="inline-text-button" data-action="community-name-edit">Change your name</button></p>
       <div data-leaderboard="body" aria-live="polite">${kept ? communityLeaderboardBodyHtml("ready") : ""}</div>
     </section>`;
 }
@@ -62,6 +62,7 @@ function communityLeaderboardPaint(state) {
 
 // Signed out, another account, or no longer a member: nothing of the last list stays in memory or on screen.
 function communityLeaderboardClear() {
+  communityNameClear();
   communityLeaderboardKept = null;
   communityLeaderboardSeq += 1;
   const host = document.getElementById("communityLeaderboard");
@@ -100,6 +101,185 @@ async function communityLeaderboardLoad() {
   communityLeaderboardPaint("ready");
 }
 
+// --- Your name on the board, in Settings ------------------------------------------------------------------------------
+// Kept in memory only, for the account it was read for. `draft` is what has been typed and not saved, so leaving
+// Settings or a failed save never loses it.
+const COMMUNITY_NAME_URL = "/api/community/name";
+const COMMUNITY_NAME_SAVE_FAILED = "Couldn't save your name just now. Try again.";
+let communityName = null; // { account, data: { name, shown, fallback } | null, draft, busy, note, invalid }
+let communityNameSeq = 0;
+let communityNameFocusWanted = false;
+
+// Part of the Settings screen's markup: hidden until communityNameSync knows a beta member is signed in.
+function settingsBoardNameHtml() {
+  return `<section class="settings-section" id="settingsBoardName" aria-labelledby="settingsBoardNameHeading" hidden>
+      <h3 class="settings-section-title" id="settingsBoardNameHeading" tabindex="-1">Leaderboard name</h3>
+      <form id="settingsBoardNameForm" class="settings-board-name" novalidate hidden>
+        <p class="settings-description">Other testers see you as <strong data-name="shown"></strong>.</p>
+        <label class="settings-label" for="settingsBoardNameInput">Your name</label>
+        <input id="settingsBoardNameInput" class="report-input" type="text" maxlength="30" autocomplete="nickname" enterkeyhint="done" aria-describedby="settingsBoardNameHint">
+        <p class="settings-description" id="settingsBoardNameHint">Up to 30 letters. Leave it blank to use <span data-name="fallback"></span>.</p>
+        <button class="button button-ghost button-small settings-btn" type="submit">Save name</button>
+      </form>
+      <p id="settingsBoardNameStatus" class="report-note" role="status" aria-live="polite" hidden></p>
+      <button type="button" class="button button-ghost button-small settings-btn" data-action="community-name-retry" hidden>Try again</button>
+    </section>`;
+}
+
+function communityNamePaint() {
+  const section = document.getElementById("settingsBoardName");
+  if (!section || !communityName) return;
+  const { data, draft, busy, invalid } = communityName;
+  let { note } = communityName;
+  if (!data && !note) note = "Loading your name…";
+  section.hidden = false;
+  section.querySelector("form").hidden = !data;
+  const input = section.querySelector("input");
+  if (data) {
+    for (const key of ["shown", "fallback"]) section.querySelector(`[data-name="${key}"]`).textContent = data[key];
+    input.placeholder = data.fallback;
+    const value = draft === null ? data.name : draft;
+    if (input.value !== value) input.value = value; // left alone otherwise, so the caret stays put
+  }
+  input.readOnly = busy === "saving";
+  if (invalid) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
+  input.setAttribute("aria-describedby", `settingsBoardNameHint${invalid ? " settingsBoardNameStatus" : ""}`);
+  const save = section.querySelector('[type="submit"]');
+  save.textContent = busy === "saving" ? "Saving…" : "Save name";
+  if (busy === "saving") save.setAttribute("aria-disabled", "true"); else save.removeAttribute("aria-disabled");
+  const status = section.querySelector("#settingsBoardNameStatus");
+  if (status.textContent !== note) status.textContent = note;
+  status.hidden = !note;
+  section.querySelector('[data-action="community-name-retry"]').hidden = Boolean(data) || busy === "loading" || !navigator.onLine || !note;
+  // Arrived from the leaderboard's "Change your name" (or pressed Try again): once the row is its full height.
+  if (communityNameFocusWanted && busy !== "loading") {
+    communityNameFocusWanted = false;
+    communityNameReveal(section);
+  }
+}
+
+// A screen sliding in goes back to its top when it lands, so the scroll waits for that.
+function communityNameReveal(section) {
+  const show = () => {
+    if (!section.isConnected || section.hidden) return;
+    section.querySelector("h3").focus({ preventScroll: true });
+    section.scrollIntoView({ block: "start" });
+  };
+  const slide = typeof _transitionAnimation !== "undefined" ? _transitionAnimation : null;
+  if (slide) slide.finished.then(show, () => {});
+  else show();
+}
+
+// Signed out, another account, or no longer a member: the name and anything typed go.
+function communityNameClear() {
+  communityName = null;
+  communityNameSeq += 1;
+  const section = document.getElementById("settingsBoardName");
+  if (!section) return;
+  section.hidden = true;
+  section.querySelector("input").value = "";
+  section.querySelector("input").placeholder = "";
+  for (const el of section.querySelectorAll("[data-name], #settingsBoardNameStatus")) el.textContent = "";
+}
+
+// Brings an open Settings screen in step with who is signed in. Safe to call often: each screen asks the server once.
+function communityNameSync() {
+  const section = document.getElementById("settingsBoardName");
+  if (!section || section.communityNameRefused) return;
+  const account = communityLeaderboardAccount();
+  if (!account) return communityNameClear();
+  // Online, a remembered account may be a previous person's until /api/auth/me has confirmed it.
+  if (!communityIdentityConfirmed && navigator.onLine) { section.hidden = true; return; }
+  if (!communityName || communityName.account !== account) {
+    communityNameClear();
+    communityName = { account, data: null, draft: null, busy: "", note: "", invalid: false };
+    section.communityNameAsked = false;
+  } else if (!section.communityNameAsked && communityName.busy !== "saving") {
+    communityName.note = "";
+    communityName.invalid = false;
+  }
+  if (section.communityNameAsked) return communityNamePaint();
+  communityNameLoad();
+}
+
+// The server says this person has no name to set: the section goes.
+function communityNameRefused(status) {
+  const section = document.getElementById("settingsBoardName");
+  if (section) section.communityNameRefused = true; // not asked again by the redraw the features answer brings
+  communityNameClear();
+  if (status === 403) communityRefreshFeatures();
+}
+
+async function communityNameRequest(options) {
+  try {
+    const response = await fetch(COMMUNITY_NAME_URL, { cache: "no-store", signal: AbortSignal.timeout(8000), ...options });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  } catch {
+    return { status: 0, body: null };
+  }
+}
+
+async function communityNameLoad() {
+  const section = document.getElementById("settingsBoardName");
+  const kept = communityName;
+  if (!section || !kept || kept.busy) return communityNamePaint();
+  if (!navigator.onLine) {
+    if (!kept.data) kept.note = "You're offline. Your leaderboard name shows when you're back online.";
+    return communityNamePaint();
+  }
+  section.communityNameAsked = true;
+  const seq = ++communityNameSeq;
+  kept.busy = "loading";
+  if (!kept.data) kept.note = "";
+  communityNamePaint();
+  const { status, body } = await communityNameRequest();
+  if (seq !== communityNameSeq || communityName !== kept || communityLeaderboardAccount() !== kept.account) return;
+  kept.busy = "";
+  if (status === 401 || status === 403 || status === 404) return communityNameRefused(status);
+  if (status === 200 && body && typeof body.shown === "string") kept.data = body;
+  else if (!kept.data) kept.note = "Couldn't load your name just now.";
+  communityNamePaint();
+}
+
+async function communityNameSave() {
+  const kept = communityName;
+  const input = document.getElementById("settingsBoardNameInput");
+  if (!input || !kept || !kept.data || kept.busy === "saving") return;
+  const name = input.value;
+  kept.draft = name;
+  kept.invalid = false;
+  if (!navigator.onLine) {
+    kept.note = "You're offline. Your name has not been saved. Try again when you're online.";
+    return communityNamePaint();
+  }
+  const seq = ++communityNameSeq; // a load still in flight is now out of date
+  kept.busy = "saving";
+  kept.note = "";
+  communityNamePaint();
+  const { status, body } = await communityNameRequest({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+  if (seq !== communityNameSeq || communityName !== kept || communityLeaderboardAccount() !== kept.account) return;
+  kept.busy = "";
+  if (status === 401 || status === 403 || status === 404) return communityNameRefused(status);
+  if (status === 200 && body && typeof body.shown === "string") {
+    kept.data = body;
+    kept.draft = null;
+    kept.note = `Saved. Testers now see you as ${body.shown}.`;
+    communityLeaderboardRename(kept.account, body.shown);
+  } else {
+    kept.invalid = status === 400;
+    kept.note = (status === 400 || status === 429) && body && body.error ? body.error : COMMUNITY_NAME_SAVE_FAILED;
+  }
+  communityNamePaint();
+}
+
+// The list already held shows the new name at once; one still on its way is out of date.
+function communityLeaderboardRename(account, name) {
+  communityLeaderboardSeq += 1;
+  const kept = communityLeaderboardKept;
+  if (!kept || kept.account !== account) return;
+  for (const row of kept.data.rows) if (row.you) row.name = name;
+}
+
 if (typeof window !== "undefined" && window.addEventListener && typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("click", (event) => {
     if (!(event.target && event.target.closest && event.target.closest("[data-action='community-leaderboard-retry']"))) return;
@@ -108,7 +288,36 @@ if (typeof window !== "undefined" && window.addEventListener && typeof document 
     if (heading) heading.focus({ preventScroll: true });
     communityLeaderboardLoad();
   });
-  window.addEventListener("online", () => { communityLeaderboardLoad(); });
+  document.addEventListener("click", (event) => {
+    const control = event.target && event.target.closest && event.target.closest("[data-action='community-name-edit'], [data-action='community-name-retry']");
+    if (!control) return;
+    communityNameFocusWanted = true;
+    if (control.dataset.action === "community-name-edit") {
+      openSettings();
+      return;
+    }
+    control.closest("section").querySelector("h3").focus({ preventScroll: true });
+    if (communityName) communityName.note = "";
+    communityNameLoad();
+  });
+  document.addEventListener("input", (event) => {
+    if (!event.target || event.target.id !== "settingsBoardNameInput" || !communityName) return;
+    communityName.draft = event.target.value;
+    communityName.invalid = false;
+    communityName.note = "";
+    communityNamePaint();
+  });
+  document.addEventListener("submit", (event) => {
+    if (!event.target || event.target.id !== "settingsBoardNameForm") return;
+    event.preventDefault();
+    communityNameSave();
+  });
+  window.addEventListener("online", () => {
+    communityLeaderboardLoad();
+    if (!communityName || !document.getElementById("settingsBoardName")) return;
+    if (communityName.busy !== "saving") { communityName.note = ""; communityName.invalid = false; }
+    communityNameLoad();
+  });
   // Another tab signed out or in as someone else.
   window.addEventListener("storage", (event) => {
     if (event.key === null || event.key === COMMUNITY_ACCOUNT_KEY) communityLeaderboardClear();

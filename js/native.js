@@ -594,7 +594,7 @@
   const BEARER_PATHS = [
     "/api/auth/me", "/api/auth/link", "/api/auth/native-logout",
     "/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track",
-    "/api/community/leaderboard",
+    "/api/community/leaderboard", "/api/community/name",
   ];
   // Reading the stored token must not hold the app up if the keystore is slow: that launch starts signed out.
   const AUTH_RESTORE_TIMEOUT_MS = 4000;

@@ -20,6 +20,7 @@ function openSettings() {
   transitionInspectorBody(settingsFormHtml(), "forward");
   bindSettingsHandlers();
   fillSettingsAccount();
+  if (typeof communityNameSync === "function") communityNameSync();
   springInspectorBack();
   updateCompassOverlay();
   syncHashFromSelection();
@@ -340,6 +341,7 @@ function settingsFormHtml() {
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
       <p id="settingsAccountOfflineNote" class="report-note" role="status" hidden></p>
     </section>
+    ${typeof settingsBoardNameHtml === "function" ? settingsBoardNameHtml() : ""}
     <section class="settings-section settings-walking">
       <h3 class="settings-section-title">Walking radius</h3>
       <p class="settings-description">Set your pace. Nearby finds and the circle on your map follow this walking time.</p>
@@ -606,6 +608,7 @@ function settingsRepaintAccount(featuresSince = Infinity) {
   if (!body || typeof communityReadAccount !== "function") return;
   const account = Native.auth ? Native.auth.account : communityReadAccount();
   settingsSetAccountBody(body, settingsAccountHtml(account, "", settingsNotInBeta(featuresSince)));
+  if (typeof communityNameSync === "function") communityNameSync();
 }
 
 // Native sign-in happens without a page load, so the open screen asks again with the new token, after any
@@ -640,6 +643,7 @@ async function fillSettingsAccount() {
     if (merge) note = SETTINGS_MERGE_MESSAGES[merge];
     // A failed account check leaves who is signed in unconfirmed, so nothing is said about their beta access.
     settingsSetAccountBody(body, settingsAccountHtml(account, note, result !== "failed" && settingsNotInBeta(featuresSince)));
+    if (typeof communityNameSync === "function") communityNameSync();
     return true;
   };
   if (!render()) return;

@@ -117,6 +117,7 @@ async function mergeAccounts(store, fromKey, intoKey) {
     // A retry after the alias was written: the login now resolves to the survivor, but its beta grant may not have
     // moved and a device may still be listed under the old key.
     await moveBetaGrant(store, fromKey, into);
+    await require("./beta-access").moveTesterName(store, fromKey, into);
     if (fromKey !== into) {
       await store.put(`${MERGED_PREFIX}${into}/${fromKey}`, { at: Date.now() });
       for (const device of await adoptMarkers(store, fromKey, into)) await store.delete(`${markerPrefix(fromKey)}${device}`);
@@ -128,6 +129,7 @@ async function mergeAccounts(store, fromKey, intoKey) {
   // completed too: its marker under `into` was never written.
   const devices = await adoptMarkers(store, from, into);
   await moveBetaGrant(store, from, into);
+  await require("./beta-access").moveTesterName(store, from, into);
   await store.put(`${ALIAS_PREFIX}${from}`, { to: into, at: Date.now() });
   for (const device of devices) await store.delete(`${markerPrefix(from)}${device}`);
   return { ok: true, same: false, moved: devices.length };

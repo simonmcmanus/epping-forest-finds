@@ -1217,6 +1217,10 @@ button.settings-toggle.has-update::after {
   font-size: 1.15rem;
 }
 .settings-form .settings-refresh { border-top: 1px solid var(--line); padding-top: var(--space-3); gap: 12px; }
+.settings-board-name:not([hidden]) { display: grid; gap: var(--space-2); justify-items: start; }
+.settings-board-name .report-input { min-height: 44px; }
+.settings-board-name .report-input[aria-invalid="true"] { border-color: var(--status-error); }
+.settings-section strong[data-name] { overflow-wrap: anywhere; }
 .settings-form #settingsAccountBody { display: grid; gap: var(--list-gap); }
 .settings-troubleshooting { border-top: 1px solid var(--line); padding-top: 4px; }
 .settings-troubleshooting summary {

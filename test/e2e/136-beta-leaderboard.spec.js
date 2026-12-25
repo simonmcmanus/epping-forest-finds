@@ -143,3 +143,199 @@ test.describe("Testers' leaderboard", () => {
     await expect(section(page).getByRole("listitem")).toHaveCount(0);
   });
 });
+
+const NAME_URL = "**/api/community/name";
+const DEFAULT_NAME = "Walker 3fa91c0d";
+const named = (name) => ({ name, shown: name || DEFAULT_NAME, fallback: DEFAULT_NAME });
+const nameSection = (page) => page.locator("#settingsBoardName");
+const nameField = (page) => nameSection(page).getByRole("textbox", { name: "Your name" });
+const saveName = (page) => nameSection(page).getByRole("button", { name: "Save name" });
+
+// `answer(method, body, n)` answers each name request; a null answer leaves it hanging.
+async function openName(page, { answer = (method, body) => json(named(method === "POST" ? body.name.trim() : "Priya")), me = SIGNED_IN, path = "/settings" } = {}) {
+  const sent = [];
+  await page.route(NAME_URL, async (route) => {
+    const request = route.request();
+    const body = request.method() === "POST" ? request.postDataJSON() : null;
+    sent.push({ method: request.method(), body });
+    const response = await answer(request.method(), body, sent.length);
+    if (response) await route.fulfill(response);
+  });
+  await open(page, { me, path });
+  return sent;
+}
+
+async function nameShot(page, name) {
+  await nameSection(page).scrollIntoViewIfNeeded();
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+  await expect(nameSection(page)).toHaveScreenshot(name);
+}
+
+test.describe("Choosing your leaderboard name in Settings", () => {
+  test("snapshot: settings leaderboard name, with the name testers see", async ({ page }) => {
+    await openName(page);
+    await expect(nameSection(page)).toContainText("Other testers see you as Priya");
+    await expect(nameField(page)).toHaveValue("Priya");
+    await expect(nameField(page)).toHaveAttribute("placeholder", DEFAULT_NAME);
+    await nameShot(page, "settings-name.png");
+  });
+
+  test("snapshot: settings leaderboard name, none chosen, dark", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await openName(page, { answer: () => json(named("")) });
+    await expect(nameSection(page)).toContainText(`Other testers see you as ${DEFAULT_NAME}`);
+    await expect(nameField(page)).toHaveValue("");
+    await nameShot(page, "settings-name-dark.png");
+  });
+
+  test("snapshot: settings leaderboard name, saved, and the leaderboard shows it without a reload", async ({ page }) => {
+    let boardName = "Sam";
+    const sent = [];
+    await page.route(NAME_URL, async (route) => {
+      const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+      if (body) sent.push(body);
+      await route.fulfill(json(named(body ? body.name : "")));
+    });
+    let boardAsked = 0;
+    // The second board request never answers: the new name must already be on screen.
+    await open(page, { answer: () => (++boardAsked === 1 ? json(board([row(1, boardName, 7, "Seedling", true)])) : null) });
+    await expect(section(page).getByRole("listitem")).toHaveCount(1);
+    await section(page).getByRole("button", { name: "Change your name" }).click();
+    await expect(page.getByRole("heading", { name: "Leaderboard name" })).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Leaderboard name" })).toBeInViewport();
+    await nameField(page).fill("Robin");
+    await saveName(page).click();
+    await expect(nameSection(page).getByRole("status")).toHaveText("Saved. Testers now see you as Robin.");
+    await expect(nameSection(page)).toContainText("Other testers see you as Robin");
+    expect(sent).toEqual([{ name: "Robin" }]);
+    await nameShot(page, "settings-name-saved.png");
+    await page.click("#reportToggle");
+    await expect(section(page).getByRole("listitem")).toContainText("Robin");
+  });
+
+  test("clearing the field goes back to the usual name", async ({ page }) => {
+    const sent = await openName(page);
+    await nameField(page).fill("");
+    await saveName(page).click();
+    await expect(nameSection(page).getByRole("status")).toHaveText(`Saved. Testers now see you as ${DEFAULT_NAME}.`);
+    await expect(nameField(page)).toHaveValue("");
+    expect(sent.at(-1)).toEqual({ method: "POST", body: { name: "" } });
+  });
+
+  test("snapshot: settings leaderboard name, refused as not a plain name", async ({ page }) => {
+    const reason = "Use up to 30 letters, with spaces, apostrophes, hyphens or full stops. Email and web addresses can't be used.";
+    await openName(page, { answer: (method) => (method === "POST" ? json({ error: reason, field: "name" }, 400) : json(named("Priya"))) });
+    await nameField(page).fill("priya@example.test");
+    await saveName(page).click();
+    await expect(nameSection(page).getByRole("status")).toHaveText(reason);
+    await expect(nameField(page)).toHaveValue("priya@example.test");
+    await expect(nameField(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(nameSection(page)).toContainText("Other testers see you as Priya");
+    await nameShot(page, "settings-name-invalid.png");
+    await nameField(page).fill("Priya S");
+    await expect(nameField(page)).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("snapshot: settings leaderboard name, not saved, keeps what was typed", async ({ page }) => {
+    await openName(page, { answer: (method) => (method === "POST" ? json({ error: "x" }, 503) : json(named("Priya"))) });
+    await nameField(page).fill("Robin");
+    await saveName(page).click();
+    await expect(nameSection(page).getByRole("status")).toHaveText("Couldn't save your name just now. Try again.");
+    await expect(nameField(page)).toHaveValue("Robin");
+    await nameShot(page, "settings-name-save-failed.png");
+    // Leaving Settings and coming back keeps the unsaved name.
+    await page.click("#reportToggle");
+    await page.click("#settingsToggle");
+    await expect(nameField(page)).toHaveValue("Robin");
+  });
+
+  test("snapshot: settings leaderboard name, offline on save", async ({ page, context }) => {
+    const sent = await openName(page);
+    await expect(nameField(page)).toHaveValue("Priya");
+    await context.setOffline(true);
+    await nameField(page).fill("Robin");
+    await saveName(page).click();
+    await expect(nameSection(page).getByRole("status")).toHaveText("You're offline. Your name has not been saved. Try again when you're online.");
+    await expect(nameField(page)).toHaveValue("Robin");
+    expect(sent.filter((s) => s.method === "POST")).toHaveLength(0);
+    await nameShot(page, "settings-name-offline-save.png");
+  });
+
+  test("snapshot: settings leaderboard name, offline before it was loaded", async ({ page, context }) => {
+    const sent = await openName(page, { path: "/nearby" });
+    await context.setOffline(true);
+    await page.click("#settingsToggle");
+    await expect(nameSection(page)).toContainText("You're offline. Your leaderboard name shows when you're back online.");
+    await expect(nameField(page)).toBeHidden();
+    expect(sent).toHaveLength(0);
+    await nameShot(page, "settings-name-offline.png");
+    await context.setOffline(false);
+    await expect(nameField(page)).toHaveValue("Priya");
+  });
+
+  test("snapshot: settings leaderboard name, loading", async ({ page }) => {
+    await openName(page, { answer: () => null });
+    await expect(nameSection(page)).toContainText("Loading your name");
+    await nameShot(page, "settings-name-loading.png");
+  });
+
+  test("snapshot: settings leaderboard name, saving", async ({ page }) => {
+    await openName(page, { answer: (method) => (method === "POST" ? null : json(named("Priya"))) });
+    await nameField(page).fill("Robin");
+    await saveName(page).click();
+    await expect(nameSection(page).getByRole("button", { name: "Saving…" })).toHaveAttribute("aria-disabled", "true");
+    await nameShot(page, "settings-name-saving.png");
+  });
+
+  test("snapshot: settings leaderboard name, could not load, and Try again loads it", async ({ page }) => {
+    await openName(page, { answer: (method, body, n) => (n === 1 ? json({ error: "x" }, 503) : json(named("Priya"))) });
+    await expect(nameSection(page)).toContainText("Couldn't load your name just now.");
+    await expect(nameField(page)).toBeHidden();
+    await nameShot(page, "settings-name-load-failed.png");
+    await nameSection(page).getByRole("button", { name: "Try again" }).click();
+    await expect(nameField(page)).toHaveValue("Priya");
+    await expect(page.getByRole("heading", { name: "Leaderboard name" })).toBeFocused();
+  });
+
+  test("signed out, there is no name setting and nothing asks for one", async ({ page }) => {
+    const sent = await openName(page, { me: { signedIn: false } });
+    await expect(page.locator("#settingsSignIn")).toBeVisible();
+    await expect(nameSection(page)).toBeHidden();
+    expect(sent).toHaveLength(0);
+  });
+
+  test("without the beta there is no name setting", async ({ page }) => {
+    await page.route("**/api/features", (route) => route.fulfill(json({ community: false })));
+    const sent = await openName(page);
+    await expect(page.locator("#settingsSignOut")).toBeVisible();
+    await expect(nameSection(page)).toBeHidden();
+    expect(sent).toHaveLength(0);
+  });
+
+  test("an account the server refuses is shown no name setting", async ({ page }) => {
+    const sent = await openName(page, { answer: () => json({ error: "no" }, 403) });
+    await expect.poll(() => sent.length).toBeGreaterThan(0);
+    await expect(nameSection(page)).toBeHidden();
+  });
+
+  test("signing out in another tab removes the name", async ({ page }) => {
+    await openName(page);
+    await expect(nameField(page)).toHaveValue("Priya");
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "ff-community-account-v1" })));
+    await expect(nameSection(page)).toBeHidden();
+    await expect(nameSection(page).locator("input")).toHaveValue("");
+    await expect(nameSection(page)).not.toContainText("Priya");
+  });
+});
+
+test("Change your name still arrives at the name setting after the screen has slid in", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openName(page, { path: "/community" });
+  await section(page).getByRole("button", { name: "Change your name" }).click();
+  await expect(nameField(page)).toHaveValue("Priya");
+  await waitForUiToSettle(page);
+  await page.evaluate(() => Promise.all(document.querySelector(".inspector-screen").getAnimations().map((a) => a.finished)));
+  await expect(page.getByRole("heading", { name: "Leaderboard name" })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Leaderboard name" })).toBeFocused();
+});

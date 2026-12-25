@@ -6,7 +6,7 @@
 // Beta testers have a board of their own (memberBoard), which never carries the note: see testerName.
 const crypto = require("crypto");
 const { RANKS, keptRankOf } = require("./community-points");
-const { loadBetaNotes, holdsGrant, cleanGreeting } = require("./beta-access");
+const { loadBetaNotes, holdsGrant, cleanGreeting, testerNameKey } = require("./beta-access");
 const { readLatest } = require("./community-store");
 const { loadIgnoredDevices } = require("./community-coins");
 const { mapLimit } = require("./map-limit");
@@ -72,18 +72,36 @@ function buildMemberTotals(scores, owners, { generatedAt = Date.now() } = {}) {
   return { generatedAt, devices };
 }
 
-// What other testers see someone called: the "Greet them as" name on the invite they hold, otherwise a code.
-// Never the admin's note, the sign-in name or an email address.
-function testerName(account, invite) {
+// What other testers see someone called: the name they chose, else the "Greet them as" name on the invite they hold,
+// otherwise a code. Never the admin's note, the sign-in name or an email address.
+function testerName(account, invite, chosen) {
   const greeting = invite && !invite.erasedAt ? cleanGreeting(invite.greeting) : "";
-  return greeting || `Walker ${shortCommunityId(account)}`;
+  return cleanGreeting(chosen) || greeting || `Walker ${shortCommunityId(account)}`;
+}
+
+async function inviteOf(store, account) {
+  const grant = await store.getStrict(`beta-user/${account}`);
+  return grant && readLatest(store, `beta-code/${grant.code}`);
+}
+
+// Read from the latest, so a name just saved or cleared is what shows.
+async function chosenNameOf(store, account) {
+  const record = await readLatest(store, testerNameKey(account));
+  return (record && cleanGreeting(record.name)) || "";
+}
+
+// A member's own view of their name: what they chose ("" for nothing), what testers see, and what they would see
+// with nothing chosen. A caller that has just written passes what it wrote.
+async function testerNames(store, account, written) {
+  const invite = await inviteOf(store, account);
+  const name = written === undefined ? await chosenNameOf(store, account) : written;
+  return { name, shown: testerName(account, invite, name), fallback: testerName(account, invite) };
 }
 
 // The name of a current beta member, or null for everyone else. Throws when the store cannot be read.
 async function memberName(store, account) {
   if (!(await holdsGrant(store, account, { strict: true }))) return null;
-  const grant = await store.getStrict(`beta-user/${account}`);
-  return testerName(account, grant && await readLatest(store, `beta-code/${grant.code}`));
+  return testerName(account, await inviteOf(store, account), await chosenNameOf(store, account));
 }
 
 // The board as `you` (an account key) may see it: the top rows, plus their own when it is further down.
@@ -111,4 +129,4 @@ async function memberBoard(store, totals, you, { limit = MEMBER_LIMIT } = {}) {
   return { generatedAt: totals.generatedAt, total: rows.length, rows: rows.filter((row, i) => i < limit || row.you) };
 }
 
-module.exports = { buildLeaderboard, buildMemberTotals, memberBoard, shortCommunityId, rankName, LEADERBOARD_KEY, MEMBER_KEY, LEADERBOARD_LIMIT, MEMBER_LIMIT };
+module.exports = { buildLeaderboard, buildMemberTotals, memberBoard, testerNames, shortCommunityId, rankName, LEADERBOARD_KEY, MEMBER_KEY, LEADERBOARD_LIMIT, MEMBER_LIMIT };

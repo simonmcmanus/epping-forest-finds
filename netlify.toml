@@ -433,6 +433,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/community/name"
+  to = "/.netlify/functions/community-name"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/community/overlay"
   to = "/.netlify/functions/community-overlay"
   status = 200
