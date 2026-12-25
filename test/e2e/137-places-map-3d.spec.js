@@ -469,12 +469,29 @@ test.describe("The 3D Places map, real engine", () => {
     });
   }
 
-  test("where a line leaves the map nothing of it hangs out below its cloud, and no cloud is in front of a landmark @desktop", async ({ page }) => {
+  // Points all along the edge of a ring.
+  const allAlong = (ring) => ring.flatMap(([a, b], i) => {
+    const [c, d] = ring[(i + 1) % ring.length];
+    return [0, 0.25, 0.5, 0.75].map((share) => [a + (c - a) * share, b + (d - b) * share]);
+  });
+
+  test("where a line leaves the map it goes into a painted cloud: nothing of it hangs out below, and no cloud is over the land, a landmark, a name or a sign @desktop", async ({ page, isMobile }) => {
     await openReal(page, "/places/");
-    const { ends, feet, ppu } = await page.evaluate(() => ({ ...placesMap3d.map.state, feet: placesMap3d.map.spots().filter((spot) => spot.seen).map((spot) => spot.at) }));
-    expect(ends).toHaveLength(4);
-    expect(feet.length).toBeGreaterThan(9);
-    // How many of the page's pixels in each box, in map units from a point, are brick, and how many are cloud.
+    if (isMobile) await expect.poll(() => page.evaluate(() => placesMap3d.map.state.names.filter((name) => name.shown === 1).length)).toBe(12);
+    const { ends, clouds, land, names, signs, ppu, spots } = await page.evaluate(() => ({ ...placesMap3d.map.state, spots: placesMap3d.map.spots().filter((spot) => spot.seen) }));
+    expect(ends).toHaveLength(5);
+    expect(spots.length).toBeGreaterThan(9);
+    // Each end has a tall one, a bank and a wisp.
+    expect(clouds.map(({ kind }) => kind).sort()).toEqual(["bank", "tall", "wisp"].flatMap((kind) => ends.map(() => kind)));
+    for (const { kind, line } of clouds) {
+      const edge = allAlong(line);
+      for (const ring of land) expect(edge.some((point) => within(point, ring)), `${kind} over the land`).toBe(false);
+      for (const { at, top } of spots) expect(within([(at[0] + top[0]) / 2, (at[1] + top[1]) / 2], line), `${kind} over a landmark`).toBe(false);
+      for (const { slug, box: [x, y, w, h] } of names) expect(edge.some(([a, b]) => a > x && a < x + w && b > y && b < y + h), `${kind} under ${slug}`).toBe(false);
+    }
+    expect(signs).toHaveLength(2);
+    // How many of the page's pixels in each box, in map units from a point, are brick, and how many are cloud: that is never green, as the
+    // country is.
     const count = async (points, [x, y, width, height]) => {
       const shot = await page.screenshot({ scale: "css" });
       return page.evaluate(async ([png, boxes]) => {
@@ -488,15 +505,16 @@ test.describe("The 3D Places map, real engine", () => {
           const seen = { brick: 0, cloud: 0 };
           for (let i = 0; i < data.length; i += 4) {
             const [r, g, b] = data.slice(i, i + 3);
-            if (r > g + 25 && r > b + 35) seen.brick += 1;
-            if (Math.min(r, g, b) > 225 && Math.max(r, g, b) - Math.min(r, g, b) < 14) seen.cloud += 1;
+            if (r < 200 && r > g + 25 && r > b + 35) seen.brick += 1;
+            if (Math.min(r, g, b) > 130 && r >= g) seen.cloud += 1;
           }
           return { brick: seen.brick, cloud: seen.cloud / (data.length / 4) };
         });
       }, [shot.toString("base64"), points.map((at) => [at[0] + x * ppu, at[1] + y * ppu, width * ppu, height * ppu].map(Math.round))]);
     };
+    // The very end of each line is under cloud, all round.
+    for (const { cloud } of await count(ends, [-1.5, -0.8, 3, 2])) expect(cloud).toBeGreaterThan(0.85);
     for (const { brick } of await count(ends, [-3, 0, 6, 5.5])) expect(brick).toBe(0);
-    for (const { cloud } of await count(feet, [-1, -1.5, 2, 1.5])) expect(cloud).toBeLessThan(0.1);
   });
 
   // How tall a town's buildings are against its land.

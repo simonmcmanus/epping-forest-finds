@@ -27,12 +27,12 @@ export const ENDS = {
   chingford: {
     behind: [['tall', -10, 3, 14, 1]],
     front: [['bank', 4.8, 1.6, 28, 1], ['wisp', -14, 5.4, 17, -1]],
-    sign: [2, 3.6],
+    sign: [3.4, 3.6],
   },
   main: {
     behind: [['tall', 9.5, 1.4, 12.5, -1]],
     front: [['bank', -6, 0.8, 27, -1], ['wisp', 13.5, 3.4, 15, 1]],
-    sign: [-1, 2.6],
+    sign: [-3.4, 2.4],
   },
   barking: {
     behind: [['tall', 8, 0.6, 13, 1]],

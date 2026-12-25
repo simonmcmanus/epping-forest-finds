@@ -11,7 +11,7 @@ import { pictures } from './pictures.js';
 import { keeper } from './quality.js';
 
 /* the pictures, all in data/places-map/ */
-export const PICTURES = ['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`]);
+export const PICTURES = ['clouds.webp', ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
 
 /* the towns that have land, without starting anything */
 export const landed = () => LAYOUT.towns.map((t) => t.slug);
