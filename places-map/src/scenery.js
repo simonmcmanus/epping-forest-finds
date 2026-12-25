@@ -164,8 +164,8 @@ const LAMPS = 3;
 
 /* Each town's block of land and its houses: only wanted in the 3D view. The ground's painting is one picture of all of it
    (`map` small, `sharp` a finer one that comes up through it by `share`), and one finer still of a town on its own
-   (t.own, where `box` is the part of the whole it covers). */
-export function lands({ groups, blank, sharp, cliff, grain, turn }) {
+   (t.own, where `box` is the part of the whole it covers). `near` is like that again, of the ground in view from close to. */
+export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
   /* one pair for all the houses there are */
   const pieces = housePieces().map((p) => ({ ...p, material: new T.MeshLambertMaterial({ flatShading: true }) }));
   const sides = new T.MeshLambertMaterial({ map: cliff });
@@ -183,10 +183,13 @@ export function lands({ groups, blank, sharp, cliff, grain, turn }) {
       s.uniforms.own = t.own.map;
       s.uniforms.ownBox = t.own.box;
       s.uniforms.ownShare = t.own.share;
+      s.uniforms.near = near.map;
+      s.uniforms.nearBox = near.box;
+      s.uniforms.nearShare = near.share;
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own;uniform float share,ownShare;uniform vec4 ownBox,meadow[${MEADOWS}],lamp[${LAMPS}];`,
+          `#include <common>\nuniform sampler2D grain,sharp,own,near;uniform float share,ownShare,nearShare;uniform vec4 ownBox,nearBox,meadow[${MEADOWS}],lamp[${LAMPS}];`,
         )
         .replace(
           '#include <emissivemap_fragment>',
@@ -202,6 +205,8 @@ export function lands({ groups, blank, sharp, cliff, grain, turn }) {
             if(share<1.)turf=texture2D(map,vMapUv);
             if(share>0.)turf=mix(turf,texture2D(sharp,vMapUv),share);}
           if(ownShare>0.)turf=mix(turf,texture2D(own,(vMapUv-ownBox.xy)*ownBox.zw),ownShare);
+          if(nearShare>0.){vec2 q=(vMapUv-nearBox.xy)*nearBox.zw,e=smoothstep(vec2(0.),vec2(.03),q)*smoothstep(vec2(0.),vec2(.03),1.-q);
+            turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);}
           diffuseColor*=turf;
           vec2 gq=vMapUv*vec2(${GW.toFixed(1)},${GH.toFixed(1)});
           for(int i=0;i<${MEADOWS};i++){vec4 m=meadow[i];if(m.w<=0.)continue;
@@ -264,6 +269,9 @@ export function standing(t, { W, art, sizes, group, night }) {
   t.trees = cutouts(art.texture('trees'), t.wood, { sway: S.sway, night });
   t.trees.renderOrder = 2;
   t.trees.visible = false;
+  /* so that those of a town that is out of sight are not drawn */
+  t.trees.geometry.boundingSphere = new T.Sphere(new T.Vector3(t.c[0], 3, t.c[1]), t.reach + 9);
+  t.trees.frustumCulled = true;
   group.add(t.trees);
   t.uniforms = [t.trees.material.uniforms];
   t.marks = W.marks.filter((m) => m.t === t.slug);

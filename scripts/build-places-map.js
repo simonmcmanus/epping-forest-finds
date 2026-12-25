@@ -50,7 +50,7 @@ const layoutPlugin = {
     build.onLoad({ filter: /.*/, namespace: "places-map" }, async ({ path: name }) => {
       if (name === "layout") return { contents: JSON.stringify(await layout()), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived.
-      const sizes = fs.readdirSync(PICTURES).sort().map((file) => {
+      const sizes = fs.readdirSync(PICTURES).filter((file) => file.endsWith(".webp")).sort().map((file) => {
         const { width, height } = webpSize(fs.readFileSync(path.join(PICTURES, file)));
         return [path.basename(file, ".webp"), [width, height]];
       });

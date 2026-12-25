@@ -65,17 +65,20 @@ test("large homepage photos have smaller WebP copies for the size they are shown
   }
 });
 
-test("the 3D Places map's pictures are no taller than they are drawn, and download within their budget together", () => {
-  const { root, maxHeight, maxFileBytes, maxTotalBytes } = BUDGETS.places3d;
-  const pictures = walk(root).map((file) => {
-    const bytes = fs.readFileSync(path.join(ROOT, file));
-    return { file, bytes: bytes.length, height: webpSize(bytes).height };
+for (const [which, budget] of [["", "places3d"], [" large", "places3dClose"]]) {
+  test(`the 3D Places map's${which} pictures are no taller than they are drawn, and download within their budget together`, () => {
+    const { root, maxHeight, maxFileBytes, maxTotalBytes } = BUDGETS[budget];
+    const pictures = fs.readdirSync(path.join(ROOT, root)).filter((name) => name.endsWith(".webp")).map((name) => {
+      const file = `${root}/${name}`;
+      const bytes = fs.readFileSync(path.join(ROOT, file));
+      return { file, bytes: bytes.length, height: webpSize(bytes).height };
+    });
+    assert.ok(pictures.length > 10, `found the pictures (${pictures.length})`);
+    assert.deepEqual(pictures.filter(({ bytes, height }) => height > maxHeight || bytes > maxFileBytes), []);
+    const total = pictures.reduce((sum, { bytes }) => sum + bytes, 0);
+    assert.ok(total <= maxTotalBytes, `${total} bytes together, over ${maxTotalBytes}`);
   });
-  assert.ok(pictures.length > 10, `found the pictures (${pictures.length})`);
-  assert.deepEqual(pictures.filter(({ bytes, height }) => height > maxHeight || bytes > maxFileBytes), []);
-  const total = pictures.reduce((sum, { bytes }) => sum + bytes, 0);
-  assert.ok(total <= maxTotalBytes, `${total} bytes together, over ${maxTotalBytes}`);
-});
+}
 
 test("every served image with a kept original is the file the optimiser wrote from it", () => {
   const stale = files.filter((file) => fs.existsSync(path.join(ROOT, "image-originals", file))

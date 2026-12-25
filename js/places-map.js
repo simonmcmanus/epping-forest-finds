@@ -44,6 +44,10 @@ const placesMap3d = {
   release: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, marks: null,
   // The markers the 2D map last painted: the engine clears its trees from over them.
   painted: [],
+  // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
+  away: null, pill: null,
+  // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
+  aside: "",
   // Pointers down anywhere on the page.
   fingers: new Set(),
 };
@@ -109,8 +113,12 @@ function placesMapSync({ rising = false } = {}) {
   }
   const slug = placesMapSlug(screen);
   if (screen === "none") {
-    if (s.mode === "hidden" || s.mode === "falling") return;
-    if (placesMapRaised(s.mode) && placesMapDetail() && placesMapFlat()) placesMapDrop(tap);
+    if (s.mode === "hidden" || s.mode === "falling") {
+      if (s.aside && s.aside !== window.location.href) s.aside = "";
+      return;
+    }
+    // From the forest only what was tapped on it is something to go in on.
+    if (placesMapRaised(s.mode) && placesMapDetail() && placesMapFlat() && (s.mode !== "forest" || (tap && tap.slug))) placesMapDrop(tap);
     else placesMapHide(tap);
     return;
   }
@@ -128,7 +136,7 @@ function placesMapSync({ rising = false } = {}) {
     placesMapShow("forest");
     placesMapPaint();
     s.opened = true;
-    placesMapMove(!animate && placesMapRises() ? s.map.leave() : s.map.open({ animate }));
+    placesMapMove(!animate && placesMapRises() ? s.map.leave(placesMapAgain()) : s.map.open({ animate }));
     return;
   }
   if (screen.startsWith("near:")) {
@@ -206,10 +214,12 @@ function placesMapShow(mode) {
 // From 3D into the 2D map of what has just been opened. The town falls into it and is gone when it lands.
 function placesMapDrop(tap) {
   const s = placesMap3d;
+  const from = s.mode === "forest" ? { slug: tap.slug } : {};
+  s.aside = from.slug ? window.location.href : "";
   placesMapShow("falling");
   placesMapPaint();
   const move = s.move + 1;
-  const landed = s.map.drop({ link: tap ? tap.link : undefined });
+  const landed = s.map.drop({ ...from, link: tap ? tap.link : undefined });
   placesMapMove(landed);
   const gone = () => {
     if (move !== s.move || s.mode !== "falling") return;
@@ -245,6 +255,7 @@ function placesMapRemove() {
   const map = s.map;
   if (s.mode !== "hidden") placesMapHide();
   s.map = null;
+  s.aside = "";
   placesMapKeep(false);
   s.move += 1;
   map.destroy();
@@ -276,10 +287,17 @@ function placesMapLeave() {
   if (s.mode === "hidden" && !(s.opened && placesMapRises())) return;
   s.size = "";
   placesMapMeasure();
-  const moved = s.map.leave();
+  const moved = s.map.leave(placesMapAgain());
   placesMapShow("forest");
   s.leaving = true;
   placesMapMove(moved);
+}
+
+// Back from what was opened on the forest itself is to the forest as it was seen then.
+function placesMapAgain() {
+  const again = Boolean(placesMap3d.aside);
+  placesMap3d.aside = "";
+  return { again };
 }
 
 // The forest can spring up out of the 2D map: that is a view of the same land, looked straight down on.
@@ -304,8 +322,13 @@ function placesMapSnap() {
   if (!placesMapRaised(s.mode) && screen.startsWith("town:") && screen !== s.screen && s.map.has(screen) && !prefersReducedMotion() && placesMapFlat()) {
     placesMapSync({ rising: true });
   }
+  // And so does the forest, back from a place that was opened straight from it.
+  if (!placesMapRaised(s.mode) && screen === "forest" && s.map.has(screen)) placesMapLeave();
   if (s.mode === "falling") return true;
-  if (s.mode === "forest") return state.townChoosing || (Boolean(state.townSlug) && isOverviewScreenActive());
+  if (s.mode === "forest") {
+    return state.townChoosing || (Boolean(state.townSlug) && isOverviewScreenActive())
+      || (Boolean(s.tap && s.tap.slug) && placesMapDetail() && placesMapFlat());
+  }
   return s.mode.startsWith("town:") && placesMapDetail() && placesMapFlat();
 }
 function placesMapDrew() {
@@ -349,7 +372,28 @@ function placesMapMeasure() {
   if (size === s.size) return false;
   s.size = size;
   s.insets = insets;
+  placesMapMeasurePill();
   return true;
+}
+
+// The way back to all of it, once the reader has zoomed, moved or turned the 3D map: the app's own "back" pill (mapHomePill,
+// js/app.js). The names on the map keep clear of it.
+function placesMapHomePill() {
+  const { map, mode, away } = placesMap3d;
+  if (!map || !away || !placesMapRaised(mode)) return null;
+  const town = away === "forest" ? null : loadedTownBySlug(away);
+  return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home() };
+}
+function placesMapStrayed(from) {
+  placesMap3d.away = from;
+  syncWalkBackButton();
+  placesMapMeasurePill();
+}
+function placesMapMeasurePill() {
+  const s = placesMap3d;
+  const box = s.away && els.walkBackButton && !els.walkBackButton.hidden ? els.walkBackButton.getBoundingClientRect() : null;
+  const stage = box && placesMapStage().getBoundingClientRect();
+  s.pill = box ? { x: box.left - stage.left, y: box.top - stage.top, w: box.width, h: box.height } : null;
 }
 
 function placesMapHost() {
@@ -369,6 +413,8 @@ function placesMapHost() {
     cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cow.serialNo })),
     onTown: (slug, at) => placesMapOpenTown(slug, at),
     onOpen: placesMapOpen,
+    onAway: placesMapStrayed,
+    pill: () => placesMap3d.pill,
     busy: placesMapBusy,
     onError: (error) => {
       const s = placesMap3d;
@@ -396,10 +442,11 @@ function placesMapOpenTown(slug, at) {
   chooseTown(slug);
 }
 
-// Something on a raised town was tapped: a building or a real cow opens its page, the trees the town's trees.
+// Something on a raised town, or on the forest seen from close to, was tapped: a building or a real cow opens its page, the
+// trees the town's trees.
 function placesMapOpen({ kind, link, serial, slug }) {
   appHaptic("select");
-  placesMap3d.tap = { link };
+  placesMap3d.tap = { link, slug };
   if (kind === "trees") openTownChip(townTabPathFor(slug, "nearby"), "trees");
   else navigateInApp(kind === "cow" ? `/nearby#cow=${encodeURIComponent(serial)}` : link);
 }

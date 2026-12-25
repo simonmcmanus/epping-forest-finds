@@ -140,6 +140,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     const pathname = url.split("#")[0];
     const town = /^\/places\/([a-z-]+)\/(nearby\/)?$/.exec(pathname);
     context.location.pathname = pathname;
+    context.location.href = `https://app.test${url}`;
     context.state.townChoosing = pathname === "/places/";
     context.state.townSlug = town ? town[1] : context.state.townSlug;
     context.state.selected = /^\/(find\/|nearby$)/.test(pathname) && url !== "/nearby" ? { type: "landmark" } : null;
@@ -280,14 +281,14 @@ test("leaving the forest for a screen that is not a view of the map paints the 2
   }
 });
 
-test("from the forest or a raised town a view of the map falls into it: the 2D camera lands at once, and nothing is left over it at the end", async () => {
-  for (const [from, url] of [["/places/", "/find/hall/"], ["/places/loughton/", "/find/hall/"], ["/places/loughton/", "/places/loughton/pubs/"], ["/places/loughton/", "/places/loughton/walks/"]]) {
+test("from a raised town a view of the map falls into it: the 2D camera lands at once, and nothing is left over it at the end", async () => {
+  for (const url of ["/find/hall/", "/places/loughton/pubs/", "/places/loughton/walks/"]) {
     const app = harness();
-    await app.show(from);
+    await app.show("/places/loughton/");
     await app.land();
     app.calls.length = 0;
     app.context.goTo(url);
-    assert.equal(app.run("placesMapSnap()"), from !== "/places/", url);
+    assert.equal(app.run("placesMapSnap()"), true, url);
     await app.settle();
     const order = app.calls.map(([name]) => name).filter((name) => ["paint", "drop", "hide"].includes(name));
     assert.deepEqual(order, ["paint", "drop"], url);
@@ -295,6 +296,36 @@ test("from the forest or a raised town a view of the map falls into it: the 2D c
     await app.land();
     assert.equal(app.stage.dataset.mode, "hidden", url);
   }
+});
+
+test("a building tapped on the forest itself falls into its own place, and Back is to the forest as it was seen then", async () => {
+  for (const between of [null, "/nearby"]) {
+    const app = harness();
+    await app.show("/places/");
+    await app.land();
+    app.calls.length = 0;
+    app.host().onOpen({ kind: "place", link: "/find/hall/", slug: "loughton" });
+    assert.equal(app.run("placesMapSnap()"), true);
+    await app.settle();
+    assert.deepEqual(app.moved(), [["drop", { slug: "loughton", link: "/find/hall/" }]]);
+    await app.land();
+    assert.equal(app.stage.dataset.mode, "hidden");
+    // Straight back, or by way of somewhere else: then it is all of the forest again.
+    if (between) await app.show(between);
+    await app.show("/places/");
+    assert.deepEqual(app.moved().at(-1), ["leave", { again: !between }]);
+  }
+});
+
+test("a place opened from the forest some other way has no building to go in on: the 3D map fades off it", async () => {
+  const app = harness();
+  await app.show("/places/");
+  await app.land();
+  app.calls.length = 0;
+  app.context.goTo("/find/hall/");
+  assert.equal(app.run("placesMapSnap()"), false);
+  await app.settle();
+  assert.deepEqual(app.moved(), [["hide", {}]]);
 });
 
 test("a 2D map that is tilted or turned cannot be fallen into: the 3D map fades off over it", async () => {
@@ -363,7 +394,7 @@ test("from a town page opened directly, Places is the 2D towns map until the for
   app.arrive();
   await app.settle();
   assert.equal(app.stage.dataset.mode, "forest");
-  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }], ["hide", {}], ["leave", null]]);
+  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }], ["hide", {}], ["leave", { again: false }]]);
 });
 
 test("a town's Nearby tab keeps its small buildings with everything showing, and has nothing over it with a filter on", async () => {

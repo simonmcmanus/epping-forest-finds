@@ -16,7 +16,8 @@ const cells = KINDS.map((_, i) => [(i % 4) / 4, i < 4 ? 0.5 : 0, 1 / 4, 0.5]);
 export function buildWorld() {
   const towns = LAYOUT.towns.map((t, i) => {
     const poly = points(t.poly);
-    return { slug: t.slug, name: t.name, i, poly, box: box(poly), c: t.c };
+    /* `reach`: how far its land goes from its middle */
+    return { slug: t.slug, name: t.name, i, poly, box: box(poly), c: t.c, reach: Math.max(...poly.map((p) => Math.hypot(p[0] - t.c[0], p[1] - t.c[1]))) };
   });
   const stations = LAYOUT.stations.map(([n, x, y, central, t]) => ({ n, p: [x, y], central: !!central, town: towns[t] || null }));
   LAYOUT.towns.forEach((t, i) => (towns[i].station = stations[t.station]));

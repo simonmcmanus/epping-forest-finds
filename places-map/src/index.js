@@ -11,7 +11,7 @@ import { pictures } from './pictures.js';
 import { keeper } from './quality.js';
 
 /* the pictures, all in data/places-map/ */
-export const PICTURES = ['trees', 'cows', ...MARKS.map((m) => m.id)].map((id) => `${id}.webp`);
+export const PICTURES = ['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`]);
 
 /* the towns that have land, without starting anything */
 export const landed = () => LAYOUT.towns.map((t) => t.slug);
@@ -226,6 +226,8 @@ export async function create(host) {
     enter: at('enter'),
     drop: at('drop'),
     leave: at('leave'),
+    /* back to all of the forest, or of the raised town, from wherever the reader has gone in it */
+    home: at('home'),
     companion(slug) {
       const wiped = measure();
       map.companion(slug);

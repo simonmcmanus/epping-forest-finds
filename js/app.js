@@ -5519,9 +5519,11 @@ function markMapMovedAway() {
 }
 
 // Where the single "back" pill (#walkBackButton) leads for the screen on show, or null while the map is at home:
-// a walk, a town, Community far from the forest and a selected place with no fix. The anchored screens (Nearby, a
+// the 3D Places map, a walk, a town, Community far from the forest and a selected place with no fix. The anchored screens (Nearby, a
 // selected place with a fix, Community near the forest) have the round Recentre control (#recentreMapButton) instead.
 function mapHomePill() {
+  const places = typeof placesMapHomePill === "function" ? placesMapHomePill() : null;
+  if (places) return places;
   const town = townMapShowing() ? townFrameScope() : null;
   if (town && state.townCameraMovedFor === town.town.slug) return { name: `Back to ${town.town.name}`, go: backToTown };
   if (walkMapExplored()) return { name: "Back to the walk", go: walkBackToRoute };
