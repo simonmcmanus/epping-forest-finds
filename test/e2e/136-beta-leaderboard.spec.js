@@ -412,6 +412,15 @@ test.describe("Choosing your leaderboard name in Settings", () => {
     await expect(nameSection(page)).toBeHidden();
   });
 
+  test("a refused name request shows the sign-in the account check finds", async ({ page }) => {
+    let refused = false;
+    await openName(page, { path: "/nearby", answer: () => { refused = true; return json({ error: "no" }, 401); } });
+    await page.route("**/api/auth/me", (route) => route.fulfill(json(refused ? { signedIn: false } : SIGNED_IN)));
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsSignIn")).toBeVisible();
+    await expect(nameSection(page)).toBeHidden();
+  });
+
   test("signing out in another tab removes the name", async ({ page }) => {
     await openName(page);
     await expect(nameField(page)).toHaveValue("Priya");

@@ -41,7 +41,13 @@ function communityLeaderboardBodyHtml(state) {
 // A 403 asks again what this account has; a 401 asks who is signed in (which may answer that the account was deleted).
 function communityAfterRefusal(status) {
   if (status === 403) communityRefreshFeatures();
-  if (status === 401) communityRefreshAccount().then(() => { if (typeof settingsRepaintAccount === "function") settingsRepaintAccount(); }, () => {});
+  if (status === 401) communityRefreshAccount().then(communityRepaintIfSignedOut, () => {});
+}
+
+// Settings is redrawn only if the check found no one signed in: a redraw drops the notes under Your account.
+function communityRepaintIfSignedOut() {
+  const account = communityReadAccount();
+  if ((!account || !account.signedIn) && typeof settingsRepaintAccount === "function") settingsRepaintAccount();
 }
 
 // Part of the Community screen's markup. A list already held for this account is drawn with the screen.
