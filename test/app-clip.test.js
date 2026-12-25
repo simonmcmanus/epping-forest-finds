@@ -72,6 +72,20 @@ test("the app target builds and embeds the Clip", () => {
   assert.match(project, /dstPath = "\$\(CONTENTS_FOLDER_PATH\)\/AppClips";/);
 });
 
+test("the App Clip is built with the app's colours, not iOS blue: the website's accent, light and dark", () => {
+  const css = read(ROOT, "css", "base.css");
+  const [light, dark] = [...css.matchAll(/^\s*--accent: #([0-9a-f]{6});/gm)].map((m) => m[1]);
+  const { colors } = JSON.parse(read(IOS, "Clip", "Assets.xcassets", "AccentColor.colorset", "Contents.json"));
+  const hex = ({ color }) => ["red", "green", "blue"].map((c) => color.components[c].slice(2)).join("").toLowerCase();
+  assert.equal(hex(colors.find((c) => !c.appearances)), light);
+  assert.equal(hex(colors.find((c) => c.appearances?.some((a) => a.value === "dark"))), dark);
+  assert.equal([...project.matchAll(/ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;/g)].length, 2);
+  // The primary button's gold and black come from the widgets' Theme.swift.
+  const id = /C11F000000040000C11F0000 \/\* Clip \*\/ = \{[\s\S]*?buildPhases = \(\s*([0-9A-F]{24}) \/\* Sources/.exec(project)[1];
+  const sources = new RegExp(`${id} /\\* Sources \\*/ = \\{[\\s\\S]*?files = \\(([\\s\\S]*?)\\);`).exec(project)[1];
+  assert.match(sources, /Theme\.swift in Sources/);
+});
+
 // The script runs in the Clip's web view before the page, once Swift has confirmed membership.
 function runGate(href = "https://www.eppingforestfinds.uk/walks/x?from=sign") {
   const stored = new Map();

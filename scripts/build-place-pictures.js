@@ -33,6 +33,7 @@ const FACES = {
   "gunpowder-mills": [14, 0, 80, 100],
   "station-loughton": [10, 0, 90, 100],
   "engine-house": [0, 0, 88, 100],
+  "walthamstow-town-hall": [24, 0, 76, 100],
 };
 
 const landmarks = async () => (await engine("monuments.js")).MARKS;

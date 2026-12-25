@@ -1,10 +1,10 @@
-/* Running the trains: they stop at stations, keep their distance and turn round in the cloud. Carriages of one kind are
+/* Running the trains: they stop at stations, keep their distance and turn round out of sight. Carriages of one kind are
    drawn together. Their shadows are flattened copies of themselves: the shadows of the land stand still, so the real
    ones need not be drawn again for every frame a train moves. */
 import * as T from 'three';
 import { carModel } from './carriages.js';
-import { thin } from './clouds.js';
 import { follow, pair } from './live.js';
+import { lineOf, thin } from './ends.js';
 import { CAR, BED, SLOPE } from './constants.js';
 import { rise } from './rails.js';
 import { S } from './settings.js';
@@ -35,13 +35,15 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     }
   }
   const kinds = {};
-  /* they thin out with the line, on the way into its cloud */
+  /* they fade out with the line, where it leaves the land */
   const PLACE = '(modelMatrix*instanceMatrix*vec4(transformed,1.)).xz';
   const dark = new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   thin(dark, W, PLACE);
   for (const kind of Object.keys(cars)) {
     const model = carModel(...kind.split('-').map((v) => v === 'true'), aniso);
     for (const m of model.children) for (const q of [].concat(m.material)) thin(q, W, PLACE);
+    const line = fleet.flatMap((f) => f.cars.filter((c) => c.kind === kind).map(() => lineOf(W, f.r)));
+    for (const m of model.children) m.geometry.setAttribute('line', new T.InstancedBufferAttribute(new Float32Array(line), 1));
     const parts = model.children.map((m) => new T.InstancedMesh(m.geometry, m.material, cars[kind]));
     const shade = new T.InstancedMesh(model.children[0].geometry, dark, cars[kind]);
     shade.renderOrder = 2;
@@ -109,7 +111,9 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         f.v = 0;
         continue;
       }
-      const lo = f.span ? f.span[0] - OFF : r.startOpen ? -half - 2 : half + 0.4;
+      /* a line that begins on the land has its last stop there, and a train does not go past that */
+      const stays = !r.startOpen && !(f.span?.[0] > 0);
+      const lo = stays ? half + 0.4 : f.span ? f.span[0] - OFF : -half - 2;
       const hi = f.span ? f.span[1] + OFF : r.len + half + 2;
       let next = 99;
       for (const s of r.stops) {
@@ -129,8 +133,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       } else if (f.d >= hi) {
         Object.assign(f, { d: hi, dir: -1, lane: -1, dwell: f.span ? AWAY : 2.6 });
       } else if (f.d <= lo) {
-        Object.assign(f, { d: lo, dir: 1, dwell: f.span ? AWAY : r.startOpen ? 2.6 : 2.2 });
-        if (r.startOpen || f.span) f.lane = 1;
+        Object.assign(f, { d: lo, dir: 1, dwell: stays ? 2.2 : f.span ? AWAY : 2.6 });
+        if (!stays) f.lane = 1;
       }
     }
   }
@@ -171,8 +175,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         const c = f.cars[k];
         const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * big;
         let z = grown(k) * stands(over(f.r, d));
-        /* in and out of the cloud at the end of its line */
-        if (z && f.span) z *= clamp(Math.min(d - f.span[0], f.span[1] - d) / (CAR.S * big) + 0.35, 0, 1);
+        /* past the edge of a town by itself, where it has faded out with its line, it is away */
+        if (f.span && (d < f.span[0] - (CAR.S * big) / 2 || d > f.span[1] + (CAR.S * big) / 2)) z = 0;
         c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4);
         any ||= c.visible;
         const q = CAR.L * CAR.K * 0.34 * big;

@@ -39,7 +39,7 @@ async function stood(mark, [far, town, rails], step, yaw = REST) {
   const own = mark.along && mark.rails.near.find((line) => line.n === mark.along);
   const turn = own ? beside.turned(own.heading, yaw) : 0;
   const foot = [Math.cos(yaw + turn), -Math.sin(yaw + turn)];
-  const half = (mark.W * stature.landmark(near, far, town) * (step >= 1 ? 1.12 : 1)) / 2;
+  const half = (mark.W * stature.landmark(near, far, town, mark.life) * (step >= 1 ? 1.12 : 1)) / 2;
   const [slim, big] = [stature.line(near, far, town, rails), stature.train(near, far, town)];
   const lines = mark.rails.over(at) ? mark.rails.far : mark.rails.near;
   return { at, foot, half, slim, big, turn, q: beside.clear(lines, at, foot, half, slim, big) };
@@ -116,4 +116,18 @@ test("Loughton station lies along its line and turns with the land, never far fr
     assert.ok(Math.abs(now - was) < 2.5 * DEGREE, `at ${i / 2} degrees`);
     was = now;
   }
+});
+
+test("the wide town hall of Walthamstow has nothing in front of it with the whole forest in view, and has come up to its neighbours from close to", async () => {
+  const { W, stature } = await map();
+  const hall = W.marks.find((mark) => mark.id === "walthamstow-town-hall");
+  // In the plane of the picture: `X` across it and `Y` down it, from the foot of each.
+  const before = W.marks.filter((mark) => mark.v.Y > hall.v.Y && Math.abs(mark.v.X - hall.v.X) < (mark.W + hall.W) * 0.45);
+  for (const mark of before) assert.ok(mark.v.Y - mark.H > hall.v.Y - 0.2, `${mark.id} reaches up to its foot at most`);
+  const { town } = hall;
+  const [far, one] = [5.3, 21.5];
+  const gallery = W.marks.find((mark) => mark.id === "william-morris-gallery");
+  const wide = (mark, near) => mark.W * stature.landmark(near, far, one, mark.life);
+  assert.equal(town.slug, "walthamstow");
+  assert.ok(wide(hall, one * 5) > wide(gallery, one * 5) * 1.8, "it is a much larger building than the gallery");
 });

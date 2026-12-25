@@ -4,7 +4,6 @@
    still; one that would leave the screen waits at its edge while any of its town is in sight. With a mouse a name comes
    when its town is pointed at. Where nothing can be pointed at (`always`) they all stay, and one with no clean place is
    left out. */
-import { OUTLINE } from './clouds.js';
 import { RED, ORANGE, BLUE, RAIL_BLUE, DEPTH } from './constants.js';
 import { S } from './settings.js';
 import { clamp, cnv, lerp, rnd, smooth, trace } from './util.js';
@@ -18,7 +17,7 @@ const LIGHT = {
   halo: 'rgba(255,255,255,.95)',
   line: '#24402a',
   shadow: 'rgba(25,40,25,.28)',
-  cloud: '#4b5f66',
+  far: '#4b5f66',
 };
 /* the app's own dark label colours (MP in js/renderer.js) */
 const DARK = {
@@ -30,7 +29,7 @@ const DARK = {
   halo: 'rgba(9,12,16,.85)',
   line: '#f7efd2',
   shadow: 'rgba(0,0,0,.5)',
-  cloud: '#dfe5e8',
+  far: '#dfe5e8',
 };
 
 /* how many more orders to try where every name has to have a place */
@@ -80,18 +79,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
   };
   const tip = (b, at, t) => (t.station ? hub(b, at) : rim(b, at));
 
-  /* the outline on the screen of the clouds at the end of a line. They lean towards us as all that is painted does */
-  const outlines = (e, c) => {
-    const m = c.matrixWorld.elements;
-    const up = [m[4] * 0.55, m[5] * 0.55 + 0.45, m[6] * 0.55];
-    const l = Math.hypot(...up);
-    return e.clouds.map((q) => {
-      const p = (u, v) => [q.x + m[0] * u * q.w + (up[0] / l) * v * q.h, q.z0 + m[1] * u * q.w + (up[1] / l) * v * q.h, q.y + m[2] * u * q.w + (up[2] / l) * v * q.h];
-      return { kind: q.kind, line: OUTLINE[q.kind].map(([u, v]) => pr(...p(q.flip ? -u : u, v), c)) };
-    });
-  };
-  /* the signs that say where the lines go, just under their clouds. `aside`: how far each has moved out of a pointer's way */
-  function clouds(c, moved = true) {
+  /* the words that say where the lines go, beside the land where they leave it. `aside`: how far each has moved out of a pointer's way */
+  function signs(c, moved = true) {
     const { w } = size();
     const area = free();
     const fs = phone() ? 10.5 : 13;
@@ -112,7 +101,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
 
   /* ---------- choosing a place for every name ---------- */
   /* what is drawn for each town: `base` is the spot on the ground its middle keeps to, and `next` one it is to go to */
-  const tags = W.towns.map((t) => ({ t, base: null, next: null, left: true, w: 0, h: 0, fs: 0, lines: [], shown: 0, big: 1, x: 0, y: 0, at: [0, 0], near: 0, on: false }));
+  const tags = W.towns.map((t) => ({ t, base: null, next: null, left: true, w: 0, h: 0, fs: 0, lines: [], shown: 0, big: 1, hot: 0, top: 0, x: 0, y: 0, at: [0, 0], near: 0, on: false }));
   const byNear = [...tags];
   /* the places already worked out, by view */
   const known = new Map();
@@ -191,12 +180,6 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const up = a[1] - pr(m.q[0], S.hoverLift, m.q[1], probe)[1];
       x.fillRect(a[0] - hh * 0.5, a[1] - hh - up, hh, hh);
     }
-    /* and the clouds */
-    for (const { line } of ends.flatMap((e) => outlines(e, probe))) {
-      x.beginPath();
-      trace(x, line);
-      x.fill();
-    }
     yield;
     const d = x.getImageData(0, 0, mw, mh).data;
     yield;
@@ -225,7 +208,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     };
 
     const fs = phone() ? 12 : area.w < 560 ? 13 : 15;
-    const said = clouds(probe, false);
+    const said = signs(probe, false);
     const fixed = said.map((t) => t.box);
     if (bird) fixed.push([bird.x, bird.y, bird.w, bird.h]);
     const all = W.towns.map((t) => {
@@ -246,14 +229,13 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       return n * (every ? 45 : 14);
     };
 
-    /* a pointer goes round the buildings, the clouds and what is written on them when it can */
+    /* a pointer goes round the buildings and the words at the ends of the lines when it can */
     const stand = W.marks.map((m) => {
       const a = pr(m.q[0], 0, m.q[1], probe);
       const high = a[1] - pr(m.q[0], m.H, m.q[1], probe)[1];
       return [a[0] - high * 0.3, a[1] - high * 0.9, high * 0.6, high * 0.9];
     });
-    const puffs = every ? ends.map((e) => pr(e.p[0], 0, e.p[1], probe)).map(([px, py]) => [px - 16, py - 10, 32, 20]) : [];
-    const past = (e, a) => (every ? 60 * [...stand, ...puffs].filter((b) => through(e, a, b)).length + 420 * fixed.filter((b) => through(e, a, b)).length : 0);
+    const past = (e, a) => (every ? 60 * stand.filter((b) => through(e, a, b)).length + 420 * fixed.filter((b) => through(e, a, b)).length : 0);
 
     /* Place the names in several orders, each as near its town as it can get, and keep the best set. Where all of them
        stay, a long pointer over the land counts for more, and there are more orders to choose from */
@@ -358,7 +340,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
             yield;
           }
     }
-    /* Words that a pointer still runs over move aside under their cloud, as little as they can, clear of the names and of each other */
+    /* Words that a pointer still runs over move aside, as little as they can, clear of the names and of each other */
     const aside = new Map();
     const words = said.map((t) => t.box);
     said.forEach(({ e, box: [x, y, w, h] }, i) => {
@@ -483,6 +465,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     g.globalAlpha = 1;
     return true;
   }
+  /* With a mouse a name goes as it is: its colours, its size and its pointer stay as they had come (`top`, of what is there of
+     it), and all of it fades by this much. One that is pointed at again on its way out comes back the same way */
+  const going = (q) => (q.a < q.top ? smooth(0.2, 1, q.a / q.top) : 1);
   function pointer(q, P) {
     const { t, at } = q;
     const { w, h } = size();
@@ -490,12 +475,12 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     if (at[0] < -10 || at[0] > w + 10 || at[1] < -10 || at[1] > h + 10) return;
     if (tags.some((o) => (o === q || o.shown > 0.5) && at[0] > o.x - 4 && at[0] < o.x + o.w + 4 && at[1] > o.y - 4 && at[1] < o.y + o.h + 4)) return;
     const far = tip([q.x, q.y, q.w, q.h], at, t);
-    g.globalAlpha = Math.min(1, q.a * 2);
+    g.globalAlpha = Math.min(1, q.top * 2) * going(q);
     g.lineCap = 'round';
     g.strokeStyle = P.halo;
     g.lineWidth = 4.5;
     g.beginPath();
-    g.moveTo(lerp(at[0], far[0], q.a), lerp(at[1], far[1], q.a));
+    g.moveTo(lerp(at[0], far[0], q.top), lerp(at[1], far[1], q.top));
     g.lineTo(at[0], at[1]);
     g.stroke();
     g.strokeStyle = P.line;
@@ -558,14 +543,20 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const { t } = q;
     const { w } = size();
     const hot = pointed() === t.slug;
-    q.big = calm() ? (hot ? 1.1 : 1) : lerp(q.big, hot ? HOT : always() ? 1 : 0.8, part(0.28));
+    /* green at once when it is pointed at. Where the names stay it turns back softly */
+    if (hot) q.hot = 1;
+    else if (always()) q.hot = calm() || q.hot < 0.02 ? 0 : lerp(q.hot, 0, part(0.2));
+    if (hot || always()) q.big = calm() ? (hot ? 1.1 : 1) : lerp(q.big, hot ? HOT : 1, part(0.28));
     if (Math.abs(q.big - 1) < 0.004 && !hot) q.big = 1;
     const half = (q.w * q.big) / 2 + 4;
     const mx = q.big > 1 ? clamp(q.x + q.w / 2, half, w - half) : q.x + q.w / 2;
     const my = q.y + q.h / 2;
     const [wide, high] = [(q.w + EDGE * 2) * q.big, (q.h + EDGE * 2) * q.big];
-    g.globalAlpha = smooth(0.35, 0.9, q.a);
-    g.drawImage(sprite(q, side([q.x, q.y, q.w, q.h], q.at), hot, dpr), mx - wide / 2, my - high / 2, wide, high);
+    const there = smooth(0.35, 0.9, q.top) * going(q);
+    for (const green of [false, true]) {
+      g.globalAlpha = there * (green ? q.hot : q.hot < 1);
+      if (g.globalAlpha) g.drawImage(sprite(q, side([q.x, q.y, q.w, q.h], q.at), green, dpr), mx - wide / 2, my - high / 2, wide, high);
+    }
     /* never less than a finger wide or high */
     const [fw, fh] = [Math.max(q.w, always() ? 44 : 0), Math.max(q.h, always() ? 44 : 0)];
     if (q.a > 0.6) hits.push({ t, box: [q.x - (fw - q.w) / 2, q.y - (fh - q.h) / 2, fw, fh] });
@@ -645,7 +636,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     hits = [];
     for (const s of W.stations) if (dot(s)) lively = true;
     if (!labels) {
-      for (const q of tags) q.shown = 0;
+      for (const q of tags) q.shown = q.top = q.hot = 0;
       flying(now);
       return;
     }
@@ -662,19 +653,22 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const want = q.on && q.base && !q.next && (always() || on === q.t.slug) ? 1 : 0;
       q.shown = calm() ? want : lerp(q.shown, want, part(want ? 0.3 : 0.14));
       if (Math.abs(q.shown - want) < 0.01) q.shown = want;
-      if (q.shown !== want || q.next || (want && on === q.t.slug) || (q.shown && q.big !== 1 && always())) lively ||= !calm() || !!q.next;
+      if (q.shown !== want || q.next || (want && on === q.t.slug) || (q.shown && (q.big !== 1 || q.hot) && always())) lively ||= !calm() || !!q.next;
       q.a = q.shown * labels;
+      q.top = always() || q.shown <= 0.02 ? q.a : Math.max(q.top, q.a);
+      /* the next time it grows out of its place again */
+      if (q.shown <= 0.02) Object.assign(q, { hot: 0, big: always() ? 1 : 0.8 });
     }
     for (const q of tags) if (q.shown > 0.02) pointer(q, P);
     g.globalAlpha = labels;
-    for (const t of clouds(cam)) {
+    for (const t of signs(cam)) {
       g.font = font(t.fs, 700);
       g.textAlign = 'left';
       g.strokeStyle = P.halo;
       g.lineWidth = 4;
       g.lineJoin = 'round';
       g.strokeText(t.n, t.x, t.y);
-      g.fillStyle = P.cloud;
+      g.fillStyle = P.far;
       g.fillText(t.n, t.x, t.y);
     }
     for (const q of tags) if (q.shown > 0.02) label(q, dpr);
@@ -703,11 +697,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         .filter((q) => q.base && q.shown)
         .map((q) => ({ slug: q.t.slug, box: [q.x, q.y, q.w, q.h], line: [tip([q.x, q.y, q.w, q.h], q.at, q.t), q.at], size: q.fs, shown: q.shown }));
     },
-    get clouds() {
-      return ends.flatMap((e) => outlines(e, cam));
-    },
     get signs() {
-      return clouds(cam).map((sign) => sign.box);
+      return signs(cam).map((sign) => sign.box);
     },
     townAt: (x, y) => hits.find((i) => inside(x, y, i.box))?.t || null,
     clear: () => {

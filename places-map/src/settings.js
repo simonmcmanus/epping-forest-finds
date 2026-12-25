@@ -61,10 +61,8 @@ export const OPENING = {
   leaves: 9,
   /* a tree comes up this much later for each map unit that it is from the middle of its town */
   ripple: 0.014,
-  /* the trains, the clouds and the names come in, and the ends of the viaducts, which go into the clouds, come up with them */
+  /* the trains and the names come in */
   trains: [1.2, 1.5],
-  clouds: [0.95, 1.5],
-  tips: 1.2,
   names: [1.7, 2.3],
   /* when the reader takes over, what is not up yet springs up at once, and all of it goes this many times as fast */
   hurry: 2,

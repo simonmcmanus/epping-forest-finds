@@ -67,7 +67,8 @@ jobs:
   ios:
     name: iOS simulator build
     if: inputs.platform == 'both' || inputs.platform == 'ios'
-    runs-on: macos-15
+    # arm64 runners are often not allocated to this repository; the Intel image is (as in testflight.yml).
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

@@ -88,7 +88,7 @@ function createElementStub(id = "") {
 const HTML_VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const HTML_RAW_TEXT_TAGS = new Set(["script", "style"]);
 const HTML_NOT_VISIBLE_TAGS = new Set(["script", "style", "template"]);
-const HTML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+const HTML_ENTITIES = { copy: "\u00a9", amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
 const HTML_TOKEN = /<!--[\s\S]*?-->|<!doctype[^>]*>|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/gi;
 const HTML_ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
@@ -10874,6 +10874,15 @@ test("Settings > About credits OpenStreetMap for the map data and links to its c
   const about = html.slice(html.indexOf(">About</h3>"));
   assertShowsText(about, "Map data © OpenStreetMap contributors", "About should credit OpenStreetMap");
   assertElementShowsText(about, 'p.settings-description a[href="https://www.openstreetmap.org/copyright"][target="_blank"]', "OpenStreetMap");
+});
+
+test("Settings > About and the terms credit the Environment Agency for the rows of trees, as its licence asks", () => {
+  const credit = "Contains Environment Agency information © Environment Agency and database right";
+  const html = app.settingsFormHtml();
+  const about = html.slice(html.indexOf(">About</h3>"));
+  assertShowsText(about, credit, "About should credit the Environment Agency");
+  assertElementShowsText(about, 'p.settings-description a[href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"][target="_blank"]', "Open Government Licence");
+  assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit.replace("Contains", "contain"), "the terms should credit it too");
 });
 
 test("the privacy policy tells iPhone app users what Apple Health, locked-phone location, alerts, widgets and the Watch do", () => {

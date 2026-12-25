@@ -6,7 +6,7 @@ import WATER from '../data/water.json';
 import RIVERS from '../data/rivers.json';
 import { MARKS, GREENS } from './monuments.js';
 import { banksOf } from './rivers.js';
-import { SPUR } from './constants.js';
+import { PAST } from './constants.js';
 import { clamp, xy, inPoly, distLine, box, chaikin, even, relax } from './util.js';
 export function shapes() {
   const towns = TOWNS.map((t, i) => {
@@ -51,14 +51,14 @@ export function shapes() {
   /* the Overground's own tracks through Walthamstow and Leyton (scripts/build-places-land.js) */
   const lines = Object.fromEntries(D.lines.map((r) => [r.n, r.p]));
   /* `startOpen`: a train can go out at that end too, over the edge of the land. `high`: from here to
-     here it runs on arches, over the streets and over the Central line. `off`: its cloud is this much further from the land.
-     `on`: where it runs on to from its start, past what is known of it */
+     here it runs on arches, over the streets and over the Central line. `on`: where it runs on to from its start, past what is known
+     of it */
   const defs = [
     { n: 'main', k: 'central', p: [...raw.main, ...south], trains: 2 },
     { n: 'wanstead', k: 'central', p: [...[...raw.wanstead].reverse(), ...south], trains: 1, startOpen: 1, on: [0.0663, 51.5765] },
     { n: 'roding', k: 'central', p: raw.roding, trains: 0 },
-    { n: 'chingford', k: 'over', p: [...[...raw.chingford].reverse(), ...lines.chingford.slice(1)], trains: 1, off: 3 },
-    { n: 'barking', k: 'over', p: lines.barking, trains: 1, startOpen: 1, off: 6, high: [[-0.0115, 51.5725], [0.0095, 51.5622]] },
+    { n: 'chingford', k: 'over', p: [...[...raw.chingford].reverse(), ...lines.chingford.slice(1)], trains: 1 },
+    { n: 'barking', k: 'over', p: lines.barking, trains: 1, startOpen: 1, high: [[-0.0115, 51.5725], [0.0095, 51.5622]] },
   ];
   const routes = defs.map((r) => {
     let p = relax(
@@ -80,8 +80,7 @@ export function shapes() {
       p = [...Array.from({ length: n }, (_, i) => [0, 1].map((k) => from[k] + ((p[0][k] - from[k]) * i) / n)), ...p];
     }
     const cum = [0];
-    /* off to London: a short viaduct past the last of the land, then cloud */
-    const spur = Math.round((SPUR + (r.off || 0)) / 0.6);
+    const spur = Math.round(PAST / 0.6);
     if (r.trains) {
       let k = p.length - 1;
       while (k > 0 && !townOf(p[k])) k--;
