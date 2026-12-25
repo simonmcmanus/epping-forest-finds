@@ -1117,6 +1117,8 @@ function wirePlacesMap3d() {
   for (const type of ["pointerdown", "wheel"]) document.addEventListener(type, land, { capture: true, passive: true });
   const { fingers } = placesMap3d;
   document.addEventListener("pointerdown", (event) => fingers.add(event.pointerId), { capture: true, passive: true });
+  // Any use of the screen starts the wait for a reader who walks on again (placesMapWalkedOn).
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "wheel", "keydown"]) document.addEventListener(type, () => { if (placesMap3d.nudge && state.userLocation) placesMap3d.nudge = newWalkOnNudge(); }, { capture: true, passive: true });
   for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (event) => { fingers.delete(event.pointerId); placesMapAheadAgain(); }, { capture: true, passive: true });
   // The panel can change size with no map repaint of its own (a drag, a rotation). The picture follows once it has settled, as
   // the 2D map does; a new screen size is taken at once.

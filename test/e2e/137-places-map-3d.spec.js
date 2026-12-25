@@ -3688,6 +3688,25 @@ test.describe("The 3D Places map shows the way to a place", () => {
     await expect(pill(page)).toBeHidden();
   });
 
+  test("a reader who is not on this town's land has the place in the middle with the end of the way to it, and it turns with them", async ({ page, context }) => {
+    // In Buckhurst Hill, two kilometres and more to the south.
+    await context.setGeolocation({ latitude: 51.6262, longitude: 0.0466, accuracy: 5 });
+    const errors = await openWay(page, { heading: 0 });
+    const now = await way(page);
+    expect(await page.evaluate(() => placesMap3d.guide.you), "not on this land").toBe(null);
+    const [left, top, right, bottom] = now.box;
+    expect(Math.abs(now.pub[0] - (left + right) / 2)).toBeLessThan(2);
+    expect(now.pub[1] - 48).toBeGreaterThan(top);
+    expect(now.pub[1]).toBeLessThan(bottom);
+    const metres = await page.evaluate(([a, b]) => ((b - a) / placesMap3d.map.state.ppu) * 111, [left, right]);
+    expect(metres, "no more than about twice as far off as the place by itself").toBeLessThan(850);
+    await still(page, 90, 60);
+    const turned = await way(page);
+    expect(Math.abs(turned.yaw + Math.PI / 2)).toBeLessThan(0.02);
+    expect(Math.abs(turned.pub[0] - (left + right) / 2)).toBeLessThan(2);
+    expect(errors).toEqual([]);
+  });
+
   test("with reduced motion the view cuts to the way, and turns with the phone all the same", async ({ page }) => {
     await openReal(page, "/places/loughton/pubs/");
     await page.waitForFunction(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && state.buildingsLoaded; });

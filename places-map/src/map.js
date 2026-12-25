@@ -82,8 +82,8 @@ const WHOLE = 0.5;
 const YOU_TALL = 50;
 const CLEAR = [0.06, 4];
 const REACH = [2.6, 2];
-/* a compass that comes or goes, or a finger that only held the map: the view turns to where it should be in this long */
-const TURN_IN = [0.7, 0.35];
+/* directions, or a compass, that come once it is there, or a finger that only held the map: the view goes to where it should be in this long */
+const TURN_IN = 0.7;
 /* while the map turns with the reader, how often the ground is looked at again, in ms */
 const LOOK = 700;
 /* how far they go down: out of sight with whatever stands on them */
@@ -1162,7 +1162,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     const here = told.you ? xy(...told.you) : null;
     const at = here || visit.p;
+    const other = !!before && visit.here !== !!here;
     if (visit.from !== told.way || visit.here !== !!here) {
+      /* it turns round something else from now on */
+      if (visit.here !== !!here) leader.forget();
       const way = told.way.map((q) => xy(...q));
       Object.assign(visit, { from: told.way, here: !!here, way: rounds(here ? way : ending(way)) });
     }
@@ -1198,16 +1201,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const [s, c] = [Math.sin(visit.yaw), Math.cos(visit.yaw)];
     visit.view = over0({ x: at[0] + right * c + back * s, z: at[1] - right * s + back * c, far: now.far }, visit.yaw, p);
     if (visit.free) return;
-    /* the compass has only now come, or has gone */
-    if (dt && before && live !== (before.heading !== null) && !flight && !grip.busy) visit.held = true;
+    /* the first directions, or the compass, have only now come, or have gone */
+    if (dt && (!before || other || live !== (before.heading !== null)) && !flight) visit.held = true;
     Object.assign(to, visit.view);
   }
-  /* The view goes with the reader, frame by frame. After a finger that held it still, or with a compass that has only now come, in one ease */
+  /* The view goes with the reader, frame by frame. After a finger that held it still, or with directions or a compass that have only now come, in one ease */
   function escorted() {
     if (!visit.held) return void Object.assign(view, to);
     visit.held = false;
     if (Math.abs(view.yaw - to.yaw) < 0.01 && Math.abs(view.dist / to.dist - 1) < 0.01) return;
-    fly(TURN_IN[0]);
+    fly(TURN_IN);
     if (flight) flight.low = true;
   }
   /* a hand on it takes it as soon as that has moved it: it stays as it was turned, and goes nowhere by itself until it is led back */
