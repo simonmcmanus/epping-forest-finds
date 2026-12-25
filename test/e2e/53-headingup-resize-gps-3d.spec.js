@@ -434,6 +434,19 @@ test("on a flat map losing the heading mid-turn eases out from the heading on sc
 /** Per-frame drawn camera basis: the You marker, the destination, the tilt's ground pivot, its perspective distance and the zoom. */
 async function startBasisTrace(page) {
   await page.evaluate(() => {
+    // Every frame is 16 ms after the last: performance.now() and the timestamp frame callbacks get (what moveCamera eases
+    // by) advance with the frames, whatever each one costs. On the wall clock a slow 3D draw left a sample holding the
+    // tween's state from some 70 ms before the time it was stamped with, so the allowance below was worked out for the
+    // wrong stretch of the ease and a smooth frame read as a jump.
+    if (!window.__frameClock) {
+      window.__frameClock = true;
+      let now = performance.now();
+      const nextFrame = window.requestAnimationFrame.bind(window);
+      performance.now = () => now;
+      const tick = () => { now += 16; nextFrame(tick); };
+      nextFrame(tick);
+      window.requestAnimationFrame = (callback) => nextFrame(() => callback(now));
+    }
     window.__basis = [];
     const sample = () => {
       const cam = tiltProjection();
