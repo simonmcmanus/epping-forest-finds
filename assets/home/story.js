@@ -376,7 +376,7 @@
   function ahead() {
     clearTimeout(soon);
     const slugs = beats.slice(step, step + 3).flatMap(({ stops }) => stops.flatMap((s) => STOPS[s.dataset.stop].streets || []));
-    soon = setTimeout(() => api?.ahead([...new Set(slugs)].slice(0, stacked ? 5 : 6)), 350);
+    soon = setTimeout(() => api?.streets([...new Set(slugs)].slice(0, stacked ? 5 : 6)), 350);
   }
 
   /* ---------- the signs ---------- */

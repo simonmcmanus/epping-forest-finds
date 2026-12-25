@@ -250,7 +250,6 @@ export async function create(given) {
     open: at('open'),
     enter: at('enter'),
     drop: at('drop'),
-    ...storyApi(map.tale, touched),
     leave: at('leave'),
     /* down to one place in the raised town, { lon, lat, links }, or along the ground from the last one. `enter` that town again goes back to
        where the reader was before */
@@ -344,5 +343,7 @@ export async function create(given) {
     get state() {
       return { ...map.state, fine, frames: R.info.render.frame };
     },
+    /* last, so that no name above ever takes the place of one that the page asks the story for */
+    ...storyApi(map.tale, touched),
   };
 }

@@ -34,7 +34,7 @@ window.HomeForest3d = { create: async (host) => {
     light: (key, points) => log.lit.push([key, points.length]),
     walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
     stroll: (i) => log.strolled.push(i),
-    tag: () => null, ahead: () => {}, point: (slug) => { log.pointed = slug; },
+    tag: () => null, streets: () => {}, point: (slug) => { log.pointed = slug; },
     resize: () => log.resized++,
     destroy: () => { log.destroyed = true; },
   };

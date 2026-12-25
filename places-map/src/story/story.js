@@ -66,7 +66,7 @@ export const storyApi = (tale, touched) => ({
     touched();
   },
   herdsAt: () => tale.herds(),
-  ahead: (slugs) => tale.ahead(slugs),
+  streets: (slugs) => tale.streets(slugs),
 });
 
 /* one train goes where the page has been scrolled to */
@@ -399,7 +399,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       point(slug);
     },
     /* the streets of the towns that the page comes to next, while nothing is moving */
-    async ahead(slugs) {
+    async streets(slugs) {
       for (const slug of slugs) if (ready() && !up() && !dead) await detail(slug).catch(() => {});
     },
     /* true while something of its own is on its way. `there`: how much of it there is to be, `dist`: how far off the camera is */
