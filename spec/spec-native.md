@@ -197,6 +197,7 @@ The full set of native-specific edits to shipped client code. Anything beyond th
 7. **Heading** — `startNativeHeading()`/`onNativeHeading()` (`js/app.js`) feed the plugin into the compass as `HEADING_SOURCE_NATIVE`, ranked above WebKit's; stopped on pause, restarted on resume.
 8. **Walking aids** — `syncNativeWalkingAids()` (`js/app.js`, called from `updateCompassOverlay()` on every fix and selection change) keeps the screen awake (`syncScreenAwake()`, `js/settings.js`, the one owner of `Native.keepAwake`; see Keep-awake under Native UX) and the arrival haptic now comes from the shared arrival moment (`js/arrival.js`, `syncArrival`: 10 m for a tree, the place reach for a place, once per selection) via `appHaptic`, so the tick still plays under reduced motion (only the arrival celebration is skipped) but not on a fix with accuracy worse than 25 m, and is not played when the walker is already at the find when it is selected ("You're here"; see the arrival line under Details Content Requirements in `spec/spec.md`); a tap on a Nearby list row plays the selection haptic (`js/nav.js`).
 9. **Share** — `shareCurrentLocation()` (`js/inspector.js`) goes through `Native.share` with the website address.
+   - **Sharing a photo** — the WebView has no file share of its own, so where the Share and Filesystem plugins are present (`Native.canShareFile`) `Native.shareFile({ name, blob })` writes the JPEG to `shared-files/` in the cache directory and hands that URI to the share sheet, resolving "shared", "cancelled" or "failed". The copy is removed at once when cancelled or failed; after a share it stays until the next one or until a tree photo is deleted (`Native.clearSharedFiles`), because Android's chooser can answer before the receiving app has read it.
 10. **Website-only links** — `js/native.js` opens `/`, `/reports/`, `/contribute` and `/terms.html`, and any new-window link, on the website in the system browser: in iOS's WebView a new-window link to a bundle path is handed to the system as a `capacitor://` address that cannot open.
 11. **Data** — the `fetch` wrapper also answers `data/…` requests from downloaded copies (`Native.data.resolve`); boot calls `Native.data.checkForUpdates()` once the map is interactive; Settings shows a "Map data" row with "Check for map updates".
 12. **Version** — Settings → About and bug reports show `1.0.0 (build) · data vNN` from `Native.appInfo()` and `Native.data.activeVersion` (`setupPwa`, `js/nav.js`).
@@ -220,7 +221,7 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 ### iOS (`ios/App/App/Info.plist`)
 
 - `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map, points you toward trees and places nearby, records or follows a walk when you ask it to and, if you turn on tree alerts, tells you when you are near a tree or a plaque."
-- `NSCameraUsageDescription` — "Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report."
+- `NSCameraUsageDescription` — "Lets you take photos of trees, which stay on your phone, and add a photo of a tree tag, sign or place to your report. A report photo is only sent if you send the report."
 - Portrait only. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
 - `NSLocationAlwaysAndWhenInUseUsageDescription` — "Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk or what is near you on your lock screen, or have tree alerts on." App Store Connect asks for it (ITMS-90683); the app never asks for Always.
 - `NSHealthUpdateUsageDescription` — "Saves walks you record to Apple Health, with their distance, time and route. Epping Forest Finds does not read your Health data."
@@ -232,6 +233,7 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 ### Android (`android/app/src/main/AndroidManifest.xml`)
 
 - `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `INTERNET`; `android.hardware.location.gps` declared not required.
+- No `CAMERA` permission: tree photos (spec.md, Tree photos) use the phone's own camera app through the file input, not the live outline view, and are shared through the Share plugin (see Sharing a photo).
 - Portrait only.
 - `allowBackup="false"`: nothing is restored from an Android backup onto a new install, so a fresh install always starts from its bundled data (see Delta updates) and never from stale downloaded data or stored settings carried over from another device.
 

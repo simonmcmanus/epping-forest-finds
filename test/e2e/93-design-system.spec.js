@@ -4,7 +4,7 @@ const { test, expect } = require("@playwright/test");
 const SECTIONS = [
   "Spacing", "Colours", "Typography", "Radii and shadows", "Motion", "Main navigation bar", "Search", "Report forms",
   "Settings rows", "Banners and notices", "The journey", "Celebrations", "Community screen",
-  "Panel header", "Section tabs", "Nearby tile", "Walk tile", "Buttons", "Sheets and modals",
+  "Panel header", "Section tabs", "Nearby tile", "Walk tile", "Buttons", "Sheets and modals", "Tree photos and camera",
 ];
 
 /** Every demo is drawn: the guide loads the icon inventory and a sandboxed stage, which is slow on a loaded runner. */
@@ -416,7 +416,7 @@ test.describe("Design system page", () => {
   const SNAPSHOT_SECTIONS = [
     "spacing", "colours", "typography", "radii-shadows", "motion", "panel-header", "section-tabs", "nearby-tile",
     "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "list-cta", "shields-badges", "icons", "states", "coins-to-earn", "radius-gesture-label", "ahead-hint",
-    "nav-bar", "search", "forms", "settings", "banners", "journey", "celebrations", "community-screen",
+    "nav-bar", "search", "forms", "settings", "banners", "journey", "celebrations", "community-screen", "tree-photos",
   ];
   for (const scheme of ["light", "dark"]) {
     for (const id of SNAPSHOT_SECTIONS) {
