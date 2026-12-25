@@ -32,27 +32,103 @@ const fix = (place, metres, accuracy = 5) => ({ latitude: place.latitude + metre
 function setup() {
   const storage = fakeStorage();
   const tracker = visits.createVisitTracker(storage);
-  const at = (f, now) => tracker.onFix(f, PLACES, { key, now: T0 + now });
+  const at = (f, now) => tracker.onFix(f, PLACES, { key, kind: "place", now: T0 + now });
   return { storage, at, count: (place = PUB) => visits.visitCountFor(key(place), storage) };
 }
 
-test("visit history: standing within 10 m of a place logs a visit, 11 m away logs nothing", () => {
-  const near = setup();
-  assert.deepEqual(near.at(fix(PUB, 9), 1000), ["id:pub"]);
-  assert.equal(near.count(), 1);
+test("visit history: standing within 10 m of a place logs a visit, and with nothing that close the nearest place within 25 m does", () => {
+  for (const metres of [9, 20, 24]) {
+    const t = setup();
+    assert.deepEqual(t.at(fix(PUB, metres), 1000), ["id:pub"], `${metres} m`);
+    assert.equal(t.count(), 1);
+  }
   const far = setup();
-  assert.deepEqual(far.at(fix(PUB, 11), 1000), []);
-  assert.equal(far.count(), 0);
+  assert.deepEqual(far.at(fix(PUB, 26), 1000), []);
   assert.deepEqual(visits.readVisitLog(far.storage), {});
 });
 
-test("visit history: a fix worse than 25 m, or with no accuracy, is ignored", () => {
+test("visit history: a place counts an indoor fix up to 40 m accuracy; worse, or no accuracy, is ignored", () => {
   const t = setup();
-  t.at(fix(PUB, 1, 26), 1000);
+  t.at(fix(PUB, 1, 41), 1000);
   t.at({ latitude: PUB.latitude, longitude: PUB.longitude }, 2000);
   assert.equal(t.count(), 0);
-  t.at(fix(PUB, 1, 25), 3000);
+  assert.deepEqual(t.at(fix(PUB, 20, 35), 3000), ["id:pub"]);
   assert.equal(t.count(), 1);
+});
+
+// Neighbours along one street: PUB at 0 m, NEXT 30 m north of it.
+const NEXT = { id: "next", latitude: PUB.latitude + 30 * M, longitude: PUB.longitude };
+function street(places = [PUB, NEXT]) {
+  const storage = fakeStorage();
+  const tracker = visits.createVisitTracker(storage);
+  const at = (metres, now = 0, accuracy = 35) => tracker.onFix(fix(PUB, metres, accuracy), places, { key, kind: "place", now: T0 + now });
+  return { storage, tracker, at };
+}
+
+test("visit history: between two places only the nearest is stamped", () => {
+  assert.deepEqual(street().at(20), ["id:next"]);
+  assert.deepEqual(street([NEXT, PUB]).at(12), ["id:pub"]);
+});
+
+test("visit history: a place within 10 m stops the wider 25 m reach adding another", () => {
+  assert.deepEqual(street().at(8), ["id:pub"], "NEXT, 22 m away, is left alone");
+});
+
+test("visit history: indoor GPS jitter between two neighbours stamps only one of them", () => {
+  const s = street();
+  assert.deepEqual(s.at(12, 0), ["id:pub"]);
+  assert.deepEqual(s.at(18, MIN), [], "NEXT is now the nearest");
+  assert.deepEqual(s.at(19, 2 * MIN), []);
+  assert.deepEqual(s.at(13, 3 * MIN), []);
+  assert.deepEqual(Object.keys(visits.readVisitLog(s.storage)), ["id:pub"]);
+  assert.deepEqual(s.at(75, 4 * MIN), [], "walked away");
+  assert.deepEqual(s.at(48, 5 * MIN), ["id:next"], "NEXT counts once the phone has left the first");
+});
+
+test("visit history: a place within 10 m still counts while the phone is inside another, as before", () => {
+  const s = street();
+  s.at(12, 0);
+  assert.deepEqual(s.at(28, MIN), ["id:next"]);
+});
+
+test("visit history: drifting 40 m from a place and back after 30 minutes is not a second visit", () => {
+  const t = setup();
+  t.at(fix(PUB, 2), 0);
+  t.at(fix(PUB, 40, 35), 10 * MIN);
+  t.at(fix(PUB, 2), 45 * MIN);
+  assert.equal(t.count(), 1);
+});
+
+test("visit history: an event is never the nearest place within 25 m", () => {
+  const storage = fakeStorage();
+  const tracker = visits.createVisitTracker(storage);
+  const event = { id: "fair", latitude: PUB.latitude + 14 * M, longitude: PUB.longitude };
+  const recorded = tracker.onFix(fix(PUB, 15, 30), [event, PUB], { key: (p) => (p === event ? "" : key(p)), kind: "place", now: T0 });
+  assert.deepEqual(recorded, ["id:pub"]);
+});
+
+test("visit history: a veteran tree keeps the 10 m, 25 m accuracy and 30 m leave rules, even beside places read on poorer fixes", () => {
+  const storage = fakeStorage();
+  const tracker = visits.createVisitTracker(storage);
+  const tree = { id: "oak", latitude: PUB.latitude, longitude: PUB.longitude };
+  const trees = [tree];
+  const treeFix = (metres, accuracy, now) => tracker.onFix(fix(tree, metres, accuracy), trees, { key: () => "tree:oak", now: T0 + now });
+  assert.deepEqual(treeFix(20, 5, 0), [], "no wider reach for trees");
+  assert.deepEqual(treeFix(2, 26, 0), [], "a 26 m fix is too poor for a tree");
+  assert.deepEqual(treeFix(2, 5, 0), ["tree:oak"]);
+  // A poor fix that only places accept does not count as leaving the tree.
+  tracker.onFix(fix(tree, 80, 35), [PUB], { key, kind: "place", now: T0 + 5 * MIN });
+  assert.deepEqual(treeFix(2, 5, 45 * MIN), []);
+  treeFix(35, 5, 46 * MIN);
+  assert.deepEqual(treeFix(2, 5, 90 * MIN), ["tree:oak"], "35 m is still leaving a tree");
+});
+
+test("visit history: a tree the phone is at does not stop a place counting within 25 m", () => {
+  const storage = fakeStorage();
+  const tracker = visits.createVisitTracker(storage);
+  const tree = { id: "oak", latitude: PUB.latitude + 20 * M, longitude: PUB.longitude };
+  tracker.onFix(fix(tree, 1), [tree], { key: () => "tree:oak", now: T0 });
+  assert.deepEqual(tracker.onFix(fix(PUB, 20), [PUB], { key, kind: "place", now: T0 }), ["id:pub"]);
 });
 
 test("visit history: one stay is one visit however many fixes arrive", () => {
@@ -61,21 +137,21 @@ test("visit history: one stay is one visit however many fixes arrive", () => {
   assert.equal(t.count(), 1);
 });
 
-test("visit history: leaving beyond 30 m and returning counts again only once 30 minutes have passed", () => {
+test("visit history: leaving beyond 50 m and returning counts again only once 30 minutes have passed", () => {
   const t = setup();
   t.at(fix(PUB, 2), 0);
-  t.at(fix(PUB, 40), 5 * MIN);
+  t.at(fix(PUB, 60), 5 * MIN);
   t.at(fix(PUB, 2), 10 * MIN);
   assert.equal(t.count(), 1, "back after 10 minutes is still the same outing");
-  t.at(fix(PUB, 40), 12 * MIN);
+  t.at(fix(PUB, 60), 12 * MIN);
   t.at(fix(PUB, 2), 31 * MIN);
   assert.equal(t.count(), 2, "left and back after 30 minutes counts");
 });
 
-test("visit history: wandering between 10 m and 30 m is not leaving", () => {
+test("visit history: wandering out to 45 m is not leaving", () => {
   const t = setup();
   t.at(fix(PUB, 2), 0);
-  t.at(fix(PUB, 25), 10 * MIN);
+  t.at(fix(PUB, 45), 10 * MIN);
   t.at(fix(PUB, 2), 45 * MIN);
   assert.equal(t.count(), 1);
 });
@@ -213,13 +289,13 @@ test("visit history: a fix only looks at places near it, so a long list is cheap
 test("visit history: clearing while standing at a place does not instantly re-record it until the phone leaves and returns", () => {
   const t = setup();
   const tracker = visits.createVisitTracker(t.storage);
-  const at = (f, now) => tracker.onFix(f, PLACES, { key, now: T0 + now });
+  const at = (f, now) => tracker.onFix(f, PLACES, { key, kind: "place", now: T0 + now });
   assert.deepEqual(at(fix(PUB, 2), 0), ["id:pub"]);
   assert.equal(tracker.clear(), true);
   assert.deepEqual(visits.readVisitLog(t.storage), {});
   assert.deepEqual(at(fix(PUB, 2), 1000), [], "next fix at the same spot records nothing");
   assert.deepEqual(at(fix(PUB, 2), 2 * HOUR), [], "still the same stay");
-  at(fix(PUB, 40), 3 * HOUR);
+  at(fix(PUB, 60), 3 * HOUR);
   assert.deepEqual(at(fix(PUB, 2), 4 * HOUR), ["id:pub"], "leave and return counts");
 });
 
@@ -227,7 +303,7 @@ test("visit history: off, leave, on, then return after 30 minutes counts", () =>
   const t = setup();
   t.at(fix(PUB, 2), 0);
   visits.setVisitLogEnabled(false, t.storage);
-  t.at(fix(PUB, 40), 5 * MIN);
+  t.at(fix(PUB, 60), 5 * MIN);
   visits.setVisitLogEnabled(true, t.storage);
   t.at(fix(PUB, 2), 40 * MIN);
   assert.equal(t.count(), 2);

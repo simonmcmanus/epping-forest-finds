@@ -1,4 +1,4 @@
-// Visit history: a passive, local-only log of the places this phone has been within about 10 metres of (spec/spec.md "Visit history").
+// Visit history: a passive, local-only log of the places and veteran trees this phone has been at or close to (spec/spec.md "Visit history").
 // A classic script like the other js/ files, loaded before js/app.js and `require`d by the unit tests. It depends on nothing
 // else in the app on purpose: no points, coins, badges, collections, walk progress, community state, tracker or network. A visit
 // earns nothing and is never verified. The store never throws: an unreadable or hand-edited value reads as "no visits", and a
@@ -14,18 +14,25 @@
 const VISIT_LOG_KEY = "ff-visit-log-v1";
 const VISIT_LOG_ENABLED_KEY = "ff-visit-log-enabled-v1";
 
-/** A fix this close (metres) to a place is a visit. */
+// Veteran trees use the first three; places (kind "place") are looser, because indoor GPS is often more than 10 m out.
+
+/** A fix this close (metres) is a visit. */
 const VISIT_RADIUS_METRES = 10;
-/** Once a visit is recorded the phone must get further than this from the place before a return can count again. */
+/** Once a visit is recorded the phone must get further than this from the tree before a return can count again. */
 const VISIT_LEAVE_METRES = 30;
 /** A fix less accurate than this (metres), or with no accuracy, is ignored. */
 const VISIT_MAX_ACCURACY_METRES = 25;
+/** With no place within VISIT_RADIUS_METRES, the single nearest place this close (metres) is the visit. */
+const VISIT_PLACE_NEAR_METRES = 25;
+/** The leave distance and accuracy limit for places. */
+const VISIT_PLACE_LEAVE_METRES = 50;
+const VISIT_PLACE_MAX_ACCURACY_METRES = 40;
 /** After leaving and returning, a place counts again only once this long has passed since its last recorded visit. */
 const VISIT_MIN_GAP_MS = 30 * 60 * 1000;
 /** Without leaving at all, a long stay counts again after this long since its last recorded visit. */
 const VISIT_LONG_STAY_MS = 6 * 60 * 60 * 1000;
 
-// Cell size of the lookup grid, in degrees (about 111 m of latitude): the 3x3 cells round a fix cover well beyond VISIT_LEAVE_METRES.
+// Cell size of the lookup grid, in degrees (about 111 m of latitude): the 3x3 cells round a fix cover well beyond VISIT_PLACE_NEAR_METRES.
 const VISIT_GRID_DEGREES = 0.001;
 
 function visitLogStorage(storage) {
@@ -187,7 +194,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false } = {}) {
     + `<span class="visit-stamp-welcome" aria-hidden="true">${welcome}</span></span></div>`;
 }
 
-// Metres between two points (equirectangular: exact enough at 30 m, and it keeps this file free of other scripts).
+// Metres between two points (equirectangular: exact enough at 50 m, and it keeps this file free of other scripts).
 function visitDistanceMetres(lat1, lon1, lat2, lon2) {
   // The same earth radius as the rest of the app (the verify distance and the dev fake location), so "within 10 m" agrees everywhere.
   const metresPerDegree = 6371000 * Math.PI / 180;
@@ -204,22 +211,25 @@ function visitCell(lat, lon) {
  * A tracker holds the in-memory half of the rule (which places the phone is inside right now, and which it has since left)
  * and a grid over the places, so a fix only looks at the few places in the cells round it, never the whole list.
  *
- *   tracker.onFix({ latitude, longitude, accuracy }, places, { key, now }) -> the keys whose count went up
+ *   tracker.onFix({ latitude, longitude, accuracy }, places, { key, kind, now }) -> the keys whose count went up
  *
  * tracker.lastExamined is how many places the most recent onFix call looked at (per call, 0 when it returned early), and
  * tracker.gridBuilds counts lookup-grid builds (one per list, again only if a list's length changes).
  *
  * `places` is an array of { latitude, longitude } objects; `options.key(place)` gives a place its stable key (the app passes
- * placeHashKey). Storage, tracking on/off and the accuracy gate are checked here, so the caller only needs to know the fix
+ * placeHashKey; "" skips one). `options.kind: "place"` applies the places rule; without it the stricter tree rule. Storage, tracking on/off and the accuracy gate are checked here, so the caller only needs to know the fix
  * is a real one.
  *
+ * For places, when none is within VISIT_RADIUS_METRES, the nearest within VISIT_PLACE_NEAR_METRES counts instead, but not
+ * while the phone has yet to leave some other place, so jitter between neighbours cannot stamp a second one.
+ *
  * One stay is one visit. A place with no visit yet counts at once. A place already logged counts again only when the phone
- * has been outside VISIT_LEAVE_METRES of it since (leave and return) AND VISIT_MIN_GAP_MS has passed since its last visit,
+ * has been outside its leave distance since (leave and return) AND VISIT_MIN_GAP_MS has passed since its last visit,
  * or when VISIT_LONG_STAY_MS has passed since its last visit regardless of leaving. A place the tracker has not seen this
  * session counts as left (the app was closed in between), so only the gap applies.
  */
 function createVisitTracker(storage) {
-  const seen = new Map(); // key -> { latitude, longitude, inside, left, held }
+  const seen = new Map(); // key -> { latitude, longitude, isPlace, inside, left, held }
   let lastExamined = 0;
   let gridBuilds = 0;
   // One grid per places array (the app alternates landmarks and trees every fix), rebuilt only when that array's length changes.
@@ -253,19 +263,41 @@ function createVisitTracker(storage) {
     return out;
   }
 
+  /** What this fix is at: everything within VISIT_RADIUS_METRES, or for places the one nearest within the wider reach. */
+  function matches(near, latitude, longitude, keyOf, isPlace) {
+    const close = [];
+    let nearest = null;
+    for (const place of near) {
+      const distance = visitDistanceMetres(latitude, longitude, place.latitude, place.longitude);
+      if (distance > (isPlace ? VISIT_PLACE_NEAR_METRES : VISIT_RADIUS_METRES)) continue;
+      const key = keyOf(place);
+      if (!key) continue;
+      if (distance <= VISIT_RADIUS_METRES) close.push({ place, key });
+      else if (!nearest || distance < nearest.distance) nearest = { place, key, distance };
+    }
+    if (close.length || !nearest) return close;
+    const stayingElsewhere = !seen.get(nearest.key)?.inside && [...seen.values()].some((info) => info.isPlace && info.inside);
+    return stayingElsewhere ? [] : [nearest];
+  }
+
   function onFix(fix, places, options = {}) {
     const recorded = [];
     lastExamined = 0;
     if (!fix || !Array.isArray(places) || !places.length) return recorded;
     const { latitude, longitude, accuracy } = fix;
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return recorded;
-    if (!Number.isFinite(accuracy) || accuracy > VISIT_MAX_ACCURACY_METRES) return recorded;
+    const isPlace = options.kind === "place";
+    const maxAccuracy = isPlace ? VISIT_PLACE_MAX_ACCURACY_METRES : VISIT_MAX_ACCURACY_METRES;
+    if (!Number.isFinite(accuracy) || accuracy > maxAccuracy) return recorded;
     const keyOf = typeof options.key === "function" ? options.key : (place) => `ll:${place.latitude},${place.longitude}`;
     const now = Number.isFinite(options.now) ? options.now : Date.now();
 
     // Places already tracked are watched for the phone leaving them, wherever they are.
+    // Each is judged by its own rule, so a poor fix that only places accept never counts as leaving a tree.
     for (const info of seen.values()) {
-      if (visitDistanceMetres(latitude, longitude, info.latitude, info.longitude) > VISIT_LEAVE_METRES) {
+      if (accuracy > (info.isPlace ? VISIT_PLACE_MAX_ACCURACY_METRES : VISIT_MAX_ACCURACY_METRES)) continue;
+      const leave = info.isPlace ? VISIT_PLACE_LEAVE_METRES : VISIT_LEAVE_METRES;
+      if (visitDistanceMetres(latitude, longitude, info.latitude, info.longitude) > leave) {
         info.inside = false;
         info.left = true;
         info.held = false;
@@ -277,13 +309,10 @@ function createVisitTracker(storage) {
     let log = null;
     const near = candidates(places, latitude, longitude);
     lastExamined = near.length;
-    for (const place of near) {
-      if (visitDistanceMetres(latitude, longitude, place.latitude, place.longitude) > VISIT_RADIUS_METRES) continue;
-      const key = keyOf(place);
-      if (!key) continue;
+    for (const { place, key } of matches(near, latitude, longitude, keyOf, isPlace)) {
       let info = seen.get(key);
       if (!info) {
-        info = { latitude: place.latitude, longitude: place.longitude, inside: false, left: true, held: false };
+        info = { latitude: place.latitude, longitude: place.longitude, isPlace, inside: false, left: true, held: false };
         seen.set(key, info);
       }
       log = log || readVisitLog(storage);
@@ -320,7 +349,7 @@ function createVisitTracker(storage) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     VISIT_LOG_KEY, VISIT_LOG_ENABLED_KEY, VISIT_RADIUS_METRES, VISIT_LEAVE_METRES, VISIT_MAX_ACCURACY_METRES,
-    VISIT_MIN_GAP_MS, VISIT_LONG_STAY_MS, readVisitLog, visitCountFor, visitLogEnabled, setVisitLogEnabled, clearVisitLog,
+    VISIT_PLACE_NEAR_METRES, VISIT_PLACE_LEAVE_METRES, VISIT_PLACE_MAX_ACCURACY_METRES, VISIT_MIN_GAP_MS, VISIT_LONG_STAY_MS, readVisitLog, visitCountFor, visitLogEnabled, setVisitLogEnabled, clearVisitLog,
     hasStoredVisitLog, visitStampText, visitWelcomeText, visitStampHtml, createVisitTracker,
   };
 }
