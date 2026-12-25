@@ -479,6 +479,8 @@ function badgeMomentOpenNext(opener) {
   };
   close.addEventListener("click", dismiss);
   keep.addEventListener("click", dismiss);
+  // A double tap that closes this card must not reach the next one, or the screen underneath.
+  overlay.addEventListener("click", (event) => { if (event.target === overlay || event.target.closest("button")) uiSwallowSecondTap(event); });
   state.open = overlay;
   modal.open();
   window.addEventListener("resize", fitScroll);
