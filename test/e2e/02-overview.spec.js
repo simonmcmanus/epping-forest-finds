@@ -287,12 +287,12 @@ test.describe("Overview / Nearby screen", () => {
       await expect(walkInfo).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
     });
 
-    test("the Nearby list has no walking-radius chip, and its heading sentence shows instead", async ({ page }) => {
+    test("the Nearby list has no walking-radius chip, nor a sentence repeating the filter bar", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
       await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
-      await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/around/);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toHaveCount(0);
     });
 
     test("arrow keys step through the nearby list, and Enter opens the focused row", async ({ page }) => {

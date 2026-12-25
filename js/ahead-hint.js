@@ -1,5 +1,5 @@
 // Epping Forest Finds — What the ahead view (js/nearby-ahead.js) leaves out: the small pill beside the blue dot that says
-// something close is behind or beside the reader (#aheadHint), and the line at the top of the Nearby list that says the
+// something close is behind or beside the reader (#aheadHint), and the line near the top of the Nearby list that says the
 // filters are hiding something a lot closer.
 //
 // keepAsideFind, asideDirection and hiddenWorthSaying are pure; the rest reads the app's state.
@@ -419,7 +419,7 @@ function filterNudgeText() {
   return metres == null ? "" : `Your filters are hiding something ${formatDistance(Math.max(1, metres))} away.`;
 }
 
-// The row for the top of the Nearby list, or "". While a finger is on the list it stays as drawn.
+// The row for near the top of the Nearby list, or "". While a finger is on the list it stays as drawn.
 function filterNudgeRowHtml() {
   if (performance.now() >= _nudge.touchedUntil) _nudge.drawn = filterNudgeText();
   _nudge.asked = _nudge.drawn;

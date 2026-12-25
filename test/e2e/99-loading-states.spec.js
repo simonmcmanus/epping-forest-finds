@@ -86,7 +86,7 @@ test.describe("Nearby while the veteran trees are still loading", () => {
     } finally { release(); }
   });
 
-  test("the first row does not move when the trees land and the line goes", async ({ page }) => {
+  test("the first row does not move when the trees land and the line goes, leaving an empty unannounced space", async ({ page }) => {
     const release = await nearbyWhileTreesLoad(page);
     const summary = page.locator("#inspectorBody .nearby-summary-loading");
     await expect(summary).toContainText("Loading veteran trees");
@@ -97,6 +97,9 @@ test.describe("Nearby while the veteran trees are still loading", () => {
     await expect(summary).toHaveCount(0);
     await settle(page);
     expect(await top()).toBe(before);
+    const held = page.locator("#inspectorBody .nearby-summary-held");
+    await expect(held).toHaveText(/^\s*$/);
+    await expect(held).toHaveAttribute("aria-hidden", "true");
   });
 
   test("snapshot: nearby list while the veteran trees are still loading", async ({ page }) => {
@@ -357,5 +360,28 @@ test.describe("when trees or places fail to download", () => {
     await expect(page.getByRole("button", { name: "Retrying\u2026" })).toBeDisabled();
     await settle(page);
     await expect(page).toHaveScreenshot("nearby-download-retrying.png", { fullPage: false });
+  });
+});
+
+test.describe("the generated /nearby page's High Beach line", () => {
+  test.use({ permissions: [] });
+
+  test("leaves its space behind when a real fix replaces it, so the first row does not move", async ({ page, context }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    const line = page.locator("#inspectorBody .nearby-summary");
+    await expect(line).toContainText("around High Beach");
+    await page.waitForFunction(() => state.dataLoaded && !treesLoading());
+    await settle(page);
+    const top = () => page.locator("#inspectorBody .nearest-item").first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const before = await top();
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(FOREST_FIX);
+    await page.evaluate(() => locateUser({ initial: false }));
+    await page.waitForFunction(() => Boolean(state.userLocation) && !state.userLocation.isDefault);
+    await expect(line).toHaveCount(0);
+    await settle(page);
+    expect(await top()).toBe(before);
+    await expect(page.locator("#inspectorBody .nearby-summary-held")).toHaveAttribute("aria-hidden", "true");
   });
 });
