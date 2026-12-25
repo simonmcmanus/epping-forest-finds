@@ -439,13 +439,14 @@ test.describe("the homepage story", () => {
 
   test("a reader who is at the walks before the forest has them is taken to the walk as soon as it does", async ({ page }) => {
     await page.addInitScript(() => {
-      window.requestIdleCallback = (f) => (document.querySelector(".story.is-live") ? (window.__later = f) : setTimeout(f));
+      window.__later = [];
+      window.requestIdleCallback = (f) => (document.querySelector(".story.is-live") ? window.__later.push(f) : setTimeout(f));
     });
     await withForest(page);
     await scrollToStop(page, "walks");
-    await expect.poll(() => page.evaluate(() => !!window.__later)).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__later.length)).toBeGreaterThan(0);
     await expect.poll(() => lookedAt(page)).toMatchObject({ walk: 0 });
-    const looks = await page.evaluate(() => { const { looks } = window.__forest; window.__later(); return looks; });
+    const looks = await page.evaluate(() => { const { looks } = window.__forest; window.__later.forEach((f) => f()); return looks; });
     await expect.poll(() => page.evaluate(() => window.__forest.looks)).toBeGreaterThan(looks);
   });
 
@@ -728,6 +729,7 @@ test.describe("the homepage story", () => {
     test(`the app's own 3D map is not fetched ahead ${why}`, async ({ page }) => {
       await page.addInitScript((value) => Object.defineProperty(navigator, "connection", { value }), connection);
       await page.addInitScript(() => { window.__homeForest3dForce = true; });
+      await page.route("**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: STAND_IN }));
       const asked = askedOfApp(page);
       await page.goto("/", { waitUntil: "networkidle" });
       await stop(page, "trees").scrollIntoViewIfNeeded();

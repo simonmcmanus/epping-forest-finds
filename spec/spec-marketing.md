@@ -1625,7 +1625,8 @@ Per the project's completion checklist:
   assets bypass app caches and the app entry point does not import marketing
   assets. Homepage browser tests verify local assets load only from
   `assets/home/`, with no requests for app code or data, on desktop and mobile
-  (the one exception is §5's: `/data/places-map/**`).
+  (the exceptions are §5's: `/data/places-map/**`, and the two files that the
+  story fetches ahead for the app, which its own spec watches).
   Parallel worktrees select different local ports via `PLAYWRIGHT_BASE_URL`;
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript
