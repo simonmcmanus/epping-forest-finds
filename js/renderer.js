@@ -1177,15 +1177,22 @@ function drawRaisedTownPins() {
   ctx.clearRect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
   const old = placesMapOldPins();
   if (old) drawMapMarkers(ctx, old.markers, placesMapToScreen, true, { allowSelectionExit: true, markerOpacity: () => old.alpha });
+  let changing = null;
   if (placesMapPinned()) {
-    drawMapMarkers(ctx, mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
+    const markers = mapMarkersToPaint(placesMapToScreen, true);
+    changing = crowdChanging();
+    if (changing) {
+      for (const marker of changing.going.markers) Object.assign(marker.screenPt, placesMapToScreen(marker.worldPt));
+      drawMapMarkers(ctx, changing.going.markers, placesMapToScreen, true, { allowSelectionExit: true, markerOpacity: () => 1 - changing.share });
+    }
+    drawMapMarkers(ctx, markers, placesMapToScreen, true, changing ? { markerOpacity: (_, __, marker) => (changing.coming.has(marker) ? changing.share : 1) } : {});
     drawFilterTransitionPins(ctx, placesMapToScreen);
   } else {
     if (placesMapGuides()) drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute);
     if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
   }
   drawLandingPins(ctx);
-  if (filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
+  if (changing || filterPinTransitionActive() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
 }
 
 // Draws pins once where nobody sees them: what a group of thousands of trees has to work out for its face is done before
@@ -4126,10 +4133,308 @@ function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
   return markers;
 }
 
+// --- Thousands of pins on the raised 3D town ---------------------------------------------------------------------
+//
+// Loughton has 12,506 trees, and groupMapMarkers takes a phone most of a second for them. On the raised town more than CROWD_PLACES
+// are grouped here instead, by the same rules: a pin that touches no other stays by itself, pins that touch are one group, a group
+// is cut along cells of the land, and no face lies over another. What makes it quick enough to do in a frame:
+//  - where a place is on the land is worked out once, and one matrix puts them all on the screen (map.flat and map.spread);
+//  - places within an eighth of a cell of each other (a "speck") are together without being compared;
+//  - only the cells in sight are looked at, and always whole ones, so a group has the same number and place wherever it is seen from.
+const CROWD_PLACES = 500;
+// A cell is this many faces wide or up to 1.4 times that, and less where the reader is nearly as near as the map goes: there a group is
+// to be a few trees and no more.
+const CROWD_CELL_FACES = 1;
+const CROWD_STREET_FACES = 0.8;
+const CROWD_STREET_NEARER = 1.7;
+const CROWD_SPECKS = 8;
+// While the map moves the groups stay as they are, unless it has come nearer or gone further off by more than this.
+const CROWD_REGROUP_SCALE = 1.35;
+const CROWD_REST_MS = 90;
+const CROWD_MERGE_ROUNDS = 8;
+// Groups that change come up and go over this long.
+const CROWD_CHANGE_MS = 180;
+
+function crowdedLookup(lookup) {
+  return Boolean(lookup) && !lookup.ahead && MARKER_LOOKUP_TYPES.reduce((sum, type) => sum + (lookup[type] ? lookup[type].size : 0), 0) > CROWD_PLACES;
+}
+
+// The places of a lookup on the land: `flat` puts [lon, lat] pairs there.
+function crowdField(lookup, flat) {
+  const items = [], types = [], kinds = [], places = [];
+  for (const type of MARKER_LOOKUP_TYPES) {
+    for (const item of (lookup && lookup[type]) || []) {
+      if (!item.point) continue;
+      const { longitude, latitude } = Number.isFinite(item.longitude) && Number.isFinite(item.latitude) ? item : unprojectPoint(item.point);
+      items.push(item);
+      types.push(type);
+      kinds.push(clusterKindOf(type, item));
+      places.push([longitude, latitude]);
+    }
+  }
+  return { lookup, items, types, kinds, land: flat(places), grids: new Map() };
+}
+
+// Those places in cells 2^(step / 2) map units wide, and in each the specks: { at: its index, members }. Kept, as each step is
+// come by again and again.
+function crowdGrid(field, step) {
+  const known = field.grids.get(step);
+  if (known) return known;
+  const fine = Math.pow(2, step / 2) / CROWD_SPECKS;
+  const cells = new Map();
+  const specks = [];
+  const { land, kinds } = field;
+  for (let i = 0; i < field.items.length; i += 1) {
+    const sx = Math.floor(land[i * 2] / fine), sz = Math.floor(land[i * 2 + 1] / fine);
+    const cx = Math.floor(sx / CROWD_SPECKS), cz = Math.floor(sz / CROWD_SPECKS);
+    const key = clusterWorldCellKey(kinds[i], cx, cz);
+    let cell = cells.get(key);
+    if (!cell) cells.set(key, (cell = { kind: kinds[i], slots: new Array(CROWD_SPECKS * CROWD_SPECKS).fill(null), specks: [], groups: new Map() }));
+    const slot = (sz - cz * CROWD_SPECKS) * CROWD_SPECKS + sx - cx * CROWD_SPECKS;
+    let speck = cell.slots[slot];
+    if (!speck) {
+      speck = cell.slots[slot] = { at: specks.length, members: [] };
+      specks.push(speck);
+      cell.specks.push(speck);
+    }
+    speck.members.push(i);
+  }
+  const at = new Float64Array(specks.length * 2);
+  for (const speck of specks) {
+    for (const i of speck.members) {
+      at[speck.at * 2] += land[i * 2] / speck.members.length;
+      at[speck.at * 2 + 1] += land[i * 2 + 1] / speck.members.length;
+    }
+  }
+  const grid = { cells: [...cells.values()], at, screen: new Float64Array(at.length), merged: new Map() };
+  field.grids.set(step, grid);
+  return grid;
+}
+
+// One group of a crowd, or one pin: which places it holds and the one it stands on, the nearest to the middle of them.
+function crowdGroup(field, members, kind) {
+  const { land } = field;
+  let x = 0, z = 0;
+  for (const i of members) { x += land[i * 2]; z += land[i * 2 + 1]; }
+  x /= members.length;
+  z /= members.length;
+  let anchor = members[0], least = Infinity;
+  for (const i of members) {
+    const far = (land[i * 2] - x) ** 2 + (land[i * 2 + 1] - z) ** 2;
+    if (far < least) { least = far; anchor = i; }
+  }
+  return { members, kind, anchor, first: members[0], marker: null };
+}
+
+// What is painted for it, made once.
+function crowdMarker(field, group) {
+  if (group.marker) return group.marker;
+  const items = group.members.map((i) => field.items[i]);
+  const itemsByType = {};
+  for (const i of group.members) (itemsByType[field.types[i]] || (itemsByType[field.types[i]] = [])).push(field.items[i]);
+  const types = Object.keys(itemsByType);
+  group.marker = {
+    items, itemsByType, itemType: types.length > 1 ? "_mega" : types[0], kind: group.kind,
+    screenPt: { x: 0, y: 0 }, worldPt: field.items[group.anchor].point, cellWidth: 0, crowd: true,
+  };
+  return group.marker;
+}
+
+function crowdFaces(nearer) { return nearer < CROWD_STREET_NEARER ? CROWD_STREET_FACES : CROWD_CELL_FACES; }
+
+// The groups and pins of the part of a crowd that is in sight. `view`: { spread, scale: pixels to a map unit, lean: how much of its
+// depth the land keeps, nearer: how many times nearer the map still goes, lone: the scale of a lone pin, width, height }, in CSS
+// pixels. `step`: the cells that are in use, kept while they nearly fit. Returns { step, groups: [{ members, anchor, kind, count }] }.
+function groupCrowd(field, view, step = null) {
+  const faces = crowdFaces(view.nearer);
+  const wide = MARKER_REACH_X + MARKER_PIN_K * 1.2;
+  const ideal = 2 * Math.log2(Math.max(wide, MARKER_REACH_Y / Math.max(0.3, view.lean)) * faces / view.scale);
+  const keeps = Number.isFinite(step) && step >= ideal - CLUSTER_CELL_HYSTERESIS && step <= ideal + 1 + CLUSTER_CELL_HYSTERESIS;
+  const now = keeps ? step : Math.ceil(ideal);
+  const grid = crowdGrid(field, now);
+  const at = view.spread(grid.at, grid.screen);
+  const { lone } = view;
+  const threshold = MARKER_OVERLAP_THRESHOLD_CSS_PX;
+  const sees = (x, y) => x > -wide && x < view.width + wide && y > -MARKER_REACH_Y && y < view.height + MARKER_REACH_Y * 2;
+  const found = [];
+  for (const cell of grid.cells) {
+    const { specks } = cell;
+    if (!specks.some((speck) => sees(at[speck.at * 2], at[speck.at * 2 + 1]))) continue;
+    // Which of its specks touch, as pins, by way of each other or not.
+    const parent = specks.map((_, k) => k);
+    const root = (k) => { while (parent[k] !== k) k = parent[k] = parent[parent[k]]; return k; };
+    for (let a = 1; a < specks.length; a += 1) {
+      const ax = at[specks[a].at * 2], ay = at[specks[a].at * 2 + 1];
+      for (let b = 0; b < a; b += 1) {
+        const [ra, rb] = [root(a), root(b)];
+        if (ra === rb) continue;
+        if (markerPaintedDepth(ax, ay, lone, 1, at[specks[b].at * 2], at[specks[b].at * 2 + 1], lone, 1, threshold) > threshold) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+      }
+    }
+    const parts = new Map();
+    for (let k = 0; k < specks.length; k += 1) {
+      const r = root(k);
+      if (parts.has(r)) parts.get(r).push(k); else parts.set(r, [k]);
+    }
+    for (const part of parts.values()) {
+      const key = part.length === specks.length ? "all" : part.join();
+      let group = cell.groups.get(key);
+      if (!group) {
+        group = crowdGroup(field, part.flatMap((k) => specks[k].members), cell.kind);
+        group.id = `${specks[part[0]].at}/${key}`;
+        group.specks = part.map((k) => specks[k]);
+        cell.groups.set(key, group);
+      }
+      found.push(group);
+    }
+  }
+  return { step: now, groups: crowdApart(field, grid, found, view) };
+}
+
+// A group whose face would lie over another's stands on another of its places instead, the nearest that is clear of them all. Null
+// where there is none.
+function crowdAside(field, grid, mark, stand, view) {
+  const at = grid.screen;
+  const near = mark.group.specks.map((speck) => ({ speck, x: at[speck.at * 2], y: at[speck.at * 2 + 1] }))
+    .sort((a, b) => Math.hypot(a.x - mark.x, a.y - mark.y) - Math.hypot(b.x - mark.x, b.y - mark.y));
+  for (const { speck, x, y } of near) {
+    if (stand.some((other) => markerPaintedDepth(x, y, 1, mark.count, other.x, other.y, other.count > 1 ? 1 : view.lone, other.count, 0) > 0)) continue;
+    const id = `${mark.group.id}@${speck.at}`;
+    let group = grid.merged.get(id);
+    if (!group) {
+      group = { ...mark.group, anchor: speck.members[0], specks: null, id, marker: null };
+      group.marker = { ...crowdMarker(field, mark.group), screenPt: { x: 0, y: 0 }, worldPt: field.items[group.anchor].point };
+      grid.merged.set(id, group);
+    }
+    return { ...mark, group, x, y };
+  }
+  return null;
+}
+
+// Those groups with no face over another: the largest stay where they are, and one that would lie over a larger one steps aside, or is
+// part of it.
+function crowdApart(field, grid, found, view) {
+  const threshold = MARKER_OVERLAP_THRESHOLD_CSS_PX;
+  const land = new Float64Array(found.length * 2);
+  const place = (list) => {
+    list.forEach((group, k) => { land[k * 2] = field.land[group.anchor * 2]; land[k * 2 + 1] = field.land[group.anchor * 2 + 1]; });
+    const at = view.spread(land.subarray(0, list.length * 2), new Float64Array(list.length * 2));
+    return list.map((group, k) => ({ group, x: at[k * 2], y: at[k * 2 + 1], count: group.members.length, with: null }))
+      .filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));
+  };
+  let list = found;
+  for (let round = 0; round < CROWD_MERGE_ROUNDS; round += 1) {
+    const stand = [];
+    let merged = false;
+    for (const mark of place(list).sort((a, b) => b.count - a.count || a.group.first - b.group.first)) {
+      let over = null, deep = threshold;
+      const unit = mark.count > 1 ? 1 : view.lone;
+      for (const other of stand) {
+        const depth = markerPaintedDepth(mark.x, mark.y, unit, mark.count, other.x, other.y, other.count > 1 ? 1 : view.lone, other.count, threshold);
+        if (depth > deep) { deep = depth; over = other; }
+      }
+      const aside = over && mark.count > 1 && mark.group.specks ? crowdAside(field, grid, mark, stand, view) : null;
+      if (aside || !over) { stand.push(aside || mark); continue; }
+      (over.with || (over.with = [])).push(mark.group);
+      merged = true;
+    }
+    list = stand.map((mark) => {
+      if (!mark.with) return mark.group;
+      const parts = [mark.group, ...mark.with];
+      const id = parts.map((part) => part.id).join("+");
+      let group = grid.merged.get(id);
+      if (!group) {
+        // It stays on the place that the largest of them stands on.
+        const kinds = new Map();
+        for (const part of parts) kinds.set(part.kind, (kinds.get(part.kind) || 0) + part.members.length);
+        const members = parts.flatMap((part) => part.members);
+        const [kind, most] = [...kinds].sort((a, b) => b[1] - a[1])[0];
+        group = { members, kind: most >= members.length * CLUSTER_DOMINANT_SHARE ? kind : "_mixed", anchor: mark.group.anchor, first: mark.group.first, marker: null, id };
+        grid.merged.set(id, group);
+      }
+      return group;
+    });
+    if (!merged) break;
+  }
+  return list;
+}
+
+// The crowd on the raised town now: { map, field, set }, `set` being what is painted: its markers, where they stand on the land, and
+// how the camera saw a few of the places when they were grouped. `change`: what is coming and what is going since then.
+let _crowd = null;
+let _crowdChange = null;
+
+function crowdMarkers(lookup) {
+  const { map } = placesMap3d;
+  if (!_crowd || _crowd.map !== map || _crowd.field.lookup !== lookup) {
+    const field = crowdField(lookup, map.flat);
+    const probes = [0, field.items.length >> 1, field.items.length - 1].flatMap((i) => [field.land[i * 2], field.land[i * 2 + 1]]);
+    _crowd = { map, field, probes: Float64Array.from(probes), seen: new Float64Array(probes.length), step: _crowd ? _crowd.step : null, set: null, before: _crowd && _crowd.map === map ? _crowd.set || _crowd.before : null };
+  }
+  const crowd = _crowd;
+  const { set } = crowd;
+  const dpr = pixelRatio();
+  const lone = mapEmojiScale();
+  map.spread(crowd.probes, crowd.seen);
+  const size = `${state.canvasLogicalWidth},${state.canvasLogicalHeight},${dpr},${lone.toFixed(2)}`;
+  if (set) {
+    if (set.size === size && crowd.seen.every((at, k) => Object.is(at, set.seen[k]))) return set.markers;
+    const lens = map.lens;
+    const nearer = lens.scale / set.scale;
+    if ((lens.moving || placesMap3d.fingers.size) && nearer < CROWD_REGROUP_SCALE && nearer > 1 / CROWD_REGROUP_SCALE) {
+      putCrowd(set, map, dpr);
+      armProjectedRegroup(CROWD_REST_MS);
+      return set.markers;
+    }
+  }
+  const { scale, lean, nearer } = map.lens;
+  const { step, groups } = groupCrowd(crowd.field, {
+    spread: map.spread, scale, lean, nearer, lone, width: state.canvasLogicalWidth / dpr, height: state.canvasLogicalHeight / dpr,
+  }, crowd.step);
+  crowd.step = step;
+  const land = new Float64Array(groups.length * 2);
+  groups.forEach((group, k) => { land[k * 2] = crowd.field.land[group.anchor * 2]; land[k * 2 + 1] = crowd.field.land[group.anchor * 2 + 1]; });
+  crowd.set = { markers: groups.map((group) => crowdMarker(crowd.field, group)), land, screen: new Float64Array(land.length), scale, size, seen: crowd.seen.slice() };
+  putCrowd(crowd.set, map, dpr);
+  changeCrowd(set || crowd.before, crowd.set);
+  crowd.before = null;
+  return crowd.set.markers;
+}
+
+// Its markers where the camera sees them now.
+function putCrowd(set, map, dpr) {
+  const at = map.spread(set.land, set.screen);
+  set.markers.forEach((marker, k) => { marker.screenPt.x = at[k * 2] * dpr; marker.screenPt.y = at[k * 2 + 1] * dpr; });
+}
+
+// A group or a pin that stands on the same place as before stays as it is. The others come up softly as those that they take the
+// place of go.
+function changeCrowd(before, now) {
+  _crowdChange = null;
+  if (!before || prefersReducedMotion()) return;
+  const same = (from) => {
+    const on = new Map(from.map((marker) => [marker.worldPt, marker.items.length > 1]));
+    return (marker) => on.get(marker.worldPt) === marker.items.length > 1;
+  };
+  const [stood, stands] = [same(before.markers), same(now.markers)];
+  const coming = new Set(now.markers.filter((marker) => !stood(marker)));
+  const going = before.markers.filter((marker) => !stands(marker));
+  if (coming.size || going.length) _crowdChange = { at: performance.now(), coming, going: { markers: cloneMarkersForReuse(going) } };
+}
+
+// That change, how much of it there has been, or null once it is over.
+function crowdChanging() {
+  if (!_crowdChange) return null;
+  const share = (performance.now() - _crowdChange.at) / CROWD_CHANGE_MS;
+  if (share >= 1) _crowdChange = null;
+  return _crowdChange && { ..._crowdChange, share: easeOutCubic(Math.max(0, share)) };
+}
+
 function buildActiveMapMarkers(toScreen, tilted = false) {
   if (markerGroupingPaused()) return [];
   const lookup = activeIconLookup();
   if (_aheadTap && _aheadTap.lookup === lookup) return _aheadTap.markers;
+  if (typeof placesMapToScreen === "function" && toScreen === placesMapToScreen && crowdedLookup(lookup)) return (_lastMarkerBuild = crowdMarkers(lookup));
   const memoryKey = markerMemoryKey();
   // The pins are sized for the set being drawn, so a set held on the map during a change keeps its size.
   easeAheadPinScale(lookup);
@@ -7233,10 +7538,10 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   ctx.save();
   // A group whose anchor is off the canvas but whose members reach onto it still paints its coverage, so
   // no part of the screen it covers looks empty (its face is drawn only where its anchor is).
-  const reaching = options.allowSelectionExit ? [] : groupsReachingCanvas(markers, visible, toScreen, tilted);
-  const outside = ringOutsideSet();
   // Not on the raised 3D town, whose ground is a painting of its own.
   const raised = typeof placesMapToScreen === "function" && toScreen === placesMapToScreen;
+  const reaching = options.allowSelectionExit || raised ? [] : groupsReachingCanvas(markers, visible, toScreen, tilted);
+  const outside = ringOutsideSet();
   // On a map that a 3D town has just turned into they come in softly: they were not on the town.
   const come = typeof placesMapShades === "function" ? placesMapShades() : 1;
   if (!raised) drawGroupFootprints(ctx, markers, visible, reveal * come, tilted, toScreen, options, reaching, outside);
@@ -7253,7 +7558,8 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
     const screenPt = arriving ? { x: marker.screenPt.x, y: marker.screenPt.y - arriving.lift * dpr } : marker.screenPt;
     const arrivalAlpha = arriving ? arriving.alpha : 1;
     const tiltScale = tilted ? tiltPinScale(worldPt) : 1;
-    const joinState = clusterJoinAnimationState(marker);
+    // The groups of a crowd have their own way of changing (changeCrowd).
+    const joinState = marker.crowd ? null : clusterJoinAnimationState(marker);
     const joinScale = joinState ? joinState.badgeScale : 1;
     if (items.length > 1) {
       const fade = reveal * arrivalAlpha * transitionOpacity * groupMemberOpacity(marker);

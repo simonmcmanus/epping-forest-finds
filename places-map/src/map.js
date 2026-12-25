@@ -61,6 +61,11 @@ const HOME = 0.7;
 /* nearer to a group of the app's pins, which then take up this share of the width and height that no panel covers */
 const NEARER = 0.6;
 const PARTED = [0.62, 0.5];
+/* A group of more places than this, as a wood's trees are, is come nearer to where they stand thickest, this many times nearer at the most
+   and in this long: all of it in sight would hardly be nearer at all */
+const CROWD = 40;
+const CROWDED = 2.8;
+const CROWD_TIME = 0.75;
 /* how far such a pin stands up from its place, in pixels of the page */
 const PIN = 48;
 /* Down to one place in the raised town: this much of its land across the clear part of the screen, in map units, [phone, wider], and how
@@ -924,6 +929,48 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const t = pinned();
     const q = pr(x, t ? heightOf(t) : 0, z);
     return V.z > 1 ? null : q;
+  }
+  /* The same for thousands of places at once, as a town's trees are. `flat`: where each [lon, lat] is on the land, [x, z, x, z ...], which
+     never changes. `spread` puts such places on the screen with one matrix, [x, y, x, y ...] in `out`, NaN for one behind the camera */
+  function flat(places) {
+    const at = new Float64Array(places.length * 2);
+    for (let i = 0; i < places.length; i++) [at[i * 2], at[i * 2 + 1]] = xy(places[i][0], places[i][1]);
+    return at;
+  }
+  const M = new T.Matrix4();
+  function spread(at, out) {
+    const { w, h } = size();
+    const t = pinned();
+    const y = t ? heightOf(t) : 0;
+    const e = M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
+    for (let i = 0; i < at.length; i += 2) {
+      const x = at[i];
+      const z = at[i + 1];
+      const k = e[3] * x + e[7] * y + e[11] * z + e[15];
+      const seen = k > 0 && e[2] * x + e[6] * y + e[10] * z + e[14] <= k;
+      out[i] = seen ? (((e[0] * x + e[4] * y + e[8] * z + e[12]) / k + 1) / 2) * w : NaN;
+      out[i + 1] = seen ? ((1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / k) / 2) * h : NaN;
+    }
+    return out;
+  }
+  /* the middle of where these places stand thickest, counting those no further than `r` from it */
+  function thickest(on, r) {
+    const squares = new Map();
+    let most = null;
+    for (const [x, z] of on) {
+      const key = (Math.floor(x / r) + 4096) * 8192 + Math.floor(z / r) + 4096;
+      const s = squares.get(key) || { x: 0, z: 0, n: 0 };
+      if (!s.n) squares.set(key, s);
+      Object.assign(s, { x: s.x + x, z: s.z + z, n: s.n + 1 });
+      if (!most || s.n > most.n) most = s;
+    }
+    let c = [most.x / most.n, most.z / most.n];
+    for (let i = 0; i < 4; i++) {
+      const by = [0, 0, 0];
+      for (const [x, z] of on) if (Math.hypot(x - c[0], z - c[1]) <= r) [by[0], by[1], by[2]] = [by[0] + x, by[1] + z, by[2] + 1];
+      if (by[2]) c = [by[0] / by[2], by[1] / by[2]];
+    }
+    return c;
   }
   /* a painted thing leans towards us, more so when looked at from above, so its top on the screen is along that lean */
   const lean = () => (dive.on ? lerp(0.55, 1, dive.settled) : 0.55);
@@ -2634,14 +2681,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       readied(m);
       return landing();
     },
-    /* nearer to these [lon, lat] of the raised town, until they fill a good part of what no panel covers. False when it is
-       as near as it goes already */
+    /* nearer to these [lon, lat] of the raised town, until they fill a good part of what no panel covers, or to the thickest of a crowd
+       of them. False when it is as near as it goes already */
     nearer(places) {
       if (!up || !live() || flight || view.dist < nearest0 * 1.06) return false;
       const high = heightOf(up);
       const on = places.map(([lon, lat]) => xy(lon, lat));
-      const mid = [0, 1].map((k) => (Math.min(...on.map((q) => q[k])) + Math.max(...on.map((q) => q[k]))) / 2);
       const [a, m] = [area(), middle()];
+      const crowd = on.length > CROWD ? Math.max(nearest0, view.dist / CROWDED) : 0;
+      const mid = crowd
+        ? thickest(on, (Math.min(a.w, a.h) * 0.4) / ppuAt(crowd))
+        : [0, 1].map((k) => (Math.min(...on.map((q) => q[k])) + Math.max(...on.map((q) => q[k]))) / 2);
       const bend = view.pitch - leans(view.dist, 0);
       /* over the middle of them, from this far: how much of its share they take. A pin stands up from its place, so they are a
          little below the middle of the screen */
@@ -2650,20 +2700,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         const q = floor(a.x + a.w / 2, a.y + a.h / 2 + PIN / 2, v, [0, 0], m, high);
         v.x += mid[0] - q[0];
         v.z += mid[1] - q[1];
+        if (crowd) return { v };
         aim(probe, v, m);
         const at = on.map(([x, z]) => pr(x, high, z, probe));
         const [w, h] = [0, 1].map((k) => Math.max(...at.map((p) => p[k])) - Math.min(...at.map((p) => p[k])));
         return { v, takes: Math.max(w / (a.w * PARTED[0]), h / (a.h * PARTED[1])) };
       };
-      let [near, far] = [nearest0, Math.max(nearest0, view.dist * 0.6)];
-      for (let i = 0; i < 14; i++) {
+      let [near, far] = [nearest0, crowd || Math.max(nearest0, view.dist * 0.6)];
+      for (let i = 0; !crowd && i < 14; i++) {
         const half = Math.sqrt(near * far);
         if (over(half).takes > 1) near = half;
         else far = half;
       }
       grip.clear();
       Object.assign(to, over(far).v);
-      fly(NEARER);
+      fly(crowd ? CROWD_TIME : NEARER);
       return true;
     },
     /* the raised town's buildings with these links hop: what was chosen is one of them */
@@ -2745,6 +2796,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     step,
     release,
     place,
+    flat,
+    spread,
+    /* How the raised town is seen now, for how the app groups thousands of pins: pixels to a map unit, how much of its depth the land
+       keeps as it leans away, how many times nearer a reader can still come, and whether the camera is on its way or in their hand */
+    get lens() {
+      return { scale: ppuNow(), lean: Math.sin(view.pitch), nearer: view.dist / nearest0, moving: grip.busy || !!flight || staging || gliding || eyeNow() !== eye || bound() };
+    },
     /* Where the forest is on the screen now, for the still picture of it (scripts/render-places-map-stills.js): the box its framing
        goes by, without a mouse and with one, and each of these [lon, lat] */
     lies: (places) => ({
