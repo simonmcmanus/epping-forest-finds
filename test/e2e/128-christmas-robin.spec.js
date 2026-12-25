@@ -520,3 +520,31 @@ test("the robin moves aside for a button in its usual place, or hides when there
   await page.evaluate(() => document.getElementById("inTheWay").remove());
   await expectPerched(page);
 });
+
+test("the robin still moves off a button that is only restyled into view just after it has looked", { tag: "@desktop" }, async ({ page }) => {
+  await open(page, { timers: true });
+  await waitForUiToSettle(page);
+  await expectPerched(page);
+  const usual = await robin(page).boundingBox();
+  // The page's clock stops, so "just after it has looked" is exact however busy the machine is.
+  await page.clock.pauseAt(new Date(IN_SEASON.getTime() + 600_000));
+  await page.evaluate((box) => {
+    const button = document.createElement("button");
+    button.id = "inTheWay";
+    button.setAttribute("aria-label", "In the way");
+    Object.assign(button.style, { display: "none", position: "fixed", left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px`, zIndex: "50" });
+    document.body.append(button);
+  }, usual);
+  await page.clock.runFor(1000);
+  // A resize is looked at on the next frame.
+  await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+  await page.clock.runFor(20);
+  // Away from the panel, and no node is added or removed: only its style changes.
+  await page.evaluate(() => { document.getElementById("inTheWay").style.display = ""; });
+  // What a visible robin is sitting on: nothing once it has moved along the edge, or hidden.
+  const under = async () => (await page.locator(".christmas-robin").isVisible() ? page.evaluate(underRobin) : []);
+  await page.clock.runFor(100);
+  expect(await under()).toContain("inTheWay"); // too soon to look again
+  await page.clock.runFor(400);
+  expect(await under()).toEqual([]);
+});
