@@ -22248,6 +22248,22 @@ test("in dense forest the lock screen's trees are spread out, so the list reache
   assert.ok(furthest > 900, `reaches the far end of the forest, not ${Math.round(furthest)} m`);
 });
 
+test("in dense forest every tree you are standing beside is on the lock screen's list", () => {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  // Eight trees within 10 m, all in the walker's own patch of ground, then far more than 300 beyond them.
+  const beside = Array.from({ length: 8 }, (_, n) => ({ id: n + 1, tagNumber: 100 + n, commonName: "Oak",
+    ...makePoint(app, 51.6612 + (n + 1) * 0.00001, 0.0431) }));
+  app.state.trees = beside.concat(Array.from({ length: 3000 }, (_, n) => ({ id: n + 101, tagNumber: 1000 + n, commonName: "Oak",
+    ...makePoint(app, 51.6614 + Math.floor(n / 30) * 0.00009, 0.0431 + (n % 30) * 0.000002) })));
+  const list = app.nearbyLockList({ here, treesOn: true, placeFilters: [], walksMember: false, coins: false, withinMetres: 500, verified: new Set() });
+  const tags = new Set(Array.from(list.trees, (tree) => tree.tag));
+  const within = app.state.trees.filter((tree) => app.distanceMetres(here.latitude, here.longitude, tree.latitude, tree.longitude) <= 10);
+  assert.equal(within.length, 8);
+  assert.deepEqual(within.map((tree) => String(tree.tagNumber)).filter((tag) => !tags.has(tag)), []);
+  assert.equal(list.trees.length <= 300, true);
+});
+
 test("until the community's checks have loaded, the lock screen marks what a verify pays as a guess", () => {
   resetData(app);
   const here = makePoint(app, 51.6612, 0.0431);

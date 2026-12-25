@@ -13,8 +13,10 @@ const NEARBY_LOCK_MAX_MS = 3 * 60 * 60 * 1000;
 const NEARBY_LOCK_SHEET_ID = "nearbyLockSheet";
 // How much the native side is handed: enough to walk a few kilometres with the app locked.
 const NEARBY_LOCK_TREES = 300;
-// Dense forest holds more than that within a few hundred metres, so there they are thinned as the tree alerts' targets
-// are (js/tree-alerts.js): the list then reaches as far as a locked walk goes.
+// Dense forest holds more than that within a few hundred metres, so there the closest are all kept (the one being stood
+// at must be among them) and the rest are thinned as the tree alerts' targets are (js/tree-alerts.js): the list then
+// still reaches as far as a locked walk goes.
+const NEARBY_LOCK_NEAREST_TREES = 100;
 const NEARBY_LOCK_PLACES_PER_FILTER = 15;
 const NEARBY_LOCK_WALKS = 10;
 const NEARBY_LOCK_STATION_FILTERS = new Set(["underground", "national_rail"]);
@@ -364,11 +366,12 @@ function nearbyLockList(inputs = nearbyLockInputs()) {
       .filter(({ metres }) => metres <= NEARBY_LOCK_REACH_METRES)
       .sort((a, b) => a.metres - b.metres);
     // All of them where they fit.
-    list.trees = (list.trees.length <= NEARBY_LOCK_TREES ? list.trees : thinByGridCell(list.trees, {
-      limit: NEARBY_LOCK_TREES,
-      position: ({ tree }) => tree,
-      keep: ({ tree }) => communityTreeTarget(tree) === adventure,
-    })).map(({ tree }) => nearbyLockTreeEntry(tree, { coins, local, adventure }));
+    list.trees = (list.trees.length <= NEARBY_LOCK_TREES ? list.trees : list.trees.slice(0, NEARBY_LOCK_NEAREST_TREES)
+      .concat(thinByGridCell(list.trees.slice(NEARBY_LOCK_NEAREST_TREES), {
+        limit: NEARBY_LOCK_TREES - NEARBY_LOCK_NEAREST_TREES,
+        position: ({ tree }) => tree,
+        keep: ({ tree }) => communityTreeTarget(tree) === adventure,
+      }))).map(({ tree }) => nearbyLockTreeEntry(tree, { coins, local, adventure }));
   }
   if (!placeFilters.length) list.places = [];
   else if (here && state.landmarks.length) list.places = nearbyLockPlaces(here, placeFilters);

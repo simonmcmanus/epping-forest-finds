@@ -267,7 +267,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         shareWithWatch()
     }
 
-    // The Watch app's "Near you" screen chooses from the same trees and places. Never the person's position.
+    // The Watch app's "Nearby" screen chooses from the same trees and places. Never the person's position.
     private func shareWithWatch() {
         guard needed else {
             ForestWatchPlugin.setNearby(nil)

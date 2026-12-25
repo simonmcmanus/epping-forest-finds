@@ -229,7 +229,7 @@ function setupSettingsSiriRow() {
   Native.siri.available().then((available) => { section.hidden = !available; });
 }
 
-// How to add the "Around you" widget, in the iPhone app only (spec/spec-native.md "iPhone widgets").
+// How to add the "Nearby" widget, in the iPhone app only (spec/spec-native.md "iPhone widgets").
 function widgetSettingsHtml() {
   return `<section class="settings-section">
       <h3 class="settings-section-title">Widget</h3>
