@@ -10808,6 +10808,15 @@ test("the privacy policy tells iPhone app users what Apple Health, locked-phone 
   assertShowsText(html, "it never reads your Health data", "the policy should say Health is write-only");
 });
 
+test("the privacy policy tells Android app users when the lock screen uses their location", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assertShowsText(html, "Location in the Android app", "the policy should cover Android");
+  assertShowsText(html, "a walk on your lock screen (up to 4 hours)", "the walk's limit");
+  assertShowsText(html, "what is near you on your lock screen (up to 3 hours)", "the nearby limit");
+  assertShowsText(html, "A notification stays up while it does", "the policy should say the phone shows it");
+  assertShowsText(html, "and in the Android app (a walk or what is near you on your lock screen)", "section 2 should not say only the iPhone app");
+});
+
 test("settings form's walking-time value is hidden from assistive tech in favour of the slider's own aria-valuetext", () => {
   resetData(app);
   app.state.userLocation = null;

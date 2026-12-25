@@ -34,7 +34,7 @@ import uk.eppingforestfinds.core.WalkSession;
 /**
  * Follows a walk, or what is near, on the lock screen (spec/spec-native.md "Lock screen on Android"): the Android half of
  * ForestWalkController.swift and ForestNearbyController.swift, with one notification between them. Location runs only while a
- * card is up. Nothing about the walker's position is stored or sent. Use on the main thread.
+ * card is up. No position is sent; only the last one is kept, on the phone, for the widget. Use on the main thread.
  */
 final class LockScreenController {
     /** How a start ended. */
