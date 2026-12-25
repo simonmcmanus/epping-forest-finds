@@ -375,6 +375,15 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
       return fingers.size;
     },
     has: (id) => fingers.has(id),
+    /* the point of the screen that it is held by */
+    at,
+    /* takes the map along with something on it that has moved this far, and is held */
+    carry(x, z) {
+      view.x += x;
+      view.z += z;
+      A0[0] += x;
+      A0[1] += z;
+    },
     /* on its way somewhere, or in somebody's hands */
     get busy() {
       return fingers.size > 0 || gliding || !!zooming || outside;

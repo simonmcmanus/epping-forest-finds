@@ -16,7 +16,9 @@ export const cow = (ppu, far, town) => share(ppu, far, town, 0.32, 0.6, 0.05);
 /* the railway and its trains, down to their real width */
 export const line = (ppu, far, town) => share(ppu, far, town, 0.21, 0.82, 0.058);
 /* how much of a town's own streets, houses and trees is there */
-export const fineness = (ppu, far) => smooth(1.3, 2, ppu / far);
+export const fineness = (ppu, far) => smooth(1.6, 2.4, ppu / far);
+/* the few large trees that stand for a wood, until its own come up */
+export const crowns = (ppu, far) => Math.max(0.55, Math.pow(Math.max(1, ppu / far), -0.6));
 
 /* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
    `px`: pixels of the scene to a map unit */

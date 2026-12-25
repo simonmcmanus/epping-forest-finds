@@ -434,6 +434,39 @@ test.describe("The 3D Places map, real engine", () => {
     }
   });
 
+  // How tall a town's buildings are against its land.
+  const height = (page, slug) => page.evaluate((town) => Math.max(...placesMap3d.map.spots().filter((spot) => spot.t === town).map(({ at, top }) => at[1] - top[1])) / placesMap3d.map.state.ppu, slug);
+
+  test("a town that is opened gets its own streets and houses, and its landmarks stand among them at a third or so of their height @desktop", async ({ page }) => {
+    const asked = [];
+    page.on("request", (request) => { if (request.url().includes("/places-map/towns/")) asked.push(new URL(request.url()).pathname); });
+    await openReal(page, "/places/");
+    const giant = await height(page, "loughton");
+    expect(asked, "nothing of any town is fetched for the forest").toEqual([]);
+    await chooseReal(page, "loughton");
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.streets.map(({ slug, there }) => [slug, Math.round(there * 100)]))).toEqual([["loughton", 100]]);
+    expect(asked).toEqual(["/data/places-map/towns/loughton.bin"]);
+    const now = (await height(page, "loughton")) / giant;
+    expect(now).toBeGreaterThan(0.2);
+    expect(now).toBeLessThan(0.5);
+    // Small as it is, a finger that is a little beside it still finds it.
+    const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
+    await page.mouse.click(at[0] + 13, (at[1] + top[1]) / 2);
+    await expect(page).toHaveURL(new RegExp(link));
+  });
+
+  test("a town whose streets cannot be fetched opens as it is seen from far off, and its buildings still open their pages", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/places-map/towns/*.bin", (route) => route.abort());
+    await openReal(page, "/places/loughton/");
+    expect(await page.evaluate(() => placesMap3d.map.state.streets)).toEqual([]);
+    const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
+    await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+    await expect(page).toHaveURL(new RegExp(link));
+    expect(errors).toEqual([]);
+  });
+
   test("in a raised town its trees and its buildings open their pages, and its open ground does nothing @desktop", async ({ page }) => {
     await openReal(page, "/places/loughton/");
     const point = (kind) => page.evaluate(`(() => {
@@ -658,6 +691,10 @@ async function film(page, done, most = 90, ms = FRAME) {
   }
   throw new Error(`still going after ${most} frames: ${JSON.stringify(seen.at(-1))}`);
 }
+// As long as anything a mouse does on the forest takes to come to rest.
+async function second(page) {
+  for (let i = 0; i < 60; i += 1) await page.clock.fastForward(17);
+}
 const raised = (town) => (at) => at.mode === `town:${town}` && at.up === town && at.slug === null && !at.moving;
 const onMap = (town) => (at) => at.mode === `near:${town}` && at.clear && at.slug === town && at.fade === 1 && !at.moving;
 const onForest = (at) => at.mode === "forest" && at.up === null && at.slug === null && at.fade === 1 && !at.moving;
@@ -753,11 +790,16 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect(apart(c, d) / apart(a, b)).toBeGreaterThan(1.7);
     await film(page, (at) => !at.moving, 200);
 
-    // Again and again, until a building stands as tall as a hand.
-    for (let i = 0; i < 4; i += 1) await fingers(page, along([[165, 300], [215, 300]], [[70, 300], [310, 300]], 8));
-    await film(page, (at) => !at.moving, 200);
+    // Again and again, down to the streets: the land under a finger is a few houses, and a building is among them, no giant.
+    for (let i = 0; i < 4; i += 1) {
+      const [x, y] = (await spotsOf(page))["church-buckhurst-hill"].at;
+      await fingers(page, along([[x - 25, y - 8], [x + 25, y - 8]], [[x - 100, y - 8], [x + 100, y - 8]], 8));
+      await film(page, (at) => !at.moving, 200);
+    }
     const near = await spotsOf(page);
-    expect(tall(near["church-buckhurst-hill"])).toBeGreaterThan(page.viewportSize().height * 0.4);
+    expect((await look(page)).ppu).toBeGreaterThan(100);
+    expect(tall(near["church-buckhurst-hill"])).toBeGreaterThan(40);
+    expect(tall(near["church-buckhurst-hill"])).toBeLessThan(page.viewportSize().height * 0.25);
     // It is only looked at: no town has opened, and the sheet has not been pulled.
     await expect(page).toHaveURL(/\/places\/$/);
     await expect(page.locator("#inspector")).toHaveClass(/minimized/);
@@ -831,6 +873,9 @@ test.describe("The 3D Places map in the reader's hands", () => {
     await comeIn(page, [at[0], at[1] - 8]);
     await film(page, (now) => !now.moving, 200);
     await expect(page).toHaveURL(/\/places\/$/);
+    // With the mouse on nothing, as it is after Back: a town rises a little under it.
+    await page.evaluate(() => document.querySelector(".places-map-3d-scene").dispatchEvent(new PointerEvent("pointerleave")));
+    await second(page);
     const seen = await look(page);
     const near = (await spotsOf(page))["lopping-hall"];
     await page.mouse.click(near.at[0], (near.at[1] + near.top[1]) / 2);
@@ -849,11 +894,17 @@ test.describe("The 3D Places map in the reader's hands", () => {
   test("a wheel comes nearer to what is under the pointer, a drag moves it, and with Shift turns it, and no town opens @desktop", async ({ page }) => {
     await openMoving(page, "/places/");
     const whole = await look(page);
-    const { at } = (await spotsOf(page))["pub-kings-oak"];
+    const pub = (await spotsOf(page))["pub-kings-oak"];
+    // Its own middle, clear of the church in front of it.
+    const at = middle(pub.at, pub.top);
+    // The town it is in rises a little under the mouse first.
+    await page.mouse.move(at[0], at[1]);
+    await second(page);
     await comeIn(page, at, 4);
     await film(page, (now) => !now.moving, 200);
+    // From far off it stands in a clearing a mile from where it is, and from here in its place: the map went with it.
     const near = (await spotsOf(page))["pub-kings-oak"];
-    expect(apart(near.at, at), "it is still under the pointer").toBeLessThan(12);
+    expect(apart(near.at, at), "it is still under the pointer").toBeLessThan(16);
     expect((await look(page)).dist).toBeLessThan(whole.dist * 0.4);
 
     await page.mouse.down();
@@ -1550,7 +1601,7 @@ test.describe("The 3D Places map, moving", () => {
 test.describe("The 3D Places map from close to on a sharp display", () => {
   test.use({ deviceScaleFactor: 2, viewport: { width: 390, height: 600 } });
 
-  test("the buildings in view have their large pictures once it rests there, and those out of sight do not", async ({ page }) => {
+  test("the trees have their large picture once it rests there, and a building that is drawn no larger than its own does not", async ({ page }) => {
     const asked = [];
     page.on("request", (request) => { const picture = /\/data\/places-map\/close\/([a-z-]+)\.webp/.exec(request.url()); if (picture) asked.push(picture[1]); });
     await openMoving(page, "/places/");
@@ -1560,9 +1611,7 @@ test.describe("The 3D Places map from close to on a sharp display", () => {
     expect(asked).toEqual([]);
     await page.clock.resume();
     await page.waitForFunction(() => placesMap3d.map.state.detailed);
-    expect(asked).toContain("lopping-hall");
-    // Epping's church is a long way off.
-    expect(asked).not.toContain("church-epping");
+    expect(asked).toEqual(["trees"]);
   });
 });
 

@@ -77,7 +77,7 @@ const PATCH = [2.4e6, 5e6];
 const LARGE = 6;
 /* Towns that have their real streets and houses at one time: [phone, wider]. They come up over this long, in seconds, once
    they are there */
-const DETAILED = [2, 3];
+const DETAILED = [4, 5];
 const COME = 0.75;
 /* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
 const TOWN_POP = 1.12;
@@ -598,7 +598,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let detailed = [];
   async function detail(t) {
     detailed = [t, ...detailed.filter((o) => o !== t)];
-    if ((t.own.full && (t.fine || !t.plan)) || t.own.painting) return;
+    const i = phone() ? 0 : 1;
+    /* less finely for one among others in the forest, where the ground close to is painted by itself (closer) */
+    const grain = GROUND_TOWN[i] * (up === t ? 1 : 0.6);
+    if ((t.own.full && t.own.grain >= grain && (t.fine || !t.plan)) || t.own.painting) return;
     t.own.painting = true;
     try {
       const [a, b, c, d] = [t.box[0] - 1, t.box[1] - 1, t.box[2] + 1, t.box[3] + 1];
@@ -610,8 +613,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         for (const k of ['large', 'trees', 'lit']) await shader(t.fine[k]);
         await turn();
       }
-      const i = phone() ? 0 : 1;
-      const full = await paint([a, b, c, d], GROUND_TOWN[i], turn, clamp(GROUND_TOWN[i] / size().dpr, far, up === t ? ppuNow() : 1e9));
+      const full = await paint([a, b, c, d], grain, turn, clamp(grain / size().dpr, far, up === t ? ppuNow() : 1e9));
+      t.own.grain = grain;
       forgoGround(t);
       t.own.full = t.own.map.value = full;
       cover(t.own.box.value, [a, b, c, d]);
@@ -898,8 +901,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let sober = 1;
   let ppu = 4;
   function sizing(dt) {
-    const f = calm() || !shown || far === 0 ? 1 : 1 - Math.exp(-7 * dt);
-    far = lerp(far, ppuAt(farOff), f);
+    const f = calm() || !shown || fade < 0.3 ? 1 : 1 - Math.exp(-7 * dt);
+    const whole = ppuAt(farOff);
+    far = lerp(far, whole, f);
+    /* a panel that has been moved changes how large they are, until it has settled */
+    stir = Math.max(stir, Math.abs(far / whole - 1) * 30);
     framed = lerp(framed, area().w / TOWN_WIDE, f);
     sober = opening ? 0 : lerp(sober, 1, calm() ? 1 : 1 - Math.exp(-5 * dt));
     ppu = ppuNow();
@@ -1470,7 +1476,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
       m.size = lerp(lerp(1, stature.landmark(ppu, far, framed), sober), 1, e);
-      const home = Math.max(e, sober * smooth(1.15, 1.9, ppu / far), up === m.town ? smooth(0, 1, alone) : 0);
+      const home = Math.max(e, sober * settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       m.q[0] = lerp(m.stand[0], m.p[0], home);
       m.q[1] = lerp(m.stand[1], m.p[1], home);
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
@@ -1592,7 +1598,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const coarse = 1 - smooth(0, 0.55, t.near) * (1 - (near ? dive.settled : 0));
       close1.show(t, { there: t.near * Math.min(1, stand), ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, stand), breeze: !calm() });
       if (t.meadows) t.herdsShade?.forEach((w, i) => (t.meadows[i].w = w * (1 - t.near * 0.3)));
-      u.grow.value = (near || stand) * coarse;
+      u.grow.value = (near || stand) * coarse * (clear ? 1 : lerp(1, stature.crowns(ppu, far), sober));
       u.keep.value = keep(k);
       if (clear) for (const q of t.uniforms) q.dim.value = 0;
       show(t.trees, (near > 0 || stand > 0.01) && coarse > 0.01);
@@ -1643,6 +1649,36 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       view.dist *= Math.pow(to.dist / view.dist, f);
     }
   }
+  /* From far off a building stands in a clearing near its real place, and from near on it. One that is come nearer to
+     stays under the pointer, or between the fingers, on its way there: the map goes along with it */
+  const settledFar = () => (up ? 1 : smooth(1.15, 1.9, ppuNow() / far));
+  let led;
+  let there = 0;
+  let giant = 1;
+  /* the building whose middle line is nearest, no more than a finger's width away; of two that overlap, the one whose foot is */
+  function beside(x, y) {
+    let [best, near] = [null, phone() ? 30 : 22];
+    for (const m of nearest) {
+      if (!m.mesh?.visible) continue;
+      const [a, b] = [pr(m.q[0], heightOf(m.town), m.q[1]), crown(m.q, heightOf(m.town), m.H * m.size)];
+      const d = Math.hypot(x - a[0], y - clamp(y, b[1], a[1])) + Math.hypot(x - a[0], y - a[1]) * 0.3;
+      if (d < near) [best, near] = [m, d];
+    }
+    return best;
+  }
+  function along() {
+    if (led === undefined) {
+      const m = beside(...grip.at);
+      const foot = m && pr(m.q[0], heightOf(m.town), m.q[1]);
+      const [a, b] = m ? [floor(...foot, view, [0, 0]), floor(...grip.at, view, [0, 0])] : [];
+      /* how far its foot is from the pointer, on the ground, for how large it is */
+      led = m && { m, x: (a[0] - b[0]) / giant, z: (a[1] - b[1]) / giant };
+    }
+    if (!led) return;
+    const { m, x, z } = led;
+    const [more, less] = [settledFar() - there, giant - stature.landmark(ppuNow(), far, framed)];
+    if (more || less) grip.carry((m.p[0] - m.stand[0]) * more + x * less, (m.p[1] - m.stand[1]) * more + z * less);
+  }
   /* a panel that opens or closes takes the picture along with it */
   function centre(dt) {
     const m = middle();
@@ -1658,8 +1694,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (opening) sweep(real);
     if (flight) flying(dt);
     if (flight || dive.on || opening) grip.wait();
-    else if (grip.step(real)) Object.assign(to, view);
-    else follow(dt);
+    else if (grip.step(real)) {
+      along();
+      Object.assign(to, view);
+    } else follow(dt);
+    if (!grip.busy) led = undefined;
+    there = settledFar();
+    giant = stature.landmark(ppuNow(), far, framed);
     dive.step(dt);
     centre(dt);
     fade = calm() ? shown : clamp(fade + (Math.sign(shown - fade) * real) / FADE, 0, 1);
