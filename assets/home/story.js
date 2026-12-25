@@ -34,7 +34,7 @@
   const least = (h) => h * 0.33 + 16;
 
   /* ---------- the stops: what the camera looks at, what is lit, and whose streets it needs ---------- */
-  const WIDE = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.95] };
+  const WIDE = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] };
   const STOPS = {
     start: { names: 1 },
     nature: { light: "nature", sub: "wild" },
@@ -271,7 +271,8 @@
   }
 
   /* ---------- the camera ---------- */
-  const seen = (n) => (stops[n] === STOPS.trees && sub ? null : stops[n].look) || (stacked ? {} : WIDE);
+  /* stacked, the opening's overview leaves room for the "To London" sign above the "Scroll to explore" cue */
+  const seen = (n) => (stops[n] === STOPS.trees && sub ? null : stops[n].look) || (stacked ? (n ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   function steer() {
     if (!api) return;
     /* the forest grows whole and at a distance first, wherever the page has been scrolled to meanwhile */
@@ -547,8 +548,16 @@
 
   /* ---------- the forest itself ---------- */
   let stage = null;
+  /* the still picture: the flat land the opening begins from, or the forest standing */
+  function ground(from, to) {
+    for (const el of $$(".story-still source, .story-still img")) {
+      const name = el.tagName === "IMG" ? "src" : "srcset";
+      el.setAttribute(name, el.getAttribute(name).replace(`/still/${from}-`, `/still/${to}-`));
+    }
+  }
   function fail(error) {
     console.error(error);
+    ground("land", "forest");
     live = false;
     stopTurning();
     clearTimeout(soon);
@@ -624,11 +633,13 @@
     insets = clear(0);
     api = forest;
     steer();
-    await forest.prepare("forest");
+    await forest.prepare("opening");
     if (api !== forest) return;
     grown = scrollY >= innerHeight * 3;
     steer();
-    const opened = forest.open({ animate: !calm.matches && !grown && "rise" });
+    const opened = forest.open({ animate: !calm.matches && !grown });
+    /* the rest of it, while the first of it is on the screen */
+    forest.prepare("forest").catch(fail);
     live = true;
     story.classList.add("is-live");
     tagCard.classList.add("is-driven");
@@ -643,6 +654,8 @@
   if (supported()) {
     /* room for the camera's moves is made before the first paint, so nothing jumps when the forest takes over */
     html.classList.add("story-3d");
+    /* so the towns do not stand in the still, vanish and grow again; with reduced motion the 3D appears complete */
+    if (!calm.matches) ground("forest", "land");
     addEventListener("scroll", onScroll, { passive: true });
     const refit = () => {
       if (!live) return;

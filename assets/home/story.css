@@ -27,7 +27,7 @@
   --story-field: #fff;
   --story-plaque: radial-gradient(circle at 50% 30%, #eef3f9 0, #9fb4c8 85%);
   --story-plaque-edge: #8e9eaf;
-  --join-bg: radial-gradient(120% 70% at 50% 0, #2f6e47, #1d4a2f 72%);
+  --join-bg: radial-gradient(120% 70% at 50% 0, #2a6540, #1d4a2f 72%);
   --join-ink: #fff;
   --join-soft: #e6efdf;
   --join-fine: #c9dfc9;
@@ -65,6 +65,8 @@ body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; f
 /* the still picture stands where the forest will, beside the words, and its near edge is lost in the sky */
 .story-still { left: calc(var(--story-gutter) + var(--words-wide)); width: auto; --edge: linear-gradient(90deg, transparent, black 30%); -webkit-mask: var(--edge); mask: var(--edge); }
 .story-still img { object-fit: cover; }
+/* the flat land is shown where the 3D's first frame has it, which is further off than the standing forest's picture */
+.story-still img[src*="/still/land-"] { transform: scale(.76); transform-origin: 46% 15%; --across: linear-gradient(90deg, transparent, black 16%, black 84%, transparent); --down: linear-gradient(transparent, black 4%, black 97%, transparent); -webkit-mask: var(--across), var(--down); mask: var(--across), var(--down); -webkit-mask-composite: source-in; mask-composite: intersect; }
 .story-forest { touch-action: pan-y; }
 .story.is-live .story-still { opacity: 0; transition: opacity var(--motion-still) var(--ease-out); }
 .story-stops { position: relative; z-index: 2; margin-top: calc(-1 * var(--story-screen)); pointer-events: none; }
@@ -214,7 +216,9 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 /* ---------- the walks ---------- */
 .walk-badge { display: block; width: 54px; height: 54px; background-repeat: no-repeat; background-size: 1100% 500%; background-position: calc(var(--col) * 10%) calc(var(--row) * 25%); }
 /* the sheet of badges is fetched only as its stop comes near */
-html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("story/walk-badges.webp"); }
+html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk-badges.webp"); }
+/* without the script no badge can be picked */
+html:not(.js) .walk-name { display: none; }
 .walk-badge.worn { position: absolute; top: -46px; right: var(--space-5); width: 96px; height: 96px; }
 .walk-strip { position: relative; display: flex; gap: var(--space-1); margin: var(--space-3) -24px 0; padding: var(--space-1) var(--space-5) var(--space-2); overflow-x: auto; list-style: none; scrollbar-width: none; -webkit-mask: linear-gradient(90deg, transparent, black 20px calc(100% - 28px), transparent); mask: linear-gradient(90deg, transparent, black 20px calc(100% - 28px), transparent); }
 .walk-strip li { flex: none; }
@@ -332,6 +336,7 @@ html:not(.story-js) .walk-badge, .seen .walk-badge { background-image: url("stor
   body > .site-head { right: 0; width: auto; }
   .story-still { --below: 18%; top: var(--below); left: 0; height: auto; --edge: linear-gradient(transparent, black 12%); }
   .story-still img { object-position: 50% 0; }
+  .story-still img[src*="/still/land-"] { transform-origin: 50% 22%; }
   .story .stop { align-items: flex-end; justify-content: center; padding-inline: var(--space-2); }
   .story-3d .story .stop { min-height: 135vh; padding-block: 0; }
   .story-3d .story .stop.is-tall { padding-top: 60vh; }

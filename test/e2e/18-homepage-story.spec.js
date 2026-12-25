@@ -17,7 +17,7 @@ window.HomeForest3d = { create: async (host) => {
     open: async () => { host.stage.append(document.createElement("canvas")); return true; },
     look: (look) => { log.look = look; return "Snaresbrook"; },
     light: (key, points) => log.lit.push([key, points.length]),
-    walks: (list) => { (list || []).forEach((w) => { w.shown = w.line.length > 0; w.near = false; w.colour = w.shown ? "rgb(10, 20, 30)" : null; }); log.walked.push(!!list); },
+    walks: (list) => { (list || []).forEach((w) => { w.shown = w.line.length > 0; w.near = false; w.colour = w.shown ? "indigo" : null; }); log.walked.push(!!list); },
     stroll: (i) => log.strolled.push(i),
     tag: () => null, ahead: () => {}, point: () => {},
     resize: () => log.resized++,
@@ -82,6 +82,41 @@ test.describe("the homepage story", () => {
     await expect.poll(() => still.evaluate((img) => img.currentSrc)).toContain(`forest-${shape}-dark.webp`);
     expect(requests.filter((p) => /forest-3d\.js|assets\/home\/story\/.*\.json|api\/cows/.test(p))).toEqual([]);
     await expect(page.locator(".story canvas")).toHaveCount(0);
+  });
+
+  test("a device that will draw the forest waits on the flat land the opening begins from, and gets the standing forest back if it cannot", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => { window.__homeForest3dForce = true; });
+    let answer;
+    const held = new Promise((resolve) => { answer = resolve; });
+    await page.route("**/assets/home/forest-3d.js", async (route) => { await held; await route.fulfill({ status: 404, body: "" }); });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const still = page.locator(".story-still img");
+    await expect.poll(() => still.evaluate((img) => img.currentSrc)).toMatch(/\/land-(phone|tall|wide)-light\.webp$/);
+    answer();
+    await expect.poll(() => still.evaluate((img) => img.currentSrc)).toMatch(/\/forest-(phone|tall|wide)-light\.webp$/);
+  });
+
+  test("with reduced motion, a device that will draw the forest keeps the standing forest as its still", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await withForest(page);
+    expect(await page.locator(".story-still img").evaluate((img) => img.currentSrc)).toContain("/forest-");
+  });
+
+  test("fetches the walk badges only once the walks are near", async ({ page }) => {
+    const sheets = [];
+    page.on("request", (request) => { if (request.url().includes("walk-badges.webp")) sheets.push(request.url()); });
+    await page.goto("/", { waitUntil: "networkidle" });
+    expect(sheets).toEqual([]);
+    await stop(page, "walks").scrollIntoViewIfNeeded();
+    await expect.poll(() => sheets.length).toBeGreaterThan(0);
+  });
+
+  test("shows the walk badges when the page's script does not load, without asking for one to be chosen", async ({ page }) => {
+    await page.route("**/assets/home/story.js", (route) => route.abort());
+    await page.goto("/");
+    await expect(stop(page, "walks").locator(".walk-strip .walk-badge").first()).toHaveCSS("background-image", /walk-badges/);
+    await expect(stop(page, "walks").locator(".walk-name")).toBeHidden();
   });
 
   test("leaves the still picture alone for a reader saving data", async ({ page }) => {
