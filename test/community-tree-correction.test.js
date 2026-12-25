@@ -40,6 +40,7 @@ function loadCommunity({ fix }) {
     outboxFlush: noop,
     setTimeout: () => 0,
     clearTimeout: noop,
+    AbortSignal,
     Date, Math, Number, String, JSON, Map, Set, Promise, Object, Array, Boolean, Error,
   };
   context.hasRealLocation = () => Boolean(context.state.userLocation) && !context.state.userLocation.isDefault;

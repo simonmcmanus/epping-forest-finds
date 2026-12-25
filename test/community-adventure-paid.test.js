@@ -54,6 +54,7 @@ function loadCommunity() {
     outboxFlush: noop,
     setTimeout,
     clearTimeout,
+    AbortSignal,
     Date, Math, Number, String, JSON, Map, Set, Promise, Object, Array, Boolean, Error,
   };
   context.hasRealLocation = () => false;
