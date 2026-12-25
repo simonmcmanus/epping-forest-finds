@@ -27,12 +27,12 @@ export const ENDS = {
   chingford: {
     behind: [['tall', -10, 3, 14, 1]],
     front: [['bank', 4.8, 1.6, 28, 1], ['wisp', -14, 5.4, 17, -1]],
-    sign: [3.4, 3.6],
+    sign: [3.4, 3],
   },
   main: {
     behind: [['tall', 9.5, 1.4, 12.5, -1]],
-    front: [['bank', -6, 0.8, 27, -1], ['wisp', 13.5, 3.4, 15, 1]],
-    sign: [-3.4, 2.4],
+    front: [['bank', -6, 0.8, 27, -1], ['wisp', 15.5, 3.2, 15, 1]],
+    sign: [-0.8, 1.9],
   },
   barking: {
     behind: [['tall', 8, 0.6, 13, 1]],
@@ -45,7 +45,7 @@ export const ENDS = {
   },
   wanstead: {
     behind: [['tall', 5.5, -2.6, 10, 1]],
-    front: [['bank', 1.4, -0.7, 14.5, 1], ['wisp', 8, 0.9, 12, -1]],
+    front: [['bank', 1.4, -0.4, 14.5, 1], ['wisp', 8, 0.9, 12, -1]],
   },
 };
 /* and the small ones at the cut ends of a line on a town that stands alone */

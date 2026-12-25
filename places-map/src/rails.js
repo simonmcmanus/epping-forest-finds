@@ -7,8 +7,8 @@ import { RAILS } from './stature.js';
 import { smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
-/* the last arch of a line that leaves the map stands this far before its end, in its cloud */
-const HIDDEN = 1;
+/* the last arch of a line that leaves the map stands this far before its end, where its cloud begins */
+const HIDDEN = 4.5;
 /* a line that runs on arches through a town: how high, how wide each arch, and how long its way up is. From near it is as
    much lower as it is narrower */
 const HIGH = 1.7,

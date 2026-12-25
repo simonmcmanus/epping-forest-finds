@@ -506,14 +506,14 @@ test.describe("The 3D Places map, real engine", () => {
           for (let i = 0; i < data.length; i += 4) {
             const [r, g, b] = data.slice(i, i + 3);
             if (r < 200 && r > g + 25 && r > b + 35) seen.brick += 1;
-            if (Math.min(r, g, b) > 130 && r >= g) seen.cloud += 1;
+            if (Math.min(r, g, b) > 150 && r >= g) seen.cloud += 1;
           }
           return { brick: seen.brick, cloud: seen.cloud / (data.length / 4) };
         });
       }, [shot.toString("base64"), points.map((at) => [at[0] + x * ppu, at[1] + y * ppu, width * ppu, height * ppu].map(Math.round))]);
     };
     // The very end of each line is under cloud, all round.
-    for (const { cloud } of await count(ends, [-1.5, -0.8, 3, 2])) expect(cloud).toBeGreaterThan(0.85);
+    for (const { cloud } of await count(ends, [-1.5, -0.8, 3, 1.6])) expect(cloud).toBeGreaterThan(0.85);
     for (const { brick } of await count(ends, [-3, 0, 6, 5.5])) expect(brick).toBe(0);
   });
 
