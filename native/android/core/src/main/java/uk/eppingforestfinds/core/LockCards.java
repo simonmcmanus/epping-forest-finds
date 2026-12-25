@@ -9,6 +9,8 @@ import java.util.TimeZone;
  */
 public final class LockCards {
     private static final String LOOKING = "Looking for your location";
+    /** Once at a picked place, this far off before it is left, so GPS wobble does not flip the card. */
+    private static final double LEAVE_METRES = 15;
 
     private LockCards() {}
 
@@ -17,6 +19,12 @@ public final class LockCards {
      */
     public static LockCard destination(GuideState.Destination to, Fix fix, NearbyList nearby, List<String> verifiedTrees,
             double metresPerMinute, Trend trend, long now) {
+        return destination(to, null, false, fix, nearby, verifiedTrees, metresPerMinute, trend, now);
+    }
+
+    /** As above, for a place with its own tree ({@link Picked#tree}) and whether the reader was already at it. */
+    public static LockCard destination(GuideState.Destination to, NearbyList.Find pickedTree, boolean wasArrived, Fix fix,
+            NearbyList nearby, List<String> verifiedTrees, double metresPerMinute, Trend trend, long now) {
         LockCard card = new LockCard();
         card.subText = "Heading to";
         card.title = to.name;
@@ -25,7 +33,7 @@ public final class LockCards {
         String treeKey = treeKey(to.path);
         card.link = "eppingforestfinds://open" + (to.path != null && to.path.startsWith("/") ? to.path : "/nearby");
         Fix here = fix != null && fix.usable(now) ? fix : null;
-        NearbyList.Find tree = nearby == null ? null : nearby.tree(treeKey);
+        NearbyList.Find tree = pickedTree != null ? pickedTree : nearby == null ? null : nearby.tree(treeKey);
         if (tree != null && card.icon == null) card.icon = tree.icon;
         boolean arrived = false;
         if (here == null) {
@@ -34,7 +42,7 @@ public final class LockCards {
         } else {
             double metres = here.metresTo(to.lat, to.lon);
             Trend.Word word = trend.feed(to.name + " " + to.lat + " " + to.lon, metres, here.speed);
-            arrived = metres <= Fix.AT_METRES;
+            arrived = metres <= (wasArrived ? LEAVE_METRES : Fix.AT_METRES);
             if (!arrived) {
                 card.shortText = LockText.distance(metres);
                 card.lines.add(card.shortText + " \u00b7 " + LockText.time(metres, metresPerMinute)
@@ -48,6 +56,7 @@ public final class LockCards {
             card.actions.add(new LockCard.Action("Stop", LockCard.Press.LEAVE_DESTINATION, null));
             return card;
         }
+        card.arrived = true;
         card.title = "You're at " + to.name;
         card.shortText = "Here";
         // The app's state names a verified tree as "tree:<key>".
@@ -55,7 +64,7 @@ public final class LockCards {
                 || (tree != null && verifiedTrees.contains(tree.target));
         if (tree != null && tree.tag != null) {
             card.lines.add("Look for tag " + tree.tag
-                    + (!verified && nearby.earnsCoins() && tree.coins > 0 ? " \u00b7 " + LockText.coins(tree.coins) : ""));
+                    + (!verified && (nearby == null || nearby.earnsCoins()) && tree.coins > 0 ? " \u00b7 " + LockText.coins(tree.coins) : ""));
         }
         if (treeKey != null && !verified && (nearby == null || nearby.earnsCoins())) {
             card.link = "eppingforestfinds://tree/" + treeKey;
@@ -142,10 +151,12 @@ public final class LockCards {
                 if (next >= 0) card.title = "Next: " + items.get(next).name;
                 card.lines.add("Checked in at " + reached.name);
                 if (reached.story != null) card.lines.add(reached.story);
-            } else if (next >= 0) {
-                String also = alsoNear(nearby, here, items.get(next).lat, items.get(next).lon, now);
-                if (also != null) card.lines.add(also);
             }
+        }
+        // On the way to the next one, from the first stop on.
+        if (here != null && next >= 0 && !atCoinTree && !just) {
+            String also = alsoNear(nearby, here, items.get(next).lat, items.get(next).lon, now);
+            if (also != null) card.lines.add(also);
         }
         if (!atCoinTree && walk.offersCheckIn(fix, now)) card.actions.add(new LockCard.Action("I'm here", LockCard.Press.CHECK_IN, null));
         card.actions.add(new LockCard.Action("End walk", LockCard.Press.OPEN, "eppingforestfinds://end-walk/" + walk.walkId()));

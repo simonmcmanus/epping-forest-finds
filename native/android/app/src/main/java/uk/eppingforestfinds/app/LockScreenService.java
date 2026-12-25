@@ -25,7 +25,7 @@ public class LockScreenService extends Service {
         else if (ACTION_LEAVE_DESTINATION.equals(action)) controller.leaveDestination();
         else if (ACTION_EXPIRE.equals(action)) controller.expiryDue();
         // A button or alarm for a card with nothing behind it any more.
-        if (action != null && !controller.walkRunning() && !controller.nearbyRunning()) stopSelf(startId);
+        if (action != null && !controller.active()) stopSelf(startId);
         return START_NOT_STICKY;
     }
 

@@ -257,4 +257,160 @@ public class LockScreenTest {
         assertEquals("Walk complete", title(card()));
         assertEquals("lockscreen", card().getChannelId());
     }
+
+    private static final String TREE_LIST = "{\"v\":2,\"coins\":true,\"withinMetres\":1000,\"trees\":[],\"places\":["
+            + "{\"kind\":\"cows\",\"name\":\"Cow\",\"lat\":51.6606,\"lon\":0.05,\"icon\":\"cow\",\"path\":\"/nearby#cow=1\"}],\"walks\":[]}";
+
+    private static String picked(long since) {
+        return "{\"name\":\"Loughton Camp\",\"lat\":51.66,\"lon\":0.05,\"path\":\"/nearby#place=a\",\"since\":" + since + "}";
+    }
+
+    private void pick(long since) {
+        controller.setDestination(picked(since), LIST, IGNORED);
+        runService();
+    }
+
+    private java.util.List<String> buttons() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (Notification.Action action : card().actions) out.add(String.valueOf(action.title));
+        return out;
+    }
+
+    private String text() {
+        return String.valueOf(card().extras.getCharSequence(Notification.EXTRA_TEXT));
+    }
+
+    private void press(String label, int startId) {
+        for (Notification.Action action : card().actions) {
+            if (label.contentEquals(action.title)) {
+                service.withIntent(Shadows.shadowOf(action.actionIntent).getSavedIntent()).startCommand(0, startId);
+                return;
+            }
+        }
+        throw new AssertionError("No button " + label);
+    }
+
+    @Test
+    public void pickingAPlaceStartsACardWithNoWalkOrNearbyCardOn() {
+        pick(controller.clock.getAsLong());
+        assertEquals("Loughton Camp", title(card()));
+        assertTrue(followingLocation());
+        fix(51.6638);
+        assertEquals("Loughton Camp", title(card()));
+        assertEquals(java.util.Arrays.asList("Open map", "Stop"), buttons());
+    }
+
+    @Test
+    public void clearingThePickedPlaceTakesItsCardAndLocationAway() {
+        pick(controller.clock.getAsLong());
+        controller.clearDestination();
+        assertNothingLeft();
+    }
+
+    @Test
+    public void aClearedPlaceDropsBackToTheNearbyCardAndIgnoresTheStateDestination() {
+        StateStore.save(app, "{\"schema\":1,\"destination\":{\"name\":\"Old pick\",\"lat\":51.66,\"lon\":0.05,"
+                + "\"path\":\"/nearby#place=b\",\"at\":" + controller.clock.getAsLong() + "}}");
+        startNearby();
+        pick(controller.clock.getAsLong());
+        assertEquals("Loughton Camp", title(card()));
+        controller.clearDestination();
+        assertEquals("Looking for your location", title(card()));
+        assertTrue(followingLocation());
+    }
+
+    @Test
+    public void stopLeavesThePickAndTheSamePickDoesNotComeBack() {
+        long since = controller.clock.getAsLong();
+        pick(since);
+        press("Stop", 2);
+        assertNothingLeft();
+        controller.setDestination(picked(since), LIST, IGNORED);
+        assertTrue(!followingLocation());
+        assertNull(card());
+        pick(since + 1);
+        assertEquals("Loughton Camp", title(card()));
+    }
+
+    @Test
+    public void aSwipedAwayPickStaysGone() {
+        long since = controller.clock.getAsLong();
+        pick(since);
+        service.withIntent(Shadows.shadowOf(card().deleteIntent).getSavedIntent()).startCommand(0, 2);
+        assertNothingLeft();
+        controller.setDestination(picked(since), LIST, IGNORED);
+        assertTrue(!followingLocation());
+    }
+
+    @Test
+    public void aPickEndsThreeHoursAfterItWasMadeOnASleepingPhone() {
+        pick(controller.clock.getAsLong());
+        assertGoneByAlarm(3);
+    }
+
+    @Test
+    public void thePickCoversAWalkAndTheWalkReturnsWhenItIsCleared() {
+        startWalk();
+        pick(controller.clock.getAsLong());
+        assertEquals("Loughton Camp", title(card()));
+        controller.clearDestination();
+        assertEquals("Oak walk", String.valueOf(card().extras.getCharSequence(Notification.EXTRA_SUB_TEXT)));
+    }
+
+    @Test
+    public void aCheckInUnderAPickSaysTheStopReached() {
+        controller.setAppVisible(false);
+        startWalk();
+        controller.setDestination("{\"name\":\"Far pond\",\"lat\":51.7,\"lon\":0.05,\"since\":" + controller.clock.getAsLong() + "}",
+                LIST, IGNORED);
+        fix(51.66);
+        assertEquals("Far pond", title(card()));
+        assertEquals("checkin", card().getChannelId());
+        assertTrue(text(), text().contains("Checked in at First \u00b7 Stop 1 of 2"));
+    }
+
+    @Test
+    public void finishingTheWalkLeavesThePickOnScreen() {
+        startWalk();
+        controller.setDestination("{\"name\":\"Far pond\",\"lat\":51.7,\"lon\":0.05,\"since\":" + controller.clock.getAsLong() + "}",
+                LIST, IGNORED);
+        for (double lat : new double[] {51.66, 51.67}) {
+            for (int i = 0; i < 4; i++) fix(lat);
+        }
+        assertEquals("Far pond", title(card()));
+        assertTrue(followingLocation());
+        controller.clearDestination();
+        assertNothingLeft();
+    }
+
+    @Test
+    public void aListHandedOverForAWalkFillsAlsoNear() {
+        startWalk();
+        controller.shareNearby(TREE_LIST, controller.clock.getAsLong());
+        fix(51.6607);
+        assertTrue(text(), text().contains("Also near: Cow"));
+    }
+
+    @Test
+    public void aPickedTreeFilteredOffCanStillBeVerifiedAndStaysArrivedOverAStep() {
+        controller.setDestination("{\"name\":\"Oak\",\"lat\":51.66,\"lon\":0.05,\"path\":\"/nearby#tree=r1\",\"since\":"
+                + controller.clock.getAsLong() + ",\"tree\":{\"key\":\"r1\",\"target\":\"tree:r1\",\"name\":\"Oak\",\"tag\":\"4021\","
+                + "\"lat\":51.66,\"lon\":0.05,\"coins\":2}}", LIST, IGNORED);
+        runService();
+        fix(51.66);
+        assertEquals("You're at Oak", title(card()));
+        assertEquals("Look for tag 4021 \u00b7 +2 coins", text());
+        assertEquals(java.util.Arrays.asList("Verify tree", "Done"), buttons());
+        fix(51.66012); // about 13 m
+        assertEquals("You're at Oak", title(card()));
+        fix(51.6602); // about 22 m
+        assertEquals("Oak", title(card()));
+    }
+
+    @Test
+    public void closingTheAppDropsThePick() {
+        pick(controller.clock.getAsLong());
+        controller.suspend();
+        assertNothingLeft();
+    }
 }

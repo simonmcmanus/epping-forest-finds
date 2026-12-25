@@ -38,6 +38,8 @@ public final class LockCard {
     public boolean promoted;
     /** The walk is over: the card stays a while, with nothing running behind it. */
     public boolean finished;
+    /** A picked place the reader is at. */
+    public boolean arrived;
     public final List<Segment> segments = new ArrayList<>();
     public final List<Action> actions = new ArrayList<>();
     /** Where a tap on the card goes. */

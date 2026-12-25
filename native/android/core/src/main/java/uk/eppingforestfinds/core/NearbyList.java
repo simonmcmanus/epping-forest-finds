@@ -126,6 +126,12 @@ public final class NearbyList {
         return out;
     }
 
+    /** The one tree of a picked place, or null. */
+    static Find tree(List<?> entry) {
+        List<Find> found = finds(entry, "trees");
+        return found == null || found.isEmpty() ? null : found.get(0);
+    }
+
     /** A half the app does not know yet keeps what was there. */
     public NearbyList after(NearbyList previous) {
         if (previous != null) {

@@ -24,6 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.TimeZone;
 import java.util.function.LongSupplier;
@@ -33,12 +34,13 @@ import uk.eppingforestfinds.core.GuideState;
 import uk.eppingforestfinds.core.LockCard;
 import uk.eppingforestfinds.core.LockCards;
 import uk.eppingforestfinds.core.NearbyList;
+import uk.eppingforestfinds.core.Picked;
 import uk.eppingforestfinds.core.Towns;
 import uk.eppingforestfinds.core.Trend;
 import uk.eppingforestfinds.core.WalkSession;
 
 /**
- * Follows a walk, or what is near, on the lock screen (spec/spec-native.md "Lock screen on Android"): the Android half of
+ * Follows a picked place, a walk or what is near on the lock screen (spec/spec-native.md "Lock screen on Android"): the Android half of
  * ForestWalkController.swift and ForestNearbyController.swift, with one notification between them. Location runs only while a
  * card is up. No position is sent; with a home screen widget placed, the last one is kept on the phone for it, and
  * otherwise none is. Use on the main thread.
@@ -56,6 +58,8 @@ final class LockScreenController {
     private static final String KEY_NEARBY_SESSION = "nearbySession";
     private static final String KEY_NEARBY_ENDED = "nearbyEnded";
     private static final String KEY_LEFT_DESTINATION = "leftDestination";
+    /** Set once the app hands picked places over itself: the one in its state is then only the widget's. */
+    private static final String KEY_APP_PICKS = "appPicks";
     private static final long TICK_MS = 10_000;
     private static final long FIX_INTERVAL_MS = 1_000;
     /** The widget redraws after this much movement, or this long, which keeps it saying "live". */
@@ -93,6 +97,11 @@ final class LockScreenController {
     /** The last list the app sent. Kept after the nearby card goes, for a walk's "Also near". */
     private NearbyList list;
     private long listSession;
+    /** The list was handed over for a walk or a picked place, so it lasts as long as they do. */
+    private boolean listHandedOver;
+    /** The place the app handed over, or null. Not kept: closing the app ends it. */
+    private Picked picked;
+    private boolean arrived;
     private boolean walkRunning;
     private boolean nearbyRunning;
     private Fix fix;
@@ -101,6 +110,7 @@ final class LockScreenController {
     private Fix widgetFix;
     /** When the card being followed runs out, as the location request and the alarm were last told. */
     private long armedUntil;
+    private long armedAlarm;
 
     private LockScreenService service;
     private boolean starting;
@@ -230,6 +240,7 @@ final class LockScreenController {
         if (session != listSession) list = null;
         list = next.after(list);
         listSession = session;
+        listHandedOver = false;
         nearbySession = session;
         nearbyEnded = false;
         // One card at a time.
@@ -268,6 +279,7 @@ final class LockScreenController {
             return;
         }
         listSession = session;
+        listHandedOver = false;
         expire();
         refresh(false);
     }
@@ -277,6 +289,67 @@ final class LockScreenController {
         nearbySession = 0;
         nearbyEnded = true;
         saveNearby();
+        refresh(false);
+    }
+
+    /** The list without a card, for a followed walk's "Also near". */
+    void shareNearby(String json, long session) {
+        try {
+            list = NearbyList.parse(json).after(list);
+        } catch (IllegalArgumentException unreadable) {
+            return;
+        }
+        listSession = session;
+        listHandedOver = true;
+        refresh(false);
+    }
+
+    /** A place picked in the app: it takes the card over, or gets one of its own. */
+    void setDestination(String destination, String json, Started result) {
+        Picked next;
+        NearbyList handed;
+        try {
+            next = Picked.parse(destination);
+            handed = NearbyList.parse(json);
+        } catch (IllegalArgumentException unreadable) {
+            result.failed();
+            return;
+        }
+        prefs.edit().putBoolean(KEY_APP_PICKS, true).apply();
+        // Left with Stop, Done or a swipe: the app may still have it selected.
+        if (identity(next.to).equals(prefs.getString(KEY_LEFT_DESTINATION, null))) {
+            result.done();
+            return;
+        }
+        if (picked == null || !identity(picked.to).equals(identity(next.to))) arrived = false;
+        picked = next;
+        list = handed.after(list);
+        listHandedOver = true;
+        listSession = clock.getAsLong();
+        expire();
+        if (!active()) {
+            refresh(false);
+            result.done();
+            return;
+        }
+        ensureService(new Started() {
+            @Override
+            public void done() {
+                result.done();
+            }
+
+            @Override
+            public void failed() {
+                clearDestination();
+                result.failed();
+            }
+        });
+    }
+
+    void clearDestination() {
+        prefs.edit().putBoolean(KEY_APP_PICKS, true).apply();
+        picked = null;
+        arrived = false;
         refresh(false);
     }
 
@@ -322,6 +395,7 @@ final class LockScreenController {
 
     /** The card's Stop button, or the card swiped away: location stops with it. */
     void dismissed() {
+        leavePick();
         if (following()) {
             walk.end();
             saveWalk();
@@ -337,16 +411,31 @@ final class LockScreenController {
 
     /** "Stop" or "Done" on the way to a picked place: that place is left, and the card goes back to what it was. */
     void leaveDestination() {
-        GuideState state = GuideState.parse(StateStore.load(app));
-        if (state == null || state.destination == null) return;
-        prefs.edit().putString(KEY_LEFT_DESTINATION, identity(state.destination)).apply();
+        leavePick();
         refresh(false);
+    }
+
+    private void leavePick() {
+        GuideState.Destination to = picked != null ? picked.to : statePick(GuideState.parse(StateStore.load(app)));
+        if (to == null) return;
+        prefs.edit().putString(KEY_LEFT_DESTINATION, identity(to)).apply();
+        picked = null;
+        arrived = false;
+    }
+
+    /** The place in the app's state, for an app that does not hand picks over, or null. */
+    private GuideState.Destination statePick(GuideState state) {
+        if (prefs.getBoolean(KEY_APP_PICKS, false) || GuideMode.of(state, clock.getAsLong()) != GuideMode.DESTINATION
+                || identity(state.destination).equals(prefs.getString(KEY_LEFT_DESTINATION, null))) return null;
+        return state.destination;
     }
 
     /** The app was closed: location goes with it. Reopening it in time resumes. */
     void suspend() {
         walkRunning = false;
         nearbyRunning = false;
+        picked = null;
+        arrived = false;
         refresh(false);
     }
 
@@ -432,10 +521,12 @@ final class LockScreenController {
      * Gives location no longer than the card has left, and wakes a sleeping phone to take the card down: the ten second
      * tick does not run in deep sleep. An inexact alarm, so no permission for exact ones.
      */
-    private void arm(long until) {
+    private void arm(long until, long next) {
         armedUntil = until;
-        long left = Math.max(1, until - clock.getAsLong());
-        requestFixes(left);
+        armedAlarm = next;
+        long now = clock.getAsLong();
+        requestFixes(Math.max(1, until - now));
+        long left = Math.max(1, next - now);
         AlarmManager alarms = ContextCompat.getSystemService(app, AlarmManager.class);
         if (alarms != null) {
             alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + left, expiryAlarm());
@@ -494,34 +585,56 @@ final class LockScreenController {
         return walkRunning && walk != null && !walk.ended();
     }
 
-    private boolean active() {
-        return following() || (nearbyRunning && !nearbyEnded);
+    /** Whether anything wants a card, and location with it. */
+    boolean active() {
+        return following() || (nearbyRunning && !nearbyEnded) || picked != null;
     }
 
     private void expire() {
         long now = clock.getAsLong();
         if (following() && walk.expired(now)) finishWalk(false);
         if (nearbyRunning && now - nearbySession >= NearbyList.MAX_MS) finishNearby();
+        if (picked != null && now - picked.to.at >= Picked.MAX_MS) {
+            picked = null;
+            arrived = false;
+            refresh(false);
+        }
     }
 
+    // Not the name: the app's state and its hand-over can word one place differently.
     private static String identity(GuideState.Destination to) {
-        return to.name + "|" + to.lat + "|" + to.lon + "|" + to.at;
+        return to.lat + "|" + to.lon + "|" + to.at;
     }
 
     private LockCard card() {
         cardsBuilt++;
         long now = clock.getAsLong();
-        NearbyList recent = list != null && now - listSession < NearbyList.MAX_MS ? list : null;
+        NearbyList recent = list != null && (listHandedOver || now - listSession < NearbyList.MAX_MS) ? list : null;
         GuideState state = GuideState.parse(StateStore.load(app));
-        if (GuideMode.of(state, now) == GuideMode.DESTINATION
-                && !identity(state.destination).equals(prefs.getString(KEY_LEFT_DESTINATION, null))) {
-            return LockCards.destination(state.destination, fix, recent, state.verifiedTrees,
-                    following() ? walk.metresPerMinute() : METRES_PER_MINUTE, trend, now);
-        }
+        GuideState.Destination to = picked != null ? picked.to : statePick(state);
+        if (to != null) return destinationCard(to, state, recent, now);
         // A walk followed here is under way from the start, before the app's state says a stop was reached.
         if (following()) return LockCards.walk(walk, fix, recent, now);
         String town = fix == null ? null : towns().nameAt(fix.lat, fix.lon);
         return LockCards.nearby(list, nearbySession, fix, town, TimeZone.getDefault(), now);
+    }
+
+    private LockCard destinationCard(GuideState.Destination to, GuideState state, NearbyList recent, long now) {
+        LockCard card = LockCards.destination(to, picked == null ? null : picked.tree, arrived, fix, recent,
+                state == null ? Collections.emptyList() : state.verifiedTrees,
+                following() ? walk.metresPerMinute() : METRES_PER_MINUTE, trend, now);
+        // With no fix, what was last known stands.
+        if (fix != null && fix.usable(now)) arrived = card.arrived;
+        // The walk goes on underneath: for a minute after a check-in the card says which stop, as its alert.
+        if (walk != null && walk.justCheckedIn(now) && (following() || walk.completedAt() != null)) {
+            int last = walk.last();
+            WalkSession.Item reached = walk.items().get(last);
+            if (!card.arrived && card.lines.size() > 1) card.lines.remove(card.lines.size() - 1);
+            card.lines.add("Checked in at " + reached.name + " \u00b7 "
+                    + (walk.completedAt() != null ? "All stops reached" : "Stop " + (last + 1) + " of " + walk.items().size()));
+            if (reached.story != null) card.lines.add(reached.story);
+        }
+        return card;
     }
 
     private Towns towns() {
@@ -554,8 +667,18 @@ final class LockScreenController {
             return;
         }
         if (service == null) return;
-        long until = following() ? walk.session() + WalkSession.MAX_MS : nearbySession + NearbyList.MAX_MS;
-        if (until != armedUntil) arm(until);
+        // Location lasts as long as the longest of them; the alarm is for whichever runs out first.
+        long until = 0;
+        long next = Long.MAX_VALUE;
+        for (long end : new long[] {
+                following() ? walk.session() + WalkSession.MAX_MS : 0,
+                nearbyRunning && !nearbyEnded ? nearbySession + NearbyList.MAX_MS : 0,
+                picked != null ? picked.to.at + Picked.MAX_MS : 0}) {
+            if (end == 0) continue;
+            until = Math.max(until, end);
+            next = Math.min(next, end);
+        }
+        if (until != armedUntil || next != armedAlarm) arm(until, next);
         LockCard card = card();
         String signature = card.signature();
         if (!alert && signature.equals(shown)) return;
@@ -570,6 +693,7 @@ final class LockScreenController {
         walk.end();
         walkRunning = false;
         saveWalk();
+        // A picked place stays on screen, on this service, and the finish still alerts.
         if (finished && service != null && !active()) {
             // Left on screen without the service, so nothing runs behind it.
             ServiceCompat.stopForeground(service, ServiceCompat.STOP_FOREGROUND_DETACH);
@@ -578,7 +702,7 @@ final class LockScreenController {
             lingering = true;
             notifications.post(card, alert);
         }
-        refresh(false);
+        refresh(alert);
     }
 
     /** Three hours are up. */

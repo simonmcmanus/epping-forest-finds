@@ -40,6 +40,9 @@ public class ForestWalkActivityPlugin extends Plugin {
     // Count stops, so a start still waiting for a permission answer does not outlive one.
     private final AtomicInteger stops = new AtomicInteger();
     private final AtomicInteger nearbyStops = new AtomicInteger();
+    private final AtomicInteger destinationStops = new AtomicInteger();
+    /** The pick permission was last asked for: the app sends a refused one again every few seconds. */
+    private Object askedFor;
 
     @Override
     public void load() {
@@ -86,6 +89,47 @@ public class ForestWalkActivityPlugin extends Plugin {
         ask(call, nearbyStops.get());
     }
 
+    @PluginMethod
+    public void shareNearby(PluginCall call) {
+        JSObject list = call.getObject("list");
+        Long session = session(call);
+        if (list == null || session == null) {
+            call.reject("Invalid list", "invalid");
+            return;
+        }
+        main.post(() -> {
+            controller().shareNearby(list.toString(), session);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void setDestination(PluginCall call) {
+        JSObject destination = call.getObject("destination");
+        if (destination == null || call.getObject("list") == null) {
+            call.reject("Invalid place", "invalid");
+            return;
+        }
+        Object since = destination.opt("since");
+        boolean again = since != null && since.equals(askedFor);
+        askedFor = since;
+        if (again) {
+            call.getData().put(STOPS_AT_ASKING, destinationStops.get());
+            begin(call);
+        } else {
+            ask(call, destinationStops.get());
+        }
+    }
+
+    @PluginMethod
+    public void clearDestination(PluginCall call) {
+        destinationStops.incrementAndGet();
+        main.post(() -> {
+            controller().clearDestination();
+            call.resolve();
+        });
+    }
+
     // Location and, from Android 13, notifications: asked here, as the card is turned on.
     private void ask(PluginCall call, int asked) {
         call.getData().put(STOPS_AT_ASKING, asked);
@@ -106,17 +150,24 @@ public class ForestWalkActivityPlugin extends Plugin {
     private void begin(PluginCall call) {
         main.post(() -> {
             boolean walk = "start".equals(call.getMethodName());
+            boolean place = "setDestination".equals(call.getMethodName());
             LocationManager manager = ContextCompat.getSystemService(getContext(), LocationManager.class);
             // Approximate location is kilometres wide: nothing could be checked in or measured with it.
             if (!granted(Manifest.permission.ACCESS_FINE_LOCATION) || manager == null || !LocationManagerCompat.isLocationEnabled(manager)) {
-                call.reject("Location is off", "denied");
+                // As the iPhone: a picked place says when only approximate location was given.
+                if (place && manager != null && LocationManagerCompat.isLocationEnabled(manager)
+                        && granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+                    call.reject("Precise Location is off", "precise");
+                } else {
+                    call.reject("Location is off", "denied");
+                }
                 return;
             }
             if (!LockScreenController.notificationsAllowed(getContext())) {
                 call.reject("Notifications are off", "disabled");
                 return;
             }
-            if (call.getData().optInt(STOPS_AT_ASKING) != (walk ? stops : nearbyStops).get()) {
+            if (call.getData().optInt(STOPS_AT_ASKING) != (walk ? stops : place ? destinationStops : nearbyStops).get()) {
                 resolveStarted(call, false);
                 return;
             }
@@ -128,13 +179,16 @@ public class ForestWalkActivityPlugin extends Plugin {
 
                 @Override
                 public void failed() {
-                    call.reject(walk ? "The walk could not be shown" : "The trees could not be shown", "failed");
+                    String what = walk ? "walk" : place ? "place" : "trees";
+                    call.reject("The " + what + " could not be shown", "failed");
                 }
             };
             if (walk) {
                 nearbyStops.incrementAndGet();
                 Number pace = (Number) call.getData().opt("metresPerMinute");
                 controller().startWalk(call.getObject("snapshot").toString(), session(call), pace.doubleValue(), result);
+            } else if (place) {
+                controller().setDestination(call.getObject("destination").toString(), call.getObject("list").toString(), result);
             } else {
                 controller().startNearby(call.getObject("list").toString(), session(call), result);
             }
