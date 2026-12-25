@@ -53,7 +53,7 @@ const placesMap3d = {
   tap: null,
   // The screen the last sync saw, and whether the reader has used its map or panel since it came: a town page that opened on
   // the 2D map only turns into the 3D town while they have not.
-  screen: "", touched: false, retry: 0,
+  screen: "", page: "", touched: false, retry: 0,
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
   before: null, sheet: null,
   // When the graphics context was last lost in front of the reader, and when the page last came back into view.
@@ -121,6 +121,8 @@ function placesMapScreen() {
   if (placesMapUnder()) return placesMap3d.mode;
   if (!isOverviewScreenActive()) return placesMapPlace() || "none";
   if (state.townChoosing) return "forest";
+  const group = placesMapGroup();
+  if (group) return group;
   const route = townCategoryRoute(window.location.pathname);
   const match = /^\/places\/([a-z0-9-]+)\/(nearby\/?)?$/.exec(window.location.pathname);
   const slug = route ? route.townSlug : match && state.townSlug === match[1] ? match[1] : null;
@@ -134,6 +136,14 @@ function placesMapScreen() {
 function placesMapPinnable() {
   const chosen = state.overviewFilters;
   return !state.nearbyAnchor && !state.clusterExpanded && !(chosen.length && chosen.every((key) => PLACES_MAP_FLAT.has(key)));
+}
+// A group of pins that the raised town could be come no nearer to, and whose places are listed now: the town stays as it is, with
+// their pins. Null for one that was opened on the 2D map.
+function placesMapGroup() {
+  const { mode } = placesMap3d;
+  if (!state.clusterExpanded || !placesMapTown(mode)) return null;
+  const town = loadedTownBySlug(placesMapSlug(mode));
+  return town && state.clusterExpanded.items.every((item) => pointInTown(town, item.longitude, item.latitude)) ? `town:${town.slug}` : null;
 }
 // Whether the raised town that is the screen has pins on it: any address of a town but its own page.
 function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.location.pathname); }
@@ -209,7 +219,10 @@ function placesMapSync({ rising = false } = {}) {
   s.tap = null;
   if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
-  if (screen !== s.screen) { s.screen = screen; s.touched = false; }
+  // Another page of the same town is a new screen too: its Nearby tab, or a category.
+  const page = `${screen} ${window.location.pathname}`;
+  if (page !== s.page) Object.assign(s, { page, touched: false });
+  s.screen = screen;
   if (screen !== "forest") s.came = placesMapHere();
   placesMapKeep(screen !== "none");
   if (screen !== "none" && !s.map) placesMapLoad();

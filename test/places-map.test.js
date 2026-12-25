@@ -603,16 +603,29 @@ test("a category chosen on a raised town leaves the town where it is and puts it
   assert.equal(app.stage.marked.has("data-pins"), false);
 });
 
-test("a category's own address comes up in 3D with its pins, and a group opened on the 2D map keeps that map", async () => {
+test("a category's own address comes up in 3D with its pins, and a group of them that can part no further is listed with the town still there", async () => {
   const app = harness();
   await app.show("/places/loughton/pubs/");
   assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]]);
   assert.equal(app.run("placesMapPinned()"), true);
   await app.land();
-  app.context.state.clusterExpanded = { items: [] };
+  // The app lists them on an address of its own.
+  const group = { items: [{ longitude: 1, latitude: 2 }, { longitude: 1, latitude: 2 }] };
+  app.context.state.clusterExpanded = group;
+  app.context.goTo("/nearby");
   await app.settle();
-  assert.deepEqual(app.moved().at(-1), ["drop", {}]);
-  assert.equal(app.run("placesMapPinned()"), false);
+  assert.deepEqual(app.moved(), [["enter", { slug: "loughton" }]], "it has not moved");
+  assert.equal(app.stage.dataset.mode, "town");
+  assert.equal(app.run("placesMapPinned()"), true);
+  // One with a place off its land is for the 2D map, and so is any that was opened there.
+  app.context.onLand = false;
+  await app.settle();
+  assert.equal(app.moved().at(-1)[0], "hide");
+  await app.land();
+  app.context.onLand = true;
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("placesMapScreen()"), "none");
 });
 
 test("the pins on a raised town go through its own camera, and are drawn again whenever that has moved", async () => {

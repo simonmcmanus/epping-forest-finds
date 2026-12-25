@@ -4181,6 +4181,8 @@ function crowdWorked(work, until = Infinity) {
 function crowdField(lookup, flat) {
   const items = [], types = [], kinds = [], places = [];
   for (const type of MARKER_LOOKUP_TYPES) {
+    // A trail is a line on the ground, which the 3D town leaves to the 2D map.
+    if (type === "path") continue;
     for (const item of (lookup && lookup[type]) || []) {
       if (!item.point) continue;
       const { longitude, latitude } = Number.isFinite(item.longitude) && Number.isFinite(item.latitude) ? item : unprojectPoint(item.point);
