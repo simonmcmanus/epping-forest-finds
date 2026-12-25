@@ -1018,6 +1018,7 @@ function drawFrame() {
   // Wholly hidden under the 3D Places map: nothing here would be seen. The panel's footprint is still read afresh.
   if (typeof placesMapCovering === "function" && placesMapCovering()) {
     if (typeof dropFrameOverlapRect === "function") dropFrameOverlapRect();
+    if (placesMapPinned()) drawRaisedTownPins();
     return;
   }
   if (typeof prepareCanvasForDraw === "function") prepareCanvasForDraw();
@@ -1126,6 +1127,7 @@ function drawFrame() {
 function drawOverlay() {
   // The ahead view is about to be entered or left, which only a full draw does (syncAheadView): what is painted stays up for
   // that one frame rather than the pins of a view the map is not in.
+  if (typeof placesMapPinned === "function" && placesMapPinned()) { drawRaisedTownPins(); return; }
   if (aheadViewOutOfStep()) { requestDraw(); return; }
   if (typeof placesMapCovering === "function" && placesMapCovering()) return;
   // The compass loop repaints the overlay on its own, outside draw(): that is a painted frame too (tilt.js).
@@ -1135,6 +1137,21 @@ function drawOverlay() {
   } finally {
     if (ownsTiltFrame) endTiltFrame();
   }
+}
+
+// The pins of what was chosen in a town, on that town as the 3D Places map has raised it (js/places-map.js). The overlay is
+// over that map then and holds nothing else: what the 2D map has besides them is not part of the 3D town.
+function drawRaisedTownPins() {
+  const canvas = els.overlayCanvas;
+  if (!canvas || !state.bounds) return;
+  if (state.canvasMotion.scale !== 1) syncCanvasMotionResolution();
+  const pinScale = updateAnimatedEmojiScale();
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(state.canvasMotion.scale, 0, 0, state.canvasMotion.scale, 0, 0);
+  ctx.clearRect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
+  drawMapMarkers(ctx, mapMarkersToPaint(placesMapToScreen, true), placesMapToScreen, true);
+  drawFilterTransitionPins(ctx, placesMapToScreen);
+  if (filterPinTransitionActive() || placesMapPinsDropping() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
 }
 
 function paintOverlay() {
@@ -4203,6 +4220,8 @@ function revealMapPinsAfterZoom() {
 // The markers draw()/drawOverlay() paint: normally the current build; while grouping is paused, the
 // frozen last build re-projected through the live camera.
 function mapMarkersToPaint(toScreen, tilted) {
+  // They are on the raised 3D town, not on the 2D map that it comes up out of.
+  if (typeof placesMapPinned === "function" && placesMapPinned() && toScreen !== placesMapToScreen) return [];
   const markers = builtMarkersToPaint(toScreen, tilted);
   // A place whose monument the 3D companion shows has no pin under it (js/places-map.js).
   return typeof placesMapPins === "function" ? placesMapPins(markers) : markers;
@@ -6260,6 +6279,9 @@ function filterPinTransitionActive(now = performance.now()) {
   return active;
 }
 
+// The pins that a change of filters set going are not seen coming or going: the map they were on has gone.
+function forgetFilterPins() { _filterPinAnimations.clear(); }
+
 // Called immediately after state.overviewFilters changes, while `previousLookup` still holds
 // the pins from the previous filter set. The next lookup is built from the new state and the
 // two sets are compared by object identity, which matches the renderer's existing dataset
@@ -7153,7 +7175,9 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   // no part of the screen it covers looks empty (its face is drawn only where its anchor is).
   const reaching = options.allowSelectionExit ? [] : groupsReachingCanvas(markers, visible, toScreen, tilted);
   const outside = ringOutsideSet();
-  drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching, outside);
+  // Not on the raised 3D town, whose ground is a painting of its own.
+  const raised = typeof placesMapToScreen === "function" && toScreen === placesMapToScreen;
+  if (!raised) drawGroupFootprints(ctx, markers, visible, reveal, tilted, toScreen, options, reaching, outside);
   for (let markerIndex = 0; markerIndex < visible.length; markerIndex += 1) {
     const marker = visible[markerIndex];
     const transitionOpacity = options.markerOpacity
@@ -7162,7 +7186,8 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
     if (transitionOpacity <= 0) continue;
     const { items, worldPt } = marker;
     // The first-load entrance drops the pins in, nearest the reader first (js/entrance.js).
-    const arriving = typeof entrancePinState === "function" ? entrancePinState(marker.screenPt) : null;
+    const arriving = (typeof entrancePinState === "function" ? entrancePinState(marker.screenPt) : null)
+      || (typeof placesMapPinDrop === "function" ? placesMapPinDrop(marker.screenPt) : null);
     const screenPt = arriving ? { x: marker.screenPt.x, y: marker.screenPt.y - arriving.lift * dpr } : marker.screenPt;
     const arrivalAlpha = arriving ? arriving.alpha : 1;
     const tiltScale = tilted ? tiltPinScale(worldPt) : 1;

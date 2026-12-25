@@ -58,6 +58,9 @@ const RIPPLE = [2.4, 1.9];
 const BESIDE = 26;
 /* back to all of it from wherever the reader has gone */
 const HOME = 0.7;
+/* nearer to a group of the app's pins, which then take up this share of the width and height that no panel covers */
+const NEARER = 0.6;
+const PARTED = [0.62, 0.5];
 /* how far they go down: out of sight with whatever stands on them */
 const DOWN = DEPTH + 1.4;
 /* the names, and the clouds at its edges, take this long to go or come */
@@ -914,6 +917,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     V.set(x, y, z).project(c);
     return [((V.x + 1) / 2) * w, ((1 - V.y) / 2) * h];
   };
+  /* where a place is on the screen, on the land as high as the town that is raised, or on its way down, stands now: the app
+     puts its pins there. Null for one behind the camera */
+  const pinned = () => up || (dive.on && !dive.clear ? townBy(dive.slug) : null);
+  function place(lon, lat) {
+    const [x, z] = xy(lon, lat);
+    const t = pinned();
+    const q = pr(x, t ? heightOf(t) : 0, z);
+    return V.z > 1 ? null : q;
+  }
   /* a painted thing leans towards us, more so when looked at from above, so its top on the screen is along that lean */
   const lean = () => (dive.on ? lerp(0.55, 1, dive.settled) : 0.55);
   function crown(q, y, H, c = cam) {
@@ -1882,6 +1894,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       kit.you.step(dt, now, px, here * (dive.on ? 1 - dive.gone : 1), still);
     }
     render(whole);
+    if (host.onMoved) {
+      const t = pinned();
+      const where = `${eye},${size().w},${size().h},${t ? heightOf(t) : 0}`;
+      if (where !== movedAt) host.onMoved();
+      movedAt = where;
+    }
     if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on || !veil ? 0 : smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
     if (finished && shown && !flight && !staging && !dive.on && !opening && !after) arrived();
     return true;
@@ -1923,6 +1941,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   let seenAt = '';
   let paintedAt = '';
+  let movedAt = '';
   const render = (whole) => {
     seenAt = dive.clear ? `${view.x},${view.z},${view.dist}` : '';
     /* In every second frame while the towns come and go. On a slow phone once they have, and then only when everything has come to rest */
@@ -2109,6 +2128,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* What a tap here does, and whether at once: it may be the first of two, which come nearer. Null for nothing */
   function tapped(x, y) {
     if (up) {
+      /* the app's own pins stand over everything on the land */
+      const pin = host.pin?.(x, y);
+      if (pin) return { now: true, act: pin };
       const what = under(x, y);
       if (!what) return null;
       const { slug } = up;
@@ -2166,7 +2188,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         return;
       }
       /* it answers at once, whatever the tap turns out to be: a finger grows what it is on, as a mouse does by pointing */
-      if (up || (touch && close())) one = markAt(x, y) || cowAt(x, y);
+      if (up || (touch && close())) one = up && host.pin?.(x, y) ? null : markAt(x, y) || cowAt(x, y);
       if (up) return;
       const t = one ? null : townAt(x, y);
       press = t?.slug || null;
@@ -2189,9 +2211,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const before = one;
       const t = up ? null : townAt(x, y);
       if (!up) point(t, x, y);
-      one = !settledIn() || (!up && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
+      const pin = up && settledIn() && !!host.pin?.(x, y);
+      one = pin || !settledIn() || (!up && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
       if (one !== before) caught = one ? [x, y] : null;
-      const on = t || one || (up && settledIn() && under(x, y)?.kind === 'trees');
+      const on = pin || t || one || (up && settledIn() && under(x, y)?.kind === 'trees');
       cursor(on ? 'pointer' : 'grab');
     },
     pointerup(e) {
@@ -2488,6 +2511,24 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       fly(HOME, true);
       return landing();
     },
+    /* nearer to these [lon, lat] of the raised town, until they fill a good part of what no panel covers. False when it is
+       as near as it goes already */
+    nearer(places) {
+      if (!up || !live() || flight || view.dist < nearest0 * 1.06) return false;
+      const on = places.map(([lon, lat]) => xy(lon, lat)).map(([x, z]) => [x, heightOf(up), z]);
+      const bend = view.pitch - leans(view.dist, 0);
+      let v = { ...view };
+      /* it leans lower the nearer it is, and how near depends on how low it leans */
+      for (let i = 0; i < 3; i++) {
+        v = fit(on, view.yaw, v.pitch, PARTED);
+        v.dist = clamp(v.dist, nearest0, view.dist * 0.6);
+        v.pitch = leans(v.dist, bend);
+      }
+      grip.clear();
+      Object.assign(to, v);
+      fly(NEARER);
+      return true;
+    },
     /* off the screen, over the app's own next move. `link` is the page being opened: its building shrinks towards its pin */
     hide({ link } = {}) {
       reset();
@@ -2552,6 +2593,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     gap,
     step,
     release,
+    place,
     /* Where the forest is on the screen now, for the still picture of it (scripts/render-places-map-stills.js): the box its framing
        goes by, without a mouse and with one, and each of these [lon, lat] */
     lies: (places) => ({
