@@ -238,18 +238,29 @@ test.describe("Per-kind map clusters", () => {
     await expect(page).toHaveScreenshot("cluster-kinds-zoomed-out-dark.png", { fullPage: false });
   });
 
-  test("snapshot: zoomed far out, footprints blanket the map, fill thinned to outlines only", async ({ page }) => {
+  test("snapshot: zoomed far out, footprints blanket the map as a faint fill with no outlines", async ({ page }) => {
     await prepare(page);
-    // Zoom about the biggest cluster until the footprints on screen cover three quarters of the map, where the fill goes.
+    // Zoom about the biggest cluster until the footprints on screen cover three quarters of the map, the most there is to stay legible under.
     const share = await page.evaluate(() => {
       stopViewportAnimation();
       const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
       const project = tiltActive() ? tiltProjectScreenPoint : (p) => p;
-      const measure = () => footprintFillShare(footprintVisibleArea(markerFootprints(buildActiveMapMarkers(worldToScreen), worldToScreenFlat, project), els.canvas.width, els.canvas.height) / (els.canvas.width * els.canvas.height));
+      // Summed footprint area on the canvas over the canvas area (points clamped to it: close enough to aim the camera).
+      const measure = () => {
+        const { width, height } = els.canvas;
+        let area = 0;
+        for (const { polygons } of markerFootprints(buildActiveMapMarkers(worldToScreen), worldToScreenFlat, project)) {
+          for (const points of polygons) {
+            const p = points.map(({ x, y }) => ({ x: Math.max(0, Math.min(width, x)), y: Math.max(0, Math.min(height, y)) }));
+            area += Math.abs(p.reduce((sum, a, i) => sum + a.x * p[(i + 1) % p.length].y - p[(i + 1) % p.length].x * a.y, 0)) / 2;
+          }
+        }
+        return area / (width * height);
+      };
       state.viewport.scale *= 0.25;
       resetMarkerGroupMemory();
       for (let step = 0; step < 70; step++) {
-        if (measure() === 0) return 0;
+        if (measure() >= 0.75) break;
         const biggest = buildActiveMapMarkers(worldToScreen).sort((x, y) => y.items.length - x.items.length)[0];
         const target = biggest ? biggest.worldPt : screenToWorld(centre.x, centre.y);
         state.viewport.scale *= 1.15;
@@ -263,7 +274,7 @@ test.describe("Per-kind map clusters", () => {
       }
       return measure();
     });
-    expect(share, "the footprints cover enough of the map that the fill is thinned to nothing").toBe(0);
+    expect(share, "the footprints cover most of the map").toBeGreaterThanOrEqual(0.75);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("cluster-kinds-blanket-outlines.png", { fullPage: false });
   });

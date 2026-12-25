@@ -5,6 +5,15 @@
 // request goes out.
 
 (function () {
+  // Safari before 16 (the iPhone app runs from 15.0) has no AbortSignal.timeout, and every request that uses it would throw.
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout !== "function") {
+    AbortSignal.timeout = (ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("signal timed out", "TimeoutError")), ms);
+      return controller.signal;
+    };
+  }
+
   const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
   // Relative request paths that live on the Netlify site rather than in the app bundle. On the
   // web they resolve against the page's own origin; inside the shell the page origin is the
@@ -539,6 +548,39 @@
     }
   }
 
+  // --- Sharing a file (spec/spec-native.md "Sharing a photo") ---
+  // The shell's WebView has no file share of its own: the file is written to the cache directory and its URI handed to
+  // the Share plugin. The copy is kept until the next share or clearSharedFiles(), because Android's chooser answers
+  // before the receiving app has necessarily read it.
+  const SHARED_FILES_DIR = "shared-files";
+  const canShareFile = Boolean(isNative && plugins.Share && plugins.Filesystem);
+
+  async function clearSharedFiles() {
+    if (!canShareFile) return;
+    try { await plugins.Filesystem.rmdir({ path: SHARED_FILES_DIR, directory: "CACHE", recursive: true }); } catch {}
+  }
+
+  const base64Of = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+  // Resolves to "shared", "cancelled" or "failed".
+  async function shareFile({ name, blob }) {
+    if (!canShareFile) return "failed";
+    await clearSharedFiles();
+    try {
+      const written = await plugins.Filesystem.writeFile({ path: `${SHARED_FILES_DIR}/${name}`, data: await base64Of(blob), directory: "CACHE", recursive: true });
+      await plugins.Share.share({ files: [written.uri] });
+      return "shared";
+    } catch (error) {
+      await clearSharedFiles();
+      return error && /cancel|abort/i.test(`${error.name} ${error.message}`) ? "cancelled" : "failed";
+    }
+  }
+
   // --- Locked-phone tree alerts (native/ios/App/App/ForestAlertsPlugin.swift; iPhone only) ---
   // status() and requestPermission() answer { notifications, location: "granted" | "denied" | "prompt", precise }.
   function treeAlertsControl(ForestAlerts) {
@@ -592,7 +634,7 @@
   // header and that read the session (netlify/edge-functions/native-cors.js). native-token, which makes the
   // token, needs none.
   const BEARER_PATHS = [
-    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout",
+    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout", "/api/auth/delete-account",
     "/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track",
   ];
   // Reading the stored token must not hold the app up if the keystore is slow: that launch starts signed out.
@@ -1090,6 +1132,9 @@
     walkActivity: isNative && platform === "ios" && plugins.ForestWalkActivity ? walkActivityControl(plugins.ForestWalkActivity, plugins.App) : null,
     share,
     canShare,
+    canShareFile,
+    shareFile,
+    clearSharedFiles,
     websiteUrl,
     // The public site, whatever origin this build runs on (a preview or localhost included): what a share points at.
     productionOrigin: PRODUCTION_ORIGIN,

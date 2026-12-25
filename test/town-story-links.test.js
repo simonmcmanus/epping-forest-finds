@@ -4,8 +4,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 
 const { generateTownHubPages } = require("../scripts/generate-find-pages.js");
 const { loadTowns, validateTowns } = require("../scripts/lib/towns.js");
@@ -13,7 +13,7 @@ const { loadAppRules, loadPlaces } = require("../scripts/report/map-inventory.js
 const ROOT = path.join(__dirname, "..");
 
 function hubHtml(slug) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "efi-story-links-"));
+  const dir = makeTempDir("efi-story-links-");
   fs.copyFileSync(path.join(ROOT, "app.html"), path.join(dir, "app.html"));
   fs.cpSync(path.join(ROOT, "data"), path.join(dir, "data"), { recursive: true });
   try {

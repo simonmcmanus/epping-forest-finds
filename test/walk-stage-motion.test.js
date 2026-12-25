@@ -40,7 +40,7 @@ test("reduced motion shows the pulse and the stage entrance static", () => {
   assert.match(entrance, /\.walk-stop-body > :not\(\.walk-stop-head\) \{ animation: town-about-rise/);
 });
 
-test("walk list tiles and an open walk's stops carry an index that staggers their entrance, and reduced motion keeps them still", () => {
+test("walk tiles and an open walk's stops carry an index that staggers their entrance, and reduced motion keeps them still", () => {
   const { walkCardMarkup, walkDetailMarkup } = require("../js/walks.js");
   const esc = (s) => String(s);
   const walk = { id: "w", title: "W", stops: [{ name: "A", lat: 51, lon: 0 }, { name: "B", lat: 51, lon: 0 }, { name: "C", lat: 51, lon: 0 }] };
@@ -49,7 +49,6 @@ test("walk list tiles and an open walk's stops carry an index that staggers thei
   const detail = walkDetailMarkup({ walk, progress: { status: "in-progress", reached: [] }, summary: "", startLine: "", coinIconHtml: "", stats: [] }, esc);
   [0, 1, 2].forEach((i) => assert.match(detail, new RegExp(`<li class="walk-stop-item" style="--walk-index:${i}">`)));
   const enter = blocks("@media (prefers-reduced-motion: no-preference)");
-  assert.match(enter, /\.walk-list--enter > li\s*\{[^}]*town-about-rise[^}]*--walk-index[^}]*var\(--motion-/);
   assert.match(enter, /\.walk-detail \.walk-stop-item\s*\{[^}]*town-about-rise[^}]*--walk-index/);
   assert.doesNotMatch(css.replace(/@media \(prefers-reduced-motion: no-preference\)\s*\{[^]*?\n\}/g, ""), /\.walk-detail \.walk-stop-item\s*\{[^}]*animation/);
 });

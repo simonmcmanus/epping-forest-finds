@@ -380,8 +380,30 @@ before each value in the points list.
 
 The `/contribute` closing "Ready to help?" panel is the only `.cta-panel` with decorative art: it adds `.cta-panel-art`, which scopes the coin picture and the badge (a decorative `aria-hidden` span with a CSS background image, shown from 760px, so no hidden lazy `<img>` exists on mobile), and below 760px pads the heading so the coin never overlaps text (checked at 320px, 200% text).
 
-The `/contribute` hero carries a decorative `.coin-fan` of the seven rank coins (empty alt,
-slightly overlapping, wrapping and shrinking on phones with no horizontal overflow). Below
+The `/contribute` hero carries a `.coin-fan` of the seven rank coins (empty alt,
+slightly overlapping, wrapping and shrinking on phones with no horizontal overflow; the overlap is the same before and after the script turns them into buttons).
+
+**Level coins** (`assets/home/coin-levels.js`, loaded by `/contribute` only). Without
+JavaScript the fan and rank coins are plain pictures and the targets are card text. With it,
+each of the 14 coins (fan and cards) becomes a button named "<level>, <n> coins" that
+shimmers; the fan is a group named "Level coins". Tapping, clicking or keyboard-activating a
+coin shows, in a polite live line under the fan, the level name, its target, how far that is
+above the previous level ("Everyone starts here" for Seedling) and a one-line flavour; the
+level's card is outlined and shows the same step under its target, without moving anything or
+covering it (from 760px to 899px, where the step wraps, the cards hold room for two lines). Before a tap the
+line reads "Seven coins, seven levels.", and its room is held from first paint wherever
+scripts run. The page knows no score, so there is no progress or "to go" text. Names and
+targets are read from the cards.
+
+Each level answers with its own moment: Seedling sprouts a stem, Sapling sways in a gust and
+sheds leaves, Woodward spreads growth rings, Warden brings dusk, a lantern glow and
+fireflies, Verderer slams down like a court seal and shakes the page, Conservator turns among
+butterflies, and Master of the Forest takes centre stage while a forest grows. Effects take
+no taps, remove themselves, use no random numbers and never stack: a new tap is told at once
+but plays no effect for 0.9s (3.4s after the finale), then replaces the previous one. With
+reduced motion there is no shimmer or effect; the information still shows.
+
+Below
 Coins and ranks, a Badges section (`#badges-heading`) says badges are earned on the
 device for milestones and award no coins, then lists the ten badges (First check, Ten
 checks, Fifty checks, Second opinion, Tree finder, Place spotter, Week streak, Loughton

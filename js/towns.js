@@ -654,6 +654,11 @@ function loadedTowns() {
   return townsRegistry.towns;
 }
 
+/** True once loading the towns has failed, so nothing should go on waiting for them. */
+function townsLoadFailed() {
+  return townsRegistry.failed;
+}
+
 function loadedTownBySlug(slug) {
   return townsRegistry.towns ? townsRegistry.towns.find((town) => town.slug === slug) || null : null;
 }

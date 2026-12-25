@@ -3635,6 +3635,7 @@
         "js/native-index.js",
         "js/renderer.js",
         "js/towns.js",
+        "js/tree-photos.js",
         "js/watch-destination.js"
       ]
     },

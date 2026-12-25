@@ -20,7 +20,7 @@ exports.handler = async (event) => {
   const computed = await loadComputed(openStore(event), { fetchJson: makeFetchJson(event) });
 
   const rows = [
-    ...Object.entries(computed.overlay || {}).filter(([k, e]) => k.startsWith("tree:") && e.s === "questioned").map(([k, e]) => ({ recordNumber: k.slice(5), tlat: e.tlat, tlon: e.tlon })),
+    ...Object.entries(computed.overlay || {}).filter(([k, e]) => k.startsWith("tree:") && (e.s === "questioned" || e.off)).map(([k, e]) => ({ recordNumber: k.slice(5), tlat: e.tlat ?? e.off?.tlat, tlon: e.tlon ?? e.off?.tlon })),
     ...(computed.conflictDetails || []).filter((c) => String(c.target).startsWith("tree:")).map((c) => ({ recordNumber: String(c.target).replace(/^tree:/, ""), tlat: c.tlat, tlon: c.tlon })),
   ];
   const fetchJson = makeFetchJson(event);

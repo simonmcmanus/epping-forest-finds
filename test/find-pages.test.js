@@ -1,8 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 
 const {
   collectPages,
@@ -205,7 +205,7 @@ test("renderCowsPage has no fixed count (live-tracked data) but is a real, linka
 });
 
 test("generate writes one index.html per page under nearby/<slug>/, and listFindSlugs finds them back", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-test-"));
+  const dir = makeTempDir("find-pages-test-");
   fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
   const pages = generate(dir, FAKE_INVENTORY);
   assert.equal(pages.length, 3);
@@ -220,7 +220,7 @@ test("generate writes one index.html per page under nearby/<slug>/, and listFind
 });
 
 test("generated bare Nearby uses the same eight default filters as the app", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-defaults-"));
+  const dir = makeTempDir("find-pages-defaults-");
   fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
   generate(dir, FAKE_INVENTORY);
 
@@ -251,7 +251,7 @@ test("no generated category slug ever collides with the /nearby/filter or /nearb
 });
 
 test("listFindSlugs returns nothing for a site that has not generated any category pages yet", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-empty-"));
+  const dir = makeTempDir("find-pages-empty-");
   assert.deepEqual(listFindSlugs(dir), []);
 });
 
@@ -261,7 +261,7 @@ function writeJson(filePath, data) {
 }
 
 test("loadWaterFeatures lists only named hydrology features, alphabetically, each with a real #water= hash key", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-water-"));
+  const dir = makeTempDir("find-pages-water-");
   writeJson(path.join(dir, "data", "local-environment.geojson"), {
     features: [
       { properties: { id: "way/2", name: "Baldwins Pond", featureType: "hydrology_area" }, geometry: { type: "Polygon", coordinates: [[[0, 51], [0.001, 51], [0.001, 51.001], [0, 51]]] } },
@@ -278,7 +278,7 @@ test("loadWaterFeatures lists only named hydrology features, alphabetically, eac
 });
 
 test("loadWaterFeatures returns nothing when there is no environment data to read", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-water-empty-"));
+  const dir = makeTempDir("find-pages-water-empty-");
   assert.deepEqual(loadWaterFeatures(loadAppRules(), dir), []);
 });
 
@@ -403,7 +403,7 @@ test("plain /nearby folds its static rail from a head script keyed like the app'
 
 test("no generated page's rail links to a Nearby path that is not generated, and Walks is not in the no-JS rail", () => {
   const rules = loadAppRules();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-deadlinks-"));
+  const dir = makeTempDir("find-pages-deadlinks-");
   fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
   const { buildInventory } = require("../scripts/report/map-inventory.js");
   generate(dir, buildInventory(REPO_ROOT));

@@ -114,6 +114,24 @@ test("every sitemap page has a description of at most 160 characters that does n
   }
 });
 
+test("a shared link to the terms page previews its title, description, address and the social image", () => {
+  const terms = site().pages.find((page) => page.loc === "/terms.html");
+  const contribute = site().pages.find((page) => page.loc === "/contribute");
+  assert.equal(metaOf(terms.html, "og:title"), terms.title);
+  assert.equal(metaOf(terms.html, "og:description"), terms.description);
+  assert.equal(metaOf(terms.html, "og:url"), terms.canonical);
+  for (const key of ["og:type", "og:site_name", "og:locale", "og:image", "twitter:card"]) {
+    assert.ok(metaOf(terms.html, key), `terms.html has ${key}`);
+    assert.equal(metaOf(terms.html, key), metaOf(contribute.html, key), key);
+  }
+});
+
+test("the admin dashboard, the cache reset page and the palette lab ask search engines not to index them", () => {
+  for (const name of ["admin.html", "nuke.html", "dev/palette-lab.html"]) {
+    assert.match(metaOf(fs.readFileSync(path.join(ROOT, name), "utf8"), "robots"), /\bnoindex\b/, name);
+  }
+});
+
 test("the terms page and every Ledger edition name their own address as canonical", () => {
   const pages = site().pages.filter(({ loc }) => loc === "/terms.html" || loc.startsWith("/reports/"));
   assert.ok(pages.length > 3);

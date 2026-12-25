@@ -2312,7 +2312,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ken Campbell",
         "inscription_or_summary": "Actor, director and playwright Ken Campbell lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found stating when he moved to Baldwins Hill.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "external_links": [
         {
@@ -2551,7 +2556,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Jacob Epstein",
         "inscription_or_summary": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1933,
+          "basis": "Sir Jacob Epstein lived here from 1933 to 1950, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/1938",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (50 Baldwins Hill, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -2591,7 +2602,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "The Revd. Robert Hunter",
         "inscription_or_summary": "Lexicographer and naturalist Robert Hunter lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1882,
+          "basis": "Hunter built Forest Retreat (now Forest Villa), Staples Road, in 1882, per Wikipedia; the Loughton Town Council plaque document gives the same year.",
+          "source": "https://en.wikipedia.org/wiki/Robert_Hunter_(encyclop%C3%A6dist)",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (7 Staples Road, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -2631,7 +2648,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "José Collins",
         "inscription_or_summary": "Music hall artiste José Collins is commemorated here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when she lived at the site (inscription has no year).",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1915, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1915)",
@@ -2677,7 +2699,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "William Wymark Jacobs",
         "inscription_or_summary": "Short-story writer W. W. Jacobs lived near this site.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for move year; Wikipedia mirror cites a 2010 society newsletter that could not be opened.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1916, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1916)",
@@ -2724,7 +2751,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "William Bridges Adams and Sarah Flower Adams",
         "inscription_or_summary": "Inventor William Bridges Adams and poet/hymnodist Sarah Flower Adams lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for move year; marriage 1834 only, residence date not stated.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (9 Woodbury Hill, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -2764,7 +2796,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Lopping Hall",
         "inscription_or_summary": "The Lopping Hall, built in 1883 out of compensation for the loss of lopping rights in Epping Forest",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1883,
+          "basis": "The Loughton Town Council plaque document says Lopping Hall was built in 1883 and opened in 1884.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (187 High Road, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -2804,7 +2842,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir William Addison bookshop",
         "inscription_or_summary": "Site of a bookshop run by author, jurist and historian Sir William Addison.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when the bookshop opened.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1919, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1919)",
@@ -2850,7 +2893,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "John Strevens",
         "inscription_or_summary": "Artist John Strevens lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Not researched beyond inscription; no year in inscription or openplaques.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1920, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1920)",
@@ -2896,7 +2944,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Capt Richard Stannard VC",
         "inscription_or_summary": "Captain Richard Stannard VC, hero of the evacuation of Namsos, lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1937 (Search result citing Loughton British Legion branch page: moved to 33 The Avenue in 1937, lived there to 1949) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1921, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1921)",
@@ -2942,7 +2995,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Roding Valley High School / Winifred Darch",
         "inscription_or_summary": "County High School for Girls opened here in 1908; children's author Winifred Darch is associated with the school.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1908,
+          "basis": "1908 is the year the County High School for Girls (the school building) opened here, per the plaque inscription; it is not the year Winifred Darch joined the school.",
+          "source": "https://openplaques.org/plaques/1922",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1922, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1922)",
@@ -2988,7 +3047,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Pte Sidney Godley VC",
         "inscription_or_summary": "Private Sidney Godley, awarded the first VC of the Great War, lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources say only he moved there late in life; no year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1923, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1923)",
@@ -3034,7 +3098,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Arthur Morrison",
         "inscription_or_summary": "Author and Japanese art writer Arthur Morrison lived near this site.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Only a c1902 photo caption placing him in Loughton; no move year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1924, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1924)",
@@ -3080,7 +3149,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "William Chapman Waller",
         "inscription_or_summary": "Historian William Chapman Waller lived at Ash Green, whose garden became this street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when he moved to Ash Green.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1925, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1925)",
@@ -3126,7 +3200,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "John Finlaison",
         "inscription_or_summary": "Government actuary John Finlaison lived near this site.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when he lived at Algers House.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1926, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1926)",
@@ -3172,7 +3251,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "George Granville Barker",
         "inscription_or_summary": "Poet George Barker was born here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1913,
+          "basis": "Plaque marks his birth at the address; the inscription gives 1913-91.",
+          "source": "https://openplaques.org/plaques/1927",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "OSM mapped point confirmed against OpenPlaques plaque 1927 (\"George Granville Barker (1913-91) poet was born here\", 116 Forest Road), about 50 m away. Coordinates come from that mapped point; they are not a GPS survey.",
       "confidence": "high for plaque/address; coordinates from the matched OSM point, confirmed against OpenPlaques 1927",
@@ -3221,7 +3306,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Marine William Sparks DSM",
         "inscription_or_summary": "Cockleshell Hero William Sparks lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources say council house after the war; no year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1928, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1928)",
@@ -3267,7 +3357,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Thomas Willingale",
         "inscription_or_summary": "Thomas Willingale (1799-1870) Lopper, who helped save the forest, is buried in this churchyard",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Plaque is for burial (1870); connection start not defined by a sourced year.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1931, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1931)",
@@ -3313,7 +3408,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "James Cubitt",
         "inscription_or_summary": "Architect James Cubitt lived and died here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for move year; only works from 1888 show he was working in Loughton.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1932, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1932)",
@@ -3359,7 +3459,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Samuel Hazzledine Warren",
         "inscription_or_summary": "Palaeontologist and geologist S. H. Warren lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1903 (Essex Field Club profile says he lived at 49 Forest View Road from 1903) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1934, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1934)",
@@ -3405,7 +3510,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Millais Culpin",
         "inscription_or_summary": "Medical psychologist Millais Culpin lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when he moved to Meads.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1933, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1933)",
@@ -3451,7 +3561,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ron Greenwood",
         "inscription_or_summary": "England football manager Ron Greenwood lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Only that he lived there while at West Ham (1961-74 manager); no move year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1935, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1935)",
@@ -3497,7 +3612,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Everard Richard Calthrop",
         "inscription_or_summary": "Engineer and parachute pioneer Everard Richard Calthrop lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Only sourced as living at Goldings 'by 1904' (1904 directory via Graces Guide, seen in search results) and 'on return from India'; no move-in year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1936, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1936)",
@@ -3543,7 +3663,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Gladys Mills",
         "inscription_or_summary": "Pianist Gladys Mills lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1947,
+          "basis": "The Loughton Town Council plaque document says she married in 1947 and the couple moved to Barncroft Close.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1937, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1937)",
@@ -3589,7 +3715,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Doctor Fred Stoker",
         "inscription_or_summary": "Doctor and horticulturist Fred Stoker lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources conflict on when he moved to Loughton (about 1920 vs 1924) and on which house; no firm year for 83 Baldwins Hill.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55722, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55722)",
@@ -3635,7 +3766,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Mary Anne Clarke",
         "inscription_or_summary": "Royal mistress Mary Anne Clarke lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "She gave Loughton Lodge as her address at the 1809 trial, but no source states the year she took the tenancy, and the residence is disputed.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinate corrected to the OpenStreetMap building 'Loughton Lodge' (way 449928714). OSM gives the Lodge's address as 31 Woodbury Hill; the Loughton Town Council address (Steeds Way) is kept unverified.",
       "confidence": "high for plaque/address, building-level for coordinate (OpenStreetMap); council address unverified",
@@ -3681,7 +3817,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ethel Haslam",
         "inscription_or_summary": "Suffragette Ethel Haslam lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1939,
+          "basis": "The Loughton Town Council plaque document says she lived for a time from 1939 at 3 Spareleaze Hill.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55708, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55708)",
@@ -3727,7 +3869,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Rowland Hill and Francis Worrall Stevens",
         "inscription_or_summary": "Postage stamp pioneers Sir Rowland Hill and Francis Worrall Stevens lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1827 (Council plaque history says Francis Stevens took over the Albion House school in Loughton in 1827 (Hill assisted about 1833-34); link between Albion House and The Hollies not independently confirmed) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55698, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55698)",
@@ -3773,7 +3920,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Rupert Arnold Brabner and Jean Gwenneth Brabner",
         "inscription_or_summary": "Fleet Air Arm officer Rupert Brabner and doctor Jean Brabner lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources give birth details only; no year for when the family lived at 47 Spareleaze Hill.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55707, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55707)",
@@ -3819,7 +3971,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Donald W Gillingham",
         "inscription_or_summary": "Author Donald W Gillingham lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1934,
+          "basis": "Essex Wildlife Trust says he returned to settle in Loughton in 1934 and lived at 28 Roding Road until 1965.",
+          "source": "https://www.essexwt.org.uk/node/12868",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55696, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55696)",
@@ -3865,7 +4023,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Frank Baines",
         "inscription_or_summary": "Architect Sir Frank Baines lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found giving when he lived at 41 The Uplands; only that he divided time between Clapham, Cornwall and Loughton.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55709, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55709)",
@@ -3911,7 +4074,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Hugh Cairns",
         "inscription_or_summary": "Neurosurgeon and crash-helmet advocate Sir Hugh Cairns lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Council text says only that he lived at Woodcroft after his marriage 'in the 1920s'; no specific year in a source seen.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 8811, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 8811)",
@@ -3958,7 +4126,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "William Brown Macdougall and Margaret Armour",
         "inscription_or_summary": "Artist William Brown Macdougall and author Margaret Armour lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1908 (Wikipedia's Loughton article says they lived in Loughton from 1908 to 1936 (tagged citation needed; another biography says they settled in Essex around 1900)) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55732, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55732)",
@@ -4005,7 +4178,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Loughton Red Cross Military Hospital",
         "inscription_or_summary": "Braeside served as the Loughton Red Cross Military Hospital, 1914-1919.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1914,
+          "basis": "Braeside served as the Loughton Red Cross Hospital from 1914, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/55706",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55706, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55706)",
@@ -4051,7 +4230,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ralph Russell",
         "inscription_or_summary": "Urdu scholar Ralph Russell lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1925,
+          "basis": "The Loughton Town Council plaque document says he lived at 6 Queens Road from 1925, aged 7, until 1940.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55726, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55726)",
@@ -4097,7 +4282,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Margaret Walker and Joan Littlewood",
         "inscription_or_summary": "Margaret Walker and Theatre Workshop director Joan Littlewood are remembered at East 15.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "School founded 1961 (by Margaret Bury per school site) but no source found for when it was established at Hatfields, Loughton.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 54058, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 54058)",
@@ -4143,7 +4333,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Ruth Rendell",
         "inscription_or_summary": "Crime novelist Ruth Rendell lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1951,
+          "basis": "The Loughton Town Council plaque document says she lived at 45 Millsmead Way from 1951.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 40276, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 40276)",
@@ -4189,7 +4385,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Former Loughton Bus Garage",
         "inscription_or_summary": "Home of the former Loughton Bus Garage, 1923-1953.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1923,
+          "basis": "The bus garage operated from 1923 to 1953, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/55716",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (140 Church Hill, Loughton/IG10); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -4229,7 +4431,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Oriolet Fruitarian Hospital and Dr Josiah Oldfield",
         "inscription_or_summary": "Site of the Oriolet Fruitarian Hospital and its director Dr Josiah Oldfield.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1895,
+          "basis": "The Oriolet Fruitarian Hospital opened in 1895, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/54186",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 54186, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 54186)",
@@ -4275,7 +4483,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Lionel Lord Murray of Epping Forest",
         "inscription_or_summary": "Trade unionist Lionel Lord Murray lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1967,
+          "basis": "The Loughton Town Council plaque document says he lived in Loughton from 1954, at 29 The Crescent from 1967.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55697, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55697)",
@@ -4321,7 +4535,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Rev William Dawson",
         "inscription_or_summary": "Rev William Dawson gave this clubhouse to Loughton in 1901.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1901,
+          "basis": "Rev William Dawson gave the clubhouse to Loughton in 1901, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/53205",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 53205, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 53205)",
@@ -4367,7 +4587,13 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Lucien Pissarro",
         "inscription_or_summary": "Artist Lucien Pissarro is commemorated at 44 Hemnall Street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1893,
+          "basis": "The plaque inscription recorded on OpenPlaques says he lived here 1893-1897.",
+          "source": "https://openplaques.org/plaques/40979",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques point for plaque 40979; the house number 44 comes from this entry's existing address text; OpenPlaques 40979 gives only Hemnall Street, and the Epping Town Council plaque page (https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx) was not re-checked.",
       "confidence": "high for plaque/address, approximate (street-level) for coordinate",
@@ -4413,7 +4639,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Henry Doubleday",
         "inscription_or_summary": "Naturalist Henry Doubleday is commemorated in Buttercross Lane.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Plaque marks his family's shop site; sources give birth (1808) and that he took over the shop after his father's death, but no dated start of the connection.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques map-link point for plaque 40978 on Buttercross Lane.",
       "confidence": "high for plaque/address, approximate (street-level) for coordinate",
@@ -4459,7 +4690,13 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Winston Churchill",
         "inscription_or_summary": "Former Prime Minister and Epping MP Winston Churchill is commemorated on the High Street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1924,
+          "basis": "Hansard lists him as MP for Epping from 29 October 1924 to 5 July 1945.",
+          "source": "https://api.parliament.uk/historic-hansard/people/mr-winston-churchill",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address included. Coordinate corrected from a town-level placeholder to the OpenPlaques point for plaque 40980, which agrees with plaque 40977.",
       "confidence": "high for plaque/address, approximate (street-level) for coordinate",
@@ -4505,7 +4742,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "The Silley Family",
         "inscription_or_summary": "The Silley family are commemorated as kind land donors.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for the Silley family's gift of land; the Epping Town Council plaque page could not be opened and searches found nothing.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques point for plaque 43722; a neighbouring OpenPlaques record, plaque 53770 (https://openplaques.org/plaques/53770) at 51.70096, 0.11503, listed under Hemnall Street with no subject identified, lies about 33 m away, so treat as street-level only.",
       "confidence": "high for plaque/address, approximate (street-level only) for coordinate",
@@ -4551,7 +4793,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Sidney Hills",
         "inscription_or_summary": "Historian and author Sidney Hills is commemorated at 45 High Street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for Sidney Hills or his link to 45 High Street.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (45 High Street, Epping/CM16); not a GPS survey.",
       "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
@@ -4591,7 +4838,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Sir William Addison",
         "inscription_or_summary": "Jurist, author and local historian Sir William Addison is commemorated at the old court house.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived in Buckhurst Hill and ran a Loughton bookshop, but none gives a year for his link to the Old Court House.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
       "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
@@ -4631,7 +4883,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Dr Joseph Clegg",
         "inscription_or_summary": "Water sanitation pioneer Dr Joseph Clegg is commemorated on Epping Water Tower.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The water tower was built in 1872, but no source dates Dr Clegg's own connection with it, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinate corrected from a previous point 426 m from High Street to the OpenPlaques street-level point for 39 High Street (plaque 53439).",
       "confidence": "high for plaque/address, approximate (street-level) for coordinate",
@@ -4677,7 +4934,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Jill Barklem",
         "inscription_or_summary": "Brambly Hedge author Jill Barklem is commemorated by Epping Town Council.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "She was born in Epping in 1951, but the plaque marks a home and no source gives when she moved there.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -4717,7 +4979,13 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Epping Charter Market",
         "inscription_or_summary": "Epping's Charter Market is commemorated on the High Street.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1253,
+          "basis": "British History Online records a charter of 1253 granting a weekly market at Epping.",
+          "source": "https://prod.british-history.ac.uk/node/35799",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
       "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
@@ -4757,7 +5025,12 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Ernest Wythes",
         "inscription_or_summary": "Ernest Wythes is commemorated at Ernest Wythes House.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for Ernest Wythes or his link to Ernest Wythes House.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
       "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
@@ -4797,7 +5070,13 @@
         "scheme_or_authority": "Epping Town Council blue plaques",
         "subject": "Epping Jaundice research",
         "inscription_or_summary": "The work on Epping Jaundice is commemorated at St Margaret's Hospital.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1965,
+          "basis": "A published follow-up study traces 84 cases of jaundice from methylene dianiline ingestion in Epping in 1965.",
+          "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1059592",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Public plaque/address included. Coordinate corrected from the earlier town-level guess (51.7122, 0.1226, outside the Epping town border) to the OpenStreetMap hospital site (way 863515003, The Plain, Epping). It marks the hospital, not the exact plaque position on the building.",
       "confidence": "high for plaque/address, site-level for coordinate (OpenStreetMap)",
@@ -4815,7 +5094,6 @@
       "has_more_detail_links": true
     },
     {
-      "id": "folklore-118",
       "name": "Blue Plaque: William Morris birthplace site",
       "aliases": [
         "William Morris birthplace site",
@@ -4840,7 +5118,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "William Morris birthplace site",
         "inscription_or_summary": "Directly opposite stood Elm House (demolished in 1898 ) in extensive grounds, the birthplace of William Morris 24 March 1834",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1834,
+          "basis": "William Morris was born at Elm House, Walthamstow, on 24 March 1834.",
+          "source": "https://www.marxists.org/archive/morris/works/chrono.htm",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 9630 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -4860,10 +5144,10 @@
           "type": "blue_plaque_or_council_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "id": "folklore-118"
     },
     {
-      "id": "folklore-119",
       "name": "Blue Plaque: Old Watch House or Cage",
       "aliases": [
         "Old Watch House or Cage",
@@ -4887,7 +5171,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Old Watch House or Cage",
         "inscription_or_summary": "Here stood the Old Watch House or “Cage” Erected in 1765 Removed in 1912",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1765,
+          "basis": "The Old Watch House or Cage was erected in 1765, per the plaque summary.",
+          "source": "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "OpenPlaques plaque 9629 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -4907,7 +5197,8 @@
           "type": "blue_plaque_or_council_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "id": "folklore-119"
     },
     {
       "name": "Buckhurst Hill Heritage Locations",
@@ -4973,7 +5264,13 @@
           "type": "film_tv_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1916,
+        "basis": "Wikipedia says the Royal Flying Corps established the aerodrome in the summer of 1916.",
+        "source": "https://en.wikipedia.org/wiki/North_Weald_Airfield",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "name": "Royal Gunpowder Mills Film and Explosives Heritage",
@@ -5365,7 +5662,13 @@
           "type": "reference_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1861,
+        "basis": "The list entry for a coal duty marker dates it to 1861, under the London Coal and Wine Duties Continuance Act of that year.",
+        "source": "https://britishlistedbuildings.co.uk/101492241",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "name": "Epping Forest Veteran Tree Trail",
@@ -5742,7 +6045,13 @@
           "type": "official_or_heritage_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1878,
+        "basis": "Wikipedia gives royal assent for the Epping Forest Act as 8 August 1878.",
+        "source": "https://en.wikipedia.org/wiki/Epping_Forest_Act_1878",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "id": "folklore-144",
@@ -5806,7 +6115,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Muriel Lester and Doris Lester",
         "inscription_or_summary": "Peace campaigners and philanthropists Muriel Lester (1884-1968) and her sister Doris (1886-1965) lived and worked here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source gives the year the Lester sisters moved to 47/49 Baldwins Hill; sources conflict (1946 Kingsley Cottage file versus 1950s retirement).",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1929, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1929)",
@@ -5860,7 +6174,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "George Pearson",
         "inscription_or_summary": "Film producer George Pearson (1875-1973) was headmaster here from 1908 to 1913.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1908,
+          "basis": "George Pearson was headmaster here from 1908, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/1930",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1930, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 1930)",
@@ -5910,7 +6230,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Rudyard Kipling, Alice Kipling and Stanley Baldwin",
         "inscription_or_summary": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin (1867-1947) spent the 'Loughton Idyll' of 1877 here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1877,
+          "basis": "The 'Loughton Idyll' at Goldings Farm took place in 1877, per the plaque inscription.",
+          "source": "https://openplaques.org/plaques/55721",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55721, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55721)",
@@ -5957,7 +6283,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Arthur Bacot",
         "inscription_or_summary": "Medical entomologist Arthur Bacot (1866-1922) lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived at 19 York Hill but give no year he moved there.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Coordinates set by hand to the house at 19 York Hill, placed about 4 m from the owner-confirmed point (the Diana Kennedy plaque position); approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
       "confidence": "high for plaque/address; coordinates placed by hand at the house, about 4 m from the owner-confirmed point (approximate)",
@@ -6005,7 +6336,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Sir Leonard Hill FRS and Austin Bradford Hill FRS",
         "inscription_or_summary": "Medical researcher Sir Leonard Hill FRS (1866-1952) and his son Austin Bradford Hill FRS (1897-1991), joint discoverer of the link between smoking and cancer, lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No source found for when the Hills moved to Nafferton Lodge (a separate source names Osborne House as the family home).",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55699, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55699)",
@@ -6053,7 +6389,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Millican Dalton",
         "inscription_or_summary": "Millican Dalton (1867-1947) Environmentalist and 'Professor of Adventure' lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Candidate 1916 (A Loughton Town Council document says Dalton lived at Walnut Cottage between 1916 and 1925) not accepted: not confirmed from an opened source, or not the year the connection began.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55724, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 55724)",
@@ -6102,9 +6443,10 @@
         "industry"
       ],
       "coordinates": {
-        "latitude": 51.646,
-        "longitude": 0.048,
-        "accuracy": "unverified placeholder, street/area approximate"
+        "latitude": 51.64551,
+        "longitude": 0.051263,
+        "accuracy": "approximate: postcode centroid for IG10 4DP, not the plaque position",
+        "source": "postcodes.io (ONS postcode unit centroid)"
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "8 Connaught Avenue, Loughton IG10 4DP",
@@ -6113,21 +6455,33 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Charles Frederick Clark",
         "inscription_or_summary": "Industrialist and philanthropist Charles Frederick Clark (1876-1945) lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Only the plaque list confirms he lived at 8 Connaught Avenue; no year found.",
+          "verifiedOn": "2026-12-13"
+        }
       },
-      "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
-      "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
+      "notes": "Public plaque/address included. The coordinate is the approximate postcode centroid for IG10 4DP; it is not a plaque-level point and should not be used for exact navigation.",
+      "confidence": "high for plaque/address, approximate (postcode centroid) for coordinate",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "Loughton Town Council: blue plaque list Aug 2026",
+          "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "type": "blue_plaque_or_council_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "coordinate_source": "https://api.postcodes.io/postcodes/IG104DP"
     },
     {
       "id": "folklore-152",
@@ -6143,9 +6497,10 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.648,
-        "longitude": 0.058,
-        "accuracy": "unverified placeholder, street/area approximate"
+        "latitude": 51.651662,
+        "longitude": 0.061487,
+        "accuracy": "approximate: postcode centroid for IG10 1NH, not the plaque position",
+        "source": "postcodes.io (ONS postcode unit centroid)"
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "62 The Uplands, Loughton IG10 1NH",
@@ -6154,21 +6509,33 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Percy Thompson",
         "inscription_or_summary": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "He moved to Loughton in 1893 but 62 The Uplands was built between 1904 and 1908 and his move into it is unsourced.",
+          "verifiedOn": "2026-12-13"
+        }
       },
-      "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
-      "confidence": "high for plaque/address, approximate (unverified placeholder awaiting a source) for coordinate",
+      "notes": "Public plaque/address included. The coordinate is the approximate postcode centroid for IG10 1NH; it is not a plaque-level point and should not be used for exact navigation. The Loughton Town Council blue plaque list of Aug 2026 (PDF) prints the postcode as IG10 1NL; this is treated as a typo, as the IG10 1NL centroid is about 165 m from The Uplands.",
+      "confidence": "high for plaque/address, approximate (postcode centroid) for coordinate",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "Loughton Town Council: blue plaque list Aug 2026",
+          "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "type": "blue_plaque_or_council_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "coordinate_source": "https://api.postcodes.io/postcodes/IG101NH"
     },
     {
       "name": "Blue Plaque: Diana Kennedy",
@@ -6196,17 +6563,29 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Diana Kennedy",
         "inscription_or_summary": "Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1923,
+          "basis": "Wikipedia gives her birth as 3 March 1923 in Loughton; the plaque records that she was born here.",
+          "source": "https://en.wikipedia.org/wiki/Diana_Kennedy",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
       "confidence": "high for plaque/address; coordinates set by hand to the house (approximate)",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "Loughton Town Council: blue plaque list Aug 2026",
+          "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
           "type": "blue_plaque_or_council_source"
         }
       ],
@@ -6240,7 +6619,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Edward Manley Cummings",
         "inscription_or_summary": "Edward Manley Cummings, Clerk of the Works, St Paul's Cathedral, lived here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Coordinates set by hand to the house at 19 York Hill, placed inside the building beside the other plaques (not itself owner-confirmed; the owner confirmed the Diana Kennedy plaque position); approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other. The dates on the plaque could not be verified, so none are given.",
       "confidence": "high for plaque/address; coordinates placed by hand inside the house building (approximate)",
@@ -6283,7 +6667,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Christopher Cutchey",
         "inscription_or_summary": "Christopher Cutchey (1832-1915) Loughton's first photographer also lived and worked here",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Coordinates set by hand inside the 19 York Hill building, beside the other plaques there (not owner-confirmed; the address comes from OpenPlaques); approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other. Inscription and address as recorded by OpenPlaques.",
       "confidence": "high for plaque/address; coordinates placed by hand inside the house building (approximate)",
@@ -6329,7 +6718,13 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Barbara Harmer",
         "inscription_or_summary": "Barbara Harmer (1953-2011), first woman supersonic airline pilot, was born here.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1953,
+          "basis": "Plaque marks her birth in this house in 1953, per the inscription.",
+          "source": "https://openplaques.org/plaques/54185",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 54185, whose address matches this plaque.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques 54185)",
@@ -6383,7 +6778,12 @@
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Peter Abrahams",
         "inscription_or_summary": "Peter Abrahams (1919-2017) author & journalist lived here",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived at 37 Jessel Drive before leaving for Jamaica in 1956, but no source gives the year he moved in.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "notes": "Plaque erected 31 Oct 2020 per OpenPlaques (plaque 55730, current). GPS point from OpenPlaques.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
@@ -6423,7 +6823,13 @@
         "scheme_or_authority": "CPRE plaques",
         "subject": "Essex Way",
         "inscription_or_summary": "Here begins the Essex Way A long distance path between Epping and Harwich This plaque celebrates the 21st birhtday of the Essex Way (1972 - 1993)",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1972,
+          "basis": "The Essex Way dates from 1972: the plaque marks its 21st birthday as 1972-1993. Read from the openplaques inscription.",
+          "source": "https://openplaques.org/plaques/39116",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 39116 (green plaque). Inscription and GPS point from OpenPlaques. OpenPlaques address: Station Approach; the address field is left out because the street named there does not match the mapped road data.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
@@ -6464,7 +6870,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Freddy Randall",
         "inscription_or_summary": "Freddy Randall 1921-1999 A trumpet hero and true legend of British jazz lived in this house.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription gives his life (1921-1999) and says he lived in this house, with no year he moved in.",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 40608 (blue plaque). Inscription and GPS point from OpenPlaques.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
@@ -6505,7 +6916,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Former Chingford Fire Station",
         "inscription_or_summary": "Former Chingford Fire Station Locally listed building The original home of the Chingford Voluntary Fire Brigade erected in 1899 by Chingford Urban District Council for the sum of £300. It remained in use until replaced by a new fire station in the Ridgeway in the late 1920's.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1899,
+          "basis": "The fire station was erected in 1899, per the plaque inscription. Read from the openplaques inscription.",
+          "source": "https://openplaques.org/plaques/8299",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 8299 (blue plaque). Inscription and GPS point from OpenPlaques. OpenPlaques lists this plaque as no longer current (is_current false), so it may have been removed; check on the ground.",
       "confidence": "medium: OpenPlaques lists this plaque as no longer current; check on the ground",
@@ -6545,7 +6962,12 @@
         "scheme_or_authority": "Transport Trust plaques",
         "subject": "Royal Gunpowder Mills",
         "inscription_or_summary": "Royal Gunpowder Mills. Extensive canal and rail system dating from 1735, serving Britain's major explosives works. home to 3 of the UK's 26 cast iron acqueducts",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates the canal and rail system to 1735, not the start of the Royal Gunpowder Mills themselves.",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 9464 (red plaque, erected 2009-01-01). Inscription and GPS point from OpenPlaques. OpenPlaques address: Royal Gunpowder Mills, Beaulieu Drive; the address field is left out because the street named there does not match the mapped road data.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
@@ -6586,7 +7008,13 @@
         "scheme_or_authority": "Buckhurst Hill Parish Council plaques",
         "subject": "Walter E. Spradbery",
         "inscription_or_summary": "Walter E. Spradbery Artist Resident of \"The Wilderness\" Buckhurst Hill 1929 - 1969 Supporter and 1948 Chairman of Buckhurst Hill Community Association",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1929,
+          "basis": "Resident of The Wilderness from 1929, per the plaque inscription. Read from the openplaques inscription.",
+          "source": "https://openplaques.org/plaques/55889",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 55889 (black plaque). Inscription and GPS point from OpenPlaques.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
@@ -6626,7 +7054,12 @@
         "scheme_or_authority": "Buckhurst Hill Parish Council plaques",
         "subject": "Charles Newman VC",
         "inscription_or_summary": "Lieutenant-Colonel Charles Newman V.C., O.B.E. Resident of the Chestnuts (formerly on this site) For courage and leadership in the commando raid on St. Nazaire in 1942, he was awarded the Victoria Cross. For his services to industry he was awarded the O.B.E. in 1957",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription says he lived at the Chestnuts but gives only award years (1942, 1957), not when he lived there.",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 55892 (black plaque). Inscription and GPS point from OpenPlaques. OpenPlaques address: Second block of flats on the left, Greenhill; the address field is left out because the street named there does not match the mapped road data.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
@@ -6667,7 +7100,13 @@
         "scheme_or_authority": "Buckhurst Hill Parish Council plaques",
         "subject": "Thomas John Barnardo",
         "inscription_or_summary": "Dr. Thomas John Barnardo Founder of the famous childrens charity that bears his name resident of Ardmore from 1888 to 1896 a house formerly on this site",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1888,
+          "basis": "Resident of Ardmore from 1888, per the plaque inscription. Read from the openplaques inscription.",
+          "source": "https://openplaques.org/plaques/55894",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 55894 (black plaque). Inscription and GPS point from OpenPlaques.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
@@ -6708,7 +7147,12 @@
         "scheme_or_authority": "Buckhurst Hill Parish Council plaques",
         "subject": "Sir Charles Herbert Bressey",
         "inscription_or_summary": "Sir Charles Herbert Bressey C.B., C.B.E., D.Sc(Eng.) Resident of 3 Fernbank (formerly on this site) Pioneer of aerial surveying responsible for the survey of Greater London 1935-1938",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription says he lived at 3 Fernbank; 1935-1938 dates his survey of Greater London, not his residence.",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 55895 (black plaque). Inscription and GPS point from OpenPlaques.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
@@ -6748,7 +7192,13 @@
         "scheme_or_authority": "Buckhurst Hill Parish Council blue plaques",
         "subject": "Holmehurst and the Loughton Declaration",
         "inscription_or_summary": "In 1940 Sudetenlanders met here establishing the Loughton Declaration Later used as a safe house for enemies of the Nazi regime. Home to the 'Loughton Boys', young holocaust survivors, between December 1945 and January 1947",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1940,
+          "basis": "Sudetenlanders met here in 1940 establishing the Loughton Declaration, per the plaque inscription. Read from the openplaques inscription.",
+          "source": "https://openplaques.org/plaques/55897",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 55897 (blue plaque, erected 2021-09-05). Inscription and GPS point from OpenPlaques. OpenPlaques address: Holmehurst, Manor Road; the address field is left out because the street named there does not match the mapped road data.",
       "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
@@ -6788,7 +7238,13 @@
         "scheme_or_authority": "OpenPlaques plaques",
         "subject": "Cheshunt Public Institute and Pleasure Grounds",
         "inscription_or_summary": "Urban District of Cheshunt Public Institute & Pleasure Grounds Turners Hill This House and grounds, formerly known as \"Elm Arches\", were presented to the Cheshunt Urban District Council for the benefit of the inhabitants of Cheshunt and the neighbourhood, on the 22nd day of June, 1911 by John Relph Greenhow Grundy and Cuthbert Cartwright Grundy",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1911,
+          "basis": "The house and grounds were presented to Cheshunt Urban District Council in June 1911 for a public institute, per the plaque inscription. Read from the openplaques inscription.",
+          "source": "https://openplaques.org/plaques/30585",
+          "verifiedOn": "2026-12-24"
+        }
       },
       "notes": "OpenPlaques plaque 30585 (grey plaque). Inscription and GPS point from OpenPlaques. OpenPlaques address: Turners Hill, Cheshunt, Hertfordshire; the address field is left out because the street named there is not in the mapped road data.",
       "confidence": "high for plaque, high for GPS (OpenPlaques)",
@@ -6840,7 +7296,13 @@
           "type": "reference_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1752,
+        "basis": "Wikipedia says the plaque set into the side of The George dates from 1752.",
+        "source": "https://en.wikipedia.org/wiki/Wanstead",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "id": "wanstead-park-pound-telescope-1717",
@@ -6870,7 +7332,8 @@
       "confidence": "medium: the history is confirmed by the Wikipedia page; the location is only the park as a whole",
       "sources": [
         "https://en.wikipedia.org/wiki/Wanstead",
-        "https://en.wikipedia.org/wiki/Wanstead_Park"
+        "https://en.wikipedia.org/wiki/Wanstead_Park",
+        "https://en.wikipedia.org/wiki/James_Pound"
       ],
       "external_links": [
         {
@@ -6882,9 +7345,20 @@
           "title": "Wikipedia: Wanstead Park",
           "url": "https://en.wikipedia.org/wiki/Wanstead_Park",
           "type": "reference_source"
+        },
+        {
+          "title": "Wikipedia: James Pound",
+          "url": "https://en.wikipedia.org/wiki/James_Pound",
+          "type": "reference_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1717,
+        "basis": "Wikipedia says Huygens's object-glass was lent to Pound in 1717 and that he mounted it in the grounds of Wanstead House.",
+        "source": "https://en.wikipedia.org/wiki/James_Pound",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "id": "leytonstone-hitchcock-mosaics",
@@ -6935,7 +7409,13 @@
           "type": "reference_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 2001,
+        "basis": "Wikipedia says the mosaics were unveiled on 3 May 2001.",
+        "source": "https://en.wikipedia.org/wiki/Leytonstone_tube_station",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "id": "woodford-anti-air-war-memorial",
@@ -6975,7 +7455,13 @@
           "type": "reference_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1935,
+        "basis": "Wikipedia gives the opening date of the Anti-Air War Memorial as 20 October 1935.",
+        "source": "https://en.wikipedia.org/wiki/Anti-Air_War_Memorial",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "id": "theydon-bois-avenue-of-trees",
@@ -7013,7 +7499,12 @@
           "type": "reference_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": null,
+        "reason": "The oaks were planted in the 1830s; no single year is sourced.",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "id": "epping-weekly-market-1253",
@@ -7051,7 +7542,13 @@
           "type": "reference_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": 1253,
+        "basis": "The right to hold a weekly market at Epping was granted in 1253, per this record's cited source (not re-opened here).",
+        "source": "https://en.wikipedia.org/wiki/Epping,_Essex",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "id": "epping-high-street-coaching-inns",
@@ -7090,7 +7587,12 @@
           "type": "reference_source"
         }
       ],
-      "has_more_detail_links": true
+      "has_more_detail_links": true,
+      "era": {
+        "year": null,
+        "reason": "No single year: the inns grew up with the coaching traffic.",
+        "verifiedOn": "2026-12-24"
+      }
     },
     {
       "id": "folklore-168",
@@ -7117,7 +7619,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "William Morris and Edward Lloyd",
         "inscription_or_summary": "William Morris 1834-1896 lived here 1848-1856. Edward Lloyd Publisher lived here 1857-1885",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1848,
+          "basis": "William Morris lived here from 1848, per the plaque inscription; Edward Lloyd followed in 1857.",
+          "source": "https://openplaques.org/plaques/9631",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9631 (blue plaque). Wording as recorded by the sources. The plaque is at the William Morris Gallery, the former Water House.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7164,7 +7672,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Frederick Bremer",
         "inscription_or_summary": "Frederick Bremer 1872 - 1941. Between 1892-1894 in a small workshop in the garden of this house, Fred Bremer and Tom Bates constructed the first British car powered by an internal combustion engine. In 1931 he donated it to Vestry House Museum where it can still be seen today",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1892,
+          "basis": "The inscription dates the building of the car in the garden workshop here to 1892-1894.",
+          "source": "https://openplaques.org/plaques/9559",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9559 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7211,7 +7725,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "James Hilton",
         "inscription_or_summary": "James Hilton 1900-1954 The noted author and scriptwriter lived here from 1906-1921, and as a boy attended Sir George Monoux Grammar School. His most memorable works include Goodbye Mr Chips, Lost Horizon and Random Harvest",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1906,
+          "basis": "The inscription says James Hilton lived here from 1906 to 1921.",
+          "source": "https://openplaques.org/plaques/9620",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9620 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7258,7 +7778,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Sir Robert Wigram",
         "inscription_or_summary": "Sir Robert Wigram, MP, 1744-1830 High Sheriff of Essex Merchant lived here",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription gives only his life dates (1744-1830), not when he lived here.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9118 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7305,7 +7830,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "George Monoux",
         "inscription_or_summary": "Site of “Moones” where lived George Monoux Mayor of London Local benefactor 1477-1543",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription gives only life dates (1477-1543), not when George Monoux came to live here.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9632 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7352,7 +7882,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Essex Hall and Benjamin Disraeli",
         "inscription_or_summary": "Site of Essex Hall Rev E Cogan’s Academy 1802-1828 Benjamin Disraeli a student",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1802,
+          "basis": "The inscription dates the Rev E. Cogan's academy on this site to 1802-1828.",
+          "source": "https://openplaques.org/plaques/9633",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9633 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7399,7 +7935,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Church Common enclosure",
         "inscription_or_summary": "The Playground opposite was part of Bury Field or Church Common enclosed 1850",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1850,
+          "basis": "The inscription says the land was enclosed in 1850.",
+          "source": "https://openplaques.org/plaques/9635",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9635 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7446,7 +7988,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "National Spiritualist Church",
         "inscription_or_summary": "National Spiritualist Church Locally Listed building. Originally St Mary’s National School erected in 1819 on part of the Workhouse Acre. It was designed to accommodate a master and mistress plus 200 pupils.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1819,
+          "basis": "The inscription says St Mary's National School was erected here in 1819.",
+          "source": "https://openplaques.org/plaques/41041",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41041 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7499,7 +8047,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Walthamstow Fire Engine House",
         "inscription_or_summary": "Walthamstow Fire Engine House. For most of the 19th century this small building housed the Walthamstow parish fire “engine”. Manually operated and originally hand-drawn, it was adapted to the horse in 1863",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates only the engine's change to horse haulage (1863), not when the engine was first kept here.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9651 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7546,7 +8099,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Walthamstow Old Town Hall",
         "inscription_or_summary": "The Old Town Hall. Grade II Listed building. The first Waltham Forest Town Hall erected in 1876, originally incorporating an earlier public hall. Replaced by the present Town Hall in Forest Road in 1941 and for many years part of Connaught Hospital. Restored 1994",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1876,
+          "basis": "The inscription says the Town Hall was erected in 1876.",
+          "source": "https://openplaques.org/plaques/9652",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9652 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7594,7 +8153,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "The Nag's Head",
         "inscription_or_summary": "The Nag's Head. Locally Listed building. Erected in 1857 by Francis Wragg as a replacement for the original village inn which stood on the corner of Orford Road/Church End. Wragg ran the local stagecoach service to London and also built the adjacent coach houses for his use",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1857,
+          "basis": "The inscription says the Nag's Head was erected in 1857.",
+          "source": "https://openplaques.org/plaques/9653",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9653 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7641,7 +8206,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "St Stephen's Old Vicarage",
         "inscription_or_summary": "The Old Vicarage. Locally Listed building. Erected in 1883 to designs by Habershon & Fawckner as the original Vicarage to St Stephen’s Church which stood nearby. It was converted to a Registry Office in 1924",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1883,
+          "basis": "The inscription says the vicarage was erected in 1883.",
+          "source": "https://openplaques.org/plaques/9654",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9654 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7688,7 +8259,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Low Hall Pump House",
         "inscription_or_summary": "Low Hall Pump House. Grade II Listed building. Victorian sewerage pumping station built by Walthamstow Urban District Council in 1885, with two surviving C-type steam engines circa 1897",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1885,
+          "basis": "The inscription says the pumping station was built in 1885.",
+          "source": "https://openplaques.org/plaques/9658",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9658 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7729,7 +8306,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "The Cock Tavern",
         "inscription_or_summary": "The Cock Tavern. Designed by Hill & Fletcher Architects and erected in 1880. The Coach house and stables were added in 1888. A tavern is first mentioned on this site in 1747",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1880,
+          "basis": "The inscription says the present tavern was erected in 1880.",
+          "source": "https://openplaques.org/plaques/9668",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9668 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -7776,7 +8359,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Blake, Dury, Greenaway and Russell",
         "inscription_or_summary": "Peter Blake, Ian Dury, Peter Greenaway & Ken Russell Erected in 1938 as The South West Essex Technical College Waltham Forest College has contributed to the careers of several notable talents. Musician Ian Dury, filmmakers Peter Greenaway and Ken Russell, attended the Art School where artist Peter Blake was a lecturer.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates the college building (1938), not when Blake, Dury, Greenaway or Russell came to it.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9819 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7823,7 +8411,13 @@
         "scheme_or_authority": "Police Memorial Trust",
         "subject": "Sergeant Alan King",
         "inscription_or_summary": "Here fell Sgt Alan King 29th November 1991",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1991,
+          "basis": "The plaque records that Sergeant Alan King fell here on 29 November 1991.",
+          "source": "https://openplaques.org/plaques/10440",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 10440 (plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7870,7 +8464,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Dave Shepherd",
         "inscription_or_summary": "Dave Shepherd Britain's acclaimed jazz clarinetist and bandleader was born here on 7th February 1929",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1929,
+          "basis": "The plaque records that Dave Shepherd was born here on 7 February 1929.",
+          "source": "https://openplaques.org/plaques/30506",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 30506 (blue plaque, erected 2014). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -7917,7 +8517,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Manze's Pie and Mash Shop",
         "inscription_or_summary": "Manze's Pie & Mash Shop. Locally listed building. Originally from Ravello in Italy, the Manze family emigrated to England in 1878 and founded an empire of fourteen pie & mash shops across London. In 1929 Luigi Manze rebuilt 76 High Street in its present form.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1929,
+          "basis": "The inscription says Luigi Manze rebuilt 76 High Street in its present form in 1929.",
+          "source": "https://openplaques.org/plaques/39549",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 39549 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -7963,7 +8569,13 @@
         "scheme_or_authority": null,
         "subject": "The Ancient House restoration",
         "inscription_or_summary": "The Ancient House was restored in 1934. The building at that time was very deformed and the 1934 repairs retained the building in its settled position. The 2001 restoration re-established the integrity of the timber frame and as such realigned many of the timers. The wall at ground level along Orford Road was built in 1934 to look as if it was deformed Tudor brickwork. This 1934 architectural conceit, which was executed superbly by the bricklayer, has been retained as part of the history of the house.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1934,
+          "basis": "The plaque records the restoration of the Ancient House in 1934.",
+          "source": "https://openplaques.org/plaques/41028",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41028 (plaque). Wording as recorded by the sources. OpenPlaques' point is about 39 m off the building; placed on the Ancient House footprint from OpenStreetMap.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -8005,7 +8617,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Jones's Butchers Shop",
         "inscription_or_summary": "Jones's Butchers Shop. Grade II Listed building. Timber framed & weatherboarded former village butchers shop, probably late 18th C. The business was established by the Jones family in 1790 and survived until the 1970's",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1790,
+          "basis": "The inscription says the Jones family established the butcher's business in 1790.",
+          "source": "https://openplaques.org/plaques/41030",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41030 (blue plaque). Wording as recorded by the sources. Sources give different house numbers on Wood Street (73 and 78), so no number is shown.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8051,7 +8669,13 @@
         "scheme_or_authority": null,
         "subject": "Walthamstow strawberry tree",
         "inscription_or_summary": "Arbutus Unedo Strawberry Tree Planted in 2014 to celebrate local High Streets. The strawberry tree features on a wallpaper printed by the William Morris Company. Native to the Mediterranean Region it is also found in southern Ireland. The name unedo can be explained as \"I eat one\", referring to the bitter and mealy taste of the fruit.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 2014,
+          "basis": "The plaque says the strawberry tree was planted in 2014.",
+          "source": "https://openplaques.org/plaques/41296",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41296 (plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8098,7 +8722,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Hoe Street V1 flying bomb",
         "inscription_or_summary": "In Remembrance On this site on the 16th August 1944 a V1 flying bomb fell resulting in 22 deaths and 144 recorded casualties",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1944,
+          "basis": "The plaque records that the V1 flying bomb fell here on 16 August 1944.",
+          "source": "https://openplaques.org/plaques/41334",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41334 (blue plaque, erected 2015). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8145,7 +8775,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Pete Curran MP",
         "inscription_or_summary": "Pete Curran MP 1860-1910 The pioneering socialist, trade union leader and first Labour MP for Jarrow lived at 1 Pretoria Avenue, since demolished, during the latter part of his life.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription says only that he lived here during the latter part of his life.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41379 (blue plaque, erected 2013). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8193,7 +8828,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Precision Film Studio",
         "inscription_or_summary": "The Precision Film Studio 1910-1915 On this site in early 1910 the Gobbett Brothers built for the Precision Film Company Limited the first of the Walthamstow film studios. This pioneering studio was the first of its type and its design would be much emulated throughout Britain.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1910,
+          "basis": "The inscription says the studio was built here in early 1910.",
+          "source": "https://openplaques.org/plaques/42747",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 42747 (blue plaque, erected 2017). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8234,7 +8875,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Cunard and Broadwest Film Studio",
         "inscription_or_summary": "The Cunard / Broadwest Film Studio 1914-1921 On this site stood one of the pioneering film studios established in the early days of British film production.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1914,
+          "basis": "The inscription dates the studio on this site to 1914-1921.",
+          "source": "https://openplaques.org/plaques/42748",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 42748 (blue plaque, erected 2017). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8275,7 +8922,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "John Kemp Starley",
         "inscription_or_summary": "John Kemp Starley (1855 - 1901) Widely considered as the inventor of the modern bicycle, lived on Church Hill, Walthamstow",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription gives only his life dates (1855-1901), not when he lived on Church Hill.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 43866 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8322,7 +8974,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Winns Terrace",
         "inscription_or_summary": "Winns Terrace Erected by Sir T C T Warner as part of the expanding Warner estate. The land was formerly part of the grounds of Water House, previously known as Winns, acquired in 1898 after the death of Edward Lloyd the publisher.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates the land's acquisition (1898), not when the terrace was built.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 43888 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8363,7 +9020,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "William Morris Hall",
         "inscription_or_summary": "William Morris Hall Financed by local subscription and erected by voluntary labour in 1909 by members of the William Morris Co-Operative Society as a \"Home\" for the Socialist/Trades Union/Co-Operative movement in Walthamstow.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1909,
+          "basis": "The inscription says the hall was erected by voluntary labour in 1909.",
+          "source": "https://openplaques.org/plaques/44031",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 44031 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8404,7 +9067,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Madge Gill",
         "inscription_or_summary": "Madge Gill, née Maud Eades artist (1882-1961) lived here between 1882-1890",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1882,
+          "basis": "The inscription says Madge Gill lived here between 1882 and 1890.",
+          "source": "https://openplaques.org/plaques/48760",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 48760 (blue plaque, erected 2018). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -8451,7 +9120,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "A. S. Jasper",
         "inscription_or_summary": "A. S. Jasper (1905-1970) Author of the classic East End autobiography \"A Hoxton Childhood\" Lived and wrote in this house for much of his life",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription says he lived here for much of his life, with no year.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 50762 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8498,7 +9172,13 @@
         "scheme_or_authority": null,
         "subject": "Ferry Lane bridge",
         "inscription_or_summary": "This bridge was opened on March 30th 1915 by Mr Andrew Johnston Chairman of the Essex County Council and Mrs Johnston It was built in the first year of the Great War and replaced the Old Ferry Bridge built in 1760 by Sir William Maynard Baronet",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1915,
+          "basis": "The plaque says the bridge was opened on 30 March 1915.",
+          "source": "https://openplaques.org/plaques/50889",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 50889 (plaque, erected 1915). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8545,7 +9225,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Beryl Swain",
         "inscription_or_summary": "Beryl Swain 22 January 1936 - 15 May 2007 The first woman to ride solo in the Isle of Man TT motorcycle race lived here from 1962 to 1963.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1962,
+          "basis": "The inscription says Beryl Swain lived here from 1962 to 1963.",
+          "source": "https://openplaques.org/plaques/51721",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 51721 (blue plaque, erected 2019). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8591,7 +9277,13 @@
         "scheme_or_authority": null,
         "subject": "Beacontree Avenue fire guards",
         "inscription_or_summary": "Fire Guards In memory of our dear neighbours William Arthur Shadbolt Aged 34 Years of Beacontree Ave, Sydney John Lee Aged 50 Years of Beacontree Ave Edward Manning Aged 57 Years of Beacontree Ave who tragically lost their lives on 19th April 1941 whilst on duty protecting our community during WW2 To live in the hearts we leave behind is not to die",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1941,
+          "basis": "The plaque records that the three fire guards died on duty on 19 April 1941.",
+          "source": "https://openplaques.org/plaques/53391",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 53391 (plaque, erected 2018). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8632,7 +9324,13 @@
         "scheme_or_authority": "Nubian Jak Community Trust blue plaques",
         "subject": "Dr George Alfred Busby",
         "inscription_or_summary": "Dr George Alfred Busby 1899-1980 Caribbean Pan-Africanist Walthamstow physician and surgeon, relocated to practise in Ghana lived here 1926-1929",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1926,
+          "basis": "The inscription says Dr Busby lived here from 1926 to 1929.",
+          "source": "https://openplaques.org/plaques/54409",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 54409 (blue plaque, erected 2020). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8679,7 +9377,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "St Peter's in the Forest",
         "inscription_or_summary": "St Peter's In The Forest Locally Listed Building Designed in a Romanesque style by John Shaw (1803-1870) and erected in 1840 as a chapel of ease to St Mary's Walthamstow. The church has strong links to the Warner Family, and contains a memorial to Courtenay Warner (1857-1934), founder of the Warner Estates.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1840,
+          "basis": "The inscription says the church was erected in 1840.",
+          "source": "https://openplaques.org/plaques/54694",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 54694 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8720,7 +9424,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Small Wonder Records",
         "inscription_or_summary": "Small Wonder Records 1975-1983 Released the debut records by Bauhaus, Crass, The Cure, Cockney Rejects, Poison Girls, Patrik Fitzgerald and many more",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1975,
+          "basis": "The inscription dates Small Wonder Records to 1975-1983.",
+          "source": "https://openplaques.org/plaques/56120",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 56120 (blue plaque, erected 2021). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8766,7 +9476,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Lincoln Rahamut",
         "inscription_or_summary": "Lincoln 'Links' Rahamut 1946-2020 The undisputed 'King of Sequins' A great artisan, Artistic Director and carnival extraordinaire. Worked in the community to teach carnival arts",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription gives only his life dates (1946-2020), not when his connection with the place began.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 56633 (blue plaque). Wording as recorded by the sources. OpenPlaques gives 29 Kenilworth Road; the mapped street at the point is Kenilworth Avenue, so the address is left out.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8807,7 +9522,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Fatima Qasmi",
         "inscription_or_summary": "Fatima Qasmi Community Chaplain Dedicated service to volunteering for unity and humanity",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription gives no year.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 58381 (blue plaque, erected 2023). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8848,7 +9568,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "The former Granada Cinema",
         "inscription_or_summary": "The Former Granada Cinema Grade II* Listed Building Built in 1930, designed by architect Cecil Aubrey Masey and theatre director and designer Theodore Komisarjevsky. A rare surviving example of elaborate and decorative cinema architecture from the industry's heyday. Acquired by Waltham Forest Council in 2019. Restored, renovated and reopened in 2025.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1930,
+          "basis": "The inscription says the cinema was built in 1930.",
+          "source": "https://openplaques.org/plaques/82537",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 82537 (blue plaque, erected 2026). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -8894,7 +9620,13 @@
         "scheme_or_authority": null,
         "subject": "Squire's Almshouses",
         "inscription_or_summary": "These Houses are Erected and Endowed for Ever. By Mrs Mary Squires Widow for the Use of Six Decayed Tradesmens Widows of this Parish and no other. Ano Domi 1795.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1795,
+          "basis": "The tablet says the houses were erected and endowed in 1795.",
+          "source": "https://www.blueplaques.net/show_images.php?search_id=id!2994",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "Wording transcribed from a dated photograph. Sources give different house numbers on Church End, so no number is shown.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -8942,7 +9674,13 @@
         "scheme_or_authority": "Greater London Council blue plaques",
         "subject": "A. V. Roe",
         "inscription_or_summary": "Under these arches Alliott Verdon Roe assembled his AVRO No. 1 triplane. In July 1909 he made the first all-British powered flight from Walthamstow Marsh.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1909,
+          "basis": "The inscription says Roe made the first all-British powered flight from Walthamstow Marsh in July 1909.",
+          "source": "https://openplaques.org/plaques/41052",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41052 (blue plaque). Wording as recorded by the sources. Waltham Forest Council has a plaque on each side of the viaduct with the same wording headed 'A. V. Roe 1877-1958'.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9002,7 +9740,13 @@
         "scheme_or_authority": "English Heritage blue plaques",
         "subject": "Sol Plaatje",
         "inscription_or_summary": "Solomon T. Plaatje 1876-1932 black South African writer and campaigner for African rights lived here",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1914,
+          "basis": "English Heritage says he came to London from May 1914 and found lodgings at 25 Carnarvon Road shortly after arriving.",
+          "source": "https://www.english-heritage.org.uk/visit/blue-plaques/solomon-plaatje/",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 163 (blue plaque, erected 1986). Wording as recorded by the sources.",
       "confidence": "high for plaque/address; coordinates from the mapped OSM point",
@@ -9051,7 +9795,13 @@
         "scheme_or_authority": "English Heritage blue plaques",
         "subject": "Harry Beck",
         "inscription_or_summary": "Harry Beck designer of the London Underground map was born here",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1902,
+          "basis": "English Heritage gives Harry Beck's dates as 1902-1974; the plaque records that he was born here.",
+          "source": "https://english-heritage.org.uk/visit/blue-plaques/harry-beck",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 12256 (blue plaque, erected 2013). Wording as recorded by the sources.",
       "confidence": "high for plaque/address; coordinates from the mapped OSM point",
@@ -9100,7 +9850,13 @@
         "scheme_or_authority": "Leyton Urban District Ratepayers’ Association plaques",
         "subject": "Cardinal Wiseman",
         "inscription_or_summary": "Cardinal Wiseman, first Roman Catholic Archbishop of Westminster lived here 1858 – 1864.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1858,
+          "basis": "The plaque says Cardinal Wiseman lived here from 1858 to 1864.",
+          "source": "https://openplaques.org/plaques/9117",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9117 (plaque, erected 1909). Wording as recorded by the sources. Placed on Etloe House as mapped by OpenStreetMap.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9148,7 +9904,12 @@
         "scheme_or_authority": "Leyton Urban District Ratepayers’ Association plaques",
         "subject": "Leyton Great House",
         "inscription_or_summary": "The site of the Great House erected by Sir Fisher Tench, Bart.. circa 1700. Thomas Oliver lived there 1750-1803",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates the house only to about 1700.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9121 (plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9195,7 +9956,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Lea Bridge Road Carnegie Library",
         "inscription_or_summary": "Carnegie Library. Grade II Listed building. Designed by W Jacques and erected in 1905. Funded by Andrew Carnegie, the Scottish born philanthropist and steel magnate from Pittsburg, Pennsylvania",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1905,
+          "basis": "The inscription says the library was erected in 1905.",
+          "source": "https://openplaques.org/plaques/9641",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9641 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9242,7 +10009,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Jack Cornwell VC",
         "inscription_or_summary": "Jack Cornwell V.C. 1900-1916. Adjacent to this site stood Clyde Cottage birthplace of John Travers Cornwell the youngest recipient of the Victoria Cross posthumously awarded for bravery at the Battle of Jutland in World War I",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1900,
+          "basis": "The plaque marks the birthplace of John Cornwell and gives his dates as 1900-1916.",
+          "source": "https://openplaques.org/plaques/9642",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9642 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9289,7 +10062,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Bakers' Almshouses",
         "inscription_or_summary": "Bakers Almshouses. Grade II Listed building. Designed by Thomas Edward Knightly FRIBA in an Italianate style, and built between 1857 and 1866 for the London Master Bakers Benevolent Institution",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1857,
+          "basis": "The inscription says the almshouses were built between 1857 and 1866.",
+          "source": "https://openplaques.org/plaques/9644",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9644 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9336,7 +10115,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Leyton Library",
         "inscription_or_summary": "Leyton Library. Grade II Listed building. Designed by John Knight in an Italianate style and opened in 1882 as Leyton Town Hall. Outgrown by 1892 and replaced by the new Town Hall alongside. Later adapted to serve as a public Library",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1882,
+          "basis": "The inscription says the building opened as Leyton Town Hall in 1882.",
+          "source": "https://openplaques.org/plaques/9645",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9645 (blue plaque). Wording as recorded by the sources. Placed on the library building so that it does not share a point with the Town Hall plaque.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -9384,7 +10169,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Leyton Town Hall",
         "inscription_or_summary": "Leyton Town Hall. Grade II Listed building. Designed by John Johnson in a rich eclectic style after a competition involving over 30 entries. Erected 1894-96 to replace the original public offices now Leyton Library",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1894,
+          "basis": "The inscription says the Town Hall was erected 1894-96.",
+          "source": "https://openplaques.org/plaques/9646",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9646 (blue plaque). Wording as recorded by the sources. Placed on the Town Hall building from its Historic England listing.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -9431,7 +10222,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Essex Cricket Pavilion",
         "inscription_or_summary": "Essex Cricket Pavilion. Grade II Listed building. Designed by Richard Creed FRIBA and erected in 1886 for the Essex County Cricket Board. Official Club headquarters until 1934",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1886,
+          "basis": "The inscription says the pavilion was erected in 1886.",
+          "source": "https://openplaques.org/plaques/9647",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9647 (blue plaque). Wording as recorded by the sources. Placed on the listed pavilion (Historic England list entry 1386803), which stands well back from High Road Leyton.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -9479,7 +10276,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Essex County Cricket Ground",
         "inscription_or_summary": "Essex County Cricket Club moved from Brentwood to Leyton in 1885 and remained here for nearly 50 years. The ground was the scene of the world record opening stand of 555 by Sutcliffe and Holmes in 1932",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1885,
+          "basis": "The inscription says Essex County Cricket Club moved to Leyton in 1885.",
+          "source": "https://openplaques.org/plaques/9648",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9648 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9526,7 +10329,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "St Mary's Church, Leyton",
         "inscription_or_summary": "St Mary’s Church. Grade II* Listed building. Leyton parish church dating back in parts to the mid 17th century although much altered. Domesday book records two priests in 1086, so the current church probably occupies the site of a much earlier building",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates parts of the church only to the mid 17th century and gives no year for an earlier one.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9649 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9573,7 +10381,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Leyton Orient Football Club",
         "inscription_or_summary": "Leyton Orient Football Club - Established as Glyn Cricket Club in 1881 by former students of Homerton College and named Orient in 1888 after the shipping line. Renamed Clapton Orient in 1898, the O's moved to Brisbane Road in 1937 and the Club changed it's name to Leyton Orient after WWII",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1937,
+          "basis": "The inscription says the club moved to Brisbane Road in 1937.",
+          "source": "https://openplaques.org/plaques/9674",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9674 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9621,7 +10435,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Lea Bridge Stadium",
         "inscription_or_summary": "Lea Bridge Stadium - On this site stood Lea Bridge Stadium, the home of Lea Bridge Speedway team 1928-1938 and Clapton Orient football club. The O's moved to this site from nearby Millfields Road in 1930 before moving to Brisbane Road in 1937",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1928,
+          "basis": "The inscription dates Lea Bridge Speedway at the stadium to 1928-1938.",
+          "source": "https://openplaques.org/plaques/9675",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9675 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9668,7 +10488,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Stuart Freeborn",
         "inscription_or_summary": "Stuart Freeborn 1914-2013 The acclaimed motion picture make-up artist, often referred to as the \"grandfather of modern make-up design\", was born in this house. Perhaps best known for his work on the original Star Wars trilogy, most notably in creating the characters of Yoda and Chewbacca.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1914,
+          "basis": "The plaque says Stuart Freeborn was born in this house and gives his dates as 1914-2013.",
+          "source": "https://openplaques.org/plaques/40630",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 40630 (blue plaque, erected 2015). Wording as recorded by the sources. OpenPlaques' point is about 170 m off; placed at 351 Grove Green Road as geocoded by Nominatim.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9715,7 +10541,12 @@
         "scheme_or_authority": "Nubian Jak Community Trust blue plaques",
         "subject": "Laurie Cunningham at Kitchen Court",
         "inscription_or_summary": "Laurie Cunningham 1956-1989 football legend, pioneering England International played for Leyton Orient FC 1974-1977",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates his Leyton Orient career (1974-1977), not a connection with Kitchen Court.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41151 (blue plaque, erected 2016). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9762,7 +10593,13 @@
         "scheme_or_authority": null,
         "subject": "Laurie Cunningham statue",
         "inscription_or_summary": "Cunningham was not England's first black senior player: that was Viv Anderson. Cunningham was the first at under-21 level. Plaque wording: “Laurie Cunningham 8 March 1956 - 15 July 1989 The first black footballer to play for England at senior level and the first British player to transfer to Real Madrid. Started his career at Leyton Orient FC (1974-1977) \"If I can get through this maybe it will lead to others getting a fair chance.\" Unveiled on 30 November 2017 in the presence of his family, the Leader of Waltham Forest Council, Councillor Clare Coghill, and Councillor Chris Robbins who initiated the project. With thanks for the donations from members of the public.”",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 2017,
+          "basis": "The plaque wording says the statue was unveiled on 30 November 2017.",
+          "source": "https://openplaques.org/plaques/54586",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 54586 (plaque, erected 2017). Wording as recorded by the sources. The plaque's senior-level claim is wrong; the correction leads the story and inscription, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9815,7 +10652,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Jackie Free",
         "inscription_or_summary": "Jackie Free British Jazz Trombonist Born in Leytonstone, lived here between 1932-1954 \"A fine trombone man\" (Louis Armstrong 1956)",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1932,
+          "basis": "The inscription says Jackie Free lived here between 1932 and 1954.",
+          "source": "https://openplaques.org/plaques/43736",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 43736 (blue plaque, erected 2014). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9862,7 +10705,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Stanislaw Gerula",
         "inscription_or_summary": "Stanislaw Gerula 1914-1979 Polish goalkeeper who played for Leyton Orient and Walthamstow Avenue. Member of the White Couriers (Biali Kurierzy) during the 2nd World War.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription gives only his life dates (1914-1979), with no year for his time at the club.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 58495 (blue plaque). Wording as recorded by the sources. Set about 5 m south of the mapped plaque node so that it does not cover the club's plaque beside it.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -9904,7 +10752,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Kenny Clare",
         "inscription_or_summary": "Kenny Clare died on 11 January 1985, not in 1984. The jazz drummer lived here from 1953 to 1957. Plaque wording: “Kenny Clare 1929-1984 acclaimed British jazz drummer born in Leytonstone, lived here between 1953-1957”",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1953,
+          "basis": "The inscription says Kenny Clare lived here from 1953 to 1957.",
+          "source": "https://openplaques.org/plaques/40506",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 40506 (blue plaque). Wording as recorded by the sources. Sources give different house numbers on Richmond Road (105 and 108), so no number is shown and the point is approximate. The plaque gives 1929-1984; he died on 11 January 1985, so the correction leads, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -9957,7 +10811,13 @@
         "scheme_or_authority": "Borough of Leyton Ratepayers Association plaques",
         "subject": "Lammas Day 1892",
         "inscription_or_summary": "In commemoration of Lammas Day 1892 when the people of Leyton led by C.C. Musgrave, H. Humphreys and E.C. Pittam asserted the commoners rights and successfully resisted the attempted encroachment upon these lands. This tablet was erected with the permission of the Corporation of Leyton by the Borough of Leyton Ratepayers Association and was unveiled by Mr E.C. Pittam on Lammas Day Aug. 1st 1929.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1892,
+          "basis": "The tablet commemorates Lammas Day 1892, when commoners resisted encroachment here.",
+          "source": "https://www.blueplaques.net/show_images.php?search_id=id!1821",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "Wording transcribed from a dated photograph.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -9998,7 +10858,13 @@
         "scheme_or_authority": null,
         "subject": "Leyton United Charity Almshouses",
         "inscription_or_summary": "Stone tablets record that these almshouses were erected at the cost of John Smith of this parish (completed 1656) and were rebuilt in 1885 at the request of the Rev James Lunt, at the cost of the family of John Hibbert.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1656,
+          "basis": "British History Online says the almshouses were completed in 1656; they were rebuilt in 1885.",
+          "source": "https://www.british-history.ac.uk/node/35859",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "A summary: the exact wording is not quoted. The completion year is from British History Online: John Smith's will was proved in 1655 and the almshouses were completed in 1656.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -10044,7 +10910,12 @@
         "scheme_or_authority": null,
         "subject": "Clapton Orient footballers memorial",
         "inscription_or_summary": "Remembering the forty one players and staff of Clapton Orient Football Club who served with the 17th Bn Middlesex Regiment (The Footballers’ Battalion) during the great war of whom three players gave their lives in the Battle of the Somme.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The tablet names the Great War and the Somme but gives no year for the memorial.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "Wording transcribed from a dated photograph. Other tablets in Coronation Gardens honour Leyton's war dead. Point of the war memorial in Coronation Gardens as mapped by OpenStreetMap.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10086,7 +10957,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Alfred Hitchcock birthplace",
         "inscription_or_summary": "Alfred Hitchcock, born near here in 1899, died on 29 April 1980, not 24 April as the plaque says. Plaque wording: “Alfred Joseph Hitchcock The famous film director was born near this site at 517 High Road Leytonstone on August 13th 1899. Died April 24th 1980”",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1899,
+          "basis": "The plaque says Alfred Hitchcock was born near this site on 13 August 1899.",
+          "source": "https://openplaques.org/plaques/4250",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 4250 (blue plaque, erected 1993). Wording as recorded by the sources. The plaque gives 24 April 1980; the correction leads the story and inscription, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address; coordinates from the mapped OSM point",
@@ -10141,7 +11018,13 @@
         "scheme_or_authority": "Leyton Urban District Ratepayers’ Association plaques",
         "subject": "Sir Morell Mackenzie",
         "inscription_or_summary": "Sir Morell Mackenzie was born here July 7th A.D. 1837",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1837,
+          "basis": "The plaque says Sir Morell Mackenzie was born here on 7 July 1837.",
+          "source": "https://openplaques.org/plaques/9637",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9637 (plaque, erected 1909). Wording as recorded by the sources.",
       "confidence": "high for plaque/address; coordinates from the mapped OSM point",
@@ -10190,7 +11073,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "694a-698a High Road",
         "inscription_or_summary": "Late 18th century Georgian terrace erected for wealthy merchants and businessmen. Extensive grounds now largely developed in the 19th and early 20th century. 694a once the home of Benjamin Cotton",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates the terrace only to the late 18th century.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9639 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address; coordinates from the mapped OSM point",
@@ -10233,7 +11121,13 @@
         "scheme_or_authority": "Leyton Urban District Ratepayers’ Association plaques",
         "subject": "Mary Fletcher",
         "inscription_or_summary": "On this site stood \"The Cedars\" wherein Mary Fletcher, Nee Bosanquet, resided 1763 - 1768. Erected by the L.U.D.R.A. 1909.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1763,
+          "basis": "The plaque says Mary Fletcher lived in The Cedars on this site from 1763 to 1768.",
+          "source": "https://openplaques.org/plaques/41100",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41100 (plaque, erected 1909). Wording as recorded by the sources.",
       "confidence": "high for plaque/address; coordinates from the mapped OSM point",
@@ -10282,7 +11176,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Bearmans department store",
         "inscription_or_summary": "Bearmans Department Store On this site stood 'Bearmans of Leytonstone' department store - \"The Store with the Personal Touch\". Opened by Frank Bearman, a draper by profession, in 1898 and family run until 1962. Closed in 1983",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1898,
+          "basis": "The inscription says Frank Bearman opened the store in 1898.",
+          "source": "https://openplaques.org/plaques/43807",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 43807 (blue plaque, erected 2012). Wording as recorded by the sources.",
       "confidence": "high for plaque/address; coordinates from the mapped OSM point",
@@ -10325,7 +11225,13 @@
         "scheme_or_authority": "Borough of Leyton Ratepayers Association plaques",
         "subject": "The Buxtons and Epping Forest",
         "inscription_or_summary": "In this house 1840 - 1867 resided Sir Thomas Fowell Buxton and Edward North Buxton who took a prominent part in the preservation of Epping Forest for the use of the people The Women's section of the Borough of Leyton Ratepayers Association record their appreciation of that great service by this tablet. Erected August 19th 1930.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1840,
+          "basis": "The tablet says the Buxtons lived in this house from 1840 to 1867.",
+          "source": "https://openplaques.org/plaques/41101",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 41101 (plaque, erected 1930). Wording as recorded by the sources. Placed on Leytonstone House; OpenPlaques' point is about 140 m away.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -10367,7 +11273,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Leytonstone House",
         "inscription_or_summary": "A later home of Sir Edward North Buxton, not originally his. This 18th-century house was built before his birth in 1812. Plaque wording: “Leytonstone House. Grade II Listed building. 18th century house originally the home of Sir Edward North Buxton. From 1868-1936 Bethnal Green School for the juvenile poor”",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates the house only to the 18th century.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9655 (blue plaque). Wording as recorded by the sources. Placed on Leytonstone House. Buxton was born in 1812, after the house was built, so the correction leads, with the plaque wording quoted after it.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -10427,7 +11338,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "West Ham Union Workhouse",
         "inscription_or_summary": "Langthorne Hospital. Grade II Listed building. Erected in 1840 as the West Ham Union Workhouse on land originally owned by Stratford-Langthorne Abbey. Renamed in 1948",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1840,
+          "basis": "The inscription says the workhouse was erected in 1840.",
+          "source": "https://openplaques.org/plaques/9640",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9640 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -10468,7 +11385,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Fetter Lane Congregational Chapel",
         "inscription_or_summary": "Fetter Lane Congregational Chapel. Grade II Listed building. Designed by P Morley Horder in 1899 in an Arts & Crafts style. Named after Fetter Lane Church in the City of London (established in 1660) which moved to Leyton in 1894",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription gives the design year (1899), not when the chapel was built.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9656 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10510,7 +11432,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Fanny Cradock",
         "inscription_or_summary": "Fanny Craddock 1909 – 1994. On this site until 1930 stood a house called Apthorp, birthplace of the famous TV cookery expert Fanny Craddock; born Phyllis Pechey",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1909,
+          "basis": "The plaque marks Fanny Cradock's birthplace and gives her dates as 1909-1994.",
+          "source": "https://openplaques.org/plaques/9664",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9664 (blue plaque). Wording as recorded by the sources. Placed on Fairwood Court as mapped by OpenStreetMap; the OpenPlaques point is about 90 m off.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10558,7 +11486,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Harrow Green ARP depot and Wellington crash",
         "inscription_or_summary": "ARP depot Harrow Green School - In memory of the five local Civil Defence volunteers and the six man crew of the Vickers Wellington bomber X9905 who perished when the aeroplane crashed on this site on the night of February 10th 1942",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1942,
+          "basis": "The plaque records that the bomber crashed on this site on 10 February 1942.",
+          "source": "https://openplaques.org/plaques/9679",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 9679 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10599,7 +11533,12 @@
         "scheme_or_authority": "London Borough of Newham and Waltham Forest Council",
         "subject": "West Ham parish boundary stone",
         "inscription_or_summary": "West Ham Parish Boundary Stone. 31 W.H.P. WHP 1775 1864 1850. The dates on this stone show the years in which the boundary was confirmed. It was numbered 31 in 1864, but no longer marks any boundary. Parish boundary markers were beaten in an annual ceremony called The Beating of the Bounds. Parish boundaries were significant because welfare payments, burials and medical treatment for poor people used to be provided by the parish in which they were born.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The dates on the stone record when the boundary was confirmed, not when the stone was set here.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 11180 (plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10640,7 +11579,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "The Pastures",
         "inscription_or_summary": "The Pastures Demolished 1966. Site of a substantial 17th Century house once the home of William Davis a local benefactor after whom the lane is named. Also the home of Agnes Cotton who named the house and founded the Home of the Good Shepherd in 1879",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription dates the house only to the 17th century.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 43738 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10681,7 +11625,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Damon Albarn",
         "inscription_or_summary": "Damon Albarn The British singer, songwriter, producer and composer, best known for Blur and Gorillaz, lived here in his early years.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription says he lived here in his early years, with no year.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 43800 (blue plaque, erected 2014). Wording as recorded by the sources. Sources give different house numbers on Fillebrook Road (19 and 21), so no number is shown.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10729,7 +11678,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "David Bailey",
         "inscription_or_summary": "David Bailey CBE Born January 1938 The celebrated artist and photographer was born in this house and lived here until 1941 before bomb damage to the adjacent site caused the family to move to East Ham",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1938,
+          "basis": "The inscription says David Bailey was born in this house in January 1938.",
+          "source": "https://openplaques.org/plaques/43801",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 43801 (blue plaque, erected 2013). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10776,7 +11731,13 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Kenny Wheeler",
         "inscription_or_summary": "Kenny Wheeler Jazz trumpeter and composer, lived here 1972-2014. One of the most influential jazz musicians of the late 20th Century.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": 1972,
+          "basis": "The inscription says Kenny Wheeler lived here from 1972 to 2014.",
+          "source": "https://openplaques.org/plaques/43802",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 43802 (blue plaque, erected 2015). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10823,7 +11784,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Jammer",
         "inscription_or_summary": "Jammer British Grime pioneer, MC, and Producer grew up here. Best known for being a member of Boy Better Know and a former member of Nasty Crew. Lord of the M.I.C.S. was founded in the basement of this house in 2003.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription says he grew up here, with no year; 2003 dates Lord of the M.I.C.S., not when he came.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 54399 (blue plaque, erected 2019). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10864,7 +11830,12 @@
         "scheme_or_authority": "Waltham Forest Council blue plaques",
         "subject": "Dawn Butler",
         "inscription_or_summary": "Dawn Butler. Member of Parliament for Brent made history as the first ever female MP of Afro-Caribbean origin to serve as a UK Government Minister. Trade unionist and anti-racist campaigner. Daughter of Windrush. Was raised here at her father's bakery",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The inscription says she was raised here, with no year.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 55547 (blue plaque). Wording as recorded by the sources.",
       "confidence": "high for plaque/address, high for coordinate",
@@ -10917,7 +11888,12 @@
         "scheme_or_authority": "Waltham Abbey Town Council blue plaques",
         "subject": "John Foxe",
         "inscription_or_summary": "Hereabouts stood the house of John Foxe 1516 - 1587 Renowned author of the Book Of Martyrs He baptised children here in 1564 and was father to Samuel Foxe of Warlies",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The sources show John Foxe here by 1564 but give no year he moved in.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "OpenPlaques plaque 65874 (blue plaque). Wording as recorded by the sources. Sources give different house numbers on Sewardstone Road (2 and 7), so no number is shown and the point is approximate.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -10970,7 +11946,12 @@
         "scheme_or_authority": "Richard III Society plaques",
         "subject": "Margaret of York",
         "inscription_or_summary": "A plaque at the Town Hall marks the 500th anniversary of the death of Margaret of York.",
-        "public_location": true
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "The plaque marks the 500th anniversary of her death (put up in 2003); no source dates her connection with the town.",
+          "verifiedOn": "2026-12-25"
+        }
       },
       "notes": "A summary: the exact wording is not quoted.",
       "confidence": "high for plaque/address, approximate for coordinate",
@@ -11387,7 +12368,6 @@
   "link_titles": {
     "http://www.thejoyofshards.co.uk/london/hitch/": "Alfred Hitchcock mosaics, Leytonstone, London",
     "https://blog.rowleygallery.co.uk/tag/epping-forest-veteran-tree-trail/": "Epping Forest Veteran Tree Trail – Frames of Reference",
-    "https://christianheritage.info/places/united-kingdom/essex/epping-forest/monument-outdoor/john-foxe-house": "John Foxe House – Our Christian Heritage",
     "https://efht.org.uk/discover-epping-forest/about-the-forest/": "About the Forest - Epping Forest Heritage Trust",
     "https://efht.org.uk/discover-epping-forest/about-the-forest/into-the-trees-dominant-species-and-notable-specimens/": "Into the Trees: Dominant Species and Notable Specimens",
     "https://efht.org.uk/discover-epping-forest/about-the-forest/retreats-lodges-and-shelters-recreation-in-epping-forest/": "Retreats, Lodges and Shelters: Recreation in Epping Forest",
@@ -11399,7 +12379,6 @@
     "https://efht.org.uk/epping-forest-history-and-heritage/": "Epping Forest history and heritage - Epping Forest Heritage Trust",
     "https://efht.org.uk/faq-things-you-can-do-or-not-do-in-epping-forest/": "FAQ-things you can do or not do in Epping Forest",
     "https://efht.org.uk/muslim-hikers-walk-in-epping-forest/": "Muslim Hikers Walk in Epping Forest - Epping Forest Heritage Trust",
-    "https://en.wikipedia.org/wiki/Alfred_Hitchcock": "Alfred Hitchcock - Wikipedia",
     "https://en.wikipedia.org/wiki/Ambresbury_Banks": "Ambresbury Banks - Wikipedia",
     "https://en.wikipedia.org/wiki/Anti-Air_War_Memorial": "Anti-Air War Memorial - Wikipedia",
     "https://en.wikipedia.org/wiki/Babes_in_the_Wood_murders_%28Epping_Forest%29": "Babes in the Wood murders (Epping Forest) - Wikipedia",
@@ -11411,7 +12390,6 @@
     "https://en.wikipedia.org/wiki/Essex_Wives": "Essex Wives - Wikipedia",
     "https://en.wikipedia.org/wiki/Holy_Innocents_Church%2C_High_Beach": "Holy Innocents Church, High Beach - Wikipedia",
     "https://en.wikipedia.org/wiki/Jack_Rann": "Jack Rann - Wikipedia",
-    "https://en.wikipedia.org/wiki/Kenny_Clare": "Kenny Clare - Wikipedia",
     "https://en.wikipedia.org/wiki/Leytonstone": "Leytonstone - Wikipedia",
     "https://en.wikipedia.org/wiki/Leytonstone_tube_station": "Leytonstone tube station - Wikipedia",
     "https://en.wikipedia.org/wiki/List_of_unsolved_murders_in_the_United_Kingdom_%281990s%29": "List of unsolved murders in the United Kingdom (1990s) - Wikipedia",
@@ -11420,11 +12398,10 @@
     "https://en.wikipedia.org/wiki/Millican_Dalton": "Millican Dalton - Wikipedia",
     "https://en.wikipedia.org/wiki/Muriel_Lester": "Muriel Lester - Wikipedia",
     "https://en.wikipedia.org/wiki/Queen_Elizabeth%27s_Hunting_Lodge": "Queen Elizabeth's Hunting Lodge - Wikipedia",
-    "https://en.wikipedia.org/wiki/Sir_Edward_Buxton,_2nd_Baronet": "Sir Edward Buxton, 2nd Baronet - Wikipedia",
     "https://en.wikipedia.org/wiki/Theydon_Bois": "Theydon Bois - Wikipedia",
     "https://en.wikipedia.org/wiki/Tom_King_%28highwayman%29": "Tom King (highwayman) - Wikipedia",
     "https://en.wikipedia.org/wiki/Turpin%27s_Cave": "Turpin's Cave - Wikipedia",
-    "https://en.wikipedia.org/wiki/Waltham_Abbey_Town_Hall": "Waltham Abbey Town Hall - Wikipedia",
+    "https://en.wikipedia.org/wiki/James_Pound": "James Pound - Wikipedia",
     "https://en.wikipedia.org/wiki/Wanstead": "Wanstead - Wikipedia",
     "https://en.wikipedia.org/wiki/Wanstead_Flats": "Wanstead Flats - Wikipedia",
     "https://en.wikipedia.org/wiki/Wanstead_Park": "Wanstead Park - Wikipedia",
@@ -11433,16 +12410,11 @@
     "https://essex.muddystilettos.co.uk/things-to-do/film-tv/film-and-tv-shows-that-were-filmed-in-essex/": "Film and TV shows filmed in Essex | Muddy Stilettos",
     "https://free-4883429.webadorsite.com/4-chingford-town-and-epping-forest": "4. CHINGFORD TOWN and EPPING FOREST.……………………………………………………………. | Keep Discovering East London",
     "https://gazetteer.org.uk/place/Queen_Elizabeth%27s_Hunting_Lodge%2C_Essex_304004": "Queen Elizabeth's Hunting Lodge, Essex | Gazetteer of British Place Names",
-    "https://historicengland.org.uk/listing/the-list/list-entry/1386803": "Essex County Cricket Pavilion, listing 1386803 - Historic England",
     "https://latitude.to/articles-by-country/gb/united-kingdom/134295/loughton-camp": "GPS coordinates of Loughton Camp, United Kingdom. Latitude: 51.6588 Longitude: 0.0492",
     "https://livinglondonhistory.com/queen-elizabeths-hunting-lodge-in-epping/": "Queen Elizabeth's Hunting Lodge In Epping Forest - Living London History",
     "https://londonist.com/london/great-outdoors/epping-forest-walk": "14 Alternative Sites To Visit In Epping Forest | Londonist",
     "https://news.cityoflondon.gov.uk/kings-tree-planted-in-epping-forest-to-mark-coronation/": "King’s tree planted in Epping Forest to mark Coronation",
     "https://openplaques.org/people/25510": "Millican Dalton - OpenPlaques",
-    "https://openplaques.org/plaques/10440": "Alan King plaque - OpenPlaques",
-    "https://openplaques.org/plaques/11180": "West Ham parish boundary stone plaque - OpenPlaques",
-    "https://openplaques.org/plaques/12256": "Harry Beck blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/163": "Sol Plaatje blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1915": "José Collins blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1916": "William Wymark Jacobs blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1919": "William Addison blue plaque - OpenPlaques",
@@ -11464,57 +12436,19 @@
     "https://openplaques.org/plaques/1935": "Ron Greenwood blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1936": "Everard Calthrop blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1937": "Gladys Mills blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/30506": "Dave Shepherd blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/30585": "Grey plaque № 30585 - OpenPlaques",
     "https://openplaques.org/plaques/39116": "Essex Way green plaque - OpenPlaques",
-    "https://openplaques.org/plaques/39549": "Luigi Manze blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40276": "Ruth Rendell blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/40506": "Kenny Clare blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40608": "Freddy Randall blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/40630": "Stuart Freeborn blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40978": "Henry Doubleday blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40979": "Lucien Pissarro blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/40980": "Winston Churchill blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41028": "The Ancient House restoration plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41030": "Jones's Butchers Shop plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41041": "National Spiritualist Church blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41051": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41052": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41100": "Mary Fletcher black plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41101": "Thomas Fowell Buxton and Edward Buxton black plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41151": "Laurence Cunningham blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41296": "Walthamstow strawberry tree plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41334": "Hoe Street V1 flying bomb plaque - OpenPlaques",
-    "https://openplaques.org/plaques/41379": "Pete Curran MP plaque - OpenPlaques",
-    "https://openplaques.org/plaques/4250": "Alfred Hitchcock blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/42747": "Precision Film Studio blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/42748": "Cunard and Broadwest Film Studio plaque - OpenPlaques",
     "https://openplaques.org/plaques/43722": "The Silley Family blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/43736": "Jackie Free blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/43738": "The Pastures plaque - OpenPlaques",
-    "https://openplaques.org/plaques/43800": "Damon Albarn blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/43801": "David Bailey blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/43802": "Kenny Wheeler blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/43807": "Bearmans and Frank Bearman blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/43866": "John Kemp Starley blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/43888": "Winns Terrace blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/44031": "William Morris Hall blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/48760": "Madge Gill blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/50762": "A. S. Jasper blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/508": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/50889": "William Maynard brass plaque - OpenPlaques",
-    "https://openplaques.org/plaques/51721": "Beryl Swain blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/53205": "William Dawson and The Loughton Club blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/53391": "William Arthur Shadbolt, Sydney John Lee, and Edward Manning marble plaque - OpenPlaques",
     "https://openplaques.org/plaques/53439": "Joseph Clegg and Water tower, Epping blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/54058": "Joan Littlewood and East 15 Acting School blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/54185": "Barbara Harmer blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/54186": "Oriolet Fruitarian Hospital and Josiah Oldfield black plaque - OpenPlaques",
-    "https://openplaques.org/plaques/54399": "Jammer blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/54409": "George Alfred Busby blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/54586": "Laurence Cunningham bronze plaque - OpenPlaques",
-    "https://openplaques.org/plaques/54694": "Courtenay Warner, John Shaw Jr., and St-Peter-In-The-Forest blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/55547": "Dawn Butler blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/55696": "Donald W Gillingham blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/55697": "Len Murray, Baron Murray of Epping Forest blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/55698": "Rowland Hill blue plaque - OpenPlaques",
@@ -11536,18 +12470,146 @@
     "https://openplaques.org/plaques/55894": "Thomas John Barnardo black plaque - OpenPlaques",
     "https://openplaques.org/plaques/55895": "Charles Herbert Bressey black plaque - OpenPlaques",
     "https://openplaques.org/plaques/55897": "Blue plaque № 55897 - OpenPlaques",
+    "https://openplaques.org/plaques/8299": "Fire Station, Chingford blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/8811": "Hugh Cairns blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/9464": "Royal Gunpowder Mills, Waltham Abbey red plaque - OpenPlaques",
+    "https://prod.british-history.ac.uk/node/32947": "British History Online: Victoria County History of Essex, vol. 2",
+    "https://redanianintelligence.com/2022/04/20/filming-of-the-witcher-season-3-continues-in-epping-forest/": "Filming of The Witcher Season 3 continues in Epping forest - Redanian Intelligence",
+    "https://secretldn.com/the-witcher-filming-locations/": "The Witcher Filming Locations To Visit Just Outside Of London",
+    "https://thecinemaholic.com/where-wake-up-dead-man-a-knives-out-mystery-filmed/": "Where Was Wake Up Dead Man: A Knives Out Mystery Filmed?",
+    "https://thecrimeportal.co.uk/15-patricia-lee-parsons-terry-gooderham-maxine-arnold/": "Patricia Lee Parsons, Terry Gooderham & Maxine Arnold — Case 015 | The Crime Portal",
+    "https://thelittlehouseofhorrors.com/epping-forest/": "Epping Forest - The Little House of Horrors",
+    "https://thelostbyway.com/2015/06/punk-history-of-epping-forest.html": "Punk history of Epping Forest - the lost byway",
+    "https://thelostbyway.com/2017/05/along-loughton-brook-kates-cellar-epping-forest.html": "Along the Loughton Brook through Kate's Cellar - Epping Forest - the lost byway",
+    "https://thelostbyway.com/2020/01/second-world-war-buildings-wanstead-flats.html": "Second World War Buildings on Wanstead Flats - the lost byway",
+    "https://thelostbyway.com/2021/05/ghosts-of-epping-forest.html": "Ghosts of Epping Forest - the lost byway",
+    "https://thelostbyway.com/tag/epping-forest-walks": "epping forest walks Archives - the lost byway",
+    "https://theretrospectors.com/on-this-day-epping-forest-opens-up/": "Epping Forest Opens Up - The Retrospectors",
+    "https://treecouncil.org.uk/guidance-resources/ancient-tree-inventory/": "Ancient Tree Inventory - The Tree Council",
+    "https://wikishire.co.uk/wiki/Loughton": "Loughton - Wikishire",
+    "https://www.ancientandsacredtrees.org/post/growing-up-in-epping-forest-part-2-from-forest-to-jungle-and-back": "Growing up in Epping Forest Part 2 From forest to jungle and back!",
+    "https://www.ancienttreeforum.co.uk/wp-content/uploads/2019/07/EFVTTtext_v1_July-2019.pdf": "Epping Forest Veteran Tree Trail",
+    "https://www.ancienttreeforum.org.uk/ancient-trees/ancient-tree-sites-to-visit/veteran-tree-trails/epping-forest/": "Epping Forest | Ancient Tree Forum",
+    "https://www.benjaminmurphy.uk/2026/05/12/epping-forest-historic-milestones-restored/": "Epping Forest: Historic Milestones Restored – Benjamin Murphy",
+    "https://www.buckhursthillpc.gov.uk/our-community/heritage-locations/": "Heritage Locations | Buckhurst Hill Parish Council",
+    "https://www.buckhursthillsearch.com/buckhurst-hill-facts.php": "Buckhurst Hill Facts",
+    "https://www.businesswire-essex.co.uk/essex-church-lands-starring-role-in-new-knives-out-film/": "Essex church lands starring role in new Knives Out film | Business Wire Essex",
+    "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/apply-for-a-licence-in-epping-forest/filming-and-photography-in-epping-forest": "Filming and photography in Epping Forest - City of London",
+    "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/where-to-go-in-epping-forest/loughton-camp": "Loughton Camp - City of London",
+    "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/where-to-go-in-epping-forest/queen-elizabeths-hunting-lodge": "Queen Elizabeth's Hunting Lodge - City of London",
+    "https://www.closedpubs.co.uk/essex/epping_wakearms.html": "Wake Arms, Epping",
+    "https://www.cntraveller.com/article/where-was-wake-up-dead-man-a-knives-out-mystery-filmed": "Where was Knives Out filmed? From England's Epping Forest to New York State's Cold Spring | CN Traveller",
+    "https://www.coppedhalltrust.org.uk/about?catid=21&id=98&view=article": "Copped Hall Trust: Elizabethan history",
+    "https://www.coppedhalltrust.org.uk/services?catid=29&id=268&view=article": "Copped Hall Trust: A Midsummer Night's Dream",
+    "https://www.countingtoten.co.uk/2024/09/where-in-essex-has-been-tv-film-location.html": "Lights, Camera, Essex! Discovering Where In Essex Has Featured In TV and Film - Counting To Ten",
+    "https://www.dualshockers.com/the-witcher-season-3-filming-locations/": "The Witcher Season 3: All Filming Locations",
+    "https://www.efcv.co.uk/fl/fl-sp20.pdf": "Forest Leaves: Spring 2020",
+    "https://www.efcv.co.uk/tk/tk-sp16.php": "Epping Forest Conservation Volunteers - Task List for February to May 2016",
+    "https://www.efcv.co.uk/tk/tk-sp20.php": "Epping Forest Conservation Volunteers - Task List for February to May 2020",
+    "https://www.elliewilsonmusic.co.uk/news-1/2019/7/7/epping-forest-sanctuary-and-scars": "Epping Forest: Sanctuary and Scars — Ellie Wilson",
+    "https://www.eppingforestdc.gov.uk/historic-posts-given-listed-buildings-status/": "Historic posts given listed buildings status - Epping Forest District Council",
+    "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx": "Blue Plaques | Epping Town Council",
+    "https://www.essexfieldclub.org.uk/archivetext.php/s/184/o/0018": "Essex Field Club Newsletter No. 45, September 2004",
+    "https://www.filmhub.co.uk/locations/17069/debden-house-and-camp-site": "Debden House and Camp Site | FilmHub",
+    "https://www.flickr.com/photos/loughtonkid/12249996186": "Monty Python & The Holy Grail filming location, Epping Forest | Flickr",
+    "https://www.geograph.org.uk/photo/2119586": "Kings Oak, High Beach © Stephen McKay cc-by-sa/2.0 :: Geograph Britain and Ireland",
+    "https://www.geograph.org.uk/photo/7550665": "Connaught Water, Epping Forest © Chris Allen :: Geograph Britain and Ireland",
+    "https://www.hauntedrooms.co.uk/epping-forest-essex": "Epping Forest: Ghosts, History and How to Visit | Haunted Rooms",
+    "https://www.historichouses.org/house/copped-hall/history/": "Copped Hall – Historic Houses",
+    "https://www.houseandgarden.co.uk/article/knives-out-filming-locations-wake-up-dead-man": "Knives Out filming locations: Where was Wake Up Dead Man: A Knives Out Mystery filmed? | House & Garden",
+    "https://www.ianvisits.co.uk/articles/exhibition-charts-the-city-of-london-ended-up-owning-epping-forest-88561/": "Exhibition charts how the City of London ended up owning Epping Forest",
+    "https://www.london-walking-tours.co.uk/london-history/dick-turpin.htm": "The Legend of Dick Turpin",
+    "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf": "Loughton Town Council: blue plaque list Aug 2026",
+    "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)",
+    "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)",
+    "https://www.megalithic.co.uk/article.php?sid=12253": "High Beach Artificial Mound, Essex | Megalithic Portal",
+    "https://www.megalithic.co.uk/article.php?sid=4681": "Ambresbury Banks Hillfort, Essex | Megalithic Portal",
+    "https://www.megalithic.co.uk/article.php?sid=4689": "Loughton Camp Hillfort, Essex | Megalithic Portal",
+    "https://www.oldcopper.org/about_us/wartime_memories.php": "Wartime memories - Oldcopper.org",
+    "https://www.openstreetmap.org/way/449928714": "Way: ‪Loughton Lodge‬ (‪449928714‬) | OpenStreetMap",
+    "https://www.openstreetmap.org/way/863515003": "Way: ‪Saint Margaret's Hospital‬ (‪863515003‬) | OpenStreetMap",
+    "https://www.podpage.com/haunted-history-chronicles/blog/the-ghosts-of-epping-forest/": "The Ghosts of Epping Forest",
+    "https://www.primetimer.com/features/where-was-wake-up-dead-man-a-knives-out-mystery-filmed-all-filming-locations-revealed": "Wake Up Dead Man: A Knives Out Mystery",
+    "https://www.pubology.co.uk/pubs/1327.html": "Royal Forest Hotel: London Pubology",
+    "https://www.ramblers.org.uk/go-walking/group-walks/epping-forest-history-nature-views": "EPPING FOREST - HISTORY, NATURE & VIEWS - Ramblers",
+    "https://www.remotelondon.com/centenary-walk-manor-park-to-chingford/": "Exploring the Centenary Walk, Manor Park to Chingford",
+    "https://www.standard.co.uk/homesandproperty/celebrity-homes/sir-rod-stewart-essex-mansion-up-for-sale-double-price-b1193323.html": "Sir Rod Stewart's former Essex mansion is up for sale for more than double the price he sold it for | The Standard",
+    "https://www.standard.co.uk/hp/front/net-closes-in-on-crossbow-killer-after-17-years-7201990.html": "Net closes in on crossbow killer after 17 years | London Evening Standard | The Standard",
+    "https://www.stoneacre.co.uk/blog/top-5-haunted-roads-in-the-uk": "Top 5 Haunted Roads in the UK - Stoneacre Motor Group",
+    "https://www.thebhs.org/publications/the-herpetological-bulletin/issue-number-17-autumn-1986/2253-hb017-08/file": "Notes on the Reptiles and Amphibians of Epping Forest, Past, Present and Future",
+    "https://www.theguardian.com/media/1999/jun/12/tvandradio.television": "Murder most solid | Culture | The Guardian",
+    "https://www.theguardian.com/uk-news/from-the-archive-blog/2014/oct/23/harry-roberts-police-killer-timeline-1966": "Harry Roberts: how the police killer was captured - timeline | Police | The Guardian",
+    "https://www.thetrainline.com/en-us/via/europe/uk/knives-out-3-filming-locations-in-london-and-how-to-visit-by-train": "Knives Out 3 cast, release date & filming locations in London | Trainline",
+    "https://www.visiteppingforest.org/downloads/dmsimgs/The_Essex_Way_Map_1013212272.pdf": "The Essex Way",
+    "https://www.visiteppingforest.org/explore/notable-churches": "Notable churches - Visit Epping Forest",
+    "https://www.visiteppingforest.org/information/product-catch-all/dick-turpin-p1687711": "Dick Turpin - Blue Plaque in EPPING, Epping Forest - Visit Epping Forest",
+    "https://www.visiteppingforest.org/information/product-catch-all/famous-people-p1417171": "Famous People - Blue Plaque in Epping Forest - Visit Epping Forest",
+    "https://www.visiteppingforest.org/information/product-catch-all/the-favourite-connections-to-epping-forest-p1685261": "The Favourite - connections to Epping Forest - Towns & Villages in Epping Forest - Visit Epping Forest",
+    "https://www.visiteppingforest.org/inspire/film-and-tv": "Film & TV - Visit Epping Forest",
+    "https://www.visiteppingforest.org/things-to-do/ambresbury-banks-iron-age-hill-fort-p2244431": "Ambresbury Banks Iron Age Hill Fort - Castle / Fort in Epping, Epping Forest - Visit Epping Forest",
+    "https://www.visiteppingforest.org/things-to-do/loughton-camp-iron-age-hill-fort-p2244441": "Loughton Camp Iron Age Hill Fort - Castle / Fort in Loughton, Epping Forest - Visit Epping Forest",
+    "https://www.visiteppingforest.org/things-to-do/queen-elizabeths-hunting-lodge-p1763291": "Queen Elizabeth's Hunting Lodge - Historic Site in Chingford, Epping Forest - Visit Epping Forest",
+    "https://www.visiteppingforest.org/town-and-villages/towns": "Towns - Visit Epping Forest",
+    "https://www.visiteppingforest.org/visitor-information": "Welcome to Epping Forest - Visit Epping Forest",
+    "https://www.visitessex.com/explore/famous-people": "Famous People - Visit Essex",
+    "https://www.wansteadwildlife.org.uk/index.php/en/general-articles-and-wildlife-news/437-balloon-tethers-or-fence-posts": "Balloon tethers...or fence posts?",
+    "https://christianheritage.info/places/united-kingdom/essex/epping-forest/monument-outdoor/john-foxe-house": "John Foxe House – Our Christian Heritage",
+    "https://en.wikipedia.org/wiki/Alfred_Hitchcock": "Alfred Hitchcock - Wikipedia",
+    "https://en.wikipedia.org/wiki/Kenny_Clare": "Kenny Clare - Wikipedia",
+    "https://en.wikipedia.org/wiki/Sir_Edward_Buxton,_2nd_Baronet": "Sir Edward Buxton, 2nd Baronet - Wikipedia",
+    "https://en.wikipedia.org/wiki/Waltham_Abbey_Town_Hall": "Waltham Abbey Town Hall - Wikipedia",
+    "https://historicengland.org.uk/listing/the-list/list-entry/1386803": "Essex County Cricket Pavilion, listing 1386803 - Historic England",
+    "https://openplaques.org/plaques/10440": "Alan King plaque - OpenPlaques",
+    "https://openplaques.org/plaques/11180": "West Ham parish boundary stone plaque - OpenPlaques",
+    "https://openplaques.org/plaques/12256": "Harry Beck blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/163": "Sol Plaatje blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/30506": "Dave Shepherd blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/39549": "Luigi Manze blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/40506": "Kenny Clare blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/40630": "Stuart Freeborn blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41028": "The Ancient House restoration plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41030": "Jones's Butchers Shop plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41041": "National Spiritualist Church blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41051": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41052": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41100": "Mary Fletcher black plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41101": "Thomas Fowell Buxton and Edward Buxton black plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41151": "Laurence Cunningham blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41296": "Walthamstow strawberry tree plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41334": "Hoe Street V1 flying bomb plaque - OpenPlaques",
+    "https://openplaques.org/plaques/41379": "Pete Curran MP plaque - OpenPlaques",
+    "https://openplaques.org/plaques/4250": "Alfred Hitchcock blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/42747": "Precision Film Studio blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/42748": "Cunard and Broadwest Film Studio plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43736": "Jackie Free blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43738": "The Pastures plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43800": "Damon Albarn blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43801": "David Bailey blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43802": "Kenny Wheeler blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43807": "Bearmans and Frank Bearman blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43866": "John Kemp Starley blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/43888": "Winns Terrace blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/44031": "William Morris Hall blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/48760": "Madge Gill blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/50762": "A. S. Jasper blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/508": "Alliott Verdon Roe, Roe I Triplane, and Walthamstow Marshes blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/50889": "William Maynard brass plaque - OpenPlaques",
+    "https://openplaques.org/plaques/51721": "Beryl Swain blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/53391": "William Arthur Shadbolt, Sydney John Lee, and Edward Manning marble plaque - OpenPlaques",
+    "https://openplaques.org/plaques/54399": "Jammer blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/54409": "George Alfred Busby blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/54586": "Laurence Cunningham bronze plaque - OpenPlaques",
+    "https://openplaques.org/plaques/54694": "Courtenay Warner, John Shaw Jr., and St-Peter-In-The-Forest blue plaque - OpenPlaques",
+    "https://openplaques.org/plaques/55547": "Dawn Butler blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/56120": "Small Wonder Records, Bauhaus (band), Crass, The Cure, and 3 others - OpenPlaques",
     "https://openplaques.org/plaques/56633": "Lincoln Rahamut blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/58381": "Fatima Qasmi plaque - OpenPlaques",
     "https://openplaques.org/plaques/58495": "Stanislaw Gerula blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/65874": "John Foxe blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/82537": "Cecil Masey, Theodore Komisarjevsky, and Soho Theatre Walthamstow blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/8299": "Fire Station, Chingford blue plaque - OpenPlaques",
-    "https://openplaques.org/plaques/8811": "Hugh Cairns blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/9117": "Nicholas Wiseman black plaque - OpenPlaques",
     "https://openplaques.org/plaques/9118": "Robert Wigram blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/9121": "Fisher Tench, Thomas Oliver, and The Great House black plaque - OpenPlaques",
-    "https://openplaques.org/plaques/9464": "Royal Gunpowder Mills, Waltham Abbey red plaque - OpenPlaques",
     "https://openplaques.org/plaques/9559": "Frederick Bremer blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/9620": "James Hilton blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/9629": "Old Watch House blue plaque - OpenPlaques",
@@ -11581,24 +12643,6 @@
     "https://openplaques.org/plaques/9675": "Leyton Orient Football Club blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/9679": "Harrow Green ARP depot and Wellington crash plaque - OpenPlaques",
     "https://openplaques.org/plaques/9819": "Ian Dury, Peter Greenaway, Ken Russell, and Peter Blake blue plaque - OpenPlaques",
-    "https://prod.british-history.ac.uk/node/32947": "British History Online: Victoria County History of Essex, vol. 2",
-    "https://redanianintelligence.com/2022/04/20/filming-of-the-witcher-season-3-continues-in-epping-forest/": "Filming of The Witcher Season 3 continues in Epping forest - Redanian Intelligence",
-    "https://secretldn.com/the-witcher-filming-locations/": "The Witcher Filming Locations To Visit Just Outside Of London",
-    "https://thecinemaholic.com/where-wake-up-dead-man-a-knives-out-mystery-filmed/": "Where Was Wake Up Dead Man: A Knives Out Mystery Filmed?",
-    "https://thecrimeportal.co.uk/15-patricia-lee-parsons-terry-gooderham-maxine-arnold/": "Patricia Lee Parsons, Terry Gooderham & Maxine Arnold — Case 015 | The Crime Portal",
-    "https://thelittlehouseofhorrors.com/epping-forest/": "Epping Forest - The Little House of Horrors",
-    "https://thelostbyway.com/2015/06/punk-history-of-epping-forest.html": "Punk history of Epping Forest - the lost byway",
-    "https://thelostbyway.com/2017/05/along-loughton-brook-kates-cellar-epping-forest.html": "Along the Loughton Brook through Kate's Cellar - Epping Forest - the lost byway",
-    "https://thelostbyway.com/2020/01/second-world-war-buildings-wanstead-flats.html": "Second World War Buildings on Wanstead Flats - the lost byway",
-    "https://thelostbyway.com/2021/05/ghosts-of-epping-forest.html": "Ghosts of Epping Forest - the lost byway",
-    "https://thelostbyway.com/tag/epping-forest-walks": "epping forest walks Archives - the lost byway",
-    "https://theretrospectors.com/on-this-day-epping-forest-opens-up/": "Epping Forest Opens Up - The Retrospectors",
-    "https://treecouncil.org.uk/guidance-resources/ancient-tree-inventory/": "Ancient Tree Inventory - The Tree Council",
-    "https://wikishire.co.uk/wiki/Loughton": "Loughton - Wikishire",
-    "https://www.ancientandsacredtrees.org/post/growing-up-in-epping-forest-part-2-from-forest-to-jungle-and-back": "Growing up in Epping Forest Part 2 From forest to jungle and back!",
-    "https://www.ancienttreeforum.co.uk/wp-content/uploads/2019/07/EFVTTtext_v1_July-2019.pdf": "Epping Forest Veteran Tree Trail",
-    "https://www.ancienttreeforum.org.uk/ancient-trees/ancient-tree-sites-to-visit/veteran-tree-trails/epping-forest/": "Epping Forest | Ancient Tree Forum",
-    "https://www.benjaminmurphy.uk/2026/05/12/epping-forest-historic-milestones-restored/": "Epping Forest: Historic Milestones Restored – Benjamin Murphy",
     "https://www.blueplaques.net/show_images.php?search_id=id!1820": "A. V. Roe: photograph - Blue Plaques Places (blueplaques.net)",
     "https://www.blueplaques.net/show_images.php?search_id=id!1821": "Lammas Day 1892: photograph - Blue Plaques Places (blueplaques.net)",
     "https://www.blueplaques.net/show_images.php?search_id=id!1822": "Harry Beck: photograph - Blue Plaques Places (blueplaques.net)",
@@ -11662,68 +12706,7 @@
     "https://www.blueplaques.net/show_images.php?search_id=id!9739": "A. S. Jasper: photograph - Blue Plaques Places (blueplaques.net)",
     "https://www.blueplaques.net/show_images.php?search_id=id!9741": "Beryl Swain: photograph - Blue Plaques Places (blueplaques.net)",
     "https://www.british-history.ac.uk/node/35859": "Leyton: Education and charities | British History Online",
-    "https://www.buckhursthillpc.gov.uk/our-community/heritage-locations/": "Heritage Locations | Buckhurst Hill Parish Council",
-    "https://www.buckhursthillsearch.com/buckhurst-hill-facts.php": "Buckhurst Hill Facts",
-    "https://www.businesswire-essex.co.uk/essex-church-lands-starring-role-in-new-knives-out-film/": "Essex church lands starring role in new Knives Out film | Business Wire Essex",
-    "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/apply-for-a-licence-in-epping-forest/filming-and-photography-in-epping-forest": "Filming and photography in Epping Forest - City of London",
-    "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/where-to-go-in-epping-forest/loughton-camp": "Loughton Camp - City of London",
-    "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/where-to-go-in-epping-forest/queen-elizabeths-hunting-lodge": "Queen Elizabeth's Hunting Lodge - City of London",
-    "https://www.closedpubs.co.uk/essex/epping_wakearms.html": "Wake Arms, Epping",
-    "https://www.cntraveller.com/article/where-was-wake-up-dead-man-a-knives-out-mystery-filmed": "Where was Knives Out filmed? From England's Epping Forest to New York State's Cold Spring | CN Traveller",
-    "https://www.coppedhalltrust.org.uk/about?catid=21&id=98&view=article": "Copped Hall Trust: Elizabethan history",
-    "https://www.coppedhalltrust.org.uk/services?catid=29&id=268&view=article": "Copped Hall Trust: A Midsummer Night's Dream",
-    "https://www.countingtoten.co.uk/2024/09/where-in-essex-has-been-tv-film-location.html": "Lights, Camera, Essex! Discovering Where In Essex Has Featured In TV and Film - Counting To Ten",
-    "https://www.dualshockers.com/the-witcher-season-3-filming-locations/": "The Witcher Season 3: All Filming Locations",
-    "https://www.efcv.co.uk/fl/fl-sp20.pdf": "Forest Leaves: Spring 2020",
-    "https://www.efcv.co.uk/tk/tk-sp16.php": "Epping Forest Conservation Volunteers - Task List for February to May 2016",
-    "https://www.efcv.co.uk/tk/tk-sp20.php": "Epping Forest Conservation Volunteers - Task List for February to May 2020",
-    "https://www.elliewilsonmusic.co.uk/news-1/2019/7/7/epping-forest-sanctuary-and-scars": "Epping Forest: Sanctuary and Scars — Ellie Wilson",
     "https://www.englandfootball.com/articles/2024/Oct/02/viv-anderson-england-first-black-international-story": "Viv Anderson 'proud and privileged' to be England first Black player | England Football",
-    "https://www.eppingforestdc.gov.uk/historic-posts-given-listed-buildings-status/": "Historic posts given listed buildings status - Epping Forest District Council",
-    "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx": "Blue Plaques | Epping Town Council",
-    "https://www.essexfieldclub.org.uk/archivetext.php/s/184/o/0018": "Essex Field Club Newsletter No. 45, September 2004",
-    "https://www.filmhub.co.uk/locations/17069/debden-house-and-camp-site": "Debden House and Camp Site | FilmHub",
-    "https://www.flickr.com/photos/loughtonkid/12249996186": "Monty Python & The Holy Grail filming location, Epping Forest | Flickr",
-    "https://www.geograph.org.uk/photo/2119586": "Kings Oak, High Beach © Stephen McKay cc-by-sa/2.0 :: Geograph Britain and Ireland",
-    "https://www.geograph.org.uk/photo/7550665": "Connaught Water, Epping Forest © Chris Allen :: Geograph Britain and Ireland",
-    "https://www.hauntedrooms.co.uk/epping-forest-essex": "Epping Forest: Ghosts, History and How to Visit | Haunted Rooms",
-    "https://www.historichouses.org/house/copped-hall/history/": "Copped Hall – Historic Houses",
-    "https://www.houseandgarden.co.uk/article/knives-out-filming-locations-wake-up-dead-man": "Knives Out filming locations: Where was Wake Up Dead Man: A Knives Out Mystery filmed? | House & Garden",
-    "https://www.ianvisits.co.uk/articles/exhibition-charts-the-city-of-london-ended-up-owning-epping-forest-88561/": "Exhibition charts how the City of London ended up owning Epping Forest",
-    "https://www.london-walking-tours.co.uk/london-history/dick-turpin.htm": "The Legend of Dick Turpin",
-    "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)",
-    "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)",
-    "https://www.megalithic.co.uk/article.php?sid=12253": "High Beach Artificial Mound, Essex | Megalithic Portal",
-    "https://www.megalithic.co.uk/article.php?sid=4681": "Ambresbury Banks Hillfort, Essex | Megalithic Portal",
-    "https://www.megalithic.co.uk/article.php?sid=4689": "Loughton Camp Hillfort, Essex | Megalithic Portal",
-    "https://www.oldcopper.org/about_us/wartime_memories.php": "Wartime memories - Oldcopper.org",
-    "https://www.openstreetmap.org/way/449928714": "Way: ‪Loughton Lodge‬ (‪449928714‬) | OpenStreetMap",
-    "https://www.openstreetmap.org/way/863515003": "Way: ‪Saint Margaret's Hospital‬ (‪863515003‬) | OpenStreetMap",
-    "https://www.podpage.com/haunted-history-chronicles/blog/the-ghosts-of-epping-forest/": "The Ghosts of Epping Forest",
-    "https://www.primetimer.com/features/where-was-wake-up-dead-man-a-knives-out-mystery-filmed-all-filming-locations-revealed": "Wake Up Dead Man: A Knives Out Mystery",
-    "https://www.pubology.co.uk/pubs/1327.html": "Royal Forest Hotel: London Pubology",
-    "https://www.ramblers.org.uk/go-walking/group-walks/epping-forest-history-nature-views": "EPPING FOREST - HISTORY, NATURE & VIEWS - Ramblers",
-    "https://www.remotelondon.com/centenary-walk-manor-park-to-chingford/": "Exploring the Centenary Walk, Manor Park to Chingford",
-    "https://www.standard.co.uk/homesandproperty/celebrity-homes/sir-rod-stewart-essex-mansion-up-for-sale-double-price-b1193323.html": "Sir Rod Stewart's former Essex mansion is up for sale for more than double the price he sold it for | The Standard",
-    "https://www.standard.co.uk/hp/front/net-closes-in-on-crossbow-killer-after-17-years-7201990.html": "Net closes in on crossbow killer after 17 years | London Evening Standard | The Standard",
-    "https://www.stoneacre.co.uk/blog/top-5-haunted-roads-in-the-uk": "Top 5 Haunted Roads in the UK - Stoneacre Motor Group",
-    "https://www.thebhs.org/publications/the-herpetological-bulletin/issue-number-17-autumn-1986/2253-hb017-08/file": "Notes on the Reptiles and Amphibians of Epping Forest, Past, Present and Future",
-    "https://www.theguardian.com/media/1999/jun/12/tvandradio.television": "Murder most solid | Culture | The Guardian",
-    "https://www.theguardian.com/uk-news/from-the-archive-blog/2014/oct/23/harry-roberts-police-killer-timeline-1966": "Harry Roberts: how the police killer was captured - timeline | Police | The Guardian",
-    "https://www.thetrainline.com/en-us/via/europe/uk/knives-out-3-filming-locations-in-london-and-how-to-visit-by-train": "Knives Out 3 cast, release date & filming locations in London | Trainline",
-    "https://www.visiteppingforest.org/downloads/dmsimgs/The_Essex_Way_Map_1013212272.pdf": "The Essex Way",
-    "https://www.visiteppingforest.org/explore/notable-churches": "Notable churches - Visit Epping Forest",
-    "https://www.visiteppingforest.org/information/product-catch-all/dick-turpin-p1687711": "Dick Turpin - Blue Plaque in EPPING, Epping Forest - Visit Epping Forest",
-    "https://www.visiteppingforest.org/information/product-catch-all/famous-people-p1417171": "Famous People - Blue Plaque in Epping Forest - Visit Epping Forest",
-    "https://www.visiteppingforest.org/information/product-catch-all/the-favourite-connections-to-epping-forest-p1685261": "The Favourite - connections to Epping Forest - Towns & Villages in Epping Forest - Visit Epping Forest",
-    "https://www.visiteppingforest.org/inspire/film-and-tv": "Film & TV - Visit Epping Forest",
-    "https://www.visiteppingforest.org/things-to-do/ambresbury-banks-iron-age-hill-fort-p2244431": "Ambresbury Banks Iron Age Hill Fort - Castle / Fort in Epping, Epping Forest - Visit Epping Forest",
-    "https://www.visiteppingforest.org/things-to-do/loughton-camp-iron-age-hill-fort-p2244441": "Loughton Camp Iron Age Hill Fort - Castle / Fort in Loughton, Epping Forest - Visit Epping Forest",
-    "https://www.visiteppingforest.org/things-to-do/queen-elizabeths-hunting-lodge-p1763291": "Queen Elizabeth's Hunting Lodge - Historic Site in Chingford, Epping Forest - Visit Epping Forest",
-    "https://www.visiteppingforest.org/town-and-villages/towns": "Towns - Visit Epping Forest",
-    "https://www.visiteppingforest.org/visitor-information": "Welcome to Epping Forest - Visit Epping Forest",
-    "https://www.visitessex.com/explore/famous-people": "Famous People - Visit Essex",
-    "https://www.wansteadwildlife.org.uk/index.php/en/general-articles-and-wildlife-news/437-balloon-tethers-or-fence-posts": "Balloon tethers...or fence posts?",
     "https://www.waymarking.com/waymarks/WMP308_Margaret_of_York_Highbridge_Street_Waltham_Abbey_Essex_UK": "Margaret of York - Highbridge Street, Waltham Abbey, Essex, UK - Blue Plaques on Waymarking.com",
     "https://walthamforestecho.co.uk/2021/08/23/dawns-blue-plaque/": "Dawn's blue plaque - Waltham Forest Echo",
     "https://walthamforestecho.co.uk/2024/10/07/historian-says-council-not-interested-in-honouring-waltham-forests-industrial-heritage/": "Historian says council not interested in honouring Waltham Forest's industrial heritage - Waltham Forest Echo",

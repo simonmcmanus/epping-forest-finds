@@ -3,7 +3,7 @@
 // Nearby shows a quiet sunset line in the last two hours of light. Time is controlled with page.clock and the zone is fixed
 // to the Forest's own. The screenshot baselines are written by CI, never by hand.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle } = require("./helpers");
+const { setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -48,6 +48,22 @@ test.describe("Cow card", () => {
     const card = await openCow(page);
     await waitForUiToSettle(page);
     await expect(card).toHaveScreenshot("cow-card-warm-line.png");
+  });
+
+  test("snapshot: cow panel, no serial number", async ({ page }) => {
+    await page.clock.setFixedTime(AFTERNOON("10:00"));
+    await setup(page, "/nearby");
+    // The live feed gives collars a position and a type only.
+    await page.route("**/api/cows**", (route) => route.fulfill({
+      json: { collars: [{ type: "cattle", position: { type: "Point", coordinates: [0.045, 51.665] } }], pastures: [] },
+    }));
+    await page.evaluate(() => refreshCowData({ force: true }));
+    const key = await page.evaluate(() => cowKey(state.cows[0]));
+    await page.evaluate((hash) => { location.hash = hash; }, `cow=${encodeURIComponent(key)}`);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Cow");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("cow-panel-no-serial.png", { fullPage: true });
   });
 });
 
