@@ -65,7 +65,7 @@ long-lived work needs direct coordination. Use Sonnet for judgment and Haiku for
 agent frontmatter sets the normal model and turn budget. Escalate for a concrete unresolved problem.
 
 - `implementer`: a scoped code/test/spec part of the batch; commits locally, never pushes.
-- `data-curator`: place-fact correction in the authoritative data source and regenerated outputs.
+- `data-curator`: place-fact correction in the authoritative data source and regenerated outputs, including each place's sourced `era` (`plaque.era` and top-level `era` in the folklore dataset, `data/landmark-corrections.json` and `data/local-landmarks-historic.geojson` for OSM historic features). An implementer changes how the era is shown (`spec/spec-data-rendering.md`, "Place era badge"), never its facts; `test/era-data.test.js` guards the data's shape.
 - `reviewer`: independent correctness, state-transition regression and test-contract review.
 - Conditional reviewers: `security-reviewer` for auth, endpoints, uploads, private data and privileged
   workflows; `offline-reviewer` for caching, fetch/failure paths, outbox and native parity;
@@ -84,6 +84,10 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   text in `data/**`, or history stated in copy), read-only, checking claims against cited and public
   sources and leaving unconfirmed ones `needs-verification` (locally it can search the web; the
   on-demand CI run has no web tools, so it checks source support and consistency only);
+  `apple-reviewer` for App Store rules on native, permission, account, data, reward and
+  community changes, and as a whole-app readiness audit before a submission, with proposals for Apple
+  features worth adding (the on-demand CI run has no web tools, so it marks guideline claims it cannot
+  read `needs-verification`);
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and

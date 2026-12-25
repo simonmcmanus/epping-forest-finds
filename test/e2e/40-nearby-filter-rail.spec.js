@@ -213,9 +213,16 @@ test.describe("Nearby filter rail", () => {
     await page.evaluate(() => { keepLastPlaceKey = true; selectOverview(); });
     const note = page.locator("#placeDataNote");
     await expect(note).toBeVisible();
+    // A later list refresh redraws the note with a new element, so both boxes are read in one go from the page as it
+    // is drawn: two locator.boundingBox() calls can straddle that redraw and answer null.
     const above = async () => {
-      const [noteBox, railBox] = await Promise.all([note.boundingBox(), rail(page).boundingBox()]);
-      expect(noteBox.y + noteBox.height, "the note sits above the rail").toBeLessThanOrEqual(railBox.y + 0.5);
+      await expect(note).toBeVisible();
+      await expect(rail(page)).toBeVisible();
+      const { noteBottom, railTop } = await page.evaluate(() => ({
+        noteBottom: document.querySelector("#inspectorBody #placeDataNote").getBoundingClientRect().bottom,
+        railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top,
+      }));
+      expect(noteBottom, "the note sits above the rail").toBeLessThanOrEqual(railTop + 0.5);
     };
     await above();
     await icon(page, "nature").click();

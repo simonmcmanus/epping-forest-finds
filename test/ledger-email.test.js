@@ -9,6 +9,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 
 const ledger = require("../scripts/ledger-brevo-send.js");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 
 const nameFor = (d) => `Epping Forest Ledger ${d}`;
 const KEY = "brevo-key-SECRET";
@@ -102,10 +103,9 @@ test("only editions added in the push are selected, not modified or deleted ones
 
 test("the command line selects only added editions from a git name-status file", () => {
   const fs = require("node:fs");
-  const os = require("node:os");
   const path = require("node:path");
   const { spawnSync } = require("node:child_process");
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ledger-")), "status.txt");
+  const file = path.join(makeTempDir("ledger-"), "status.txt");
   fs.writeFileSync(
     file,
     ["A\treports/epping-forest-ledger-2026-11-28.html", "M\treports/epping-forest-ledger-2026-11-21.html", "D\treports/epping-forest-ledger-2026-11-14.html"].join("\n") + "\n"

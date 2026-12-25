@@ -61,7 +61,7 @@
     {
       id: "monarchs", title: "Monarchs",
       purpose: "A portrait-style picture per monarch, used for the royal facts.",
-      whereUsed: "The Monarch box on a town page and the history-by-era card on a tree page. Looked up by the monarch's name as monarch-<name> (js/categories.js, js/inspector.js, js/towns.js).",
+      whereUsed: "The Monarch box on a town page, the history-by-era card on a tree page and the era badge on a place card. Looked up by the monarch's name as monarch-<name> (js/categories.js, js/inspector.js, js/towns.js).",
       dynamicNeedles: ["monarch-"],
     },
     {
@@ -252,6 +252,7 @@
   upload: '<path d="M17.5 18a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.4 9.04 4.5 4.5 0 0 0 7 18"/><path d="M12 12v7m0-7-2.5 2.5M12 12l2.5 2.5"/>',
   sprout: '<path d="M12 21v-9"/><path d="M12 12C12 8 9 6 4 6c0 4 3 6 8 6Z"/><path d="M12 14c0-3 2.5-5 8-5 0 3.5-3 5-8 5Z"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  pinOff: '<path d="M10 20s-5-4.6-5-8.5a5 5 0 0 1 10 0C15 15.4 10 20 10 20Z"/><circle cx="10" cy="11.5" r="1.6"/><circle cx="19" cy="19" r="2" stroke-dasharray="2 2"/>',
   arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
   leaf: '<path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z"/><path d="M5 19c2-5 5-8 9-10"/>',
@@ -272,6 +273,7 @@
     clock: "The Week streak badge and waiting-time notes.",
     upload: "Pending uploads: reports queued while offline.",
     sprout: "Seedling-level and new-contributor messages.",
+    pinOff: "Pin a bit off choice and report: the tree is there but its pin is slightly out.",
     chevron: "Right chevron on rows that open a detail page in Community.",
     arrowUp: "Moving up a level and sort order indicators.",
     edit: "Wrong details: edit a place's hours, phone or website.",
@@ -345,7 +347,8 @@
     { id: "emoji-tick", name: "Tick", glyph: "✓", group: "emoji", source: "js/walks.js", marker: "walk-stop-check", where: "The check on a reached walk stop (walks.js), and the stop numeral drawn on the map (renderer.js). A text mark, not counted by the ratchet." },
     { id: "emoji-close", name: "Close and clear", glyph: "✕", group: "emoji", source: "js/map-search.js", marker: "search-clear", where: "The clear button in the search field (map-search.js) and the dismiss buttons on the compass banner (app.html). The multiplication sign is used for close in onboarding, beta notices and the badge moment. A text mark, not counted by the ratchet." },
   ];
-  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "app.html": 16 };
+  // js/settings.js: the © in the OpenStreetMap credit, which is a legal mark rather than an icon.
+  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "js/settings.js": 1, "app.html": 16 };
 
   return { groups, rules, extraFiles, families, needles, inlineSvgs, excluded, emoji, emojiBudget };
 });
