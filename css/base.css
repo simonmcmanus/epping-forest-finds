@@ -144,6 +144,11 @@
   --tile-press-bg-quiet: #e8efea;
   /* Text and glyphs on a solid fill (--tree-fill, --selected...): white in both themes. */
   --on-fill: #fff;
+  /* The camera and photo screens (css/tree-photos.css) are dark in both themes, as a viewfinder is: no dark override. */
+  --camera-bg: #000;
+  --camera-ink: #fff;
+  --camera-line: rgba(255, 255, 255, 0.7);
+  --camera-scrim: rgba(0, 0, 0, 0.6);
   /* A soft dim behind a brief, full-screen celebration (js/points-hud.js); dark in both themes. */
   --scrim: rgba(23, 34, 30, 0.34);
   /* Forest-tinted card roles (they follow --forest-rgb, so dark retunes them for free). */
