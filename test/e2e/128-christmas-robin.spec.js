@@ -106,6 +106,9 @@ async function expectAtRest(page) {
   await expect.poll(() => page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
 }
 
+// Beside the side panel (the desktop layout), not on the bottom sheet.
+const sideLayout = (page) => page.viewportSize().width > 760;
+
 async function openSettled(page) {
   await open(page, { timers: true });
   await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
@@ -429,10 +432,18 @@ test.describe("with motion", () => {
     await page.click("#nearbyToggle");
     await heldPerformance(page, "christmas-robin-return");
     const [off, swooping, landed] = await birdAt(page, [0, 405, 900]);
-    // From off the left edge, and on screen well before it lands.
-    expect(off.right).toBeLessThanOrEqual(0);
-    expect(swooping.left).toBeGreaterThan(0);
-    expect(swooping.right).toBeLessThan(landed.left - 30);
+    if (sideLayout(page)) {
+      // From off the top right, and on screen well before it lands.
+      expect(off.bottom).toBeLessThanOrEqual(0);
+      expect(off.left).toBeGreaterThanOrEqual(page.viewportSize().width);
+      expect(swooping.top).toBeGreaterThan(0);
+      expect(swooping.bottom).toBeLessThan(landed.bottom - 8);
+    } else {
+      // On the bottom sheet, from off the left edge.
+      expect(off.right).toBeLessThanOrEqual(0);
+      expect(swooping.left).toBeGreaterThan(0);
+      expect(swooping.right).toBeLessThan(landed.left - 30);
+    }
     expect(Math.abs(landed.left - perch.left)).toBeLessThanOrEqual(2);
     expect(Math.abs(landed.top - perch.top)).toBeLessThanOrEqual(2);
     await playPerformance(page);
@@ -440,6 +451,69 @@ test.describe("with motion", () => {
     await expectPerched(page);
     // No second snow or first-visit flight.
     await expect(snow(page)).toHaveCount(0);
+  });
+
+  test("beside the side panel the robin leaves and comes back by the top right, never crossing the map", { tag: "@desktop" }, async ({ page }) => {
+    test.skip(!sideLayout(page), "on the bottom sheet he flies in from the left");
+    await openSettled(page);
+    await holdPerformances(page);
+    const perch = await birdBox(page);
+    const steps = (end) => Array.from({ length: end / 50 + 1 }, (_, i) => i * 50);
+    const leftmost = (path) => Math.min(...path.map((box) => box.left));
+    // 1 is beak to the left, as drawn on the perch; -1 is turned to face right.
+    const facingAt = (time) => page.evaluate((at) => {
+      window.__robinMoving.forEach((a) => { a.currentTime = at; });
+      return new DOMMatrix(getComputedStyle(document.querySelector(".christmas-robin-face")).transform).a;
+    }, time);
+
+    await page.click("#settingsToggle");
+    await heldPerformance(page, "christmas-robin-leave");
+    const away = await birdAt(page, steps(700));
+    expect(leftmost(away)).toBeGreaterThanOrEqual(perch.left - 40);
+    expect(away.at(-1).left).toBeGreaterThan(perch.left + 40);
+    expect(away.at(-1).bottom).toBeLessThanOrEqual(0);
+    expect(await facingAt(500)).toBeCloseTo(-1, 1);
+    await playPerformance(page);
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+
+    await page.click("#nearbyToggle");
+    await heldPerformance(page, "christmas-robin-return");
+    const home = await birdAt(page, steps(900));
+    expect(leftmost(home)).toBeGreaterThanOrEqual(perch.left - 40);
+    expect(home[0].bottom).toBeLessThanOrEqual(0);
+    // Beak first all the way in, so there is no turning round.
+    for (const time of [0, 450, 900]) expect(await facingAt(time)).toBeCloseTo(1, 1);
+    await playPerformance(page);
+    await expectAtRest(page);
+    await expectPerched(page);
+  });
+
+  test("a window narrowed to the bottom sheet while the robin swoops back leaves him perched there", { tag: "@desktop" }, async ({ page }) => {
+    test.skip(!sideLayout(page), "starts beside the side panel");
+    await openSettled(page);
+    const { width, height } = page.viewportSize();
+    await page.click("#settingsToggle");
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+    // The swoop is held once, at its start, so the window is certainly narrowed part way through it.
+    await page.evaluate(() => {
+      document.addEventListener("animationstart", function hold(event) {
+        if (event.animationName !== "christmas-robin-return") return;
+        document.removeEventListener("animationstart", hold, true);
+        window.__robinMoving = document.querySelector(".christmas-robin").getAnimations({ subtree: true });
+        window.__robinMoving.forEach((a) => a.pause());
+        window.__robinHeld = event.animationName;
+      }, true);
+    });
+    await page.click("#nearbyToggle");
+    await heldPerformance(page, "christmas-robin-return");
+
+    await page.setViewportSize({ width: 390, height });
+    await playPerformance(page);
+    await expectAtRest(page);
+    await expectPerched(page);
+    await page.setViewportSize({ width, height });
+    await expectAtRest(page);
+    await expectPerched(page);
   });
 
   test("switching back and forth quickly leaves the robin perched, and it still visits the title", { tag: "@desktop" }, async ({ page }) => {
