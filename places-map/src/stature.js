@@ -15,12 +15,13 @@ function share(ppu, far, town, at, by, least, whole = 1) {
 export const landmark = (ppu, far, town) => share(ppu, far, town, 0.34, 0.66, 0.03);
 /* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
-/* the railway and its trains, down to their real width. With the forest in view (`RAILS`) it is half as wide as it was made, so
-   that it lies among the streets and does not cut through them */
-export const RAILS = 0.5;
-export const line = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058, RAILS);
-/* and its trains there are larger for it, to be seen */
-export const train = (slim) => slim * (1 + 0.36 * smooth(0.45, RAILS, slim));
+/* The railway, down to its real width. With the forest in view it has only so much of the width that it is made with (`rails`, PAINTED) that it
+   is no wider than a main road, and it widens a little until one town is in view */
+export const line = (ppu, far, town, rails) => share(ppu, far, town, 0.45, 1.1, 0.058, rails);
+/* its trains are larger for it there, to be seen */
+export const train = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058, 0.56);
+/* and it is drawn as a map would: all of it with the forest in view, and nothing with one town */
+export const mapped = (ppu, far, town) => 1 - smooth(0, 1, Math.log(Math.max(1, ppu / far)) / Math.log(Math.max(1.5, town / far)));
 /* how far the rest of a town's houses and trees have come up between the first */
 export const fineness = (ppu, far) => smooth(1.4, 2.7, ppu / far);
 /* the few large trees that stand for a wood, until its own come up */
@@ -33,11 +34,15 @@ export const PICTURE = 6.5;
 /* From far off all the land is one painting with the houses, trees and streets on it (painting.js), and the live town that is come nearer
    to begins just as it is there. One for a phone and one for a wider map. `scale`: its own pixels to a map unit. `homes` and `trees`: how
    far apart they are, and so how large. `roads`: the streets are as wide as with this many pixels of the page to a map unit. It is painted as
-   seen from the camera's resting tilt */
+   seen from the camera's resting tilt. `crowns`: how tall the woods' live trees are that stand on it (woods.js), and `rails`: how much of
+   its width the railway has there */
 export const PAINTED = [
-  { name: 'phone', scale: 14, pitch: S.tilt + 0.08, homes: 0.5, trees: 0.5, roads: 6 },
-  { name: 'wide', scale: 20, pitch: S.tilt, homes: 0.38, trees: 0.34, roads: 8.5 },
+  { name: 'phone', scale: 14, pitch: S.tilt + 0.08, homes: 0.5, trees: 0.5, roads: 6, crowns: 2.4, rails: 0.3 },
+  { name: 'wide', scale: 20, pitch: S.tilt, homes: 0.38, trees: 0.34, roads: 8.5, crowns: 2, rails: 0.25 },
 ];
+/* The live trees of the woods are larger than life with all of the forest in view. As it is come nearer to they stay much as large on the
+   screen, until the town's own trees are there, each of which they have become by then */
+export const giants = (ppu, far) => Math.pow(Math.max(1, ppu / far), -0.8);
 
 /* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
    `px`: pixels of the scene to a map unit, `ppu` pixels of the page. A plain screen has no fewer of them than a sharp one has

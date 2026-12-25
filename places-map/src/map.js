@@ -539,12 +539,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* which painting of the land this screen has */
   const like = () => stature.PAINTED[phone() ? 0 : 1];
-  /* how tall the live trees of a town's woods stand from far off, if they are there at all */
-  const crownOf = (t) => (t.near < 0.5 ? stature.treeSize(like().trees) : 0);
+  /* how much of its width the railway has from here */
+  const slimOf = (px) => stature.line(px, far, framed, like().rails);
+  /* how tall the `i`-th live tree of a town stands from far off, if it is there at all */
+  const crownOf = (t, i) => (t.near < 0.5 ? Math.max(t.sketch.trees.wood[i] ? stature.treeSize(like().trees) : 0, t.sketch.trees.tall[i] * like().crowns * stature.giants(ppu, far)) : 0);
   /* what can stand in front of "You" */
   const things = () => [
     ...W.towns.flatMap((t) => t.wood.filter((q) => !q.flat).map((q) => ({ x: q.x, z: q.y, h: () => q.h * q.up * (1 - t.near), w: () => q.w * q.up * (1 - t.near), lift: () => heightOf(t) }))),
-    ...W.towns.flatMap((t) => Array.from(t.sketch.trees.x, (x, i) => ({ x, z: t.sketch.trees.y[i], h: () => crownOf(t), w: () => crownOf(t) * 0.75, lift: () => heightOf(t) }))),
+    ...W.towns.flatMap((t) => Array.from(t.sketch.trees.x, (x, i) => ({ x, z: t.sketch.trees.y[i], h: () => crownOf(t, i), w: () => crownOf(t, i) * 0.75, lift: () => heightOf(t) }))),
     ...W.marks.filter((m) => m.mesh).map((m) => ({
       x: m.stand[0],
       z: m.stand[1],
@@ -558,7 +560,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
   const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest } = {}) => {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
-    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, slim: stature.line(ppu, far, framed) }, put));
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, slim: slimOf(ppu) }, put));
   };
   async function laid(work, colorSpace = T.SRGBColorSpace) {
     let t = null;
@@ -1330,9 +1332,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(c.mesh, op.value > 0);
     }
     if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
-    const slim = stature.line(ppu, far, framed);
-    fleet.place(() => there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(slim));
-    rails.narrow(slim);
+    const slim = slimOf(ppu);
+    fleet.place(() => there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(ppu, far, framed));
+    rails.narrow(slim, stature.mapped(ppu, far, framed));
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
     opacity(over, fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
@@ -1705,7 +1707,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       else t.arrive = Math.min(1, t.arrive + dt / COME);
       t.near = own1 * t.arrive;
       const coarse = 1 - t.near * (1 - (near ? dive.settled : 0));
-      close1.show(t, { there: t.near * Math.min(1, stand), ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: stature.line(ppu, far, framed), like: like() });
+      close1.show(t, { there: t.near * Math.min(1, stand), ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), like: like(), giant: stature.giants(ppu, far) });
       if (t.grazed) t.grazed.near.value = t.near;
       u.grow.value = (near || grown) * coarse * (clear ? 1 : stature.crowns(ppu, far));
       u.keep.value = keep(k);
@@ -2007,7 +2009,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       for (const q of town.wood) if (q.up && !q.flat) look(q, q.x, q.y, q.h);
       const { x: xs, y: ys } = town.sketch.trees;
       for (let i = 0; i < xs.length; i++) {
-        const h = crownOf(town);
+        const h = crownOf(town, i);
         if (h) look((town.leaf ||= { t: town }), xs[i], ys[i], h);
       }
     }

@@ -3,7 +3,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { thin } from './clouds.js';
-import { RAILS } from './stature.js';
 import { smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
@@ -225,30 +224,32 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     return t;
   };
   const slim = { value: 1 };
+  /* how much of it is drawn as on a map, from far off (stature.js) */
+  const mapped = { value: 0 };
   /* `along`: which way its picture is repeated along the line */
   const L = ({ along, ebbs, ...o }) => {
     const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o });
     /* `ebbs`: it goes out of sight on its way into the cloud at the end of its line */
     const before = (s) => {
-      s.uniforms.slim = slim;
+      Object.assign(s.uniforms, { slim, mapped });
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim;')
         .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim;`)
         /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
-      /* From far off a sleeper is less than a pixel. There it is drawn as a map would: fewer and larger ones, across a pale bed, with a
-         bright line for each track. The same line up to the edge, so that it is a railway and no road */
+      /* From far off a sleeper is less than a pixel. There it is drawn as a map would: one calm line of warm grey with a darker edge, a hint of
+         sleepers across it, fewer and larger than they are, and a pale line for each track. The same line up to the edge, so that it is a
+         railway and no road */
       if (along === 'y')
         s.fragmentShader = s.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float slim;')
+          .replace('#include <common>', '#include <common>\nuniform float slim,mapped;')
           .replace('#include <map_fragment>', `#include <map_fragment>
-            float much=smoothstep(.45,${RAILS},slim);
-            if(much>0.){
-              float u=abs(vMapUv.x-.5)*${WIDE.toFixed(1)},v=vMapUv.y*2.;vec2 fw=vec2(fwidth(u),fwidth(v));
-              float tie=smoothstep(.27+fw.y*.6,.27-fw.y*.6,abs(fract(v)-.5))*smoothstep(1.16+fw.x*.6,1.16-fw.x*.6,u);
-              vec3 c=mix(vec3(.3,.262,.21),vec3(.17,.138,.105),tie);
-              c=mix(c,vec3(.62,.62,.58),.7*smoothstep(.09+fw.x*.6,.09-fw.x*.6,abs(u-${lane.toFixed(2)})));
-              diffuseColor.rgb=mix(diffuseColor.rgb,c,.9*much);}`);
+            if(mapped>0.){
+              float u=abs(vMapUv.x-.5)*${WIDE.toFixed(1)},v=vMapUv.y/exp2(floor(.5-log2(slim)))*5.;vec2 fw=vec2(fwidth(u),fwidth(v));
+              float tie=smoothstep(.24+fw.y*.6,.24-fw.y*.6,abs(fract(v)-.5))*smoothstep(1.02+fw.x*.6,1.02-fw.x*.6,u);
+              vec3 c=mix(vec3(.36,.315,.25),vec3(.21,.172,.13),max(tie*.42,.62*smoothstep(1.12-fw.x*.5,1.12+fw.x*.5,u)));
+              c=mix(c,vec3(.6,.58,.52),.42*smoothstep(.1+fw.x*.6,.1-fw.x*.6,abs(u-${lane.toFixed(2)})));
+              diffuseColor.rgb=mix(diffuseColor.rgb,c,.94*mapped);}`);
     };
     m.customProgramCacheKey = () => `line,${along},${!!ebbs},${!!o.vertexColors}`;
     if (ebbs) return thin(m, W, 'mid.xy', before);
@@ -394,9 +395,10 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     fade(v) {
       M.track.opacity = beyond.track.opacity = v;
     },
-    /* the share of its full width that it has, seen from here */
-    narrow(v) {
+    /* the share of its full width that it has, seen from here, and how much of it is drawn as on a map */
+    narrow(v, afar) {
       slim.value = v;
+      mapped.value = afar;
     },
     show(on) {
       for (const q of pieces) q.visible = on;

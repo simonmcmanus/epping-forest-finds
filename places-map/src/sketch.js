@@ -1,5 +1,5 @@
-/* The whole forest from far off: the first trees of every town's woods, its main streets and its land made simpler, and the
-   ground that is built on. What is seen of it is the painting (painting.js): these trees stand live on that, the main streets keep
+/* The whole forest from far off: the first trees of every town's woods with a few of its open land, how tall each stands there
+   (woods.js), its main streets and its land made simpler, and the ground that is built on. What is seen of it is the painting (painting.js): these trees stand live on that, the main streets keep
    other trees off them, and a town whose own file cannot be had has its ground from the rest. scripts/build-places-towns.js cuts it from the towns' own files, and it comes in the bundle.
    Each is a `plan` like one of those files (detail.js), so that both are drawn and painted by the same hands. */
 import { treesOf } from './plan.js';
@@ -36,6 +36,9 @@ function one(all, bytes, at) {
     return (j) => bytes[start + j];
   };
   treesOf(w, Array.from({ length: 2 }, () => column(trees)));
+  /* how tall it is there, against the tallest (`crowns`, stature.js) */
+  w.tall = Float32Array.from({ length: trees }, (_, j) => bytes[at + j] / 160);
+  at += trees;
   const lines = () =>
     Array.from({ length: two() }, () => {
       const kind = bytes[at++];

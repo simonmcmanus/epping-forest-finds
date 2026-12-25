@@ -7,7 +7,7 @@ import { details } from './detail.js';
 import { brushes, ground } from './ground.js';
 import { pictures } from './pictures.js';
 import { lights, nowhere } from './scenery.js';
-import { PAINTED, RAILS, wide } from './stature.js';
+import { PAINTED, wide } from './stature.js';
 import { cnv, distLine, trace } from './util.js';
 import { buildWorld } from './world.js';
 
@@ -75,7 +75,7 @@ export async function painting({ index, base, tile = 660, over = 2 }) {
     const on = (o, v) => o.box[0] < v.box[2] + 1 && o.box[2] > v.box[0] - 1 && o.box[1] < v.box[3] + 1 && o.box[3] > v.box[1] - 1 && o.p.some(([x, y]) => distLine(x, y, v.p) < wide(v.kind, roads) / 2);
     t.plan.shapes = t.plan.shapes.filter((o) => !main.some((v) => on(o, v)));
     await close.build(t, turn);
-    close.show(t, { there: 1, ppu: roads, dpr: 1, lean: 0.55, tall: 1, breeze: false, clump: 1, slim: RAILS, like });
+    close.show(t, { there: 1, ppu: roads, dpr: 1, lean: 0.55, tall: 1, breeze: false, clump: 1, slim: like.rails, like });
     for (const o of Object.values(t.fine)) if (o.isObject3D) o.frustumCulled = false;
     /* a file that small keeps the colour of a roof only half as finely as its shape, so the street and the garden beside it take some of it
        away. It is given that much more here */
