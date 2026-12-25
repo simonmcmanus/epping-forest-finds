@@ -11,6 +11,7 @@
 // the same coin when the same person holds them: a device counts as the account it is linked to, so linking
 // devices later, or a person's second device earning the same thing, never pays one person twice.
 const { readStrict, updateKey, readLatest } = require("./community-store");
+const { canonicalTreeKey } = require("./community-consensus");
 
 const PAID_COINS_KEY = "paid-coins";
 // Data deletion leaves `deleted-coins/<deviceId>` = { at } behind. A rebuild that began before `at`, or within
@@ -66,7 +67,8 @@ async function updateLedger(store, since, build) {
 // Returns the next ledger: every stored entry, with points raised to the computed amount where this recount pays
 // more, plus one entry for each coin not yet in it. Nothing is lowered or removed.
 function mergePaidCoins(stored, paidItems, voterOf) {
-  const next = stored.map((e) => ({ ...e }));
+  // A new tree paid under a zero-padded tag is held under the key it is computed by now, so it is not paid again.
+  const next = stored.map((e) => ({ ...e, k: canonicalTreeKey(e.k) }));
   const byPerson = new Map();
   for (const entry of next) {
     const id = `${voterOf(entry.d)}|${entry.k}`;

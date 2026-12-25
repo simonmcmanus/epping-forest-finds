@@ -58,6 +58,8 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var verifyKey: String? = nil
         /// The nearby card is saying a tree has just been verified.
         var verified: Bool? = nil
+        /// What is told about the place just checked in at, or the tree being stood at; optional so older content still decodes.
+        var story: String? = nil
     }
 
     /// The nearby card's `walkId`; no walk has it.

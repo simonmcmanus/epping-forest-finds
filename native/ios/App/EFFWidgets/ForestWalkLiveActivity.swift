@@ -80,6 +80,7 @@ private struct Words {
     let near: [ForestWalkActivityAttributes.NearbyItem]
     let walk: ForestWalkActivityAttributes.NearbyItem?
     let linkTitle: String?
+    let story: String?
 
     init(_ context: ActivityViewContext<ForestWalkActivityAttributes>) {
         let state = context.state
@@ -91,6 +92,7 @@ private struct Words {
         near = stale ? [] : state.near ?? []
         walk = stale ? nil : state.walk
         linkTitle = stale && state.others != nil ? nil : state.linkTitle
+        story = stale ? nil : state.story
     }
 }
 
@@ -131,40 +133,71 @@ private struct LockScreenCard: View {
             if state.others != nil {
                 NearbyCard(state: state, words: words)
             } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(state.title).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
-                        Spacer()
-                        if let trailing = state.trailing {
-                            Text(trailing).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
-                        }
-                        Coins(text: state.coins).foregroundColor(Palette.ink)
-                        // A finished walk has nothing left to end.
-                        if state.glance?.face != .finished {
-                            EndWalk(walkId: context.attributes.walkId)
-                        }
-                    }
-                    Text(words.headline).font(.headline).foregroundColor(Palette.ink).lineLimit(2)
-                    if !words.detail.isEmpty {
-                        Text(words.detail).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
-                    }
-                    if let caption = state.caption {
-                        Text(caption).font(.footnote).foregroundColor(Palette.green).lineLimit(1)
-                    }
-                    if let title = words.linkTitle, let url = state.linkURL {
-                        Link(title, destination: url).font(.subheadline.weight(.semibold)).foregroundColor(Palette.green)
-                    }
-                    if !state.bars.isEmpty {
-                        Segments(bars: state.bars, current: state.current, done: Palette.green, ahead: Palette.line, here: Palette.muted)
-                            .padding(.top, 4)
-                    }
-                }
-                .padding(16)
+                WalkCard(context: context, words: words)
             }
         }
         .activityBackgroundTint(state.others != nil ? Theme.panel : Palette.surface)
         .activitySystemActionForegroundColor(Palette.ink)
         .widgetURL(state.url)
+    }
+}
+
+/// The walk card. A story is added only as far as it fits the system's 160 pt: two lines, then with the rows closed up
+/// two or one, else not at all.
+private struct WalkCard: View {
+    let context: ActivityViewContext<ForestWalkActivityAttributes>
+    let words: Words
+
+    private var state: ForestWalkActivityAttributes.ContentState { context.state }
+
+    var body: some View {
+        if let story = words.story {
+            ViewThatFits(in: .vertical) {
+                layout(story: story, lines: 2)
+                layout(story: story, lines: 2, tight: true)
+                layout(story: story, lines: 1, tight: true)
+                layout()
+            }
+        } else {
+            layout()
+        }
+    }
+
+    private func layout(story: String? = nil, lines: Int = 0, tight: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: tight ? 0 : 4) {
+            HStack {
+                Text(state.title).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+                Spacer()
+                if let trailing = state.trailing {
+                    Text(trailing).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+                }
+                Coins(text: state.coins).foregroundColor(Palette.ink)
+                // A finished walk has nothing left to end.
+                if state.glance?.face != .finished {
+                    EndWalk(walkId: context.attributes.walkId)
+                }
+            }
+            Text(words.headline).font(.headline).foregroundColor(Palette.ink).lineLimit(story == nil ? 2 : 1)
+            if !words.detail.isEmpty {
+                Text(words.detail).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+            }
+            if let caption = state.caption {
+                Text(caption).font(.footnote).foregroundColor(Palette.green).lineLimit(1)
+            }
+            if let story = story {
+                Text(story).font(.footnote).foregroundColor(Palette.ink)
+                    .lineLimit(lines).fixedSize(horizontal: false, vertical: true)
+            }
+            if let title = words.linkTitle, let url = state.linkURL {
+                Link(title, destination: url).font(.subheadline.weight(.semibold)).foregroundColor(Palette.green)
+            }
+            if !state.bars.isEmpty {
+                Segments(bars: state.bars, current: state.current, done: Palette.green, ahead: Palette.line, here: Palette.muted)
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, tight ? Space.s3 : 16)
     }
 }
 
@@ -426,7 +459,8 @@ private struct EndWalk: View {
 
 /// The nearby lock screen card: the closest find large, then at most one more and the nearest walk on small rows. The
 /// system cuts a card off at 160 pt, so lines do not wrap (bar the waiting sentence), text stops growing early, soonest
-/// when there are rows, and the rows close up when the roomier spacing does not fit.
+/// when there are rows, and the rows close up when the roomier spacing does not fit. At a tree with a story, the story
+/// takes the walk row's place where both do not fit.
 private struct NearbyCard: View {
     let state: ForestWalkActivityAttributes.ContentState
     let words: Words
@@ -437,14 +471,27 @@ private struct NearbyCard: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            layout(gap: Space.s2)
-            layout(gap: Space.s1)
+        Group {
+            if let story = words.story {
+                ViewThatFits(in: .vertical) {
+                    layout(gap: Space.s2, rows: rows, story: story, lines: 2)
+                    layout(gap: Space.s1, rows: rows, story: story, lines: 2)
+                    layout(gap: Space.s1, rows: [], story: story, lines: 2)
+                    layout(gap: Space.s1, rows: [], story: story, lines: 1)
+                    layout(gap: Space.s2, rows: rows)
+                    layout(gap: Space.s1, rows: rows)
+                }
+            } else {
+                ViewThatFits(in: .vertical) {
+                    layout(gap: Space.s2, rows: rows)
+                    layout(gap: Space.s1, rows: rows)
+                }
+            }
         }
         .dynamicTypeSize(...(rows.isEmpty ? DynamicTypeSize.xLarge : .large))
     }
 
-    private func layout(gap: CGFloat) -> some View {
+    private func layout(gap: CGFloat, rows: [ForestWalkActivityAttributes.NearbyItem], story: String? = nil, lines: Int = 0) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(state.title).lineLimit(1)
@@ -456,6 +503,11 @@ private struct NearbyCard: View {
             .font(.caption)
             .foregroundStyle(Theme.muted)
             hero.padding(.top, Space.s1)
+            if let story = story {
+                Text(story).font(.caption).foregroundStyle(Theme.ink)
+                    .lineLimit(lines).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Space.s1)
+            }
             if let title = words.linkTitle, let url = state.linkURL {
                 verify(title, url)
             }
@@ -470,8 +522,9 @@ private struct NearbyCard: View {
             }
         }
         .padding(.horizontal, Space.s4)
-        .padding(.top, Space.s3)
-        .padding(.bottom, rows.isEmpty ? Space.s3 : Space.s1)
+        // A story needs the card's margins as well.
+        .padding(.top, story == nil ? Space.s3 : Space.s2)
+        .padding(.bottom, !rows.isEmpty ? Space.s1 : story == nil ? Space.s3 : Space.s2)
     }
 
     /// The closest find, or why there is none.
