@@ -4222,6 +4222,77 @@
         "distanceToForestBoundaryMetres": 1080.5,
         "distanceLimitFromForestBoundaryMetres": 1166.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/walthamstow-pumphouse-museum",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.034621,
+          51.576759
+        ]
+      },
+      "properties": {
+        "id": "manual/walthamstow-pumphouse-museum",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Walthamstow Pumphouse Museum",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://walthamstowpumphouse.org.uk/",
+        "description": "Transport and local history museum in a Grade II listed pumping station of 1885.",
+        "phone": null,
+        "address": "10 South Access Road, Walthamstow E17 8AX",
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 1756.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/vestry-house-museum",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.012887,
+          51.584058
+        ]
+      },
+      "properties": {
+        "id": "manual/vestry-house-museum",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Vestry House Museum",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://vestryhousemuseum.org.uk/",
+        "description": "Local history museum in a Grade II listed parish workhouse of 1730. Temporarily closed for refurbishment; due to reopen in 2027.",
+        "phone": null,
+        "address": "2 Vestry Road, Walthamstow E17 9NH",
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "openingHours": "Temporarily closed (reopening expected 2027)",
+        "distanceToForestBoundaryMetres": 706.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

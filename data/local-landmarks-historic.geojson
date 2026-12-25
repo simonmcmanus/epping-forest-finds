@@ -3328,6 +3328,182 @@
         "distanceToForestBoundaryMetres": 1181.5,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/king-harold-ii-memorial-stone",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.002821,
+          51.687596
+        ]
+      },
+      "properties": {
+        "id": "manual/king-harold-ii-memorial-stone",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "King Harold II memorial stone",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://en.wikipedia.org/wiki/Waltham_Abbey_Church",
+        "description": "The stone in the churchyard behind Waltham Abbey Church marks the traditional burial place of King Harold II, killed at the Battle of Hastings in 1066.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Essex",
+        "memorial": "stone",
+        "distanceToForestBoundaryMetres": 1256.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-ancient-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.011437,
+          51.58448
+        ]
+      },
+      "properties": {
+        "id": "manual/the-ancient-house",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Ancient House",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1190795",
+        "description": "A 15th-century timber hall house, restored in 1934 and now divided into several homes. Grade II listed.",
+        "phone": null,
+        "address": "2-8 Church Lane, Walthamstow",
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 688.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/monoux-almshouses",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.011735,
+          51.585458
+        ]
+      },
+      "properties": {
+        "id": "manual/monoux-almshouses",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Monoux Almshouses",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1190780",
+        "description": "Almshouses beside St Mary's churchyard founded by George Monoux. The present Grade II building is mainly of the early to mid 18th century, with early 16th-century work.",
+        "phone": null,
+        "address": null,
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 791.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/walthamstow-wetlands-engine-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.054138,
+          51.585482
+        ]
+      },
+      "properties": {
+        "id": "manual/walthamstow-wetlands-engine-house",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Engine House, Walthamstow Wetlands",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.walthamstowwetlands.com/",
+        "description": "The visitor centre of Walthamstow Wetlands, in a pumping station built in 1894. The Wetlands opened to the public in 2017.",
+        "phone": null,
+        "address": "2 Forest Road, London N17 9NH",
+        "area": "Walthamstow, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 2305.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/leytonstone-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.015033,
+          51.571511
+        ]
+      },
+      "properties": {
+        "id": "manual/leytonstone-house",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Leytonstone House",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1065588",
+        "description": "A Grade II house, probably of the 18th century, once the home of Sir Edward North Buxton, and Bethnal Green School from 1868 to 1936.",
+        "phone": null,
+        "address": "3 Hanbury Drive, Leytonstone E11 1GA",
+        "area": "Leytonstone, London Borough of Waltham Forest",
+        "distanceToForestBoundaryMetres": 76.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }
