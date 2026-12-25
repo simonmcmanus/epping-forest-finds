@@ -62,7 +62,8 @@ function lens([w, h, insets]) {
 }
 
 // The walks over the land on one of these screens, as the page shows them there. `go(i)` has the camera at a walk, `stroll(i)` picks it,
-// `after(seconds)` lets time go by, and `drawn()` is what there is to see: the points of its line and its marks, as places on the screen.
+// `after(seconds)` lets time go by, and `drawn()` is what there is to see: the points of its line, and its marks as places on the screen, the
+// badge first, each with how large it is there.
 async function strolling(t, screen) {
   globalThis.document = { createElement: paper };
   globalThis.Image = class { decode() { return Promise.resolve(); } };
@@ -100,8 +101,9 @@ async function strolling(t, screen) {
     const pixel = (2 * Math.tan((cam.fov * Math.PI) / 360)) / h;
     const marks = there.filter((o) => o.isSprite).map((o) => {
       const [x, y] = pr(o.position.x, o.position.y, o.position.z);
-      return [x + ((0.5 - o.center.x) * o.scale.x) / pixel, y - ((0.5 - o.center.y) * o.scale.y) / pixel];
-    });
+      const wide = o.scale.x / pixel;
+      return [x + (0.5 - o.center.x) * wide, y - (0.5 - o.center.y) * wide, wide > 50 ? 56 : w < 800 ? 30 : 26];
+    }).sort((a, b) => b[2] - a[2]);
     return { line, marks };
   };
   return { W, list, clear, pr, look, seen, strolls, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
@@ -156,7 +158,6 @@ test("a walk draws itself from its start to its end, and each stop's pin comes u
 test("the camera has all of a walk in the clear part of the screen with its pins and its badge, none over another, and comes near to it", async (t) => {
   for (const screen of SCREENS) {
     const { W, list, clear, pr, look, seen, stroll, after, drawn, go } = await strolling(t, screen);
-    const [pin, badge] = [screen[0] < 800 ? 30 : 26, 56];
     const whole = seen({});
     for (const i of [0, 1, 2]) {
       const name = `${FEATURED[i]} at ${screen[0]}px`;
@@ -166,10 +167,10 @@ test("the camera has all of a walk in the clear part of the screen with its pins
       const inside = ([x, y], half) => x - half >= clear[0] && y - half >= clear[1] && x + half <= clear[2] && y + half <= clear[3];
       for (const p of landOf(W, list[i])) assert.ok(inside(pr(p[0], 0, p[1]), 6), `${name}: ${p} is out of the picture`);
       const { marks } = drawn();
-      const sizes = marks.map((_, n) => (n < list[i].stops.length ? pin : badge));
+      assert.deepEqual(marks.map(([, , size]) => size), [56, ...list[i].stops.map(() => (screen[0] < 800 ? 30 : 26))], `${name}: its badge and a pin for each stop`);
       marks.forEach((at, n) => {
-        assert.ok(inside(at, sizes[n] / 2), `${name}: mark ${n + 1} at ${at} is out of the picture`);
-        for (let o = 0; o < n; o++) assert.ok(Math.hypot(at[0] - marks[o][0], at[1] - marks[o][1]) >= (sizes[n] + sizes[o]) / 2 - 0.5, `${name}: marks ${o + 1} and ${n + 1} lie over each other`);
+        assert.ok(inside(at, at[2] / 2), `${name}: mark ${n} at ${at} is out of the picture`);
+        for (const [o, other] of marks.slice(0, n).entries()) assert.ok(Math.hypot(at[0] - other[0], at[1] - other[1]) >= (at[2] + other[2]) / 2 - 0.5, `${name}: marks ${o} and ${n} lie over each other`);
       });
       const { dist } = seen(look(i));
       assert.ok(dist < whole.dist / 2.5, `${name}: seen from ${dist}, and all of the forest from ${whole.dist}`);
