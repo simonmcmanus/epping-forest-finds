@@ -339,14 +339,18 @@ test.describe("town sheet and walks", () => {
     await expect.poll(() => page.evaluate(() => history.length)).toBeLessThanOrEqual(before + 1);
   });
 
-  test("choosing a town from the picker leaves one history entry for it, and Back returns to the town before", async ({ page }) => {
+  test("choosing a town from the picker adds one history entry above Places, and Back goes to Places, then the town before", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     const before = await page.evaluate(() => history.length);
     await page.locator("#inspectorTitle .town-sheet-name").click();
     await tapTown(page, "epping");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
     await waitForUiToSettle(page);
-    expect(await page.evaluate(() => history.length), "one entry added for the choice, not a picker entry and a town entry").toBe(before + 1);
+    expect(await page.evaluate(() => history.length), "one entry for Places and one for the town").toBe(before + 2);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town='epping']").first()).toBeVisible();
+    await waitForUiToSettle(page);
     await page.goBack();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
@@ -1032,8 +1036,14 @@ test.describe("town sheet and walks", () => {
     await tapTown(page, "epping");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
     await page.goBack();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await waitForUiToSettle(page);
+    await page.goBack();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    await page.goForward();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await waitForUiToSettle(page);
     await page.goForward();
     await expect(page).toHaveURL(/\/places\/epping\/$/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
@@ -1203,6 +1213,31 @@ test.describe("the towns page", () => {
     await expect(page).toHaveURL(/\/places\/$/);
     await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
   });
+
+  for (const [label, goBack] of [["header Back button", (page) => page.locator("#inspectorBack").click()], ["browser Back", (page) => page.goBack()]]) {
+    test(`Back from a town reached from Nearby through the Places tab returns to Places (${label})`, async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await gotoAndWaitForMap(page, "/nearby");
+      await page.waitForFunction(() => loadedTowns());
+      await waitForUiToSettle(page);
+      await page.locator("#inspector .town-tabs").getByRole("link", { name: "Places" }).click();
+      await expect(page).toHaveURL(/\/places\/$/);
+      await page.locator("[data-forest-town='leytonstone']").first().click();
+      await expect(page).toHaveURL(/\/places\/leytonstone\/$/);
+      await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+      await waitForUiToSettle(page);
+      await goBack(page);
+      await expect(page).toHaveURL(/\/places\/$/);
+      await expect(page.locator("[data-forest-town='leytonstone']").first()).toBeVisible();
+      await expect(page.locator("body")).toHaveClass(/town-choosing/);
+      // And Back again is the Nearby the reader started on.
+      await waitForUiToSettle(page);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/nearby$/);
+      await expect(page.locator("body")).not.toHaveClass(/town-choosing/);
+    });
+  }
 
   test("Back from a town opened by a deep link falls back to /places/", async ({ page }) => {
     await skipOnboarding(page);
