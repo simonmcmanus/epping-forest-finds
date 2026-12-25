@@ -47,11 +47,11 @@ jobs:
       - name: Bundle the client and sync it into the projects
         working-directory: native
         run: npm run sync:www && npx cap sync android
-      - name: Build the debug APK
+      - name: Test the shared core and build the debug APK
         working-directory: native/android
         env:
           NATIVE_BUILD_NUMBER: ${{ github.run_number }}
-        run: ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon :core:test assembleDebug
       - name: Name the APK for download
         run: |
           version=$(node -p "require('./native/package.json').version")

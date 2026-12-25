@@ -1,4 +1,6 @@
 include ':app'
+// Plain Java rules shared by the Android app and, later, the Wear OS app.
+include ':core'
 include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 

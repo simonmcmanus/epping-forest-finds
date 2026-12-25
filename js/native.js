@@ -251,7 +251,7 @@
     events.forEach((type) => window.addEventListener(type, unlock, true));
   }
 
-  // The home/lock screen widget (spec/spec-native.md "iPhone widgets"): the iPhone app's own ForestWidget plugin, else null.
+  // The home/lock screen widget (spec/spec-native.md "iPhone widgets"): the iPhone or Android app's own ForestWidget plugin, else null.
   function widgetBridge(ForestWidget) {
     return {
       // Resolves to whether the widget took it. Never throws: a widget problem is not the reader's.
@@ -1001,9 +1001,12 @@
   const SIGN_PATH_PATTERN = /^\/sign\/([^/]+)\/?$/;
 
   function openLinkPath(raw) {
+    const text = String(raw);
+    // An older Android WebView finds no host in an app scheme's address, so its own links are parsed as http ones.
+    const scheme = text.slice(0, AUTH_LINK_PROTOCOL.length + 2).toLowerCase() === `${AUTH_LINK_PROTOCOL}//`;
     let url;
-    try { url = new URL(String(raw)); } catch { return null; }
-    const own = url.protocol === AUTH_LINK_PROTOCOL && url.hostname === OPEN_LINK_HOST;
+    try { url = new URL(scheme ? `http:${text.slice(AUTH_LINK_PROTOCOL.length)}` : text); } catch { return null; }
+    const own = scheme && url.hostname === OPEN_LINK_HOST;
     const web = url.protocol === "https:" && url.hostname === WEB_LINK_HOST;
     if ((!own && !web) || url.port || url.username || url.password) return null;
     const sign = SIGN_PATH_PATTERN.exec(url.pathname);
@@ -1060,7 +1063,7 @@
     };
   }
 
-  const openLinks = platform === "ios" && plugins.App && typeof plugins.App.addListener === "function" ? nativeOpenLinks(plugins.App) : null;
+  const openLinks = (platform === "ios" || platform === "android") && plugins.App && typeof plugins.App.addListener === "function" ? nativeOpenLinks(plugins.App) : null;
   // One listener for every link: Capacitor hands a retained cold-launch event to the first listener added only.
   if (plugins.App && typeof plugins.App.addListener === "function" && (openLinks || signIn)) {
     listen(plugins.App, "appUrlOpen", (event) => {
@@ -1119,7 +1122,7 @@
     // False inside the shell: there is no in-app or system compass ask to make there.
     compassNeedsPrompt: !isNative,
     unlockMotionOnFirstGesture,
-    widget: platform === "ios" && plugins.ForestWidget ? widgetBridge(plugins.ForestWidget) : null,
+    widget: (platform === "ios" || platform === "android") && plugins.ForestWidget ? widgetBridge(plugins.ForestWidget) : null,
     // null on the web, where the browser's own deviceorientation events are the only source.
     heading: isNative && plugins.ForestHeading ? nativeHeading(plugins.ForestHeading) : null,
     // null on the web and on Android.
@@ -1143,7 +1146,7 @@
     // The public site, whatever origin this build runs on (a preview or localhost included): what a share points at.
     productionOrigin: PRODUCTION_ORIGIN,
     appInfo,
-    // null outside the iPhone app. subscribe(fn) hands fn each path asked for from outside, the latest waiting one first.
+    // null on the web. subscribe(fn) hands fn each path asked for from outside, the latest waiting one first.
     openLinks: openLinks ? { subscribe: openLinks.subscribe } : null,
     siri: platform === "ios" && plugins.ForestIntents ? nativeSiri(plugins.ForestIntents) : null,
     // null on the web, where the service worker keeps data fresh instead.
