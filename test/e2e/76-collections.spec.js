@@ -168,7 +168,7 @@ test.describe("Plaque collections", () => {
     await writeChecks(page, all.slice(0, -1));
     await confirmPlace(page, all[all.length - 1]);
     await expect(page.getByRole("dialog", { name: "Plaque completist" })).toBeVisible();
-    await expect(page.locator(DIALOG)).toContainText("You've checked every plaque in the Forest.");
+    await expect(page.locator(DIALOG)).toContainText("You've checked every plaque on the map.");
   });
 
   test("a plaque verify marked far, or one still missing, earns no card", async ({ page }) => {
