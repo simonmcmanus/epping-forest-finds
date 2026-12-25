@@ -953,21 +953,45 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     for (let i = 0; i < places.length; i++) [at[i * 2], at[i * 2 + 1]] = xy(places[i][0], places[i][1]);
     return at;
   }
-  const M = new T.Matrix4();
-  function spread(at, out) {
+  const spread = (at, out) => spreads(cam, pinned() ? heightOf(pinned()) : 0)(at, out);
+  /* as one camera has them, with the land this high, whatever that camera does afterwards */
+  function spreads(c, y) {
     const { w, h } = size();
-    const t = pinned();
-    const y = t ? heightOf(t) : 0;
-    const e = M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
-    for (let i = 0; i < at.length; i += 2) {
-      const x = at[i];
-      const z = at[i + 1];
-      const k = e[3] * x + e[7] * y + e[11] * z + e[15];
-      const seen = k > 0 && e[2] * x + e[6] * y + e[10] * z + e[14] <= k;
-      out[i] = seen ? (((e[0] * x + e[4] * y + e[8] * z + e[12]) / k + 1) / 2) * w : NaN;
-      out[i + 1] = seen ? ((1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / k) / 2) * h : NaN;
-    }
-    return out;
+    const e = new T.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements;
+    return (at, out) => {
+      for (let i = 0; i < at.length; i += 2) {
+        const x = at[i];
+        const z = at[i + 1];
+        const k = e[3] * x + e[7] * y + e[11] * z + e[15];
+        const seen = k > 0 && e[2] * x + e[6] * y + e[10] * z + e[14] <= k;
+        out[i] = seen ? (((e[0] * x + e[4] * y + e[8] * z + e[12]) / k + 1) / 2) * w : NaN;
+        out[i + 1] = seen ? ((1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / k) / 2) * h : NaN;
+      }
+      return out;
+    };
+  }
+  /* How a raised town is seen, for how the app groups its pins: `key` says which view it is, `scale` how many pixels a map unit has, `lean`
+     how much of its depth the land keeps as it leans away, `nearer` how many times nearer a reader can still come, `at` the land in the middle */
+  function lensOf(v, m, c, y) {
+    const { x, z, far: off0 } = under0(v);
+    return {
+      key: [v.x, v.z, v.dist, v.yaw, v.pitch, m.x, m.y].map((n) => Math.round(n * 500)).join(),
+      scale: up ? ppuAt(Math.max(4, off0)) : ppuOf(v),
+      lean: Math.sin(v.pitch),
+      nearer: v.dist / nearest0,
+      at: [x, z],
+      spread: spreads(c, y),
+    };
+  }
+  /* the view that a move of the app's own is going to end in, and how many ms away that is: null when there is none, as in the reader's hand */
+  const lastCam = cam.clone();
+  function ahead() {
+    const back = dive.ends;
+    if (!up || !shown || (!flight && !back)) return null;
+    const v = back ? back.view : to;
+    const m = middle();
+    aim(lastCam, v, m);
+    return { ...lensOf(v, m, lastCam, S.lift), left: 1000 * (back ? back.left : flight.secs - flight.t) };
   }
   /* the middle of where these places stand thickest, counting those no further than `r` from it */
   function thickest(on, r) {
@@ -2814,10 +2838,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     place,
     flat,
     spread,
-    /* How the raised town is seen now, for how the app groups thousands of pins: pixels to a map unit, how much of its depth the land
-       keeps as it leans away, how many times nearer a reader can still come, and whether the camera is on its way or in their hand */
+    /* how the raised town is seen now, whether the camera is on its way or in the reader's hand, and how it is going to be seen */
     get lens() {
-      return { scale: ppuNow(), lean: Math.sin(view.pitch), nearer: view.dist / nearest0, moving: grip.busy || !!flight || staging || gliding || eyeNow() !== eye || bound() };
+      const t = pinned();
+      return { ...lensOf(view, off, cam, t ? heightOf(t) : 0), moving: grip.busy || !!flight || staging || gliding || eyeNow() !== eye || bound() };
+    },
+    get ahead() {
+      return ahead();
     },
     /* Where the forest is on the screen now, for the still picture of it (scripts/render-places-map-stills.js): the box its framing
        goes by, without a mouse and with one, and each of these [lon, lat] */

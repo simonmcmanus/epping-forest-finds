@@ -70,7 +70,8 @@ const placesMap3d = {
   // that has just been opened keeps its pin until the town has fallen into the 2D map, and for as long as the town stays up behind
   // its page. `spot`: where that pin is, which stays there when the others drop in round it again. `place`: what is open there, and
   // `behind`: Settings or the like was over it when the pin was last drawn.
-  pinned: false, dropAt: 0, choice: "", old: null, held: false, spot: null, place: null, behind: false,
+  // `fresh`: they have just come (js/renderer.js, crowdMarkers).
+  pinned: false, fresh: false, dropAt: 0, choice: "", old: null, held: false, spot: null, place: null, behind: false,
   // On the way down into the 2D map: { markers }, its own pins. They are not in the picture of it that the land turns into, but
   // come up over that, upright, where it has them; under a town's small buildings only once the 2D map itself is there.
   landing: null,
@@ -445,13 +446,14 @@ function placesMapPinTown(standing) {
     const still = prefersReducedMotion();
     // A chip that is turned on or off brings its own pins and takes its own away (js/renderer.js).
     const chip = on && s.pinned && filterPinTransitionActive();
-    s.old = s.pinned && !still && !chip ? { markers: cloneMarkersForReuse(s.painted), at: performance.now() } : null;
+    // The 2D map that the town comes up out of may have had these pins already: those go as it sets off.
+    const there = on && !standing && s.painted.length > 0 && s.flat === choice;
+    s.old = (s.pinned || there) && !still && !chip ? { markers: cloneMarkersForReuse(s.painted), at: performance.now() } : null;
     if (!at) s.held = s.pinned && s.mode === "falling" && hasRealSelection() && Boolean(state.selected.item && state.selected.item.point);
     // It has been there all along, so it does not fade in at its place on the 2D map.
     if (s.held) state.selectionTransition.startedAt = null;
-    // The 2D map that the town comes up out of may have had these pins already.
-    const there = !standing && s.painted.length > 0 && s.flat === choice;
-    s.dropAt = !on || still || chip || there ? 0 : performance.now() + (standing ? 0 : PLACES_MAP_DROP_LATER_MS);
+    s.dropAt = !on || still || chip ? 0 : performance.now() + (standing ? 0 : PLACES_MAP_DROP_LATER_MS);
+    s.fresh = on && !chip;
     // The filters changed on the way here, for a map that showed none of these pins.
     if (on !== s.pinned) forgetFilterPins();
     s.pinned = on;
