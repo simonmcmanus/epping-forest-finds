@@ -76,7 +76,7 @@ export function woods(file) {
     }
     /* the open land's: those by a road first */
     const lone = [];
-    const open = Array.from({ length: w.n }, (_, i) => i).filter((i) => !w.wood[i]);
+    const open = Array.from({ length: w.n }, (_, i) => i).filter((i) => !w.wood[i] && !w.row[i]);
     const order = open.map((i) => ({ i, x: w.x[i], y: w.y[i], road: byRoad(w.x[i], w.y[i]) })).map((q) => ({ ...q, first: rnd(q.x, q.y) + (q.road ? 0 : 0.6) })).sort((a, b) => a.first - b.first);
     for (const q of order) {
       if (!q.road && parts(q.x, q.y) < 0.52) continue;

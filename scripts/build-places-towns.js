@@ -25,6 +25,8 @@ const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "data/places-map/towns");
 const EXTRA = path.join(ROOT, "places-map/data/osm-towns.json.gz");
 const read = (file) => JSON.parse(fs.readFileSync(path.join(ROOT, "data", file), "utf8"));
+// the rows of trees that people know, tree by tree (scripts/build-tree-rows.js)
+const ROWS = path.join(ROOT, "places-map/data/tree-rows.json");
 
 // ---- the map's own units: a thousandth of a degree of latitude, about 111 m (places-map/src/util.js) ----
 const KX = Math.cos((51.65 * Math.PI) / 180);
@@ -45,6 +47,9 @@ const KIND = { house: 0, shop: 1, works: 2, hall: 3 };
 const SHOPS = path.join(ROOT, "places-map/data/shops.json");
 const SELLS = new Set(["restaurant", "convenience", "deli", "cafe", "pastry", "bakery", "supermarket", "bar", "butcher", "greengrocer", "confectionery", "chemist", "dry_cleaning"]);
 const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
+// How far a tree of a row stands from the middle of the road beside it at least, by the kind of road, and how far from it any other tree does
+const CLEAR = [0.22, 0.165, 0.14, 0.12, 0.085, 0.05];
+const AGAINST = 0.42;
 
 // ---- shapes ----
 const rnd = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
@@ -254,8 +259,9 @@ async function sources() {
   for (const [kind, name, flat] of extra.ways || []) add(kind, name, pairs(flat));
   const trees = fs.readdirSync(path.join(ROOT, "data/trees")).filter((f) => /^chunk-/.test(f)).flatMap((f) => read(`trees/${f}`).trees.map((t) => ({ p: xy([t.location.wgs84.longitude, t.location.wgs84.latitude]), latin: t.latinName || "" })))
     .concat(fs.readdirSync(path.join(ROOT, "data/town-trees")).flatMap((f) => read(`town-trees/${f}`).trees || []).map((t) => ({ p: xy([t.lon, t.lat]), latin: t.species?.latin || "", street: true })));
+  const rows = JSON.parse(fs.readFileSync(ROWS, "utf8")).rows.map((r) => ({ town: r.town, kind: TREES.indexOf(r.kind), p: r.at.map(xy) }));
   const sells = JSON.parse(fs.readFileSync(SHOPS, "utf8")).map(([lon, lat]) => xy([lon / 1e5, lat / 1e5]));
-  shared = { map, ways, areas, trees, sells, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
+  shared = { map, ways, areas, trees, rows, sells, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
   return shared;
 }
 function takeShops() {
@@ -277,7 +283,7 @@ const kindOf = (latin) => {
 
 // ---- one town ----
 async function town(slug) {
-  const { map, ways, areas, trees, buildings, sells } = await sources();
+  const { map, ways, areas, trees, rows, buildings, sells } = await sources();
   const t = map.towns.find((o) => o.slug === slug);
   const i = map.towns.indexOf(t);
   const poly = [];
@@ -416,13 +422,31 @@ async function town(slug) {
     const [c, s, l, w] = [Math.cos(h.an), Math.sin(h.an), h.long / 2, h.short / 2];
     taken.fill([[l, w], [-l, w], [-l, -w], [l, -w]].map(([u, v]) => [h.x + u * c - v * s, h.y + u * s + v * c]));
   }
-  const free = (x, y) => land.at(x, y) && !edge.at(x, y) && !taken.at(x, y);
+  // The rows that people know come first, and nothing takes their place. Each tree stands clear of the road beside it, as wide as that is drawn
+  // with the town in view, and is there from as far off as its place in the row says: every eighth, every fourth, every second, then
+  // the rest, so that a row is evenly spaced at every distance
+  const rowed = rows.filter((r) => r.town === slug).flatMap(({ p, kind }) => {
+    const placed = p.map(([x, y]) => {
+      const s = street(x, y, 0.3, WAYS.service);
+      const clear = s ? CLEAR[s.kind] : 0;
+      return s && s.d < clear ? [s.q[0] + ((x - s.q[0]) * clear) / s.d, s.q[1] + ((y - s.q[1]) * clear) / s.d] : [x, y];
+    });
+    const apart = placed.slice(1).reduce((s, q, k) => s + Math.hypot(q[0] - placed[k][0], q[1] - placed[k][1]), 0) / (placed.length - 1);
+    const middle = placed.length >> 1;
+    return placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ([4, 2, 1].map((n) => n * 2).find((n) => (k - middle) % n === 0) || 1) }));
+  });
+  // no other tree stands in a row or against it, and on a green with rows there are none but those that are known
+  const beside = new Near(0.5);
+  for (const q of rowed) beside.add(q.x, q.y, q);
+  const bare = new Mask(reach);
+  for (const a of fields) if (a.kind === AREAS.green && rowed.some((q) => inPoly(q.x, q.y, a.p))) bare.fill(a.p);
+  const free = (x, y) => land.at(x, y) && !edge.at(x, y) && !taken.at(x, y) && ![...beside.by(x, y, AGAINST)].some((q) => Math.hypot(q.x - x, q.y - y) < AGAINST);
   const known = trees.filter((q) => free(...q.p)).map((q) => ({ x: q.p[0], y: q.p[1], kind: kindOf(q.latin) ?? 1, wood: !!wood.at(...q.p), real: true }));
   const planted = [];
   const mix = new Near(2);
   for (const q of known) mix.add(q.x, q.y, q);
   const like = (x, y, k) => { const l = [...mix.by(x, y, 1)]; return l.length > 5 ? l[Math.floor(k * l.length)].kind : [0, 1, 1, 2, 2, 4, 5][Math.floor(k * 7)]; };
-  const plant = (x, y, kind) => free(x, y) && planted.push({ x, y, kind, wood: !!wood.at(x, y) });
+  const plant = (x, y, kind) => free(x, y) && !bare.at(x, y) && planted.push({ x, y, kind, wood: !!wood.at(x, y) });
   // the woods, filled between the recorded trees
   const STEP = 0.31;
   for (let y = box[1], n = 0; y < box[3]; y += STEP * 0.86, n++)
@@ -468,8 +492,9 @@ async function town(slug) {
     const s = street(q.x, q.y, 1.6, WAYS.tertiary);
     if (s && s.kind > 0) q.gap = Math.min(q.gap, Math.max(q.wood ? 0.3 : 0.6, (s.d * (q.wood ? 1 : 2)) / (q.y > s.q[1] ? 1.9 : 1.1)));
   }
+  all.push(...rowed);
   all.sort((a, b) => b.gap * (b.wood ? 2 : 1) - a.gap * (a.wood ? 2 : 1));
-  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, real: known.length };
+  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, real: known.length + rowed.length };
 }
 
 // ---- the file: a header, then two-byte numbers, then one-byte ones ----
@@ -488,7 +513,7 @@ function pack(d) {
   const metres = (v, k) => Math.max(1, Math.min(255, Math.round(v / METRE / k)));
   const thin = [
     ...d.homes.flatMap((h) => [metres(h.long, 0.5), metres(h.short, 0.5), turn(h.an, Math.PI), gapByte(h.gap), turn(h.from, Math.PI * 2), Math.min(255, Math.round(h.off * 400)), h.kind | (Math.min(7, h.levels || 0) << 2) | ((h.road - 1) << 5)]),
-    ...d.trees.flatMap((q) => [q.kind | (q.wood ? 8 : 0), gapByte(q.gap)]),
+    ...d.trees.flatMap((q) => [q.kind | (q.wood ? 8 : 0) | (q.row ? 16 : 0), gapByte(q.gap)]),
     ...d.shapes.map((o) => o.kind | (Math.min(7, o.levels || 0) << 3)),
     ...d.ways.map((o) => o.kind),
     ...d.areas.map((o) => o.kind),

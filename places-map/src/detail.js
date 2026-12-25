@@ -8,7 +8,7 @@ import { GONE } from './pace.js';
 import { S } from './settings.js';
 import { KINDS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
-import { houseGap, kerb, least, rows, treeGap, treeSize } from './stature.js';
+import { houseGap, kerb, least, rowGap, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
 import { box, clamp, distLine, inPoly, rnd, smooth } from './util.js';
 
@@ -536,8 +536,10 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
     const giants = (t.giants ||= new Map(Array.from(xs, (x, i) => [`${x},${ys[i]}`, tall[i]])));
     for (let i = 0; i < w.n; i++) {
       const [x, y] = [w.x[i], w.y[i]];
-      const k = (w.wood[i] ? 1 : 0.72) * (0.86 + rnd(y, x) * 0.32);
-      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(x + 3, y) * 0.22, gap: w.gap[i], tall: giants.get(`${x},${y}`) || 0 });
+      /* the trees of a row are of one size, and stand upright beside each other */
+      const even = w.row[i] ? 0.25 : 1;
+      const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
+      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
     }
     const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts });
@@ -633,7 +635,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       const one = (n, keys) => ({ n, ...Object.fromEntries(keys.map((k) => [k, new Float32Array(n).fill(0.1)])) });
       const [x, y] = like.c;
       const p = [[x, y], [x + 0.1, y], [x + 0.1, y + 0.1]];
-      const t = { ...like, fine: null, plan: { homes: { ...one(1, ['x', 'y', 'long', 'short', 'an', 'gap', 'from', 'off']), kind: [0], levels: [2], road: [1] }, trees: { ...one(1, ['x', 'y', 'gap']), kind: [0], wood: [0] }, shapes: [{ p, kind: 0, levels: 2 }], ways: [] } };
+      const t = { ...like, fine: null, plan: { homes: { ...one(1, ['x', 'y', 'long', 'short', 'an', 'gap', 'from', 'off']), kind: [0], levels: [2], road: [1] }, trees: { ...one(1, ['x', 'y', 'gap']), kind: [0], wood: [0], row: [0] }, shapes: [{ p, kind: 0, levels: 2 }], ways: [] } };
       await build(t, turn);
       return ['homes', 'large', 'trees', 'lit'].map((k) => t.fine[k]);
     },
@@ -663,6 +665,8 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       u.grow.value = tall * clump;
       u.apart.value = apart;
       u.bulk.value = treeSize(apart);
+      const lined = from(rowGap(like.trees, like.roads), rowGap(treeGap(px, ppu), ppu));
+      u.rowed.value.set(lined, treeSize(lined));
       u.giant.value.set(giant * like.crowns, huge);
       u.lean.value = lean;
       u.sway.value = breeze ? S.sway * (0.8 + 0.4 * u.giant.value.y) : 0;

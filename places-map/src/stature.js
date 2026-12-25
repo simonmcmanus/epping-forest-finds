@@ -50,6 +50,10 @@ export const giants = (ppu, far) => Math.pow(Math.max(1, ppu / far), -0.6);
 export const houseGap = (px, ppu) => clamp(6.6 / px, 0.043, clamp(3.3 / ppu, 0.5, 1));
 export const treeGap = (px, ppu) => clamp(8.2 / px, 0.25, clamp(4.1 / ppu, 0.7, 1.25));
 
+/* The trees of a row along a road stand closer together than others do from near, and are as much smaller, so that it is a row at
+   every distance. `apart`: how far apart the others are */
+export const rowGap = (apart, ppu) => clamp(6 / ppu, 0.158, apart * 1.2);
+
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
 const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
 const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
