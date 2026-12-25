@@ -7348,6 +7348,32 @@ test("without a compass heading the nearby list is ordered by plain distance", (
   assert.equal(app.headsUpSortedEntries(entries), entries, "and the memoized array is handed straight back");
 });
 
+test("turning with a long list shows the same rows as sorting all of it, scoring only the finds close enough to reach them", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.overviewFilters = ["trees"];
+  let seed = 11;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let i = 0; i < 400; i += 1) {
+    app.state.trees.push({ id: `t${i}`, commonName: `Tree ${i}`, ...makePoint(app, (next() - 0.5) * 0.008, (next() - 0.5) * 0.013) });
+  }
+  for (const heading of [0, 90, 200, 315]) {
+    app.state.compassHeading = heading;
+    app.syncNearbyListHeading();
+    const entries = app.overviewItemsForActiveFilter();
+    const origin = app.nearbyOrigin();
+    const full = Array.from(entries, (entry, index) => ({ entry, index, score: app.headsUpScore(entry, origin, app.nearbyListHeading()) }))
+      .sort((a, b) => (a.score - b.score) || (a.index - b.index));
+    withCountedCalls(["headsUpScore"], (counts) => {
+      const sorted = app.headsUpSortedEntries(entries);
+      const rows = (list) => Array.from(list).slice(0, app.state.nearestItemsCount).map((entry) => entry.item.id).join();
+      assert.equal(rows(sorted), rows(full.map((scored) => scored.entry)), `heading ${heading}: the rows of a full sort`);
+      assert.equal(new Set(sorted).size, entries.length, "nothing is lost from the list");
+      assert.ok(counts.headsUpScore < entries.length / 2, `${counts.headsUpScore} of ${entries.length} finds scored`);
+    });
+  }
+});
+
 test("heads-up ordering never mutates the memoized nearby item list the map also reads", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
