@@ -4508,7 +4508,7 @@ test.describe("The 3D Places map, rows of trees", () => {
       const [a, b] = road.map(([lon, lat]) => [(lon - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - lat) * 1000]);
       const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const at = ([x, y]) => [((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / long, ((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / long];
-      const near = placesMap3d.map.woods("theydon-bois").map(({ from, high, tall }) => ({ along: at(from)[0], off: at(from)[1], high, tall })).filter((q) => q.along > -0.1 && q.along < long + 0.1);
+      const near = placesMap3d.map.woods("theydon-bois").map(({ from, high, tall }) => ({ along: at(from)[0], off: at(from)[1], high, tall })).filter((q) => q.along > 0 && q.along < long);
       const beside = near.filter((q) => Math.abs(q.off) < 0.2).sort((p, q) => p.along - q.along);
       return { long, onRoad: beside.filter((q) => Math.abs(q.off) < 0.06).length, against: near.filter((q) => Math.abs(q.off) >= 0.2 && Math.abs(q.off) < 0.45).length, sides: [-1, 1].map((side) => beside.filter((q) => Math.sign(q.off) === side)) };
     }, ends);
