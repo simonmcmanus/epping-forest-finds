@@ -291,6 +291,8 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     documentElement: createElementStub("html"),
     createElement(tag) { const el = createElementStub(); el.tagName = String(tag).toUpperCase(); return el; },
     getElementById(id) {
+      // Present only while up, never part of the page's markup: inventing it would hold every floating card.
+      if (id === "signinFailedNotice") return elements.get(id) || null;
       if (!elements.has(id)) elements.set(id, createElementStub(id));
       if (id === "onboardingOverlay") {
         const overlay = elements.get(id);

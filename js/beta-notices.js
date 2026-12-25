@@ -74,6 +74,8 @@ function showSigninFailedNotice() {
   // A card held back behind the notice (betaWelcomeHoldCard) asks once it has gone.
   const close = () => {
     notice.remove();
+    // A badge or rank card that fell due behind the notice is looked for again.
+    if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
     if (betaWelcomeBlocksCards()) return;
     betaWelcomeReleaseCard();
     // The 3D offer waits behind the notice too; it keeps off a slot the released card has taken.

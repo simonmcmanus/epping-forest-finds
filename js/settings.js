@@ -627,7 +627,7 @@ function settingsFollowAccountFocus(body) {
   body.focusDue = false;
   const account = Native.auth && Native.auth.account;
   const status = document.getElementById("settingsAccountStatus");
-  if (status) status.textContent = control.id !== "settingsSignOut" ? (account ? "" : "Signed out") : `Signed in as ${account ? account.name : ""}`;
+  if (status) status.textContent = control.id !== "settingsSignOut" ? (!account && body.wasSignedIn ? "Signed out" : "") : `Signed in as ${account ? account.name : ""}`;
 }
 
 function settingsClearOfflineNote() {
@@ -640,6 +640,8 @@ function settingsSetAccountBody(body, html) {
   if (body.innerHTML === html) return;
   // A repaint replaces the button the person pressed, so the focus goes on to the control that took its place.
   if (body.contains(document.activeElement)) body.focusDue = true;
+  // "Signed out" is only news to someone who was signed in, including across the repaints of a sign-out.
+  body.wasSignedIn = Boolean(body.querySelector("#settingsSignOut") || (body.focusDue && body.wasSignedIn));
   body.innerHTML = html;
   settingsClearOfflineNote();
   if (body.focusDue) settingsFollowAccountFocus(body);
