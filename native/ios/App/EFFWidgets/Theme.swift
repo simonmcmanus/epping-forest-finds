@@ -19,6 +19,10 @@ enum Theme {
     /// --amber-line: coin and Verify outlines.
     static let amberLine = token(0xd9a21b, 0xd9a21b)
 
+    /// --cta and --cta-ink, the same in light and dark: a primary button's gold fill and its text.
+    static let cta = token(0xe4cc85, 0xe4cc85)
+    static let ctaInk = token(0x000000, 0x000000)
+
     private static func token(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
             let hex = traits.userInterfaceStyle == .dark ? dark : light

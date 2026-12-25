@@ -63,6 +63,7 @@
 		EFF00000000000000000002C /* ForestWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000016 /* ForestWidgetPlugin.swift */; };
 		E5FA00000000000000000016 /* EFFWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000005 /* EFFWidgetBundle.swift */; };
 		E5FA00000000000000000019 /* EFFWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000009 /* EFFWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C11F0000020A0000C11F0000 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000007 /* Theme.swift */; };
 		C11F000002010000C11F0000 /* ClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001010000C11F0000 /* ClipApp.swift */; };
 		C11F000002020000C11F0000 /* ClipRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001020000C11F0000 /* ClipRootView.swift */; };
 		C11F000002030000C11F0000 /* ClipModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001030000C11F0000 /* ClipModel.swift */; };
@@ -741,6 +742,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C11F000002010000C11F0000 /* ClipApp.swift in Sources */,
+				C11F0000020A0000C11F0000 /* Theme.swift in Sources */,
 				C11F000002020000C11F0000 /* ClipRootView.swift in Sources */,
 				C11F000002030000C11F0000 /* ClipModel.swift in Sources */,
 				C11F000002040000C11F0000 /* Invocation.swift in Sources */,
@@ -1061,6 +1063,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Clip/Clip.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -1084,6 +1087,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Clip/Clip.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
