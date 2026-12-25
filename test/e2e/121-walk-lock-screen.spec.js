@@ -57,6 +57,9 @@ async function runInApp(page, { platform = "ios" } = {}) {
           updateNearby: async (options) => log("updateNearby", options),
           stopNearby: async () => log("stopNearby"),
           getNearbyState: async () => ({ active: true, running: true, session: read().calls.filter((call) => call.name === "startNearby").at(-1)?.session }),
+          shareNearby: async (options) => log("shareNearby", options),
+          setDestination: async (options) => log("setDestination", options),
+          clearDestination: async () => log("clearDestination"),
           addListener: (event, handler) => { listeners[event] = handler; },
         },
       },
@@ -109,13 +112,38 @@ async function startFollowing(page) {
 }
 
 test.describe("a walk on the iPhone lock screen", () => {
+  test("while following, the phone is handed what is near for the card and the Watch, and a picked place takes over", async ({ page }) => {
+    await openWalkPage(page);
+    await startFollowing(page);
+    await expect.poll(async () => (await calls(page, "shareNearby")).length).toBeGreaterThan(0);
+    const [{ list, session }] = await calls(page, "shareNearby");
+    expect(session).toBe((await calls(page, "start"))[0].session);
+    expect(list.trees.length + list.places.length).toBeGreaterThan(0);
+    // The walk's own next stop is the walk card's job, not a destination.
+    await page.locator("#inspectorBody .walk-stop-row[data-walk-stop='0']").click();
+    await expect(page.locator(".walk-stop-panel")).toBeVisible();
+    await waitForUiToSettle(page);
+    expect(await calls(page, "setDestination")).toEqual([]);
+
+    await page.evaluate(() => {
+      const tree = state.trees.find((item) => treeIsTagged(item));
+      handleOpenPath(`/nearby#tree=${treeHashKey(tree)}`);
+    });
+    await expect.poll(async () => (await calls(page, "setDestination")).length).toBe(1);
+    await page.evaluate(() => window.__walk.open("eppingforestfinds://end-destination"));
+    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(1);
+    await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+    // The walk stays followed, so the card drops back to it.
+    expect(await calls(page, "stop")).toEqual([]);
+  });
+
   test("the first Start asks once; saying yes follows the walk and the row can turn it off and on", async ({ page }) => {
     await openWalkPage(page);
     await expect(row(page)).toContainText("On your lock screen");
     await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
     await startButton(page).click();
     await expect(sheet(page)).toContainText("See your next stop, how far it is and your coins while your phone is locked.");
-    await expect(sheet(page)).toContainText("Your location is used only on your phone, only while a walk is running. It isn't saved or sent.");
+    await expect(sheet(page)).toContainText("Your location is used only on your phone, while a walk or a place you picked is on your lock screen. It isn't saved, and is sent only if you verify a tree.");
     await sheet(page).getByRole("button", { name: "Show on lock screen" }).click();
     await expect(sheet(page)).toBeHidden();
     await expect(page.locator(".walk-stop-panel")).toBeVisible();

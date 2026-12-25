@@ -1,6 +1,6 @@
 import Foundation
 
-// Test driver for test/nearby-lock-card.test.js: reads {bundle, lists, headings, rows, events} and prints what the lock screen card's rules
+// Test driver for test/nearby-lock-card.test.js: reads {bundle, lists, headings, rows, events, guide} and prints what the lock screen card's rules
 // (native/ios/App/App/ForestNearbyCard.swift) make of each.
 
 struct Input: Codable {
@@ -12,6 +12,17 @@ struct Input: Codable {
     var rows: [String: Rows]
     struct Events: Codable { var nowMs: Double; var places: [ForestNearbyList.Place] }
     var events: Events
+    struct Guide: Codable {
+        struct Words: Codable { var name: String; var tag: String?; var pays: Int?; var arrived: Bool }
+        /// [metres away, ...] one fix after another.
+        var walk: [Double]
+        var words: [String: Words]
+        struct Find: Codable { var name: String; var lat: Double; var lon: Double }
+        struct Near: Codable { var lat: Double; var lon: Double; var reach: Double; var skip: String?; var finds: [Find] }
+        var near: [String: Near]
+        var destination: String
+    }
+    var guide: Guide
 }
 struct Output: Codable {
     struct Heading: Codable { var title: String; var icon: String? }
@@ -20,6 +31,11 @@ struct Output: Codable {
     var empty: [String: ForestNearbyList.Empty] = [:]
     var decoded: [String] = []
     var current: [String] = []
+    struct Words: Codable { var headline: String; var detail: String; var pill: String; var verify: Bool }
+    var arrived: [Bool] = []
+    var words: [String: Words] = [:]
+    var near: [String: String] = [:]
+    var picked = ""
 }
 
 let input = try JSONDecoder().decode(Input.self, from: FileHandle.standardInput.readDataToEndOfFile())
@@ -38,6 +54,24 @@ for (name, asked) in input.rows {
     out.rows[name] = ForestNearbyCard.finds(asked.kinds, atTree: asked.atTree, walk: asked.walk) { $0 }
 }
 out.current = ForestNearbyCard.current(input.events.places, nowMs: input.events.nowMs).map { $0.name }
+var there = false
+for metres in input.guide.walk {
+    there = ForestGuide.arrived(metres: metres, was: there)
+    out.arrived.append(there)
+}
+for (name, asked) in input.guide.words {
+    let words = ForestGuide.words(name: asked.name, tag: asked.tag, pays: asked.pays, arrived: asked.arrived)
+    out.words[name] = Output.Words(headline: words.headline, detail: words.detail, pill: words.pill, verify: words.verify)
+}
+for (name, asked) in input.guide.near {
+    let found = ForestGuide.alsoNear(asked.finds, lat: asked.lat, lon: asked.lon, reach: asked.reach,
+                                     skip: { $0.name == asked.skip }, position: { (lat: $0.lat, lon: $0.lon) })
+    out.near[name] = found?.name ?? ""
+}
+if !input.guide.destination.isEmpty {
+    let picked = try JSONDecoder().decode(ForestDestination.self, from: Data(input.guide.destination.utf8))
+    out.picked = "\(picked.name)|\(picked.tree?.tag ?? "")|\(picked.icon ?? "")|\(picked.path)"
+}
 out.decoded.sort()
 let encoder = JSONEncoder()
 encoder.outputFormatting = [.sortedKeys]

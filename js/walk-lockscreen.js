@@ -104,7 +104,7 @@ function openWalkLockSheet(answer) {
     id: WALK_LOCK_SHEET_ID,
     title: "Follow this walk on your lock screen?",
     body: "See your next stop, how far it is and your coins while your phone is locked.",
-    small: "Your location is used only on your phone, only while a walk is running. It isn't saved or sent.",
+    small: "Your location is used only on your phone, while a walk or a place you picked is on your lock screen. It isn't saved, and is sent only if you verify a tree.",
   }, answer);
 }
 
@@ -152,6 +152,14 @@ function walkLockStop() {
   return plugin ? Promise.resolve(plugin.stop()).catch(() => {}) : Promise.resolve();
 }
 
+// A followed walk's card also has the closest other find, so the phone is handed the list and any picked place.
+function walkLockHandOver() {
+  if (typeof nearbyLockWatch !== "function") return;
+  nearbyLockWatch();
+  nearbyLockSync();
+  destinationLockSync();
+}
+
 /** "Start again": the activity goes, and nothing it checked in can tick the fresh attempt. */
 function walkLockRestart(walkId) {
   const { following } = walkLockStored();
@@ -179,6 +187,7 @@ function walkLockFollow(walk) {
     const current = walkLockStored().following;
     if (!current || current.since !== next.since) return;
     await walkLockPlugin().start({ snapshot: walkSnapshotFor(walk), session: next.since, metresPerMinute: walkingDistanceToMetres(1) });
+    walkLockHandOver();
   }).catch(async (error) => {
     await walkLockAbandon([following, next]);
     walkLockProblem = { walkId: walk.id, reason: error && error.code === "denied" ? "denied" : "failed" };
@@ -271,7 +280,10 @@ async function walkLockMergeOnce() {
   if (finished && screen && screen.walkId === walk.id) setWalkView({ complete: true });
   else if (changed || !active) walkLockRedraw();
   if (finished) finishCompletedWalkRecording(walk);
-  if (active) walkLockSync();
+  if (active) {
+    walkLockSync();
+    walkLockHandOver();
+  }
 }
 
 /** One merge at a time. */
@@ -309,7 +321,9 @@ function walkLockEnd(walkId) {
 }
 
 // The card was tapped: the app opens at that stop or tree, or ends the walk.
-function walkLockOpen({ walkId, treeKey, endWalk, stopIndex = null, checkpoint = null }) {
+function walkLockOpen({ walkId, treeKey, endWalk, endDestination, stopIndex = null, checkpoint = null }) {
+  // "Stop" / "Done" on a picked place's card: the app leaves the place, and the card drops back.
+  if (endDestination) { handleOpenPath(NEARBY_PATH); return; }
   if (endWalk) { walkLockEnd(walkId); return; }
   if (treeKey) { nearbyLockOpenTree(treeKey); return; }
   walkLockWhenReady(() => walkLockMerge().then(() => openWalk(walkId, { stopIndex, checkpoint })));

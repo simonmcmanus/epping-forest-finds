@@ -52,6 +52,9 @@ async function runInApp(page, { platform }) {
           },
           updateNearby: async (options) => log("updateNearby", options),
           stopNearby: async () => log("stopNearby", null, (value) => { value.nearby = { active: false, running: false }; }),
+          shareNearby: async (options) => log("shareNearby", options),
+          setDestination: async (options) => log("setDestination", options),
+          clearDestination: async () => log("clearDestination"),
           getNearbyState: async () => read().nearby,
           getNearbyVerified: async () => ({ records: JSON.parse(sessionStorage.getItem("fake-nearby-verified") || "[]") }),
           ackNearbyVerified: async ({ ids }) => {
@@ -505,6 +508,66 @@ test.describe("nearby trees on the iPhone lock screen", () => {
   });
 });
 
+// A place picked for navigation (spec-native.md "A picked place on the lock screen").
+const destinationSheet = (page) => page.getByRole("dialog", { name: "Show the way on your lock screen?" });
+const pickTree = async (page) => {
+  const key = await page.evaluate((here) => {
+    const tree = state.trees.filter((item) => treeIsTagged(item))
+      .sort((a, b) => distanceMetres(here.latitude, here.longitude, a.latitude, a.longitude) - distanceMetres(here.latitude, here.longitude, b.latitude, b.longitude))[0];
+    return treeHashKey(tree);
+  }, HERE);
+  await page.evaluate((k) => { window.location.hash = `tree=${k}`; }, key);
+  await expect.poll(() => page.evaluate(() => state.selected && state.selected.type)).toBe("tree");
+  return key;
+};
+const lastDestination = async (page) => (await calls(page, "setDestination")).at(-1)?.destination;
+
+test.describe("a picked place on the iPhone lock screen", () => {
+  test("with the nearby card on, the picked tree takes the card over; Stop leaves it and the card drops back", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    const key = await pickTree(page);
+    await expect.poll(async () => (await lastDestination(page))?.path).toBe(`/nearby#tree=${key}`);
+    await expect(destinationSheet(page)).toHaveCount(0);
+    const [{ destination, list }] = await calls(page, "setDestination");
+    // A tagged tree can be verified from the card; it has the app's own tree picture.
+    expect(destination.tree).toMatchObject({ key, coins: expect.any(Number), target: expect.stringMatching(/^tree:/) });
+    expect(destination.since).toBeGreaterThan(0);
+    expect(destination.icon).toBeUndefined();
+    expect(Object.keys(destination).sort()).toEqual(["lat", "lon", "name", "path", "since", "tree"]);
+    expect(list.trees.length).toBeGreaterThan(0);
+
+    await page.evaluate(() => window.__lock.open("eppingforestfinds://end-destination"));
+    await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(1);
+    expect(await calls(page, "stopNearby")).toEqual([]);
+  });
+
+  test("someone never asked is asked when they first pick a place, and yes shows it", async ({ page }) => {
+    await openNearby(page);
+    // Left unanswered: closed by going elsewhere, as if it had not been shown yet.
+    await page.evaluate(() => document.getElementById("nearbyLockSheet")?.remove());
+    await page.evaluate(() => document.querySelectorAll("[inert]").forEach((el) => el.removeAttribute("inert")));
+    await pickTree(page);
+    await expect(destinationSheet(page)).toContainText("See how far it is to the place you picked, and what is near you, while your phone is locked.");
+    await expect(destinationSheet(page)).toContainText("Location stays on for up to 3 hours. The card sends it only when you verify a tree.");
+    expect(await calls(page, "setDestination")).toEqual([]);
+    await destinationSheet(page).getByRole("button", { name: "Show on lock screen" }).click();
+    await expect.poll(async () => (await calls(page, "setDestination")).length).toBe(1);
+    expect((await calls(page, "startNearby")).length).toBe(1);
+  });
+
+  test("a no is respected: nothing is shown and it is not asked again", async ({ page }) => {
+    await openNearby(page);
+    await sheet(page).getByRole("button", { name: "Not now" }).click();
+    await pickTree(page);
+    await waitForUiToSettle(page);
+    await expect(destinationSheet(page)).toHaveCount(0);
+    expect(await calls(page, "setDestination")).toEqual([]);
+  });
+});
+
 const PROBLEMS = {
   denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
   disabled: "Couldn't start. Check that Live Activities are on for Epping Forest Finds in your phone's Settings.",
@@ -527,6 +590,17 @@ test.describe("lock-screen nearby trees snapshots", () => {
     await openNearby(page);
     await expect(sheet(page)).toBeVisible();
     await shoot(page, "nearby-lock-sheet.png");
+  });
+
+  test("snapshot: destination lock screen sheet", async ({ page }) => {
+    await openNearby(page);
+    await page.evaluate(() => {
+      document.getElementById("nearbyLockSheet")?.remove();
+      document.querySelectorAll("[inert]").forEach((el) => el.removeAttribute("inert"));
+    });
+    await pickTree(page);
+    await expect(destinationSheet(page)).toBeVisible();
+    await shoot(page, "destination-lock-sheet.png");
   });
 
   test("snapshot: nearby lock screen switch, off", async ({ page }) => {

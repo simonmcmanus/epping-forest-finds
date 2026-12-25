@@ -82,6 +82,7 @@ private struct Words {
     let linkTitle: String?
     let empty: [String]?
     let story: String?
+    let also: ForestWalkActivityAttributes.NearbyItem?
 
     init(_ context: ActivityViewContext<ForestWalkActivityAttributes>) {
         let state = context.state
@@ -95,6 +96,7 @@ private struct Words {
         linkTitle = stale && state.others != nil ? nil : state.linkTitle
         empty = stale ? nil : state.empty
         story = stale ? nil : state.story
+        also = stale ? nil : state.also
     }
 }
 
@@ -132,7 +134,9 @@ private struct LockScreenCard: View {
         let state = context.state
         let words = Words(context)
         Group {
-            if state.others != nil {
+            if state.pill != nil {
+                DestinationCard(state: state, words: words)
+            } else if state.others != nil {
                 NearbyCard(state: state, words: words)
             } else {
                 WalkCard(context: context, words: words)
@@ -152,12 +156,20 @@ private struct WalkCard: View {
 
     private var state: ForestWalkActivityAttributes.ContentState { context.state }
 
+    /// The "Also near" row is the first thing to give way.
     var body: some View {
         if let story = words.story {
             ViewThatFits(in: .vertical) {
+                layout(story: story, lines: 2, also: words.also)
                 layout(story: story, lines: 2)
                 layout(story: story, lines: 2, tight: true)
                 layout(story: story, lines: 1, tight: true)
+                layout()
+            }
+        } else if words.also != nil {
+            ViewThatFits(in: .vertical) {
+                layout(also: words.also)
+                layout(tight: true, also: words.also)
                 layout()
             }
         } else {
@@ -165,7 +177,8 @@ private struct WalkCard: View {
         }
     }
 
-    private func layout(story: String? = nil, lines: Int = 0, tight: Bool = false) -> some View {
+    private func layout(story: String? = nil, lines: Int = 0, tight: Bool = false,
+                        also: ForestWalkActivityAttributes.NearbyItem? = nil) -> some View {
         VStack(alignment: .leading, spacing: tight ? 0 : 4) {
             HStack {
                 Text(state.title).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
@@ -196,6 +209,10 @@ private struct WalkCard: View {
             if !state.bars.isEmpty {
                 Segments(bars: state.bars, current: state.current, done: Palette.green, ahead: Palette.line, here: Palette.muted)
                     .padding(.top, 4)
+            }
+            if let item = also {
+                Hairline().padding(.top, Space.s2)
+                AlsoNearRow(item: item, prefix: "Also near: ").padding(.top, Space.s2)
             }
         }
         .padding(.horizontal, 16)
@@ -263,6 +280,8 @@ private struct WatchCard: View {
             layout(dial: 40, number: 21, wordAbove: true)
             // Three lines and the footer do not fit a 41 mm card: the word goes beside the distance.
             layout(dial: 40, number: 21, wordAbove: false)
+            // Nor does "Heading to" on a smaller one still.
+            layout(dial: 40, number: 21, wordAbove: false, headed: false)
         }
         .padding(.horizontal, Space.s2)
         .padding(.vertical, Space.s1)
@@ -272,8 +291,11 @@ private struct WatchCard: View {
         .widgetURL(state.url)
     }
 
-    private func layout(dial size: CGFloat, number: CGFloat, wordAbove: Bool) -> some View {
+    private func layout(dial size: CGFloat, number: CGFloat, wordAbove: Bool, headed: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: Space.s1) {
+            if headed, let heading = glance.heading {
+                Text(heading).font(.system(size: 11)).foregroundColor(Palette.watchInk).lineLimit(1)
+            }
             HStack(spacing: Space.s2) {
                 dial.frame(width: 48, height: 48).scaleEffect(size / 48).frame(width: size, height: size)
                 VStack(alignment: .leading, spacing: 0) { lines(number: number, wordAbove: wordAbove) }
@@ -445,17 +467,28 @@ private struct EndWalk: View {
 
     var body: some View {
         if let url = URL(string: "eppingforestfinds://end-walk/\(walkId)") {
-            Link(destination: url) {
-                Text("End walk").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    .padding(.horizontal, Space.s3)
-                    .padding(.vertical, Space.s1)
-                    .overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 1))
-                    .padding(.vertical, Space.s1)
-                    .contentShape(Rectangle())
-            }
-            .padding(.vertical, -Space.s2)
-            .fixedSize()
+            HeaderPill(title: "End walk", url: url)
         }
+    }
+}
+
+/// An outlined capsule link in a card's header row. It and its tap area reach past the text into the card's own spacing,
+/// so the header row is no taller.
+private struct HeaderPill: View {
+    let title: String
+    let url: URL
+
+    var body: some View {
+        Link(destination: url) {
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                .padding(.horizontal, Space.s3)
+                .padding(.vertical, Space.s1)
+                .overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 1))
+                .padding(.vertical, Space.s1)
+                .contentShape(Rectangle())
+        }
+        .padding(.vertical, -Space.s2)
+        .fixedSize()
     }
 }
 
@@ -615,9 +648,20 @@ private struct NearbyCard: View {
         .fixedSize()
     }
 
-    /// Within 10 m of a tree: a button that verifies it there and then, else a link that opens the app at it.
-    @ViewBuilder private func verify(_ fallback: String, _ url: URL) -> some View {
-        let coins = closest?.coins
+    private func verify(_ fallback: String, _ url: URL) -> some View {
+        VerifyCapsule(coins: closest?.coins, fallback: fallback, url: url, tree: state.verifyKey)
+    }
+}
+
+/// Within 10 m of a tree: a button that verifies it there and then, else a link that opens the app at it.
+private struct VerifyCapsule: View {
+    let coins: Int?
+    let fallback: String
+    let url: URL
+    /// The tree's `#tree=` key; nil for the plain link.
+    let tree: String?
+
+    var body: some View {
         let title = coins.map { $0 == 1 ? "Verify the tree to earn a coin" : "Verify the tree to earn \($0) coins" } ?? fallback
         let capsule = Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.rewardInk)
             .lineLimit(1).minimumScaleFactor(0.7)
@@ -626,13 +670,130 @@ private struct NearbyCard: View {
             .padding(.vertical, Space.s2)
             .background(Capsule().fill(Theme.rewardTint))
             .overlay(Capsule().strokeBorder(Theme.amberLine, lineWidth: 1.5))
-        if #available(iOS 17.0, *), let tree = state.verifyKey {
+        if #available(iOS 17.0, *), let tree = tree {
             Button(intent: ForestVerifyTreeIntent(tree: tree)) { capsule }
                 .buttonStyle(.plain)
                 .padding(.top, Space.s2)
         } else {
             Link(destination: url) { capsule }
                 .padding(.top, Space.s2)
+        }
+    }
+}
+
+/// The closest other find, on one line: its picture, name, coin chip and distance.
+private struct AlsoNearRow: View {
+    let item: ForestWalkActivityAttributes.NearbyItem
+    var prefix = ""
+
+    var body: some View {
+        HStack(spacing: Space.s3) {
+            picture.frame(width: 20, height: 20)
+            Text(prefix + (item.tag.map { "\(item.name), tag \($0)" } ?? item.name))
+                .fontWeight(.semibold).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
+            Spacer(minLength: 0)
+            if let coins = item.coins { CoinChip(coins: coins, asset: "Coin") }
+            Text(Format.distance(Double(item.metres))).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
+        }
+        .font(Fonts.detail)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var picture: Picture {
+        if let icon = item.icon { return Picture(path: "icons/\(icon).png", points: 20) }
+        return Picture(asset: "Tree")
+    }
+}
+
+/// A picked place: "Heading to" and Stop, the place with how far it is and whether that is getting closer, then one other
+/// find. Within 10 m: Done, and at a tree that pays, the Verify button. Kept within 160 pt: the "also near" row gives way first.
+private struct DestinationCard: View {
+    let state: ForestWalkActivityAttributes.ContentState
+    let words: Words
+
+    private var place: ForestWalkActivityAttributes.NearbyItem? { state.near?.first }
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            layout(gap: Space.s2, also: words.also)
+            layout(gap: Space.s1, also: words.also)
+            layout(gap: Space.s2, also: nil)
+            layout(gap: Space.s1, also: nil)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.large)
+    }
+
+    private func layout(gap: CGFloat, also: ForestWalkActivityAttributes.NearbyItem?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(state.title).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                StopDestination(title: state.pill ?? "Stop")
+            }
+            HStack(spacing: Space.s3) {
+                picture.frame(width: 36, height: 40)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(words.headline).font(Fonts.heading(18)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    detail
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, gap)
+            .accessibilityElement(children: .combine)
+            if let title = words.linkTitle, let url = state.linkURL {
+                VerifyCapsule(coins: place?.coins, fallback: title, url: url, tree: state.verifyKey)
+            }
+            if let item = also {
+                Text("ALSO NEAR").font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                    .padding(.top, gap)
+                Hairline()
+                AlsoNearRow(item: item).padding(.top, gap)
+            }
+        }
+        .padding(.horizontal, Space.s4)
+        .padding(.vertical, gap == Space.s1 ? Space.s2 : Space.s3)
+    }
+
+    /// "420 m · 5 min" with the walking figure and Warmer or Colder; once there, what to look for.
+    private var detail: some View {
+        HStack(spacing: Space.s2) {
+            if let item = place, !item.here, words.distance != nil {
+                let metres = Double(item.metres)
+                HStack(spacing: Space.s1) {
+                    Walker(asset: "Walker")
+                    Text("\(Format.distance(metres)) · \(Format.walkingTime(metres))").lineLimit(1)
+                }
+                .font(Fonts.strong).foregroundStyle(Theme.forestInk)
+                if let trend = state.glance?.trend {
+                    Text(trend == .warmer ? "Warmer" : "Colder").font(Fonts.strong)
+                        .foregroundStyle(trend == .warmer ? Theme.rewardInk : Theme.ink)
+                        .padding(.horizontal, Space.s2)
+                        .background(Capsule().fill(trend == .warmer ? Theme.rewardTint : Theme.accentSoft))
+                }
+            } else {
+                Text(words.detail).font(Fonts.strong).foregroundStyle(Theme.forestInk)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                if let coins = place?.coins, place?.here == true { CoinChip(coins: coins, asset: "Coin") }
+            }
+        }
+    }
+
+    private var picture: Picture {
+        let grey = words.distance == nil && state.verified != true
+        if let icon = place?.icon { return Picture(path: "icons/\(icon).png", points: 40, grey: grey) }
+        return Picture(asset: "Tree", grey: grey)
+    }
+}
+
+/// "Stop" or "Done" on a picked place's card: opens the app, which leaves the place (as "End walk" does its walk).
+private struct StopDestination: View {
+    let title: String
+
+    var body: some View {
+        if let url = URL(string: "eppingforestfinds://end-destination") {
+            HeaderPill(title: title, url: url)
         }
     }
 }

@@ -64,6 +64,10 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var empty: [String]? = nil
         /// What is told about the place just checked in at, or the tree being stood at; optional so older content still decodes.
         var story: String? = nil
+        /// Set on a picked place's card, which is how that card is told from the others: its button, "Stop" or "Done".
+        var pill: String? = nil
+        /// The closest find that is not where the walk or picked place already points.
+        var also: NearbyItem? = nil
     }
 
     /// The nearby card's `walkId`; no walk has it.
