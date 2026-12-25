@@ -140,9 +140,10 @@ export async function country(scene, aniso, turn) {
   };
 }
 
-/* most herds that can stand on one town: their clearings are drawn by the turf's own shader */
-const MEADOWS = 6;
-/* and most buildings: at night each lights the ground round it */
+/* a town that has no herd (meadows.js) */
+export const nowhere = new T.DataTexture(new Uint8Array(4), 1, 1);
+nowhere.needsUpdate = true;
+/* most buildings of a town: at night each lights the ground round it */
 const LAMPS = 4;
 
 /* Each town's block of land: only wanted in the 3D view. The ground's painting is one picture of all of it
@@ -152,13 +153,15 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
   const sides = new T.MeshLambertMaterial({ map: cliff });
   async function make(t) {
     const turf = new T.MeshLambertMaterial({ map: blank });
-    t.meadows = Array.from({ length: MEADOWS }, () => new T.Vector4());
+    t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: { value: 0 }, of: '' };
     t.lamps = Array.from({ length: LAMPS }, () => new T.Vector4());
     t.feet = Array.from({ length: LAMPS }, () => new T.Vector4());
     t.own = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 } };
     turf.onBeforeCompile = (s) => {
       s.uniforms.grain = { value: grain };
-      s.uniforms.meadow = { value: t.meadows };
+      s.uniforms.grazed = t.grazed.map;
+      s.uniforms.grazedBox = t.grazed.box;
+      s.uniforms.grazedNear = t.grazed.near;
       s.uniforms.lamp = { value: t.lamps };
       s.uniforms.foot = { value: t.feet };
       s.uniforms.sharp = sharp.map;
@@ -172,7 +175,7 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near;uniform float share,ownShare,nearShare;uniform vec4 ownBox,nearBox,meadow[${MEADOWS}],lamp[${LAMPS}],foot[${LAMPS}];`,
+          `#include <common>\nuniform sampler2D grain,sharp,own,near,grazed;uniform float share,ownShare,nearShare,grazedNear;uniform vec4 ownBox,nearBox,grazedBox,lamp[${LAMPS}],foot[${LAMPS}];`,
         )
         .replace(
           '#include <emissivemap_fragment>',
@@ -192,11 +195,9 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
             turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);}
           diffuseColor*=turf;
           vec2 gq=vMapUv*vec2(${GW.toFixed(1)},${GH.toFixed(1)});
-          for(int i=0;i<${MEADOWS};i++){vec4 m=meadow[i];if(m.w<=0.)continue;
-            vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.85;
-            float t=clamp((length(d)/m.z-.45)/.55,0.,1.),a=m.w*(t<.7?mix(.95,.7,t/.7):mix(.7,0.,(t-.7)/.3));
-            vec3 k=mix(vec3(.69,.804,.424),vec3(.643,.776,.4),min(1.,t/.7));
-            diffuseColor.rgb=pow(mix(pow(diffuseColor.rgb,vec3(1./2.2)),k,a),vec3(2.2));}
+          /* the pastures the herds are in, a fresher green than the ground round them */
+          float graze=texture2D(grazed,(vec2(gq.x+${PAD[0].toFixed(1)},${PAD[3].toFixed(1)}-gq.y)-grazedBox.xy)*grazedBox.zw).r*mix(.8,.4,grazedNear);
+          diffuseColor.rgb=pow(mix(pow(diffuseColor.rgb,vec3(1./2.2)),vec3(.69,.804,.424),graze),vec3(2.2));
           /* the shadow at the foot of a building, which goes and shrinks with it */
           for(int i=0;i<${LAMPS};i++){vec4 m=foot[i];if(m.w<=0.)continue;
             vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x-m.z*.3,${PAD[3].toFixed(1)}-gq.y-m.y);d.y/=.5;
@@ -211,8 +212,6 @@ export function lands({ groups, blank, sharp, near, cliff, grain, turn }) {
     groups[t.i].add(t.mesh);
     await turn();
 
-    /* none of its cows' clearings is there yet */
-    for (const m of t.meadows) m.set(0, 0, 1, 0);
     t.laid = true;
     await turn();
   }
@@ -244,10 +243,10 @@ export function standing(t, { W, art, sizes, group, night }) {
 
 const blob = new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
 const shade = new T.MeshBasicMaterial({ color: '#12261a', transparent: true, opacity: 0.3, depthWrite: false });
-/* one herd, in its clearing. `there` is how much of it is there, 0 to 1 */
+/* one herd, in its pasture. `there` is how much of it is there, 0 to 1 */
 export function pasture(h, { art, group, night }) {
   h.H = COW;
-  h.life = herdLife(h, rnd, 24, S.cows);
+  h.life = herdLife(h, rnd);
   h.there = 0;
   h.mesh = cutouts(
     art.texture('cows'),

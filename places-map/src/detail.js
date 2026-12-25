@@ -103,7 +103,7 @@ function homesMaterial(uniforms) {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 spot,how,look;uniform float gap,herd,bed;uniform vec3 row;uniform vec4 edge,meadow[6];
+        attribute vec4 spot,how,look;uniform float gap,bed;uniform vec3 row;uniform vec4 edge;
         varying vec3 tint;varying vec3 face;varying float roofed;
         ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}
         vec3 stretched;float tallness;mat2 turned;`)
@@ -111,8 +111,6 @@ function homesMaterial(uniforms) {
         float there=smoothstep(gap,gap*1.18,how.y);
         /* the railway is wider from far off than it is, and the houses beside it wait until it has drawn in */
         there*=smoothstep(bed,bed+.12,fract(look.w)*4.);
-        /* from far off one is as large as a few of them, and would stand in the way of the cows */
-        for(int i=0;i<6;i++)if(meadow[i].w>0.)there*=mix(1.,smoothstep(.6,.8,distance(spot.xy,meadow[i].xy)/meadow[i].z),herd);
         float L=max(spot.z,row.x),D=max(spot.w,min(row.y,L));
         float flat1=step(1.5,look.y);
         tallness=look.z*max(1.,D/spot.w*.85);
@@ -428,13 +426,13 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
       items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.86 + rnd(x + 3, y) * 0.22, gap: w.gap[i] });
       if (i % 250 === 249) await turn();
     }
-    const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, spread: t.meadows });
+    const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, grazed: t.grazed });
     trees.renderOrder = 2;
     /* the wind and a shove go through them as through the trees round its landmarks */
     for (const k of ['time', 'kick', 'amp', 'from', 'dim']) trees.material.uniforms[k] = t.uniforms[0][k];
     return trees;
   }
-  const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, herd: { value: 1 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, meadow: { value: t.meadows }, dusk });
+  const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, dusk });
   function add(t, parts) {
     const sphere = new T.Sphere(new T.Vector3(t.c[0], 1, t.c[1]), t.reach + 4);
     for (const o of parts) {
@@ -513,7 +511,6 @@ export function details({ art, groups, routes, base, night, dusk, turn }) {
       const apart = from(treeGap(px, ppu), first ? FIRST.trees : 0);
       const { shared } = t;
       shared.gap.value = gap;
-      shared.herd.value = 1 - there;
       shared.bed.value = BED * slim + gap * 0.25;
       shared.row.value.set(...least(gap), rows(gap));
       shared.edge.value.set(kerb(ppu, 1), kerb(ppu, 2), kerb(ppu, 3), kerb(ppu, 4));

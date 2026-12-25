@@ -1,88 +1,88 @@
-/* The forest's longhorns: where they are, and how they potter about. */
+/* The forest's longhorns: which of them belong together, and how they potter about. */
 import FIELDS from '../data/grazing-areas.json';
-import { clamp } from './util.js';
-/* A herd is a group of real collars on or just beside the map (15 units is about 1.6 km). With no collar there, the
-   known grazing areas are used, as scenery only. */
-export function herds(seen, { xy, towns, townOf, distLine }) {
-  const place = (c, n, real) => {
-    let town = townOf(c);
-    if (!town) {
-      let b = 1e9;
-      for (const t of towns) {
-        const d = distLine(...c, t.poly, true);
-        if (d < b) {
-          b = d;
-          town = t;
-        }
-      }
-      if (b > 15) return null;
-    }
-    return { c, n, town, serials: real || [] };
-  };
-  const group = [];
+import { MORE, ROAM, close } from './meadows.js';
+import { view } from './field.js';
+import { box, clamp, distLine, inPoly, lerp, smooth, xy } from './util.js';
+
+/* a collar this near to a pasture is in it: 300 m */
+const BESIDE = 2.7;
+/* most cows that are drawn of a herd, and as many as stand on a pasture as scenery */
+const MOST = 12;
+const SCENE = 6;
+
+/* the outlines of the pastures the app knows of (GeoJSON), in map units */
+function rings(pastures) {
+  const all = (pastures || []).flatMap(({ geometry: g } = {}) => (g?.type === 'Polygon' ? [g.coordinates[0]] : g?.type === 'MultiPolygon' ? g.coordinates.map((p) => p[0]) : []));
+  return (all.length ? all : FIELDS).filter((r) => r?.length > 3).map((r) => r.map((q) => xy(...q)));
+}
+/* on their way about they may come this much nearer to each other than they were put, and in a fright */
+const [WALKING, RUNNING] = [0.85, 0.6];
+/* A herd is the collars in one pasture: a collar that is in none is not shown. With no collar at all the pastures have cows as
+   scenery only, which open nothing */
+export function herds(seen, pastures) {
+  const list = rings(pastures).map((ring) => ({ ring, cows: [], serials: [] }));
   for (const cow of seen) {
-    const p = xy(cow.lon, cow.lat),
-      g = group.find((g) => Math.hypot(g.c[0] - p[0], g.c[1] - p[1]) < 6);
-    if (g) {
-      g.n++;
-      g.serials.push(cow.serial);
-      g.c = [g.c[0] + (p[0] - g.c[0]) / g.n, g.c[1] + (p[1] - g.c[1]) / g.n];
-    } else group.push({ c: p, n: 1, serials: [cow.serial] });
+    const p = xy(cow.lon, cow.lat);
+    const off = ({ ring }) => (inPoly(...p, ring) ? 0 : distLine(...p, ring, true));
+    const [d, h] = list.reduce((best, o) => (off(o) < best[0] ? [off(o), o] : best), [BESIDE, null]);
+    if (!h || d >= BESIDE) continue;
+    h.cows.push(p);
+    h.serials.push(cow.serial);
   }
-  let out = group.map((g) => place(g.c, g.n, g.serials)).filter(Boolean);
-  if (!out.length)
-    out = FIELDS.map((r) => {
-      const p = r.map((q) => xy(...q));
-      return place([p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length], 6);
-    }).filter(Boolean);
-  return out.map((h) => ({ ...h, R: clamp(1.7 + Math.sqrt(h.n) * 0.55, 2.4, 4.2) }));
+  return list
+    .filter((h) => h.cows.length || !seen.length)
+    .map((h) => {
+      const b = box(h.ring);
+      const c = h.cows.length ? [0, 1].map((k) => h.cows.reduce((s, q) => s + q[k], 0) / h.cows.length) : [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+      return { ...h, c, cows: h.cows.slice(0, MOST), n: Math.min(MOST, h.cows.length || SCENE) };
+    });
 }
 /* what would make the herds stand somewhere else: used to tell whether the map has to be laid out again */
 export const herdKey = (list) =>
   list
-    .map((h) => [h.town.slug, h.serials.length ? 'real' : 'field', Math.min(9, h.n), Math.round(h.c[0] / 3), Math.round(h.c[1] / 3)].join())
+    .map((h) => [h.serials.length ? 'real' : 'field', h.n, ...box(h.ring).map((v) => v.toFixed(1)), Math.round(h.c[0] * 2), Math.round(h.c[1] * 2)].join())
     .sort()
     .join('|');
-/* one herd's daily business: the first `shown` of a herd of up to `max`. ok(x,y) says whether a cow may stand there */
-export function herdLife(h, rnd, max, shown) {
-  const cows = [];
-  const free = (x, y, me) => h.ok(x, y) && !cows.some((o) => o !== me && Math.hypot(o.x - x, (o.y - y) * 1.4) < 2);
-  const clear = (c, x, y) => [0.15, 0.3, 0.45, 0.6, 0.75, 0.9].every((u) => h.ok(c.x + (x - c.x) * u, c.y + (y - c.y) * u));
-  const pick = (me, far) => {
-    for (let i = 0; i < 14; i++) {
-      const a = Math.random() * 7,
-        r = Math.sqrt(Math.random()) * far,
-        x = h.q[0] + Math.cos(a) * r,
-        y = h.q[1] + Math.sin(a) * r * 0.8;
-      if (free(x, y, me) && (!me || clear(me, x, y))) return [x, y];
+/* Once all of a herd is there it draws in round its middle as each cow is drawn smaller still, so that from near they stand
+   closer together. `size` is how large they are drawn against from far off */
+const drawnIn = (size) => clamp(size / MORE.at(-1), 0.3, 1);
+
+/* One herd's daily business. `h` has its place (meadows.js): `spots` for its cows, and ok(x, y), whether one may stand there */
+export function herdLife(h, rnd) {
+  const v = (x, y) => view(x, y);
+  const pace = 0.45 + 0.55 * h.size;
+  const cows = h.spots.map(({ at: [x, y], share }, i) => ({
+    x,
+    y,
+    /* where she is drawn, and where she comes back to */
+    q: [x, y],
+    home: [x, y],
+    /* she is there from this size down */
+    share,
+    to: null,
+    do: 'graze',
+    left: 1 + rnd(i, h.n) * 7,
+    ph: rnd(i, 2) * 8,
+    face: rnd(i, 5) > 0.5 ? 1 : -1,
+    k: 0.86 + rnd(i, 7) * 0.2,
+    tone: 0.9 + rnd(i, 3) * 0.16,
+    frame: 9,
+    serial: h.serials[i] ?? null,
+  }));
+  const free = (x, y, me, nearer) => !cows.some((o) => o !== me && [[o.x, o.y], ...(o.to ? [o.to] : [])].some((q) => close(v(...q), v(x, y), h.size * Math.min(o.share, me.share) * nearer)));
+  /* all of the way there is open ground */
+  const clear = (c, x, y) => {
+    const n = Math.ceil(Math.hypot(x - c.x, y - c.y) / 0.05);
+    for (let i = 1; i <= n; i++) if (!h.ok(c.x + ((x - c.x) * i) / n, c.y + ((y - c.y) * i) / n)) return false;
+    return true;
+  };
+  const pick = (me) => {
+    for (let i = 0; i < 40; i++) {
+      const [x, y] = h.reach[Math.floor(Math.random() * h.reach.length)];
+      if (Math.hypot(x - me.home[0], y - me.home[1]) < ROAM && Math.hypot(x - me.x, y - me.y) > 0.15 && free(x, y, me, WALKING) && clear(me, x, y)) return [x, y];
     }
     return null;
   };
-  for (let i = 0; i < Math.min(shown, h.n); i++) {
-    const a = i * 2.4,
-      r = Math.sqrt((i + 0.4) / Math.min(max, h.n)) * h.R * 0.9;
-    let x = h.q[0] + Math.cos(a) * r,
-      y = h.q[1] + Math.sin(a) * r * 0.8;
-    if (!free(x, y, null)) {
-      const p = pick(null, h.R);
-      if (!p) continue;
-      [x, y] = p;
-    }
-    cows.push({
-      x,
-      y,
-      q: [x, y],
-      to: null,
-      do: 'graze',
-      left: 1 + rnd(i, h.n) * 7,
-      ph: rnd(i, 2) * 8,
-      face: rnd(i, 5) > 0.5 ? 1 : -1,
-      k: 0.86 + rnd(i, 7) * 0.26,
-      tone: 0.9 + rnd(i, 3) * 0.16,
-      frame: 9,
-      serial: h.serials[i] ?? null,
-    });
-  }
   return {
     cows,
     startle(from, run) {
@@ -95,32 +95,29 @@ export function herdLife(h, rnd, max, shown) {
           }
           continue;
         }
-        const dx = c.x - from[0],
-          dy = c.y - from[1],
-          l = Math.hypot(dx, dy) || 1;
-        for (let i = 0; i < 8; i++) {
-          const a = (Math.random() - 0.5) * i * 0.5,
-            ca = Math.cos(a),
-            sa = Math.sin(a),
-            d = 1.4 + Math.random() * 1.6,
-            x = c.x + ((dx * ca - dy * sa) / l) * d,
-            y = c.y + ((dx * sa + dy * ca) / l) * d;
-          if (h.ok(x, y) && clear(c, x, y)) {
-            c.to = [x, y];
-            c.do = 'run';
-            break;
-          }
+        /* away from it, as far as their own field goes */
+        const [dx, dy] = [c.q[0] - from[0], c.q[1] - from[1]];
+        const l = Math.hypot(dx, dy) || 1;
+        c.to = null;
+        let best = 0.2;
+        for (let i = 0; i < 60; i++) {
+          const [x, y] = h.reach[Math.floor(Math.random() * h.reach.length)];
+          const [u, w] = [x - c.x, y - c.y];
+          const away = (u * dx + w * dy) / l - Math.abs(u * dy - w * dx) / l / 3;
+          if (away > best && away < 2.8 && free(x, y, c, RUNNING) && clear(c, x, y)) [best, c.to] = [away, [x, y]];
         }
+        c.do = c.to ? 'run' : 'look';
+        c.left = 0.6 + Math.random();
       }
     },
-    step(dt, yaw) {
+    /* `size`: how large they are drawn now, against from far off */
+    step(dt, yaw, size = 1) {
       for (const c of cows) {
         if (c.to) {
           const dx = c.to[0] - c.x,
             dy = c.to[1] - c.y,
             l = Math.hypot(dx, dy),
-            v = (c.do === 'run' ? 2.6 : 0.42) * c.k,
-            s = v * dt;
+            s = (c.do === 'run' ? 2.6 : 0.42) * c.k * pace * dt;
           if (l <= s || l < 0.03) {
             [c.x, c.y] = c.to;
             c.to = null;
@@ -129,13 +126,11 @@ export function herdLife(h, rnd, max, shown) {
           } else {
             c.x += (dx / l) * s;
             c.y += (dy / l) * s;
-            c.ph += s * (c.do === 'run' ? 5.5 : 9);
+            c.ph += (s / pace) * (c.do === 'run' ? 5.5 : 9);
             const side = (dx / l) * Math.cos(yaw) - (dy / l) * Math.sin(yaw);
             if (Math.abs(side) > 0.12) c.face = side > 0 ? 1 : -1;
             c.frame = Math.floor(c.ph) % 8;
           }
-          c.q[0] = c.x;
-          c.q[1] = c.y;
         } else {
           c.left -= dt;
           c.ph += dt * 1.6;
@@ -145,7 +140,7 @@ export function herdLife(h, rnd, max, shown) {
               c.do = 'look';
               c.left = 0.8 + Math.random() * 1.6;
             } else {
-              const p = pick(c, h.R);
+              const p = pick(c);
               if (p) {
                 c.to = p;
                 c.do = 'walk';
@@ -157,6 +152,13 @@ export function herdLife(h, rnd, max, shown) {
           }
         }
       }
+      this.draw(size);
     },
+    draw(size) {
+      const k = drawnIn(size);
+      for (const c of cows) for (const i of [0, 1]) c.q[i] = lerp(h.q[i], i ? c.y : c.x, k);
+    },
+    /* how much of a cow is there at this size: the first of them always, and more as they are drawn smaller */
+    there: (c, size) => (c.share >= 1 ? 1 : 1 - smooth(c.share - 0.02, c.share + 0.05, size)),
   };
 }

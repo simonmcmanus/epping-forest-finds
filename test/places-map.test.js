@@ -108,7 +108,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     draw: () => calls.push(["paint"]),
     settleMapDetail: () => {},
     navigator: { connection: { saveData } },
-    state: { dataLoaded: true, townChoosing: false, townSlug: null, walksPage: false, viewportAnimationFrame: null, selected: null, viewport: { scale: 200, tx: 20, ty: 40 }, overviewFilters: ["trees", "pubs"], cows: [], userLocation: null },
+    state: { dataLoaded: true, townChoosing: false, townSlug: null, walksPage: false, viewportAnimationFrame: null, selected: null, viewport: { scale: 200, tx: 20, ty: 40 }, overviewFilters: ["trees", "pubs"], cows: [], cowPastures: [], userLocation: null },
     els: {
       canvas: { style: {}, addEventListener: (type, run) => listeners.push([type, run]) },
       inspector: { getBoundingClientRect: () => ({ left: 0, top: 800 - context.panel, width: 400, height: context.panel }), classList: { contains: (name) => name === "minimized" && context.panel < 100, add: () => {}, remove: () => {} }, querySelector: () => scroller },
@@ -154,6 +154,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     openTownChip: (href, chip) => { calls.push(["chip", href, chip]); context.goTo(href); context.state.overviewFilters = [chip]; },
     placePagePath: (item) => (item.findSlug ? `/find/${item.findSlug}/` : null),
     placeHashKey: (item) => `id:${item.id}`,
+    cowKey: (cow) => (cow.serialNo ? `cow:${cow.serialNo}` : `cow:@${cow.latitude.toFixed(5)},${cow.longitude.toFixed(5)}`),
     setting,
     searching: false,
   };
@@ -799,4 +800,141 @@ test("the engine is told where the panel is, and the live camera, in CSS pixels"
   assert.deepEqual({ ...app.host().viewport() }, { scale: 100, tx: 10, ty: 20 });
   assert.deepEqual({ ...app.host().insets() }, { left: 0, top: 0, right: 0, bottom: 400 });
   assert.equal(app.host().you(), null);
+});
+
+// ---------- the herds: the engine's own herds, run without a browser ----------
+const { engine } = require("../scripts/build-places-map.js");
+const ROOT = path.join(__dirname, "..");
+// The feed as it was on 25 December 2026, when it gave no serial numbers: where each collar was, and the four pastures.
+const COLLARS = [[0.07369,51.63929],[0.07369,51.63933],[0.0738,51.63948],[-0.14226,51.65094],[-0.14193,51.651],[-0.18577,51.66621],[-0.18572,51.66621],[-0.1857,51.66623],[-0.18567,51.66621],[-0.18549,51.66605],[-0.18548,51.66617],[-0.18544,51.66603],[-0.18373,51.66722],[-0.18347,51.66697],[-0.18325,51.6669],[0.07403,51.69074],[0.07404,51.6908],[0.0742,51.69085],[0.07451,51.69105],[0.07464,51.69101],[0.07465,51.69102],[0.07475,51.69094],[0.07495,51.69058],[0.07503,51.69068],[0.07506,51.6909],[0.07507,51.69095],[0.07508,51.69069],[0.07508,51.69028],[0.07519,51.6904],[0.0752,51.6904],[0.07521,51.69078],[0.07521,51.69093],[0.07526,51.69051],[0.07527,51.69089],[0.07529,51.69063],[0.0753,51.69074],[0.07537,51.69054],[0.07542,51.69028],[0.07549,51.6903],[0.07552,51.69046]];
+const FEED = {
+  cows: COLLARS.map(([lon, lat]) => ({ lon, lat, serial: `@${lat},${lon}` })),
+  pastures: JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/grazing-areas.json"), "utf8")).map((ring, id) => ({ id, geometry: { type: "Polygon", coordinates: [ring] } })),
+};
+let made = null;
+const land = () => (made ||= (async () => {
+  const [{ buildWorld }, { meadows }, { herds, herdLife }, { unpack }] = await Promise.all(["world.js", "meadows.js", "cows.js", "detail.js"].map(engine));
+  const W = buildWorld();
+  const files = new Map();
+  const file = (slug) => {
+    if (!files.has(slug)) files.set(slug, unpack(Uint8Array.from(fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`))).buffer));
+    return files.get(slug);
+  };
+  const { clearing } = meadows(W);
+  const placed = (cows, pastures) => herds(cows, pastures).filter(clearing).map((h) => Object.assign(h, { life: herdLife(h, (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1) }));
+  return { W, file, placed };
+})());
+const toMap = ([lon, lat]) => [(lon - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - lat) * 1000];
+const within = ([x, y], p) => p.reduce((c, [a, b], i) => { const [d, e] = p[(i + 1) % p.length]; return b > y !== e > y && x < ((d - a) * (y - b)) / (e - b) + a ? !c : c; }, false);
+const from = ([x, y], p) => Math.min(...p.slice(1).map((b, k) => {
+  const a = p[k];
+  const d = [b[0] - a[0], b[1] - a[1]];
+  const u = Math.max(0, Math.min(1, ((x - a[0]) * d[0] + (y - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1)));
+  return Math.hypot(a[0] + d[0] * u - x, a[1] + d[1] * u - y);
+}));
+// Everything in a town that no cow may stand on, as it really is, with a name for it: only what is near these places.
+function inTheWay({ W, file }, slug, [x, y], reach) {
+  const { homes: h, shapes, ways, areas } = file(slug);
+  const near = (p) => p.some((q) => Math.hypot(q[0] - x, q[1] - y) < reach) || within([x, y], p);
+  const houses = [...Array.from({ length: h.n }, (_, i) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+    const [c, s] = [Math.cos(h.an[i]), Math.sin(h.an[i])];
+    return [h.x[i] + (c * a * h.long[i] - s * b * h.short[i]) / 2, h.y[i] + (s * a * h.long[i] + c * b * h.short[i]) / 2];
+  })), ...shapes.map((o) => o.p)].filter(near);
+  // half as wide as each kind of way really is: the first six are streets, then paths, then streams
+  const wide = [0.135, 0.068, 0.058, 0.05, 0.038, 0.02, 0, 0.011];
+  const streets = ways.filter((w) => w.kind !== 6 && near(w.p)).map((w) => ({ what: w.kind === 7 ? "a stream" : "a street", p: w.p, wide: wide[w.kind] }));
+  const woods = areas.filter((a) => a.kind === 10 && near(a.p)).map((a) => a.p);
+  const rails = W.routes.map((r) => r.p.filter((q) => Math.hypot(q[0] - x, q[1] - y) < reach + 3)).filter((p) => p.length > 1);
+  const housed = (at) => houses.some((p) => within(at, p));
+  const on = (at) => (housed(at) ? "a house" : streets.find((w) => from(at, w.p) < w.wide)?.what || (woods.some((p) => within(at, p)) && "a wood") || (rails.some((p) => from(at, p) < 1) && "the railway") || (W.inWater(...at, 0) && "water") || (!W.townOf(at) && "nothing") || "");
+  return { on, housed };
+}
+
+test("cows stay on the open ground of their own pasture and hide no house, through minutes of grazing and a few frights", async () => {
+  const world = await land();
+  const herds = world.placed(FEED.cows, FEED.pastures);
+  assert.deepEqual(herds.map((h) => [h.town.slug, h.serials.length]), [["loughton", 3], ["high-beach", 25]]);
+  const [byTheRoding, offTheLand] = FEED.pastures.map((p) => p.geometry.coordinates[0].map(toMap)).filter((p) => p[0][0] > 0);
+  for (const h of herds) {
+    const { on, housed } = inTheWay(world, h.town.slug, h.q, 6);
+    const fields = world.file(h.town.slug).areas.filter((a) => [0, 1, 5, 14].includes(a.kind)).map((a) => a.p);
+    // The other herd's pasture lies just off the land, so it has the nearest open field, within 1.6 km.
+    const inField = h.town.slug === "loughton" ? (at) => within(at, byTheRoding) : (at) => fields.some((p) => within(at, p)) && from(at, [...offTheLand, offTheLand[0]]) < 14.4;
+    const been = h.life.cows.map(() => new Set());
+    let ran = 0;
+    // five minutes, seen from all of the forest, then from nearer and nearer, and from far off again
+    for (let i = 0; i < 6000; i += 1) {
+      if (i % 700 === 350) h.life.startle([h.q[0] + (i % 3) - 1, h.q[1] + (i % 5) / 2 - 1], true);
+      const size = [1, 1, 0.76, 0.3, 0.05, 1][Math.floor(i / 1000)];
+      h.life.step(0.05, -0.3, size);
+      ran += h.life.cows.some((c) => c.do === "run");
+      if (i % 5) continue;
+      h.life.cows.forEach((c, k) => {
+        const at = [...c.q];
+        been[k].add(at.map((v) => v.toFixed(1)).join());
+        assert.equal(on(at), "", `${h.town.slug}: cow ${k} is on ${on(at)} at ${at}, after ${i / 20} s`);
+        assert.ok(inField(at), `${h.town.slug}: cow ${k} has left her field at ${at}`);
+        if (!h.life.there(c, size)) return;
+        // What her picture is in front of: up the view from her feet, as wide as she is. The view is turned by 0.3.
+        const high = 2.35 * c.k * h.size * size;
+        for (const up of [0.2, 0.5, 0.8]) for (const side of [-0.5, 0, 0.5]) {
+          const [u, v] = [side * high, -up * high];
+          const behind = [at[0] + u * Math.cos(0.3) - v * Math.sin(0.3), at[1] + u * Math.sin(0.3) + v * Math.cos(0.3)];
+          assert.ok(!housed(behind), `${h.town.slug}: cow ${k} at ${at} hides a house at ${behind}`);
+        }
+      });
+    }
+    assert.ok(ran > 5, `${h.town.slug}: they run from a fright`);
+    assert.ok(been.filter((spots) => spots.size > 8).length >= Math.min(3, h.n), `${h.town.slug}: they wander`);
+  }
+});
+
+test("three to six cows of a herd are seen from far off, none of them in another, and more from nearer", async () => {
+  const { placed } = await land();
+  for (const [cows, pastures] of [[FEED.cows, FEED.pastures], [[], []]]) {
+    for (const h of placed(cows, pastures)) {
+      const seen = (size) => h.life.cows.filter((c) => h.life.there(c, size) > 0.5);
+      assert.ok(seen(1).length >= Math.min(h.n, 3) && seen(1).length <= 6, `${h.town.slug}: ${seen(1).length} from far off`);
+      assert.ok(seen(0.05).length === h.life.cows.length && seen(0.05).length <= 12);
+      if (h.n > 6) assert.ok(seen(0.7).length > seen(1).length, "more of a large herd with one town in view");
+      for (const size of [1, 0.76, 0.4]) {
+        h.life.draw(size);
+        const across = 2.35 * h.size * size;
+        for (const a of seen(size)) for (const b of seen(size)) if (a !== b) assert.ok(Math.hypot((a.q[0] - b.q[0]) / across, (a.q[1] - b.q[1]) / (across * 0.45)) > 0.9, `${h.town.slug}: two cows at ${a.q} and ${b.q}, ${across} long`);
+      }
+    }
+  }
+});
+
+test("a herd is the collars in a pasture: one that is in none, or far from the land, is not on the map, and with no collars there are cows that open nothing", async () => {
+  const { placed } = await land();
+  const stray = { lon: 0.05, lat: 51.66, serial: "7" };
+  assert.deepEqual(placed([stray], FEED.pastures), []);
+  assert.deepEqual(placed([{ lon: -0.142, lat: 51.651, serial: "8" }], FEED.pastures), []);
+  // 200 m from the edge of the one by the Roding
+  assert.deepEqual(placed([stray, { lon: 0.0835, lat: 51.6398, serial: "9" }], FEED.pastures).map((h) => [h.town.slug, h.serials]), [["loughton", ["9"]]]);
+  assert.deepEqual(placed([], []).map((h) => [h.town.slug, h.serials.length]), [["loughton", 0], ["high-beach", 0]]);
+  assert.ok(placed([], []).every((h) => h.life.cows.every((c) => c.serial === null)));
+});
+
+test("a pasture the map has never seen before works the same way", async () => {
+  const { W, file, placed } = await land();
+  // The feed moves the one by the Roding 150 m to the east.
+  const moved = FEED.pastures[1].geometry.coordinates[0].map(([lon, lat]) => [lon + 0.0022, lat]);
+  const [h] = placed([{ lon: 0.0765, lat: 51.6398, serial: "1" }], [{ geometry: { type: "MultiPolygon", coordinates: [[moved]] } }]);
+  assert.equal(h.town.slug, "loughton");
+  const { on } = inTheWay({ W, file }, "loughton", h.q, 6);
+  for (let i = 0; i < 2000; i += 1) {
+    h.life.step(0.05, -0.3, 1);
+    for (const c of h.life.cows) assert.ok(within(c.q, moved.map(toMap)) && !/house|street|railway|water/.test(on(c.q)), `on ${on(c.q)} at ${c.q}`);
+  }
+});
+
+test("the engine is given the pastures next to the cows, and a cow with no serial number is known by where she stands", async () => {
+  const app = harness();
+  app.context.state.cows = [{ longitude: 0.0737, latitude: 51.6393, serialNo: 12 }, { longitude: 0.07505572, latitude: 51.69089874 }];
+  app.context.state.cowPastures = FEED.pastures;
+  await app.show("/places/");
+  assert.deepEqual(JSON.parse(JSON.stringify(app.host().cows())), [{ lon: 0.0737, lat: 51.6393, serial: "12" }, { lon: 0.07505572, lat: 51.69089874, serial: "@51.69090,0.07506" }]);
+  assert.deepEqual(app.host().pastures(), FEED.pastures);
 });
