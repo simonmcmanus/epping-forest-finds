@@ -920,14 +920,14 @@
     const on = "each" in el.dataset ? (n * el.offsetHeight) / stops.length : 0;
     return Math.min(Math.ceil(el.getBoundingClientRect().top + scrollY + on + Math.max(0, air - Math.max(room, 8))), html.scrollHeight - innerHeight);
   }
-  const glide = (to) => scrollTo({ top: to, behavior: calm.matches ? "instant" : "smooth" });
+  const scrollOn = (to) => scrollTo({ top: to, behavior: calm.matches ? "instant" : "smooth" });
   const shares = ({ el, stops }) => stops.length > 1 && !("each" in el.dataset);
   function goTo(i) {
     const { beat, n } = stages[i];
     bound = { i, top: placeOf(stages[i]) };
     setOut = performance.now();
     if (shares(beat)) turnTo(beat, n, true);
-    glide(bound.top);
+    scrollOn(bound.top);
     come();
     watch(scrollY);
   }
@@ -977,7 +977,7 @@
     const next = onFrom(shift ? -1 : KEYS[key], arrow);
     if (!next) return;
     event.preventDefault();
-    if (next.on) glide(scrollY + next.on);
+    if (next.on) scrollOn(scrollY + next.on);
     else goTo(next.to);
   });
   /* the cue goes to the first stage too. Without the forest's room it is the plain link that it looks like */
