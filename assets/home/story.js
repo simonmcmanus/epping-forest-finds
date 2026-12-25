@@ -49,7 +49,7 @@
     trees: { ms: 9000, look: { path: [[0.098, 51.688], [0.068, 51.676], [0.05, 51.668]], yaw: [-0.75, -0.35], pitch: 0.46, far: 104, dist: 60 }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     tag: { ms: 4200, look: { tagged: true, yaw: 0.4, pitch: 0.42, dist: 32, near: 5.4 }, streets: ["high-beach", "loughton"] },
     cows: { ms: 9000, look: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
-    walks: { ms: 7000, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford"] },
+    walks: { ms: 7000, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
     filters: { free: true },
     news: { look: { yaw: 0.25, pitch: 0.62 } },
   };
@@ -57,7 +57,7 @@
   const close = (look) => ["towns", "path", "tagged", "herd", "rail", "walk"].some((key) => key in look);
 
   /* ---------- the beats: what one swipe brings. Some stops share one and take turns (`turns`) at being on, each with a tab. The
-     walks take turns too, and their badges are the tabs ---------- */
+     walks take turns too, and their tiles and badges are the tabs ---------- */
   const beats = [...$(".story-stops").children].map((el) => ({ el, card: el.firstElementChild, stops: el.matches(".stop") ? [el] : $$(".stop", el), tabs: [], turns: [], on: 0, picked: false }));
   /* the stop that is on */
   const now = (beat = beats[step]) => STOPS[(beat.stops[beat.on] || beat.el).dataset.stop];
@@ -93,6 +93,8 @@
   let looked = "";
   /* the beat whose card the pointer is moving over */
   let held = null;
+  /* the reader has stopped the turns, on every card that has them */
+  let stopped = false;
   let lit = null;
   let sub = null;
   let over = null;
@@ -102,42 +104,129 @@
   let insets = { left: 0, top: 0, right: 0, bottom: 0 };
   const say = (text) => { status.textContent = text; };
 
-  /* ---------- the walks: every badge can be picked, with or without the forest ---------- */
-  const walkStep = stopOf("walks");
-  const walkBeat = beats.find(({ el }) => el === walkStep);
-  const strip = $(".walk-strip", walkStep);
-  const walkName = $(".walk-name", walkStep);
-  const worn = $(".worn", walkStep);
-
-  const badges = $$("li", strip).map((li, i) => {
+  /* ---------- a small round button: what it does, and its sign ---------- */
+  const KNOBS = {
+    stop: ["Stop changing by itself", "M9.5 8v8M14.5 8v8"],
+    go: ["Change by itself", "M9.5 7.5v9l7-4.5z"],
+    before: ["Previous walk", "M13.5 7.5 9 12l4.5 4.5"],
+    after: ["Next walk", "M10.5 7.5 15 12l-4.5 4.5"],
+  };
+  function mark(button, does) {
+    const [name, sign] = KNOBS[does];
+    button.title = name;
+    button.setAttribute("aria-label", name);
+    $("path", button).setAttribute("d", sign);
+  }
+  function knob(does, press) {
     const button = document.createElement("button");
     button.type = "button";
-    button.setAttribute("aria-pressed", "false");
-    button.title = li.textContent.trim();
-    button.append(...li.childNodes);
-    li.append(button);
-    button.addEventListener("click", () => {
-      turnTo(walkBeat, i, true);
-      say(walkName.textContent);
-    });
+    button.className = "knob";
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>';
+    mark(button, does);
+    button.addEventListener("click", press);
+    return button;
+  }
+
+  /* ---------- the walks: three on tiles, which take turns, and the others in a row of badges. Each can be picked, with or without
+     the forest ---------- */
+  const walkStep = stopOf("walks");
+  const walkBeat = beats.find(({ el }) => el === walkStep);
+  const worn = $(".worn", walkStep);
+  const lists = $$(".walk-ways ol", walkStep);
+  const row = $(".walk-more ul", walkStep);
+  const badges = $$("[data-walk] > *", walkStep).map((made, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = made.className;
+    button.append(...made.childNodes);
+    made.replaceWith(button);
+    button.addEventListener("click", () => pick(i));
     return button;
   });
-  const featured = badges.flatMap((b, i) => (b.parentElement.hasAttribute("data-featured") ? [i] : []));
-  Object.assign(walkBeat, { tabs: badges, turns: featured.length ? featured : [0, 1, 2] });
+  Object.assign(walkBeat, { tabs: badges, turns: [...lists.keys()] });
 
+  /* the stops of a walk that has no tile are in walks.json, which comes with the forest or when it is first asked for */
+  let listed = null;
+  const routes = () => (listed ||= json("walks.json").catch((error) => {
+    listed = null;
+    throw error;
+  }));
+  const put = (name, ...inside) => {
+    const el = document.createElement(name);
+    el.append(...inside);
+    return el;
+  };
+  /* where such a walk is told of: in the place of the lists */
+  const other = put("div");
+  lists[0].parentElement.append(other);
+  /* what there is to say of walk `n` */
+  function tell(n, { stops = [], from, shown, near } = {}) {
+    const name = $("strong", badges[n]).textContent;
+    const long = $("strong ~ span", badges[n])?.textContent || "";
+    const names = lists[n] ? $$("li", lists[n]).map((li) => li.textContent) : stops.map((s) => s[2]);
+    const where = [!names.length && from && `Starts at ${from}`, shown === false && (near ? "Only its start is on the map" : "Starts beyond this map")].filter(Boolean).join(". ");
+    if (!lists[n]) {
+      other.replaceChildren(put("p", put("strong", name), " ", put("span", long)));
+      if (names.length) other.append(put("ol", ...names.map((stop) => put("li", stop))));
+      if (where) other.append(put("p", `${where}.`));
+    }
+    return `${[name, long, names.join(", "), where].filter(Boolean).join(". ")}.`;
+  }
+  function pick(n) {
+    turnTo(walkBeat, n, true);
+    const known = tell(n);
+    if (lists[n]) say(known);
+    else routes().then((all) => { if (walkBeat.on === n) say(tell(n, all[n])); }, () => say(known));
+  }
+  /* walk `n` is on: its badge stands on the card, its stops are told and its way is what the camera looks at */
   function follow(n) {
     STOPS.walks.look = { ...STOPS.walks.look, walk: n };
-    const li = badges[n].parentElement;
-    const walk = walks?.[n];
-    const where = !walk || walk.shown !== false ? "" : walk.near ? "Only its start is on the map" : "Starts beyond this map";
-    const name = document.createElement("strong");
-    name.textContent = badges[n].title;
-    const detail = document.createElement("span");
-    detail.textContent = [li.dataset.km && `${Number(li.dataset.km).toFixed(1)} km`, where].filter(Boolean).join(". ");
-    walkName.replaceChildren(name, detail);
     worn.style.cssText = $(".walk-badge", badges[n]).style.cssText;
-    strip.scrollTo({ left: li.offsetLeft - strip.clientWidth / 2 + li.offsetWidth / 2, behavior: calm.matches ? "auto" : "smooth" });
+    [...lists, other].forEach((way, i) => way.classList.toggle("here", i === Math.min(n, lists.length)));
+    if (lists[n]) return other.replaceChildren();
+    other.style.cssText = badges[n].parentElement.style.cssText;
+    stopAt(badges[n]);
   }
+
+  /* the row is one stop for the keyboard, and the arrow keys go along it. It is moved only by those keys and by the round buttons
+     at its ends, never under a finger that is on it */
+  const others = badges.slice(lists.length);
+  const stopAt = (badge) => others.forEach((b) => { b.tabIndex = b === badge ? 0 : -1; });
+  function along(badge) {
+    const { offsetLeft, offsetWidth } = badge.parentElement;
+    row.scrollTo({ left: offsetLeft + (offsetWidth - row.clientWidth) / 2, behavior: calm.matches ? "auto" : "smooth" });
+  }
+  others.forEach((b) => { b.title = b.textContent; });
+  stopAt(others[0]);
+  row.addEventListener("focusin", (event) => stopAt(event.target));
+  row.addEventListener("keydown", (event) => {
+    const at = others.indexOf(event.target);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: others.length - 1 }[event.key];
+    const next = others[(to + others.length) % others.length];
+    if (!next || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    next.focus({ preventScroll: true });
+    along(next);
+  });
+  /* a reader who looks along the row is choosing, so the turns stop */
+  row.addEventListener("scroll", () => { if (live && beats[step] === walkBeat && !rests(walkBeat)) rest(walkBeat); }, { passive: true });
+  /* to the walk before or after the one that is on, past those that the map has nothing of */
+  function stride(by) {
+    let n = walkBeat.on;
+    for (let i = 0; i < badges.length; i++) {
+      n = (n + by + badges.length) % badges.length;
+      if (walks?.[n].shown !== false) break;
+    }
+    pick(n);
+    if (!lists[n]) along(badges[n]);
+  }
+  for (const [does, by, where] of [["before", -1, "beforebegin"], ["after", 1, "afterend"]]) {
+    const button = knob(does, () => stride(by));
+    button.tabIndex = -1;
+    row.insertAdjacentElement(where, button);
+  }
+  turnTo(walkBeat, 0);
+
   /* the forest draws the walk that is on while the reader is at the walks, and none anywhere else */
   let drawn = -1;
   function stroll() {
@@ -363,14 +452,11 @@
     }
   }
   story.addEventListener("click", (event) => {
-    const button = event.target.closest("button.fact");
+    const button = event.target.closest("button.fact:is([data-key], [data-sub])");
     if (!button) return;
     /* the reader has something to look at here, so the turns stop */
     const beat = beats.find(({ card }) => card.contains(button));
-    if (beat.tabs.length) {
-      beat.picked = true;
-      if (beat === beats[step]) done = 1;
-    }
+    if (beat.tabs.length) rest(beat);
     const { key, sub: kind } = button.dataset;
     if (key) {
       lit = key === lit ? null : key;
@@ -474,13 +560,36 @@
     purse.replaceChildren();
   }
 
-  /* ---------- the turns and the beats ---------- */
+  /* ---------- the turns and the beats. The turns rest where the reader has picked something, until they go to another beat, and
+     everywhere once they have been stopped ---------- */
   const fill = (beat, u) => beat.tabs[beat.on]?.style.setProperty("--done", u);
+  function rests(beat) {
+    return calm.matches || stopped || beat.picked;
+  }
+  /* the button on each card says what it would do now */
+  function signal() {
+    for (const beat of beats) if (beat.knob) mark(beat.knob, rests(beat) ? "go" : "stop");
+  }
+  function rest(beat) {
+    beat.picked = true;
+    if (beat === beats[step]) done = 1;
+    signal();
+    wake();
+  }
+  /* stops the turns, or sets them going again where they rest */
+  function halt(beat) {
+    stopped = !rests(beat);
+    beat.picked = false;
+    if (beats[step].tabs.length) done = stopped ? 1 : 0;
+    signal();
+    wake();
+  }
   /* gives stop or walk `n` of a beat its turn. One that the reader has picked keeps it until they go to another beat */
   function turnTo(beat, n, picked = false) {
     const from = beat === beats[step] && view(step, done);
     beat.on = n;
     beat.picked = picked;
+    signal();
     beat.tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === n)));
     if (beat === walkBeat) follow(n);
     else beat.stops.forEach((s, i) => s.classList.toggle("here", i === n));
@@ -496,7 +605,7 @@
     over = null;
     left = from;
     flown = !grown || calm.matches || JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix) ? 1 : 0;
-    done = calm.matches || beat.picked || !s.ms ? 1 : 0;
+    done = calm.matches || !s.ms || (beat.tabs.length && rests(beat)) ? 1 : 0;
     stroll();
     words();
     signs();
@@ -516,6 +625,7 @@
       beat.el.classList.toggle("past", i < at);
       if (i !== at) beat.picked = false;
     });
+    signal();
     step = at;
     hush();
     arrive(from);
@@ -542,8 +652,9 @@
   function play(ms) {
     const beat = beats[step];
     flown = Math.min(1, flown + ms / FLY_MS);
-    /* a stop starts once the camera is nearly there, and the turns wait for a reader who is on their card */
-    const waits = flown < 0.8 || (beat.tabs.length > 0 && (beat === held || !!$(":focus-visible", beat.card)));
+    /* a stop starts once the camera is nearly there, and the turns wait for a reader who is on their card, except on the button
+       that has just set them going */
+    const waits = flown < 0.8 || (beat.tabs.length > 0 && (beat === held || !!$(":focus-visible:not(.knob)", beat.card)));
     if (done < 1 && !waits) {
       done = Math.min(1, done + ms / now().ms);
       if (done === 1 && beat.tabs.length) turnTo(beat, beat.turns[(beat.turns.indexOf(beat.on) + 1) % beat.turns.length]);
@@ -571,9 +682,15 @@
       beat.card.prepend(row);
     }
     for (const beat of beats.filter(({ tabs }) => tabs.length)) {
+      beat.knob = knob("stop", () => halt(beat));
+      $(".turn-tabs, .lead", beat.card).append(beat.knob);
       turnTo(beat, beat.turns[0]);
       /* a page that is scrolled under a mouse lying still does not count */
-      beat.card.addEventListener("pointermove", (event) => { if (event.movementX || event.movementY) held = beat; });
+      beat.card.addEventListener("pointermove", (event) => {
+        if (!event.movementX && !event.movementY) return;
+        held = event.target.closest(".knob") === beat.knob ? null : beat;
+        if (!held) wake();
+      });
       beat.card.addEventListener("pointerleave", () => {
         held = null;
         wake();
@@ -637,7 +754,10 @@
     clearTimeout(soon);
     press(false);
     win(false);
-    for (const beat of beats) fill(beat, 1);
+    for (const beat of beats) {
+      fill(beat, 1);
+      beat.knob?.remove();
+    }
     try { api?.destroy(); } catch (e) { console.error(e); }
     api = null;
     stage?.remove();
@@ -675,8 +795,8 @@
   const idle = (f) => (window.requestIdleCallback || setTimeout)(f, { timeout: 3000 });
   async function start() {
     herd().catch(() => {});
-    let routes;
-    [grid, { towns }, routes] = await Promise.all([json("grid.json"), json("towns.json"), json("walks.json"), script("/assets/home/forest-3d.js")]);
+    let list;
+    [grid, { towns }, list] = await Promise.all([json("grid.json"), json("towns.json"), routes(), script("/assets/home/forest-3d.js")]);
     stage = document.createElement("div");
     stage.className = "story-forest";
     back.append(stage);
@@ -730,10 +850,13 @@
     arrive(from);
     await new Promise((resolve) => idle(resolve));
     if (api !== forest) return;
-    forest.walks(routes);
-    walks = routes;
-    badges.forEach((b, i) => { if (walks[i].colour) b.style.setProperty("--walk", walks[i].colour); });
+    forest.walks(list);
+    walks = list;
+    if (!lists[walkBeat.on]) tell(walkBeat.on, walks[walkBeat.on]);
     stroll();
+    /* the camera can go to a walk only now, so a reader who is at the walks already is taken to theirs */
+    looked = "";
+    wake();
   }
 
   if (supported()) {

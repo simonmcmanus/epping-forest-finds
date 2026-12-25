@@ -60,9 +60,9 @@ test("each walk wears its own badge, whatever order the walks come in and whatev
   for (const walk of walks) assert.equal(walk.badge, story.BADGE_CELLS[walk.id] ?? story.FALLBACK_BADGE, walk.id);
   const cells = Object.values(story.BADGE_CELLS);
   assert.equal(new Set(cells).size, cells.length, "no two walks share a cell");
-  const strip = stop("walks");
+  const card = stop("walks");
   for (const walk of walks) {
-    assert.match(strip, new RegExp(`<li data-walk="${walk.id}"[^>]*><i class="walk-badge" style="--col:${walk.badge % 11};--row:${Math.floor(walk.badge / 11)}">`));
+    assert.match(card, new RegExp(`<li data-walk="${walk.id}"[^>]*><div[^>]*><i class="walk-badge" style="--col:${walk.badge % 11};--row:${Math.floor(walk.badge / 11)}">`));
   }
 });
 
@@ -74,15 +74,29 @@ test("the Turpin walk, the forest history and a pub crawl lead the walks, and th
   assert.deepEqual(json("assets/home/story/walks.json").map((w) => w.id), [...FEATURED, ...others]);
 });
 
-test("the strip shows the walks in the story's order, marks the featured three and says each known length", () => {
+test("the walks card has the featured three on tiles with their stops, the others in a row, and the length of each that is known", () => {
   const walks = json("assets/home/story/walks.json");
-  const items = [...stop("walks").matchAll(/<li data-walk="([^"]+)"([^>]*)>(.*?)<\/li>/g)];
-  assert.deepEqual(items.map((m) => m[1]), walks.map((w) => w.id));
-  for (const [index, [, id, attributes, inside]] of items.entries()) {
-    assert.equal(/ data-featured\b/.test(attributes), FEATURED.includes(id), id);
-    const shown = /<span class="walk-km">([^<]*)<\/span>/.exec(inside)?.[1];
-    assert.equal(shown, walks[index].km ? `${walks[index].km.toFixed(1)} km` : undefined, id);
-  }
+  const said = (html) => [...html.matchAll(/<li data-walk="([^"]+)".*?<\/li>/g)].map(([li, id]) => [id, text(li).trim().replace(" ,", ",")]);
+  const [, tiles, ways, others] = /(<ul class="facts walk-tiles"[\s\S]*?<\/ul>)\s*(<div class="walk-ways">[\s\S]*?<\/div>)\s*(<div class="walk-more"[\s\S]*?<\/ul>)/.exec(stop("walks"));
+  const km = (w, before) => (w.km ? `${before}${w.km.toFixed(1)} km` : "");
+  const plain = (name) => name.replace(/&/g, "&amp;");
+  assert.deepEqual(said(tiles), walks.slice(0, 3).map((w) => [w.id, `${plain(w.name)}${km(w, " ")}`]));
+  assert.deepEqual(said(others), walks.slice(3).map((w) => [w.id, `${plain(w.name)}${km(w, ", ")}`]));
+  const lists = [...ways.matchAll(/<ol [\s\S]*?<\/ol>/g)].map(([list]) => [...list.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]));
+  assert.deepEqual(lists, walks.slice(0, 3).map((w) => w.stops.map((s) => s[2])));
+  assert.match(others, new RegExp(`aria-label="The other ${walks.length - 3} walks"`));
+});
+
+test("each walk has in the card the colour that the forest draws it in", () => {
+  const drawn = /COLOURS = \[(.*?)\]/.exec(read("places-map/src/story/walk-lines.js"))[1].match(/#\w{6}/g);
+  const shown = [...stop("walks").matchAll(/<li data-walk="[^"]+" style="--walk:(#\w{6})">/g)].map((m) => m[1]);
+  assert.equal(shown.length, json("assets/home/story/walks.json").length);
+  shown.forEach((colour, n) => assert.equal(colour, drawn[n % drawn.length]));
+});
+
+test("where each walk sets out is named", () => {
+  const source = new Map(sourceWalks().map((w) => [w.id, w.start.name]));
+  for (const walk of json("assets/home/story/walks.json")) assert.equal(walk.from, source.get(walk.id), walk.id);
 });
 
 test("a featured walk that leaves the data stops the build, by name", (t) => {

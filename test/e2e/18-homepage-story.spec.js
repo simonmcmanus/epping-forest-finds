@@ -4,6 +4,7 @@
  * the page asks of it and shows; the engine has its own tests.
  */
 const { test, expect } = require("@playwright/test");
+const WALKS = require("../../assets/home/story/walks.json");
 
 const STOPS = ["start", "nature", "food", "history", "train", "woodford", "loughton", "trees", "tag", "cows", "walks", "filters", "news"];
 const stop = (page, name) => page.locator(`.stop[data-stop="${name}"]`);
@@ -14,17 +15,18 @@ const tab = (page, name) => page.locator(".turn-tabs").getByRole("button", { nam
 // A forest that records what it is asked, and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
 const STAND_IN = `
 window.HomeForest3d = { create: async (host) => {
-  const log = (window.__forest = { host, lit: [], walked: 0, strolled: [], resized: 0, destroyed: false, look: null });
+  const log = (window.__forest = { host, looks: 0, lit: [], walked: 0, strolled: [], resized: 0, destroyed: false, look: null });
   return {
     prepare: async () => true,
     open: async () => { host.stage.append(document.createElement("canvas")); return true; },
     look: (look) => {
       log.look = look;
+      log.looks++;
       const [[a, k]] = look.mix;
       return a.rail ? ["Leytonstone", "Snaresbrook", "South Woodford", "Woodford"][Math.floor(k * 3)] : null;
     },
     light: (key, points) => log.lit.push([key, points.length]),
-    walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; w.colour = w.shown ? "indigo" : null; }); log.walked++; },
+    walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
     stroll: (i) => log.strolled.push(i),
     tag: () => null, ahead: () => {}, point: () => {},
     resize: () => log.resized++,
@@ -66,11 +68,16 @@ async function withMotion(page) {
   await page.clock.install();
   await withForest(page);
 }
-/* the names of the walks that take turns */
-const featured = (page) => page.locator(".walk-strip li").evaluateAll((all) => {
-  const some = all.filter((li) => li.hasAttribute("data-featured"));
-  return (some.length ? some : all.slice(0, 3)).map((li) => li.querySelector("button").title);
-});
+/* the walks card: the walk on tile `n`, the badge of another, the stops of the walk that is on, and which walk the map draws */
+const walkTile = (page, n) => stop(page, "walks").locator(".walk-tiles").getByRole("button").nth(n);
+const walkBadge = (page, n) => stop(page, "walks").locator(`[data-walk="${WALKS[n].id}"]`).getByRole("button");
+const walkStops = (page) => stop(page, "walks").locator(".walk-ways > .here li");
+const drawnWalk = (page) => page.evaluate(() => window.__forest.strolled.at(-1) ?? -1);
+/* the button that stops the turns of the card that is on, or sets them going */
+const stopTurns = (page) => page.locator(".story-stops > .here").getByRole("button", { name: "Stop changing by itself", exact: true });
+const startTurns = (page) => page.locator(".story-stops > .here").getByRole("button", { name: "Change by itself", exact: true });
+/* tall enough for the row of the other walks */
+const TALL = { width: 390, height: 844 };
 
 test.describe("the homepage story", () => {
   test("reads without JavaScript: every stop has its heading, real figures and a way on, over the still picture", async ({ browser, baseURL }) => {
@@ -91,7 +98,6 @@ test.describe("the homepage story", () => {
       // The tagged tree's record is all there, and in words for a screen reader.
       await expect(stop(page, "tag").locator("dd").first()).toBeVisible();
       await expect(stop(page, "tag")).toContainText("Tag 6664 is an English oak");
-      await expect(stop(page, "walks").locator(".walk-badge").nth(1)).toBeVisible();
       await expect(page.locator(".story button.fact")).toHaveCount(0);
     } finally {
       await context.close();
@@ -141,12 +147,23 @@ test.describe("the homepage story", () => {
     await expect.poll(() => sheets.length).toBeGreaterThan(0);
   });
 
-  test("shows the walk badges when the page's script does not load, without asking for one to be chosen", async ({ page }) => {
-    await page.route("**/assets/home/story.js", (route) => route.abort());
-    await page.goto("/");
-    await expect(stop(page, "walks").locator(".walk-strip .walk-badge").first()).toHaveCSS("background-image", /walk-badges/);
-    await expect(stop(page, "walks").locator(".walk-name")).toBeHidden();
-  });
+  for (const [why, off] of [["without JavaScript", true], ["when the page's script does not load", false]]) {
+    test(`the walks card ${why} has its three walks with their names and lengths, and no control that does nothing`, async ({ browser, baseURL }) => {
+      const context = await browser.newContext({ javaScriptEnabled: !off, baseURL, viewport: TALL });
+      const page = await context.newPage();
+      try {
+        await page.route("**/assets/home/story.js", (route) => route.abort());
+        await page.goto("/");
+        const card = stop(page, "walks");
+        await expect(card.locator(".walk-tiles li")).toHaveText(WALKS.slice(0, 3).map((w) => `${w.name} ${w.km.toFixed(1)} km`));
+        await expect(card.locator(".walk-tiles .walk-badge").first()).toHaveCSS("background-image", /walk-badges/);
+        await expect(card.getByRole("button")).toHaveCount(0);
+        await expect(card.getByRole("toolbar")).toHaveCount(0);
+      } finally {
+        await context.close();
+      }
+    });
+  }
 
   test("leaves the still picture alone for a reader saving data", async ({ page }) => {
     await page.addInitScript(() => {
@@ -168,7 +185,7 @@ test.describe("the homepage story", () => {
       await page.goto("/");
       await page.waitForLoadState("networkidle");
       await expect(page.locator(".story")).not.toHaveClass(/\bis-live\b/);
-      await expect(page.locator(".story canvas, .story button.fact")).toHaveCount(0);
+      await expect(page.locator(".story canvas, .story button.fact:not(.walk-tiles *)")).toHaveCount(0);
       await expect(stop(page, "tag").locator(".typed")).toHaveText("6664");
       await tab(page, "food").click();
       await expect(stop(page, "food")).toHaveCSS("opacity", "1");
@@ -183,7 +200,7 @@ test.describe("the homepage story", () => {
       await page.setViewportSize({ width, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px`).toBe(true);
     }
-    const small = await page.locator(".story").evaluate((story) => [...story.querySelectorAll(".cta-btn, a.fact, .more, .walk-strip button, input#email, .site-head a")]
+    const small = await page.locator(".story").evaluate((story) => [...story.querySelectorAll(".cta-btn, a.fact, .more, .walk-tiles button, .walk-more button, .knob, input#email, .site-head a")]
       .filter((el) => el.getClientRects().length && Math.round(el.getBoundingClientRect().height) < 44).map((el) => el.textContent.trim() || el.id));
     expect(small).toEqual([]);
     const levels = await page.locator("main h1, main h2, main h3").evaluateAll((hs) => hs.filter((h) => h.getClientRects().length).map((h) => Number(h.tagName[1])));
@@ -228,41 +245,167 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "filters").locator(".lead")).toHaveText(/^[\d,]+ places and features in Loughton$/);
   });
 
-  test("a walk chosen by its badge is named with its length, in the fallback too, and announced only when chosen", async ({ page }) => {
+  /* ---------- the walks card: three walks on tiles, their stops, and a row of the others ---------- */
+  const spoken = (w, ...more) => `${[w.name, w.km && `${w.km.toFixed(1)} km`, w.stops ? w.stops.map((s) => s[2]).join(", ") : `Starts at ${w.from}`, ...more].filter(Boolean).join(". ")}.`;
+
+  test("a walk that is picked shows its name, length and stops, without the forest too, and is announced only then", async ({ page }) => {
+    await page.setViewportSize(TALL);
     await page.goto("/");
     const card = stop(page, "walks");
     await card.scrollIntoViewIfNeeded();
-    const badge = card.getByRole("button", { name: "Save the forest" });
-    await badge.click();
-    await expect(badge).toHaveAttribute("aria-pressed", "true");
-    await expect(card.locator(".walk-name")).toHaveText("Save the forest3.1 km");
-    await expect(page.locator("#storyStatus")).toContainText("Save the forest");
-    await expect(card.locator("[aria-live]")).toHaveCount(0);
+    await expect(walkTile(page, 0)).toHaveAttribute("aria-pressed", "true");
+    await expect(walkStops(page)).toHaveText(WALKS[0].stops.map((s) => s[2]));
+    await expect(page.locator("#storyStatus")).toHaveText("");
+    await walkTile(page, 1).click();
+    await expect(walkStops(page)).toHaveText(WALKS[1].stops.map((s) => s[2]));
+    await expect(page.locator("#storyStatus")).toHaveText(spoken(WALKS[1]));
+    /* one with stops, and one of which only the start is known */
+    for (const n of [3, WALKS.findIndex((w) => !w.stops)]) {
+      await walkBadge(page, n).click();
+      await expect(walkBadge(page, n)).toHaveAttribute("aria-pressed", "true");
+      await expect(card.locator('[aria-pressed="true"]')).toHaveCount(1);
+      await expect(card.locator(".walk-ways > .here")).toContainText(`${WALKS[n].name} ${WALKS[n].km.toFixed(1)} km`);
+      if (WALKS[n].stops) await expect(walkStops(page)).toHaveText(WALKS[n].stops.map((s) => s[2]));
+      else await expect(card.locator(".walk-ways > .here")).toContainText(`Starts at ${WALKS[n].from}`);
+      await expect(page.locator("#storyStatus")).toHaveText(spoken(WALKS[n]));
+    }
+    await expect(card.getByRole("button", { name: /by itself/ }), "nothing takes turns here").toHaveCount(0);
   });
 
-  test("the featured walks take turns at their stop one at a time, wait while the reader is on the card, and say nothing", async ({ page }) => {
+  test("three walks take turns on the walks card, each with its stops in walking order, and the card keeps its height", async ({ page }) => {
+    await page.setViewportSize(TALL);
     await withMotion(page);
-    const walks = await featured(page);
-    const strolled = () => page.evaluate(() => {
-      const n = window.__forest.strolled.at(-1) ?? -1;
-      return n < 0 ? null : document.querySelectorAll(".walk-strip button")[n].title;
-    });
     await scrollToStop(page, "walks");
-    const name = stop(page, "walks").locator(".walk-name strong");
-    await expect(name).toHaveText(walks[0]);
-    await expect.poll(strolled).toBe(walks[0]);
     await page.mouse.move(1, 1);
-    await page.clock.runFor(9000);
-    await expect(name).toHaveText(walks[1]);
-    expect(await strolled()).toBe(walks[1]);
-    expect(await lookedAt(page)).toMatchObject({ walk: await page.evaluate(() => window.__forest.strolled.at(-1)) });
-    await stop(page, "walks").locator(".stop-card").hover();
+    const heights = new Set();
+    for (const [turn, n] of [0, 1, 2, 0].entries()) {
+      await expect(walkTile(page, n)).toHaveAttribute("aria-pressed", "true");
+      await expect(stop(page, "walks").locator('[aria-pressed="true"]')).toHaveCount(1);
+      await expect(walkStops(page)).toHaveText(WALKS[n].stops.map((s) => s[2]));
+      await expect.poll(() => drawnWalk(page)).toBe(n);
+      await expect.poll(() => lookedAt(page)).toMatchObject({ walk: n });
+      heights.add(await card(page, "walks").evaluate((el) => el.offsetHeight));
+      if (turn < 3) await page.clock.runFor(turn ? 8000 : 9000);
+    }
+    expect([...heights], "one height through all the turns").toHaveLength(1);
+    await card(page, "walks").locator("h2").hover();
     await page.clock.runFor(20000);
-    await expect(name).toHaveText(walks[1]);
+    await expect(walkTile(page, 0), "it waits for a reader on the card").toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#storyStatus")).toHaveText("");
     await scrollToStop(page, "filters");
-    expect(await strolled(), "none is drawn anywhere else").toBe(null);
+    expect(await drawnWalk(page), "none is drawn anywhere else").toBe(-1);
     expect(await page.evaluate(() => window.__forest.walked), "the forest is given the walks once").toBe(1);
+  });
+
+  test("the other walks are one stop for the keyboard: the arrow keys, Home and End go along them, and Enter picks one", async ({ page }) => {
+    await page.setViewportSize(TALL);
+    await page.goto("/");
+    const last = WALKS.length - 1;
+    await walkTile(page, 2).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("toolbar", { name: `The other ${WALKS.length - 3} walks` }).locator(":focus")).toHaveCount(1);
+    await expect(walkBadge(page, 3)).toBeFocused();
+    for (const [key, n] of [["ArrowRight", 4], ["ArrowLeft", 3], ["ArrowLeft", last], ["Home", 3], ["End", last]]) {
+      await page.keyboard.press(key);
+      await expect(walkBadge(page, n), key).toBeFocused();
+      await expect(walkBadge(page, n), key).toBeInViewport({ ratio: 0.9 });
+    }
+    await page.keyboard.press("Enter");
+    await expect(walkBadge(page, last)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#storyStatus")).toHaveText(spoken(WALKS[last]));
+    await page.keyboard.press("Tab");
+    await expect(stop(page, "walks").getByRole("link", { name: "Join the beta to walk them" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(walkBadge(page, last)).toBeFocused();
+  });
+
+  test("the arrows beside the other walks go to the walk before and after, past those that the map has nothing of, and stop the turns", async ({ page }) => {
+    await page.setViewportSize(TALL);
+    await withMotion(page);
+    await scrollToStop(page, "walks");
+    const next = stop(page, "walks").getByRole("button", { name: "Next walk" });
+    const previous = stop(page, "walks").getByRole("button", { name: "Previous walk" });
+    await expect.poll(() => drawnWalk(page)).toBe(0);
+    await next.click();
+    await expect(walkTile(page, 1)).toHaveAttribute("aria-pressed", "true");
+    await expect(startTurns(page)).toBeVisible();
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(20000);
+    await expect(walkTile(page, 1)).toHaveAttribute("aria-pressed", "true");
+    /* the first walk with nothing on the map: picked by its badge it says so, and the arrows pass it by */
+    const nothing = WALKS.findIndex((w) => !w.line.length);
+    const after = WALKS.findIndex((w, n) => n > nothing && w.line.length);
+    await walkBadge(page, nothing).click();
+    await expect(page.locator("#storyStatus")).toHaveText(spoken(WALKS[nothing], "Starts beyond this map"));
+    await walkBadge(page, nothing - 1).click();
+    await next.click();
+    await expect.poll(() => drawnWalk(page)).toBe(after);
+    await expect(walkBadge(page, after)).toBeInViewport({ ratio: 0.9 });
+    await previous.click();
+    await expect.poll(() => drawnWalk(page)).toBe(nothing - 1);
+  });
+
+  test("looking along the row of the other walks stops the turns, and on a low screen the row is left out", async ({ page }) => {
+    await page.setViewportSize(TALL);
+    await withMotion(page);
+    await scrollToStop(page, "walks");
+    await expect(stopTurns(page)).toBeVisible();
+    await walkBadge(page, 5).hover();
+    await page.mouse.wheel(160, 0);
+    await expect(startTurns(page)).toBeVisible();
+    await expect(walkTile(page, 0)).toHaveAttribute("aria-pressed", "true");
+    await page.setViewportSize({ width: 360, height: 640 });
+    await expect(stop(page, "walks").getByRole("toolbar")).toHaveCount(0);
+  });
+
+  test("a reader who is at the walks before the forest has them is taken to the walk as soon as it does", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.requestIdleCallback = (f) => (document.querySelector(".story.is-live") ? (window.__later = f) : setTimeout(f));
+    });
+    await withForest(page);
+    await scrollToStop(page, "walks");
+    await expect.poll(() => page.evaluate(() => !!window.__later)).toBe(true);
+    await expect.poll(() => lookedAt(page)).toMatchObject({ walk: 0 });
+    const looks = await page.evaluate(() => { const { looks } = window.__forest; window.__later(); return looks; });
+    await expect.poll(() => page.evaluate(() => window.__forest.looks)).toBeGreaterThan(looks);
+  });
+
+  /* ---------- the turns can be stopped, on each card that has them (WCAG 2.2.2) ---------- */
+  for (const [what, name] of [["finds", "nature"], ["towns", "woodford"], ["walks", "walks"]]) {
+    test(`the turns on the ${what} card can be stopped with a button, and set going again`, async ({ page }) => {
+      await withMotion(page);
+      await scrollToBeat(page, name);
+      const on = page.locator('.story-stops > .here :is(.turn-tabs, .walk-tiles) [aria-pressed="true"]');
+      const first = await on.textContent();
+      await stopTurns(page).click();
+      await page.mouse.move(1, 1);
+      await page.clock.runFor(20000);
+      await expect(on).toHaveText(first);
+      await startTurns(page).click();
+      await expect(stopTurns(page)).toBeVisible();
+      await page.clock.runFor(8000);
+      await expect(on, "they go on with the pointer still on the button").not.toHaveText(first);
+    });
+  }
+
+  test("turns that have been stopped on one card do not begin again on the next", async ({ page }) => {
+    await withMotion(page);
+    await scrollToBeat(page, "nature");
+    await stopTurns(page).click();
+    await page.mouse.move(1, 1);
+    await scrollToBeat(page, "woodford");
+    await page.clock.runFor(20000);
+    await expect(tab(page, "woodford")).toHaveAttribute("aria-pressed", "true");
+    await expect(startTurns(page)).toBeVisible();
+  });
+
+  test("a tab that has been pressed leaves the button that sets the turns going again", async ({ page }) => {
+    await withMotion(page);
+    await scrollToStop(page, "food");
+    await startTurns(page).focus();
+    await page.keyboard.press("Enter");
+    await page.clock.runFor(7000);
+    await expect(tab(page, "history")).toHaveAttribute("aria-pressed", "true");
   });
 
   /* ---------- one swipe a beat, and then the map does the rest by itself ---------- */
@@ -376,10 +519,10 @@ test.describe("the homepage story", () => {
   test("with reduced motion nothing plays by itself: each stop is at its end at once, and no coin flies", async ({ page }) => {
     await page.clock.install();
     await withForest(page);
-    const walks = await featured(page);
     await scrollToBeat(page, "nature");
     await page.clock.runFor(20000);
     await expect(tab(page, "nature")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /by itself/ }), "nothing to stop").toHaveCount(0);
     await tab(page, "history").click();
     await expect(stop(page, "history")).toHaveCSS("opacity", "1");
     expect(await lastLit(page)).toBe("history");
@@ -392,7 +535,7 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".story-coin")).toHaveCount(0);
     await scrollToStop(page, "walks");
     await page.clock.runFor(20000);
-    await expect(stop(page, "walks").locator(".walk-name strong")).toHaveText(walks[0]);
+    await expect(walkTile(page, 0)).toHaveAttribute("aria-pressed", "true");
   });
 
   for (const javaScriptEnabled of [true, false]) {
@@ -628,6 +771,33 @@ test.describe("the homepage story", () => {
       await expect(page).toHaveScreenshot(`homepage-story-${what}-tabs-${colorScheme}.png`, { caret: "hide" });
     });
   }
+  // The walks card with one of its walks picked, so its turns rest: from a tile, by day and by night, and from the row.
+  for (const [what, n, colorScheme] of [["a tile", 1, "light"], ["a tile", 1, "dark"], ["a badge", 3, "light"]]) {
+    test(`snapshot: homepage story, the walks card with ${what} pressed, ${colorScheme} colour scheme`, async ({ page }) => {
+      if (page.viewportSize().height < 700) await page.setViewportSize(TALL);
+      await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
+      await withForest(page);
+      await scrollToStop(page, "walks");
+      await expect.poll(() => drawnWalk(page)).toBe(0);
+      await (n < 3 ? walkTile(page, n) : walkBadge(page, n)).click();
+      await expect(walkStops(page)).toHaveText(WALKS[n].stops.map((s) => s[2]));
+      await page.mouse.move(1, 1);
+      await expect(startTurns(page)).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await expect(page).toHaveScreenshot(`homepage-story-walks-${what.split(" ")[1]}-${colorScheme}.png`, { caret: "hide" });
+    });
+  }
+  // The turns as they begin, with the button that stops them: they wait for a pointer that moves over the card.
+  test("snapshot: homepage story, the finds card with the button that stops its turns", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page);
+    await scrollToBeat(page, "nature");
+    await stop(page, "nature").locator("h2").hover();
+    await page.mouse.move(...await stop(page, "nature").locator("h2").evaluate((h) => { const { left, top } = h.getBoundingClientRect(); return [left + 3, top + 3]; }));
+    await expect.poll(() => page.locator(".stop-turns.here img").evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await expect(stopTurns(page)).toBeVisible();
+    await expect(page).toHaveScreenshot("homepage-story-finds-turning.png", { caret: "hide" });
+  });
   test("snapshot: homepage story, the trees card held above the cookie banner", async ({ page }) => {
     await firstVisit(page);
     await scrollToStop(page, "trees");
