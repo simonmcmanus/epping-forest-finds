@@ -6,7 +6,8 @@
 // and its state; the app's hooks call in once boot() has begun. The screen is read from the app's state after each draw,
 // so every way of arriving or leaving settles the same way:
 //   forest          /places/ (state.townChoosing), also behind Settings, Feedback and an empty Search opened over it
-//   town:<slug>     a town's About page: that town raised by itself, in 3D
+//   town:<slug>     a town's About page: that town raised by itself, in 3D. With a category chosen, or only some filters on,
+//                   the same town with the app's own pins on it ("pinned")
 //   near:<slug>     its Nearby tab with Everything showing: the live 2D map, with the town's buildings, trees and cows
 //                   standing small over it (the "companion")
 //   none            anything else: the 2D map alone. From a raised town the engine falls into it ("falling"), if what has
@@ -27,6 +28,12 @@ const PLACES_MAP_SCROLLED_PX = 8;
 const PLACES_MAP_SETTLED_MS = 80;
 // How soon a town page asks again whether its map has come to rest.
 const PLACES_MAP_RETRY_MS = 200;
+// What the 2D map shows better than a few pins can: walks, trails and water are lines and areas on the ground, and trees come
+// by the thousand, which would be five groups on the whole town.
+const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails", "ponds_streams", "trees"]);
+// The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
+const PLACES_MAP_DROP_PX = 26;
+const PLACES_MAP_DROP_LATER_MS = 180;
 const PLACES_MAP_SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|basic render/i;
 
 const placesMap3d = {
@@ -51,6 +58,12 @@ const placesMap3d = {
   release: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, marks: null,
   // The markers the 2D map last painted: the engine clears its trees from over them.
   painted: [],
+  // The raised town has the app's pins of the chosen places on it: since when they have been dropping on to it (0: they were
+  // there already), and which choice they are of. `old`: pins that are on their way out, { markers, at }. `held`: the place
+  // that has just been opened keeps its pin until the town has fallen into the 2D map.
+  pinned: false, dropAt: 0, choice: "", old: null, held: false,
+  // The choice that the pins the 2D map last painted were of.
+  flat: "",
   // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
   away: null, pill: null,
   // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
@@ -84,12 +97,21 @@ function placesMapScreen() {
   if (state.townChoosing && placesMapBehind()) return "forest";
   if (!isOverviewScreenActive()) return "none";
   if (state.townChoosing) return "forest";
+  const route = townCategoryRoute(window.location.pathname);
   const match = /^\/places\/([a-z0-9-]+)\/(nearby\/?)?$/.exec(window.location.pathname);
-  if (!match || state.townSlug !== match[1] || state.walksPage) return "none";
-  if (!match[2]) return `town:${match[1]}`;
-  // With a filter on, the filter decides what is shown.
-  return everythingFilterKeys().every((key) => state.overviewFilters.includes(key)) ? `near:${match[1]}` : "none";
+  const slug = route ? route.townSlug : match && state.townSlug === match[1] ? match[1] : null;
+  if (!slug || state.walksPage || !loadedTownBySlug(slug)) return "none";
+  if (match && !match[2]) return `town:${slug}`;
+  if (!route && everythingFilterKeys().every((key) => state.overviewFilters.includes(key))) return `near:${slug}`;
+  return placesMapPinnable() ? `town:${slug}` : "none";
 }
+// A category page, or a town's Nearby tab with only some filters on, is the raised town with the pins of what was chosen. Not
+// what the 2D map shows better, nor a group of pins that was opened on it.
+function placesMapPinnable() {
+  return !state.nearbyAnchor && !state.clusterExpanded && !state.overviewFilters.some((key) => PLACES_MAP_FLAT.has(key));
+}
+// Whether the raised town that is the screen has pins on it: any address of a town but its own page.
+function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.location.pathname); }
 // A screen over Places that has nothing of its own to show on the map.
 function placesMapBehind() {
   return secondaryScreenActive() && state.selected?.type !== "community" && !(state.searchScreenOpen && state.searchHighlightResults.length);
@@ -101,7 +123,7 @@ function placesMapFlat() { return !tiltActive() && !navigationMapRotationDegrees
 // What has opened is a view of the map (one of the town's own, a place, a cow, a walk), not Search, Settings and the like.
 function placesMapDetail() {
   if (secondaryScreenActive()) return false;
-  return state.selected ? true : Boolean(state.townSlug) && !state.townChoosing;
+  return state.selected ? true : Boolean(state.townSlug || townCategoryRoute(window.location.pathname)) && !state.townChoosing;
 }
 
 function placesMapSchedule() {
@@ -136,7 +158,12 @@ function placesMapSync({ rising = false } = {}) {
     else placesMapHide(tap);
     return;
   }
-  if (s.mode === screen) { s.map.fresh(); if (placesMapMeasure()) s.map.resize(); return; }
+  if (s.mode === screen) {
+    s.map.fresh();
+    if (placesMapMeasure()) s.map.resize();
+    placesMapPinTown(true);
+    return;
+  }
   // The first time, the towns of the forest spring up out of the flat land. That can begin before the last of it is there,
   // which is made while it goes on.
   const opens = screen === "forest" && s.mode === "hidden" && placesMapOpens();
@@ -188,8 +215,9 @@ function placesMapSync({ rising = false } = {}) {
   }
   const covered = placesMapRaised(s.mode);
   placesMapShow(screen);
-  // The picture it comes up out of. From 3D the 2D map stays hidden, and is painted when the town falls into it.
-  if (!covered && !rising) placesMapPaint();
+  // The picture it comes up out of. From 3D the 2D map stays hidden, and is painted when the town falls into it. A town with
+  // pins on it comes up out of a picture without any.
+  if (!covered && (!rising || (s.pinned && s.painted.length))) placesMapPaint();
   // A click on the map says where the town was touched; a row in the list has no place.
   const from = tap && tap.slug === slug ? { x: tap.x, y: tap.y } : null;
   placesMapMove(s.map.enter({ slug, ...from }));
@@ -231,9 +259,8 @@ function placesMapShow(mode) {
   s.mode = mode;
   s.move += 1;
   s.leaving = false;
-  s.marks = null;
   placesMapMark(mode.split(":")[0]);
-  if (mode.startsWith("near:")) s.marks = new Set(s.map.monuments(placesMapSlug(mode)).map((mark) => mark.link));
+  placesMapPinTown(false);
   // The opening is for a reader who starts at Places. One who comes there from a town's page finds the forest standing.
   if (mode !== "forest") s.opened = true;
   s.size = "";
@@ -253,10 +280,117 @@ function placesMapDrop(tap) {
   const gone = () => {
     if (move !== s.move || s.mode !== "falling") return;
     s.mode = "hidden";
+    placesMapPinsGone();
     placesMapMark("hidden");
     placesMapSchedule();
   };
   Promise.resolve(landed).then(gone, gone);
+}
+
+// Puts the app's pins on the raised town, or takes them away, as the screen asks. The town stays where it is. `standing`: it was
+// there already, so they drop on to it in sight. Buildings that stand in for their own pins: on a town with pins, and on its
+// Nearby tab.
+function placesMapPinTown(standing) {
+  const s = placesMap3d;
+  const town = s.mode.startsWith("town:");
+  const on = town && placesMapChosen();
+  s.marks = on || s.mode.startsWith("near:") ? new Set(s.map.monuments(placesMapSlug(s.mode)).map((mark) => mark.link)) : null;
+  const choice = on ? placesMapChoice() : "";
+  if (on !== s.pinned || choice !== s.choice) {
+    const still = prefersReducedMotion();
+    // A chip that is turned on or off brings its own pins and takes its own away (js/renderer.js).
+    const chip = on && s.pinned && filterPinTransitionActive();
+    s.old = s.pinned && !still && !chip ? { markers: cloneMarkersForReuse(s.painted), at: performance.now() } : null;
+    s.held = s.pinned && s.mode === "falling" && hasRealSelection() && Boolean(state.selected.item && state.selected.item.point);
+    // It has been there all along, so it does not fade in at its place on the 2D map.
+    if (s.held) state.selectionTransition.startedAt = null;
+    // The 2D map that the town comes up out of may have had these pins already.
+    const there = !standing && s.painted.length > 0 && s.flat === choice;
+    s.dropAt = !on || still || chip || there ? 0 : performance.now() + (standing ? 0 : PLACES_MAP_DROP_LATER_MS);
+    // The filters changed on the way here, for a map that showed none of these pins.
+    if (on !== s.pinned) forgetFilterPins();
+    s.pinned = on;
+    s.choice = choice;
+    requestDraw();
+    // A building that is one of the places chosen has no pin of its own, and says so with a hop.
+    const chosen = new Set(on ? Array.from(activeIconLookup().landmark || []).flatMap(placesMapLinks).filter((link) => s.marks.has(link)) : []);
+    if (chosen.size) s.map.hop([...chosen]);
+  }
+  placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
+}
+// Which places are chosen, as the address and the chips say.
+function placesMapChoice() { return `${window.location.pathname}|${state.overviewFilters.join()}`; }
+// The app has gone on to another choice or another screen, and the 3D map has not followed yet: its pins stay as they are.
+function placesMapPinsBehind() {
+  const s = placesMap3d;
+  return placesMapPinned() && (placesMapChoice() !== s.choice || placesMapScreen() !== s.mode);
+}
+// The 3D map has gone: the overlay is the 2D map's again.
+function placesMapPinsGone() {
+  Object.assign(placesMap3d, { pinned: false, held: false, old: null, dropAt: 0, choice: "" });
+  placesMapStage().toggleAttribute("data-pins", false);
+}
+// Whether the pins are on the raised town now, and whether the overlay (js/renderer.js) is over the 3D map: with those pins, or
+// with ones that are going.
+function placesMapPinned() { return placesMap3d.pinned && Boolean(placesMap3d.map); }
+function placesMapPinsOver() {
+  const { map, pinned, old, held } = placesMap3d;
+  return Boolean(map) && (pinned || held || Boolean(old));
+}
+// The pins that are going, where they are now, and how much of them there still is.
+function placesMapOldPins() {
+  const { old } = placesMap3d;
+  if (!old) return null;
+  const alpha = 1 - (performance.now() - old.at) / motionToken("--motion-fast", 120);
+  if (alpha <= 0) {
+    placesMap3d.old = null;
+    placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
+    return null;
+  }
+  for (const marker of old.markers) Object.assign(marker.screenPt, placesMapToScreen(marker.worldPt));
+  const open = placesMap3d.held && state.selected ? state.selected.item : null;
+  return { markers: old.markers.filter((marker) => marker.items.length > 1 || marker.items[0] !== open), alpha };
+}
+// The pins of the raised town are the app's own (js/renderer.js), put through the 3D camera.
+function placesMapToScreen(point) {
+  const { longitude, latitude } = unprojectPoint(point);
+  const at = placesMap3d.map.place(longitude, latitude);
+  const dpr = pixelRatio();
+  return at ? { x: at[0] * dpr, y: at[1] * dpr } : { x: NaN, y: NaN };
+}
+// How far a pin that is dropping on to the town still is above its place, in CSS pixels, and how much of it is there.
+function placesMapPinDrop(point) {
+  const s = placesMap3d;
+  if (!s.pinned || !s.dropAt) return null;
+  const whole = motionToken("--motion-base", 200);
+  const { x, y, width, height } = bestVisibleCanvasRect();
+  const far = Math.min(1, Math.hypot(point.x - x - width / 2, point.y - y - height / 2) / (Math.hypot(width, height) / 2));
+  const t = (performance.now() - s.dropAt - far * PLACES_MAP_DROP_LATER_MS) / whole;
+  if (t >= 1) return null;
+  const left = Math.pow(1 - Math.max(0, t), 3);
+  return { alpha: 1 - left, lift: left * PLACES_MAP_DROP_PX };
+}
+function placesMapPinsMoving() {
+  const { dropAt, old } = placesMap3d;
+  return Boolean(old) || (dropAt > 0 && performance.now() - dropAt < motionToken("--motion-base", 200) + PLACES_MAP_DROP_LATER_MS);
+}
+// What a tap on one of those pins does, or null where there is none: a place opens as it does on the 2D map, and a group is
+// come nearer to, until that is as near as the map goes.
+function placesMapPin(x, y) {
+  if (!placesMapPinned()) return null;
+  const dpr = pixelRatio();
+  const screen = { x: x * dpr, y: y * dpr };
+  const cluster = findClusterHit(screen);
+  const group = cluster && !pinDrawnOverCluster(screen, cluster) ? cluster : null;
+  if (!group && findHit(screen, null).type === "none") return null;
+  return () => {
+    if (group && placesMap3d.map.nearer(group.items.map(({ longitude, latitude }) => [longitude, latitude]))) {
+      appHaptic("select");
+      return;
+    }
+    const { left, top } = placesMapStage().getBoundingClientRect();
+    handleMapClick({ clientX: left + x, clientY: top + y });
+  };
 }
 
 // Fades it off over the 2D map, which carries on with the app's own camera move underneath.
@@ -266,7 +400,7 @@ function placesMapHide(tap) {
   const wasCovered = placesMapCovering();
   s.mode = "hidden";
   s.leaving = false;
-  s.marks = null;
+  placesMapPinTown(false);
   const move = ++s.move;
   els.canvas.style.cursor = "";
   // What it covered has not been painted since: that has to be there before anything shows through.
@@ -282,6 +416,7 @@ function placesMapRemove() {
   if (!s.map) return;
   const map = s.map;
   if (s.mode !== "hidden") placesMapHide();
+  placesMapPinsGone();
   s.map = null;
   s.aside = "";
   placesMapKeep(false);
@@ -436,6 +571,8 @@ function placesMapHost() {
     assetBase: "./data/places-map/",
     insets: () => placesMap3d.insets,
     pins: placesMapPinBoxes,
+    pin: placesMapPin,
+    onMoved: () => { if (placesMapPinsOver()) drawOverlay(); },
     viewport: () => {
       const dpr = pixelRatio();
       return { scale: state.viewport.scale / dpr, tx: state.viewport.tx / dpr, ty: state.viewport.ty / dpr };
@@ -571,13 +708,14 @@ function placesMapPinBoxes() {
 
 // The pins without those of places whose monument the companion is showing.
 function placesMapPins(markers) {
-  const marks = placesMap3d.marks;
+  const { marks, pinned } = placesMap3d;
+  if (!pinned) placesMap3d.flat = placesMapChoice();
   if (!marks || !marks.size) return (placesMap3d.painted = markers);
-  return (placesMap3d.painted = markers.filter((marker) => {
-    if (marker.items.length !== 1) return true;
-    const item = marker.items[0];
-    return ![placePagePath(item), item.findSlug && `/find/${item.findSlug}/`, `/nearby#place=${placeHashKey(item)}`].some((link) => marks.has(link));
-  }));
+  return (placesMap3d.painted = markers.filter((marker) => marker.items.length !== 1 || !placesMapLinks(marker.items[0]).some((link) => marks.has(link))));
+}
+// The addresses that a place can have on a monument.
+function placesMapLinks(item) {
+  return [placePagePath(item), item.findSlug && `/find/${item.findSlug}/`, `/nearby#place=${placeHashKey(item)}`];
 }
 
 function wirePlacesMap3d() {

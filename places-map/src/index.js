@@ -262,6 +262,20 @@ export async function create(host) {
     },
     /* the monuments that stand on a town, so the app can leave out their own pins */
     monuments: (slug) => MARKS.filter((m) => m.t === slug).map(({ id, link }) => ({ id, link })),
+    /* where a [lon, lat] is on the screen now, [x, y] in the page's pixels, on the land as high as it stands. The app draws its
+       pins there, after each `host.onMoved()` */
+    place: (lon, lat) => map.place(lon, lat),
+    /* come nearer to these [lon, lat] of the raised town; false when it is as near as it goes */
+    nearer(places) {
+      const goes = map.nearer(places);
+      if (goes) touched();
+      return goes;
+    },
+    /* its buildings with these links hop */
+    hop(links) {
+      map.hop(links);
+      touched();
+    },
     hit: (x, y) => map.hit(x, y),
     hover(x, y) {
       if (map.hover(x, y)) touched();
