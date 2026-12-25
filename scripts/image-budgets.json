@@ -47,14 +47,14 @@
     "root": "data/places-map",
     "maxHeight": 512,
     "maxFileBytes": 140000,
-    "maxTotalBytes": 1000000,
+    "maxTotalBytes": 1550000,
     "why": "the 3D Places map's cut-out pictures: a building pointed at on a big, sharp screen is about 460 pixels tall"
   },
   "places3dClose": {
     "root": "data/places-map/close",
     "maxHeight": 1024,
     "maxFileBytes": 300000,
-    "maxTotalBytes": 1700000,
+    "maxTotalBytes": 2650000,
     "why": "the same pictures for a map zoomed right in, where a building is up to 1100 pixels tall: only those in view are downloaded"
   },
   "places3dStill": {

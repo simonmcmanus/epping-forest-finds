@@ -23,15 +23,17 @@ export function plan(W) {
       .map((p) => view(...p));
   const placed = [];
   for (const m of W.marks) {
-    m.H = m.k === 'statue' ? 6.4 : m.k === 'obelisk' ? 8.2 : m.k === 'church' ? 10.4 : m.k === 'pub' ? 7 : 9;
+    m.H = m.k === 'statue' ? 6.4 : m.k === 'obelisk' ? 8.2 : m.k === 'church' ? 10.4 : m.k === 'pub' ? 7 : m.k === 'station' ? 6 : 9;
     const slim = m.k === 'obelisk' || m.k === 'statue',
-      w = m.H * (slim ? 0.3 : m.k === 'pub' ? 0.64 : 0.46),
+      /* half its width, for its height */
+      wide = slim ? 0.3 : m.k === 'pub' ? 0.64 : m.k === 'station' ? 0.68 : 0.46,
+      w = m.H * wide,
       up = m.H * 1.02;
     const [X0, Y0] = view(...m.p);
     let ok = null;
     for (const z of [1, 0.88, 0.76, 0.66]) {
       if (ok) break;
-      const w = z * m.H * (slim ? 0.3 : m.k === 'pub' ? 0.64 : 0.46),
+      const w = z * m.H * wide,
         up = z * m.H * 1.02;
       for (let r = 0; r < (m.near || 34) && !ok; r += 0.6)
         for (let i = 0; i < (r ? 28 : 1); i++) {

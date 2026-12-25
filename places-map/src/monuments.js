@@ -206,6 +206,16 @@ export const LANDMARKS = [
     k: 'pub',
     link: '/nearby#place=id:manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills',
   },
+  /* where the station's own building is in OpenStreetMap, on the town side of the line */
+  {
+    id: 'station-loughton',
+    t: 'loughton',
+    n: 'Loughton Station',
+    x: 0.05515,
+    y: 51.6416,
+    k: 'station',
+    link: '/nearby#place=id:node/6353329614',
+  },
 ];
 export const MARKS = LANDMARKS.filter((m) => PAINTED[m.id]);
 /* open grass at Woodford, from the app's map data */
