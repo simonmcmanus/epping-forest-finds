@@ -656,6 +656,17 @@ test("the tagged oak is a third taller than the trees round it, those are two an
   }
 });
 
+test("the ground that is painted on the way to the tagged oak is that of the view the camera comes to, also while the trees there are still on their way", async () => {
+  for (const screen of SCREENS) {
+    const there = await viewOf(LOOKS.tag, 1, screen, 1);
+    for (const arrived of [0, 0.5, 1]) {
+      const { view } = await viewOf(LOOKS.tag, 0, screen, arrived);
+      const ahead = view.last(LOOKS.tag, screen[2]);
+      for (const key of ["x", "z", "dist", "yaw", "pitch"]) assert.ok(Math.abs(ahead[key] - there.to[key]) < 1e-9, `${screen[0]}x${screen[1]}, ${arrived} of the trees: ${key} is ${ahead[key]}, not ${there.to[key]}`);
+    }
+  }
+});
+
 test("the glade in front of the tagged oak opens to the side that it is seen from, and only while the reader is there", async () => {
   const [{ dress, room }, { xy }, { TAGGED }] = await Promise.all(["story/story.js", "util.js", "constants.js"].map(engine));
   const [x, y] = xy(TAGGED.lon, TAGGED.lat);
