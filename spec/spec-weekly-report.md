@@ -438,6 +438,32 @@ correct result (good service, no disrupted stops), not a gap to research
 around. The bus stop check batches its stop ids: `/StopPoint/{ids}/Disruption`
 rejects a request past 22 comma-joined ids regardless of which ones.
 
+**Central line: only the forest end into Tottenham Court Road.** A planned
+Central line closure is left out only when every sentence of its text is one of
+two shapes. One is "no service between X and Y [/ Z]", naming only Tottenham
+Court Road or stations west of it, with at most a date and time before it and an
+engineering, track or signalling cause after it. The other is a plain
+replacement-bus sentence: it says the buses operate (and may say where) and says
+nothing about trains, closure or "no ...", and has no clause word such as "as",
+"because", "stops" or "only". At least one sentence must be of the
+first shape. Everything else is kept: whole-line closures, any stretch reaching
+or crossing east, the eastern branches and Hainault loop, unrecognised stations,
+any extra wording, and every strike. The Weaver line is not filtered.
+
+**One card per line.** When two or more road findings carry `line` `central` or
+`weaver`, the renderer (`group_line_closures`) merges them, before numbering, so
+the stat strip, map pins, side list, meta description and email all count one
+card. It is titled "Central line: N planned closures" (or "Weaver line (London
+Overground): …") with no place line or status label, apart from "Strike" when
+any closure is a strike (that item starts "Strike: "). Each closure is a list
+item in start-date order (undated last): the body without its "CENTRAL LINE:",
+"WEAVER LINE:" or "LONDON UNDERGROUND:" prefix. Its "Dates:" sentence is left out
+only when it gives one date or one range (no ";" list, no "and N more") and the
+text already names that start day with its month or a weekday ("26 December",
+"Sunday 3"); a range ending more than one day after it starts also stays unless
+the text names the end day in the same way. Anything written after that sentence always stays.
+Pins and sources are combined. A single closure and bus cards are unchanged.
+
 ## Files
 
 - `scripts/report/render_report.py` — entry point; renders the page
@@ -698,7 +724,9 @@ still fails. Gate, live wait and dedupe apply unchanged.
   have signed up already, and the full Ledger has both. Card chip numbers come from the edition page, so they follow
   reading order and match the map pins. Each card is its headline, its place line and a
   lead of at most two whole sentences (the first sentence is always kept; the second is dropped if the two
-  together pass 300 characters), never the full text. Headlines, section titles and "Read more" links go to
+  together pass 300 characters), never the full text. A grouped closures card instead lists every closure's
+  first sentence, plus its "Dates:" sentence if the card shows one; without one, the sentences run on
+  until one names a date, so every listed closure is dated whenever its text or dates give one. Headlines, section titles and "Read more" links go to
   the section's anchor (`#road`, `#event`, ...) on the edition page; cards have no anchors of their own.
   The empty "Nothing to report" card has no link. Per-card source links are not repeated; sources and the full
   text are on the edition page. If the file cannot be read or has none of the expected

@@ -65,6 +65,8 @@ are added by the renderer itself -- never write either by hand.
       "points": [{"lon": 0.1139, "lat": 51.6937}],
       // optional -- "central" | "elizabeth" | "weaver" | "bus": small icon by the
       // card title. Anything else (or absent) shows no icon.
+      // Two or more "road" findings on "central" (or on "weaver") are rendered as
+      // one "N planned closures" card listing each body by its "Dates:" start.
       "line": "central",
       // optional -- an app subcategory key (e.g. "restaurants", "shops", "pubs",
       // "events"; any key with an icon in INVENTORY_ICON_SOURCES) for the icon by
