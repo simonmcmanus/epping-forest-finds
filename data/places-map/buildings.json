@@ -61,7 +61,7 @@
     { "id": "pub-forest-gate-inn", "name": "The Forest Gate Inn", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-gardeners-arms", "name": "Gardeners Arms", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-garnon-bushes", "name": "The Garnon Bushes", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "pub-george-dragon-epping", "name": "George & Dragon", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "pub-george-dragon-epping", "name": "George & Dragon", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 180 },
     { "id": "pub-george-dragon-wanstead", "name": "The George and Dragon", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-gravity-well-taproom", "name": "Gravity Well Taproom", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-greene-man", "name": "Greene Man", "scale": 1, "eastMetres": 0, "northMetres": 0 },
