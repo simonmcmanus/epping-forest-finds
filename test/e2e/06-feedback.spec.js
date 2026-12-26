@@ -33,10 +33,11 @@ test.describe("Feedback / Report screen", () => {
     await expect(page.locator("#reportDetails")).toBeVisible();
   });
 
-  test("report form offers a rear-camera photo control for tree-tag evidence", async ({ page }) => {
+  test("the photo control takes a new photo or an existing picture, as its hint says", async ({ page }) => {
     const photo = page.locator("#reportPhoto");
     await expect(photo).toHaveAttribute("accept", "image/*");
-    await expect(photo).toHaveAttribute("capture", "environment");
+    // A capture attribute would send a phone straight to its camera, with no way to a picture already taken.
+    await expect(photo).not.toHaveAttribute("capture", /.*/);
     await expect(page.locator("#reportForm")).toContainText("Take a photo of the tree tag");
   });
 

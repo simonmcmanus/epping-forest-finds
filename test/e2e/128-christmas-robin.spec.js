@@ -280,8 +280,9 @@ test.describe("with motion", () => {
   });
 
   test("tapping the robin makes it hop and turn round", async ({ page }) => {
-    await open(page);
-    await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
+    await openSettled(page);
+    // A visit to the title turns a tapped robin back before it sets off, so none may fall due between the taps and the looks.
+    await page.evaluate(() => clearTimeout(christmasRobin.timer));
     const facing = () => page.locator(".christmas-robin-face").evaluate((el) => getComputedStyle(el).transform);
     const before = await facing();
     // The hop is over in under half a second, so it is recorded in the page rather than polled for.

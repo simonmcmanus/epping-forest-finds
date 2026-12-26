@@ -274,7 +274,7 @@ function badgeMomentRecorded(moment) {
 // --- When it may show ---
 
 function badgeMomentCovering() {
-  if (typeof betaWelcomeBlocksCards === "function" && betaWelcomeBlocksCards()) return true;
+  if (typeof betaCardsHeld === "function" && betaCardsHeld()) return true;
   if (typeof betaOnboardingPending !== "undefined" && betaOnboardingPending) return true;
   const others = document.querySelectorAll('[role="dialog"][aria-modal="true"]:not([hidden]), .onboarding-overlay:not([hidden])');
   return [...others].some((el) => el.id !== BADGE_MOMENT_ID);

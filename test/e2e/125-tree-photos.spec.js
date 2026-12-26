@@ -686,6 +686,18 @@ async function seedTwo(page) {
   await takeAndKeep(page);
 }
 
+test("keeping a photo and deleting it are each announced", async ({ page }) => {
+  await fileSharing(page);
+  await openTree(page);
+  const announced = page.locator("body > [data-photo-status]");
+  await takeAndKeep(page);
+  await expect(announced).toHaveText("Photo saved");
+  await thumbs(page).first().click();
+  await dialog(page).getByRole("button", { name: "Delete" }).click();
+  await tapAgainToDelete(page);
+  await expect(announced).toHaveText("Photo deleted");
+});
+
 test("snapshot: tree photos, section empty", async ({ page }) => {
   await openTree(page);
   await expect(section(page)).toContainText(EMPTY);

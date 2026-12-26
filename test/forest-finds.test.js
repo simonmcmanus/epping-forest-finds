@@ -33,6 +33,7 @@ function createElementStub(id = "") {
     get textContent() { return this._text ?? ""; },
     // Assigning text replaces any child nodes, as in a browser.
     set textContent(value) { this._text = String(value); this.children.length = 0; },
+    contains(node) { return this.children.includes(node); },
     append(...nodes) { nodes.forEach((node) => { if (typeof node !== "string") this.children.push(node); }); },
     innerHTML: "",
     childNodes: { length: 0 },
@@ -290,6 +291,8 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     documentElement: createElementStub("html"),
     createElement(tag) { const el = createElementStub(); el.tagName = String(tag).toUpperCase(); return el; },
     getElementById(id) {
+      // Present only while up, never part of the page's markup: inventing it would hold every floating card.
+      if (id === "signinFailedNotice") return elements.get(id) || null;
       if (!elements.has(id)) elements.set(id, createElementStub(id));
       if (id === "onboardingOverlay") {
         const overlay = elements.get(id);
@@ -6421,7 +6424,7 @@ test("the Nearby heading sentence is left out when it would only repeat the filt
 
   // Each of these says something the filter bar does not.
   app.state.overviewFilters = ["pubs"];
-  assert.match(app.overviewHeadingText(), /^\d+ Pubs and bars around you$/, "one category is counted, in the header");
+  assert.match(app.overviewHeadingText(), /^(1 Pub or bar|\d+ Pubs and bars) around you$/, "one category is counted, in the header");
   app.state.overviewFilters = ["pubs", "cafes"];
   app.state.nearbyAnchor = { latitude: 0.12, longitude: 0, point: app.state.userLocation.point };
   assertElementText(app.overviewNearestHtml(), ".nearby-summary", "Nearest selected filters around this spot", "a spot on the map is not you");
@@ -9981,7 +9984,7 @@ test("the nearby heading names the walking radius, not just the filter", () => {
 
   const html = app.overviewHeadingText();
   assert.ok(!app.overviewNearestHtml().includes("nearby-heading"), "the subtitle is not duplicated in the list");
-  assert.equal(html, "1 Trees around you", "the count and category, with no radius in it");
+  assert.equal(html, "1 Tree around you", "the count and category, with no radius in it");
   assert.ok(!/walk|min/.test(html), "the subtitle does not name the radius");
 
   // On the category landing the radius is off, so the count has nothing to count within and it says nearest.
@@ -10002,7 +10005,7 @@ test("the nearby heading says 'around this spot' while browsing from an anchor, 
   app.state.walkingDistanceMinutes = 5;
   app.state.overviewFilters = ["trees"];
   app.state.trees.push({ id: "anchor-tree", recordNumber: 912, commonName: "Anchor Oak", ...makePoint(app, 0.0101, 0) });
-  assert.equal(app.overviewHeadingText(), "1 Trees around this spot");
+  assert.equal(app.overviewHeadingText(), "1 Tree around this spot");
   assert.equal(app.walkingRadiusOff(), false, "browsing from an anchor keeps the radius");
   app.state.nearbyAnchor = null;
 });
@@ -10062,7 +10065,7 @@ test("the nearby heading excludes distant fallback cows from its within-radius c
 
   assert.equal(app.overviewItemsForActiveFilter().length, 3, "distant cows remain available as fallback results");
   assertShowsText(app.overviewNearestHtml(), "No cows found nearby.");
-  assert.equal(app.overviewHeadingText(), "0 Cows around you");
+  assert.equal(app.overviewHeadingText(), "No cows around you");
 
   app.state.walkingDistanceMinutes = 75;
   assert.equal(app.overviewHeadingText(), "2 Cows around you", "widening the radius counts only reachable cows");
@@ -26248,6 +26251,11 @@ test("a badge with no artwork keeps its line icon, and the glint wraps the pictu
   assert.match(sheen, /<img class="x" src="data\/icons\/badges\/first-check-192\.png"/);
 });
 
+test("the Plaque completist card says every plaque on the map was checked", () => {
+  const card = app.badgeMomentContent({ kind: "badge", id: "plaque-completist" }, 1);
+  assert.equal(card.body, "You've checked every plaque on the map.");
+});
+
 test("the new-badge card shows the badge artwork, and a patch card keeps its icon", () => {
   const card = app.badgeMomentContent({ kind: "badge", id: "plaque-completist" }, 1);
   assert.match(card.visualHtml, /<img[^>]+plaque-completist-192\.png/);
@@ -32822,6 +32830,25 @@ test("the too-far notice is still shown when the towns arrive or fail and the vi
     app.settleFarFromForestForTowns();
     assert.equal(app.state.farNoticeShown, true);
   }
+});
+
+test("sign-in status on the web announces the remembered name, or nothing without one", () => {
+  const app = loadAppForTests();
+  const announced = app.runWithTimeout(`(() => {
+    const status = document.getElementById("settingsAccountStatus");
+    const control = { id: "settingsSignOut", focus() {}, classList: { contains: () => false } };
+    const body = { contains: () => true, querySelector: () => control };
+    const read = communityReadAccount;
+    communityReadAccount = () => ({ signedIn: true, name: "Sam" });
+    settingsFollowAccountFocus(body);
+    const named = status.textContent;
+    communityReadAccount = () => null;
+    settingsFollowAccountFocus(body);
+    const unnamed = status.textContent;
+    communityReadAccount = read;
+    return [named, unnamed].join("|");
+  })()`, 1000);
+  assert.equal(announced, "Signed in as Sam|");
 });
 
 runRegisteredTests().catch((error) => {

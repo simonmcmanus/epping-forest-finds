@@ -340,6 +340,7 @@ function settingsFormHtml() {
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your account</h3>
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
+      <p id="settingsAccountStatus" class="sr-only" role="status"></p>
       <p id="settingsAccountOfflineNote" class="report-note" role="status" hidden></p>
       ${settingsDeleteHtml()}
     </section>
@@ -615,6 +616,23 @@ function settingsSetAccountNote(text) {
   if (text) note.scrollIntoView({ block: "nearest" });
 }
 
+// Puts focus lost to a repaint on the new account control, unless the person has moved on, and says how signing in or
+// out ended. While sign-in is still under way the wish is kept for the repaint that ends it.
+function settingsFollowAccountFocus(body) {
+  const active = document.activeElement;
+  if (active && active !== document.body && !body.contains(active)) { body.focusDue = false; return; }
+  const control = body.querySelector("#settingsSignOut, #settingsSignIn:not([disabled]), .community-signin-cancel");
+  if (!control) return;
+  control.focus({ preventScroll: true });
+  if (control.classList.contains("community-signin-cancel")) return;
+  body.focusDue = false;
+  const account = Native.auth && Native.auth.account;
+  const status = document.getElementById("settingsAccountStatus");
+  // The web has no Native.auth, so its name is the remembered account's; with no name there is nothing to announce.
+  const name = (Native.auth ? account : communityReadAccount())?.name;
+  if (status) status.textContent = control.id !== "settingsSignOut" ? (!account && body.wasSignedIn ? "Signed out" : "") : name ? `Signed in as ${name}` : "";
+}
+
 function settingsClearOfflineNote() {
   settingsSetAccountNote("");
 }
@@ -623,8 +641,13 @@ function settingsClearOfflineNote() {
 function settingsSetAccountBody(body, html) {
   settingsSyncDelete();
   if (body.innerHTML === html) return;
+  // A repaint replaces the button the person pressed, so the focus goes on to the control that took its place.
+  if (body.contains(document.activeElement)) body.focusDue = true;
+  // "Signed out" is only news to someone who was signed in, including across the repaints of a sign-out.
+  body.wasSignedIn = Boolean(body.querySelector("#settingsSignOut") || (body.focusDue && body.wasSignedIn));
   body.innerHTML = html;
   settingsClearOfflineNote();
+  if (body.focusDue) settingsFollowAccountFocus(body);
 }
 
 // On the web Sign in, Sign out and Merge leave the app, which offline would end on a browser error page.

@@ -71,8 +71,18 @@ function showSigninFailedNotice() {
   retry.textContent = "Try again";
   const dismiss = uiEl("button", "onboarding-skip-btn", { id: "signinFailedDismiss", type: "button" });
   dismiss.textContent = "Dismiss";
-  dismiss.addEventListener("click", () => notice.remove());
-  notice.addEventListener("keydown", (event) => { if (event.key === "Escape") notice.remove(); });
+  // A card held back behind the notice (betaWelcomeHoldCard) asks once it has gone.
+  const close = () => {
+    notice.remove();
+    // A badge or rank card that fell due behind the notice is looked for again.
+    if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
+    if (betaWelcomeBlocksCards()) return;
+    betaWelcomeReleaseCard();
+    // The 3D offer waits behind the notice too; it keeps off a slot the released card has taken.
+    if (els.consentBanner?.hidden && typeof showMotionPrompt === "function") showMotionPrompt();
+  };
+  dismiss.addEventListener("click", close);
+  notice.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
   actions.append(retry, dismiss);
   notice.append(text, actions);
   document.body.append(notice);
@@ -88,11 +98,17 @@ function betaWelcomeName() {
   } catch { return ""; }
 }
 
-// Holds the first-run card back while the welcome is due or up. True when held; `show` runs when it closes.
+// Holds the first-run card back while the welcome is due or up, or while the sign-in failed notice is, which would
+// cover it. True when held; `show` runs when they have closed.
 function betaWelcomeHoldCard(show) {
-  if (!betaWelcomeBlocksCards()) return false;
+  if (!betaCardsHeld()) return false;
   betaHeldCard = show;
   return true;
+}
+
+// Whether floating cards must wait: the welcome is due or up, or the sign-in failed notice is.
+function betaCardsHeld() {
+  return betaWelcomeBlocksCards() || Boolean(document.getElementById("signinFailedNotice"));
 }
 
 function betaFirstRunCardHeld() {
