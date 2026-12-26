@@ -43,14 +43,14 @@ test("without a way to ask for the destination the widget is told there is none"
 });
 
 // js/watch-destination.js and js/widget-state.js together, on a walk screen looking at stop `stopIndex`.
-function loadOnWalk({ stopIndex, reached, completedAt = null, routeKind, startedAgo = 60000, newerWalk = false, member = true }) {
+function loadOnWalk({ stopIndex, reached, completedAt = null, routeKind, startedAt = Date.now() - 3600000, endedAt, newer, member = true }) {
   const stop = { name: "Stop", latitude: 51.66, longitude: 0.05 };
   const walk = { id: "w", stops: [stop, stop, stop, stop], routeKind };
-  const stored = reached.length ? { w: { reached, startedAt: Date.now() - startedAgo, completedAt } } : {};
-  if (newerWalk) stored.other = { reached: [0], startedAt: Date.now() - 1000, completedAt: null };
+  const progress = { w: { reached, completedAt, startedAt }, ...(newer ? { newer: { reached: [0], completedAt: null, startedAt: startedAt + 1 } } : {}) };
   const app = load({
     walksEnabled: () => member,
-    readWalkProgress: () => stored,
+    readWalkProgress: () => progress,
+    walkLockStored: () => ({ ended: endedAt === undefined ? {} : { w: endedAt } }),
     Native: { widget: { setState: async () => true }, watch: null },
     state: { selected: { type: "walk", walkId: "w", stopIndex, navTarget: stop } },
     loadedWalkById: () => walk,
@@ -68,16 +68,6 @@ test("the next stop of a walk under way is the walk, not a picked place, though 
   assert.equal(loadOnWalk({ stopIndex: 1, reached: [0] }), null);
 });
 
-test("the next stop of a walk the widget will not show is still a place to head to", () => {
-  for (const looking of [
-    { stopIndex: 1, reached: [0], startedAgo: 25 * 3600000 },
-    { stopIndex: 1, reached: [0], newerWalk: true },
-    { stopIndex: 1, reached: [0], member: false },
-  ]) {
-    assert.equal(loadOnWalk(looking)?.path, "/walks/w", JSON.stringify(looking));
-  }
-});
-
 test("another stop, a walk not started, a finished walk and a trail's stop are still places to head to", () => {
   for (const looking of [
     { stopIndex: 3, reached: [0] },
@@ -87,4 +77,69 @@ test("another stop, a walk not started, a finished walk and a trail's stop are s
   ]) {
     assert.equal(loadOnWalk(looking)?.path, "/walks/w", JSON.stringify(looking));
   }
+});
+
+test("the next stop of a walk the widget no longer shows as under way is a place to head to", () => {
+  for (const looking of [
+    { stopIndex: 1, reached: [0], startedAt: Date.now() - 25 * 3600000 },
+    { stopIndex: 1, reached: [0], endedAt: 1 },
+    { stopIndex: 1, reached: [0], newer: true },
+    { stopIndex: 1, reached: [0], member: false },
+  ]) {
+    assert.equal(loadOnWalk(looking)?.path, "/walks/w", JSON.stringify(looking));
+  }
+});
+
+// js/walk-lockscreen.js and js/widget-state.js together: "End walk" on the lock-screen card.
+function loadEnding({ reached, following = "w", walkActivity = { stop: async () => {} } }) {
+  const progress = { w: { reached, startedAt: 1000, completedAt: null } };
+  const stored = new Map([["ff-walk-lockscreen-v1", JSON.stringify({ choice: "on", following: following && { walkId: following, since: Date.now() } })]]);
+  const app = load({
+    Native: { widget: null, walkActivity },
+    walksEnabled: () => true,
+    readWalkProgress: () => progress,
+    localStorage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) },
+    loadedWalks: () => null,
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "walk-lockscreen.js"), "utf8"), app.context);
+  return { context: app.context, progress, stored, active: () => app.context.widgetState().activeWalk };
+}
+
+test("a walk ended from its lock-screen card is no longer on the widget, until it is carried on", () => {
+  const app = loadEnding({ reached: [0] });
+  assert.equal(app.active().id, "w");
+  app.context.walkLockEnd("w");
+  assert.equal(app.active(), null);
+  // Another stop reached: the walk is under way again.
+  app.progress.w.reached = [0, 1];
+  assert.equal(app.active().id, "w");
+});
+
+test("Start the walk or Start again after End walk puts it back on the widget", () => {
+  for (const back of ["walkLockStartWalk", "walkLockRestart"]) {
+    const app = loadEnding({ reached: [0] });
+    app.context.walkScreen = () => ({ walkId: "w" });
+    app.context.loadedWalkById = () => null;
+    app.context.walkLockEnd("w");
+    if (back === "walkLockStartWalk") app.context.walkLockStartWalk(() => {});
+    else app.context.walkLockRestart("w");
+    assert.equal(app.active()?.id, "w", back);
+  }
+});
+
+test("ending the latest walk does not bring an older one back to the widget", () => {
+  const app = loadEnding({ reached: [0] });
+  app.progress.older = { reached: [0], startedAt: 500, completedAt: null };
+  app.context.walkLockEnd("w");
+  assert.equal(app.active(), null);
+});
+
+test("on the website, starting a walk or starting it again stores nothing for the lock screen", () => {
+  const app = loadEnding({ reached: [0], walkActivity: null });
+  app.stored.clear();
+  app.context.walkScreen = () => ({ walkId: "w" });
+  app.context.loadedWalkById = () => null;
+  app.context.walkLockStartWalk(() => {});
+  app.context.walkLockRestart("w");
+  assert.deepEqual([...app.stored.keys()], []);
 });

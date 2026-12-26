@@ -1,4 +1,3 @@
-import Accessibility
 import SwiftUI
 
 /// The coin-earned moment over the walk screen: the coin springs up and spins, throws leaves and a gold ring, shows "+N",
@@ -8,6 +7,8 @@ struct CoinMomentView: View {
     let done: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @AccessibilityFocusState private var focused: Bool
     @State private var start = Date()
 
     // Seconds from appearing.
@@ -21,7 +22,9 @@ struct CoinMomentView: View {
     var body: some View {
         GeometryReader { space in
             TimelineView(.animation) { timeline in
-                scene(at: timeline.date.timeIntervalSince(start), in: space.size)
+                // With VoiceOver the moment stays until dismissed, so it holds before the coin drops away.
+                let elapsed = timeline.date.timeIntervalSince(start)
+                scene(at: voiceOver ? min(elapsed, CoinMomentView.leaveStart) : elapsed, in: space.size)
                     .frame(width: space.size.width, height: space.size.height)
             }
         }
@@ -33,8 +36,13 @@ struct CoinMomentView: View {
         .accessibilityHint("Dismisses")
         .accessibilityAddTraits([.isButton, .isModal])
         .accessibilityAction { done() }
+        // Focus alone reads it: an announcement as well would say it twice.
+        .accessibilityFocused($focused)
         .task {
-            AccessibilityNotification.Announcement(CoinMoment.announcement(coins)).post()
+            if voiceOver {
+                focused = true
+                return
+            }
             try? await Task.sleep(nanoseconds: UInt64(CoinMomentView.end * 1_000_000_000))
             if !Task.isCancelled { done() }
         }
@@ -59,7 +67,7 @@ struct CoinMomentView: View {
                 .font(.title3.weight(.bold).monospacedDigit())
                 .foregroundStyle(.black)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 2)
+                .padding(.vertical, 4)
                 .background(Capsule().fill(Palette.cta))
                 .opacity(reduceMotion ? fade : pill)
                 .offset(y: CGFloat(side * 0.5 + 18))

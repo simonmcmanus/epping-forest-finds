@@ -2173,3 +2173,37 @@ test("Android still shows a just-opened walk's first stop on the widget and lock
 test("the iPhone leaves the next stop of a walk its Watch follows to the walk", () => {
   assert.equal(guideFirstStop("ios"), null);
 });
+
+// What the widget and the lock screen are told about the destination (guideDestination, js/watch-destination.js).
+function loadGuideApp(options) {
+  const app = loadDestinationApp(options);
+  const changes = [];
+  Object.assign(app.context, {
+    SELECTION_ROUTES: [{ type: "tree", param: "tree", toKey: (item) => app.context.treeHashKey(item) }],
+    widgetStateChanged: () => changes.push(app.context.guideDestination()),
+  });
+  return { ...app, changes };
+}
+
+test("the destination is told as a place with its picture and page, with or without a Watch", () => {
+  const { context, select } = loadGuideApp();
+  context.Native.watch = null;
+  select({ type: "tree", item: { ...OAK, recordNumber: "12" } });
+  const destination = context.guideDestination();
+  assert.deepEqual(Object.keys(destination).sort(), ["at", "icon", "latitude", "longitude", "name", "path", "type"]);
+  assert.deepEqual([destination.type, destination.name, destination.icon], ["tree", "Pedunculate Oak", context.filterKindIconSlug("trees")]);
+  assert.ok(destination.path.startsWith("/nearby#tree="), destination.path);
+  select(null);
+  assert.equal(context.guideDestination(), null);
+});
+
+test("the widget is told once when the destination changes and once when it goes", () => {
+  const { context, select, changes } = loadGuideApp();
+  select({ type: "landmark", item: PUB });
+  context.watchDestinationSync();
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].name, "The Owl");
+  select(null);
+  assert.equal(changes.length, 2);
+  assert.equal(changes[1], null);
+});

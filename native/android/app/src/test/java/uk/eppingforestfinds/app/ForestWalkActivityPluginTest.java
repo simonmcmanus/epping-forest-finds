@@ -111,16 +111,20 @@ public class ForestWalkActivityPluginTest {
     }
 
     @Test
-    public void onlyApproximateLocationSaysPreciseForAPickAndNoLocationSaysDenied() throws Exception {
+    public void onlyApproximateLocationSaysPreciseForEveryCardAndNoLocationSaysDenied() throws Exception {
         Call none = send(1000);
         answer(none);
         assertEquals("denied", none.code);
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION);
         assertEquals("precise", send(1000).code);
+        Call walk = new Call("start", new JSObject("{\"snapshot\":{},\"session\":1,\"metresPerMinute\":80}"));
+        plugin.start(walk);
+        answer(walk);
+        assertEquals("precise", walk.code);
         Call nearby = new Call("startNearby", new JSObject("{\"list\":{},\"session\":1}"));
         plugin.startNearby(nearby);
         answer(nearby);
-        assertEquals("denied", nearby.code);
+        assertEquals("precise", nearby.code);
     }
 
     @Test

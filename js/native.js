@@ -460,8 +460,11 @@
   // link, both from a running app and as the address that launched it.
   // "End walk" on that card: this exact shape and nothing else.
   const END_WALK_LINK = /^eppingforestfinds:\/\/end-walk\/([A-Za-z0-9_-]+)$/;
+  // "Stop" / "Done" on a picked place's card.
+  const END_DESTINATION_LINK = "eppingforestfinds://end-destination";
 
   function walkLink(raw) {
+    if (String(raw) === END_DESTINATION_LINK) return { endDestination: true };
     const end = END_WALK_LINK.exec(String(raw));
     if (end) return { walkId: end[1], endWalk: true };
     let url;
@@ -502,6 +505,10 @@
       // Verifications the nearby card's own button made (spec/spec-native.md "Verify on the card").
       getNearbyVerified: () => Activity.getNearbyVerified(),
       ackNearbyVerified: (options) => Activity.ackNearbyVerified(options),
+      // The list without a card (a followed walk), and a picked place. Never throwing where the build has no such call.
+      shareNearby: async (options) => Activity.shareNearby(options),
+      setDestination: async (options) => Activity.setDestination(options),
+      clearDestination: async () => Activity.clearDestination(),
       onCheckIn: (handler) => listen(Activity, "checkIn", handler),
       onOpen(handler) {
         if (!App) return;

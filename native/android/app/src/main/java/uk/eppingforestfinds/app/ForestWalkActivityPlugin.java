@@ -154,8 +154,8 @@ public class ForestWalkActivityPlugin extends Plugin {
             LocationManager manager = ContextCompat.getSystemService(getContext(), LocationManager.class);
             // Approximate location is kilometres wide: nothing could be checked in or measured with it.
             if (!granted(Manifest.permission.ACCESS_FINE_LOCATION) || manager == null || !LocationManagerCompat.isLocationEnabled(manager)) {
-                // As the iPhone: a picked place says when only approximate location was given.
-                if (place && manager != null && LocationManagerCompat.isLocationEnabled(manager)
+                // As the iPhone: every card says when only approximate location was given.
+                if (manager != null && LocationManagerCompat.isLocationEnabled(manager)
                         && granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
                     call.reject("Precise Location is off", "precise");
                 } else {

@@ -14,7 +14,9 @@ function widgetActiveWalk() {
     startedAt = entry.startedAt;
     active = { id, reached: entry.reached, startedAt };
   }
-  return active;
+  // "End walk" on the lock-screen card (js/walk-lockscreen.js). An older walk does not take its place.
+  const ended = typeof walkLockStored === "function" ? walkLockStored().ended : {};
+  return active && ended[active.id] === active.reached.length ? null : active;
 }
 
 // The trees whose check card already shows this reader's answer rather than a Verify button (js/community.js keys them

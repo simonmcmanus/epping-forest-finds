@@ -1,7 +1,7 @@
-// The place being navigated to (spec/spec-native.md "Apple Watch", "Wear OS", "Lock screen on Android"): told to
-// the Apple Watch or Wear OS watch, the lock screen and the widget. Sends nothing outside the app shells, so the website is
-// unchanged. app.js calls watchDestinationSync() on every fix and selection change. Only the place is sent; the reader's
-// position never is.
+// The place being navigated to (spec/spec-native.md "Apple Watch", "Wear OS", "A picked place on the lock screen",
+// "Lock screen on Android"): told to the Apple Watch or Wear OS watch, the lock screen and the widget. Sends nothing outside
+// the app shells, so the website is unchanged. app.js calls watchDestinationSync() on every fix and selection change. Only
+// the place is sent; the reader's position never is.
 
 // The name of the app's picture for a selection, which the Watch holds as "Place-<key>" in its asset catalog
 // (test/watch-destination.test.js fails on a key with no picture there).
@@ -45,9 +45,9 @@ function lockFollowsWalk(walk) {
 }
 
 // The one walk the widget shows as under way, followed or not, so its next stop is the walk itself there: the walk
-// sent to it (widgetActiveWalk, js/widget-state.js), for a member, started under 24 hours ago (GuideMode on Android).
-const WALK_UNDER_WAY_MS = 24 * 3600000;
-
+// sent to it (widgetActiveWalk, js/widget-state.js), for a member, started under 24 hours ago (AroundYou.walkLifetime,
+// GuideMode on Android). A trail walk is never one.
+const WALK_UNDER_WAY_MS = 24 * 60 * 60 * 1000;
 function walkUnderWay(walk) {
   if (walk.routeKind || typeof widgetActiveWalk !== "function" || !widgetMember()) return false;
   const active = widgetActiveWalk();
@@ -102,7 +102,7 @@ function guideSelection(follows) {
 const guideRound = (degrees) => Math.round(degrees * 1e6) / 1e6;
 
 /**
- * The place being navigated to (never the next stop of a walk the widget or lock screen already shows), or null: { type, name, latitude, longitude, icon, path, at }. `icon` names a picture in the
+ * The place being navigated to (never the next stop of a walk under way or followed), or null: { type, name, latitude, longitude, icon, path, at }. `icon` names a picture in the
  * widget's data and `path` opens the place. Needs no Watch; the reader's position is never in it.
  */
 function guideDestination() {

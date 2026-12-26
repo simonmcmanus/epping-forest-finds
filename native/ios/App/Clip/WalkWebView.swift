@@ -10,9 +10,10 @@ struct WalkWebView: UIViewRepresentable {
     let member: Bool
     let onFailure: () -> Void
     let onSignIn: () -> Void
+    let onLoad: (URL) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(member: member, onFailure: onFailure, onSignIn: onSignIn)
+        Coordinator(member: member, onFailure: onFailure, onSignIn: onSignIn, onLoad: onLoad)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -31,27 +32,47 @@ struct WalkWebView: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
         // The page handles the safe areas itself, as it does in Safari and in the full app.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        // No white flash in dark mode while a page is on its way.
+        webView.isOpaque = false
+        webView.backgroundColor = UIColor(Theme.panel)
+        webView.scrollView.backgroundColor = UIColor(Theme.panel)
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.onFailure = onFailure
+        context.coordinator.onLoad = onLoad
         if context.coordinator.requested != url {
             context.coordinator.requested = url
             webView.load(URLRequest(url: url))
         }
     }
 
+    // Replaces the page, so its scripts cannot write to the data store after it has been cleared.
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.stopLoading()
+        webView.loadHTMLString("", baseURL: nil)
+    }
+
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let member: Bool
         var onFailure: () -> Void
         let onSignIn: () -> Void
+        var onLoad: (URL) -> Void
         var requested: URL?
 
-        init(member: Bool, onFailure: @escaping () -> Void, onSignIn: @escaping () -> Void) {
+        init(member: Bool, onFailure: @escaping () -> Void, onSignIn: @escaping () -> Void,
+             onLoad: @escaping (URL) -> Void) {
             self.member = member
             self.onFailure = onFailure
             self.onSignIn = onSignIn
+            self.onLoad = onLoad
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            if let url = requested { onLoad(url) }
         }
 
         private func isSite(_ url: URL) -> Bool {
@@ -108,6 +129,15 @@ struct WalkWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+
+        // A load can still fail once the page has started to arrive.
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+
+        private func report(_ error: Error) {
             let failure = error as NSError
             // Cancelled by a newer load, or by the policy above (WebKit's "frame load interrupted", 102).
             if failure.code == NSURLErrorCancelled || (failure.domain == "WebKitErrorDomain" && failure.code == 102) { return }
