@@ -1,6 +1,6 @@
 // Epping Forest Finds — what the iPhone app hands to Siri, Shortcuts and Spotlight (spec/spec-native.md "Siri, Shortcuts and
-// Spotlight"): the walks Siri can start, the categories and tree species Siri can show, the walks, categories, species and named
-// places Spotlight lists (with a "Nearest …" result for each category and species), and the tagged trees, which are sent apart because there are thousands of them.
+// Spotlight"): the walks Siri can start, the categories and tree species Siri can show, the places and ponds Siri can head to, the
+// walks, categories, species and named places Spotlight lists (with a "Nearest …" result for each category and species), and the tagged trees, which are sent apart because there are thousands of them.
 //
 // A classic script loaded before js/app.js (see app.html). Talks to the shell only through Native.siri, which is null
 // everywhere but the iPhone app, so on the web nothing here does anything.
@@ -9,6 +9,11 @@ const NATIVE_INDEX_WALKS_KEY = "ff-native-walks-v1";
 const NATIVE_INDEX_SPOTLIGHT_KEY = "ff-native-spotlight-v1";
 const NATIVE_INDEX_CATEGORIES_KEY = "ff-native-categories-v1";
 const NATIVE_INDEX_TREES_KEY = "ff-native-trees-v1";
+const NATIVE_INDEX_PLACES_KEY = "ff-native-places-v1";
+// The ids of the places last featured by nearness, for a launch with no location yet. Ids only, never the position.
+const NATIVE_INDEX_FEATURED_KEY = "ff-native-featured-v1";
+// The most places Siri hears in one breath ("Take me to <place>"): each is a phrase (ForestAppIntents.swift).
+const NATIVE_FEATURED_PLACES = 75;
 // Set while the categories and Spotlight the shell holds may list walks.
 const NATIVE_INDEX_WALKS_LISTED_KEY = "ff-native-walks-listed-v1";
 const NATIVE_INDEX_DELAY_MS = 2000;
@@ -229,6 +234,9 @@ function nativeSpotlightItems(walks, categories) {
     .sort((a, b) => (a.path < b.path ? -1 : 1))
     .concat(categories.map(({ one, spoken, ...item }) => item), nativeNearestItems(categories));
   const places = new Map();
+  // What "Take me to" can name: the same places and ponds (not streams), with where each is.
+  const destinations = new Map();
+  const destination = (item, rank, { latitude, longitude }) => destinations.set(item.path, { id: item.path, title: item.title, subtitle: item.subtitle, rank, latitude, longitude });
   for (const place of state.landmarks) {
     const name = String(place.name || "").trim();
     // Unnamed things carry their category as their name; bus stops and passing events are left out.
@@ -244,6 +252,7 @@ function nativeSpotlightItems(walks, categories) {
       icon: iconPath(placeIconSlug(place)) || "",
       keywords: [...new Set([...PLACE_FILTER_KEYS].filter((key) => matchesPlaceFilter(place, key)).flatMap((key) => NATIVE_CATEGORY_WORDS[key] || []))],
     });
+    destination(places.get(path), nativeFeatureRank(place), place);
   }
   // Ponds, lakes and streams are not places in the data, but are found by name the same way.
   for (const water of state.waterFeatures) {
@@ -258,8 +267,40 @@ function nativeSpotlightItems(walks, categories) {
       icon: iconPath("ponds") || "",
       keywords: pond ? ["pond", "ponds", "lake", "lakes", "water"] : ["stream", "streams", "river", "rivers", "brook", "water"],
     });
+    if (pond) destination(places.get(path), 2, water);
   }
-  return items.concat([...places.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)));
+  const byPath = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return {
+    items: items.concat([...places.values()].sort((a, b) => byPath(a.path, b.path))),
+    destinations: [...destinations.values()].sort((a, b) => byPath(a.id, b.id)),
+  };
+}
+
+// Which places may be featured, and which come first with no location: pubs and stations (0), cafés (1), then places to
+// visit (2). Null is never featured, though it can still be asked for.
+function nativeFeatureRank(place) {
+  if (isPubCategory(place) || isTrainCategory(place)) return 0;
+  if (isCafeCategory(place)) return 1;
+  const visit = ["attraction", "museum"].includes(place.category) || ["leisure", "historic", "monuments"].some((key) => matchesPlaceFilter(place, key));
+  return visit ? 2 : null;
+}
+
+// The ids Siri hears by name: the nearest to the reader's last real location, or, with none yet, those featured last time,
+// then pubs and stations first.
+function nativeFeaturedIds(destinations) {
+  const byName = (a, b) => a.rank - b.rank || a.title.localeCompare(b.title, "en") || (a.id < b.id ? -1 : 1);
+  const candidates = destinations.filter((entry) => entry.rank !== null).sort(byName);
+  if (hasRealLocation()) {
+    const { latitude, longitude } = state.userLocation;
+    const away = new Map(candidates.map((entry) => [entry, distanceMetres(latitude, longitude, entry.latitude, entry.longitude)]));
+    const ids = candidates.sort((a, b) => away.get(a) - away.get(b)).slice(0, NATIVE_FEATURED_PLACES).map((entry) => entry.id);
+    try { localStorage.setItem(NATIVE_INDEX_FEATURED_KEY, JSON.stringify(ids)); } catch {}
+    return ids;
+  }
+  let kept = [];
+  try { kept = JSON.parse(localStorage.getItem(NATIVE_INDEX_FEATURED_KEY)) || []; } catch {}
+  const known = new Set(candidates.map((entry) => entry.id));
+  return [...new Set([...kept.filter((id) => known.has(id)), ...candidates.map((entry) => entry.id)])].slice(0, NATIVE_FEATURED_PLACES);
 }
 
 function nativeIndexSignature(value) {
@@ -269,9 +310,10 @@ function nativeIndexSignature(value) {
   return `${text.length}:${hash}`;
 }
 
-// Sends one part of the index only when it differs from what the shell last took.
-async function sendNativeIndex(key, value, send) {
-  const signature = nativeIndexSignature(value);
+// Sends one part of the index only when it differs from what the shell last took. `signed` is what counts as different,
+// when not all of the value does.
+async function sendNativeIndex(key, value, send, signed = value) {
+  const signature = nativeIndexSignature(signed);
   try {
     if (localStorage.getItem(key) === signature) return;
     // Forgotten first: a send that is cut off part way must be sent again, whatever the content is by then.
@@ -314,7 +356,12 @@ async function syncNativeIndex() {
   await sendNativeIndex(NATIVE_INDEX_CATEGORIES_KEY, categories.map(({ path, title, spoken }) => ({ id: path, title, synonyms: spoken })), Native.siri.setCategories);
   // The ponds come with the last of the map's layers.
   if (loadStepStatus.get("environment") === "done") {
-    await sendNativeIndex(NATIVE_INDEX_SPOTLIGHT_KEY, nativeSpotlightItems(walks, categories), Native.siri.setSpotlight);
+    const { items, destinations } = nativeSpotlightItems(walks, categories);
+    await sendNativeIndex(NATIVE_INDEX_SPOTLIGHT_KEY, items, Native.siri.setSpotlight);
+    const places = destinations.map(({ id, title, subtitle }) => ({ id, title, subtitle }));
+    const featured = nativeFeaturedIds(destinations);
+    // Only another set of places, or of featured ones, is sent again: not their order as the reader moves.
+    await sendNativeIndex(NATIVE_INDEX_PLACES_KEY, { places, featured }, Native.siri.setPlaces, { places, featured: [...featured].sort() });
   }
   // Last: indexing the trees takes longest.
   await sendNativeIndex(NATIVE_INDEX_TREES_KEY, nativeTreeTags(), Native.siri.setTrees);

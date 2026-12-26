@@ -202,8 +202,8 @@ function settingsFloorMinutes() {
 
 // The walk phrase is offered only to someone who has walks.
 function siriPhrasesText() {
-  const nearest = "“Nearest find in Epping Forest Finds”";
-  return walksEnabled() ? `Say “Start the Golden Hill walk in Epping Forest Finds”, or ${nearest}.` : `Say ${nearest}.`;
+  const nearest = "“Take me to the nearest pub in Epping Forest Finds”";
+  return walksEnabled() ? `Say ${nearest}, or “Start the Golden Hill walk in Epping Forest Finds”.` : `Say ${nearest}.`;
 }
 
 // The walks beta can change while Settings is open (applyFeatureGates, js/app.js).

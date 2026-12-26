@@ -1399,6 +1399,14 @@ test("sign-in links reach sign-in on an older Android WebView too, beside open l
   assert.deepEqual(shell.paths, []);
 });
 
+test("the places Siri can head to reach the iPhone app with those it hears by name", async () => {
+  const calls = [];
+  const { Native } = openLinkShell({ platform: "ios", extra: { ForestIntents: { setPlaces: async (sent) => { calls.push(sent); } } } });
+  const places = [{ id: "/find/a-pub/", title: "A pub", subtitle: "Pub" }];
+  await Native.siri.setPlaces({ places, featured: ["/find/a-pub/"] });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ places, featured: ["/find/a-pub/"] }]);
+});
+
 test("the Android app gets none of the iPhone-only features", () => {
   const iPhoneOnly = ["ForestIntents", "ForestAlerts", "ForestWalkRecorder", "ForestShortcuts"];
   const { Native } = openLinkShell({ platform: "android", extra: Object.fromEntries(iPhoneOnly.map((name) => [name, {}])) });
