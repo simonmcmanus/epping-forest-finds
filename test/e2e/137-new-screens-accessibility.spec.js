@@ -88,9 +88,15 @@ test.describe("report forms", () => {
   test("Report missing fields have the same visible border as the other report fields", async ({ page }) => {
     await setup(page);
     await page.getByRole("button", { name: "Something missing from here?" }).click();
-    const border = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).borderTopColor);
+    // A border colour is read only once its transition has finished, never part way through.
+    const border = (selector) => page.locator(selector).evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished));
+      return getComputedStyle(el).borderTopColor;
+    });
     const missing = await border(".nearby-missing textarea");
     await page.goto("/feedback");
+    // Feedback focuses the field itself; blur only after that, or the focus lands on a blurred field.
+    await expect(page.locator("#reportDetails")).toBeFocused();
     await page.locator("#reportDetails").blur();
     expect(missing).toBe(await border("#reportDetails"));
   });
