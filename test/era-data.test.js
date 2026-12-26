@@ -98,3 +98,20 @@ test('a linked place keeps its era when its OSM and curated records merge, in ei
   const osm = { id: 'node/1', name: 'A Writer', category: 'memorial', latitude: 51.6, longitude: 0.05, point: { x: 1, y: 2 }, categoryTags: [], era };
   for (const records of [[curated, osm], [osm, curated]]) assert.deepEqual(ctx.reconcileLinkedLandmarks(records)[0].era, era);
 });
+
+test('All Saints church and the Churchill statue still read as what the map calls them once their history is linked', () => {
+  const ctx = vm.createContext({ projectLonLat: (x, y) => ({ x, y }) });
+  for (const file of ['categories', 'normalize']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file + '.js'), 'utf8'), ctx);
+  const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', name), 'utf8'));
+  const boot = read('boot-places.json').places;
+  const folklore = ctx.normalizeFolkloreLocations(read('epping_forest_folklore_locations.json'));
+  for (const [id, category, categoryLabel] of [['way/240484337', 'place_of_worship', 'Place Of Worship'], ['node/3590858249', 'memorial', 'Memorial']]) {
+    const curated = folklore.find((place) => place.linkedOsmId === id);
+    const osm = { id, name: curated.name, category, categoryLabel, categoryTags: [category], latitude: 51.6, longitude: 0.02 };
+    const [merged] = ctx.reconcileLinkedLandmarks([osm, curated]);
+    assert.deepEqual([merged.category, merged.categoryLabel], [category, categoryLabel], id);
+    assert.equal(merged.folkloreSummary, curated.folkloreSummary, id);
+    const booted = boot.find((place) => place.id === id);
+    assert.deepEqual([booted.category, booted.categoryLabel], [category, categoryLabel], `${id} in the boot places`);
+  }
+});

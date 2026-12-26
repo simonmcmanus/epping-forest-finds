@@ -12180,6 +12180,7 @@
     {
       "id": "churchill-statue-woodford",
       "osm_id": "node/3590858249",
+      "keeps_category": true,
       "name": "Sir Winston Churchill",
       "aliases": [
         "Churchill statue",
@@ -12230,6 +12231,7 @@
     {
       "id": "all-saints-woodford-wells",
       "osm_id": "way/240484337",
+      "keeps_category": true,
       "name": "All Saints' Woodford Wells",
       "aliases": [
         "All Saints Church",
@@ -12256,7 +12258,8 @@
       "confidence": "high",
       "sources": [
         "https://en.wikipedia.org/wiki/All_Saints_Church,_Woodford_Wells",
-        "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344"
+        "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344",
+        "https://historicengland.org.uk/listing/the-list/list-entry/1358005"
       ],
       "external_links": [
         {
@@ -12267,6 +12270,11 @@
         {
           "title": "Woodford: Introduction - British History Online (Victoria County History)",
           "url": "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344",
+          "type": "reference_source"
+        },
+        {
+          "title": "Church of All Saints - Historic England",
+          "url": "https://historicengland.org.uk/listing/the-list/list-entry/1358005",
           "type": "reference_source"
         }
       ],
@@ -12670,6 +12678,7 @@
     "coverage_percent": 76.3
   },
   "link_titles": {
+    "https://historicengland.org.uk/listing/the-list/list-entry/1358005": "Church of All Saints - Historic England",
     "http://www.thejoyofshards.co.uk/london/hitch/": "Alfred Hitchcock mosaics, Leytonstone, London",
     "https://blog.rowleygallery.co.uk/tag/epping-forest-veteran-tree-trail/": "Epping Forest Veteran Tree Trail – Frames of Reference",
     "https://efht.org.uk/discover-epping-forest/about-the-forest/": "About the Forest - Epping Forest Heritage Trust",
