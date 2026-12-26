@@ -162,6 +162,8 @@ const COME = 0.75;
 /* while the forest rests, so many towns are made ready before they are asked for (phone, wider), this many ms after it has come to rest */
 const READY = [3, 4];
 const SOON = 1500;
+/* and this long before it is asked again, where the connection or the device said no, or a town's file could not be had */
+const LATER = 10000;
 /* and the live trees that a wood has from far off take at least this long to draw in to the size of the town's own */
 const LINGER = 1.3;
 /* A town that comes up out of the app's map leaps up this long after the camera has set off, in milliseconds, so that it is seen from the side by
@@ -1118,22 +1120,29 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     making = true;
     owed = false;
     let broken = false;
+    /* nothing in the view will tell of a better connection, or of a file that can be had by now: it is asked again by the clock */
+    let later = false;
     try {
       const order = likeliest();
       /* the first few as they will stand, then of all the others their houses and trees, which is the longest part of the making */
       for (const [i, t] of order.entries()) {
-        if ((broken = !spare()) || !(await host.spare(`towns/${t.slug}.bin`))) break;
-        if (i < READY[phone() ? 0 : 1]) await detail(t, true, false, true);
-        else await close1.load(t, paced(t, true));
+        if ((broken = !spare())) break;
+        if (!(await host.spare(`towns/${t.slug}.bin`))) {
+          later = true;
+          break;
+        }
+        if (!(await close1.load(t, paced(t, true)))) later = true;
+        else if (i < READY[phone() ? 0 : 1]) await detail(t, true, false, true);
       }
     } finally {
       making = false;
-      owed ||= broken;
+      owed ||= broken || later;
+      if (later) arm(LATER);
     }
   }
   /* by a timer of its own, so that it needs no more frames than the one that asks for it */
-  const arm = () => {
-    if (owed && !readying && !making && spare()) readying = setTimeout(() => getReady().catch(ignore), SOON);
+  const arm = (wait = SOON) => {
+    if (owed && !readying && !making && spare()) readying = setTimeout(() => getReady().catch(ignore), wait);
   };
   /* on the way into a town that has its streets: what one looks at there is painted as the camera goes */
   const inbound = () => !!flight && !!up && !visit && !dive.on && !!up.fine && !!up.own?.full;
