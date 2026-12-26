@@ -24,7 +24,11 @@ public final class AroundYou {
     static final double MAX_ACCURACY = 25;
     /** A fix less accurate than this (approximate location) has its distances said as "about". */
     static final double APPROXIMATE_ACCURACY = 100;
-    static final int TREE_COINS = 2;
+    /**
+     * A tree still to verify pays a coin. How many depends on who else has checked, which neither the widget nor the watch
+     * knows, so no surface may make a number of it.
+     */
+    static final int TREE_COINS = 1;
     static final long CHECK_IN_LIFETIME = 6L * 3_600_000L;
     static final long VERIFY_FIX_AGE = 5L * 60_000L;
     static final long OLD_FIX_AGE = 30L * 60_000L;

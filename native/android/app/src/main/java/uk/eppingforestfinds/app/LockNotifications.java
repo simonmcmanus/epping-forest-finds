@@ -121,7 +121,7 @@ final class LockNotifications {
             case CHECK_IN:
                 return toService(LockScreenService.ACTION_CHECK_IN);
             case STOP:
-                return toService(LockScreenService.ACTION_DISMISS);
+                return toService(LockScreenService.ACTION_STOP);
             case LEAVE_DESTINATION:
                 return toService(LockScreenService.ACTION_LEAVE_DESTINATION);
             default:

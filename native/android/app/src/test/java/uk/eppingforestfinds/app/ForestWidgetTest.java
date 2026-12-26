@@ -87,6 +87,29 @@ public class ForestWidgetTest {
         StateStore.saveFix(app, lat, lon, 5, at, live);
     }
 
+    @Test
+    public void aMediumWidgetLeavesOutAStoryTooLongForTwoLines() throws IOException {
+        String longStory = "Built in 1883, and said for years afterwards to be where the whole village met on market days.";
+        assertTrue(longStory.length() > 70);
+        WidgetData.Source told = path -> {
+            String data = fixtures.read(path);
+            return data == null ? null : data.replace("Built in 1883.", longStory)
+                    .replace("Legend: Turpin hid at Loughton Camp", longStory);
+        };
+        member("");
+        at(52.95, -1.15, NOW, false);
+        View[] views = new View[2];
+        for (int i = 0; i < views.length; i++) {
+            Activity activity = Robolectric.buildActivity(Activity.class).create().get();
+            views[i] = new ForestWidgetRenderer(app, NOW, told).render(SIZES[i + 1][0], SIZES[i + 1][1])
+                    .apply(activity, new FrameLayout(activity));
+        }
+        doesNotSay(views[0], longStory);
+        doesNotSay(views[0], "A story from the Forest");
+        says(views[0], "Plan a visit");
+        says(views[1], "A story from the Forest", longStory);
+    }
+
     private View view(int width, int height) throws IOException {
         Activity activity = Robolectric.buildActivity(Activity.class).create().get();
         FrameLayout parent = new FrameLayout(activity);

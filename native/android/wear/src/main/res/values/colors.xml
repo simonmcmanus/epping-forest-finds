@@ -16,7 +16,7 @@
     <!-- "I'm here" and "Next stop" (cta). -->
     <color name="cta">#E4CC85</color>
     <color name="cta_ink">#000000</color>
-    <!-- "+1" coin pill (light surface-warning and warn-ink). -->
+    <!-- Coin pill (light surface-warning and warn-ink). -->
     <color name="pill">#FFF1CF</color>
     <color name="pill_ink">#6B4A00</color>
     <!-- "Colder" (dark accent). -->

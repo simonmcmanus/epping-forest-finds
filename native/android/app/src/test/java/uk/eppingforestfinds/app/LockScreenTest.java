@@ -485,4 +485,101 @@ public class LockScreenTest {
         controller.suspend();
         assertNothingLeft();
     }
+
+    @Test
+    public void theStopButtonIsRememberedForAnAppThatWasNotThereToHearIt() {
+        int[] told = {0};
+        controller.setOnNearbyStopped(() -> told[0]++);
+        startNearby();
+        press("Stop", 2);
+        assertNothingLeft();
+        assertEquals(1, told[0]);
+        LockScreenController.forget();
+        assertTrue(LockScreenController.get(app).nearbyStopped());
+    }
+
+    @Test
+    public void theStopButtonWorksWhenItsPressIsWhatStartsTheAppsProcess() {
+        startNearby();
+        Intent stop = null;
+        for (Notification.Action action : card().actions) {
+            if ("Stop".contentEquals(action.title)) stop = Shadows.shadowOf(action.actionIntent).getSavedIntent();
+        }
+        LockScreenController.forget();
+        Robolectric.buildService(LockScreenService.class, stop).create().startCommand(0, 1);
+        LockScreenController fresh = LockScreenController.get(app);
+        assertTrue(fresh.nearbyStopped());
+        assertTrue(!fresh.nearbyActive());
+    }
+
+    @Test
+    public void swipingTheNearbyCardAwayIsNotTheStopButton() {
+        startNearby();
+        service.withIntent(Shadows.shadowOf(card().deleteIntent).getSavedIntent()).startCommand(0, 2);
+        assertNothingLeft();
+        assertTrue(!controller.nearbyStopped());
+    }
+
+    @Test
+    public void turningTheNearbyCardOnAgainForgetsTheStopButton() {
+        startNearby();
+        press("Stop", 2);
+        startNearby();
+        assertTrue(!controller.nearbyStopped());
+    }
+
+    private void phoneLocation(boolean on) {
+        // As the phone's own switch does: location as a whole, and the provider listeners hear of it.
+        location.setLocationEnabled(on);
+        location.setProviderEnabled(LocationManager.GPS_PROVIDER, on);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test
+    public void turningPhoneLocationOffUnderTheNearbyCardSaysSo() {
+        startNearby();
+        fix(51.66);
+        phoneLocation(false);
+        assertEquals("Location is off", title(card()));
+        assertEquals("Turn it on in your phone's Settings.", text());
+        assertEquals(java.util.Arrays.asList("Open map", "Stop"), buttons());
+        phoneLocation(true);
+        assertEquals("Looking for your location", title(card()));
+    }
+
+    @Test
+    public void turningPhoneLocationOffUnderAWalkCardSaysSo() {
+        startWalk();
+        fix(51.6602);
+        phoneLocation(false);
+        assertEquals("Location is off", title(card()));
+        assertEquals("Turn it on in your phone's Settings.", text());
+        assertEquals(java.util.Collections.singletonList("End walk"), buttons());
+    }
+
+    @Test
+    public void turningPhoneLocationOffOnTheWayToAPickedPlaceSaysSo() {
+        pick(controller.clock.getAsLong());
+        fix(51.6638);
+        phoneLocation(false);
+        assertEquals("Loughton Camp", title(card()));
+        assertEquals("Location is off\nTurn it on in your phone's Settings.", text());
+    }
+
+    @Test
+    public void theCardStaysAtACheckedInTreeBetweenFixesUntilWellAway() {
+        controller.startWalk("{\"walkId\":\"w\",\"title\":\"Oak walk\",\"items\":["
+                + "{\"kind\":\"checkpoint\",\"name\":\"Oak\",\"lat\":51.66,\"lon\":0.05,\"order\":0,\"coin\":true},"
+                + "{\"kind\":\"stop\",\"name\":\"Second\",\"lat\":51.67,\"lon\":0.05,\"stopIndex\":0}]}",
+                controller.clock.getAsLong(), 80, IGNORED);
+        runService();
+        fix(51.66);
+        assertEquals("You're at a veteran tree", title(card()));
+        fix(51.66018); // about 20 m: too far to arrive, near enough to stay
+        assertEquals("You're at a veteran tree", title(card()));
+        fix(51.66027); // about 30 m
+        assertEquals("Next: Second", title(card()));
+        fix(51.66018);
+        assertEquals("Next: Second", title(card()));
+    }
 }

@@ -9,6 +9,8 @@ import java.util.TimeZone;
  */
 public final class LockCards {
     private static final String LOOKING = "Looking for your location";
+    private static final String LOCATION_OFF = "Location is off";
+    private static final String TURN_ON = "Turn it on in your phone's Settings.";
     /** Once at a picked place, this far off before it is left, so GPS wobble does not flip the card. */
     private static final double LEAVE_METRES = 15;
     /** The same for the walk card at a checked-in tree (ForestGuide.atCheckedTree). */
@@ -74,6 +76,25 @@ public final class LockCards {
             card.actions.add(new LockCard.Action("Verify tree", LockCard.Press.OPEN, card.link));
         }
         card.actions.add(new LockCard.Action("Done", LockCard.Press.LEAVE_DESTINATION, null));
+        return card;
+    }
+
+    /**
+     * A card built with no fix, for a phone whose location has been turned off: it says so, in the words of the iPhone's
+     * cards, instead of looking for a position that cannot come. A finished walk's card is left as it is.
+     */
+    public static LockCard locationOff(LockCard card) {
+        if (card.title.equals(LOOKING)) {
+            card.title = LOCATION_OFF;
+            card.lines.clear();
+            card.lines.add(TURN_ON);
+        } else {
+            int looking = card.lines.indexOf(LOOKING);
+            if (looking >= 0) {
+                card.lines.set(looking, LOCATION_OFF);
+                card.lines.add(looking + 1, TURN_ON);
+            }
+        }
         return card;
     }
 

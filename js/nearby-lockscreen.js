@@ -469,8 +469,26 @@ function nearbyLockResume() {
   if (nearbyLockStored().choice !== "on") return;
   // The walk's card was tapped, so the phone supports these, whether or not this module has heard yet.
   nearbyLockSupported = true;
-  nearbyLockStart();
-  nearbyLockRedraw();
+  nearbyLockTakeStop().then((stopped) => {
+    if (stopped || nearbyLockStored().choice !== "on") return;
+    nearbyLockStart();
+    nearbyLockRedraw();
+  });
+}
+
+/**
+ * Android's "Stop" button acts in the phone, with or without the app running, and the phone remembers it until the card is
+ * turned on again. Taken here as the iPhone card's "Stop". Queued, so a start still on its way is heard first.
+ */
+function nearbyLockTakeStop() {
+  nearbyLockQueue = nearbyLockQueue.then(async () => {
+    if (nearbyLockStored().choice !== "on") return false;
+    const native = await walkLockPlugin().getNearbyState();
+    if (!native || !native.stopped || nearbyLockStored().choice !== "on") return false;
+    nearbyLockEnd();
+    return true;
+  }).catch(() => false);
+  return nearbyLockQueue;
 }
 
 /** "Stop" on the card: off, as the Settings switch turns it off. */
@@ -501,7 +519,9 @@ function nearbyLockSet(on) {
 
 // Matches what the app believes with what the phone did while it was away: ended (3 hours, swiped away) or stopped by closing.
 function nearbyLockMerge() {
-  if (!nearbyLockAvailable() || nearbyLockStored().since === null) return nearbyLockQueue;
+  if (!nearbyLockAvailable()) return nearbyLockQueue;
+  nearbyLockTakeStop();
+  if (nearbyLockStored().since === null) return nearbyLockQueue;
   nearbyLockQueue = nearbyLockQueue.then(async () => {
     const { since } = nearbyLockStored();
     if (since === null) return;
@@ -632,6 +652,7 @@ function wireNearbyLockScreen() {
       } else if (attempts > 0) setTimeout(() => ready(attempts - 1), 250);
     };
     ready(240);
+    plugin.onNearbyStopped(() => nearbyLockMerge());
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") nearbyLockTakeVerified().then(nearbyLockMerge).then(nearbyLockRedraw).then(destinationLockSync);
     });

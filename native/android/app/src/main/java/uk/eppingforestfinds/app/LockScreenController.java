@@ -57,6 +57,8 @@ final class LockScreenController {
     private static final String KEY_WALK = "walk";
     private static final String KEY_NEARBY_SESSION = "nearbySession";
     private static final String KEY_NEARBY_ENDED = "nearbyEnded";
+    /** Set by the card's Stop button, for the app to take, until it turns the card on again. */
+    private static final String KEY_NEARBY_STOPPED = "nearbyStopped";
     private static final String KEY_LEFT_DESTINATION = "leftDestination";
     /** Set once the app hands picked places over itself: the one in its state is then only the widget's. */
     private static final String KEY_APP_PICKS = "appPicks";
@@ -123,13 +125,30 @@ final class LockScreenController {
     private boolean listening;
     private boolean appVisible = true;
     private Runnable onCheckIn;
+    private Runnable onNearbyStopped;
 
     // Held here: SharedPreferences keeps only a weak reference to its listeners.
     // Only the app's state: the fixes saved here go to the same file, and are drawn by whoever saves them.
     private final SharedPreferences.OnSharedPreferenceChangeListener stateChanged = (preferences, key) -> {
         if (StateStore.KEY_STATE.equals(key)) refresh(false);
     };
-    private final LocationListenerCompat locationListener = this::onLocation;
+    private final LocationListenerCompat locationListener = new LocationListenerCompat() {
+        @Override
+        public void onLocationChanged(Location location) {
+            onLocation(location);
+        }
+
+        // The phone's location turned off or on again, said at once rather than at the next tick.
+        @Override
+        public void onProviderDisabled(String provider) {
+            refresh(false);
+        }
+
+        @Override
+        public void onProviderEnabled(String provider) {
+            refresh(false);
+        }
+    };
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
@@ -158,6 +177,10 @@ final class LockScreenController {
 
     void setOnCheckIn(Runnable listener) {
         onCheckIn = listener;
+    }
+
+    void setOnNearbyStopped(Runnable listener) {
+        onNearbyStopped = listener;
     }
 
     void setAppVisible(boolean visible) {
@@ -246,6 +269,7 @@ final class LockScreenController {
         listSince = session;
         nearbySession = session;
         nearbyEnded = false;
+        forgetNearbyStop();
         // One card at a time.
         if (walk != null && !walk.ended()) {
             walk.end();
@@ -399,7 +423,30 @@ final class LockScreenController {
         else refresh(false);
     }
 
-    /** The card's Stop button, or the card swiped away: location stops with it. */
+    /**
+     * The nearby card's Stop button: the card goes, and the app is to switch it off, as the iPhone's Stop does. Kept, as the
+     * press may be all that is running of the app.
+     */
+    void stopPressed() {
+        if (nearbySession != 0 && !nearbyEnded) {
+            prefs.edit().putBoolean(KEY_NEARBY_STOPPED, true).apply();
+            nearbyRunning = false;
+            nearbyEnded = true;
+            saveNearby();
+            if (onNearbyStopped != null) onNearbyStopped.run();
+        }
+        dismissed();
+    }
+
+    boolean nearbyStopped() {
+        return prefs.getBoolean(KEY_NEARBY_STOPPED, false);
+    }
+
+    void forgetNearbyStop() {
+        prefs.edit().remove(KEY_NEARBY_STOPPED).apply();
+    }
+
+    /** The card swiped away, or (by way of {@link #stopPressed}) stopped: location stops with it. */
     void dismissed() {
         leavePick();
         if (following()) {
@@ -616,6 +663,15 @@ final class LockScreenController {
     }
 
     private LockCard card() {
+        LocationManager manager = ContextCompat.getSystemService(app, LocationManager.class);
+        boolean off = manager != null && !LocationManagerCompat.isLocationEnabled(manager);
+        // What was measured before location went is not where the reader is now.
+        if (off) fix = null;
+        LockCard card = shownCard();
+        return off ? LockCards.locationOff(card) : card;
+    }
+
+    private LockCard shownCard() {
         cardsBuilt++;
         long now = clock.getAsLong();
         NearbyList recent = list != null && now - listSince < NearbyList.MAX_MS ? list : null;

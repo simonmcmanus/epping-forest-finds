@@ -49,7 +49,10 @@ public class ForestWalkActivityPlugin extends Plugin {
 
     @Override
     public void load() {
-        main.post(() -> controller().setOnCheckIn(() -> notifyListeners("checkIn", new JSObject())));
+        main.post(() -> {
+            controller().setOnCheckIn(() -> notifyListeners("checkIn", new JSObject()));
+            controller().setOnNearbyStopped(() -> notifyListeners("nearbyStopped", new JSObject()));
+        });
     }
 
     @Override
@@ -64,7 +67,10 @@ public class ForestWalkActivityPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        main.post(() -> controller().setOnCheckIn(null));
+        main.post(() -> {
+            controller().setOnCheckIn(null);
+            controller().setOnNearbyStopped(null);
+        });
     }
 
     @PluginMethod
@@ -89,6 +95,7 @@ public class ForestWalkActivityPlugin extends Plugin {
             call.reject("Invalid list", "invalid");
             return;
         }
+        main.post(() -> controller().forgetNearbyStop());
         ask(call, nearbyStops.get());
     }
 
@@ -277,6 +284,7 @@ public class ForestWalkActivityPlugin extends Plugin {
             result.put("active", controller.nearbyActive());
             result.put("running", controller.nearbyRunning());
             if (controller.nearbySession() != 0) result.put("session", controller.nearbySession());
+            if (controller.nearbyStopped()) result.put("stopped", true);
             call.resolve(result);
         });
     }

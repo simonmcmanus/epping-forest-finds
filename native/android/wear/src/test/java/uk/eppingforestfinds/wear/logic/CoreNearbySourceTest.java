@@ -32,7 +32,8 @@ public class CoreNearbySourceTest {
         assertEquals("Beech, tag 9931", Words.findName(tree));
         assertEquals("9931", tree.tag);
         assertEquals("tree-common-beech", tree.icon);
-        assertEquals(2, tree.coins);
+        // What a verify pays depends on who else has checked, which the watch cannot know: a coin, never "2 coins".
+        assertEquals("a coin", Words.coinsText(tree.coins));
         NearbyItem pub = items.get(1);
         assertEquals("The Oak", pub.name);
         assertEquals("beer", pub.icon);
@@ -57,7 +58,7 @@ public class CoreNearbySourceTest {
                 Runnable::run, () -> {})), new WalkState());
         engine.widgetState = MEMBER;
         Screen arrived = engine.refresh(inputs(Samples.at(-2)));
-        assertEquals(2, arrived.item.coins);
+        assertEquals(1, arrived.item.coins);
         String id = arrived.item.id;
         assertEquals(id, engine.refresh(inputs(Samples.at(12))).item.id);
         engine.widgetState = "{\"filters\":[\"trees\"],\"walksMember\":true,\"verifiedTrees\":[\"" + id + "\"]}";

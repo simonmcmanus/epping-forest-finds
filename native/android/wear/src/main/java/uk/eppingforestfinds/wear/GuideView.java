@@ -318,7 +318,7 @@ final class GuideView extends LinearLayout {
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setMaxWidth(Math.round(width * 0.34f));
             beside(view, name);
-            if (row.item.coins > 0) beside(view, pill(row.item.coins));
+            if (row.item.coins > 0) beside(view, pill());
             TextView metres = muted(Geo.format(row.metres), 12);
             beside(view, metres);
             view.setFocusable(true);
@@ -340,7 +340,7 @@ final class GuideView extends LinearLayout {
         add(page, heading(Words.atTree(item.name), 18));
         LinearLayout line = inline();
         if (item.tag != null) line.addView(text("Look for tag " + item.tag, 12, R.color.green_ink));
-        if (item.coins > 0) beside(line, pill(item.coins));
+        if (item.coins > 0) beside(line, pill());
         add(page, line);
         if (item.coins > 0) {
             add(page, filled("Verify on your phone", R.color.forest_deep, R.color.ink, () -> actions.verify(item)));
@@ -425,7 +425,7 @@ final class GuideView extends LinearLayout {
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setMaxWidth(Math.round(width * (coins > 0 ? 0.45f : 0.62f)));
         beside(line, label);
-        if (coins > 0) beside(line, pill(coins));
+        if (coins > 0) beside(line, pill());
         return line;
     }
 
@@ -443,16 +443,15 @@ final class GuideView extends LinearLayout {
         return out;
     }
 
-    private TextView pill(int coins) {
-        TextView out = text("+" + coins, 11, R.color.pill_ink);
-        out.setTypeface(Typeface.DEFAULT_BOLD);
+    /** The coin with no number: what a verify pays cannot be known here. */
+    private TextView pill() {
+        TextView out = text("", 11, R.color.pill_ink);
         android.graphics.drawable.Drawable coin = getContext().getDrawable(R.drawable.coin);
         coin.setBounds(0, 0, dp(12), dp(12));
         out.setCompoundDrawablesRelative(coin, null, null, null);
-        out.setCompoundDrawablePadding(dp(2));
         out.setBackground(shape(R.color.pill, 12));
-        out.setPadding(dp(4), 0, dp(8), 0);
-        out.setContentDescription(Words.coinsText(coins));
+        out.setPadding(dp(4), dp(2), dp(4), dp(2));
+        out.setContentDescription(Words.coinsText(1));
         return out;
     }
 

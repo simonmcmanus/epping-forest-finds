@@ -81,7 +81,7 @@ public class WatchNearbyTest {
         WatchNearby nearby = nearby(fixtures);
         String fresh = state("\"trees\"", true, "");
         Nearby.Near tree = loaded(nearby, LAT, LON, fresh).get(0);
-        assertEquals(2, nearby.coins(tree.item, fresh));
+        assertEquals(1, nearby.coins(tree.item, fresh));
         assertEquals(0, nearby.coins(tree.item, state("\"trees\"", true, "\"tree:r1\"")));
         assertEquals(0, nearby.coins(tree.item, state("\"trees\"", false, "")));
         assertEquals("tree:r1", nearby.near(LAT, LON, state("\"trees\"", true, "\"tree:r1\"")).get(0).item.key);

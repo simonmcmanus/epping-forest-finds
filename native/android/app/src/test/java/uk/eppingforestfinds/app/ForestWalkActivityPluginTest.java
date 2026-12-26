@@ -151,4 +151,30 @@ public class ForestWalkActivityPluginTest {
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, opened.getAction());
         assertEquals("package:" + app.getPackageName(), opened.getData().toString());
     }
+
+    @Test
+    public void theAppIsToldOfTheStopButtonUntilItTurnsTheCardOnAgain() throws Exception {
+        LockScreenController controller = LockScreenController.get(app);
+        controller.startNearby("{\"v\":2,\"coins\":true,\"withinMetres\":1000,\"trees\":[],\"places\":[],\"walks\":[]}",
+                System.currentTimeMillis(), new LockScreenController.Started() {
+                    @Override
+                    public void done() {}
+
+                    @Override
+                    public void failed() {}
+                });
+        controller.stopPressed();
+        assertEquals(true, nearbyState().opt("stopped"));
+        // Refused or not, asking for the card again is newer than the press.
+        plugin.startNearby(new Call("startNearby", new JSObject("{\"session\":5,\"list\":{}}")));
+        idle();
+        assertNull(nearbyState().opt("stopped"));
+    }
+
+    private JSObject nearbyState() {
+        Call call = new Call("getNearbyState", new JSObject());
+        plugin.getNearbyState(call);
+        idle();
+        return call.resolved;
+    }
 }

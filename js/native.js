@@ -514,6 +514,8 @@
       clearDestination: async () => Activity.clearDestination(),
       openSettings: async () => Activity.openSettings(),
       onCheckIn: (handler) => listen(Activity, "checkIn", handler),
+      // Android only: the nearby card's Stop button was pressed.
+      onNearbyStopped: (handler) => listen(Activity, "nearbyStopped", handler),
       onOpen(handler) {
         if (!App) return;
         // iOS can report the address that launched the app twice, from getLaunchUrl and as an event, in either order.

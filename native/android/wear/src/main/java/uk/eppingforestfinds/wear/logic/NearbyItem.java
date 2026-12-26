@@ -14,7 +14,10 @@ public final class NearbyItem {
     public final boolean isTree;
     /** A tree's tag number; null for a place or an untagged tree. */
     public final String tag;
-    /** What a verify of a tree pays; 0 where it pays nothing or this person cannot earn coins. */
+    /**
+     * 1 for a tree a verify pays at, said as "a coin" (how many cannot be known here); 0 where it pays nothing or this
+     * person cannot earn coins.
+     */
     public final int coins;
 
     public NearbyItem(String id, String name, String icon, double lat, double lon, boolean isTree, String tag, int coins) {

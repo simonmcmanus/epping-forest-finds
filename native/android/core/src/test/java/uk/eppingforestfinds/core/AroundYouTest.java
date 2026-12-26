@@ -97,7 +97,7 @@ public class AroundYouTest {
         assertEquals(Arrays.asList("The Hobo Club", "English Oak, tag 15606", "Loughton station"), titles(m));
         assertEquals("15 m", m.rows.get(0).detail);
         assertEquals("470 m", m.rows.get(1).detail);
-        assertEquals(2, m.rows.get(1).coins);
+        assertEquals(1, m.rows.get(1).coins);
         assertEquals("/nearby#place=id:hobo", m.rows.get(0).path);
         assertEquals("Save the forest walk", m.banner.title);
         assertEquals("3.1 km · 37 min", m.banner.text);
@@ -106,7 +106,7 @@ public class AroundYouTest {
         // The small size leads with what earns coins.
         assertEquals("English Oak, tag 15606", m.small.title);
         assertEquals("Loughton · 10:42", m.small.caption);
-        assertEquals(2, m.small.coins);
+        assertEquals(1, m.small.coins);
     }
 
     @Test
@@ -138,7 +138,7 @@ public class AroundYouTest {
         assertEquals("✓ Checked in at Loughton Camp", m.caption);
         WidgetModel.Row tree = row(m, "Beech, tag 9931");
         assertEquals("Here", tree.detail);
-        assertEquals(2, tree.coins);
+        assertEquals(1, tree.coins);
         assertTrue(tree.verify);
     }
 
