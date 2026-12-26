@@ -1245,7 +1245,8 @@ async function boot() {
           ensureUserAndSelectionVisible({
             animate: !unseen,
             cinematic: !unseen,
-            force: true,
+            // A map the reader has moved while waiting is theirs: the route is drawn on it where it is.
+            force: !manualCameraOverrideActive() && !state.freePan,
             durationMs: FIRST_LOCATION_FLY_TO_ANIMATION_MS,
           });
         } else {
