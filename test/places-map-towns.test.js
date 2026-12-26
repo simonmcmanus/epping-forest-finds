@@ -777,3 +777,13 @@ test("a pub clears only the spot that it is at, two never take the same building
   assert.deepEqual(gone([1, 0, 0, 0]), [false, false, false, true], "pushed off by a railway, it clears where it is drawn");
   assert.equal(plots.at(3, 0), 2 * REAL, "a tree at its real place goes from near only");
 });
+
+// where the streets meet the railway, and which is on top (scripts/build-rail-crossings.js, from OpenStreetMap)
+test("the road at Theydon Bois station goes over the railway on a bridge, and every town's crossings are told apart", () => {
+  const rows = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "../places-map/data/rail-crossings.json")));
+  const road = rows.filter(([town, , , , , , , , name]) => town === "theydon-bois" && name === "Abridge Road");
+  assert.deepEqual(road.map(([, how]) => how), ["over"]);
+  const count = {};
+  for (const [, how] of rows) count[how] = (count[how] || 0) + 1;
+  assert.deepEqual(count, { over: 34, under: 46, foot: 13, level: 5, tunnel: 28, unsaid: 30 });
+});

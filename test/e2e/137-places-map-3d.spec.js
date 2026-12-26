@@ -8824,3 +8824,28 @@ test.describe("An engine of another release than the app's script", () => {
     await expect.poll(() => elementAt(page, onTheMap(page))).toBe("mapCanvas");
   });
 });
+
+test.describe("The 3D Places map's bridges over the railway", () => {
+  const bridge = (page, name) => page.evaluate((wanted) => placesMap3d.map.state.bridges.find((b) => b.name === wanted && b.how === "over") || null, name);
+
+  test("Theydon Bois's main road goes over the railway on a deck above the track @desktop", async ({ page }) => {
+    await open(page, "/places/theydon-bois/", { engine: "real" });
+    await expect.poll(async () => {
+      const road = await bridge(page, "Abridge Road");
+      return road ? Math.round(road.track[1] - road.deck[1]) : 0;
+    }).toBeGreaterThan(3);
+  });
+
+  test("a bus crossing the line stands on the bridge, not on the track @desktop", async ({ page }) => {
+    await open(page, "/places/woodford/", { engine: "real" });
+    await expect.poll(async () => Boolean(await bridge(page, "The Viaduct"))).toBe(true);
+    // Due at the stop just past the bridge in as long as it takes to get there from the bridge.
+    await page.evaluate(() => placesMap3d.map.buses([{ id: "LX0", line: "179", stop: "490015122C", seconds: 77, way: 1 }]));
+    await expect.poll(async () => {
+      const [road, buses] = [await bridge(page, "The Viaduct"), await page.evaluate(() => placesMap3d.map.state.buses)];
+      if (!road || !buses.length) return false;
+      const off = ([x, y]) => Math.hypot(buses[0][0] - x, buses[0][1] - y);
+      return road.track[1] - road.deck[1] > 3 && off(road.deck) < off(road.track);
+    }).toBe(true);
+  });
+});
