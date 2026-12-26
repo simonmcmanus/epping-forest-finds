@@ -2010,7 +2010,7 @@ test.describe("The 3D Places map, moving", () => {
     frames.slice(1).forEach((at, i) => expect(at.scale / frames[i].scale, frames.map((f) => f.scale).join()).toBeLessThan(2));
   });
 
-  test("the trains of a raised town fade out with their line at the edge of its land, and stop at the station where it begins", async ({ page }) => {
+  test("the trains of a raised town fade as they cross the edge of its land, and stop at the station where it begins", async ({ page }) => {
     await openMoving(page, "/places/epping/");
     let [seen, crossed] = [0, 0];
     for (let i = 0; i < 150; i += 1) {
@@ -2022,12 +2022,14 @@ test.describe("The 3D Places map, moving", () => {
       const long = Math.hypot(whole[0] - gone[0], whole[1] - gone[1]);
       const out = [(gone[0] - whole[0]) / long, (gone[1] - whole[1]) / long];
       for (const [x, y] of carriages) {
-        const past = (x - gone[0]) * out[0] + (y - gone[1]) * out[1];
+        const [past, over] = [gone, whole].map((end) => (x - end[0]) * out[0] + (y - end[1]) * out[1]);
         // One that is on its way over the edge goes as soon as all of it is past where its line is gone, half a carriage on.
         expect(past / ppu, `carriage at ${Math.round(x)},${Math.round(y)}`).toBeLessThan(3.2);
-        if (past > 0) crossed += 1;
-        // Anywhere else it is on the land.
-        else expect(within([x, y], land[0]), `carriage at ${Math.round(x)},${Math.round(y)}`).toBe(true);
+        if (within([x, y], land[0])) continue;
+        crossed += 1;
+        // Off the land it is only past the edge that its line crosses, where it fades as it goes: never short of it, nor off to one side.
+        expect(over, `carriage at ${Math.round(x)},${Math.round(y)} is past the edge`).toBeGreaterThan(0);
+        expect(Math.abs((x - whole[0]) * out[1] - (y - whole[1]) * out[0]) / ppu, `carriage at ${Math.round(x)},${Math.round(y)} is on the line's way`).toBeLessThan(1.5);
       }
     }
     expect(seen).toBeGreaterThan(20);
