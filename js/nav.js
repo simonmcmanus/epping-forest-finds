@@ -1992,7 +1992,7 @@ function setupSearchAndNavHandlers() {
 
   if (els.nearbyAnchorBar) {
     els.nearbyAnchorBar.addEventListener("click", (event) => {
-      if (event.target.closest("[data-action='reset-nearby-anchor']")) clearNearbyAnchor();
+      if (event.target.closest("[data-action='reset-nearby-anchor']")) resetNearbyAnchor();
     });
   }
 
@@ -2094,7 +2094,7 @@ function setupSearchAndNavHandlers() {
     const nearbyMissingToggle = event.target.closest("[data-action='nearby-missing']");
     if (nearbyMissingToggle) { openNearbyMissingForm(nearbyMissingToggle); return; }
     const resetAnchorBtn = event.target.closest("[data-action='reset-nearby-anchor']");
-    if (resetAnchorBtn) { clearNearbyAnchor(); return; }
+    if (resetAnchorBtn) { resetNearbyAnchor(); return; }
     // Server-rendered Nearby pills are anchors. Only the hydrated button rail is live; leave static
     // anchors to the ordinary internal-link handler below, including modified clicks that should open
     // the link in a new tab.
@@ -2565,6 +2565,8 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   // tap's own radius change, not the original one from before either tap.
   if (!state.clusterExpanded) {
     state.preClusterWalkingDistanceMinutes = state.walkingDistanceMinutes;
+    // The town the group was opened from, if any: the way back names it.
+    state.clusterTown = typeof townFrameScope === "function" ? townFrameScope()?.town || null : null;
   }
   // Expanding a cluster always surfaces the Nearby list with its members, even when the tap
   // landed on the map behind a secondary screen (Filter/Settings/Report/Search) -- unlike a tap
@@ -2618,6 +2620,16 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   refreshNearbyRadiusView({ animate: true, durationMs: NEARBY_ORIGIN_TRANSITION_MS, stagePanThenZoom: true });
   pushNearbyAnchorHistory();
   return true;
+}
+
+// The anchor bar's button. From a group opened on a town it goes back to the list and the town the group was opened from.
+function resetNearbyAnchor() {
+  if (state.clusterExpanded && state.clusterTown && canGoBackInApp()) {
+    if (placesMapGroup()) placesMap3d.map.home();
+    navigateBack();
+    return;
+  }
+  clearNearbyAnchor();
 }
 
 function clearNearbyAnchor() {
@@ -2710,11 +2722,13 @@ function updateNearbyAnchorBar() {
   const resetButton = bar.querySelector('[data-action="reset-nearby-anchor"]');
   if (resetButton) {
     // On a town the way back is to the town (the frame is the town, not the reader), wherever the reader is.
-    const townFrame = typeof townFrameScope === "function" ? townFrameScope() : null;
+    const townFrame = state.clusterExpanded && state.clusterTown ? { town: state.clusterTown } : typeof townFrameScope === "function" ? townFrameScope() : null;
     resetButton.hidden = !townFrame && isFarFromForest();
     const resetLabel = resetButton.querySelector(".nearby-anchor-reset-label");
     if (resetLabel) resetLabel.textContent = townFrame ? `Back to ${townFrame.town.name}` : hasRealLocation() ? "Use my location" : "Back to High Beach";
   }
+  // A group that opens or closes takes the map's own "back" pill with it, or brings it.
+  if (typeof syncWalkBackButton === "function") syncWalkBackButton();
   // Mid-exit the card keeps its old wording; the generic fallback would flash in as it fades out.
   if (bar.classList && bar.classList.contains("is-leaving")) return;
   // Names the spot when the browse point came from a place (its own inspector's walk card or a

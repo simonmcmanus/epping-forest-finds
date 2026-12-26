@@ -6399,3 +6399,119 @@ test.describe("A 3D map that does not come is no failure of the app", () => {
     await expect(page.locator("#bootFailed")).toBeHidden();
   });
 });
+
+// Bengal Spice and Forest tandoori stand at one spot: no zoom parts them (spec-data-rendering.md, "A town's pins").
+test.describe("A group of pins that cannot be parted, and a cow with You on", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  const TWO = [/Bengal Spice/, /Forest tandoori/];
+  const rows = (page) => page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)");
+  const backToLoughton = (page) => page.getByRole("button", { name: "Back to Loughton" });
+  async function expectTheTwo(page) {
+    await expect(rows(page)).toHaveText(TWO);
+    await expect(backToLoughton(page), "one way back").toHaveCount(1);
+    await expect(page.locator("#inspector").getByRole("button", { name: "Back to Loughton" }), "and it is the panel's").toBeVisible();
+  }
+
+  test("on the 3D town it lists its own two places, and Back to Loughton brings back the list and the town as it was @desktop", async ({ page, isMobile }) => {
+    const errors = await openMoving(page, "/places/loughton/restaurants/");
+    await settle(page);
+    const all = await rows(page).count();
+    expect(all).toBeGreaterThan(30);
+    const whole = await look(page);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); i += 1) {
+      const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
+      const [x, y] = (await pinsOf(page))[index].face;
+      await (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+      await rest(page, (at) => !at.moving);
+      await settle(page);
+    }
+    await expectTheTwo(page);
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    expect((await look(page)).dist, "the camera had come nearer").toBeLessThan(whole.dist * 0.8);
+
+    await backToLoughton(page).click();
+    await expect(page).toHaveURL(/\/places\/loughton\/restaurants\/$/);
+    await rest(page, pinned("loughton", "/places/loughton/restaurants/"));
+    await settle(page);
+    await expect(rows(page)).toHaveCount(all);
+    await expect(backToLoughton(page).and(page.locator("button"))).toHaveCount(0);
+    expect((await look(page)).dist).toBeCloseTo(whole.dist, 0);
+    expect(errors).toEqual([]);
+  });
+
+  test("on the 2D map it lists its own two places too, and Back to Loughton brings back the list @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/restaurants/", { force: false });
+    await expect.poll(() => rows(page).count()).toBeGreaterThan(30);
+    const all = await rows(page).count();
+    // What a tap on the group does.
+    await page.evaluate(() => focusNearbyOnClusterGroup({ items: state.landmarks.filter((place) => /^(Bengal Spice|Forest tandoori)$/.test(place.name)), itemType: "landmark" }));
+    await expectTheTwo(page);
+    await backToLoughton(page).click();
+    await expect(page).toHaveURL(/\/places\/loughton\/restaurants\/$/);
+    await expect(rows(page)).toHaveCount(all);
+  });
+});
+
+// A real cow opened with "You" on: the way to her is drawn and the panel's arrow points to her, as for any place.
+test.describe("The way to a real cow on a raised town", () => {
+  // About 250 m west of E2E-001.
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: { latitude: 51.665, longitude: 0.0414, accuracy: 5 } });
+
+  // How much of the route has ink on it, and how far the panel's arrow is from the way to her on the screen, in degrees.
+  const way = (page) => page.evaluate(() => {
+    const { map } = placesMap3d;
+    const dpr = pixelRatio();
+    const [width, height] = [els.overlayCanvas.width, els.overlayCanvas.height];
+    const { data } = els.overlayCanvas.getContext("2d").getImageData(0, 0, width, height);
+    const inked = ([x, y]) => {
+      for (let dx = -6; dx <= 6; dx += 2) for (let dy = -6; dy <= 6; dy += 2) {
+        const [px, py] = [Math.round((x + dx) * dpr), Math.round((y + dy) * dpr)];
+        if (px >= 0 && px < width && py >= 0 && py < height && data[(py * width + px) * 4 + 3] > 60) return true;
+      }
+      return false;
+    };
+    const line = placesMapRoute(selectedRoutePoints(selectedCompassTarget())).flat().map((point) => { const { longitude, latitude } = unprojectPoint(point); return map.place(longitude, latitude); });
+    // Points evenly along the line, not only at its corners.
+    const along = line.slice(1).flatMap((b, i) => { const a = line[i]; const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10); return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); });
+    const from = map.place(state.userLocation.longitude, state.userLocation.latitude);
+    const to = map.place(state.selected.item.longitude, state.selected.item.latitude);
+    const { a, b } = new DOMMatrix(getComputedStyle(document.querySelector("#compassArrow")).transform);
+    const off = (Math.atan2(b, a) * 180) / Math.PI - (Math.atan2(to[0] - from[0], from[1] - to[1]) * 180) / Math.PI;
+    return { you: Boolean(map.state.you), points: along.length, drawn: along.filter(inked).length / Math.max(1, along.length), off: Math.abs((((off % 360) + 540) % 360) - 180) };
+  });
+  const ready = () => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && Boolean(state.buildingsLoaded); };
+  async function expectTheWay(page) {
+    await expect(page.locator("#inspectorType")).toHaveText("Grazing cow");
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    const now = await way(page);
+    expect(now.you, "You").toBe(true);
+    expect(now.points, "a line").toBeGreaterThan(5);
+    expect(now.drawn, "drawn on the land").toBeGreaterThan(0.6);
+    expect(now.off, "the arrow points to her").toBeLessThan(10);
+  }
+
+  test("the route line and the panel's arrow lead from You to her @desktop", async ({ page, isMobile }) => {
+    const errors = await openMoving(page, "/places/high-beach/");
+    await expect.poll(async () => {
+      for (let i = 0; i < 20; i += 1) await page.clock.fastForward(5);
+      return page.evaluate(ready);
+    }, { timeout: 30000 }).toBe(true);
+    const [x, y] = await page.evaluate(() => placesMap3d.map.cow("E2E-001"));
+    await (isMobile ? page.touchscreen.tap(x, y + 6) : page.mouse.click(x, y + 6));
+    await film(page, atPlace("high-beach"));
+    await rest(page, (at) => !at.moving);
+    await settle(page);
+    await expectTheWay(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("with reduced motion the view cuts to her, with the line and the arrow the same", async ({ page }) => {
+    await openReal(page, "/places/high-beach/");
+    await page.waitForFunction(ready);
+    await goTo(page, "/nearby#cow=E2E-001");
+    await page.waitForFunction(() => placesMap3d.map.state.led);
+    await waitForUiToSettle(page);
+    await expectTheWay(page);
+  });
+});

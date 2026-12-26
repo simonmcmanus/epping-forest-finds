@@ -1147,7 +1147,8 @@ function placesMapMeasure() {
 // js/app.js). The names on the map keep clear of it.
 function placesMapHomePill() {
   const { map, mode, away } = placesMap3d;
-  if (!map || !away || !placesMapRaised(mode)) return null;
+  // With a group of pins open the panel has the way back.
+  if (!map || !away || !placesMapRaised(mode) || placesMapGroup()) return null;
   // With a place open it leads back to that, in the words the 2D map has for it.
   if (mode.startsWith("place:")) return { name: recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
