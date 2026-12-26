@@ -76,7 +76,7 @@
     woodford: { ms: 14500, look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.5 / 14.5, "churchill"], [8.5 / 14.5, "church-all-saints"]], streets: ["woodford", "chingford", "buckhurst-hill"] },
     loughton: { ms: 3000, more: 10400, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     /* the camera goes along a walk, or over the same woods until the forest has the walks */
-    trees: { ms: 9000, even: true, look: { trail: walkAt("pollard-trees-trail"), path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
+    trees: { ms: 9000, even: true, look: { trail: walkAt("pollard-trees-trail"), yaw: [0.2, -0.3], pitch: 0.55, dist: [32, 26] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     tag: { ms: 4200, more: 6500, rest: 3000, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, streets: ["high-beach", "loughton"] },
     cows: { ms: 8000, look: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
@@ -313,31 +313,54 @@
   const other = put("div");
   other.className = "walk-way";
   lists[0].parentElement.append(other);
+  /* a stop in its list, as scripts/build-home-story.js writes those of the walks on the tiles */
+  function item([, , name, { pub, tells } = {}]) {
+    const parts = [["stop-name", name], ["tells", tells && `. ${tells}`]].filter(([, text]) => text).map(([className, text]) => Object.assign(put("span", text), { className }));
+    return Object.assign(put("li", ...parts), { className: pub ? "pub" : "" });
+  }
   /* what there is to say of walk `n` */
   function tell(n, { stops = [], from, shown, near } = {}) {
     const name = $("strong", badges[n]).textContent;
     const long = $("strong ~ span", badges[n])?.textContent || "";
-    const names = lists[n] ? $$("li", lists[n]).map((li) => li.textContent) : stops.map((s) => s[2]);
+    const names = lists[n] ? $$(".stop-name", lists[n]).map((el) => el.textContent) : stops.map((s) => s[2]);
     const where = [!names.length && from && `Starts at ${from}`, shown === false && (near ? "Only its start is on the map" : "Starts beyond this map")].filter(Boolean).join(". ");
     if (!lists[n]) {
       other.replaceChildren(put("h3", name, " ", put("span", long)));
-      if (names.length) other.append(put("ol", ...names.map((stop) => put("li", stop))));
+      if (names.length) other.append(put("ol", ...stops.map(item)));
+      if (stops.some((s) => s[3]?.tells)) {
+        const line = put("p");
+        line.className = "told";
+        line.setAttribute("aria-hidden", "true");
+        other.append(line);
+      }
       if (where) other.append(put("p", `${where}.`));
     }
     return `${[name, long, names.join(", "), where].filter(Boolean).join(". ")}.`;
   }
   function pick(n) {
     turnTo(walkBeat, n, true);
+    entitle(n);
     const known = tell(n);
     if (lists[n]) say(known);
     else routes().then((all) => { if (walkBeat.on === n) say(tell(n, all[n])); }, () => say(known));
   }
   let told = null;
+  /* Once the reader is on a walk the card has its name for a title. A screen reader keeps the card's own heading, and the walk's over its list */
+  let begun = false;
+  const title = $(".walk-on", walkStep);
+  function entitle(n) {
+    begun = true;
+    walkStep.classList.add("is-walking");
+    const [name, long] = $$("strong, strong ~ span", badges[n]).map((el) => el.textContent);
+    title.style.cssText = badges[n].parentElement.style.cssText;
+    title.replaceChildren(put("span", name), ...(long ? [" ", put("small", long)] : []));
+  }
   /* walk `n` is on: its stops are told and its way is what the camera looks at */
   function follow(n) {
     STOPS.walks.look = { ...STOPS.walks.look, walk: n };
     [...lists, other].forEach((way, i) => way.classList.toggle("here", i === Math.min(n, lists.length)));
     light();
+    if (begun || n) entitle(n);
     /* a turn is as long as the line takes to its last stop, and then some more to look at all of it */
     STOPS.walks.ms = 5600 + 1200 * $$("li", lists[n] || other).length;
     if (lists[n]) return other.replaceChildren();
@@ -345,10 +368,12 @@
     stopAt(badges[n]);
   }
 
-  /* The line has come to stop `at` of walk `n`, having `been` at those: they are lit in the list, and the newest is the heaviest.
-     `at` is null before the first of them and once all of the walk is told */
+  /* The line has come to stop `at` of walk `n`, having `been` at those: they are lit in the list, and the newest stands out, with what there is to
+     tell of it under them. `at` is null before the first of them and once all of the walk is told, where the last one stays the newest to be read */
   function reached(n, at, been) {
+    if (at === null && been.length && told?.n === n) ({ at } = told);
     told = { n, at, been };
+    if (n === walkBeat.on && beats[step] === walkBeat) entitle(n);
     light();
   }
   function light() {
@@ -358,6 +383,10 @@
       li.classList.toggle("been", here && on.been.includes(i));
       li.classList.toggle("newest", here && i === on.at);
     }));
+    for (const line of $$(".told", walkStep)) {
+      const text = $(".newest .tells", line.parentElement)?.textContent.slice(2) || "";
+      if (line.textContent !== text) line.replaceChildren(...(text ? [put("span", text)] : []));
+    }
   }
 
   /* the row is one stop for the keyboard, and the arrow keys go along it. It is moved only by those keys and by the round buttons
@@ -1080,6 +1109,7 @@
       beat.tabs = beat.stops.map(({ dataset }, i) => {
         const tab = document.createElement("button");
         tab.type = "button";
+        tab.dataset.to = dataset.stop;
         tab.textContent = dataset.stop[0].toUpperCase() + dataset.stop.slice(1);
         tab.addEventListener("click", () => {
           off = true;
