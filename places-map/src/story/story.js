@@ -10,7 +10,7 @@ import { TREE } from '../stature.js';
 import { gather, signs } from './signs.js';
 import { apart, stops } from './stops.js';
 import { NEVER } from './walk-lines.js';
-import { walks } from './walks.js';
+import { HIGH, walks } from './walks.js';
 import { NAME, wave } from './wave.js';
 
 const BASE = '/assets/home/story/';
@@ -174,10 +174,30 @@ const WAITS = [92, 150];
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
 const GROWS = 0.45;
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, night, changed, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
-  const strolls = walks({ W, scene, base, night, changed, cam, size, phone });
+  /* Where a walk will be on the screen once the camera has come to it: `on(x, y)` for a place on the land, and the clear `room` there. The same one
+     for as long as that does not change, and null while the page does not look at it */
+  const eye = cam.clone();
+  let rest = null;
+  function settled(id) {
+    const at = looking?.mix.slice(0, 2).findLast(([o]) => o.walk === id);
+    if (!at) return null;
+    const { w, h } = size();
+    const { left = 0, top = 0, right = 0, bottom = 0 } = at[2] || {};
+    const key = JSON.stringify([w, h, at]);
+    if (rest?.key === key) return rest;
+    eye.fov = cam.fov;
+    host.within(at[2], () => aim(eye, view.view(...at)));
+    const v = new T.Vector3();
+    const on = (x, y) => {
+      v.set(x, HIGH, y).project(eye);
+      return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+    };
+    return (rest = { key, on, room: [left + 8, top + 8, w - right - 8, h - bottom - 8] });
+  }
+  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (...a) => host.onStop?.(...a) });
   const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, walk: strolls.route, arrived: () => home.arrive });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */

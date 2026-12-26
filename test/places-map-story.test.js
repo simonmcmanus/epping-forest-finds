@@ -16,19 +16,19 @@ let world;
 const forest = () => (world ||= engine("world.js").then(({ buildWorld }) => buildWorld()));
 
 // The walks as the page hands them over: the three that it turns through by itself, the others, and one that is nowhere near the land.
-const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-crawl"];
+const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 function handed() {
   const lead = FEATURED.map((id) => real.find((walk) => walk.id === id));
   const list = [...lead, ...real.filter((walk) => !lead.includes(walk))].map((walk) => {
     const line = walkRoutePieces(walk).sort((a, b) => b.length - a.length)[0] || [];
-    return { at: line[0], line, stops: (walk.stops || []).map((stop) => [stop.lon, stop.lat, stop.name]) };
+    return { name: walk.title, at: line[0], line, stops: (walk.stops || []).map((stop) => [stop.lon, stop.lat, stop.name]) };
   });
   return [...list, { at: [1, 50], line: [[1, 50], [1.001, 50.001]] }];
 }
 
-// A phone, a small desktop and a phone on its side, with what the page's words leave clear of each, and the map's own camera over the land: how it is
+// Safari on an iPhone, a taller phone, a small desktop, a laptop's window and a phone on its side, with what the page's words leave clear of each, and the map's own camera over the land: how it is
 // aimed and how it fits points into that clear part (`aim`, `pr` and `fit` in map.js).
-const SCREENS = [[390, 844, { left: 0, right: 0, top: 8, bottom: 380 }], [1280, 720, { left: 540, right: 10, top: 16, bottom: 10 }], [844, 390, { left: 350, right: 10, top: 10, bottom: 10 }]];
+const SCREENS = [[390, 664, { left: 0, right: 0, top: 8, bottom: 392 }], [390, 844, { left: 0, right: 0, top: 8, bottom: 380 }], [1280, 720, { left: 540, right: 10, top: 16, bottom: 10 }], [1404, 749, { left: 476, right: 10, top: 16, bottom: 10 }], [844, 390, { left: 350, right: 10, top: 10, bottom: 10 }]];
 function lens([w, h, insets]) {
   const cam = new T.PerspectiveCamera(24, w / h, 1, 1400);
   const clear = [insets.left + 8, insets.top + 8, w - insets.right - 8, h - insets.bottom - 8];
@@ -68,8 +68,10 @@ function inPage(t) {
   t.after(() => { delete globalThis.document; delete globalThis.Image; });
 }
 // The walks over the land on one of these screens, as the page shows them there. `go(i)` has the camera at a walk, `stroll(i)` picks it,
-// `after(seconds)` lets time go by, and `drawn()` is what there is to see: the points of its line, and its marks as places on the screen, the
-// badge first, each with how large it is there. `late`: the page has yet to hand its walks over, with `take()`.
+// `after(seconds)` lets time go by, and `drawn()` is what there is to see: the points of its line, its marks as places on the screen, the
+// badge first, each with how large it is there, and `names`, the box of each name that is up. `told` is what the page has been told of its stops,
+// and TOLD how long the longest walk takes to be all there. `late`: the page has yet to hand its walks over, with `take()`.
+const TOLD = 13;
 async function strolling(t, screen, late = false) {
   inPage(t);
   const [W, { walks }, { stops }] = await Promise.all([forest(), engine("story/walks.js"), engine("story/stops.js")]);
@@ -77,7 +79,22 @@ async function strolling(t, screen, late = false) {
   const { cam, clear, aim, pr, fit } = lens(screen);
   const scene = new T.Scene();
   const [size, phone] = [() => ({ w, h }), () => w < 800];
-  const strolls = walks({ W, scene, base: "/", night: { value: 0 }, changed() {}, cam, size, phone });
+  /* letters are as wide as they are in bold Roboto Slab */
+  document.createElement = () => {
+    const canvas = paper();
+    const context = canvas.getContext("2d");
+    let font = 10;
+    canvas.getContext = () => new Proxy({}, {
+      get: (_, name) => (name === "measureText" ? (text) => ({ width: text.length * font * 0.58 }) : context[name]),
+      set: (_, name, value) => { if (name === "font") font = Number(/(\S+)px/.exec(value)[1]); return true; },
+    });
+    return canvas;
+  };
+  const told = [];
+  const there = lens(screen);
+  const rest = {};
+  const settled = (id) => (rest[id] ||= { on(x, y) { there.aim(seen(look(id))); return there.pr(x, 0.03, y); }, room: clear });
+  const strolls = walks({ W, scene, base: "/", night: { value: 0 }, changed() {}, cam, size, phone, settled, reached: (...a) => told.push(a) });
   const view = stops({
     W, size, phone, cam, fit, tilt: () => 0.9, insets: () => insets, within: (_, work) => work(), walk: strolls.route, arrived: () => 1,
     everything: () => W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])),
@@ -104,15 +121,21 @@ async function strolling(t, screen, late = false) {
     const { array = [] } = there.find((o) => o.isMesh)?.geometry.attributes.position || {};
     const line = Array.from({ length: array.length / 3 }, (_, i) => array.slice(i * 3, i * 3 + 3)).filter(([x, layer, y]) => (x || y) && !layer).map(([x, , y]) => [x, y]);
     const pixel = (2 * Math.tan((cam.fov * Math.PI) / 360)) / h;
-    const marks = there.filter((o) => o.isSprite).map((o) => {
+    const boxes = there.filter((o) => o.isSprite).map((o) => {
       const [x, y] = pr(o.position.x, o.position.y, o.position.z);
-      const wide = o.scale.x / pixel;
-      return [x + (0.5 - o.center.x) * wide, y - (0.5 - o.center.y) * wide, wide > 50 ? 56 : w < 800 ? 30 : 26];
-    }).sort((a, b) => b[2] - a[2]);
-    return { line, marks };
+      const [wide, high] = [o.scale.x / pixel, o.scale.y / pixel];
+      return { name: o.name, order: o.renderOrder, x: x + (0.5 - o.center.x) * wide, y: y - (0.5 - o.center.y) * high, wide, high };
+    });
+    const isMark = ({ name }) => /^(badge|pin \d+)$/.test(name);
+    const marks = boxes.filter(isMark).map(({ name, x, y }) => [x, y, name === "badge" ? 56 : w < 800 ? 30 : 26]).sort((a, b) => b[2] - a[2]);
+    /* a card has six pixels of shadow round it */
+    const names = Object.fromEntries(boxes.filter((o) => !isMark(o)).map(({ name, x, y, wide, high }) => [name, [x - wide / 2 + 6, y - high / 2 + 6, x + wide / 2 - 6, y + high / 2 - 6]]));
+    return { line, marks, names };
   };
-  return { W, list, clear, pr, look, seen, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
+  return { W, list, told, clear, pr, look, seen, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
 }
+// the stops of a walk, with one that it comes back to only once
+const placesOf = ({ stops }) => stops.filter(([lon, lat], i) => stops.findIndex((o) => o[0] === lon && o[1] === lat) === i);
 const landOf = (W, { line }) => line.map(([lon, lat]) => [(lon - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - lat) * 1000]);
 /* a map unit is 111 m */
 const metresOff = ([x, y], line) => Math.min(...line.slice(1).map((b, i) => beside(x, y, line[i], b))) * 111.2;
@@ -121,21 +144,21 @@ test("only the walk that is picked is drawn, on its own streets and paths, and i
   for (const screen of SCREENS) {
     const { W, list, stroll, after, drawn, go } = await strolling(t, screen);
     after(1);
-    assert.deepEqual(drawn(), { line: [], marks: [] }, "none before one is picked");
+    assert.deepEqual(drawn(), { line: [], marks: [], names: {} }, "none before one is picked");
     for (const i of [0, 1, 2]) {
       const route = landOf(W, list[i]);
       go(i);
       stroll(i);
-      after(3.6);
+      after(TOLD);
       const { line, marks } = drawn();
       assert.ok(line.length > 100);
       assert.ok(Math.max(...line.map((p) => metresOff(p, route))) < 10, `${FEATURED[i]} is drawn off its route`);
       assert.ok(Math.max(...route.map((p) => metresOff(p, line))) < 10, `${FEATURED[i]} is drawn without all of its route`);
-      assert.equal(marks.length, list[i].stops.length + 1, "a pin for each stop, and its badge");
+      assert.equal(marks.length, placesOf(list[i]).length + 1, "a pin for each stop, and its badge");
     }
     stroll(-1);
     after(0.4);
-    assert.deepEqual(drawn(), { line: [], marks: [] }, "none once it is let go");
+    assert.deepEqual(drawn(), { line: [], marks: [], names: {} }, "none once it is let go");
   }
 });
 
@@ -159,7 +182,7 @@ test("a walk draws itself from its start to its end, and each stop's pin comes u
   after(0.4);
   assert.equal(drawn().marks.length, 0, "the camera is on its way there");
   const counts = [];
-  for (let n = 0; n < 32; n++) {
+  for (let n = 0; n < TOLD * 10; n++) {
     after(0.1);
     counts.push(drawn().marks.length);
   }
@@ -181,11 +204,11 @@ test("the camera has all of a walk in the clear part of the screen with its pins
       const name = `${FEATURED[i]} at ${screen[0]}px`;
       go(i);
       stroll(i);
-      after(3.6);
+      after(TOLD);
       const inside = ([x, y], half) => x - half >= clear[0] && y - half >= clear[1] && x + half <= clear[2] && y + half <= clear[3];
       for (const p of landOf(W, list[i])) assert.ok(inside(pr(p[0], 0, p[1]), 6), `${name}: ${p} is out of the picture`);
       const { marks } = drawn();
-      assert.deepEqual(marks.map(([, , size]) => size), [56, ...list[i].stops.map(() => (screen[0] < 800 ? 30 : 26))], `${name}: its badge and a pin for each stop`);
+      assert.deepEqual(marks.map(([, , size]) => size), [56, ...placesOf(list[i]).map(() => (screen[0] < 800 ? 30 : 26))], `${name}: its badge and a pin for each stop`);
       marks.forEach((at, n) => {
         assert.ok(inside(at, at[2] / 2), `${name}: mark ${n} at ${at} is out of the picture`);
         for (const [o, other] of marks.slice(0, n).entries()) assert.ok(Math.hypot(at[0] - other[0], at[1] - other[1]) >= (at[2] + other[2]) / 2 - 0.5, `${name}: marks ${o} and ${n} lie over each other`);
@@ -195,9 +218,9 @@ test("the camera has all of a walk in the clear part of the screen with its pins
       const across = (((Math.min(clear[2] - clear[0], clear[3] - clear[1]) + 16) * 2 * dist * Math.tan((12 * Math.PI) / 180)) / screen[1]) * 111.2;
       assert.ok(across > 1000, `${name}: only ${across} m of the land round it is in view`);
       rounds.push(across);
-      /* from one walk to the next the camera goes up a little and down again */
+      /* from one walk to the next the camera goes up a little and down again, unless that is far larger and it goes up all the way */
       const next = seen(look((i + 1) % 3)).dist;
-      assert.ok(seen(look(i), look((i + 1) % 3), 0.5).dist > Math.sqrt(dist * next) * 1.02, `${name}: the flight to the next one is level`);
+      assert.ok(next > dist * 1.3 || seen(look(i), look((i + 1) % 3), 0.5).dist > Math.sqrt(dist * next) * 1.02, `${name}: the flight to the next one is level`);
     }
     assert.ok(Math.min(...rounds) < 1100, `at ${screen[0]}px a short walk is seen from as near as houses can be made out: ${rounds} m across`);
     assert.deepEqual(seen(look(list.length - 1)), whole, "a walk that is off the land is seen with all of the forest");
@@ -243,6 +266,68 @@ test("for a reader who wants no movement all the trees along a walk have made wa
     assert.equal(there, 1);
     assert.ok([...geometry.attributes.path.array].every((d) => d + 1.5 <= head), "a tree still stands in the way of the line");
   }
+});
+
+test("each stop's name comes up at its pin as the line gets there, none over another or cut off, and in the end all that there is room for are there", async (t) => {
+  const over = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  for (const screen of SCREENS) {
+    const { list, told, clear, stroll, after, drawn, go } = await strolling(t, screen);
+    for (const i of [0, 1, 2]) {
+      const { name: title } = list[i];
+      const stops = placesOf(list[i]).map((s) => s[2]);
+      stroll(-1);
+      after(0.5);
+      told.length = 0;
+      go(i);
+      stroll(i);
+      const seen = new Set();
+      const known = {};
+      let [was, count, gone] = [[], 0, []];
+      for (let n = 0; n < TOLD * 20; n++) {
+        after(0.05);
+        const { marks, names } = drawn();
+        const what = `${title} at ${screen.slice(0, 2)}, after ${(n / 20).toFixed(1)} s`;
+        const pins = marks.filter(([, , size]) => size < 50);
+        if (told.length > count) {
+          const [id, stop] = told.at(-1);
+          count = told.length;
+          assert.equal(id, i);
+          if (stop !== null) assert.ok(pins.length >= Math.min(stop + 1, 1), `${what}: the page is told of a stop before its pin is there`);
+          /* half a second on the name of that stop is there and has come to rest */
+          known.at = n + 11;
+          known.stop = stop;
+        }
+        if (known.at === n) {
+          if (known.stop !== null) assert.ok(names[stops[known.stop]], `${what}: no name at stop ${known.stop}`);
+          assert.ok(names[title], `${what}: the walk has no name`);
+          const boxes = Object.entries(names);
+          boxes.forEach(([name, box], k) => {
+            assert.ok(box[0] >= clear[0] - 1 && box[1] >= clear[1] - 1 && box[2] <= clear[2] + 1 && box[3] <= clear[3] + 1, `${what}: ${name} is cut off, ${box.map(Math.round)} of ${clear}`);
+            for (const [other, b] of boxes.slice(0, k)) assert.ok(!over(box, b), `${what}: ${name} is over ${other}`);
+          });
+        }
+        const up = Object.keys(names);
+        for (const name of up) seen.add(name);
+        for (const name of was) if (!up.includes(name)) gone.push(name);
+        was = up;
+      }
+      assert.deepEqual([...seen].sort(), [title, ...stops].sort(), "each has been up");
+      assert.ok(gone.length <= stops.length - 1, `${title}: names come and go: ${gone}`);
+      assert.deepEqual(told.map(([, stop]) => stop), [...list[i].stops.map((s) => stops.indexOf(s[2])), null], "the page is told of each stop, and that it is all told");
+      if (process.env.SHOW) console.log(screen.slice(0, 2).join("x"), title, "| gone", gone.join(", "), "| last", was.length - 1, "of", stops.length);
+    }
+  }
+});
+
+test("a round has one pin and one name at the station that it begins and ends at", async (t) => {
+  const { list, stroll, after, drawn, go } = await strolling(t, SCREENS[0]);
+  go(2);
+  stroll(2);
+  after(TOLD);
+  const { marks, names } = drawn();
+  assert.equal(list[2].stops.filter((s) => s[2] === "Loughton station").length, 2);
+  assert.equal(marks.length, 1 + 6, "the badge, the station and the five pubs");
+  assert.ok(names["Loughton pub trail"]);
 });
 
 test("only the trees along the walk that is there make way for it", async (t) => {

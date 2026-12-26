@@ -37,7 +37,7 @@ const TAG = "6664";
 // In degrees of latitude: about 2.8 m, so that with the rounding to five places a line is never 3 m from its route.
 const ROUTE_TOLERANCE = 0.000025;
 // The walks the story puts forward, in the order the owner named them. They lead walks.json and are the tiles of the walks card.
-const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-crawl"];
+const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 /*
  * The cell of each walk's badge in assets/home/story/walk-badges.webp, 11 to a row. By id, so that a new walk or a new
  * order can never move another walk's badge; a walk with no badge of its own wears FALLBACK_BADGE.
@@ -277,12 +277,20 @@ function walkCard(walks) {
   const item = (w, box, words) => `<li data-walk="${escapeHtml(w.id)}" ${colour(w)}><${box}><i class="walk-badge" style="--col:${w.badge % 11};--row:${Math.floor(w.badge / 11)}"></i>${words}</div></li>`;
   const named = (w, before) => `<strong>${escapeHtml(w.name)}</strong>${w.km ? `${before}<span>${w.km.toFixed(1)} km</span>` : ""}`;
   const [tiles, others] = [walks.slice(0, FEATURED.length), walks.slice(FEATURED.length)];
+  // The walk's name leads its stops. One that ends where it begins has that stop once, as it has one pin on the map.
+  const round = (w) => w.stops.length > 2 && w.stops[0].join() === w.stops.at(-1).join();
+  const way = (w) => [
+    `  <div class="walk-way" ${colour(w)}>`,
+    `    <h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}${w.km ? ` <span>${w.km.toFixed(1)} km${round(w) ? " round" : ""}</span>` : ""}</h3>`,
+    `    <ol aria-labelledby="way-${escapeHtml(w.id)}">${w.stops.slice(0, round(w) ? -1 : undefined).map((s) => `<li>${escapeHtml(s[2])}</li>`).join(" ")}</ol>`,
+    "  </div>",
+  ];
   return [
     `<ul class="facts walk-tiles" style="--n:${tiles.length}">`,
     ...tiles.map((w) => `  ${item(w, 'div class="fact"', named(w, " "))}`),
     "</ul>",
     '<div class="walk-ways">',
-    ...tiles.map((w) => `  <ol aria-label="${escapeHtml(w.name)}: stops" ${colour(w)}>${w.stops.map((s) => `<li>${escapeHtml(s[2])}</li>`).join(" ")}</ol>`),
+    ...tiles.flatMap(way),
     "</div>",
     `<div class="walk-more" role="toolbar" aria-label="The other ${others.length} walks">`,
     "  <ul>",

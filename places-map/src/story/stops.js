@@ -257,5 +257,5 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       part: { rail, stand, herd: share('herd'), glade: share('tagged'), tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
-  return { aim, at, oakTall };
+  return { aim, at, oakTall, view };
 }

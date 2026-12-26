@@ -215,7 +215,7 @@
   const walkStep = stopOf("walks");
   const walkBeat = beats.find(({ el }) => el === walkStep);
   const worn = $(".worn", walkStep);
-  const lists = $$(".walk-ways ol", walkStep);
+  const lists = $$(".walk-way", walkStep);
   const row = $(".walk-more ul", walkStep);
   const badges = $$("[data-walk] > *", walkStep).map((made, i) => {
     const button = document.createElement("button");
@@ -241,6 +241,7 @@
   };
   /* where such a walk is told of: in the place of the lists */
   const other = put("div");
+  other.className = "walk-way";
   lists[0].parentElement.append(other);
   /* what there is to say of walk `n` */
   function tell(n, { stops = [], from, shown, near } = {}) {
@@ -249,7 +250,7 @@
     const names = lists[n] ? $$("li", lists[n]).map((li) => li.textContent) : stops.map((s) => s[2]);
     const where = [!names.length && from && `Starts at ${from}`, shown === false && (near ? "Only its start is on the map" : "Starts beyond this map")].filter(Boolean).join(". ");
     if (!lists[n]) {
-      other.replaceChildren(put("p", put("strong", name), " ", put("span", long)));
+      other.replaceChildren(put("h3", name, " ", put("span", long)));
       if (names.length) other.append(put("ol", ...names.map((stop) => put("li", stop))));
       if (where) other.append(put("p", `${where}.`));
     }
@@ -266,9 +267,20 @@
     STOPS.walks.look = { ...STOPS.walks.look, walk: n };
     worn.style.cssText = $(".walk-badge", badges[n]).style.cssText;
     [...lists, other].forEach((way, i) => way.classList.toggle("here", i === Math.min(n, lists.length)));
+    $$(".walk-way li", walkStep).forEach((li) => li.classList.remove("been", "newest"));
+    /* a turn is as long as the line takes to its last stop, and then some more to look at all of it */
+    STOPS.walks.ms = 5000 + 1100 * $$("li", lists[n] || other).length;
     if (lists[n]) return other.replaceChildren();
     other.style.cssText = badges[n].parentElement.style.cssText;
     stopAt(badges[n]);
+  }
+
+  /* The line has come to stop `at` of walk `n`: that lights up in the list, and those before it stay lit. With null all of the walk is told */
+  function reached(n, at) {
+    if (n !== walkBeat.on) return;
+    const stops = $$("li", lists[n] || other);
+    stops.forEach((li, i) => li.classList.toggle("newest", i === at));
+    stops[at]?.classList.add("been");
   }
 
   /* the row is one stop for the keyboard, and the arrow keys go along it. It is moved only by those keys and by the round buttons
@@ -1094,6 +1106,7 @@
       /* closely while it turns from the still picture's view, so that it is at rest as soon as the forest is awake. On the journey it keeps
          close to the train, and has come to rest by the time there is something to read */
       follow: () => (flown < 1 && left?.still ? 14 : beats[step] === journey ? 3.4 : 1.9),
+      onStop: reached,
       onPoint: (slug) => {
         if (slug === over || !now().free) return;
         over = slug;
