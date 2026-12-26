@@ -224,7 +224,7 @@ the story, and the map does the rest by itself.
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when it took root, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/trees/` |
 | Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
 | Walks (Beta) | How many walks, three of them on tiles (badge, name, length), the name and length of the one that is on as a heading in its colour over its stops, and a badge for each of the others | `#signup` (join the beta) |
-| What are you here for? | A total and a tile for each filter group | `/nearby`, or the chosen group's `/nearby/<group>/` |
+| What are you here for? | A total and a tile for each filter group | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
 
 **Ten beats.** With the 3D forest the thirteen stops are ten beats, and each beat
@@ -245,9 +245,12 @@ chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
 ages), the tag look-up is shown already filled in, and with JavaScript any walk can
 still be picked to see its stops. A failure after the 3D has started removes it and
 returns the page to this state, on the cards as they are laid out by then, and
-nothing on them is held back or faded any more. Without JavaScript, or if `story.js` does not
+nothing on them is held back or faded any more. The keyboard's focus goes to the
+link that takes a button's place, or to the heading of its stop. Without JavaScript, or if `story.js` does not
 load, the walks card has its three tiles as plain names and lengths, and none of
-its buttons.
+its buttons. Until `story.js` has run, a card that stops share shows the first of
+them, and the walks card the first of its lists. An error while it starts leaves
+the plain page, with a card for every stop.
 
 **The still before the 3D.** The page opens on the whole forest, standing, on
 every device: the same picture where the 3D is going to come. As it arrives it
@@ -268,7 +271,7 @@ nothing waits for them: a stop has its signs or figures as soon as its list is
 there, and one that does not come is asked for again when it is next wanted. The
 walks reach the forest whenever their list comes. The streets round the next
 stops are made ahead only once the reader has gone past the opening, and while
-no part of the story is on the screen the forest is not drawn (`unseen()`).
+the story is more than a quarter of a screen away the forest is not drawn (`unseen()`).
 
 **It takes over unseen, and wakes.** The first 3D frame has the land exactly
 where the still has it (`asStill()` in `story.js`) and fades in over it in 0.3
@@ -277,7 +280,10 @@ seconds. Then the forest wakes up, once, in about a second and a half
 little, its trees ripple and its name comes out, and the trains set off. On a wide
 screen the camera turns meanwhile to where the opening rests. There is none of it
 with reduced motion, or for a reader who has scrolled on: the camera takes them
-from the still's view to their stop.
+from the still's view to their stop. What the card before them tells stays whole
+until they go on: the tagged tree's record is typed in only when they come to it
+again, and Woodford's card keeps its two landmarks. On a phone the map then
+leaves them to the card.
 
 **The keyboard.** With the 3D up, Down, Space and Page Down go to the next
 stage, and Up, Shift with Space and Page Up to the one before. The stages are
@@ -293,9 +299,9 @@ select, an open dialog or the cookie banner; all of them on a page that is
 pinched larger; Space on a button, a link or a summary; and the arrows in the
 row of the other walks. “Scroll to explore” is a link to the first stage that
 does the same, 44px to press, and without the script a plain link down the page.
-Focus that is in what goes out of sight moves to the new stage's heading, with a
-ring for the keyboard only. Otherwise it stays where it is, and the status line
-gives the heading.
+Focus that is in the card that goes moves to the new stage's heading, with a
+ring for the keyboard only, and is what reads it out. Anywhere else, as in the
+sign-up's field, it stays where it is, and the status line gives the heading.
 
 **The camera goes by itself.** A beat is reached when its top has come above a
 line 70% down the screen where the card is under the forest, and 55% down where
@@ -357,7 +363,8 @@ there without JavaScript, without the 3D and with reduced motion, as two rows
 with the landmarks' paintings from `/data/places-map/`. Where the map shows them
 itself the list is for screen readers only and the card keeps its height, but a
 reader who has stopped the movement before the map shows either has both rows on
-the card; the caption on the map is `aria-hidden`. On a phone the painting on
+the card, and so has one who comes to it before the forest is there, on a screen
+at least 600px high; the caption on the map is `aria-hidden`. On a phone the painting on
 the card's edge makes way for the caption, and with next to no room the caption
 has the name only. The facts:
 
@@ -369,7 +376,8 @@ has the name only. The facts:
   Hansard.
 
 **Turns.** A line under the tab or tile that is on fills as its time runs, then
-the next takes its turn. A tab or a walk that is pressed stays on, and a tile
+the next takes its turn. The tab, the card's words and the signs change in the
+same frame. Large letters take the tabs to more lines, beside the button. A tab or a walk that is pressed stays on, and a tile
 that is pressed stops the turns too, until the reader goes to another beat. The
 turns wait while the pointer moves over the card and for 4 seconds after it last
 moved there, and while the keyboard is in the card. A page scrolled under a
@@ -412,7 +420,7 @@ with a line along the foot that fills when one is pressed: pressing one lights
 only that kind, and the tree types and ages pull the camera back over the whole
 forest. Signs say what is where. On the filters stop, pointing at a town gives
 that town's figures, and so does choosing it from the list “Figures for” over
-the tiles, by keyboard or touch. The longhorns are placed where the cow feed
+the tiles, by keyboard or touch. The button then goes into that town. The longhorns are placed where the cow feed
 (`/api/cows`) last reported them, or on the engine's own pastures.
 
 **The towns' names.** With a mouse, pointing at a town shows its name wherever
@@ -462,7 +470,7 @@ connection that the browser calls slower than 4g. If it fails nothing is said,
 and the app fetches the engine itself. The still picture that the app begins a
 town with (40 to 60 KB, for this width and colour scheme) is fetched in the same
 way for the towns that the card on the screen links to, and for one that is pointed
-at or pressed, each once and with the same limits. Neither script runs on the homepage, and
+at, chosen from the list or pressed, each once and with the same limits. Neither script runs on the homepage, and
 `test/home-boundaries.test.js` allows these two in `story.js`, by name, and no
 others.
 
@@ -480,6 +488,10 @@ to it. A card that has been read is shown again while the keyboard is in it.
 With reduced motion the camera jumps between stops, each stop is at its end at
 once, nothing takes turns by itself (the tabs, tiles and badges still work), the
 coin does not fly and nothing pulses or slides.
+
+**On paper** every stop is printed whole, one under another and in the light
+colours, wherever the reader is and whatever has played, with neither the forest
+nor the tabs and round buttons.
 
 **Motion** elsewhere stays subtle. Below the story, the cards fade up about 16px as they scroll into view, the second of a row 90ms
 after the first; `assets/home/home.js` adds the hidden state

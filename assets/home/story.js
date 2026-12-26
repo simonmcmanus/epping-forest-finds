@@ -12,6 +12,12 @@
   const $ = (q, e = story) => e.querySelector(q);
   const $$ = (q, e = story) => [...e.querySelectorAll(q)];
   const html = document.documentElement;
+  /* an error while this starts leaves the plain page, with a card for every stop, as where it does not load (index.html) */
+  const plain = () => {
+    html.classList.remove("js", "story-3d", "story-js");
+    $$(".turn-tabs, .knob, .swap").forEach((el) => el.remove());
+  };
+  addEventListener("error", plain);
   const back = $(".story-back");
   const steps = $$(".stop");
   const status = $("#storyStatus");
@@ -101,8 +107,9 @@
     const { top, height } = journey.el.getBoundingClientRect();
     return tall() ? journey.on : Number(top + height / 2 < line());
   }
-  /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them */
-  const sight = () => (live && beats[step] === journey && !journey.on && !riding() && !calm.matches && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
+  /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them, and where it has kept them (`kept`)
+     under the forest there is no room over it for a caption */
+  const sight = () => (live && beats[step] === journey && !journey.on && !riding() && !calm.matches && !(kept && stacked && story.matches(".is-told")) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
   /* its name and what there is to say of it stand under it on the map, as they are in the card's list */
   const exhibits = document.createElement("div");
   exhibits.className = "exhibits";
@@ -137,11 +144,13 @@
     const id = sight();
     story.classList.toggle("is-showing", !!id);
     for (const [name, el] of captions) el.classList.toggle("here", name === id && flown === 1);
-    /* Where the reader has stopped the movement the map shows neither landmark, so the card has both rows to be seen. It changes only while
-       the reader is above its foot: a card that grows over them would move the page under their eyes */
+    /* Where the map shows neither landmark the card has both rows to be seen: as the reader comes to it before the forest does, and where they
+       have stopped the movement. It changes only while the reader is above its foot: a card that grows over them would move the page under their eyes.
+       On a screen lower than 600px the card with both is taller than the screen, so the page would get shorter, and Back from a town would miss its stop */
     const at = beats.indexOf(journey);
-    if (step > at) return;
-    if (!stopped || id) story.classList.remove("is-told");
+    if (step > at || kept === journey) return;
+    if (!live) story.classList.toggle("is-told", step >= at - 1 && back.clientHeight >= 600);
+    else if (!stopped || id) story.classList.remove("is-told");
     else if (!journey.on) story.classList.add("is-told");
   }
 
@@ -182,6 +191,8 @@
   const HELD_MS = 4000;
   /* the reader has stopped all that moves by itself, at every stop */
   let stopped = false;
+  /* the beat that the reader had before them as the forest came. What its card tells stays whole until they go on */
+  let kept = null;
   let lit = null;
   let sub = null;
   let over = null;
@@ -514,7 +525,7 @@
     }
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
-    if (now() === STOPS.tag) lookup(done);
+    if (live && now() === STOPS.tag && beats[step] !== kept) lookup(done);
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
     if (zoomed && !was) api.point(null);
@@ -588,6 +599,7 @@
   whose.append("Figures for", chosen);
   chosen.addEventListener("change", () => {
     over = chosen.value || null;
+    if (over) pictureAhead(over);
     api?.point(over);
     words();
     say(`${total.textContent} ${totalWords.textContent}`);
@@ -606,8 +618,9 @@
     total.textContent = group ? count(group) : town ? fmt(town.total) : everything;
     totalWords.textContent = (group ? WORDS[group][total.textContent === "1" ? 0 : 1] : "places and features") + (town ? ` in ${town.name}` : "");
     const label = group && $(`[data-key="${group}"] span`, filterCard).textContent;
-    see.textContent = group ? `See ${label.toLowerCase()} on the map` : "Open the map";
-    see.setAttribute("href", group ? `/nearby/${group}/` : "/nearby");
+    const [does, to] = town ? [`Go into ${town.name}`, `/places/${over}/`] : group ? [`See ${label.toLowerCase()} on the map`, `/nearby/${group}/`] : ["Open the map", "/nearby"];
+    see.textContent = does;
+    see.setAttribute("href", to);
     $$("[data-key]", filterCard).forEach((b) => {
       if (live) b.setAttribute("aria-pressed", String(b.dataset.key === lit));
       $("strong", b).textContent = count(b.dataset.key);
@@ -664,6 +677,7 @@
     win(at > 3);
     if (filledAt === at + text) return;
     filledAt = at + text;
+    tagCard.classList.add("is-driven");
     $(".typed", tagCard).textContent = text || "Tag number";
     $(".ask", tagCard).classList.toggle("some", !!text);
     ["known", "reigned", "checked"].forEach((c, i) => tagCard.classList.toggle(c, at > i));
@@ -767,6 +781,7 @@
     const beat = beats[step];
     stopped = !stopped;
     beat.picked = false;
+    if (beat !== journey) kept = null;
     signal();
     /* what is shown at Woodford stays, and goes on from there, and so does the camera where it goes along by itself. The record of the tagged tree is
        filled in and paid at once, so that nobody is left with half of it. What has come to its end plays again */
@@ -788,7 +803,7 @@
     if (beat === walkBeat) follow(n);
     else {
       beat.stops.forEach((s, i) => s.classList.toggle("here", i === n));
-      if (beat === beats[step]) carry(beat.stops[n]);
+      if (beat === beats[step]) carry(beat.stops[n], beat.el);
     }
     if (from) arrive(from);
   }
@@ -829,6 +844,7 @@
     }
     const from = view(Math.max(0, step), done);
     const first = step < 0;
+    kept = null;
     beats.forEach((beat, i) => {
       beat.el.classList.toggle("here", i === at);
       beat.el.classList.toggle("past", i < at);
@@ -1064,31 +1080,35 @@
   const shares = ({ el, stops }) => stops.length > 1 && !("each" in el.dataset);
   function goTo(i) {
     const { beat, n } = stages[i];
-    bound = { i, top: placeOf(stages[i]) };
+    bound = { i, top: placeOf(stages[i]), from: bound?.from || beats[step].el };
     setOut = performance.now();
     if (shares(beat)) turnTo(beat, n, true);
     scrollOn(bound.top);
     come();
     watch(scrollY);
   }
-  /* The keyboard's focus goes along with the reader where it was in what they leave, or it would be in a card that is out of sight: to the heading
-     of the stage `el`. True where it has gone there */
-  function carry(el) {
-    const was = document.activeElement?.closest(".stop, .stop-turns");
-    if (!was || was.contains(el)) return false;
-    const title = $("h1, h2", el);
-    title.tabIndex = -1;
-    title.focus({ preventScroll: true });
-    return true;
+  const titleOf = (el) => $("h1, h2", el);
+  function focusOn(el) {
+    if (el.tabIndex < 0) el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+  }
+  /* The keyboard's focus goes along with the reader where it was in what they leave (`from`), or it would be in a card that is out of sight: to the
+     heading of the stage `el`. Anywhere else, as in the sign-up's field, it stays */
+  function carry(el, from) {
+    const at = document.activeElement;
+    if (!from.contains(at) || at.closest(".stop, .stop-turns").contains(el)) return;
+    focusOn(titleOf(el));
+    if (bound) bound.told = el;
   }
   /* once it is there its stop is the one that is on, and a screen reader is told which that is, by the focus or by the status line */
   function come() {
     if (!bound || Math.abs(scrollY - bound.top) > 1) return;
     const { el, beat, n } = stages[bound.i];
-    bound = null;
     reach();
     if (beat.stops.length > 1 && (beat.on !== n || (shares(beat) && !beat.picked))) turnTo(beat, n, true);
-    if (!carry(el)) say($("h1, h2", el).innerText.replace(/\s+/g, " "));
+    carry(el, bound.from);
+    if (bound.told !== el) say(titleOf(el).innerText.replace(/\s+/g, " "));
+    bound = null;
   }
   /* a page that stands still short of it has been stopped by the reader */
   function watch(at) {
@@ -1144,6 +1164,9 @@
   const picture = $(".story-still img");
   function fail(error) {
     console.error(error);
+    const at = document.activeElement;
+    const link = tiles.get(at);
+    const its = beats.find(({ el }) => el.contains(at));
     live = grown = made = idled = false;
     flown = 1;
     clearTimeout(soon);
@@ -1164,6 +1187,8 @@
     over = lit = sub = null;
     whose.remove();
     words();
+    /* the keyboard's focus is not lost with what goes: the link that takes a button's place has it then, or else the heading of its stop */
+    if (its && !at.isConnected) focusOn(link?.matches("a") ? link : titleOf(its.stops[its.on] || its.el));
   }
   const script = (src) => new Promise((resolve, reject) => {
     const el = document.createElement("script");
@@ -1275,9 +1300,9 @@
     /* a reader who has scrolled on already is taken to where they are, with no wave going over the forest first */
     const opened = forest.open({ wakes: !step && !calm.matches });
     live = true;
+    kept = beats[step];
     story.classList.add("is-live");
-    tagCard.classList.add("is-driven");
-    lookup(calm.matches ? 1 : 0);
+    if (now() !== STOPS.tag) lookup(calm.matches ? 1 : 0);
     for (const beat of beats) fill(beat, calm.matches || beat.picked ? 1 : 0);
     press(true);
     await opened;
@@ -1308,7 +1333,8 @@
       if (inView && !was && live) api.resize();
       if (inView) wake();
       else hush();
-    }).observe(story);
+      /* a little before it is seen, so that it is there by then */
+    }, { rootMargin: "25% 0px" }).observe(story);
     const refit = () => {
       if (!live) return;
       looked = "";
@@ -1324,4 +1350,5 @@
     /* as soon as the page is there to be seen */
     requestAnimationFrame(() => setTimeout(() => start().catch(fail)));
   }
+  removeEventListener("error", plain);
 })();
