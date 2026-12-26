@@ -4741,45 +4741,6 @@
     },
     {
       "type": "Feature",
-      "id": "node/8044474888",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0322279,
-          51.6089635
-        ]
-      },
-      "properties": {
-        "id": "node/8044474888",
-        "osmType": "node",
-        "osmId": 8044474888,
-        "name": "Clement Attlee",
-        "category": "plaque",
-        "categoryLabel": "Blue plaque",
-        "amenity": null,
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": "memorial",
-        "memorial": "blue_plaque",
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "distanceToForestBoundaryMetres": 606.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "era": {
-          "year": null,
-          "reason": "The plaque records that Attlee lived here; no source checked gives the year he moved in.",
-          "verifiedOn": "2026-12-26"
-        }
-      }
-    },
-    {
-      "type": "Feature",
       "id": "node/6907992764",
       "geometry": {
         "type": "Point",
