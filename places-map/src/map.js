@@ -3307,6 +3307,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     ready: () => all,
     up: () => !!up,
     detail: (slug) => detail(townBy(slug), false),
+    standing: (m, ppu) => m.H * stature.landmark(ppu, far, framed, m.life, m.small),
     larger: (id) => {
       large = [id, ...large.filter((v) => v !== id)];
       art.larger(id).then((is) => is && changed()).catch(ignore);
