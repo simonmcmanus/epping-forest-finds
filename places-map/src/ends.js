@@ -10,6 +10,8 @@ const WHOLE = [4.4, 1.1];
 const HALF = [1.7, 0.5];
 /* where it is looked at for that, across it: there can be a gap between two towns under its middle */
 const ACROSS = [-1, -0.7, -0.4, 0, 0.4, 0.7, 1];
+/* how much of that it has with a whole town in view (stature.js) */
+const DRAWN = 0.45;
 /* how far past an end a line is still kept out of sight */
 const BEYOND = 14;
 /* as many ends as there can be at a time */
@@ -20,11 +22,11 @@ const MOST = 12;
 const SIGNS = { chingford: [-10.5, 10], main: [-0.8, 8] };
 const DOWN = -3;
 
-/* The last place on the way off the land where all of the line's width is on it (`on`), or the middle of it where the edge runs along the line.
+/* The last place on the way off the land where all of the line's width is on it (`on`), or all of it as a town at rest is seen, or its middle.
    `d` is a place along it just past the edge, `way` which way that is, 1 or -1, and `most` how many tenths of a unit back it is looked for: further
    where the land ends there than where another town goes on */
 function last(W, on, r, d, way, half, most) {
-  for (const across of [ACROSS, [0]])
+  for (const across of [ACROSS, ACROSS.map((v) => v * DRAWN), [0]])
     for (let k = 0; k < most; k++) if (whole(W, on, r, d - way * k * 0.1, half, across)) return d - way * k * 0.1;
   return d;
 }
