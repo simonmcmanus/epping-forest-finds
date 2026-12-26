@@ -1417,7 +1417,10 @@ test.describe("the homepage story", () => {
     await withForest(page);
     const colours = () => page.evaluate(() => [".stop-card h2", ".fact", ".join h2", ".rest-card"].map((q) => getComputedStyle(document.querySelector(q))).map((is) => `${is.color} on ${is.backgroundColor}`));
     const light = await colours();
+    /* opened anew, since cards that go from paper to the screen are still finding their places */
     await page.emulateMedia({ media: "screen", colorScheme: "dark" });
+    await page.reload();
+    await expect(page.locator(".story")).toHaveClass(/\bis-live\b/);
     await scrollToBeat(page, "walks");
     await page.emulateMedia({ media: "print" });
     expect(await colours()).toEqual(light);
@@ -1480,6 +1483,8 @@ test.describe("the homepage story", () => {
       for (const name of ["loughton", "filters"]) {
         if (name === "filters") {
           await scrollToBeat(page, name);
+          /* a mouse is still where it pressed the other button, and this one would be on its way up under it */
+          await page.mouse.move(0, 0);
           await stop(page, name).getByRole("combobox").selectOption("Loughton");
         }
         await expectOn(page, name);
