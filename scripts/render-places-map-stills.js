@@ -35,7 +35,7 @@ const wanted = (name) => KINDS.filter((of) => only.every((word) => word === of |
 // wide one a town fills the height, so there its upper and its lower part are drawn by themselves, moved by so much of that (`by`), and
 // on a phone it fills the width, so that is so many times as wide again (`wider`).
 const TOWNS = {
-  phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, wider: 1.3, fine: 1.7, round: 0.12, by: 0 },
+  phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, wider: 1.6, fine: 1.5, round: 0.12, by: 0 },
   wide: { like: { width: 1280, height: 800 }, touch: false, larger: 1.3, wider: 1, fine: 0.9, round: 0.12, by: 0.2 },
 };
 // How deep the land of a town looks, and how high its tallest building stands over it, by how large it is on the screen: measured on these screens,
@@ -93,9 +93,11 @@ async function shoot(browser, name, theme) {
   const model = await open(browser, { viewport: like, touch, theme });
   await pose(model, "forest");
   const { far } = await lies(model);
+  // How the engine shares out the clear part of the map turns at this width (`share`, places-map/src/map.js).
+  const narrow = await model.evaluate(() => placesMapStage().clientWidth - placesMap3d.insets.left - placesMap3d.insets.right - 16 < 560);
   await model.context().close();
   const page = await open(browser, { viewport: size, touch, theme, fine });
-  await settle(page, name, far);
+  await settle(page, name, far, narrow);
   const made = {};
   for (const of of wanted(name)) made[of] = await draw(page, of, name, theme);
   await page.context().close();
@@ -104,23 +106,29 @@ async function shoot(browser, name, theme) {
 
 // The part of the screen that both pictures may use: made larger or smaller until the forest is seen from as far off as on the
 // screen it is like. The flat land lies in the same part.
-async function settle(page, name, far) {
+async function settle(page, name, far, narrow) {
   const { size, centre } = SHOTS[name];
   await pose(page, "forest");
-  let [w, h] = [size.width * 0.6, size.height * 0.7];
-  for (let i = 0; i < 12; i += 1) {
-    const now = await page.evaluate(({ w, h, centre }) => {
+  const [w, h] = [size.width * 0.6, size.height * 0.7];
+  // Halved between: on the same side of that width as the screen it is like, the larger the part the nearer the forest is seen. A step
+  // that goes by how far off it is jumps to and fro over that turn, and never gets there.
+  const turn = 560 / w;
+  let [least, most] = narrow ? [0.2, turn - 1e-3] : [turn, 3];
+  let now = 0;
+  for (let i = 0; i < 24 && Math.abs(now / far - 1) >= 0.0005; i += 1) {
+    const by = (least + most) / 2;
+    now = await page.evaluate(({ w, h, centre }) => {
       const stage = placesMapStage().getBoundingClientRect();
       const [x, y] = [stage.width * centre[0] - w / 2, stage.height * centre[1] - h / 2];
       window.placesMapMeasure = () => false;
       placesMap3d.insets = { left: x - 8, top: y - 8, right: stage.width - x - w - 8, bottom: stage.height - y - h - 8 };
       placesMap3d.map.resize();
       return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(placesMap3d.map.state.dist))));
-    }, { w, h, centre });
-    if (Math.abs(now / far - 1) < 0.0005) break;
-    w *= now / far;
-    h *= now / far;
+    }, { w: w * by, h: h * by, centre });
+    if (now > far) least = by;
+    else most = by;
   }
+  if (Math.abs(now / far - 1) >= 0.0005) throw new Error(`${name} cannot be seen from as far off as its screen: ${now}, not ${far}`);
 }
 
 const shot = async (page) => (await page.locator(".places-map-3d-scene").screenshot({ type: "png" })).toString("base64");

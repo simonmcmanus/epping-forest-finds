@@ -473,24 +473,34 @@ const chooseReal = async (page, slug) => {
 test.describe("The 3D Places map, real engine", () => {
   test.use({ deviceScaleFactor: 1 });
 
-  test("a town stands clear of the panel with nothing of it cut off, all twelve of them @desktop", async ({ page }) => {
+  // On a phone a town comes closer: the rim of its land may go a little off, never its painted buildings or its middle.
+  test("a town stands clear of the panel, all twelve of them: all of it on a wide screen, and on a phone closer, with its buildings and its middle in @desktop", async ({ page, isMobile }) => {
     await openReal(page, "/places/");
     const slugs = await page.evaluate(() => placesMap3d.map.slugs);
     expect(slugs).toHaveLength(TOWNS);
     for (const slug of slugs) {
       await chooseReal(page, slug);
-      const { at, room } = await page.evaluate(`(() => {
+      const { land, marks, room } = await page.evaluate(`(() => {
         const { land, up } = placesMap3d.map.state;
+        const of = (all) => all.length ? [Math.min(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[0])), Math.max(...all.map((p) => p[1]))] : null;
         const marks = placesMap3d.map.spots().filter((spot) => spot.t === up).flatMap((spot) => [spot.at, spot.top]);
-        const all = [...land.flat(), ...marks];
-        return { at: [Math.min(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[0])), Math.max(...all.map((p) => p[1]))], room: (${clearPart})() };
+        return { land: of(land.flat()), marks: of(marks), room: (${clearPart})() };
       })()`);
-      expect(at[0], `${slug}, left`).toBeGreaterThanOrEqual(room[0]);
-      expect(at[1], `${slug}, top`).toBeGreaterThanOrEqual(room[1]);
-      expect(at[2], `${slug}, right`).toBeLessThanOrEqual(room[2]);
-      expect(at[3], `${slug}, bottom`).toBeLessThanOrEqual(room[3]);
+      const [wide, high] = [room[2] - room[0], room[3] - room[1]];
+      // How far over each side of the clear part a box may go.
+      const inside = (box, over, what) => {
+        expect(box[0], `${slug}, ${what}, left`).toBeGreaterThanOrEqual(room[0] - over * wide);
+        expect(box[1], `${slug}, ${what}, top`).toBeGreaterThanOrEqual(room[1] - over * high);
+        expect(box[2], `${slug}, ${what}, right`).toBeLessThanOrEqual(room[2] + over * wide);
+        expect(box[3], `${slug}, ${what}, bottom`).toBeLessThanOrEqual(room[3] + over * high);
+      };
+      if (marks) inside(marks, 0, "buildings");
+      inside(land, isMobile ? 0.12 : 0, "land");
+      const filled = Math.max((land[2] - land[0]) / wide, (land[3] - land[1]) / high);
       // And it fills what there is, one way or the other (the cliff at its foot is not measured).
-      expect(Math.max((at[2] - at[0]) / (room[2] - room[0]), (at[3] - at[1]) / (room[3] - room[1])), slug).toBeGreaterThan(0.6);
+      expect(filled, slug).toBeGreaterThan(isMobile ? 0.97 : 0.6);
+      expect((land[0] + land[2]) / 2, `${slug}, middle across`).toBeGreaterThan(room[0] + wide * 0.3);
+      expect((land[0] + land[2]) / 2, `${slug}, middle across`).toBeLessThan(room[2] - wide * 0.3);
       // The others have gone.
       expect(await page.evaluate(() => placesMap3d.map.state.towns.filter((town) => town.there > 0).map((town) => town.slug))).toEqual([slug]);
     }
