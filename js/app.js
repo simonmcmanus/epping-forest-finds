@@ -340,8 +340,12 @@ const state = {
   // Which tab of the town page is open: "about" (the town's own address), "nearby" or "walks".
   // On the /walks page: every walk, listed under each town it passes through (a beta feature, like every walks surface).
   walksPage: false,
-  // True while a touch long-press on a walk's map line is fading the other walks (js/nav.js); the tap that ends it opens nothing.
-  walkLongPressed: false,
+  // True once a long press on the map has acted (a walk's line faded the others, or the browse spot moved); its release is not a tap.
+  longPressed: false,
+  // Tap zooms (js/nav.js): the last tap on empty map, the second tap being held, and a two-finger tap in progress.
+  lastGroundTap: null,
+  tapZoom: null,
+  twoFingerTap: null,
   townTab: "about",
   townArrivalPending: false,
   // The rail level is normally derived from the current /nearby/<slug> path. A rail tap keeps
@@ -843,7 +847,8 @@ async function revealMapCenteredOnUser() {
 // waiting for the reader's fix this only notes where from.
 function cueEntranceMap() {
   if (typeof entranceMapCue !== "function") return;
-  entranceMapCue([els.canvas, els.overlayCanvas], walkingRadiusScreenGeometry()?.center, state.canvasLogicalWidth, state.canvasLogicalHeight,
+  const origin = nearbyRenderOriginPoint();
+  entranceMapCue([els.canvas, els.overlayCanvas], origin ? worldToScreenFlat(origin) : undefined, state.canvasLogicalWidth, state.canvasLogicalHeight,
     bestVisibleCanvasRect({ assumeInspectorOpen: true }));
 }
 
@@ -9765,7 +9770,7 @@ function maxNearbyHeadingUpScale(focus, focusRect, useFinalBrowseState = false) 
   // zoomed out in 3D" case: with the pivot anchored near the bottom of the screen at tilt,
   // forcing the behind half of the ring into the few pixels below it collapsed the scale to
   // roughly a third of what the visible half needs. The behind half is still drawn
-  // (drawWalkingRadius always draws the full circle) -- it simply runs off the bottom edge,
+  // (the filter still covers the full circle) -- it simply runs off the bottom edge,
   // the same way the ground immediately behind you does in any first-person view.
   // Same origin alignHeadingUpNavigationViewport anchors the nearby camera on, so a browse
   // anchor moves the framing without changing how tightly the ring is framed.

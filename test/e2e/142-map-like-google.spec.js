@@ -190,3 +190,119 @@ test("snapshot: nearby map rotated by hand, with the north and pointer buttons",
   await settleMapIconsAndDraw(page);
   await expect(page).toHaveScreenshot("nearby-rotated-by-hand.png");
 });
+
+// Synthetic fingers at given fractions of the map: each step is [type, id, x, y] in CSS px from the map's top left.
+const touch = (page, steps) => page.evaluate((list) => {
+  const box = els.canvas.getBoundingClientRect();
+  for (const [type, id, x, y] of list) {
+    els.canvas.dispatchEvent(new PointerEvent(type, { pointerId: 7000 + id, pointerType: "touch", isPrimary: id === 1, bubbles: true,
+      clientX: box.left + x, clientY: box.top + y }));
+  }
+}, steps);
+const tapSteps = (x, y, id = 1) => [["pointerdown", id, x, y], ["pointerup", id, x, y]];
+
+// A spot of the upper map where a tap would open nothing: no pin, group, label or the reader's own dot.
+const emptySpot = (page) => page.evaluate(() => {
+  const box = els.canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio;
+  const pins = ["tree", "town-tree", "addedtree", "cow", "landmark"];
+  for (let y = 80; y < box.height * 0.45; y += 17) {
+    for (let x = 60; x < box.width - 60; x += 17) {
+      const at = { x: x * ratio, y: y * ratio };
+      const near = [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].map(([dx, dy]) => ({ x: at.x + dx * ratio, y: at.y + dy * ratio }));
+      if (near.every((p) => !findClusterHit(p) && !userLocationHit(p) && !pins.includes(findHit(p, screenToWorld(p.x, p.y)).type)
+        && !pins.includes(findMapLabelHit(p)?.type))) return { x, y };
+    }
+  }
+  return null;
+});
+const view = (page) => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty,
+  anchor: Boolean(state.nearbyAnchor), selected: state.selected?.type || null, path: location.pathname }));
+const ready = async (page) => {
+  await openNearby(page);
+  await settled(page);
+  await settleMapIconsAndDraw(page);
+};
+
+test("the map is not shaded outside the walking distance, however small that distance is", async ({ page }) => {
+  await ready(page);
+  // Mean brightness of the map canvas as drawn with a 1 minute and then a 60 minute walking distance, same camera.
+  const brightness = (minutes) => page.evaluate((value) => {
+    state.walkingDistanceMinutes = value;
+    draw();
+    const canvas = els.canvas;
+    const copy = Object.assign(document.createElement("canvas"), { width: 100, height: 100 });
+    const ctx = copy.getContext("2d");
+    ctx.drawImage(canvas, 0, 0, 100, 100);
+    const data = ctx.getImageData(0, 0, 100, 100).data;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
+    return sum / 30000;
+  }, minutes);
+  const small = await brightness(1);
+  const large = await brightness(60);
+  expect(Math.abs(small - large) / large).toBeLessThan(0.04);
+});
+
+test("a tap on empty map moves nothing, and a long press there moves the browse spot", async ({ page }) => {
+  await ready(page);
+  const spot = await emptySpot(page);
+  const before = await view(page);
+  await touch(page, tapSteps(spot.x, spot.y));
+  await page.waitForTimeout(700);
+  expect(await view(page)).toEqual(before);
+  await touch(page, [["pointerdown", 1, spot.x, spot.y]]);
+  await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
+  await touch(page, [["pointerup", 1, spot.x, spot.y]]);
+});
+
+test("a tap on empty map leaves a selected place selected", async ({ page }) => {
+  await ready(page);
+  await page.locator(".nearest-item").first().click();
+  await page.waitForFunction(() => hasRealSelection());
+  await settled(page);
+  const spot = await emptySpot(page);
+  const before = await view(page);
+  await touch(page, tapSteps(spot.x, spot.y));
+  await page.waitForTimeout(700);
+  expect(await view(page)).toEqual(before);
+});
+
+test("a double tap zooms in about the point and a two-finger tap zooms out", async ({ page }) => {
+  await ready(page);
+  const spot = await emptySpot(page);
+  const before = await view(page);
+  await touch(page, [...tapSteps(spot.x, spot.y), ...tapSteps(spot.x, spot.y)]);
+  await expect.poll(async () => (await view(page)).scale / before.scale).toBeCloseTo(2, 1);
+  expect((await view(page)).anchor).toBe(false);
+  await touch(page, [["pointerdown", 1, spot.x - 30, spot.y], ["pointerdown", 2, spot.x + 30, spot.y],
+    ["pointerup", 1, spot.x - 30, spot.y], ["pointerup", 2, spot.x + 30, spot.y]]);
+  await expect.poll(async () => (await view(page)).scale / before.scale).toBeCloseTo(1, 1);
+});
+
+test("a double tap held and dragged down zooms in, and dragged up zooms out", async ({ page }) => {
+  await ready(page);
+  const spot = await emptySpot(page);
+  for (const [dy, ratio] of [[120, 1.8], [-120, 0.55]]) {
+    const before = await view(page);
+    await touch(page, [...tapSteps(spot.x, spot.y), ["pointerdown", 1, spot.x, spot.y],
+      ["pointermove", 1, spot.x, spot.y + dy / 10], ["pointermove", 1, spot.x, spot.y + dy], ["pointerup", 1, spot.x, spot.y + dy]]);
+    const got = (await view(page)).scale / before.scale;
+    if (dy > 0) expect(got).toBeGreaterThan(ratio);
+    else expect(got).toBeLessThan(ratio);
+    await settled(page);
+    await page.waitForTimeout(400);
+  }
+});
+
+test("two fingers slid up the map do not pan it", async ({ page }) => {
+  await ready(page);
+  const before = await view(page);
+  const steps = [["pointerdown", 1, 120, 250], ["pointerdown", 2, 220, 250]];
+  for (let i = 1; i <= 10; i++) steps.push(["pointermove", 1, 120, 250 - i * 12], ["pointermove", 2, 220, 250 - i * 12]);
+  steps.push(["pointerup", 1, 120, 130], ["pointerup", 2, 220, 130]);
+  await touch(page, steps);
+  await waitForFrames(page, 4);
+  expect(await view(page)).toEqual(before);
+  await expect(pointer(page)).toBeHidden();
+});

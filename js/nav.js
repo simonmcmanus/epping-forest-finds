@@ -194,7 +194,7 @@ function stableNearbyOrigin() {
 // Search, Filter, Settings, and Report screens all show the map in the background and must
 // present the same fixed "zoomed out to show all highlighted locations" view (see
 // nearbyCameraFitPoints/ensureOverviewTargetsVisible in index.html and
-// drawWalkingRadius/buildNearbyIconLookup in renderer.js).
+// buildNearbyIconLookup in renderer.js).
 function secondaryScreenActive() {
   return Boolean(
     (state.filterScreenOpen && !mapSetupModalActive())
@@ -2690,20 +2690,6 @@ function updateNearbyAnchorBar() {
   }
 }
 
-// The Nearby view's "nearest area" is the walking-radius ring drawn around nearbyOrigin().
-// Everything the view is about -- the list, the highlighted locations -- lives inside it, so a tap beyond it reads as "show me what's over there", never as "navigate to
-// this". handleMapClick (js/inspector.js) uses this to relocate on such a tap unless it landed
-// on a location pin (tree, added tree, cow, landmark), which still selects: open ground, streets,
-// and trail/water/environment hits all move the view, because streets and waymarked trails are
-// drawn right across the map and would otherwise keep opening a navigation view from the far
-// corners of the Nearby screen.
-function isOutsideNearestArea(lonLat) {
-  const origin = nearbyOrigin();
-  if (!origin) return false;
-  const radiusMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  return distanceMetres(origin.latitude, origin.longitude, lonLat.latitude, lonLat.longitude) > radiusMetres;
-}
-
 // Called from handleMapClick (js/inspector.js) whenever a map tap should move the Nearby view
 // rather than select something: a tap on open ground anywhere, or a tap outside the nearest
 // area (above) that is not on a location pin -- pins there select instead. The tapped spot becomes the
@@ -2973,6 +2959,9 @@ function startFreePanPinch(kind, point, distance) {
     baseHeading: null,
     span: kind === "pointers" ? distance : GESTURE_PINCH_SPAN_PX,
     from: point,
+    mid0: point,
+    zooming: false,
+    slid: false,
     // The screen it began on: leaving it ends the pinch even where no free pan exists to end it (reconcileFreePan).
     screen: freePanScreenKey(),
   };
@@ -3060,6 +3049,7 @@ function updateFreePanPinch() {
   const distance = currentPinchDistance();
   const mid = currentPinchMidpoint();
   if (!pinch || pinch.kind !== "pointers" || distance == null || !mid || !pinch.baseDistance) return;
+  if (twoFingerSlideHeld(pinch, distance, mid)) return;
   const twisted = pinch.baseAngle == null ? 0 : shortestCompassDelta(pinch.baseAngle, pinchAngle());
   applyFreePanPinch(distance / pinch.baseDistance, mid, twisted);
 }
@@ -3267,7 +3257,7 @@ let _panReachTiltBeta = 0;
 const PAN_REACH_RESCAN_TILT_DEG = 1;
 // Whether the current free pan faded the walking ring out (not on a selected place, where no ring is drawn),
 // so it is the one that fades it back.
-let _freePanFadedRing = false;
+let _freePanHoldsPins = false;
 
 // The Nearby map, and the Search, Filter, Settings and Community screens that keep it behind them
 // (secondaryScreenActive): a drag there is the same free pan, so the ring fade, the held 3D pivot and the
@@ -3335,8 +3325,7 @@ function beginFreePan() {
     state.headingUpEntryAnim = null;
     setRecentreMapButtonLabel(recentreShowsRoute());
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
-    _freePanFadedRing = !selectedCompassTarget();
-    if (_freePanFadedRing) fadeWalkingRingTo(0);
+    _freePanHoldsPins = !selectedCompassTarget();
   }
   // The user has taken the camera: a refit queued behind an earlier move must not fire later and pull it home.
   pendingNearbyRefitOptions = null;
@@ -3344,7 +3333,6 @@ function beginFreePan() {
   clearPanSettleTimer();
   // A selected place's pan does not fade the ring or pause pins, so it settles what a recentre just left pending.
   if (returnPending && selectedCompassTarget()) {
-    fadeWalkingRingTo(1);
     endMarkerPause("pan");
   }
   // The pins wait for a rescan only where there is one. Behind a panel, and on a selected place, the screen
@@ -3397,7 +3385,6 @@ function settlePan() {
     // (or a refit deferred behind an earlier move has yet to run)
     if (state.viewportAnimationTo != null || pendingNearbyRefitOptions != null) schedulePanSettle();
     else {
-      fadeWalkingRingTo(1);
       endMarkerPause("pan");
     }
     return;
@@ -3526,15 +3513,14 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
       duration: durationMs,
     };
   }
-  const fadedRing = _freePanFadedRing;
-  _freePanFadedRing = false;
-  if (fade && !reduced && fadedRing) {
+  const holdsPins = _freePanHoldsPins;
+  _freePanHoldsPins = false;
+  if (fade && !reduced && holdsPins) {
     // Held until the camera lands (settlePan waits out the tween), whether or not a pan pause was already open.
     beginMarkerPause("pan");
     _panSettleTimer = setTimeout(settlePan, ANCHORED_DRAG_RETURN_MS);
   } else {
-    // Nothing is flying home: the ring is simply back.
-    if (fadedRing) fadeWalkingRingTo(1);
+    // Nothing is flying home: the pins are simply back.
     endMarkerPause("pan");
   }
   requestDraw();
@@ -3558,7 +3544,7 @@ function reconcileFreePan() {
     // camera: the pan ending alone left the zoomed ground with no user, ring or recentre button on it, so the
     // screen's own framing is eased to in one move, as leaving Community for Nearby does.
     const refit = state.freePanScreen !== freePanScreenKey() && freePanEligible()
-      && secondaryScreenActive() && !walkingRingHiddenOnScreen();
+      && secondaryScreenActive() && !communityScreenOpen() && !state.townChoosing;
     // The fade holds the pan-reach pins and the ring until the camera has landed, not the first frame of the move.
     endFreePan({ fade: refit });
     // Report included: opening Report from an un-panned Nearby does not move the camera, so the ring's framing is the
@@ -3790,9 +3776,22 @@ function setupMapCanvasHandlers() {
     // A new press on a free-panned map holds the pins hidden until it lets go and settles again.
     if (state.freePan) clearPanSettleTimer();
     capturePointerSafely(els.canvas, event.pointerId);
-    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
+    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, x0: event.clientX, y0: event.clientY, type: event.pointerType });
+
+    const lastTap = state.lastGroundTap;
+    state.lastGroundTap = null;
+    state.tapZoom = null;
+    if (state.activePointers.size === 1 && lastTap && performance.now() - lastTap.at <= DOUBLE_TAP_MS
+        && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) <= DOUBLE_TAP_SLOP_PX) {
+      state.tapZoom = { id: event.pointerId, y: event.clientY, point: canvasPoint(event), dragging: false };
+      state.moved = false;
+      return;
+    }
 
     if (state.activePointers.size >= 2) {
+      // Two fingers put down and lifted without moving are a tap (zoom out); a third finger is not.
+      state.twoFingerTap = state.activePointers.size === 2 && !state.moved
+        ? { at: performance.now(), point: currentPinchMidpoint() } : null;
       // A second (or third+) touch point arrived -- stop any single-finger drag in progress
       // and start a pinch.
       // Either way the gesture is now multi-touch and must never end up firing handleMapClick
@@ -3800,6 +3799,8 @@ function setupMapCanvasHandlers() {
       // -- a two-finger gesture over a selected location used to release as a tap on the map
       // and drop the selection.
       state.multiTouchOccurred = true;
+      if (state.tapZoom?.dragging) endFreePanPinch();
+      state.tapZoom = null;
       state.dragging = false;
       state.anchoredDragHold = false;
       state.pinchHandover = null;
@@ -3817,8 +3818,15 @@ function setupMapCanvasHandlers() {
   });
 
   els.canvas.addEventListener("pointermove", (event) => {
-    if (!state.activePointers.has(event.pointerId)) return;
-    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
+    const held = state.activePointers.get(event.pointerId);
+    if (!held) return;
+    state.activePointers.set(event.pointerId, { ...held, x: event.clientX, y: event.clientY });
+    if (state.twoFingerTap && Math.hypot(event.clientX - held.x0, event.clientY - held.y0) > TOUCH_TAP_SLOP_PX) state.twoFingerTap = null;
+
+    if (state.tapZoom?.id === event.pointerId && state.activePointers.size === 1) {
+      updateTapZoom(event);
+      return;
+    }
 
     if (state.freePanPinch) {
       updateFreePanPinch();
@@ -3987,7 +3995,7 @@ function setupMapCanvasHandlers() {
     if (state.freePanPinch) delete state.freePanPinch.gestureBaseScale;
     for (const [pointerId] of stale) endMapPointer({ pointerId });
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
-    state.walkLongPressed = false;
+    state.longPressed = false;
   }
 
   els.canvas.addEventListener("pointerup", (event) => {
@@ -4001,16 +4009,34 @@ function setupMapCanvasHandlers() {
       && !state.multiTouchOccurred
       && state.activePointers.size === 1
       && state.activePointers.has(event.pointerId);
+    const tapZoom = state.tapZoom?.id === event.pointerId ? state.tapZoom : null;
     endMapPointer(event);
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
-    const afterLongPress = state.walkLongPressed;
-    state.walkLongPressed = false;
+    const afterLongPress = state.longPressed;
+    state.longPressed = false;
+    if (tapZoom) {
+      state.tapZoom = null;
+      if (tapZoom.dragging) endFreePanPinch();
+      else if (wasClick) zoomMapStep(TAP_ZOOM_STEP, tapZoom.point);
+      return;
+    }
+    const twoTap = state.twoFingerTap;
+    if (twoTap && state.activePointers.size === 0) {
+      state.twoFingerTap = null;
+      if (performance.now() - twoTap.at <= DOUBLE_TAP_MS) zoomMapStep(1 / TAP_ZOOM_STEP, twoTap.point);
+    }
     const besidePanel = wasClick && !afterLongPress && isTouchTapBesidePanel(event);
     if (tapDebug) tapDebug.record(event, { wasClick, besidePanel });
-    if (wasClick && !afterLongPress && !besidePanel) withAheadTap(canvasPoint(event), () => handleMapClick(event));
+    if (!wasClick || afterLongPress || besidePanel) return;
+    if (withAheadTap(canvasPoint(event), () => handleMapClick(event)) === "ground") {
+      state.lastGroundTap = { at: performance.now(), x: event.clientX, y: event.clientY };
+    }
   });
 
   els.canvas.addEventListener("pointercancel", (event) => {
+    if (state.tapZoom?.dragging) endFreePanPinch();
+    state.tapZoom = null;
+    state.twoFingerTap = null;
     endMapPointer(event);
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
   });
@@ -4030,24 +4056,12 @@ function setupMapCanvasHandlers() {
     // An anchored drag in progress owns the camera until release; zooming under it would resize
     // the ring and list with the refit blocked, and nothing would put the camera right afterwards.
     if (state.anchoredDragHold) return;
-    state.clusterZoomed = false;
-    exitClusterExpansion({ forgetInHistory: true });
     // Scaled by the delta, so a mouse notch is the familiar 1.22x step and
     // a trackpad's small deltas are small steps. Clamped so a page-mode scroll cannot leap.
     const pixels = clamp(normalizeWheelPixels(event), -300, 300);
     if (!pixels) return;
-    markMapMovedAway();
     const rate = WHEEL_ZOOM_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
-    if (state.freePan || mapTakesGesturesAsFreePan()) {
-      // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.
-      beginFreePan();
-      // The settle is armed before the zoom starts: zooming asks markerGroupingPaused(), which drops a pan pause
-      // nothing is holding (no drag, no settle timer), and the pins would come back on the old scan.
-      schedulePanSettle();
-      zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
-      return;
-    }
-    zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
+    zoomMapStep(Math.exp(-pixels * rate), canvasPoint(event));
   };
   els.canvas.addEventListener("wheel", onMapWheel, { passive: false });
 
@@ -4152,8 +4166,8 @@ function setupMapHoverHandlers() {
     setWalkFocus(null);
   });
 
-  // Touch: a press held still on a walk's line fades the other walks (the long-press twin of the mouse hover); lifting the finger,
-  // moving it or the browser taking the touch puts them back. The tap that would follow a long press opens nothing.
+  // A press held still on a walk's line (touch) fades the other walks, the long-press twin of the mouse hover; held on
+  // empty Nearby ground (touch or mouse) it moves the browse spot there. The tap that would follow opens nothing.
   let pressTimer = null;
   let pressFrom = null;
   const endPress = () => {
@@ -4163,31 +4177,99 @@ function setupMapHoverHandlers() {
     setWalkFocus(null);
   };
   els.canvas.addEventListener("pointerdown", (event) => {
-    if (event.pointerType === "mouse") return;
+    if (event.pointerType === "mouse" && (event.button !== 0 || event.ctrlKey)) return;
     endPress();
-    state.walkLongPressed = false;
-    if (typeof walkStartAtScreenPoint !== "function") return;
+    state.longPressed = false;
+    // A second tap starting a double-tap zoom is not a press.
+    if (state.tapZoom) return;
     const screen = canvasPoint(event);
+    const touch = event.pointerType !== "mouse";
     pressFrom = { x: event.clientX, y: event.clientY };
     pressTimer = setTimeout(() => {
       pressTimer = null;
-      if (state.activePointers.size !== 1) return;
-      const walk = walkStartAtScreenPoint(screen);
-      if (!walk) return;
-      state.walkLongPressed = true;
-      setWalkFocus(walk.id);
-    }, WALK_LONG_PRESS_MS);
+      if (state.activePointers.size !== 1 || state.moved || state.multiTouchOccurred) return;
+      const walk = touch && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
+      if (walk) {
+        state.longPressed = true;
+        setWalkFocus(walk.id);
+        return;
+      }
+      if (!setBrowseSpotFromPress(screen)) return;
+      state.longPressed = true;
+      // The finger (still down) must not drag the camera back off the spot's own move.
+      state.dragging = false;
+      appHaptic("select");
+    }, LONG_PRESS_MS);
   });
   els.canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerType === "mouse" || !pressFrom) return;
-    if (Math.hypot(event.clientX - pressFrom.x, event.clientY - pressFrom.y) > WALK_LONG_PRESS_SLOP) endPress();
+    if (!pressFrom) return;
+    if (Math.hypot(event.clientX - pressFrom.x, event.clientY - pressFrom.y) > LONG_PRESS_SLOP) endPress();
   });
-  for (const type of ["pointerup", "pointercancel"]) els.canvas.addEventListener(type, (event) => { if (event.pointerType !== "mouse") endPress(); });
-  els.canvas.addEventListener("contextmenu", (event) => { if (state.walkLongPressed) event.preventDefault(); });
+  for (const type of ["pointerup", "pointercancel"]) els.canvas.addEventListener(type, endPress);
+  els.canvas.addEventListener("contextmenu", (event) => { if (state.longPressed) event.preventDefault(); });
 }
 
-const WALK_LONG_PRESS_MS = 450;
-const WALK_LONG_PRESS_SLOP = 10;
+const LONG_PRESS_MS = 450;
+const LONG_PRESS_SLOP = 10;
+
+// -- Tap zooms --------------------------------------------------------------------------------------------
+//
+// Double tap zooms in one step about the point, a two-finger tap zooms out one step, and a second tap held and dragged
+// zooms continuously (down zooms in). All three take the camera exactly as a pinch does. A single tap acts at once: a
+// second tap only counts as a double tap when the first was on empty map and so did nothing.
+const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_SLOP_PX = 30;
+const TAP_ZOOM_STEP = 2;
+// Dragging this many CSS px after the second tap doubles (or halves) the zoom.
+const TAP_DRAG_ZOOM_PX = 120;
+
+function zoomMapStep(factor, point) {
+  state.clusterZoomed = false;
+  exitClusterExpansion({ forgetInHistory: true });
+  markMapMovedAway();
+  if (state.freePan || mapTakesGesturesAsFreePan()) {
+    // A panned map zooms where asked; the pins wait for it and are scanned once it stops.
+    beginFreePan();
+    // The settle is armed before the zoom starts: zooming asks markerGroupingPaused(), which drops a pan pause
+    // nothing is holding (no drag, no settle timer), and the pins would come back on the old scan.
+    schedulePanSettle();
+  }
+  zoomAt(factor, point);
+}
+
+function updateTapZoom(event) {
+  const zoom = state.tapZoom;
+  const dy = event.clientY - zoom.y;
+  if (!zoom.dragging) {
+    if (Math.abs(dy) <= TOUCH_TAP_SLOP_PX) return;
+    zoom.dragging = true;
+    zoom.from = event.clientY;
+    stopViewportAnimation();
+    endIneligibleFreePan();
+    startFreePanPinch("tap", zoom.point, 1);
+    if (state.freePanPinch?.waiting) takeCameraForPinch();
+  }
+  applyFreePanPinch(Math.pow(TAP_ZOOM_STEP, (event.clientY - zoom.from) / TAP_DRAG_ZOOM_PX), zoom.point);
+}
+
+// True while two fingers' only movement is sliding up or down together: that is not a pan (on other maps it tilts, and
+// this map is tilted by the phone), so it is ignored until the fingers spread or twist.
+function twoFingerSlideHeld(pinch, distance, mid) {
+  if (pinch.zooming) return false;
+  const spread = Math.abs(distance - pinch.baseDistance);
+  const twist = pinch.baseAngle == null ? 0 : Math.abs(shortestCompassDelta(pinch.baseAngle, pinchAngle()));
+  if (spread > 2 * TOUCH_TAP_SLOP_PX || twist > MAP_TWIST_SLOP_DEG) {
+    pinch.zooming = true;
+    // Measure from here, so what was ignored is not applied in one jump.
+    if (pinch.slid) rebaseFreePanPinch();
+    return false;
+  }
+  const dx = (mid.x - pinch.mid0.x) / pixelRatio();
+  const dy = (mid.y - pinch.mid0.y) / pixelRatio();
+  if (Math.abs(dy) <= 2 * Math.abs(dx)) return false;
+  if (Math.abs(dy) > TOUCH_TAP_SLOP_PX) pinch.slid = true;
+  return true;
+}
 
 function updateMapHoverState(screen) {
   // Choosing a place: the town under a mouse pointer is highlighted (fine pointers only; setTownHover ignores the rest).

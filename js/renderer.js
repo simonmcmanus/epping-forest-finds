@@ -49,10 +49,9 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   userBlue: "#1f5eff", userBlueRgb: "31, 94, 255", userLabelFill: "rgba(255, 255, 255, 0.94)",
   userLabelStroke: "rgba(20, 33, 29, 0.18)", userLabelInk: "#14211d",
   pinFill: "white",
-  walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
+  townDim: "rgba(18, 28, 23, 0.4)",
   routeHalo: "rgb(255, 255, 255)", routeLine: "rgb(158, 45, 12)", routeWidth: 5, routeHaloExtra: 4,
   footprint: "#233d30",
-  rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null,
 });
 // The forest edge (layerMain/layerBuffer strokes) is a 1 px line in the fill's own hue, so the detailed edge reads as the
 // flat forestOverviewFill silhouette it fades into, rather than a heavy dark outline appearing as you zoom in.
@@ -90,11 +89,9 @@ const MAP_PALETTE_DARK = Object.freeze({
   anchor: "#f0944a",
   walkLine: "#6fb4e6", walkLineCasing: "#10161c", walkStopTodo: "#e0b23a", walkStopDone: "#4fbf84", walkStopRim: "#10161c", walkStopInk: "#10161c",
   pinFill: "#cfd4da",
-  walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
+  townDim: "rgba(2, 4, 7, 0.74)",
   routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)", routeWidth: 3, routeHaloExtra: 3,
   footprint: "#98bba9",
-  rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
-  ringEdge: "rgba(196, 226, 255, 0.31)", ringEdgeBand: "rgba(4, 6, 10, 0.2)",
   userBlue: "#70a3ff", userBlueRgb: "112, 163, 255", userLabelFill: "rgba(24, 31, 40, 0.96)",
   userLabelStroke: "rgba(192, 214, 244, 0.32)", userLabelInk: "#f1f6ff",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
@@ -1067,7 +1064,6 @@ function drawFrame() {
   drawTownEdgeDimming(ctx);
   drawTownBorder(ctx);
   drawTownChoiceAreas(ctx);
-  drawWalkingRadius(ctx);
   drawSelectedRoute(ctx);
   if (!useOverlayForPins) {
     // Paint the live location beneath the map pins. A nearby pin should own its pointer
@@ -2905,188 +2901,8 @@ function traceGroundCirclePath(ctx, centerFlat, radiusFlatPx) {
   ctx.closePath();
 }
 
-// Three tiers of one wash, so the Nearby view reads as a single picture rather than a set of
-// unrelated markers: the walkable circle is left completely clear, everything outside it is
-// dimmed, and -- while the user is browsing a spot they are standing away from -- the cone
-// between them and the circle sits between the two at a fraction of the dim. The circle's
-// clearness is the point (a filled-in circle used to read as *less* important than the map
-// around it), and giving the cone its own shade rather than clearing it too keeps the circle
-// the brightest thing on screen while still tying the "You" dot to it.
-
-// Inside the radius stays completely untouched ("clear"). Flat and tilted maps share one
-// crisp implementation: fill everywhere except the radius shape and cone (evenodd, using the
-// same ground-projected polygon path under tilt that the rest of this file uses for the same
-// reason -- a plain radial gradient can't represent that foreshortened ellipse). Canvas blur
-// produces visibly different feather widths in Chrome and Safari, so the boundary is kept hard
-// in every browser.
-function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
-  ctx.save();
-
-  // The cone first and on its own, so it carries its own lighter shade instead of the dim. It
-  // never overlaps the circle (its far edge *is* the circle's near arc), so the two cutouts
-  // below can't fight each other.
-  if (cone) {
-    ctx.beginPath();
-    traceNearbyUserConePath(ctx, cone);
-    ctx.fillStyle = MP.coneDim;
-    ctx.fill();
-  }
-
-  ctx.beginPath();
-  ctx.rect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
-  if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
-  else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-  ctx.closePath();
-  if (cone) traceNearbyUserConePath(ctx, cone);
-  ctx.fillStyle = MP.walkingDim;
-  ctx.fill("evenodd");
-  ctx.restore();
-}
-
-// A faint top-left-lit rim on the *inside* of the clear circle's edge -- same light direction as
-// the app's top-lit shading, so a cluster zooming in to become this circle
-// (focusNearbyOnClusterGroup, js/nav.js) reads as the same lit dome growing, not a flat gold
-// coin dissolving into a flat gap. Stroked, not filled: the circle's interior must stay fully
-// clear so the map underneath is untouched, exactly as the surrounding comment on
-// drawWalkingRadiusDimming requires.
-// (Light keeps these exact values through the palette's rimHighlight/rimShadow; dark also draws a crisp ringEdge
-// line on the boundary, over a dark separation band, so the circle reads against the linework crossing it.)
-function drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr) {
-  const lineWidth = Math.max(1.5 * dpr, radiusPx * 0.012);
-  const inset = lineWidth * 1.2;
-  ctx.save();
-  if (MP.ringEdge) {
-    // Dark only: a dark band (separates the line from the paths under it) and a bright cool core, both on the boundary.
-    ctx.beginPath();
-    if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
-    else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-    ctx.lineWidth = 4 * dpr;
-    ctx.strokeStyle = MP.ringEdgeBand;
-    ctx.stroke();
-    ctx.lineWidth = 1.6 * dpr;
-    ctx.strokeStyle = MP.ringEdge;
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  if (tilted) traceGroundCirclePath(ctx, center, radiusPx - inset);
-  else ctx.arc(center.x, center.y, radiusPx - inset, 0, Math.PI * 2);
-  const gradient = ctx.createLinearGradient(center.x - radiusPx, center.y - radiusPx, center.x + radiusPx, center.y + radiusPx);
-  gradient.addColorStop(0, MP.rimHighlight);
-  gradient.addColorStop(0.55, "rgba(255, 250, 235, 0)");
-  gradient.addColorStop(1, MP.rimShadow);
-  ctx.strokeStyle = gradient;
-  ctx.lineWidth = lineWidth;
-  ctx.stroke();
-  ctx.restore();
-}
-
-function walkingRadiusScreenGeometry(overlay = false) {
-  // The *rendered* origin, so the circle stays still on screen while a browse-origin slide moves
-  // the map behind it (nearbyRenderOriginPoint, index.html).
-  const originPoint = nearbyRenderOriginPoint();
-  if (!originPoint) return;
-  if (hasRealSelection()) return;
-
-  const dpr = pixelRatio();
-  // Centre and radius are measured on the flat (untilted) map, then projected as a whole —
-  // measuring them post-projection would fold the perspective in twice.
-  // During the cinematic fallback -> GPS handoff the camera is travelling between two world
-  // positions while `state.userLocation` already names the destination. Projecting that live
-  // destination through the in-flight viewport puts the ring away from the camera focus for
-  // most of the tween. Hold its screen centre at the handoff focus instead; once the tween
-  // lands, stopViewportAnimation clears the flag and normal world projection resumes.
-  const holdingRevealFocus = state.locationRevealAnimationActive
-    && state.viewportAnimationTo != null
-    && state.locationRevealFocusPoint
-    && Number.isFinite(state.locationRevealFocusPoint.x)
-    && Number.isFinite(state.locationRevealFocusPoint.y);
-  const tilted = typeof tiltActive === "function" && tiltActive();
-  const projectedOrigin = overlay && !tilted ? worldToScreenForOverlay(originPoint) : worldToScreenFlat(originPoint);
-  const center = holdingRevealFocus
-    ? state.locationRevealFocusPoint
-    : projectedOrigin;
-  const edge = worldToScreenFlat({ x: originPoint.x + walkingRadiusWorldUnits(), y: originPoint.y });
-  const flatOrigin = worldToScreenFlat(originPoint);
-  const radiusPx = Math.max(8, Math.hypot(edge.x - flatOrigin.x, edge.y - flatOrigin.y));
-  return { center, radiusPx, tilted, dpr };
-}
-
-// The ring and the wash outside it fade out while the map is free-panned (the ring belongs to where
-// the user is, and the map is no longer showing that) and fade back in when it is recentred. One
-// shared opacity, the same shape as the pin fade above: only the drawing fades, never the radius.
-const RING_FADE_MS = 200;
-const _ringFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
-
-function walkingRingHiddenOnScreen() {
-  // The places map (/places/) shows the whole forest clear of any circle.
-  return (typeof communityScreenOpen === "function" && communityScreenOpen()) || Boolean(state.townChoosing);
-}
-
-function walkingRingOpacity(now = performance.now()) {
-  const fade = _ringFade;
-  if (!fade.duration) return fade.to;
-  const t = clamp((now - fade.startedAt) / fade.duration, 0, 1);
-  return fade.from + (fade.to - fade.from) * t;
-}
-
-function walkingRingFadeInProgress(now = performance.now()) {
-  return _ringFade.duration > 0 && now - _ringFade.startedAt < _ringFade.duration;
-}
-
-function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.now()) {
-  const current = walkingRingOpacity(now);
-  const duration = fullDurationMs * Math.abs(to - current);
-  if (typeof prefersReducedMotion === "function" && prefersReducedMotion() || !(duration > 0)) {
-    Object.assign(_ringFade, { from: to, to, startedAt: now, duration: 0 });
-  } else {
-    Object.assign(_ringFade, { from: current, to, startedAt: now, duration });
-  }
-  if (typeof requestDraw === "function") requestDraw();
-}
-
-// With the radius off (walkingRadiusOff(), a survey/landing state) no radius is applied, so the ring and its wash fade
-// out; the radius coming back on fades them in. Driven from the state on each draw, with its own fade so it
-// composes with the free-pan fade above instead of fighting it.
-const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
-
-// One fade per wash: eases its opacity towards the target it is given, over RING_FADE_MS (or at once under reduced motion).
-function easedRingOpacity(fade, target, now) {
-  const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
-  const current = fade.from + (fade.to - fade.from) * t;
-  if (fade.to !== target) {
-    const duration = RING_FADE_MS * Math.abs(target - current);
-    const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
-    Object.assign(fade, reduced || !(duration > 0)
-      ? { from: target, to: target, startedAt: now, duration: 0 }
-      : { from: current, to: target, startedAt: now, duration });
-    return fade.duration ? current : target;
-  }
-  return current;
-}
-
-function easedRingFadeInProgress(fade, now) {
-  return fade.duration > 0 && now - fade.startedAt < fade.duration;
-}
-
-function walkingRingRadiusOpacity(now = performance.now()) {
-  return easedRingOpacity(_ringAllFade, walkingRadiusOff() || townFrameScope() ? 0 : 1, now);
-}
-
-function walkingRingRadiusFadeInProgress(now = performance.now()) {
-  return easedRingFadeInProgress(_ringAllFade, now);
-}
-
-// The ahead view (js/nearby-ahead.js) frames the finds in front of the reader, not the radius, so no ring is drawn there.
-const _ringAheadFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
-function walkingRingAheadOpacity(now = performance.now()) {
-  return easedRingOpacity(_ringAheadFade, state.aheadView ? 0 : 1, now);
-}
-
-// The town's edge gets the same wash the Nearby radius puts round the walkable circle: everything outside the town's
-// border is dimmed, the inside stays clear, so the reader's focus stays on the town. It is drawn with the town border
-// (drawTownBorder) and uses the walking wash's own colour, so light and dark follow the map palette. It fades in when a
-// town view opens and fades out with the same free-pan fade as the Nearby ring, so panning away and recentring
-// remove and restore it exactly as they do on Nearby.
+// The town's edge: everything outside the town's border is dimmed, the inside stays clear, so the reader's focus stays on
+// the town. It is drawn with the town border (drawTownBorder) in the palette's townDim, so light and dark follow the map.
 const _townEdgeFade = { from: 0, to: 0, startedAt: 0, duration: 0 };
 
 function townEdgeDimWanted() {
@@ -3095,18 +2911,16 @@ function townEdgeDimWanted() {
   return !hasRealSelection();
 }
 
-// While the reader drags or pinches the town map the edge wash steps back, as the Nearby ring does in a free pan. A town
-// map never enters free pan (freePanEligible is for the Nearby screen), so it follows the gesture itself and fades back in
-// once the gesture lets go.
+// While the reader drags or pinches the town map the edge wash steps back, and fades back in once the gesture lets go.
 function townEdgeOpacity(now = performance.now()) {
   const moving = Boolean(state.dragging || state.freePanPinch);
-  return easedRingOpacity(_townEdgeFade, townEdgeDimWanted() && !moving ? 1 : 0, now);
+  return easedOpacity(_townEdgeFade, townEdgeDimWanted() && !moving ? 1 : 0, now);
 }
 
 function drawTownEdgeDimming(ctx) {
   const now = performance.now();
-  const opacity = townEdgeOpacity(now) * walkingRingOpacity(now);
-  if (easedRingFadeInProgress(_townEdgeFade, now) || walkingRingFadeInProgress(now)) requestDraw();
+  const opacity = townEdgeOpacity(now);
+  if (easedFadeInProgress(_townEdgeFade, now)) requestDraw();
   if (!(opacity > 0.004)) return;
   const scope = townFrameScope();
   if (!scope || !Array.isArray(scope.town.border) || scope.town.border.length < 3) return;
@@ -3122,82 +2936,30 @@ function drawTownEdgeDimming(ctx) {
     else ctx.lineTo(point.x, point.y);
   }
   ctx.closePath();
-  ctx.fillStyle = MP.walkingDim;
+  ctx.fillStyle = MP.townDim;
   ctx.fill("evenodd");
   ctx.restore();
   ctx.globalAlpha = alpha;
 }
 
-function drawWalkingRadius(ctx) {
-  // The Community screen has no walking-radius ring. The fade state is left alone, so the ring
-  // is back, at the opacity it had, on the next screen.
-  if (walkingRingHiddenOnScreen()) return;
-  const opacity = walkingRingOpacity() * walkingRingRadiusOpacity() * walkingRingAheadOpacity();
-  if (walkingRingFadeInProgress() || walkingRingRadiusFadeInProgress() || easedRingFadeInProgress(_ringAheadFade, performance.now())) requestDraw();
-  if (!(opacity > 0.004)) return;
-  const geometry = walkingRadiusScreenGeometry();
-  if (!geometry) return;
-  const { center, radiusPx, tilted, dpr } = geometry;
-
-  const alpha = ctx.globalAlpha;
-  ctx.globalAlpha = alpha * Math.min(1, opacity);
-  // The ring grows out from its centre during the first-load entrance.
-  const ringPx = radiusPx * (typeof entranceRingScale === "function" ? entranceRingScale() : 1);
-  drawWalkingRadiusDimming(ctx, center, ringPx, tilted, nearbyUserCone(center, ringPx, tilted));
-  drawWalkingRadiusRimHighlight(ctx, center, ringPx, tilted, dpr);
-  ctx.globalAlpha = alpha;
-}
-
-// Screen-space geometry for the wedge that ties the "You" dot to the walking-radius ring while
-// the Nearby view is browsing an anchor (see setNearbyAnchor, js/nav.js) the user is standing
-// away from. Its two edges are the tangents from the user to the ring, so the wedge opens out to
-// land exactly on the circle: at a glance the shape says both which way the nearby circle lies
-// and how far off it the user actually is, which two separate dots never did.
-//
-// Sampled on the flat map and projected point by point (same treatment as traceGroundCirclePath
-// above) so it lies on the ground plane with the ring instead of floating over it under tilt.
-// Returns null whenever there is no wedge to draw, which is what lets drawWalkingRadiusDimming
-// take the result straight from here.
-function nearbyUserCone(centerFlat, radiusPx, tilted) {
-  if (!state.nearbyAnchor || !state.userLocation || !state.userInMapArea) return null;
-  const userFlat = worldToScreenFlat(state.userLocation.point);
-  if (!Number.isFinite(userFlat.x) || !Number.isFinite(userFlat.y)) return null;
-
-  const dx = centerFlat.x - userFlat.x;
-  const dy = centerFlat.y - userFlat.y;
-  const distance = Math.hypot(dx, dy);
-  // Inside the ring (or all but touching it) there is no wedge worth drawing -- the "You" dot is
-  // already sitting in the circle, saying the same thing more directly. The margin keeps a user
-  // hovering right on the edge from flickering a degenerate, near-180deg wedge on and off.
-  if (distance <= radiusPx * 1.04) return null;
-
-  // Tangent geometry: the tangent point subtends acos(r/d) at the centre from the centre->user
-  // direction, so sweeping +/- that angle about it traces exactly the near face of the circle --
-  // which is why the wedge and the circle share an edge instead of overlapping.
-  const towardsUser = Math.atan2(-dy, -dx);
-  const halfAngle = Math.acos(clamp(radiusPx / distance, 0, 1));
-  const project = tilted ? tiltProjectScreenPoint : (point) => point;
-  const STEPS = 28;
-
-  const points = [project(userFlat)];
-  for (let i = 0; i <= STEPS; i += 1) {
-    const angle = towardsUser - halfAngle + (halfAngle * 2 * i) / STEPS;
-    points.push(project({
-      x: centerFlat.x + radiusPx * Math.cos(angle),
-      y: centerFlat.y + radiusPx * Math.sin(angle),
-    }));
+// One fade: eases an overlay's opacity towards the target it is given, over MAP_FADE_MS (or at once under reduced motion).
+const MAP_FADE_MS = 200;
+function easedOpacity(fade, target, now) {
+  const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
+  const current = fade.from + (fade.to - fade.from) * t;
+  if (fade.to !== target) {
+    const duration = MAP_FADE_MS * Math.abs(target - current);
+    const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+    Object.assign(fade, reduced || !(duration > 0)
+      ? { from: target, to: target, startedAt: now, duration: 0 }
+      : { from: current, to: target, startedAt: now, duration });
+    return fade.duration ? current : target;
   }
-  if (!points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))) return null;
-  return points;
+  return current;
 }
 
-// Adds a nearbyUserCone() result to the current path. Used twice per frame on the same geometry
-// -- once to lay down the cone's own shade, once as a cutout in the dimming laid over it -- so
-// the two can never disagree about where the cone is.
-function traceNearbyUserConePath(ctx, points) {
-  ctx.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
-  ctx.closePath();
+function easedFadeInProgress(fade, now) {
+  return fade.duration > 0 && now - fade.startedAt < fade.duration;
 }
 
 // Minimum ground movement (in real metres) before the selected route line is recomputed. GPS
