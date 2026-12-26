@@ -205,8 +205,8 @@ test("each walk has its question, its badge, its name, length and number of stop
   const cells = Object.values(story.BADGE_CELLS);
   assert.equal(new Set(cells).size, cells.length, "no two walks share a badge");
   for (const walk of storyWalks()) {
-    assert.equal(walk.badge, story.BADGE_CELLS[walk.id], walk.id);
-    if (told().has(walk.id)) assert.match(told().get(walk.id), new RegExp(`<i class="walk-badge" style="--col:${walk.badge}">`));
+    assert.ok(!("badge" in walk), `${walk.id}: the map draws no badge, so it is not told of any`);
+    if (told().has(walk.id)) assert.match(told().get(walk.id), new RegExp(`<i class="walk-badge" style="--col:${story.BADGE_CELLS[walk.id]}">`));
   }
 });
 
@@ -327,7 +327,7 @@ test("Loughton's card names the walk that sets out there, with its length, badge
   const walk = walks.find((w) => w.id === "save-the-forest");
   const [line, colour] = /<p class="walk-here" data-walk-here aria-hidden="true" style="--walk:(#\w{6})">.*?<\/p>/.exec(stop("loughton"));
   assert.equal(text(line).trim().replace(" ,", ","), `Walk from here: ${walk.name}, ${walk.km.toFixed(1)} km`);
-  assert.ok(line.includes(`--col:${walk.badge}"`));
+  assert.ok(line.includes(`--col:${story.BADGE_CELLS[walk.id]}"`));
   assert.ok(told().get("save-the-forest").includes(`style="--walk:${colour}">`));
 });
 

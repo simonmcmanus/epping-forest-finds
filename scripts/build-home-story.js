@@ -6,7 +6,7 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
- *   walks.json  the walks that the page tells of or that the forest draws: name, length, start, route (to within 3 m), stops and badge, in the order of STORY_WALKS. A stop is
+ *   walks.json  the walks that the page tells of or that the forest draws: name, length, start, route (to within 3 m) and stops, in the order of STORY_WALKS. A stop is
  *               [lon, lat, name] and, where there is more to it, { pub: true } or { tells: "one line about it" }, and `trees` are
  *               the veteran trees by the way that pay a coin, [lon, lat, kind, tag number], where the walk passes them
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
@@ -297,7 +297,6 @@ function buildWalks(root) {
       from: walk.start.name,
       at: [walk.start.lon, walk.start.lat],
       line: simplify(line).map(([lon, lat]) => [five(lon), five(lat)]),
-      badge: BADGE_CELLS[walk.id],
       // One stop is only the start, which `at` has already.
       ...(walk.stops?.length > 1 ? { stops: walk.stops.map((s) => [five(s.lon), five(s.lat), s.name, ...more(walk, s)]) } : {}),
       ...(trees.length ? { trees } : {}),
@@ -395,7 +394,7 @@ const wayThere = ({ way }) => {
 };
 
 /** A walk's badge, by its cell in the sheet of them. */
-const badge = (w) => `<i class="walk-badge" style="--col:${w.badge}"></i>`;
+const badge = (w) => `<i class="walk-badge" style="--col:${BADGE_CELLS[w.id]}"></i>`;
 
 /** A stop in the list: its name, and what there is to tell of it. */
 const stopItem = ([, , name, { pub, tells } = {}]) => `<li${pub ? ' class="pub"' : ""}><span class="stop-name">${escapeHtml(name)}</span>${tells ? `<span class="tells">. ${escapeHtml(tells)}</span>` : ""}</li>`;

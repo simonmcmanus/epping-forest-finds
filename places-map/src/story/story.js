@@ -232,7 +232,7 @@ const OVER = 25;
 /* "You" and the pins of a walk's stops need so many pixels from one to the other: those step aside from each other too */
 const NEAR = 76;
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, london, art }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, standing, london, art }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   /* Where things will be on the screen once the camera has come to the view that `where` gives, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over
@@ -271,7 +271,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   }
   const at = (id, key, k) => looking?.mix.slice(0, 2).findLast(([o]) => o[key] === id)?.map((v, i) => (i === 1 && k !== undefined ? k : v));
   const stands = lens(HIGH, (id) => at(id, 'walk'));
-  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled: stands, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far) });
+  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled: stands, tall: standing, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far) });
   /* The way to each herd, once the page has handed over the ways: worked out only once, until the herds have been laid out again. The one that is gone to is laid on the land */
   let ways = null;
   let found = new WeakMap();
@@ -734,7 +734,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       list = read = null;
       away();
     },
-    /* `list`: [{ name, at: [lon, lat], line: [[lon, lat, gap]], badge, stops: [[lon, lat, name]], trees: [[lon, lat]] }]. Each is given `near`, `shown` and
+    /* `list`: [{ name, at: [lon, lat], line: [[lon, lat, gap]], stops: [[lon, lat, name]], trees: [[lon, lat]] }]. Each is given `near`, `shown` and
        `colour`, and none is drawn before it is picked: one at a time, or -1 for none */
     walks(list) {
       strolls.take(list);

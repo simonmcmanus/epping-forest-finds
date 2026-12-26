@@ -13,7 +13,7 @@
    { herd: true }  the nearest herd
    { herd: true, hunt: { pitch, share, out, known, picked, all } }  the herds are searched for (hunt.js): from over all of the forest, as the look `out` has it, to all of the way to the
      nearest, fitted. `known`: they have been found, each with its sign, and `picked`: the nearest is the one. `all`: there is no movement, and it stays over all of the forest
-   { walk: i }  that walk on the land, with its badge and pins, fitted, but no nearer than shows what is round it
+   { walk: i }  that walk on the land, with its pins, fitted, but no nearer than shows what is round it
    each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
 import { TAGGED, YAW } from '../constants.js';
@@ -25,8 +25,7 @@ import { toLondon } from '../ends.js';
 import { HALF, HIGH } from '../london.js';
 import { searched } from './hunt.js';
 import { OVER, among, placesOf } from './veterans.js';
-import { badgeOver } from './walk-lines.js';
-import { BEER, CROWD, HALL, PIN, SIGN, YOU } from './walks.js';
+import { BEER, CROWD, HALL, PIN, YOU } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
 /* is all of the forest seen in this look? */
@@ -119,8 +118,10 @@ const COMES_UP = 0.25;
 /* the page leans over to its next stop by less than this much of the way (LEAN, assets/home/story.js), and is on its way there from then on */
 export const LEANS = 0.12;
 
-/* round each pin of a walk there is so much more room to its sides on a phone, in pixels, or its name would have to lie under its neighbours */
+/* Round each pin of a walk there is so much more room to its sides, in pixels, where less than `SNUG` is clear across: its name would lie on its neighbours
+   or on a landmark else */
 const NAMES = 52;
+const SNUG = 500;
 /* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
 const ROUND = 9.45;
 /* All of the way to it from the station stays in the picture with the walk where that is seen from no more than so much further off for it */
@@ -228,7 +229,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return v;
   }
 
-  /* A walk with its pins and its badge, which keep their size on the screen: how much of the land they take is known once it is
+  /* A walk with its pins, which keep their size on the screen: how much of the land they take is known once it is
      known how far off it is seen from */
   function round(o, from, yaw, pitch, share) {
     const { pins, start, hall } = o;
@@ -245,16 +246,14 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     });
     const pin = PIN[phone() ? 1 : 0];
     const [beer, tall] = [BEER[phone() ? 1 : 0], HALL[phone() ? 1 : 0]];
-    const over = badgeOver(o, SIGN, pin);
     let v = { dist: least };
     for (let i = 0; i < 4; i++) {
       const mark = marker(yaw, pitch, v.dist * px);
-      const names = phone() ? NAMES : 0;
+      const names = phone() || w - left - right < SNUG ? NAMES : 0;
       const crowd = pins.some((p) => p.pub) ? CROWD : 0;
       v = fit([
         ...way,
-        ...pins.flatMap(({ at, pub }) => mark(at, pin + names, [0, pub ? -beer / 2 : 0], pin + (pub ? beer : 0) + crowd)),
-        ...(start ? mark(start, SIGN, over) : []),
+        ...pins.flatMap(({ at, pub, mark: own }) => mark(at, pin + names, [0, (pub ? -beer / 2 : 0) + (own ? pin / 2 : 0)], pin + (pub ? beer : 0) + crowd)),
         ...(hall ? painted(yaw, pitch, v.dist * px)(start, tall) : []),
         ...(from ? mark(from.runs[0][0], YOU[0], [0, -YOU[1] / 2], YOU[1]) : []),
       ], yaw, pitch, share);
