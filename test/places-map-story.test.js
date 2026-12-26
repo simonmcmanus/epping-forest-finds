@@ -218,11 +218,11 @@ test("the camera has all of a walk in the clear part of the screen with its pins
       const across = (((Math.min(clear[2] - clear[0], clear[3] - clear[1]) + 16) * 2 * dist * Math.tan((12 * Math.PI) / 180)) / screen[1]) * 111.2;
       assert.ok(across > 1000, `${name}: only ${across} m of the land round it is in view`);
       rounds.push(across);
-      /* from one walk to the next the camera goes up a little and down again, unless that is far larger and it goes up all the way */
+      /* from one walk to the next the camera goes up a little and down again, unless one is far larger and it goes one way all the time */
       const next = seen(look((i + 1) % 3)).dist;
-      assert.ok(next > dist * 1.3 || seen(look(i), look((i + 1) % 3), 0.5).dist > Math.sqrt(dist * next) * 1.02, `${name}: the flight to the next one is level`);
+      assert.ok(Math.max(next / dist, dist / next) > 1.3 || seen(look(i), look((i + 1) % 3), 0.5).dist > Math.sqrt(dist * next) * 1.02, `${name}: the flight to the next one is level`);
     }
-    assert.ok(Math.min(...rounds) < 1100, `at ${screen[0]}px a short walk is seen from as near as houses can be made out: ${rounds} m across`);
+    assert.ok(Math.min(...rounds) < 1700, `at ${screen[0]}px the shortest of them is seen from as near as houses can be made out: ${rounds} m across`);
     assert.deepEqual(seen(look(list.length - 1)), whole, "a walk that is off the land is seen with all of the forest");
   }
 });
@@ -290,8 +290,9 @@ test("each stop's name comes up at its pin as the line gets there, none over ano
         const what = `${title} at ${screen.slice(0, 2)}, after ${(n / 20).toFixed(1)} s`;
         const pins = marks.filter(([, , size]) => size < 50);
         if (told.length > count) {
-          const [id, stop] = told.at(-1);
+          const [id, stop, been] = told.at(-1);
           count = told.length;
+          if (!been.length) continue;
           assert.equal(id, i);
           if (stop !== null) assert.ok(pins.length >= Math.min(stop + 1, 1), `${what}: the page is told of a stop before its pin is there`);
           /* half a second on the name of that stop is there and has come to rest */
@@ -319,7 +320,7 @@ test("each stop's name comes up at its pin as the line gets there, none over ano
       assert.deepEqual(covered, []);
       assert.deepEqual([...seen].sort(), [title, ...stops].sort(), "each has been up");
       assert.ok(gone.length <= stops.length - 1, `${title}: names come and go: ${gone}`);
-      assert.deepEqual(told.map(([, stop]) => stop), [...list[i].stops.map((s) => stops.indexOf(s[2])), null], "the page is told of each stop, and that it is all told");
+      assert.deepEqual(told.map(([, stop]) => stop), [null, ...list[i].stops.map((s) => stops.indexOf(s[2])), null], "the page is told of each stop, and that it is all told");
       if (process.env.SHOW) console.log(screen.slice(0, 2).join("x"), title, "| gone", gone.join(", "), "| last", was.length - 1, "of", stops.length);
     }
   }

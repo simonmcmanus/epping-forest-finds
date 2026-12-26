@@ -172,8 +172,8 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
     }`,
 });
 
-/* `settled(id)`: where that walk will be on the screen (story.js). `reached(id, n)` is told which stop the line of walk `id` has come to, by its place
-   among the walk's stops, and with null that all of it is told */
+/* `settled(id)`: where that walk will be on the screen (story.js). `reached(id, n, been)` is told which stop the line of walk `id` has come to, by its place
+   among the walk's stops, and all those where it has `been`. `n` is null as it sets out and once all of it is told */
 export function walks({ W, scene, base, night, changed, cam, size, phone, settled = () => null, reached = () => {} }) {
   let list = [];
   const routes = new Map();
@@ -226,6 +226,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     it.pace = paced(it.route);
     it.marks = it.route.pins.map(({ at, n }, i) => ({ at, t: OFF + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0 }));
     now = it;
+    reached(id, null, []);
     const g = ribbon(now.route);
     for (const o of lines) o.geometry = g;
     u.ink.value.set(colour);
@@ -301,10 +302,14 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const all = age >= now.pace.ends + TOLD;
     const come = now.pace.calls.filter((t) => age >= t).length;
     const newest = all || !come ? -1 : calls[come - 1][0];
-    while (now.told < come) reached(now.id, pins[calls[now.told++][0]].n - 1);
+    const been = () => calls.slice(0, now.told).map(([i]) => pins[i].n - 1);
+    if (now.told < come) {
+      now.told = come;
+      reached(now.id, been().at(-1), been());
+    }
     if (all && now.told === come) {
+      reached(now.id, null, been());
       now.told++;
-      reached(now.id, null);
     }
     /* how far aside it is of the place that it stands for */
     const aside = (k) => [put[k][0] - on[k][0], put[k][1] - on[k][1]];

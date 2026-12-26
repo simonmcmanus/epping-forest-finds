@@ -186,7 +186,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const home = W.townOf([ox, oy]);
   /* Where a walk will be on the screen once the camera has come to it: `on(x, y)` for a place on the land, and the clear `room` there. The same one
      for as long as that does not change, and null while the page does not look at it */
-  const eye = cam.clone();
+  let eye = null;
   let rest = null;
   function settled(id) {
     const at = looking?.mix.slice(0, 2).findLast(([o]) => o.walk === id);
@@ -195,6 +195,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     const { left = 0, top = 0, right = 0, bottom = 0 } = at[2] || {};
     const key = JSON.stringify([w, h, at]);
     if (rest?.key === key) return rest;
+    eye ||= cam.clone();
     eye.fov = cam.fov;
     host.within(at[2], () => aim(eye, view.view(...at)));
     const v = new T.Vector3();

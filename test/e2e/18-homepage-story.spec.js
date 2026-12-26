@@ -86,6 +86,8 @@ async function withMotion(page) {
 /* the walks card: the walk on tile `n`, the badge of another, the stops of the walk that is on, and which walk the map draws */
 const walkTile = (page, n) => stop(page, "walks").locator(".walk-tiles").getByRole("button").nth(n);
 const walkBadge = (page, n) => stop(page, "walks").locator(`[data-walk="${WALKS[n].id}"]`).getByRole("button");
+/* a round has the stop that it comes back to only once */
+const stopsOf = ({ stops }) => stops.map((s) => s[2]).filter((name, i, all) => all.indexOf(name) === i);
 const walkStops = (page) => stop(page, "walks").locator(".walk-ways > .here li");
 const drawnWalk = (page) => page.evaluate(() => window.__forest.strolled.at(-1) ?? -1);
 /* the button that stops the turns of the card that is on, or sets them going */
@@ -639,7 +641,7 @@ test.describe("the homepage story", () => {
   }
 
   /* ---------- the walks card: three walks on tiles, their stops, and a row of the others ---------- */
-  const spoken = (w, ...more) => `${[w.name, w.km && `${w.km.toFixed(1)} km`, w.stops ? w.stops.map((s) => s[2]).join(", ") : `Starts at ${w.from}`, ...more].filter(Boolean).join(". ")}.`;
+  const spoken = (w, ...more) => `${[w.name, w.km && `${w.km.toFixed(1)} km`, w.stops ? stopsOf(w).join(", ") : `Starts at ${w.from}`, ...more].filter(Boolean).join(". ")}.`;
 
   test("a walk that is picked shows its name, length and stops, without the forest too, and is announced only then", async ({ page }) => {
     await page.setViewportSize(TALL);
@@ -647,10 +649,10 @@ test.describe("the homepage story", () => {
     const card = stop(page, "walks");
     await card.scrollIntoViewIfNeeded();
     await expect(walkTile(page, 0)).toHaveAttribute("aria-pressed", "true");
-    await expect(walkStops(page)).toHaveText(WALKS[0].stops.map((s) => s[2]));
+    await expect(walkStops(page)).toHaveText(stopsOf(WALKS[0]));
     await expect(page.locator("#storyStatus")).toHaveText("");
     await walkTile(page, 1).click();
-    await expect(walkStops(page)).toHaveText(WALKS[1].stops.map((s) => s[2]));
+    await expect(walkStops(page)).toHaveText(stopsOf(WALKS[1]));
     await expect(page.locator("#storyStatus")).toHaveText(spoken(WALKS[1]));
     /* one with stops, and one of which only the start is known */
     for (const n of [3, WALKS.findIndex((w) => !w.stops)]) {
@@ -658,7 +660,7 @@ test.describe("the homepage story", () => {
       await expect(walkBadge(page, n)).toHaveAttribute("aria-pressed", "true");
       await expect(card.locator('[aria-pressed="true"]')).toHaveCount(1);
       await expect(card.locator(".walk-ways > .here")).toContainText(`${WALKS[n].name} ${WALKS[n].km.toFixed(1)} km`);
-      if (WALKS[n].stops) await expect(walkStops(page)).toHaveText(WALKS[n].stops.map((s) => s[2]));
+      if (WALKS[n].stops) await expect(walkStops(page)).toHaveText(stopsOf(WALKS[n]));
       else await expect(card.locator(".walk-ways > .here")).toContainText(`Starts at ${WALKS[n].from}`);
       await expect(page.locator("#storyStatus")).toHaveText(spoken(WALKS[n]));
     }
@@ -674,11 +676,11 @@ test.describe("the homepage story", () => {
     for (const [turn, n] of [0, 1, 2, 0].entries()) {
       await expect(walkTile(page, n)).toHaveAttribute("aria-pressed", "true");
       await expect(stop(page, "walks").locator('[aria-pressed="true"]')).toHaveCount(1);
-      await expect(walkStops(page)).toHaveText(WALKS[n].stops.map((s) => s[2]));
+      await expect(walkStops(page)).toHaveText(stopsOf(WALKS[n]));
       await expect.poll(() => drawnWalk(page)).toBe(n);
       await expect.poll(() => lookedAt(page)).toMatchObject({ walk: n });
       heights.add(await card(page, "walks").evaluate((el) => el.offsetHeight));
-      if (turn < 3) await page.clock.runFor(turn ? 8000 : 9000);
+      if (turn < 3) await page.clock.runFor(13000);
     }
     expect([...heights], "one height through all the turns").toHaveLength(1);
     for (let i = 0; i < 6; i++) {
@@ -690,6 +692,36 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "filters");
     expect(await drawnWalk(page), "none is drawn anywhere else").toBe(-1);
     expect(await page.evaluate(() => window.__forest.walked), "the forest is given the walks once").toBe(1);
+  });
+
+  test("the walk that is on has its name over its stops, and each lights up as the line on the map comes to it", async ({ page }) => {
+    await page.setViewportSize(TALL);
+    await withForest(page);
+    await scrollToStop(page, "walks");
+    await expect.poll(() => drawnWalk(page)).toBe(0);
+    expect(WALKS.slice(0, 3).map((w) => w.name)).toEqual(["Turpin's trail", "A royal hunting forest", "Loughton pub trail"]);
+    const card = stop(page, "walks");
+    const comesTo = (n, at, been) => page.evaluate((call) => window.__forest.host.onStop(...call), [n, at, been]);
+    /* which numbers are filled with the walk's colour, and which name is the heaviest */
+    const lit = () => walkStops(page).evaluateAll((all) => all.flatMap((li, i) => (getComputedStyle(li, "::before").backgroundColor === getComputedStyle(li, "::before").borderTopColor ? [i] : [])));
+    const heavy = () => walkStops(page).evaluateAll((all) => all.flatMap((li, i) => (parseFloat(getComputedStyle(li).webkitTextStrokeWidth) > 0 ? [i] : [])));
+    for (const n of [0, 2]) {
+      await walkTile(page, n).click();
+      await expect(card.getByRole("heading", { level: 3, name: WALKS[n].name })).toBeVisible();
+      await expect.poll(lit).toEqual([]);
+      await comesTo(n, 0, [0]);
+      await comesTo(n, 1, [0, 1]);
+      await expect.poll(lit).toEqual([0, 1]);
+      expect(await heavy()).toEqual([1]);
+      await walkTile(page, n).click();
+      await expect.poll(lit, "the walk that is on is pressed again").toEqual([0, 1]);
+      await comesTo(1, 3, [0, 1, 2, 3]);
+      await expect.poll(lit, "another walk's stops are not this one's").not.toContain(3);
+      const all = stopsOf(WALKS[n]).map((_, i) => i);
+      await comesTo(n, null, all);
+      await expect.poll(lit).toEqual(all);
+      expect(await heavy()).toEqual([]);
+    }
   });
 
   test("the other walks are one stop for the keyboard: the arrow keys, Home and End go along them, and Enter picks one", async ({ page }) => {
@@ -767,7 +799,7 @@ test.describe("the homepage story", () => {
   });
 
   /* ---------- the turns can be stopped, on each card that has them (WCAG 2.2.2) ---------- */
-  for (const [what, name, ms] of [["finds", "nature", 8000], ["towns", "woodford", 23000], ["walks", "walks", 8000]]) {
+  for (const [what, name, ms] of [["finds", "nature", 8000], ["towns", "woodford", 23000], ["walks", "walks", 12000]]) {
     test(`the turns on the ${what} card can be stopped with a button, and set going again`, async ({ page }) => {
       await withMotion(page);
       await scrollToBeat(page, name);
@@ -1517,13 +1549,28 @@ test.describe("the homepage story", () => {
       await scrollToStop(page, "walks");
       await expect.poll(() => drawnWalk(page)).toBe(0);
       await (n < 3 ? walkTile(page, n) : walkBadge(page, n)).click();
-      await expect(walkStops(page)).toHaveText(WALKS[n].stops.map((s) => s[2]));
+      await expect(walkStops(page)).toHaveText(stopsOf(WALKS[n]));
       await page.mouse.move(1, 1);
       await expect(startTurns(page)).toBeVisible();
       await page.waitForLoadState("networkidle");
       await expect(page).toHaveScreenshot(`homepage-story-walks-${what.split(" ")[1]}-${colorScheme}.png`, { caret: "hide" });
     });
   }
+  // The walk's card while its line is on its way, at its second stop.
+  test("snapshot: homepage story, the walks card with two stops of a walk reached", async ({ page }) => {
+    if (page.viewportSize().height < 700) await page.setViewportSize(TALL);
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+    await withForest(page);
+    await scrollToStop(page, "walks");
+    await expect.poll(() => drawnWalk(page)).toBe(0);
+    await walkTile(page, 2).click();
+    await page.evaluate(() => window.__forest.host.onStop(2, 1, [0, 1]));
+    await expect(walkStops(page).nth(1)).toHaveClass(/\bnewest\b/);
+    await page.mouse.move(1, 1);
+    await expect(startTurns(page)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveScreenshot("homepage-story-walks-reached-light.png", { caret: "hide" });
+  });
   // Churchill's statue as it is shown while the train waits, held by the button that stops the turns. The forest is a plain sky here.
   for (const colorScheme of ["light", "dark"]) {
     test(`snapshot: homepage story, the caption of Churchill's statue at Woodford, ${colorScheme} colour scheme`, async ({ page }) => {

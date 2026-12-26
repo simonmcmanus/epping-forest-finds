@@ -262,25 +262,33 @@
     if (lists[n]) say(known);
     else routes().then((all) => { if (walkBeat.on === n) say(tell(n, all[n])); }, () => say(known));
   }
+  let told = null;
   /* walk `n` is on: its badge stands on the card, its stops are told and its way is what the camera looks at */
   function follow(n) {
     STOPS.walks.look = { ...STOPS.walks.look, walk: n };
     worn.style.cssText = $(".walk-badge", badges[n]).style.cssText;
     [...lists, other].forEach((way, i) => way.classList.toggle("here", i === Math.min(n, lists.length)));
-    $$(".walk-way li", walkStep).forEach((li) => li.classList.remove("been", "newest"));
+    light();
     /* a turn is as long as the line takes to its last stop, and then some more to look at all of it */
-    STOPS.walks.ms = 5000 + 1100 * $$("li", lists[n] || other).length;
+    STOPS.walks.ms = 5600 + 1200 * $$("li", lists[n] || other).length;
     if (lists[n]) return other.replaceChildren();
     other.style.cssText = badges[n].parentElement.style.cssText;
     stopAt(badges[n]);
   }
 
-  /* The line has come to stop `at` of walk `n`: that lights up in the list, and those before it stay lit. With null all of the walk is told */
-  function reached(n, at) {
-    if (n !== walkBeat.on) return;
-    const stops = $$("li", lists[n] || other);
-    stops.forEach((li, i) => li.classList.toggle("newest", i === at));
-    stops[at]?.classList.add("been");
+  /* The line has come to stop `at` of walk `n`, having `been` at those: they are lit in the list, and the newest is the heaviest.
+     `at` is null before the first of them and once all of the walk is told */
+  function reached(n, at, been) {
+    told = { n, at, been };
+    light();
+  }
+  function light() {
+    const on = told?.n === walkBeat.on ? told : null;
+    $$(".walk-way", walkStep).forEach((way) => $$("li", way).forEach((li, i) => {
+      const here = !!on && way === (lists[on.n] || other);
+      li.classList.toggle("been", here && on.been.includes(i));
+      li.classList.toggle("newest", here && i === on.at);
+    }));
   }
 
   /* the row is one stop for the keyboard, and the arrow keys go along it. It is moved only by those keys and by the round buttons

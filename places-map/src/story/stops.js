@@ -82,6 +82,8 @@ const FILLS = 0.94;
 const LEAVES = [0, 0.32];
 const COMES = [0.56, 1];
 
+/* round each pin of a walk there is so much more room to its sides on a phone, in pixels, or its name would have to lie under its neighbours */
+const NAMES = 52;
 /* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
 const ROUND = 9.45;
 
@@ -142,11 +144,11 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     for (let i = 0; i < 4; i++) {
       const unit = v.dist * px;
       /* the corners of a mark this large, whose middle is so many pixels to the right of a place and below it */
-      const mark = (at, wide, [x, y] = [0, 0]) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
-        const [right, up] = [(x + (a * wide) / 2) * unit, (((b * wide) / 2 - y) * unit) / Math.sin(pitch)];
+      const mark = (at, wide, [x, y] = [0, 0], high = wide) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+        const [right, up] = [(x + (a * wide) / 2) * unit, (((b * high) / 2 - y) * unit) / Math.sin(pitch)];
         return [at[0] + Math.cos(yaw) * right - Math.sin(yaw) * up, 0, at[1] - Math.sin(yaw) * right - Math.cos(yaw) * up];
       });
-      v = fit([...way, ...pins.flatMap(({ at }) => mark(at, pin)), ...(start ? mark(start, SIGN, over) : [])], yaw, pitch, share);
+      v = fit([...way, ...pins.flatMap(({ at }) => mark(at, pin + (phone() ? NAMES : 0), [0, 0], pin)), ...(start ? mark(start, SIGN, over) : [])], yaw, pitch, share);
       v.dist = Math.max(v.dist, least);
     }
     return v;

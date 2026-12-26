@@ -241,7 +241,7 @@ export function signed({ pins, badge, pin, sign, way, room, calls, names, title 
   const cost = (o, own) => {
     const [l, t, r, b] = o.box;
     const out = Math.max(0, room[0] - l) + Math.max(0, room[1] - t) + Math.max(0, r - room[2]) + Math.max(0, b - room[3]);
-    return (out ? 1e5 + out * 100 : 0) + [0, 6, 25][o.lines - 1] + o.side * 14
+    return (out ? 1e5 + out * 100 : 0) + [0, 6, 40][o.lines - 1] + o.side * 14
       + pins.reduce((n, p, i) => n + (i !== own && under(o.box, p, pin / 2 - 2) ? 3000 : 0), 0)
       + way.reduce((n, p) => n + (over(o.box, [...p, ...p], 2) ? 1.5 : 0), 0);
   };
@@ -251,12 +251,11 @@ export function signed({ pins, badge, pin, sign, way, room, calls, names, title 
   for (const head of heads) {
     let sum = head?.cost || 0;
     const chosen = [];
-    /* the last of them choose first, as the first give way to them */
-    for (const i of [...new Set([...calls].reverse())]) {
-      const price = (o) => o.cost + (head && over(o.box, head.box, 2) ? 1e4 : 0) + chosen.reduce((n, c) => n + (c && over(o.box, c.box, 2) ? 60 : 0), 0);
-      chosen[i] = mine[i].reduce((a, b) => (price(b) < price(a) ? b : a));
-      sum += price(chosen[i]);
-    }
+    const price = (o, own) => o.cost + (head && over(o.box, head.box, 2) ? 1e4 : 0) + chosen.reduce((n, c, i) => n + (i !== own && over(o.box, c.box, 2) ? 60 : 0), 0);
+    /* the last of them choose first, as the first give way to them, and then each once more, now that it is known where the others are */
+    const order = [...new Set([...calls].reverse())];
+    for (const i of [...order, ...order, ...order]) chosen[i] = mine[i].reduce((a, b) => (price(b, i) < price(a, i) ? b : a));
+    for (const i of order) sum += price(chosen[i], i);
     if (!best || sum < best.sum) best = { sum, title: head, names: chosen };
   }
   const free = (i, all) => all.every((j) => j === i || !over(best.names[i].box, best.names[j].box, 2));
