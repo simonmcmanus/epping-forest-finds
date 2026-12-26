@@ -62,7 +62,8 @@ const placesMap3d = {
   // The screen the last sync saw.
   screen: "", retry: 0,
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
-  before: null, sheet: null,
+  // `covered`: that was kept because Settings or the like only went over Places.
+  before: null, sheet: null, covered: false,
   // When the graphics context was last lost in front of the reader, and when the page last came back into view.
   lostAt: -Infinity, backAt: -Infinity,
   // The turn of the camera that the panel's arrows were last drawn for, and the timer for when it rests.
@@ -1581,6 +1582,8 @@ function placesMapOpenSheet() {
 function placesMapKeepsSheet() {
   if (state.townChoosing && isOverviewScreenActive()) placesMapOpenSheet();
   else placesMapCloseSheet({ toTown: false });
+  // From Settings or the like the reader has gone on to another screen: Places starts again from its peek.
+  if (placesMap3d.covered && !state.townChoosing && !placesMapBehind()) Object.assign(placesMap3d, { sheet: null, covered: false });
   return placesMapHoldsSheet();
 }
 // Leaving Places: every other screen has its own usual sheet back.
@@ -1588,7 +1591,8 @@ function placesMapCloseSheet({ toTown }) {
   const s = placesMap3d;
   if (!s.before) return;
   // A town, or a screen that only covers Places, gives it back as it was.
-  s.sheet = toTown || placesMapBehind() ? placesMapSheetNow() : null;
+  s.covered = !toTown && placesMapBehind();
+  s.sheet = toTown || s.covered ? placesMapSheetNow() : null;
   const { before } = s;
   s.before = null;
   els.inspector.classList.remove("places-sheet");

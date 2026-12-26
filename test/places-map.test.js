@@ -192,6 +192,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     mapMarkersToPaint: () => (vm.runInContext("placesMapBare()", context) ? [] : vm.runInContext("placesMapPins", context)(context.markers)),
     cloneMarkersForReuse: (markers) => markers.map((marker) => ({ ...marker, screenPt: { x: 0, y: 0 } })),
     motionToken: (name, fallback) => fallback,
+    queueMicrotask,
+    updateTownUserArrow: () => {},
+    forgetCrowd: () => {},
     hasRealSelection: () => Boolean(context.state.selected),
     drawOverlay: () => calls.push(["overlay"]),
     under: {},
@@ -375,7 +378,11 @@ test("an opening whose forest cannot be finished gives way to the 2D map", async
   await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
   assert.equal(app.run("placesMapCovering()"), false);
-  assert.equal(app.calls.some(([name]) => name === "destroy"), true);
+  // Only that screen is lost: the map is kept, and a town still comes up in 3D.
+  assert.equal(app.calls.some(([name]) => name === "destroy"), false);
+  await app.show("/places/loughton/");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "town");
 });
 
 test("with reduced motion the forest has no opening, and its still picture has every town standing", async () => {

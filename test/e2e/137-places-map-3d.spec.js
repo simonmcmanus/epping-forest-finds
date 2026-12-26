@@ -342,7 +342,7 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     });
     expect(above.lowest).toBeLessThanOrEqual(above.top);
     expect(above.lowest).toBeGreaterThan(above.top * 0.75);
-    await page.waitForFunction(() => placesMap3d.failed);
+    await page.waitForFunction(() => placesMap3d.lost === "forest");
     await waitForFrames(page, 10);
     expect(await sheet(page)).toBeLessThan(PEEK);
   });
