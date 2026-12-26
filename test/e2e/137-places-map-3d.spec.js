@@ -7096,3 +7096,19 @@ test.describe("London stands where the Central line goes to it", () => {
     });
   }
 });
+
+test.describe("3D Places map: Back to a place", () => {
+  test.use({ deviceScaleFactor: 1 });
+  test("Back from the forest to a place that was open in 3D shows it on its 3D town again", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    await page.evaluate(() => placesMapOpen({ kind: "place", link: placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").link }));
+    const open = () => page.waitForFunction(() => placesMap3d.mode.startsWith("place:loughton:") && placesMap3d.map.state.fade === 1 && !placesMap3d.map.state.moving);
+    await open();
+    const address = page.url();
+    await page.evaluate(() => navigateInApp("/places/"));
+    await settled(page, "/places/");
+    await page.goBack();
+    await expect(page).toHaveURL(address);
+    await open();
+  });
+});

@@ -62,6 +62,8 @@ const placesMap3d = {
   tap: null,
   // The screen the last sync saw.
   screen: "", retry: 0,
+  // The addresses of the places that have been looked at in 3D, each with its town: Back from the forest is to that town.
+  visited: new Map(),
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
   // `covered`: that was kept because Settings or the like only went over Places.
   before: null, sheet: null, covered: false,
@@ -218,9 +220,10 @@ const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree",
 const PLACES_MAP_PIECE_MS = 120;
 function placesMapPlace(picked = state.selected) {
   const { mode } = placesMap3d;
-  if (!placesMapTown(mode) || !PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive()) return null;
+  const slug = placesMapTown(mode) ? placesMapSlug(mode) : mode === "forest" ? placesMap3d.visited.get(window.location.href) : null;
+  if (!slug || !PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive()) return null;
   const { type, item } = picked;
-  const town = loadedTownBySlug(placesMapSlug(mode));
+  const town = loadedTownBySlug(slug);
   if (!town || !item || !item.point) return null;
   if (!(type === "cow" && placesMap3d.map?.cow?.(placesMapCow(picked))) && !pointInTown(town, item.longitude, item.latitude)) return null;
   const { toKey } = SELECTION_ROUTES.find((route) => route.type === type);
@@ -413,6 +416,9 @@ function placesMapSync({ rising = false } = {}) {
   // A place in the town that is raised already: the camera goes down to it, or along the ground from the last one.
   if (screen.startsWith("place:")) {
     const { item } = state.selected;
+    s.visited.set(window.location.href, slug);
+    // From the forest its town rises first.
+    if (!placesMapTown(s.mode)) s.map.enter({ slug });
     placesMapShow(screen);
     const cow = placesMapCow();
     placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, ...(cow ? { cow, links: [] } : { links: placesMapLinks(item) }) }));
