@@ -28,7 +28,7 @@ export async function thicken(plan, poly, turn, wet = () => false) {
   const [kept, edge] = [new Set(), new Set()];
   for (const [i, v] of ways.entries()) {
     along(kept, v.p, FINE);
-    if (i % 25 === 24) await turn();
+    if (i % 10 === 9) await turn();
   }
   along(edge, [...poly, poly[0]], EDGE);
   await turn();
@@ -37,6 +37,7 @@ export async function thicken(plan, poly, turn, wet = () => false) {
     const k = key(w.x[i], w.y[i], REACH);
     if (near.has(k)) near.get(k).push(i);
     else near.set(k, [i]);
+    if (i % 500 === 499) await turn();
   }
   /* the nearest of the file's trees, and how far it is */
   const beside = (x, y) => {
@@ -52,7 +53,7 @@ export async function thicken(plan, poly, turn, wet = () => false) {
   const seen = new Set();
   const more = { x: [], y: [], gap: [], kind: [], wood: [], row: [] };
   for (let i = 0; i < w.n; i++) {
-    if (i % 50 === 49) await turn();
+    if (i % 15 === 14) await turn();
     if (!w.wood[i]) continue;
     const [u, v] = [Math.floor(w.x[i] / CELL), Math.floor(w.y[i] / CELL)];
     for (let a = -1; a < 2; a++)

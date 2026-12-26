@@ -652,9 +652,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
   const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim } = {}) => {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
-    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu) }, put));
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu) }, put), { turn: on });
   };
-  async function laid(work, colorSpace = T.SRGBColorSpace) {
+  async function laid(work, { turn: on = turn, colorSpace = T.SRGBColorSpace } = {}) {
     let t = null;
     const at = new T.Vector2();
     const put = (strip, top, width, height) => {
@@ -671,15 +671,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
           needsUpdate: true,
         });
         R.initTexture(t);
+        t.generateMipmaps = false;
       }
-      /* the smaller copies of it are made once, when it is whole */
-      t.generateMipmaps = top + strip.height >= height;
       const part = new T.CanvasTexture(strip);
       part.colorSpace = colorSpace;
       R.copyTextureToTexture(part, t, null, at.set(0, height - top - strip.height));
     };
     try {
       await work(put);
+      /* the smaller copies of it are made once, when it is whole, in a frame of their own */
+      await on(true);
+      const gl = R.getContext();
+      R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(t).__webglTexture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      R.state.unbindTexture();
     } catch (error) {
       t?.dispose();
       throw error;
@@ -715,7 +720,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         c.width = c.height = 0;
         await turn();
       }
-    }, T.NoColorSpace);
+    }, { colorSpace: T.NoColorSpace });
   }
   /* the part of the whole painting that a finer one covers, for the turf's shader */
   const cover = (box, [a, b, c, d]) => box.set((a - PAD[0]) / GW, 1 - (d - PAD[1]) / GH, GW / (c - a), GH / (d - b));
