@@ -843,11 +843,25 @@
      well go there. It is put in the browser's cache, at the address the app will ask for, and nothing of it runs here. One that
      does not come is left to the app ---------- */
   let sent = false;
-  function headStart() {
+  const pictured = new Set();
+  const spares = () => {
     const { saveData, effectiveType = "4g" } = navigator.connection || {};
-    if (sent || saveData || effectiveType !== "4g") return;
+    return !saveData && effectiveType === "4g";
+  };
+  const get = (address, as, priority = "low") => fetch(address, { priority }).then((answer) => answer[as]());
+  /* the still picture that the app has of a town, for this screen, until its 3D one is made */
+  function pictureAhead(slug, priority) {
+    const name = `town-${slug}-${back.clientWidth < 800 ? "phone" : "wide"}-${dark.matches ? "dark" : "light"}`;
+    if (pictured.has(name) || !spares()) return;
+    pictured.add(name);
+    get(`${PAINTINGS}still/${name}.webp`, "blob", priority).catch(() => {});
+  }
+  function headStart() {
+    if (!spares()) return;
+    const next = $$('a[href^="/places/"]', beats[step].card).map((link) => townOf(link.pathname)).filter(Boolean);
+    if (next.length) idle(() => next.forEach((slug) => pictureAhead(slug)));
+    if (sent) return;
     sent = true;
-    const get = (address, as) => fetch(address, { priority: "low" }).then((answer) => answer[as]());
     idle(() => get("/js/app-cache-version.js", "text")
       .then((source) => get(`/js/places-map-3d.js?v=${/v\d+/.exec(source.slice(source.indexOf("APP_CACHE_VERSION")))[0]}`, "blob"))
       .catch(() => {}));
@@ -855,24 +869,44 @@
 
   /* ---------- off into the map: the camera starts its move in and the cards fade, then the page changes ---------- */
   let going = 0;
+  /* the town that an address is the page of, "" for the page of all of them, and null for any other */
+  const townOf = (href) => {
+    const to = /^\/places\/(?:([a-z-]+)\/)?(?=$|[?#])/.exec(href);
+    return to && (to[1] || "");
+  };
   /* The app is told that its reader comes from the forest, and to which town ("" for all of them), so that it begins with its
      own 3D and not with the flat map */
   function tellApp(href) {
-    const to = /^\/places\/(?:([a-z-]+)\/)?(?=$|[?#])/.exec(href);
+    const to = townOf(href);
     try {
-      if (to) sessionStorage.setItem("ff-from-forest", to[1] || "");
+      if (to !== null) sessionStorage.setItem("ff-from-forest", to);
       else sessionStorage.removeItem("ff-from-forest");
     } catch { /* with nowhere to put it the app begins as it does for anyone */ }
   }
+  /* What the camera ends on: the view that the app begins with, in what its panel leaves clear, so that the land is in its place as the page
+     changes. Every other page begins with the flat map, and the camera only starts on its way down to that */
+  function lands(href) {
+    const slug = townOf(href);
+    if (slug === null) return [{ towns: [/^\/places\/([a-z-]+)\//.exec(href)?.[1] || "loughton"], yaw: 0, pitch: 1.15, share: [1.5, 1.5] }, 0, insets];
+    const panel = innerWidth >= 768 ? { right: 404 } : { bottom: slug ? back.clientHeight / 2 + 96 : 172 };
+    return [slug ? { towns: [slug], yaw: -0.3, pitch: 0.768, share: [0.95, 0.94] } : {}, 0, { left: 0, top: 0, right: 0, bottom: 0, ...panel }];
+  }
+  /* The camera goes gently at first, from wherever it was, and then faster and faster after its goal, so that it is there as the page changes */
+  let went = 0;
+  const hurry = () => 1.9 + (24 * Math.min(performance.now() - went, LEAVE_MS)) / LEAVE_MS;
   function leave(href) {
     if (live) tellApp(href);
     if (!live || calm.matches) return location.assign(href);
     story.classList.add("is-leaving");
     hush();
     try {
-      const slug = /^\/places\/([a-z-]+)\//.exec(href)?.[1] || "loughton";
-      const near = [{ towns: [slug], yaw: 0, pitch: 1.15, share: [1.5, 1.5] }, 0, insets];
-      api.look({ mix: [near, near, 0], names: 1 });
+      const slug = townOf(href);
+      if (slug) pictureAhead(slug, "high");
+      const end = lands(href);
+      insets = end[2];
+      went = performance.now();
+      /* a town's page has no names of towns */
+      api.look({ mix: [end, end, 0], names: slug ? 0 : 1 });
     } catch (error) {
       console.error(error);
     }
@@ -1093,8 +1127,9 @@
       rest: () => clear(0),
       /* closely while it turns from the still picture's view, so that it is at rest as soon as the forest is awake. On the journey it keeps
          close to the train, and has come to rest by the time there is something to read */
-      follow: () => (flown < 1 && left?.still ? 14 : beats[step] === journey ? 3.4 : 1.9),
+      follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : beats[step] === journey ? 3.4 : 1.9),
       onPoint: (slug) => {
+        if (slug) pictureAhead(slug);
         if (slug === over || !now().free) return;
         over = slug;
         words();
