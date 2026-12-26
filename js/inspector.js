@@ -1183,6 +1183,8 @@ let _serverRenderedTownsIndex = false;
 function serverRenderedNearbyListStillValid() {
   // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
   if (state.townChoosing || state.walksPage) return false;
+  // A group opened on the map lists its own places.
+  if (state.clusterExpanded) return false;
   // /places/'s towns list holds until the towns map opens (openTownPicker sets townChoosing, above) or a town is chosen
   // from it (chooseTown renders before the address moves on, so the address alone still says /places/).
   if (_serverRenderedTownsIndex) return onTownsPage() && !state.townSlug;
