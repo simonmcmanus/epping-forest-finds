@@ -67,9 +67,9 @@
   /* Where the land is in each still picture, as shares of it: left, top, right and foot, with nothing to point with and then with a mouse,
      for which the engine keeps more room over the buildings (the app has the same figures, `boxes` in PLACES_MAP_STILLS) */
   const LIES = {
-    phone: [[0.2729, 0.1833, 0.7627, 0.7367], [0.2729, 0.1507, 0.7627, 0.7367]],
-    tall: [[0.3006, 0.2322, 0.7164, 0.7678], [0.3006, 0.197, 0.7164, 0.7678]],
-    wide: [[0.3033, 0.1017, 0.6967, 0.9606], [0.3033, 0.0394, 0.6967, 0.9606]],
+    phone: [[0.2728, 0.1833, 0.7628, 0.7367], [0.2728, 0.1506, 0.7628, 0.7367]],
+    tall: [[0.3299, 0.2774, 0.6857, 0.7038], [0.3299, 0.2478, 0.6857, 0.7038]],
+    wide: [[0.3278, 0.0946, 0.6722, 0.8207], [0.3278, 0.0401, 0.6722, 0.8207]],
   };
   const STOPS = {
     start: { names: 1 },
@@ -83,7 +83,8 @@
     /* the camera goes along a walk, or over the same woods until the forest has the walks */
     trees: { ms: 9000, even: true, look: { trail: walkAt("pollard-trees-trail"), yaw: [0.2, -0.3], pitch: 0.55, dist: [32, 26] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     tag: { ms: 4200, more: 6500, rest: 3000, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, streets: ["high-beach", "loughton"] },
-    cows: { ms: 8000, look: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
+    /* the herd is searched for, the way to it is drawn, and the camera goes along that (`hunt`) */
+    cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] }, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
     filters: { free: true, more: 10000 },
     news: { look: { yaw: 0.25, pitch: 0.62 } },
@@ -643,6 +644,7 @@
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
     if (live && now() === STOPS.tag && blank) lookup(done);
+    if (live && now() === STOPS.cows) hunt(done);
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
     if (zoomed && !was) api.point(null);
@@ -827,10 +829,45 @@
   let blank = false;
   function clean() {
     kept &&= onScreen($(".sights"));
+    if (live && now() !== STOPS.cows && !onScreen(cowCard)) hunt(calm.matches || stopped ? 1 : 0);
     if (!live || now() === STOPS.tag || onScreen($(".lookup", tagCard))) return;
     blank = true;
     lookup(calm.matches || stopped ? 1 : 0);
   }
+
+  /* ---------- the cows: they are searched for, as in the app, the way there comes up as the result, and they are found as the camera comes to them ---------- */
+  const cowCard = $(".stop-card", stopOf("cows"));
+  const HUNT = { types: 0.05, letter: 0.028, known: 0.19, found: 0.92 };
+  /* a distance and the time that it takes on foot, in the app's own words for them (its formatDistance and walkTimeStr) */
+  function onFoot(metres) {
+    const km = metres / 1000;
+    const far = Math.round(metres) < 1000 ? `${Math.round(metres)}m` : `${km.toFixed(km < 10 ? 1 : 0).replace(/\.0$/, "")}km`;
+    const mins = metres / (5000 / 60);
+    const [h, m] = [Math.floor(mins / 60), Math.round(mins % 60)];
+    return `${far} · ${mins < 1 ? "< 1 min" : mins < 60 ? `${Math.round(mins)} min` : m ? `${h}h ${m}min` : `${h}h`}`;
+  }
+  let huntedAt = "";
+  function hunt(u) {
+    const word = "cows".slice(0, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
+    const known = u >= HUNT.known;
+    /* a herd that is shown on another field than its own is as far as the map says only on the map, and with no answer of the collars it is their pasture that is found */
+    const way = known ? api?.way?.() : null;
+    const far = way?.own ? `${onFoot(way.metres)} from ${way.from}` : cows.length ? "Last reported near here" : "Grazing in the forest";
+    const name = way?.own && !way.seen ? "The longhorns’ pasture" : "English longhorns";
+    const key = [word, known && far + name, u >= HUNT.found].join();
+    if (huntedAt === key) return;
+    huntedAt = key;
+    $(".typed", cowCard).textContent = word || "Search the forest";
+    $(".ask", cowCard).classList.toggle("some", !!word);
+    if (known) [$(".find strong", cowCard).textContent, $(".far", cowCard).textContent] = [name, far];
+    cowCard.classList.add("is-driven");
+    for (const [name, on] of [["asked", !!word], ["known", known], ["found", u >= HUNT.found]]) cowCard.classList.toggle(name, on);
+  }
+  const wantWays = () => want("cow-routes.json", (list) => {
+    api?.ways?.(list);
+    looked = "";
+    wake();
+  });
 
   /* ---------- the coin for checking a tree: the tag spins round, becomes a coin, and lands in the card ---------- */
   const purse = document.createElement("div");
@@ -1047,6 +1084,7 @@
     signs();
     ahead();
     if (live && grown && step) headStart();
+    if (idled) wantWays();
     wake();
   }
   /* the beat that the page has been scrolled to is the last whose top has come above this line */
@@ -1136,7 +1174,7 @@
   /* ---------- the journey goes on by itself, stop after stop, to the sign-up. There is time to read first: as many words as a card has, at an easy pace ---------- */
   const lengths = new Map();
   function time(s, el) {
-    if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .longhorns + p, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
+    if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .herd + p, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
     return Math.max((s.ms || 0) + (s.more || 0), 1500 + 240 * lengths.get(el));
   }
   /* what the map does in its own time has been done, or has been waited for long enough */
@@ -1352,24 +1390,41 @@
   /* Where the app begins with that picture, in what its panel leaves clear: its own sums (`placesTownStillBox`) with its own
      numbers (stills.json), so that nothing moves as the page changes. The story's tests measure it in the app */
   function pictureBox(slug, { right = 0, bottom = 0 }) {
-    const { fills, pins, towns: { [slug]: town } } = stills;
-    const [w, h, x0, , x1, y1, land, ...tones] = town[innerWidth < 800 ? "phone" : "wide"];
+    const { fills, pins, phone, towns: { [slug]: town } } = stills;
+    const [w, h, x0, , x1, y1, land, light, night, ...buildings] = town[innerWidth < 800 ? "phone" : "wide"];
     const { width, height } = back.getBoundingClientRect();
     const area = { w: Math.max(80, width - right - 16), h: Math.max(80, height - bottom - 16) };
     const room = Math.min(pins[0], area.h * pins[1]);
     const rows = town[mouse.matches ? "mouse" : "finger"];
-    const [most, tall] = [area.w * fills[0], area.h * fills[1]];
+    /* a phone has the town closer, with its painted buildings kept in: left, top, right and foot */
+    const near = width < phone.under;
+    const painted = near && buildings.length ? buildings : null;
+    const [across, tall] = [[area.w, 0], [area.h, 1]].map(([px, i]) => px * (near ? phone.fills : fills)[i]);
+    let most = across;
+    if (painted) most = Math.min(most, (area.w * phone.painted[0] * (x1 - x0)) / (painted[2] - painted[0]));
     let [wide, deep, over] = [most, 0, 0];
     for (let i = 0; i < 4; i += 1) {
       const next = Math.max(1, rows.findIndex(([at], n) => at >= wide / height || n === rows.length - 1));
       const [[a, ...from], [b, ...to]] = [rows[next - 1], rows[next]];
-      [deep, over] = from.map((v, n) => v + ((to[n] - v) * (wide / height - a)) / (b - a || 1));
+      [deep, over] = near ? town.lean : from.map((v, n) => v + ((to[n] - v) * (wide / height - a)) / (b - a || 1));
       wide = Math.min(most, tall / (deep + over), (tall - room) / deep);
     }
     const k = wide / (x1 - x0);
     const d = (wide * deep) / (y1 - land);
     const head = land * d - Math.max(over * wide, room);
-    return { left: 8 + area.w / 2 - ((x0 + x1) / 2) * k, top: 8 + area.h / 2 - (head + y1 * d) / 2, width: w * k, height: h * d, tone: tones[Number(pictureOf(slug).includes("-dark"))] };
+    let [left, top] = [8 + area.w / 2 - ((x0 + x1) / 2) * k, 8 + area.h / 2 - (head + y1 * d) / 2];
+    if (painted) {
+      /* moved as far as it takes to have them all in */
+      const within = (at, from, to, long, share) => {
+        const spare = (long * (1 - share)) / 2;
+        const [least, high] = [8 + spare - from, 8 + long - spare - to];
+        return least > high ? (least + high) / 2 : Math.min(high, Math.max(least, at));
+      };
+      left = within(left, painted[0] * k, painted[2] * k, area.w, phone.painted[0]);
+      top = within(top, painted[1] * d, painted[3] * d, area.h, phone.painted[1]);
+    }
+    if (near) top = Math.max(top, 8 + area.h * phone.head - head);
+    return { left, top, width: w * k, height: h * d, tone: pictureOf(slug).includes("-dark") ? night : light };
   }
   /* The town by itself, ready to come up over the forest, or null where there is no picture of it or the app is not going to begin with one */
   async function townAlone(slug, clear) {
@@ -1745,6 +1800,7 @@
     story.classList.remove("is-live", "is-covered", "is-showing");
     story.classList.add("is-plain");
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
+    cowCard.classList.remove("is-driven", "asked", "known", "found");
     $(".typed", tagCard).textContent = TAG;
     $(".ask", tagCard).classList.add("some");
     over = lit = sub = null;
@@ -1886,6 +1942,7 @@
     idled = true;
     hand();
     trains();
+    wantWays();
   }
 
   /* whether this device draws the forest is asked in the page's head, which has made room for it and asked for its script */

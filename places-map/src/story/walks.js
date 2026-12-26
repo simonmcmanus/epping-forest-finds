@@ -189,6 +189,7 @@ function ribbon({ runs }) {
   for (const [name, values, size] of [['position', pos, 3], ['side', side, 2], ['along', along, 4]]) g.setAttribute(name, new T.Float32BufferAttribute(values, size));
   return g.setIndex(index);
 }
+const dec = (v) => v.toFixed(1);
 const inking = (uniforms, under) => new T.ShaderMaterial({
   uniforms: { ...uniforms, share: { value: under ? THROUGH : 1 } },
   depthTest: !under,
@@ -210,12 +211,22 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,${HIGH},p.y,1.);
     }`,
   /* how far a place is from the line that there is so far, whose head is larger while it goes; and steps go along it */
-  fragmentShader: `uniform float on,share,head,going,unit,now,night;uniform vec3 ink;varying vec3 at;varying vec2 ends;
+  fragmentShader: `uniform float on,share,head,going,unit,now,night,dashed;uniform vec3 ink,dusky;varying vec3 at;varying vec2 ends;
     void main(){
       float x=abs(at.x),past=max(ends.x-at.y,at.y-min(head,ends.y))/unit,a;
       float off=min(past>0.?length(vec2(x,past)):x,length(vec2(x,(at.y-head)/unit))-2.4*going);
       vec3 c,cream=mix(vec3(1.,.97,.87),vec3(.5,.55,.58),night);
-      if(at.z<.5){
+      if(dashed>.5){
+        float wide=mix(${dec(DASHES.ink[0])},${dec(DASHES.ink[1])},night),edge=mix(${dec(DASHES.edge[0])},${dec(DASHES.edge[1])},night);
+        if(at.z<.5){
+          float pale=smoothstep(edge+.5,edge-.5,off);
+          c=mix(vec3(.03,.06,.02),mix(vec3(1.),vec3(.003,.004,.005),night),pale);a=max(pale,smoothstep(edge+3.4,edge-.5,off)*.42);
+        }else{
+          float f=mod(at.y/unit,${dec(DASHES.apart)})-${dec(DASHES.long / 2)},g=abs(f>${dec(DASHES.apart / 2)}?f-${dec(DASHES.apart)}:f);
+          float dash=max(off,length(vec2(max(0.,g-${dec(DASHES.long / 2)}),x)));
+          c=mix(ink,dusky,night);a=smoothstep(wide+.5,wide-.5,min(dash,length(vec2(x,(at.y-head)/unit))-2.4*going));
+        }
+      }else if(at.z<.5){
         float pale=smoothstep(${EDGE}+.5,${EDGE}-.5,off);
         c=mix(vec3(.03,.06,.02),cream,pale);a=max(pale,smoothstep(${EDGE}+3.4,${EDGE}-.5,off)*.42);
       }else{
@@ -230,11 +241,16 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
     }`,
 });
 
+/* What the line of the way to the cows has in place of the steps: the app's own dashes (drawSelectedRoute, js/renderer.js), 10 pixels long and 8 apart with round ends, half as
+   wide as the line and as its edge are there, by day and at night */
+export const DASHES = { long: 10, apart: 18, ink: [2.5, 1.5], edge: [4.5, 3] };
+
 /* `settled(id)`: where that walk will be on the screen (story.js). `reached(id, n, been)` is told which stop the line of walk `id` has come to, by its place
    among the walk's stops, and all those where it has `been`, and then by which of its trees that pay a coin, and the one that it is at just now, or null.
    `n` is null too as it sets out and once all of it is told */
 export function walks({ W, scene, base, night, changed, cam, size, phone, settled = () => null, reached = () => {} }) {
   let list = [];
+  const extra = {};
   const routes = new Map();
   let picked = -1;
   /* the page shows a line about each stop of it that has something to tell (`paced`) */
@@ -251,7 +267,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   /* what the lines have to draw while there is no walk: nothing that can be seen, only so that their shader is there before the first */
   const nothing = ribbon({ runs: [] }).setAttribute('position', new T.Float32BufferAttribute(3, 3));
   let dead = false;
-  const u = { ink: { value: new T.Color() }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, unit: { value: 0.03 }, now: { value: 0 }, night };
+  const u = { ink: { value: new T.Color() }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, unit: { value: 0.03 }, now: { value: 0 }, night, dashed: { value: 0 }, dusky: { value: new T.Color() } };
   const trod = new T.Vector2();
   const V = new T.Vector3();
 
@@ -327,6 +343,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const g = ribbon(now.route);
     for (const o of lines) o.geometry = g;
     u.ink.value.set(colour);
+    u.dashed.value = list[id].dusky ? 1 : 0;
+    if (list[id].dusky) u.dusky.value.set(list[id].dusky);
     badge();
   }
   const pint = () => {
@@ -537,6 +555,13 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     return busy;
   }
 
+  /* The lines have nothing to draw yet, but the graphics card makes their shader for that now, while nothing moves */
+  function rule() {
+    if (lines.length || dead) return;
+    lines = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(u, under)), { renderOrder: 19 + i, frustumCulled: false }));
+    scene.add(...lines);
+  }
+
   return {
     /* how far along the walk the trees have made way, and how much of it there is */
     trod,
@@ -545,14 +570,19 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     get by() {
       return now?.by || null;
     },
-    /* The page's walks, once: each is told if some of it is on this land, if it sets out there, and its colour. The lines have nothing to
-       draw yet, but the graphics card makes their shader for that now, while nothing moves */
+    /* The page's walks, once: each is told if some of it is on this land, if it sets out there, and its colour */
     take(all) {
-      list = all;
+      list = Object.assign([...all], extra);
       all.forEach((w, i) => Object.assign(w, { shown: stretches(W, w.line).length > 0, near: !!(w.at && onLand(W, xy(...w.at))), colour: COLOURS[i % COLOURS.length] }));
-      lines = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(u, under)), { renderOrder: 19 + i, frustumCulled: false }));
-      scene.add(...lines);
+      rule();
       document.fonts?.load(FONT).catch(() => {});
+    },
+    /* one that is not among them, by its own name `id`: { line, colour, dusky }, a line in dashes and nothing more. It takes the place of the one before */
+    lay(id, way) {
+      extra[id] = list[id] = way;
+      routes.delete(id);
+      if (now?.id === id) end();
+      rule();
     },
     near,
     /* how many seconds it is from then until all of that walk is told, or null with none of it on the land */

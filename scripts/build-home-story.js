@@ -11,6 +11,7 @@
  *               the veteran trees by the way that pay a coin, [lon, lat, kind, tag number], where the walk passes them
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
+ *   cow-routes.json  the walk to each of the pastures that the forest shows, from the nearest public place that is easily named: { from, line }
  * The walks card itself is written into index.html too: the featured walks on tiles, their stops, and a row of the others.
  * So is the walk that Loughton's card goes on to.
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
@@ -30,6 +31,7 @@ const { formatCount } = require("./count-datasets.js");
 const { notableTrees, townForPoint } = require("../js/towns.js");
 /* the app's own rule for what pays a coin on a walk */
 const { checkpointEarnsCoin } = require("../js/walks.js");
+const { loadNetwork, routeWalk } = require("./compute-walk-routes.js");
 /* The one line that the walks card has for a stop, beside the fact in the walks' data that it was written from. A short fact without one is its own line.
    One that has changed since has none until its line is written anew (test/home-story.test.js names it) */
 const LINES = new Map(require("./home-walk-lines.json").map(({ fact, line }) => [fact, line]));
@@ -56,6 +58,14 @@ const FROM_LOUGHTON = "save-the-forest";
 const SUGGESTS = "See some history: try the lopping walk";
 // So many of a walk's trees at most are seen in a list. Of more there is the number to be seen, and the list for a screen reader.
 const TREES_SEEN = 6;
+/*
+ * The ways to the cows: from where, and to which pasture. `to` is on the open ground where the forest has its herd (places-map/src/meadows.js), and
+ * the page's 3D goes the last piece from the path to the cow. A pasture that has none is named by test/home-story.test.js.
+ */
+const COW_ROUTES = [
+  { from: "Loughton station", at: [0.0555, 51.6413], to: [0.0757, 51.6398] },
+  { from: "Upshire", at: [0.0468, 51.6905], to: [0.0641, 51.6931] },
+];
 /*
  * The cell of each walk's badge in assets/home/story/walk-badges.webp, 11 to a row. By id, so that a new walk or a new
  * order can never move another walk's badge; a walk with no badge of its own wears FALLBACK_BADGE.
@@ -266,6 +276,16 @@ function buildWalks(root) {
   });
 }
 
+/** The app's own walking routes to the pastures (js/routing.js over the local paths and roads). */
+function buildCowRoutes(root) {
+  const network = loadNetwork(root);
+  return COW_ROUTES.map(({ from, at, to }) => {
+    const { route, routeGaps } = routeWalk({ stops: [at, to].map(([lon, lat]) => ({ lon, lat })) }, network);
+    if (!route || routeGaps) throw new Error(`There is no walking route to the cows from ${from}`);
+    return { from, line: simplify(route) };
+  });
+}
+
 /* ---------- the figures in the page ---------- */
 const escapeHtml = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -418,7 +438,7 @@ function updatePage(html, { text, bars, walks, trees }) {
 
 /** The app's own numbers of the towns' still pictures. Its script does nothing more where there is no page. */
 const buildStills = (root) => vm.runInNewContext(`${fs.readFileSync(path.join(root, "js/places-town-still.js"), "utf8")}
-;JSON.stringify({ fills: PLACES_TOWN_STILL_FILLS, pins: PLACES_TOWN_STILL_PINS, towns: PLACES_TOWN_STILLS })`);
+;JSON.stringify({ fills: PLACES_TOWN_STILL_FILLS, pins: PLACES_TOWN_STILL_PINS, phone: PLACES_TOWN_STILL_PHONE, towns: PLACES_TOWN_STILLS })`);
 
 function build(root = ROOT, year = new Date().getFullYear()) {
   const data = collect(root, year);
@@ -436,6 +456,7 @@ function build(root = ROOT, year = new Date().getFullYear()) {
     [`${DIR}/grid.json`]: `${JSON.stringify(buildGrid(data))}\n`,
     [`${DIR}/towns.json`]: `${JSON.stringify({ agesIn: year, towns })}\n`,
     [`${DIR}/walks.json`]: `${JSON.stringify(walks)}\n`,
+    [`${DIR}/cow-routes.json`]: `${JSON.stringify(buildCowRoutes(root))}\n`,
     [`${DIR}/stills.json`]: `${buildStills(root)}\n`,
   };
   return { page, files };
