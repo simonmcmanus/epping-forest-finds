@@ -15,6 +15,7 @@ import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rus
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
+import { decksOn } from './bridges.js';
 import { seams } from './seams.js';
 import { GONE } from './pace.js';
 import { trains } from './trains.js';
@@ -193,6 +194,8 @@ const STALE = new Error('Seen from somewhere else now');
 
 export function start({ host, R, canvas, over, art, size, turn, wake, adjusted = new Map() }) {
   const W = buildWorld();
+  /* nor does a house or a tree of a town stand on a road's bridge over the line, or just before it (bridges.js) */
+  for (const t of W.towns) (t.under ||= []).push(...decksOn(t.poly));
   /* the owner's own sizes and places for the buildings (buildings.js) */
   adjust(W, adjusted);
   const g = over.getContext('2d');

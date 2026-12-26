@@ -44,12 +44,41 @@ function waysOf(slug) {
   const two = () => { at += 2; return f.readUInt16LE(at - 2); };
   const spots = (n) => Array.from({ length: n }, () => [x0 + two() * unit, y0 + two() * unit]);
   const lines = (n) => Array.from({ length: n }, two).map(spots);
-  spots(homes);
+  const houses = spots(homes);
   spots(trees);
-  const [, way] = [shapes, ways, areas].map(lines);
+  const [, way, area] = [shapes, ways, areas].map(lines);
   at += 7 * homes + 2 * trees + shapes;
-  return way.map((p, i) => [f[at + i], p]);
+  return Object.assign(way.map((p, i) => [f[at + i], p]), { houses, areas: area.map((p, i) => [f[at + way.length + i], p]) });
 }
+
+// Is it built up beside a bridge? The houses within 0.6 of the road, up to 4.5 along it each way
+const BUILT = 60;
+function housesBy(houses, way, c) {
+  const p = Array.from({ length: way.length / 2 }, (_, i) => [way[2 * i], way[2 * i + 1]]);
+  return houses.filter((q) => away(q, c.q) < 4.5 && offLine(q, p) < 0.6).length;
+}
+
+// A spot of plain grass near a crossing, for its banks to be painted with: clear of every street, house and the line, and not
+// in a car park, a wood or the like. Grass, park, meadow, golf and green, by number (build-places-towns.js)
+const GREEN = [1, 2, 5, 9, 15];
+function grassBy(town, c, routes) {
+  const near = (p) => p.some((q) => away(q, c.q) < 14);
+  const roads = town.map(([, p]) => p).filter(near);
+  const houses = town.houses.filter((q) => away(q, c.q) < 14);
+  const free = (q) =>
+    !houses.some((h) => away(h, q) < 0.4) && !roads.some((p) => offLine(q, p) < 0.55) && !routes.some((r) => offLine(q, r) < 0.8) &&
+    town.areas.every(([kind, p]) => GREEN.includes(kind) || !inPoly(q[0], q[1], p));
+  for (let r = 0.6; r < 12; r += 0.2)
+    for (let i = 0; i < 24; i++) {
+      const q = [c.q[0] + r * Math.cos((i * Math.PI) / 12), c.q[1] + r * Math.sin((i * Math.PI) / 12)];
+      if (free(q)) return q.map((v) => Math.round(v * 100) / 100);
+    }
+  return c.q;
+}
+const inPoly = (x, y, p) => p.reduce((in0, a, i) => {
+  const b = p[(i + 1) % p.length];
+  return a[1] > y !== b[1] > y && x < a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) ? !in0 : in0;
+}, false);
 
 async function crossings(folder) {
   const answer = (file) => JSON.parse(fs.readFileSync(path.join(folder, file))).elements;
@@ -92,11 +121,62 @@ async function crossings(folder) {
   }
   // one bridge for one road: of the places that claim the same one, the nearest to it
   const kept = [];
-  for (const c of [...found].sort((a, b) => a.d - b.d)) {
-    if (c.how === "over" && kept.some((o) => o.how === "over" && o.kind === c.kind && o.name === c.name && away(o.q, c.q) < 1.6)) continue;
+  for (const c of [...found].sort((a, b) => a.kind - b.kind || a.d - b.d)) {
+    // a lane of the same name beside it is the same bridge too
+    if (c.how === "over" && kept.some((o) => o.how === "over" && (o.kind === c.kind || (c.name && c.kind >= 4)) && o.name === c.name && away(o.q, c.q) < 1.6)) continue;
     kept.push(c);
   }
-  return found.filter((c) => kept.includes(c));
+  return found.filter((c) => kept.includes(c)).map((c) => (c.how === "over" ? { ...c, way: roadThrough(waysOf(c.town), c), grass: grassBy(waysOf(c.town), c, routes), built: housesBy(waysOf(c.town).houses, roadThrough(waysOf(c.town), c), c) > BUILT ? 1 : 0 } : c));
+}
+
+// The road's own line through a crossing, as far as REACH each way: on through the next piece that turns least, if that is not
+// much of a turn. As x and y in turn
+const REACH = 12;
+function roadThrough(ways, c) {
+  const roads = ways.filter(([kind]) => kind < 6).map(([, p]) => p);
+  let mine = null;
+  for (const p of roads) for (let i = 1; i < p.length; i++) {
+    const d = offLine(c.q, [p[i - 1], p[i]]);
+    if (!mine || d < mine.d) mine = { d, p, i };
+  }
+  const unit = (a, b) => { const l = away(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const walk = (from, rest) => {
+    const out = [];
+    let [last, far] = [c.q, 0];
+    let was = unit(from, rest[0]);
+    let queue = rest;
+    const gone = new Set();
+    while (far < REACH) {
+      if (!queue.length) {
+        let best = null;
+        for (const p of roads) for (const list of [p, [...p].reverse()]) {
+          if (gone.has(p) || away(list[0], last) > 0.03 || list.length < 2) continue;
+          const d = unit(list[0], list[1]);
+          const turn = was[0] * d[0] + was[1] * d[1];
+          if (turn > 0.75 && (!best || turn > best.turn)) best = { turn, list: list.slice(1), p };
+        }
+        if (!best) break;
+        gone.add(best.p);
+        queue = best.list;
+      }
+      const next = queue[0];
+      queue = queue.slice(1);
+      const step = away(last, next);
+      if (step < 0.01) continue;
+      was = unit(last, next);
+      far += step;
+      out.push(next);
+      last = next;
+    }
+    return out;
+  };
+  const { p, i } = mine;
+  const ahead = walk(p[i - 1], p.slice(i));
+  const back = walk(p[i], p.slice(0, i).reverse());
+  const line = [...back.reverse(), c.q, ...ahead];
+  // the same way round as the crossing says
+  if ((ahead[0] ? unit(c.q, ahead[0]) : unit(back.at(-1), c.q)).reduce((s, v, k) => s + v * c.dir[k], 0) < 0) line.reverse();
+  return line.flat().map((v) => Math.round(v * 100) / 100);
 }
 
 module.exports = { crossings, FILE };
@@ -104,8 +184,10 @@ module.exports = { crossings, FILE };
 if (require.main === module) {
   crossings(process.argv[2]).then((list) => {
     const n = (v) => Math.round(v * 100) / 100;
-    // [town, how, kind of way, x, y, which way the way runs, how many times longer the crossing is for its slant, name]
-    const rows = list.map((c) => [c.town, c.how, c.kind, n(c.q[0]), n(c.q[1]), n(c.dir[0]), n(c.dir[1]), n(Math.min(2.2, 1 / c.sin)), c.name]);
+    // [town, how, kind of way, x, y, which way the way runs, how many times longer the crossing is for its slant, name, and
+    // for a road's bridge the road's own line a spot of grass by it, and
+    // 1 where it is built up beside it]
+    const rows = list.map((c) => [c.town, c.how, c.kind, n(c.q[0]), n(c.q[1]), n(c.dir[0]), n(c.dir[1]), n(Math.min(2.2, 1 / c.sin)), c.name, ...(c.way ? [c.way, c.grass, c.built] : [])]);
     fs.writeFileSync(FILE, `[\n${rows.map((r) => JSON.stringify(r)).join(",\n")}\n]\n`);
     const count = {};
     for (const [town, how] of rows) (count[town] ||= {})[how] = (count[town][how] || 0) + 1;

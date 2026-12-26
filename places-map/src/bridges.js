@@ -8,47 +8,139 @@
 import * as T from 'three';
 import ROWS from '../data/rail-crossings.json';
 import { BED, GH, GW, PAD } from './constants.js';
-import { clamp, smooth } from './util.js';
+import { chaikin, clamp, inPoly, smooth } from './util.js';
 import { PICTURE, wide } from './stature.js';
 
-/* half the width of the line's bed and how long a ramp is, at a line's full width; how high the crown of a road's deck is for
-   a train of full size, and how thick: a train is 1.66 high with its wheels and roof (carriages.js) */
+/* half the width of the line's bed and how long a ramp is, at a line's full width. A train is 1.66 high with its wheels and
+   roof (carriages.js) and its outer side is 0.87 of the way to the edge of the bed. A road's deck is `THICK`, and the crown of
+   its hump is only as high as lets a train through */
 const HALF = 1.6,
-  RAMP = 4.2,
-  HIGH = 1.94,
-  THICK = 0.14;
+  RAMP = 8.4,
+  /* where it is built up beside the road: short, about as long as a bridge needs to be */
+  SHORT = 4.8,
+  ROOF = 1.66,
+  TRAIN = 0.87,
+  THICK = 0.1,
+  /* how far out a bank reaches for its height, and never more than half the road's width */
+  SPREAD = 0.4;
 const BRICK = '#9d6248',
   SHADED = '#7d4d3a',
   STONE = '#d9ccae',
-  BANK = '#a9bd78',
   IRON = '#4d6355',
   DARK = '#2a241f';
 
-export const CROSSINGS = ROWS.map(([town, how, kind, x, y, dx, dy, slant, name]) => ({ town, how, kind, x, y, dx, dy, slant, name }));
+export const CROSSINGS = ROWS.map(([town, how, kind, x, y, dx, dy, slant, name, way, grass, built]) => ({ town, how, kind, x, y, dx, dy, slant, name, way, grass, built }));
 
 /* how much of its height a bridge has: from the view of a town out to all of the forest it sinks into the painted road
    (`mapped`, 0 to 1, stature.js). Footbridges and those of service lanes are there from close to only */
 const raised = (c, slim, mapped) => (1 - smooth(0, 0.8, mapped)) * (c.kind >= 5 ? 1 - smooth(0.25, 0.42, slim) : 1);
-/* a road's hump, `a` along it from its middle: `span` is half of what goes over the line, `end` where the ramps meet the ground */
-function hump(a, span, end, high) {
-  const u = Math.abs(a);
-  if (u <= span) return high * (1 - 0.07 * (u / span) ** 2);
-  const s = clamp((end - u) / (end - span), 0, 1);
-  return high * 0.93 * s * s * (3 - 2 * s);
+/* The line a road's bridge follows: the road's own (`way`, x and y in turn), or straight on. `at(a, q)` is the point `a`
+   along it from the crossing and `q` across it, `near(x, y)` is where [x, y] is in the same two numbers, and `ends` is how
+   far it goes each way */
+const paths = new WeakMap();
+export function along(c) {
+  if (paths.has(c)) return paths.get(c);
+  const own = c.way ? Array.from({ length: c.way.length / 2 }, (_, i) => [c.way[2 * i], c.way[2 * i + 1]]) : [[c.x - c.dx * 20, c.y - c.dy * 20], [c.x + c.dx * 20, c.y + c.dy * 20]];
+  const p = chaikin(own, false, 3);
+  const cum = [0];
+  for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+  const nearest = (x, y) => {
+    let best = { d: 1e9, s: 0, q: 0 };
+    for (let i = 1; i < p.length; i++) {
+      const [u, v] = [p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]];
+      const l = Math.hypot(u, v);
+      if (!l) continue;
+      /* past either end it goes straight on, as a short road's ramp does */
+      const k = clamp(((x - p[i - 1][0]) * u + (y - p[i - 1][1]) * v) / l, i === 1 ? -20 : 0, i === p.length - 1 ? l + 20 : l);
+      const [ox, oy] = [x - p[i - 1][0] - (u * k) / l, y - p[i - 1][1] - (v * k) / l];
+      const d = Math.hypot(ox, oy);
+      if (d < best.d) best = { d, s: cum[i - 1] + k, q: (u * oy - v * ox) / l };
+    }
+    return best;
+  };
+  const zero = nearest(c.x, c.y).s;
+  const point = (s) => {
+    let i = 1;
+    while (i < p.length - 1 && cum[i] < s) i++;
+    const k = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+    return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k];
+  };
+  const at = (a, q = 0) => {
+    const [from, mid, to] = [-0.3, 0, 0.3].map((o) => point(zero + a + o));
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+    return [mid[0] - ((to[1] - from[1]) / l) * q, mid[1] + ((to[0] - from[0]) / l) * q];
+  };
+  const made = {
+    at,
+    ends: [zero, cum[cum.length - 1] - zero],
+    near: (x, y) => {
+      const n = nearest(x, y);
+      return { a: n.s - zero, q: n.q, d: n.d };
+    },
+  };
+  paths.set(c, made);
+  return made;
+}
+
+/* half the road's width as it is painted (streets.js): its width and its edge */
+const halfRoad = (kind, ppu) => (wide(Math.min(kind, 5), Math.max(PICTURE, ppu)) + Math.max(0.018, 1.1 / Math.max(PICTURE, ppu))) / 2;
+
+/* A road's hump, with the line as wide as `slim` and a train as large as `big`: a raised cosine to each side, so that there is
+   no corner in it anywhere. `h(a)` is the road on it and `low(a)` its underside over the line */
+export function hump(c, slim, big, up = 1) {
+  const span = HALF * c.slant * slim;
+  /* a small street's ramps are shorter, and all are short where it is built up: the houses beside the road stay */
+  const ramp = (c.built ? SHORT : c.kind >= 4 ? RAMP * 0.5 : RAMP) * slim;
+  /* a road that ends soon after the line goes straight on, for no corner to show at the top */
+  const least = c.kind >= 4 ? 0.6 * ramp : c.built ? ramp : 0.6 * RAMP * slim;
+  const ends = along(c).ends.map((far) => clamp(far, span + least, span + ramp));
+  const short = Math.cos((Math.PI * TRAIN * span) / (2 * Math.min(...ends))) ** 2;
+  const high = ((BED + (ROOF + THICK + 0.02) * big) / short) * up;
+  const h = (a) => {
+    const end = ends[a < 0 ? 0 : 1];
+    return Math.abs(a) >= end ? 0 : high * Math.cos((Math.PI * a) / (2 * end)) ** 2;
+  };
+  const thick = THICK * big * up;
+  /* flat over the train, and then down to the abutments */
+  const low = (a) => Math.max(0, h(a) - thick - 0.4 * high * Math.max(0, (Math.abs(a) / span - TRAIN) / (1 - TRAIN)) ** 2);
+  return { span, ends, high, thick, h, low };
+}
+
+/* What of a town stands on a road's deck, for `without` (plan.js): only a house or a tree whose own ground, `size` across,
+   reaches well onto the deck is left out. One that just touches its edge stands at the kerb, and stays */
+export function decksOn(poly) {
+  return CROSSINGS.filter((c) => c.how === 'over' && inPoly(c.x, c.y, poly)).map((c) => {
+    const { near } = along(c),
+      { h } = hump(c, 0.45, 0.45),
+      /* the road from close to, where each house stands by itself */
+      half = halfRoad(c.kind, 60);
+    return {
+      foot: [c.x, c.y],
+      at: (x, y, size = 0.06) => {
+        if (Math.abs(x - c.x) > 16 || Math.abs(y - c.y) > 16) return false;
+        const { a, d } = near(x, y);
+        /* where the deck has hardly left the ground it is the road as it was */
+        return d < half + size / 2 - 0.03 && h(a) > 0.2;
+      },
+    };
+  });
 }
 
 /* How high a bus at [x, y] stands on a road's bridge (0 off it), or null while it is under the line's: with the line as
    wide as `slim`, a train as large as `big` and so much of it drawn as a map */
 export function overBridge(list, x, y, slim, big, mapped) {
   for (const c of list) {
-    if (c.kind === 6 || (c.how !== 'over' && c.how !== 'under')) continue;
-    const a = (x - c.x) * c.dx + (y - c.y) * c.dy,
-      b = Math.abs((y - c.y) * c.dx - (x - c.x) * c.dy);
-    if (b > 0.2 + 0.4 * slim) continue;
-    const span = HALF * c.slant * slim;
+    if (c.kind === 6 || (c.how !== 'over' && c.how !== 'under') || Math.abs(x - c.x) > 16 || Math.abs(y - c.y) > 16) continue;
     if (c.how === 'under') {
-      if (Math.abs(a) < span) return null;
-    } else if (Math.abs(a) < span + RAMP * slim) return hump(a, span, span + RAMP * slim, HIGH * big * raised(c, slim, mapped));
+      const a = (x - c.x) * c.dx + (y - c.y) * c.dy,
+        b = Math.abs((y - c.y) * c.dx - (x - c.x) * c.dy);
+      if (b <= 0.2 + 0.4 * slim && Math.abs(a) < HALF * c.slant * slim) return null;
+    } else {
+      const { a, d } = along(c).near(x, y);
+      if (d > 0.2 + 0.4 * slim) continue;
+      const height = hump(c, slim, big, raised(c, slim, mapped)).h(a);
+      if (height > 0) return height;
+    }
   }
   return 0;
 }
@@ -91,8 +183,8 @@ export function bridgeShape(W, list) {
     const deck = { position: [], normal: [], uv: [], rim: [], beside: [] };
     const v = { position: [], normal: [], color: [] };
     for (const { c, dir } of mine) {
-      /* a point `a` along the way it lies and `q` across it */
-      const at = (a, q) => [c.x + dir[0] * a - dir[1] * q, c.y + dir[1] * a + dir[0] * q];
+      /* a point `a` along the way it lies and `q` across it: a road's bridge lies along the road */
+      const at = c.how === 'over' ? along(c).at : (a, q) => [c.x + dir[0] * a - dir[1] * q, c.y + dir[1] * a + dir[0] * q];
       /* four corners, each [a, q, height] */
       const quad = (p, rgb, alpha = 1, lit = 1) => {
         const alphas = Array.isArray(alpha) ? alpha : [alpha, alpha, alpha, alpha];
@@ -111,32 +203,39 @@ export function bridgeShape(W, list) {
           const [x, z] = at(a, q);
           const slope = (h(a + 0.02) - h(a - 0.02)) / 0.04;
           const n = 1 / Math.hypot(slope, 1);
+          const [fx, fz] = at(a + 0.1, q);
+          const f = Math.hypot(fx - x, fz - z) || 1;
           deck.position.push(x, h(a), z);
-          deck.normal.push(-slope * dir[0] * n, n, -slope * dir[1] * n);
+          deck.normal.push(((-slope * (fx - x)) / f) * n, n, ((-slope * (fz - z)) / f) * n);
           deck.uv.push((x - PAD[0]) / GW, 1 - (z - PAD[1]) / GH);
           deck.rim.push(0, 0);
           deck.beside.push(-1, -1);
         }
       };
       const span = HALF * c.slant * slim;
-      /* as the road is painted (streets.js): its width and its edge */
-      const half = (wide(Math.min(c.kind, 5), Math.max(PICTURE, ppu)) + Math.max(0.018, 1.1 / Math.max(PICTURE, ppu))) / 2;
+      const half = halfRoad(c.kind, ppu);
       const up = raised(c, slim, mapped);
       if (c.how === 'level') {
         road(-span, span, half, () => 0.1);
       } else if (c.how === 'under') {
         /* the line carries on over the road: a low brick wall with a stone top to each side of it, and the dark way through */
         const reach = half * c.slant + 0.5 * slim,
-          tall = 0.5 * slim * up;
+          tall = 0.65 * slim * up;
         if (tall < 0.01) continue;
         for (const s of [-1, 1]) {
           const q = s * HALF * 0.98 * slim,
             out = q + s * 0.02 * slim,
             mouth = Math.max(half, 0.45 * slim);
           /* `a` runs along the line here and `q` across it */
-          quad([[-0.9 * mouth, q, 0.1], [0.9 * mouth, q, 0.1], [0.9 * mouth, q + s * 0.9 * slim, 0.005], [-0.9 * mouth, q + s * 0.9 * slim, 0.005]], '#000000', [0.4, 0.4, 0, 0]);
+          quad([[-reach, q, 0.1], [reach, q, 0.1], [reach, q + s * 1.7 * slim, 0.005], [-reach, q + s * 1.7 * slim, 0.005]], '#000000', [0.55, 0.55, 0, 0]);
           quad([[-reach, q, 0], [reach, q, 0], [reach, q, tall], [-reach, q, tall]], BRICK, 1, s > 0 ? 0.95 : 0.75);
-          quad([[-reach, q - s * 0.2 * slim, tall], [reach, q - s * 0.2 * slim, tall], [reach, q + s * 0.05 * slim, tall], [-reach, q + s * 0.05 * slim, tall]], STONE);
+          quad([[-reach, q - s * 0.34 * slim, tall], [reach, q - s * 0.34 * slim, tall], [reach, q + s * 0.08 * slim, tall], [-reach, q + s * 0.08 * slim, tall]], STONE);
+          /* a stone-capped pier at each end of it */
+          for (const e of [-1, 1]) {
+            const [a0, a1, up1] = [e * reach - 0.2 * slim, e * reach + 0.2 * slim, tall * 1.35];
+            quad([[a0, out, 0], [a1, out, 0], [a1, out, up1], [a0, out, up1]], SHADED);
+            quad([[a0, q - s * 0.36 * slim, up1], [a1, q - s * 0.36 * slim, up1], [a1, q + s * 0.14 * slim, up1], [a0, q + s * 0.14 * slim, up1]], STONE);
+          }
           const arc = Array.from({ length: 9 }, (_, i) => [mouth * Math.cos((i / 8) * Math.PI), tall * 0.82 * Math.sqrt(Math.sin((i / 8) * Math.PI))]);
           for (let i = 0; i < 8; i++) {
             const [[a0, h0], [a1, h1]] = [arc[i], arc[i + 1]];
@@ -149,68 +248,91 @@ export function bridgeShape(W, list) {
         /* a thin painted footbridge: its deck, its stairs, a rail to each side */
         const g = 1 - smooth(0.25, 0.42, slim);
         if (g < 0.02 || up < 0.02) continue;
-        const h = (BED + HIGH * big) * up,
-          w = 0.2 * slim * g,
-          run = span + 2 * slim;
-        const way = [[-run, 0], [-span, h], [0, h], [span, h], [run, 0]];
+        /* just over a train: a deck with a parapet to each side, and a short solid flight of stairs down from each end */
+        const h = (BED + (ROOF + 0.12) * big) * up,
+          w = 0.26 * slim * g,
+          run = 2.2 * slim,
+          wall = 0.24 * big * up;
+        const parapet = (a0, h0, a1, h1, q) => quad([[a0, q, h0 - 0.1 * big], [a1, q, h1 - 0.1 * big], [a1, q, h1 + wall], [a0, q, h0 + wall]], IRON);
         quad([[-span, -w, 0.1], [span, -w, 0.1], [span, w * 1.6, 0.1], [-span, w * 1.6, 0.1]], '#000000', 0.14);
-        for (let i = 0; i < 4; i++) {
-          const [[a0, h0], [a1, h1]] = [way[i], way[i + 1]];
-          quad([[a0, -w, h0], [a1, -w, h1], [a1, w, h1], [a0, w, h0]], '#a9aca2');
-          for (const q of [-w, w]) {
-            quad([[a0, q, h0 - 0.07 * big], [a1, q, h1 - 0.07 * big], [a1, q, h1], [a0, q, h0]], IRON);
-            quad([[a0, q, h0 + 0.24 * big], [a1, q, h1 + 0.24 * big], [a1, q, h1 + 0.29 * big], [a0, q, h0 + 0.29 * big]], IRON);
+        quad([[-span, -w, h], [span, -w, h], [span, w, h], [-span, w, h]], '#d4d2c6');
+        for (const q of [-w, w]) parapet(-span, h, span, h, q);
+        for (const s of [-1, 1]) {
+          const at = (k) => [s * (span + run * k), h * (1 - k)];
+          for (let i = 0; i < 6; i++) {
+            const [[a0, h0], [a1, h1]] = [at(i / 6), at((i + 1) / 6)];
+            quad([[a0, -w, h0], [a1, -w, h1], [a1, w, h1], [a0, w, h0]], i % 2 ? '#d4d2c6' : '#a9a79c');
           }
-        }
-        for (const a of [-span * 2, -span, 0, span, span * 2]) {
-          const on = Math.abs(a) <= span ? h : (h * (run - Math.abs(a))) / (run - span);
           for (const q of [-w, w]) {
-            quad([[a - 0.03 * slim, q, on], [a + 0.03 * slim, q, on], [a + 0.03 * slim, q, on + 0.27 * big], [a - 0.03 * slim, q, on + 0.27 * big]], IRON);
-            /* the two legs that it stands on */
-            if (Math.abs(a) === span) quad([[a - 0.06 * slim, q, 0], [a + 0.06 * slim, q, 0], [a + 0.06 * slim, q, h], [a - 0.06 * slim, q, h]], IRON);
+            parapet(...at(0), ...at(1), q);
           }
         }
       } else {
-        const high = (BED + HIGH * big) * up,
-          end = span + RAMP * slim,
-          thick = THICK * big * up,
-          wall = 0.13 * big * up,
+        const { ends, high, thick, h: rise, low } = hump(c, slim, big, up),
+          small = c.kind >= 4,
+          wall = (small ? 0.08 : 0.13) * big * up,
+          /* a bank's reach at a point of the ramp */
+          reach = (a) => Math.min(rise(a) * SPREAD, half),
           t = 0.14 * slim;
-        const h = (a) => hump(a, span, end, high) + 0.004;
-        /* the underside: an arch from one abutment to the other */
-        const low = (a) => Math.max(0, h(a) - thick - 0.4 * high * (Math.abs(a) / span) ** 4);
+        const h = (a) => rise(a) + 0.004;
         const ramp = (from, to, n) => Array.from({ length: n }, (_, i) => from + ((to - from) * i) / n);
-        const along = [...ramp(-end, -span, 7), ...ramp(-span, span, 10), ...ramp(span, end, 7), end];
+        const steps = [...ramp(-ends[0], -span, 22), ...ramp(-span, span, 16), ...ramp(span, ends[1], 22), ends[1]];
+        /* a bank, in the land's own painting of the grass where it lies, a little darker towards its foot */
+        const bank = (a0, a1, s, o) => {
+          const out = (a, share) => [a, o + s * reach(a) * share, rise(a) * (1 - share) * (1 - 0.3 * share) - thick * (1 - share) + 0.006];
+          for (const [k0, k1] of [[0, 0.5], [0.5, 1]]) {
+            const p = [out(a0, k0), out(a1, k0), out(a1, k1), out(a0, k1)].map(([a, q, y]) => [a, q, Math.max(0.006, y)]);
+            for (const i of [0, 1, 2, 0, 2, 3]) {
+              const [a, q, y] = p[i];
+              const [x, z] = at(a, q),
+                [nx, nz] = at(a, q + s);
+              const n = 1 / Math.hypot(1, SPREAD);
+              deck.position.push(x, y, z);
+              deck.normal.push((nx - x) * n * 0.5, SPREAD * n + 0.4, (nz - z) * n * 0.5);
+              /* the painted grass of its spot, gone over to and fro so that there is no seam */
+              const patch = (v) => Math.abs((((v / 0.4) % 2) + 2) % 2 - 1) * 0.2 - 0.1;
+              deck.uv.push((c.grass[0] + patch(x) - PAD[0]) / GW, 1 - (c.grass[1] + patch(z) - PAD[1]) / GH);
+              deck.rim.push(0, 0);
+              deck.beside.push(-1, -1);
+            }
+            const shade = [k0, k0, k1, k1].map((k) => (0.04 + 0.16 * k) * up);
+            quad(p.map(([a, q, y]) => [a, q, y + 0.004]), '#1d3a12', shade);
+          }
+        };
         /* its shadow on the track, soft to every side */
         for (const [q0, q1, a0, a1] of [[-half, half * 0.3, 0, 0.32], [half * 0.3, half + 0.5 * big, 0.32, 0.32], [half + 0.5 * big, half + 1.2 * big, 0.32, 0]])
           quad([[-span * 0.85, q0, 0.1], [span * 0.85, q0, 0.1], [span * 0.85, q1, 0.1], [-span * 0.85, q1, 0.1]], '#000000', [a0 * up, a0 * up, a1 * up, a1 * up]);
-        for (let i = 1; i < along.length; i++) {
-          const [a0, a1] = [along[i - 1], along[i]];
+        for (let i = 1; i < steps.length; i++) {
+          const [a0, a1] = [steps[i - 1], steps[i]];
           road(a0, a1, half, h);
           if (high < 0.02) continue;
           const over = Math.abs(a0 + a1) / 2 < span;
           /* the wall dies away down the ramps */
-          const rail = (a) => wall * clamp((end - Math.abs(a)) / ((end - span) * 0.6), 0, 1);
+          const rail = (a) => {
+            const end = ends[a < 0 ? 0 : 1];
+            return wall * clamp((end - Math.abs(a)) / ((end - span) * 0.6), 0, 1);
+          };
           for (const s of [-1, 1]) {
             const [q, o] = [s * half, s * (half + t)];
-            const foot = (a) => (over ? low(a) : Math.max(0, h(a) - thick));
+            /* where it is built up, an upright brick wall to the ground; in the open, a bank */
+            const foot = (a) => (over ? low(a) : c.built ? 0 : Math.max(0, h(a) - thick));
             const lit = s > 0 ? 1 : 0.8;
             quad([[a0, o, foot(a0)], [a1, o, foot(a1)], [a1, o, h(a1) + rail(a1)], [a0, o, h(a0) + rail(a0)]], BRICK, 1, lit);
             quad([[a0, q, h(a0)], [a1, q, h(a1)], [a1, q, h(a1) + rail(a1)], [a0, q, h(a0) + rail(a0)]], BRICK, 1, lit * 0.9);
-            quad([[a0, q, h(a0) + rail(a0)], [a1, q, h(a1) + rail(a1)], [a1, o, h(a1) + rail(a1)], [a0, o, h(a0) + rail(a0)]], STONE);
+            quad([[a0, q, h(a0) + rail(a0)], [a1, q, h(a1) + rail(a1)], [a1, o, h(a1) + rail(a1)], [a0, o, h(a0) + rail(a0)]], small ? BRICK : STONE);
             if (over) quad([[a0, o, low(a0)], [a1, o, low(a1)], [a1, o, low(a1) + 0.05 * big * up], [a0, o, low(a0) + 0.05 * big * up]], STONE, 1, lit);
-            /* a grassy bank under each ramp */
-            else quad([[a0, o, foot(a0)], [a1, o, foot(a1)], [a1, o + s * foot(a1) * 0.4, 0], [a0, o + s * foot(a0) * 0.4, 0]], BANK, [1, 1, 0.3, 0.3], lit);
+            else if (!c.built) bank(a0, a1, s, o);
           }
         }
         if (high >= 0.02)
           for (const e of [-1, 1]) {
             const a = e * span;
             quad([[a, -half - t, 0], [a, half + t, 0], [a, half + t, low(a)], [a, -half - t, low(a)]], SHADED);
-            for (const s of [-1, 1]) {
+            /* the wing walls that hold the ends of the banks */
+            for (const s of c.built ? [] : [-1, 1]) {
               const o = s * (half + t),
-                under = Math.max(0, h(a) - thick);
-              quad([[a, o, 0], [a, o + s * under * 0.4, 0], [a, o, under], [a, o, under]], BRICK, 1, 0.85);
+                under = Math.max(0, rise(a) - thick);
+              quad([[a, o, 0], [a, o + s * reach(a), 0], [a, o + s * reach(a) * 0.5, under * 0.42], [a, o, under]], BRICK, 1, 0.85);
             }
           }
       }
