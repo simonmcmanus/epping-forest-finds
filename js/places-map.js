@@ -379,6 +379,9 @@ function placesMapSync({ rising = false } = {}) {
   }
   if (s.mode === screen) {
     s.map.fresh();
+    // The first real fix: a map at rest (reduced motion) draws nothing until it is asked, so "You" would not come.
+    const fixed = Boolean(hasRealLocation());
+    if (fixed !== s.fixed) Object.assign(s, { fixed, size: "", measuredAt: 0 });
     if (placesMapMeasure()) s.map.resize();
     if (!placesMapUnder()) placesMapPinTown(true);
     placesMapWhole();
@@ -475,16 +478,24 @@ function placesMapPrepare(screen, part = screen) {
   });
 }
 
-// The app's cards (a question about location, say; css/loading.css) while a town is raised. Those of a visit that begins at a town's page come
-// once the town has come up and has stood for a moment, or after this long if it takes longer. On a phone they are below it, over the panel.
+// The app's cards (a question about location, say; css/loading.css) while the forest or a town is raised. Those of a visit that begins at
+// either come once it has come up (the forest once its opening is over) and has stood for a moment, or after this long if it takes longer.
+// On a phone they are below it, over the panel. A card that is standing stays through the moves between the two.
 const PLACES_MAP_CARDS_MS = { stood: 1500, most: 8000 };
 function placesMapCardsWait() {
   document.body.dataset.raisedTown = "coming";
   placesMap3d.cards = setTimeout(placesMapCardsCome, PLACES_MAP_CARDS_MS.most);
 }
+// A card that comes or goes changes the room the forest has.
+if (typeof MutationObserver === "function" && typeof els !== "undefined" && els.consentBanner) {
+  new MutationObserver(() => { placesMap3d.measuredAt = 0; placesMapCards(); requestDraw(); })
+    .observe(els.consentBanner, { attributes: true, attributeFilter: ["hidden", "data-question"] });
+}
 function placesMapCardsCome() {
   clearTimeout(placesMap3d.cards);
+  clearTimeout(placesMap3d.stood);
   placesMap3d.cards = null;
+  placesMap3d.stood = 0;
   placesMapCards();
 }
 function placesMapCards() {
@@ -492,13 +503,18 @@ function placesMapCards() {
   const mode = placesMapStage().dataset.mode;
   const live = mode === "town" || mode === "place";
   const town = live || (mode === "still" && Boolean(s.still && s.still.slug));
-  if (s.cards && town) {
-    if (live && !s.still && !s.stood) s.stood = setTimeout(placesMapCardsCome, PLACES_MAP_CARDS_MS.stood);
+  const forest = mode === "forest" || (mode === "still" && !town);
+  if (forest && !document.body.dataset.raisedTown && els.consentBanner?.dataset.question && !els.consentBanner.hidden) { placesMapCardsWait(); return; }
+  if (s.cards && (town || forest)) {
+    const stands = (live || (mode === "forest" && !s.opening)) && !s.still;
+    if (stands && !s.stood) s.stood = setTimeout(placesMapCardsCome, PLACES_MAP_CARDS_MS.stood);
     return;
   }
   clearTimeout(s.cards);
+  clearTimeout(s.stood);
   s.cards = null;
-  if (town) document.body.dataset.raisedTown = "there";
+  s.stood = 0;
+  if (town || forest) document.body.dataset.raisedTown = "there";
   else delete document.body.dataset.raisedTown;
 }
 
@@ -1057,8 +1073,12 @@ function placesMapRemove() {
 function placesMapMove(promise) {
   const s = placesMap3d;
   const move = ++s.move;
+  // The forest is still on its way up: the card waits for that to be over.
+  s.opening = s.mode === "forest";
   const done = (landed) => {
     if (move !== s.move) return;
+    s.opening = false;
+    placesMapCards();
     const couldNotLeave = s.leaving && landed === false;
     s.leaving = false;
     // The engine had no move back from here: show the forest as it is.
@@ -1177,6 +1197,13 @@ function placesMapMeasure() {
     right: Math.max(0, stage.width - (free.x + free.width) / dpr),
     bottom: Math.max(0, stage.height - (free.y + free.height) / dpr),
   };
+  // The forest stands clear of the question about location, from before it shows: it does not move when the card comes.
+  const card = s.mode === "forest" && els.consentBanner && !els.consentBanner.hidden && els.consentBanner.dataset.question ? els.consentBanner : null;
+  if (card) {
+    const { offsetTop, offsetHeight } = card;
+    if (offsetTop + offsetHeight / 2 < stage.height / 2) insets.top = Math.max(insets.top, offsetTop + offsetHeight - stage.top);
+    else insets.bottom = Math.max(insets.bottom, stage.bottom - offsetTop);
+  }
   let foot = insets.bottom;
   // A phone's sheet that is pulled up past where it rests slides over the land, which stays as it is with the sheet at rest. Pulled right
   // up it moves nothing at all: the land is there as it was when the sheet comes down.
@@ -2248,7 +2275,7 @@ if (typeof document !== "undefined" && typeof onTownsPage === "function" && docu
   const slug = placesMapStillAddress();
   const wanted = slug && map3dPreferenceOn() && placesMapSupported();
   const up = typeof placesTownStillTake === "function" ? placesTownStillTake() : null;
-  if (wanted) placesMapCardsWait();
+  if (wanted || (onTownsPage() && map3dPreferenceOn() && placesMapSupported())) placesMapCardsWait();
   if (up && wanted) placesMapStillTake(up);
   else if (up) { up.el.remove(); placesMapStage().dataset.mode = "hidden"; }
   else if (wanted) placesMapStillAhead(slug);

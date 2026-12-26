@@ -1672,7 +1672,10 @@ function locateUser({ initial, preserveSelection = false }) {
 
       if (isOverviewScreenActive()) selectOverview();
       else if (shouldPreserveSelection) updateSelectedDetailFields();
-      if (recentred) {
+      // While a town is being chosen the sheet and the forest stay as they are; only the towns' own frame is refitted.
+      if (state.townChoosing) {
+        ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+      } else if (recentred) {
         // The flip has just recentred the camera on the place: a second fit would fight that move.
         if (!previousPoint) setInspectorMinimized(false);
       } else if (!previousPoint) {
