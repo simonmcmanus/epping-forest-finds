@@ -80,8 +80,8 @@ function nav3dOn() { return Boolean(nav3d.key) && nav3d.key === nav3dKeyOf() && 
 // Whether the way there can be shown in 3D as things stand: the reader is given directions, from somewhere the 3D map has.
 function nav3dReachable() { return canGuideToPlaces() && nav3dWalkerIn(); }
 
-// The one question the 3D map asks before it takes a place (placesMapPlace).
-function placesMapPlaceIn3d(picked = state.selected) { return picked === state.selected && nav3dOn() && nav3dReachable(); }
+// Whether navigation has the 3D map take what is open (placesMapNavigates, js/places-map.js).
+function nav3dFor(picked = state.selected) { return picked === state.selected && nav3dOn() && nav3dReachable(); }
 
 function nav3dStart() {
   const key = nav3dKeyOf();

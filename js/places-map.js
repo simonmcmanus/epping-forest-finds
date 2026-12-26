@@ -190,8 +190,8 @@ function placesMapBehind() {
 }
 // The same over a raised town, or over a place in it: that stays behind the panel as it is, with its pins. Not behind Filters, which
 // are chosen for what the map shows.
-// A place in it is 3D navigation's (js/nav-3d.js), and goes with that.
-function placesMapUnder() { return placesMapTown(placesMap3d.mode) && !(placesMap3d.mode.startsWith("place:") && typeof nav3d === "object" && !nav3d.key) && !state.filterScreenOpen && placesMapBehind(); }
+// A place that 3D navigation put there goes with it.
+function placesMapUnder() { return placesMapTown(placesMap3d.mode) && !(placesMap3d.mode.startsWith("place:") && placesMap3d.navKey && !placesMapNavigationOn()) && !state.filterScreenOpen && placesMapBehind(); }
 // And over the still picture of a town, which goes on waiting for its live one.
 function placesMapStillUnderPanel() { return placesMapStanding() && Boolean(placesMap3d.still.slug) && placesMap3d.mode === "hidden" && !state.filterScreenOpen && placesMapBehind(); }
 // The pins that stay there, where the town has them now, or null while no such panel is over it.
@@ -221,17 +221,38 @@ function placesMapAsOpen(run) {
   s.behind = under;
   try { run(); } finally { state.selected = selected; }
 }
-// What can be navigated to in 3D, besides a walk's stops (js/nav-3d.js).
+// A place's page, or a tree's or a real cow's, can keep the raised town it was opened from, if it is on that town's land. What the 3D map shows now says
+// where it was opened from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
+// A cow that the town draws keeps it too: her pasture may reach over a border, and the collar with it.
 const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree", "cow"]);
 // The longest that a page waits for the frame before it (placesMapGoes).
 const PLACES_MAP_PIECE_MS = 120;
-// A place's page is flat, wherever it was opened from. Only with 3D navigation on for it does the 3D map have it: the camera down at
-// it in its town, with the way there. Null for any other.
-function placesMapPlace(picked = state.selected) {
-  if (typeof placesMapPlaceIn3d !== "function" || !placesMapPlaceIn3d(picked)) return null;
-  const to = nav3dDestination();
-  return to ? `place:${to.slug}:${to.id}` : null;
+// A place's page is flat: the 3D map takes it only while 3D navigation is on for it (js/nav-3d.js). `window.__placesMap3dNavigate`
+// turns the rule on for tests of the place in 3D.
+const PLACES_MAP_PLACES_IN_3D = false;
+function placesMapNavigates(picked = state.selected) {
+  return PLACES_MAP_PLACES_IN_3D || Boolean(window.__placesMap3dNavigate) || placesMapNavigatingTo(picked);
 }
+function placesMapNavigatingTo(picked) { return typeof nav3dFor === "function" && nav3dFor(picked); }
+function placesMapPlace(picked = state.selected) {
+  if (!placesMapNavigates(picked)) return null;
+  // Navigation goes to a walk's stop too, and from the flat map as well as from a raised town.
+  if (placesMapNavigatingTo(picked)) {
+    const to = nav3dDestination();
+    return to ? `place:${to.slug}:${to.id}` : null;
+  }
+  const { mode } = placesMap3d;
+  const slug = placesMapTown(mode) ? placesMapSlug(mode) : mode === "forest" ? placesMap3d.visited.get(window.location.href) : null;
+  if (!slug || !PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive()) return null;
+  const { type, item } = picked;
+  const town = loadedTownBySlug(slug);
+  if (!town || !item || !item.point) return null;
+  if (!(type === "cow" && placesMap3d.map?.cow?.(placesMapCow(picked))) && !pointInTown(town, item.longitude, item.latitude)) return null;
+  const { toKey } = SELECTION_ROUTES.find((route) => route.type === type);
+  return `place:${town.slug}:${type === "landmark" ? "" : `${type}:`}${toKey(item)}`;
+}
+// Whether 3D navigation is on: what it needs done differently goes by this.
+const placesMapNavigationOn = () => typeof nav3d === "object" && Boolean(nav3d.key);
 // Whether the 3D map stays over the 2D one, and over all that that has on it, through the change that is under way: `picked` is what is about to
 // be opened, if anything is.
 function placesMapStays(picked) {
@@ -397,11 +418,12 @@ function placesMapSync({ rising = false } = {}) {
   // The first time, the towns of the forest spring up out of the flat land. That can begin before the last of it is there,
   // which is made while it goes on.
   const opens = screen === "forest" && s.mode === "hidden" && placesMapOpens();
-  // A place in the town that is up already needs nothing made; from anywhere else its town is made first, while the screen stays
-  // as it is.
+  // Navigating, a place in the town that is up already needs nothing made; from anywhere else its town is made first, while the
+  // screen stays as it is.
   const at = screen.startsWith("place:");
-  const part = opens ? "opening" : at ? `town:${slug}` : screen;
-  if (!(at && placesMapTown(s.mode) && placesMapSlug(s.mode) === slug) && !s.map.has(part)) {
+  const make = at && placesMapNavigationOn() && !(placesMapTown(s.mode) && placesMapSlug(s.mode) === slug);
+  const part = opens ? "opening" : make ? `town:${slug}` : screen;
+  if ((make || !at) && !s.map.has(part)) {
     if (!at && s.mode !== "hidden" && s.mode !== "falling") { placesMapHide(); placesMapStill(screen); }
     placesMapPrepare(screen, part);
     return;
@@ -425,10 +447,11 @@ function placesMapSync({ rising = false } = {}) {
     if (opens) placesMapPrepare("forest");
     return;
   }
-  // A place to navigate to: the camera goes down to it in its town, or along the ground from the last one.
+  // A place in the town: the camera goes down to it, or along the ground from the last one.
   if (at) {
-    const { item } = nav3dDestination();
-    s.navKey = nav3d.key;
+    const item = state.selected.item || nav3dDestination().item;
+    s.navKey = placesMapNavigationOn() ? nav3d.key : "";
+    if (!s.navKey) s.visited.set(window.location.href, slug);
     // From another town that one rises first; from the flat map it fades in, all in the one move down.
     if (!placesMapTown(s.mode) || placesMapSlug(s.mode) !== slug) s.map.enter({ slug, ...(placesMapRaised(s.mode) ? {} : { animate: false }) });
     placesMapShow(screen);
@@ -1203,7 +1226,7 @@ function placesMapSnap() {
     return state.townChoosing || (Boolean(state.townSlug) && isOverviewScreenActive())
       || (Boolean(s.tap && s.tap.slug) && placesMapDetail() && placesMapFlat());
   }
-  return (screen.startsWith("place:") && placesMapTown(s.mode)) || placesMapUnder() || (placesMapTown(s.mode) && placesMapDetail() && placesMapFlat());
+  return (screen.startsWith("place:") && (placesMapTown(s.mode) || !placesMapNavigationOn())) || placesMapUnder() || (placesMapTown(s.mode) && placesMapDetail() && placesMapFlat());
 }
 function placesMapDrew() {
   const s = placesMap3d;
@@ -1285,8 +1308,9 @@ function placesMapHomePill() {
   const { map, mode, away } = placesMap3d;
   // With a group of pins open the panel has the way back.
   if (!map || !away || !placesMapRaised(mode) || placesMapGroup()) return null;
-  // While navigating the pointer button is the way back (js/nav-3d.js).
-  if (mode.startsWith("place:")) return null;
+  // With a place open it leads back to that, in the words the 2D map has for it. While navigating the pointer button is the way
+  // back (js/nav-3d.js).
+  if (mode.startsWith("place:")) return placesMapNavigationOn() ? null : { name: recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
   return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home() };
 }

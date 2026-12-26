@@ -301,6 +301,8 @@ test.describe("3D navigation on the real 3D map", () => {
     await back.click();
     await expect(flat(page)).toBeVisible();
 
+    // The walker's mark glides to its fix, and the flat map follows it: wait for that before looking for a jump.
+    await page.waitForFunction(() => new Promise((done) => { const from = { ...state.userLocation }; setTimeout(() => done(Math.hypot(state.userLocation.latitude - from.latitude, state.userLocation.longitude - from.longitude) < 1e-7), 600); }));
     await flat(page).click();
     await isFlat(page);
     await expect.poll(() => bearingUp(page)).toBe(180);

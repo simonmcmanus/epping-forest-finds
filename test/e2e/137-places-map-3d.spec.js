@@ -7,9 +7,49 @@ const fs = require("fs");
 const path = require("path");
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw } = require("./helpers");
-const FAKE_ENGINE = require("./fixtures/fake-places-map");
 
 const ENGINE = /\/js\/places-map-3d\.js/;
+
+// Draws nothing but its own canvas. A click on it is a tap on Loughton in the forest, and on its trees in the town.
+// With window.__fake3dHold nothing is ready until __fake3d.finish(). The screen named in window.__fake3dFails cannot be made.
+const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
+  const canvas = document.createElement("canvas");
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:#3d6b45";
+  host.stage.appendChild(canvas);
+  let made;
+  const making = new Promise((done) => { made = done; });
+  let ready = !window.__fake3dHold;
+  const fake = window.__fake3d = { calls: [], trains: [], buses: [], host, monuments: [], hit: null, tapped: null, finish() { ready = true; made(true); } };
+  let town = null;
+  // With fake.coming the picture is on its way in and does not cover yet. With window.__fake3dOnly only screens that begin so are made.
+  const show = (on) => { canvas.style.pointerEvents = on ? "auto" : "none"; canvas.style.opacity = on ? "1" : "0"; map.covering = on && !fake.coming; };
+  canvas.addEventListener("click", () => (town ? host.onOpen({ slug: town, ...fake.tapped }) : host.onTown("loughton", { x: 1, y: 1 })));
+  const map = {
+    covering: false,
+    slugs: loadedTowns().map((town) => town.slug),
+    has: (part) => part !== window.__fake3dFails && (ready || Boolean(window.__fake3dOnly && part.startsWith(window.__fake3dOnly))),
+    prepare: (part) => part === window.__fake3dFails ? Promise.reject(new Error("a file did not come")) : (ready ? Promise.resolve(true) : making),
+    monuments: () => fake.monuments,
+    async open({ animate }) { fake.calls.push("open:" + animate); town = null; show(true); return true; },
+    async enter(where) { fake.calls.push("enter:" + where.slug); town = where.slug; show(true); return true; },
+    async drop({ link }) { fake.calls.push("drop:" + (link || "")); town = null; show(false); return true; },
+    async visit({ links, cow }) { fake.calls.push("visit:" + (cow || links[0])); show(true); return true; },
+    async leave() { fake.calls.push("leave"); town = null; show(true); return true; },
+    async hide() { fake.calls.push("hide"); town = null; show(false); return true; },
+    home() { fake.calls.push("home"); return true; },
+    place: () => [180, 160], cow: () => null, nearer: () => false, hop() {},
+    flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), ahead: null,
+    lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false, spread: (at, out) => out.fill(160) },
+    springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
+    live(list) { fake.trains.push(list.map((train) => train.station)); },
+    buses(list) { fake.buses.push(list.map((bus) => bus.line)); },
+    hit: () => fake.hit,
+    hover() {}, point() {}, mapDrawn() {}, fresh() {}, resize() {},
+    destroy() { fake.calls.push("destroy"); canvas.remove(); },
+  };
+  return map;
+} };`;
 
 const stage = (page) => page.locator("#placesMapStage");
 const calls = (page) => page.evaluate(() => window.__fake3d.calls.slice());
@@ -48,7 +88,7 @@ async function open(page, path, { engine = "fake", force = true, motion = false,
   await mockCowApi(page);
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
   if (motion) await page.emulateMedia({ reducedMotion: "no-preference" });
-  if (force) await page.addInitScript(() => { window.__placesMap3dForce = true; });
+  if (force) await page.addInitScript(() => { window.__placesMap3dForce = true; window.__placesMap3dNavigate = true; });
   if (hold) await page.addInitScript(() => { window.__fake3dHold = true; });
   if (engine === "fake") await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
   if (engine === "broken") await page.route(ENGINE, (route) => route.abort());
@@ -5641,7 +5681,7 @@ test.describe("A town's page from its first paint", () => {
     await page.goto("/css/base.css");
     if (note) await page.evaluate(() => sessionStorage.setItem("ff-from-forest", "loughton"));
     await page.addInitScript((force) => {
-      if (force) window.__placesMap3dForce = true;
+      if (force) window.__placesMap3dForce = true; window.__placesMap3dNavigate = true;
       window.__fake3dHold = true;
       window.__frames = [];
       const watch = () => {
@@ -5937,7 +5977,7 @@ test.describe("A town's page when the app takes it over", () => {
   // Looks at the panel and the bar in every frame from the first that has them whole, and writes down the first time that something is not as it
   // was in that one: another word or number, a place more than a pixel away, something faded.
   const watchThePage = () => {
-    window.__placesMap3dForce = true;
+    window.__placesMap3dForce = true; window.__placesMap3dNavigate = true;
     const first = {};
     const page = window.__page = { first, frames: 0, changed: [] };
     const things = {
@@ -6333,7 +6373,7 @@ test.describe("When something does not come or comes late", () => {
     test(`with no list of towns ${path} is the 2D map, with no picture over it`, async ({ page }) => {
       await skipOnboarding(page);
       await mockCowApi(page);
-      await page.addInitScript(() => { window.__placesMap3dForce = true; });
+      await page.addInitScript(() => { window.__placesMap3dForce = true; window.__placesMap3dNavigate = true; });
       await page.route("**/data/towns.json*", (route) => route.abort());
       await page.goto(path);
       await page.waitForFunction(() => typeof townsRegistry !== "undefined" && townsRegistry.failed && state.dataLoaded);
@@ -6355,7 +6395,7 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
     await skipOnboarding(page);
     await mockCowApi(page);
     if (motion) await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.addInitScript(() => { window.__placesMap3dForce = true; });
+    await page.addInitScript(() => { window.__placesMap3dForce = true; window.__placesMap3dNavigate = true; });
     // Every look that the test takes at the page counts as a touch to the browser, so only a test that means one is let see it.
     if (!touched) await page.addInitScript(() => Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false } }));
     await page.goto("/places/", { waitUntil: "commit" });
@@ -7006,7 +7046,7 @@ test.describe("A town chosen in the homepage's forest", () => {
       }, [slug, still]);
     }
     await page.addInitScript(() => {
-      window.__placesMap3dForce = true;
+      window.__placesMap3dForce = true; window.__placesMap3dNavigate = true;
       window.__fake3dHold = true;
       window.__frames = [];
       localStorage.setItem("ff-features-v1", JSON.stringify({ community: false, v: 2 }));
