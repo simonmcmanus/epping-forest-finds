@@ -4,7 +4,7 @@
    short pieces, so the page never stops: a town's page does not make the forest behind it. */
 import * as T from 'three';
 import SIZES from 'places-map:pictures';
-import { DEPTH, GW, GH, PAD, YAW, CAR } from './constants.js';
+import { DEPTH, GW, GH, PAD, YAW, CAR, BED } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
 import { herdKey, herds } from './cows.js';
@@ -2078,8 +2078,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
     const big = tale.train(stature.train(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
-    buses.place(out, stands, big, slim, ppu, stationed());
-    rails.narrow(slim, stature.mapped(ppu, far, framed));
+    rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu);
+    buses.place(out, stands, big, slim, ppu, stationed(), rails.bus);
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
     opacity(over, (tale.alone ? 1 : tale.names) * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
@@ -3848,6 +3848,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
+        /* the raised town's bridges: the deck on the screen, and the track under it (bridges.js) */
+        bridges:
+          kit && up
+            ? kit.rails.bridges(up).map(([name, how, x, y, high]) => ({ name, how, deck: pr(x, heightOf(up) + BED + high, y), track: pr(x, heightOf(up) + BED, y) }))
+            : [],
         /* the key of the bus whose way ahead is shown, or null */
         picked: kit?.buses.picked ?? null,
         names: kit ? kit.label.placed : [],

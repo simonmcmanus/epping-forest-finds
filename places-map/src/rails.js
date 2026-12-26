@@ -2,6 +2,7 @@
    of a town. */
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge } from './bridges.js';
 import { lineOf, thin } from './ends.js';
 import { smooth } from './util.js';
 const PER = 4.8,
@@ -272,6 +273,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     shut: L({ map: dim, along: 'x' }),
     plain: L({ vertexColors: true }),
   };
+  const bridges = bridgeMaterial();
+  let seen = [1, 1, 0];
   await turn();
   const pieces = [];
   const done = new Set();
@@ -385,14 +388,37 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         pieces.push(q);
         await turn();
       }
+      const deck = town && bridgeShape(W, CROSSINGS.filter((c) => W.townOf([c.x, c.y]) === town));
+      if (deck) {
+        const q = new T.Mesh(deck, bridges.material);
+        /* over the track, which is laid on the land without depth of its own */
+        q.renderOrder = 2;
+        q.frustumCulled = false;
+        q.visible = false;
+        groups[town.i].add(q);
+        pieces.push(q);
+      }
     },
+    /* how high a bus at [x, y] stands on a bridge, or null under one */
+    bus: (x, y) => overBridge(CROSSINGS, x, y, ...seen),
+    /* a town's bridges over and under the line, as [name, how, x, y, how high its deck is over the track] */
+    bridges: (town) =>
+      CROSSINGS.filter((c) => c.how !== 'unsaid' && c.how !== 'tunnel' && W.townOf([c.x, c.y]) === town).map((c) => [
+        c.name,
+        c.how,
+        c.x,
+        c.y,
+        overBridge([c], c.x, c.y, ...seen) || 0,
+      ]),
     fade(v) {
-      M.track.opacity = v;
+      M.track.opacity = bridges.material.opacity = v;
     },
     /* the share of its full width that it has, seen from here, and how much of it is drawn as on a map */
-    narrow(v, afar) {
+    narrow(v, afar, big = v, ppu = 1) {
       slim.value = v;
       mapped.value = afar;
+      seen = [v, big, afar];
+      bridges.set(v, big, ppu, afar);
     },
     show(on) {
       for (const q of pieces) q.visible = on;
