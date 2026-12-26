@@ -653,8 +653,9 @@ is indexable. Both generators run from `npm run build`.
 
 **A finding's business name links to its own `/find/<slug>/` page**
 (`spec-marketing.md` § 6.7) when `scripts/report/business_links.py` can
-resolve it unambiguously against `data/business-slugs.json`: an exact,
-unique name match links immediately; a name shared by more than one branch
+resolve it unambiguously against `data/business-slugs.json`: a unique
+name match (ignoring case, punctuation and accents, so "Caffe" matches
+"Caffè") links immediately; a name shared by more than one branch
 (a chain) only links when the finding's own `lat`/`lon` sits within 75m of
 exactly one candidate branch. Anything still ambiguous, or with no
 coordinate to break the tie, is rendered as plain text — a wrong link to
