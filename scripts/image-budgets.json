@@ -36,9 +36,8 @@
     { "match": "^assets/home/map-icons/", "max": 132, "why": "44px and smaller" },
     { "match": "^assets/home/badges/", "max": 240, "why": "80px badge card" },
     { "match": "^assets/home/coins/coin-simple\\.png$", "max": 66, "why": "22px .coin-mini" },
-    { "match": "^assets/home/(add-tree|check-tree|flag-place)\\.png$", "max": 120, "why": "40px .community-icon" },
     { "match": "^assets/home/(register|two-people|review-place|next-to-tree|tree-tag)\\.png$", "max": 144, "why": "48px .info-icon" },
-    { "match": "^assets/home/(faq|offline)\\.png$", "max": 132, "why": "44px .card-icon" },
+    { "match": "^assets/home/(faq|offline)\\.png$", "max": 132, "why": "72px tall on the edge of a homepage card" },
     { "match": "^assets/home/mail\\.png$", "max": 216, "why": "72px .inbox-emblem" },
     { "match": "^assets/home/apple-touch-icon\\.png$", "max": 180, "why": "iOS home-screen size" },
     { "match": "^assets/home/", "max": 256, "why": "80px pillar and Ledger illustrations" }
@@ -94,15 +93,5 @@
     "maxTotalBytes": 188416,
     "why": "a painted landmark of the 3D Places map as the icon of its place: 32px in a row, 84px in a page's header, and part of it about 40px tall in a pin, all at 3x"
   },
-  "responsive": [
-    {
-      "source": "assets/home/tree-tag-example.jpg",
-      "quality": 80,
-      "why": "shown as a circle up to 280px wide with object-fit: cover, so a centre square is cut",
-      "outputs": [
-        { "file": "assets/home/tree-tag-example-560.webp", "size": 560, "maxBytes": 120000 },
-        { "file": "assets/home/tree-tag-example-813.webp", "size": 813, "maxBytes": 220000 }
-      ]
-    }
-  ]
+  "responsive": []
 }

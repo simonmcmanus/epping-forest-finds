@@ -106,7 +106,7 @@
   // Image files outside data/icons that the inventory also covers (marketing icons are an independent surface, listed for reference).
   const extraFiles = [
     "assets/home/favicon.png", "assets/home/apple-touch-icon.png", "assets/home/logo.png",
-    "assets/home/add-tree.png", "assets/home/check-tree.png", "assets/home/flag-place.png", "assets/home/next-to-tree.png",
+    "assets/home/next-to-tree.png",
     "assets/home/register.png", "assets/home/review-place.png", "assets/home/two-people.png", "assets/home/ledger.svg", "assets/home/mail.svg",
   ];
 

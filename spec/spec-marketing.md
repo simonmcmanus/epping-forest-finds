@@ -95,7 +95,7 @@ not seen there, and a screen reader still reads it.
 **Longhorns card** (the longhorns stop, §5)
 > See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
 
-**Coverage line** (for reuse; the homepage does not show it, the story and the inventory give the same figures)
+**Coverage line** (for reuse; the homepage does not show it)
 
 **Everything else you need out there**
 > 9,162 paths and bridleways. 1,316 pubs, cafés and shops. 1,597 car parks,
@@ -147,27 +147,19 @@ are now stale by a wide margin, which is precisely the drift a public page
 cannot afford. (Those `spec.md` figures should be corrected separately.)
 
 Implementation: the counts are written into the committed `index.html`.
-`test/home-counts.test.js` holds the grouped inventory to
-`scripts/report/map-inventory.js`, the same classifier that supplies the
-Ledger, and holds the headline tree claim to `scripts/count-datasets.js`. A
-dataset or classification change fails the suite, and the copy is corrected
-in the same change.
+`test/home-counts.test.js` holds the headline tree claims to
+`scripts/count-datasets.js`, and `test/home-story.test.js` holds the story's
+figures (below) to `scripts/report/map-inventory.js`, the same classifier that
+supplies the Ledger. A dataset or classification change fails the suite, and
+the copy is corrected in the same change. In the browser,
+`test/e2e/18-homepage.spec.js` checks the story's counts of kinds of places
+against the app's own `placeLabelFilterKey` over the loaded places.
 
 Correcting it is `scripts/sync-homepage-counts.js`'s job, not a hand edit. It
-rewrites the inventory total, group totals and subfilter rows in `index.html`,
-as well as the headline figures in §3.4 and §4 of this document, from the
-current data. `--check` reports drift without changing anything and exits
-non-zero.
-
-The homepage shows counts only. Each group lists its categories as links to the
-matching `/nearby/<slug>/` page with the category's count beside it; empty
-categories are hidden. On a wide screen (min-width 760px) the lists are always
-open and the expand control is hidden; on a phone they start collapsed behind
-a "Show … categories" summary. Without JavaScript they stay collapsed with the
-summary usable. There are no per-place lists or search on the homepage, so no generated per-category data
-files: the figures are checked against the map's own classification
-(`scripts/report/map-inventory.js`, and in the browser against the app's
-`placeLabelFilterKey` over the loaded places).
+rewrites the headline figures in `index.html`, in §3.4 and in §4 of this document,
+hides a category without a place in “Find your way” (§5), and runs the story's
+script, all from the current data. `--check` reports drift without changing
+anything and exits non-zero.
 
 It exists because the test alone left a person in the loop, and the weekly
 ledger run (`spec-weekly-report.md`) changes the food dataset unattended: every
@@ -441,12 +433,11 @@ With reduced motion the camera jumps between stops, each stop is at its end at
 once, nothing takes turns by itself (the tabs, tiles and badges still work), the
 coin does not fly and nothing pulses or slides.
 
-**Motion** elsewhere stays subtle. Below the story, the cards fade up about 16px as they scroll into view, cards in a row staggered
-by 90ms (capped at three steps); `assets/home/home.js` adds the hidden state
+**Motion** elsewhere stays subtle. Below the story, the cards fade up about 16px as they scroll into view, the second of a row 90ms
+after the first; `assets/home/home.js` adds the hidden state
 only when IntersectionObserver exists, so without JavaScript everything is
-simply shown. The tag photo scales 3% on hover (pointer
-devices only), and buttons nudge up on hover and press down on
-click. `prefers-reduced-motion: reduce` turns all of it off.
+simply shown. Buttons nudge up on hover (pointer devices
+only) and press down on click. `prefers-reduced-motion: reduce` turns all of it off.
 
 **The opening** is set as the approved prototype has it. The header (the brand
 mark and name, and “The Ledger” → `/reports/`) lies over the top of the story,
@@ -489,63 +480,7 @@ and one under another below 900px.
    `/nearby/<slug>/` page in the map's six filter groups, without counts. A category that
    has nothing in it is `hidden`, which `scripts/sync-homepage-counts.js` sets. Every link is
    44px high below 900px.
-5. **What's on the map**: after “Find your way”; one neutral inventory card (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
-   categorisation: a headline total with a 44px map-pin icon
-   (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
-   Transport, History, Locations and Stories), every subfilter and count, then
-   a full-width row for always-shown facilities. Each group heading uses an
-   independent homepage copy of the corresponding app category icon, with a
-   smaller app icon beside every subcategory. Parent icons are deliberately
-   larger so the group hierarchy remains clear. Both icon sizes sit centred
-   in the same 38px column, with aligned category and subcategory labels. In a
-   narrow column a long label wraps onto a second line and its count stays
-   beside the first line, never on a line of its own. The
-   Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
-   `blue-plaques.png`, `stories.png`, `ghost.png` (Legends) and `wwII.png` held in `map-icons/`, so they
-   change together with the app art without marketing loading app assets. The
-   Group headings and subcategory labels are ordinary links to their matching
-   `/nearby/<slug>/` filtered map pages (for example, Pubs & bars links to
-   `/nearby/pubs/`), so the homepage does not provide a separate category
-   search or results UI. The links work without JavaScript. The
-   header brand mark is the transparent oak leaf from the app icon, without
-   the app icon's yellow background, shown at 44px (36px on phones), with the
-   brand name and Ledger link each kept to one line.
-   Below the card, a single line of text says "Browse by town:",
-   names a few towns and links to `/places/`.
-6. **What’s with the tree tags?** — after the inventory, explain
-   searching physical tag numbers, names, species and place terms, navigating
-   to a specific tree and checking its tag on arrival. The search caption
-   explains that results are ranked by relevance and nearby distance before
-   appearing on the map. Note that some tree data may be inaccurate, invite issue
-   reports, and say that these will be passed on to the City of London. Show
-   three app screenshots: searching its number,
-   following its route and viewing its estimated age. Use each screenshot
-   caption for the matching explanation rather than repeating the same three
-   points in a separate list. Captions open with a bold step number, 1 to 3, in
-   the order the screenshots appear. On wide screens, keep the three cards in one
-   row. Load these supporting images lazily. The navigation caption explains
-   that routes try to favour scenic forest paths and alleyways, without
-   guaranteeing them. The screenshots are interim real captures from the app
-   (`app-search`, `app-nearby-route`, `app-tree-age`), captured at
-   iPhone 18 Pro Max screen size (1320x2868 px) and served as WebP at 480, 720 and 960px wide with `srcset`/`sizes`
-   matching the phone's rendered width. Each has a dark twin (`app-search-dark`, `app-nearby-route-dark`, `app-tree-age-dark`); both themes are captured from the current app by `scripts/capture-home-dark-app-shots.js [baseURL] [light|dark]` in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page follows the same preference (§11) and does not read the app's theme. Each is framed as a
-   phone with a 4px dark-green rounded border and no card around it; its white
-   caption card, exactly the phone's width, tucks behind the bottom of the
-   phone, and the three caption cards stretch to a common height on wide
-   screens. Phone and caption move as two objects: on reveal the phone rises
-   further (28px against 10px) and its caption trails by 160ms; on hover the
-   phone lifts 6px while the caption moves 1px. The phone's shadow stays tight
-   (it deepens only slightly on hover) so it never smudges the caption card. Ages are educated guesses from recorded girth and
-   species where data is available, not exact birthdays.
-   The introduction pairs its heading and text with the circular tree-tag photo
-   (27400) on the right on screens at least 640px wide. On smaller screens, centre
-   the photo below the text. Keep its descriptive alt text and lazy loading, with
-   no caption or separate section divider. It is served as a square WebP copy
-   (560px or 813px, chosen by the circle's width and screen density), with the
-   JPG as the fallback. The three app screenshots sit below
-   this introduction at the full section width.
-7. **Help keep the map right** — the community section (see "Community checks" below).
-8. **Footer** — "Created and curated by AI with oversight from Simon McManus"
+5. **Footer** — "Created and curated by AI with oversight from Simon McManus"
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
    them here" GitHub issues link, and links to `/contribute` and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
@@ -558,25 +493,19 @@ and Apple touch icon (`assets/home/apple-touch-icon.png`, oak-on-gold) are copie
 written by `scripts/generate-app-icon.py`, and `apple-mobile-web-app-title`
 names a saved homepage "Epping Forest Finds".
 
-The email, Ledger, tree-tag, FAQ and offline illustrations use transparent PNGs
+The email, Ledger, FAQ and offline illustrations use transparent PNGs
 with gentle shading and forest-green contours. “Good to know” uses a question-mark
 speech bubble (`faq.png`); “Works without a signal” uses a phone showing a
-saved map (`offline.png`). They and the newspaper (`ledger.png`) stand on the edge of their cards. The tree-tag section heading carries a
-numbered metal-tag icon based on the adjacent photograph; the photograph stays
-as the real-world example. Their masters and prompts live in
-`assets/home/icon-sources/`. The reports index reuses the Ledger PNG. The
-community section heading uses the map pin (`map-icons/pin.png`), not the
-tree-tag icon of the tree-tags section above it.
+saved map (`offline.png`). They and the newspaper (`ledger.png`) stand on the edge of their cards. Their masters and prompts live in
+`assets/home/icon-sources/`. The reports index reuses the Ledger PNG.
 
 The `/contribute` explainer's two-people, register, reviewed place, tag number and
-standing-by-a-tree card icons and the homepage community section's three points (check a tree,
-add a missing tree, flag a place) use the same illustrated style. Each is a
+standing-by-a-tree card icons use the same illustrated style. Each is a
 192px transparent PNG rendered by `node scripts/render-home-icons.js` from an
 SVG master in `assets/home/icon-sources/` (then shrunk to its display size by
 `scripts/optimise_images.py`); the tag-number card reuses
-`tree-tag.png`. They sit in the existing tiles (48px on `/contribute`, 40px in
-the community panel) with the `.icon-art` class giving the artwork less padding,
-and carry empty alt text because the card or point heading already names them.
+`tree-tag.png`. They sit in the existing 48px tiles with the `.icon-art` class giving the artwork less padding,
+and carry empty alt text because the card heading already names them.
 The seven rank tiles on `/contribute` (Seedling 0, Sapling 25, Woodward 60, Warden 120,
 Verderer 250, Conservator 500, Master of the Forest 1000 coins) show the level coins
 as the app does, but from the page's own copies, `assets/home/coins/<id>.webp` (176px
@@ -1654,9 +1583,8 @@ app's. The weekly Ledger reports, their `/reports` index and the community tree 
 same self-hosted files (see `spec/spec-weekly-report.md`, "Fonts").
 
 No new colours beyond the dark-scheme, story and join token sets. If the design appears to need one, the answer is a different
-weight or opacity of an existing token. Known exceptions, kept until a palette
-decision retires them: the cream FAQ target highlight (`/contribute`) and the `/contribute` rank tiles. No
-existing token is close enough to substitute for them.
+weight or opacity of an existing token. The one known exception, kept until a palette
+decision retires it: the `/contribute` rank tiles.
 
 ## 12. Testing
 
@@ -1695,7 +1623,7 @@ Per the project's completion checklist:
 - **Accessibility** — a "Skip to content" link is the first focusable element
   in `<body>`, hidden off-screen until focused and jumping to `<main id="main"
   tabindex="-1">` so keyboard users can bypass the header. Heading order runs
-  h1 → h2 (section headings) → h3 (inventory grid items) with no level
+  h1 → h2 (section headings) → h3 (the Ledger's items, the groups of “Find your way”) with no level
   skipped. Body text colours (`--muted` on `--paper`, and the light
   green on the waiting-list panel) meet WCAG AA contrast (~7:1). The sign-up honeypot
   field carries `tabindex="-1"` so it is not keyboard-reachable despite being
@@ -1721,8 +1649,8 @@ anything that depends on the gate's state must be exercised through
   [spec-native.md](spec-native.md) actually ship.
 
 
-## Community checks: homepage section and explainer
+## Community checks: the homepage and the explainer
 
-- **Homepage section** (`#community`, "Help keep the map right"): sits directly after the tree-tags section (`#find-trees`) and before the offline section. A short lead, three points (check a tree, add a missing tree, flag a place), and a closing paragraph saying the City of London's register stays the record, that enough agreement marks a tree as questioned, that findings are passed to the City of London, and that points are earned. One call to action to `/contribute`. No counts, no claims about timing beyond what the explainer says.
-- **FAQ**: an extra "Can I correct something that's wrong?" item (`#faq-correct`, between the free and cattle items) with matching JSON-LD wording and a link to the explainer.
+- **Homepage**: the question below and the footer's “Help keep the map right”, both linking to `/contribute`.
+- **FAQ**: a "Can I correct something that's wrong?" question (`#faq-correct`) with matching JSON-LD wording and a link to the explainer.
 - **Explainer** `/contribute` (`contribute/index.html`): a static public page, linked from the homepage and from the Community screen's "How it works" link. It covers the short version, checking a tree, adding a missing tree (tag number and an accurate close location are required), checking a place (a person reviews every change), what happens to reports (daily comparison, the City of London export), points and ranks, and privacy. Marketing surface: independent styles, no app imports. Listed in the sitemap. It must be updated whenever the community rules in `spec-community.md` change.

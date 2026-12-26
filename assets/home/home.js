@@ -98,12 +98,7 @@
   if (!("IntersectionObserver" in window)) return;
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-  var targets = document.querySelectorAll([
-    ".rest-card", ".home-rest > section:not(.rest-card) > h2",
-    ".section-intro", ".counts-intro", ".tag-copy > p",
-    ".app-shot img", ".app-shot figcaption", ".tag-feature img",
-    ".map-inventory"
-  ].join(","));
+  var targets = document.querySelectorAll(".rest-card");
 
   function settle(el) {
     el.classList.remove("reveal", "is-in");
@@ -126,17 +121,8 @@
   }, { rootMargin: "0px 0px -8% 0px" });
 
   Array.prototype.forEach.call(targets, function (el) {
-    // The screenshot twin for the other colour scheme is not rendered, so it would never reveal.
-    if (el.tagName === "IMG" && !el.getClientRects().length) return;
-    // Siblings in a row arrive one after another, capped so nothing lags.
-    // A screenshot's phone and caption move as two objects: the caption
-    // trails its phone, so they read as separate pieces.
-    var shot = el.closest(".app-shot");
-    var item = shot || el;
-    var index = Array.prototype.indexOf.call(item.parentNode.children, item);
-    var siblings = item.parentNode.querySelectorAll(":scope > " + item.tagName).length;
-    var delay = siblings > 1 ? Math.min(index, 3) * 90 : 0;
-    if (shot && el.tagName === "FIGCAPTION") delay += 160;
+    // The second card of a row arrives just after the first.
+    var delay = (Array.prototype.indexOf.call(el.parentNode.children, el) % 2) * 90;
     if (delay) el.style.transitionDelay = delay + "ms";
     el.classList.add("reveal");
     observer.observe(el);
@@ -260,25 +246,4 @@
         finishSending();
       });
   });
-})();
-
-// Map inventory: on wide screens the category lists are always open, so the expand control goes away;
-// on phones they start collapsed. Without JavaScript they stay closed and the summary stays usable.
-(function () {
-  "use strict";
-
-  var inventory = document.querySelector(".map-inventory");
-  if (!inventory || !window.matchMedia) return;
-  var wide = window.matchMedia("(min-width: 760px)");
-
-  function sync(initial) {
-    inventory.toggleAttribute("data-always-open", wide.matches);
-    var lists = inventory.querySelectorAll(".inventory-details");
-    // Phones keep whatever the visitor opened; only the move to a wide screen forces them open.
-    if (wide.matches) lists.forEach(function (list) { list.open = true; });
-    else if (!initial) lists.forEach(function (list) { list.open = false; });
-  }
-
-  sync(true);
-  if (wide.addEventListener) wide.addEventListener("change", function () { sync(false); });
 })();
