@@ -13,17 +13,19 @@
   const STALE_S = 120;
   // A stop it was due at this long ago is behind it.
   const OVERDUE_S = 20;
+  const trains = () => root.TflLiveTrains || require("./tfl-live-trains.js");
   const good = (connection) => !(connection && connection.effectiveType && connection.effectiveType !== "4g");
 
   // [{ id, line, stop, seconds, way }]: for each bus the next stop it is due at. `way` is 0 for inbound, 1 for outbound,
   // and undefined where TfL does not say.
   function estimate(arrivals, now) {
     if (!Array.isArray(arrivals)) return [];
+    const at = trains().serverNow(arrivals, now);
     const next = new Map();
     for (const item of arrivals) {
       const { vehicleId, lineId, naptanId, timeToStation, direction, timestamp } = item || {};
       if (!vehicleId || typeof lineId !== "string" || typeof naptanId !== "string" || !Number.isFinite(timeToStation)) continue;
-      const age = Math.max(0, (now - Date.parse(timestamp)) / 1000) || 0;
+      const age = Math.max(0, (at - Date.parse(timestamp)) / 1000) || 0;
       if (age > STALE_S) continue;
       const seconds = timeToStation - age;
       if (seconds < -OVERDUE_S) continue;
@@ -36,8 +38,7 @@
   }
 
   function poller({ onBuses, ...world }) {
-    const trains = root.TflLiveTrains || require("./tfl-live-trains.js");
-    return trains.poller({ ...world, onTrains: onBuses, url: URL_BUSES, read: estimate, every: EVERY_MS, flag: "__ffLiveBusesOn", good });
+    return trains().poller({ ...world, onTrains: onBuses, url: URL_BUSES, read: estimate, every: EVERY_MS, flag: "__ffLiveBusesOn", good });
   }
 
   const api = { ROUTES, estimate, poller };

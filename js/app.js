@@ -12217,11 +12217,12 @@ async function fetchTransportDeparturesData(place, type) {
   const nameParam = lookupType === "train" && place.name ? `&name=${encodeURIComponent(place.name)}` : "";
   const url = `/.netlify/functions/transport-departures?lat=${place.latitude}&lon=${place.longitude}&type=${lookupType}${nameParam}`;
   const request = fetch(url, { signal: AbortSignal.timeout(12000) })
-    .then((res) => res.json())
-    .then((data) => {
+    .then(async (res) => ({ data: await res.json(), headers: res.headers }))
+    .then(({ data, headers }) => {
       if (!data || data.error) return data;
-      // Its times are counted down from here (departuresBoardHtml).
+      // Its times are counted down from here (departuresBoardHtml), by the server's clock.
       data.fetchedAt = Date.now();
+      window.TflLiveTrains?.keepClock(data, headers, data.fetchedAt);
       state.transportLookupCache.set(cacheKey, data);
       return data;
     })
@@ -12335,7 +12336,7 @@ function keepDeparturesLive(section, place, type, first) {
 }
 
 function departuresBoardHtml(data, type, now) {
-  const rows = window.Transit ? window.Transit.boardRows(data.departures, data.fetchedAt ?? now, now) : data.departures;
+  const rows = window.Transit ? window.Transit.boardRows(data.departures, data.fetchedAt ?? now, now, window.TflLiveTrains?.serverNow(data, now)) : data.departures;
   if (!rows.length) return `<p class="empty departures-empty">No departures in the next few minutes.</p>`;
 
   const stopLabel = data.stopName ? `<p class="departures-stop-name">${escapeHtml(data.stopName)}</p>` : "";

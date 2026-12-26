@@ -13,6 +13,8 @@
   const TICK_MS = 1000;
   const REFRESH_MS = 60000;
 
+  // Ages are measured by TfL's clock, not the phone's (js/tfl-live-trains.js).
+  const serverNow = (answer, now) => (root.TflLiveTrains || require("./tfl-live-trains.js")).serverNow(answer, now);
   const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const station = (name) => String(name || "").replace(/ (Underground|Rail) Station$/, "");
 
@@ -25,9 +27,10 @@
   // TfL's arrivals that still say something, each with the seconds it has left now, soonest first.
   function coming(arrivals, now, keep) {
     if (!Array.isArray(arrivals)) return [];
+    const at = serverNow(arrivals, now);
     return arrivals.flatMap((item) => {
       if (!item || !Number.isFinite(item.timeToStation) || !keep(item)) return [];
-      const age = Math.max(0, (now - Date.parse(item.timestamp)) / 1000) || 0;
+      const age = Math.max(0, (at - Date.parse(item.timestamp)) / 1000) || 0;
       const seconds = item.timeToStation - age;
       return age > STALE_S || seconds < GONE_S ? [] : [{ ...item, seconds }];
     }).sort((a, b) => a.seconds - b.seconds);
@@ -91,12 +94,13 @@
   }
 
   // The departures of a stop's or station's own page (netlify/functions/transport-departures.js), counted down from when
-  // they were answered. `expectedArrival` is the better clock, unless the phone's is far from TfL's.
-  function boardRows(departures, fetchedAt, now) {
+  // they were answered. `expectedArrival` is the better clock, read against the server's time (`serverTime`), unless that and
+  // the count from the answer are far apart.
+  function boardRows(departures, fetchedAt, now, serverTime = now) {
     return departures.flatMap((d) => {
       const passed = (now - fetchedAt) / 1000;
       const told = Number(d.minutesAway) * 60 - passed;
-      const expected = (Date.parse(d.expected) - now) / 1000;
+      const expected = (Date.parse(d.expected) - serverTime) / 1000;
       const seconds = Math.abs(expected - told) < STALE_S ? expected : told;
       if (!Number.isFinite(seconds)) return [{ ...d, time: d.due ? "Due" : `${d.minutesAway} min`, due: Boolean(d.due) }];
       if (seconds < GONE_S) return [];
