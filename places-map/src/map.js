@@ -424,7 +424,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* What every 3D view has: the sky, the country beyond, the trains, the names. Null until it is there */
   let kit = null;
   /* London, where the line leaves for it (london.js) */
-  const london = skyline(host.assetBase, changed);
+  const london = skyline(host.assetBase, changed, (lonLat) => place(...lonLat));
+  if (host.london === false) london.show(false, 0, true);
+  /* shown, left out or burst as the page asks */
+  const londons = {
+    show(on) {
+      london.show(on, performance.now(), calm());
+      kit?.label.forget();
+      changed();
+    },
+    burst(how = {}) {
+      london.burst({ ...how, calm: calm() });
+      kit?.label.forget();
+      changed();
+    },
+  };
   let kitting = null;
   /* the real trains as the app last said, for when there are trains to steer */
   let real = [];
@@ -2551,7 +2565,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* ms until the next frame is wanted: null when nothing would change, or none of it can be seen */
   function gap() {
-    if (moving() || (!dive.clear && kit?.you.lively && !calm())) return 0;
+    if (moving() || (!dive.clear && (london.lively() || (kit?.you.lively && !calm())))) return 0;
     if (covered()) return null;
     if (tilting) return 0;
     const settling =
@@ -2847,6 +2861,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const t = W.townOf(p);
       return t ? { act: () => host.onOpen({ kind: 'ground', at: lonLat(...p), slug: t.slug }) } : null;
     }
+    /* London only bursts: nothing is chosen and the view stays */
+    if (london.over(x, y)) return { now: true, act: () => londons.burst() };
     const name = kit.label.townAt(x, y);
     if (name) return { now: true, act: () => choose(name, x, y) };
     if (close()) {
@@ -2880,7 +2896,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const stops = takeOver();
       canvas.setPointerCapture(e.pointerId);
       const first = !grip.size;
-      const how = grip.down(e.pointerId, x, y, { touch, stops, turns: !touch && (e.button === 2 || e.shiftKey) });
+      const how = grip.down(e.pointerId, x, y, { touch, stops, turns: !touch && (e.button === 2 || e.shiftKey), once: london.over(x, y) });
       if (waiting) {
         if (how !== 'again') return carryOn();
         forget();
@@ -2915,7 +2931,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       if (e.pointerType !== 'mouse' || grip.size || opening) return;
       listed = null;
-      if (london.point(x, y, performance.now(), calm())) changed();
+      const onLondon = london.point(x, y, performance.now(), calm());
+      if (onLondon) changed();
       /* a building that has just grown keeps hold until the pointer has really moved */
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
@@ -2925,7 +2942,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const pin = up && settledIn() && !!host.pin?.(x, y);
       one = pin || !settledIn() || (visit && !up && !close()) || (!up && !visit && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
       if (one !== before) caught = one ? [x, y] : null;
-      const on = (pin && !visit) || t || one || busUnder(x, y) || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
+      const on = onLondon || (pin && !visit) || t || one || busUnder(x, y) || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
       cursor(on ? 'pointer' : 'grab');
     },
     pointerup(e) {
@@ -3449,6 +3466,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     step,
     release,
     place,
+    londons,
     flat,
     spread,
     /* how the raised town is seen now, whether the camera is on its way or in the reader's hand, and how it is going to be seen */
