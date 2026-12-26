@@ -345,6 +345,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   /* its kind and its age, with a frame and heavier words and not by colour alone */
   .fact.its::before { position: absolute; z-index: 1; inset: 0; border: 3px solid var(--tree); border-radius: var(--radius-control); content: ""; pointer-events: none; animation: story-shown var(--motion-slow) var(--ease-out); }
   .fact.its span { color: var(--ink); font-weight: 700; letter-spacing: -.02em; }
+  @media (max-width: 359px) { .fact.its span { font-weight: 400; letter-spacing: -.03em; } }
 }
 .stop-card h3.lead { margin-top: var(--space-3); font-size: .92rem; }
 /* on a laptop there is room for all of it over the cookie banner */
