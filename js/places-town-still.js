@@ -25,7 +25,9 @@ const PLACES_TOWN_STILLS = {
 
 // The share of the clear part of the map that a raised town takes, and the room above its land for pins, in pixels and as the most of the
 // height, as the engine frames it (`frame` and `PINS`, places-map/src/map.js).
+// A phone, narrower than `under`, has it closer, with its painted buildings within `painted` of that part.
 const PLACES_TOWN_STILL_FILLS = [0.95, 0.94];
+const PLACES_TOWN_STILL_PHONE = { under: 600, fills: [1.14, 1.12], painted: [0.96, 0.96] };
 const PLACES_TOWN_STILL_PINS = [43, 0.17];
 const PLACES_MAP_SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|basic render/i;
 
@@ -65,8 +67,14 @@ function placesTownStillBox(slug, stage, area) {
   const kind = stage.width < 800 ? "phone" : "wide";
   const [w, h, x0,, x1, y1, land] = PLACES_TOWN_STILLS[slug][kind];
   const pins = Math.min(PLACES_TOWN_STILL_PINS[0], area.h * PLACES_TOWN_STILL_PINS[1]);
-  const tall = area.h * PLACES_TOWN_STILL_FILLS[1];
-  const most = area.w * PLACES_TOWN_STILL_FILLS[0];
+  const close = stage.width < PLACES_TOWN_STILL_PHONE.under;
+  const fills = close ? PLACES_TOWN_STILL_PHONE.fills : PLACES_TOWN_STILL_FILLS;
+  const tall = area.h * fills[1];
+  let most = area.w * fills[0];
+  // The painted buildings of it, for a phone: left, top, right, bottom in the picture. A town with none has no such numbers.
+  const painted = close ? PLACES_TOWN_STILLS[slug][kind].slice(9) : [];
+  const [across, down] = PLACES_TOWN_STILL_PHONE.painted;
+  if (painted.length) most = Math.min(most, (area.w * across * (x1 - x0)) / (painted[2] - painted[0]));
   let [wide, deep, over] = [most, 0, 0];
   for (let i = 0; i < 4; i += 1) {
     [deep, over] = placesTownStillLean(slug, wide / stage.height);
@@ -76,7 +84,18 @@ function placesTownStillBox(slug, stage, area) {
   const k = wide / (x1 - x0);
   const d = (wide * deep) / (y1 - land);
   const head = land * d - Math.max(over * wide, pins);
-  return { kind, x: area.x + area.w / 2 - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - (head + y1 * d) / 2, w: w * k, h: h * d, area, land: [x0 * k, land * d, x1 * k, y1 * d] };
+  let [x, y] = [area.x + area.w / 2 - ((x0 + x1) / 2) * k, area.y + area.h / 2 - (head + y1 * d) / 2];
+  if (painted.length) {
+    // moved as far as it takes to have them all in
+    const within = (at, from, to, start, long, share) => {
+      const spare = (long * (1 - share)) / 2;
+      const [least, high] = [start + spare - from, start + long - spare - to];
+      return least > high ? (least + high) / 2 : Math.min(high, Math.max(least, at));
+    };
+    x = within(x, painted[0] * k, painted[2] * k, area.x, area.w, across);
+    y = within(y, painted[1] * d, painted[3] * d, area.y, area.h, down);
+  }
+  return { kind, x, y, w: w * k, h: h * d, area, land: [x0 * k, land * d, x1 * k, y1 * d] };
 }
 
 // An arrival from the homepage's 3D forest (css/map-ui.css): the page is not painted until the town's picture can be, so that the browser keeps

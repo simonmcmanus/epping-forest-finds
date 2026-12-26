@@ -247,7 +247,7 @@ async function towns(browser, shape, slugs) {
         return window.ForestFindsTheme.resolved() === theme && !moving && sharp === 1 && detailed && streets.some((town) => town.slug === slug && town.there === 1);
       }, { slug, theme }, { timeout: 60000 });
       await page.waitForTimeout(300);
-      const { town: [x0, top, x1, y1, land] } = await page.evaluate(() => placesMap3d.map.lies([]));
+      const { town: [x0, top, x1, y1, land], painted } = await page.evaluate(() => placesMap3d.map.lies([]));
       const m = (x1 - x0) * round;
       const box = [x0 - m, top - m, x1 + m, y1 + m].map(Math.round);
       if (box[0] < 0 || box[2] > size.width || box[1] < -by * size.height || box[3] > (1 + by) * size.height) throw new Error(`${slug} is cut off on ${shape}: ${box}`);
@@ -259,6 +259,8 @@ async function towns(browser, shape, slugs) {
       write(`town-${slug}-${shape}-${theme}.webp`, drawn);
       made[slug] ||= [box[2] - box[0], box[3] - box[1], ...[x0 - box[0], top - box[1], x1 - box[0], y1 - box[1], land - box[1]].map((v) => Math.round(v * 10) / 10)];
       made[slug].push(drawn.tone);
+      // a phone has the town closer, and keeps its painted buildings in: where those are in the picture
+      if (theme === "dark" && shape === "phone" && painted) made[slug].push(...painted.map((v, i) => Math.round((v - box[i % 2]) * 10) / 10));
     }
   }
   await page.context().close();

@@ -59,6 +59,10 @@ const SHARPEN = 0.4;
    to sink into the ground or to come up out of it, the further off the later (`RIPPLE`, ms a map unit, going and coming;
    those within BESIDE units come up at once). All in seconds but those */
 const INTO = 0.95;
+/* How much of the clear part of the map a raised town takes across and down. On a phone (narrower than this) it comes closer: the rim of
+   its land may go a little off the sides, never its painted buildings, which keep within so much of it. js/places-town-still.js has the same */
+const TOWN_FILLS = [0.95, 0.94];
+const PHONE_TOWN = { under: 600, fills: [1.14, 1.12], painted: [0.96, 0.96] };
 const BACK = 0.76;
 const SINK = 0.42;
 const RISE = 0.2;
@@ -801,7 +805,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const hasten = (t) => void (t.own && detail(t, true, true).catch(ignore));
   /* pixels of the page to a map unit where it stands raised */
   const landing1 = (t) => {
-    const v = fit(outline(t, YAW), YAW, TOWN_TILT, [0.95, 0.94]);
+    const v = townView(t);
     return ppuAt(Math.max(4, v.dist - S.lift / Math.sin(Math.max(0.3, v.pitch))));
   };
   /* `raised`: it stands by itself, or is about to. `early`: it has only been pressed yet, and all of this is let go again
@@ -1159,22 +1163,36 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* the view that puts all these points in the clear part of the screen, each with as many pixels above it as its fourth number says, filling this
      share of it and as far to the right of its middle */
-  function fit(points, yaw, pitch, share) {
+  function fit(points, yaw, pitch, share, keep = null) {
     const { h } = size();
     const a = area();
     const mean = (k) => points.reduce((s, p) => s + p[k], 0) / points.length;
     const v = { x: mean(0), z: mean(2), dist: 300, yaw, pitch, free: 1 };
-    for (let i = 0; i < 14; i++) {
-      aim(probe, v);
+    const around = (of) => {
       let b = [1e9, 1e9, -1e9, -1e9];
-      for (const p of points) {
+      for (const p of of) {
         const q = pr(p[0], p[1], p[2], probe);
         b = [Math.min(b[0], q[0]), Math.min(b[1], q[1] - (p[3] || 0)), Math.max(b[2], q[0]), Math.max(b[3], q[1])];
       }
-      const k = Math.max((b[2] - b[0]) / (a.w * share[0]), (b[3] - b[1]) / (a.h * share[1]));
+      return b;
+    };
+    for (let i = 0; i < 14; i++) {
+      aim(probe, v);
+      const b = around(points);
+      const c = keep?.length ? around(keep) : null;
+      let k = Math.max((b[2] - b[0]) / (a.w * share[0]), (b[3] - b[1]) / (a.h * share[1]));
+      if (c) k = Math.max(k, (c[2] - c[0]) / (a.w * PHONE_TOWN.painted[0]), (c[3] - c[1]) / (a.h * PHONE_TOWN.painted[1]));
       const per = (2 * v.dist * Math.tan((cam.fov * Math.PI) / 360)) / h;
-      const dx = ((b[0] + b[2]) / 2 - (a.x + a.w * (0.5 + (share[2] || 0)))) * per;
-      const dy = (((b[1] + b[3]) / 2 - (a.y + a.h / 2)) * per) / Math.sin(pitch);
+      /* how far what is seen is to move, and no less than it takes to have all of `keep` in its part */
+      const move = (axis, from, long, off) => {
+        const by = (b[axis] + b[axis + 2]) / 2 - (from + long * (0.5 + off));
+        if (!c) return by;
+        const spare = (long * (1 - PHONE_TOWN.painted[axis])) / 2;
+        const [least, most] = [c[axis + 2] - (from + long - spare), c[axis] - (from + spare)];
+        return least > most ? (least + most) / 2 : clamp(by, least, most);
+      };
+      const dx = move(0, a.x, a.w, share[2] || 0) * per;
+      const dy = (move(1, a.y, a.h, 0) * per) / Math.sin(pitch);
       v.x += dx * Math.cos(yaw) + dy * Math.sin(yaw);
       v.z += -dx * Math.sin(yaw) + dy * Math.cos(yaw);
       v.dist *= lerp(1, k, 0.9);
@@ -1186,25 +1204,34 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     ...W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]])),
     ...W.marks.map((m) => [m.stand[0], still ? m.H * S.hoverPop : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
   ];
-  /* one town where it stands raised, down to the foot of its land, with its buildings at their full size */
-  const outline = (t, yaw) => {
+  /* the painted buildings of a town where they stand raised: the corners of each, at their full size */
+  const buildings = (t, yaw) => {
     /* a building leans back a little towards the camera (`crown`), and grows when a mouse points at it */
     const a = 0.55;
     const [x, y, z] = [-Math.sin(yaw) * Math.sin(TOWN_TILT) * a, Math.cos(TOWN_TILT) * a + 1 - a, -Math.cos(yaw) * Math.sin(TOWN_TILT) * a];
     const big = (0.55 * TOWN_POP * (always() ? 1 : S.townOne)) / Math.hypot(x, y, z);
-    const sized = (m) => big * (m.small ?? 1);
+    return t.marks.flatMap((m) => {
+      const by = big * (m.small ?? 1);
+      return [-0.4, 0.4].map((k) => [m.p[0] + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, m.p[1] + z * m.H * by]);
+    });
+  };
+  /* one town where it stands raised, down to the foot of its land, with its buildings */
+  const outline = (t, yaw) => {
     const pins = Math.min(PINS[0], area().h * PINS[1]);
     return [
-    ...t.poly.filter((_, i) => i % 4 === 0).flatMap((p) => [
-      [p[0], S.lift + TREETOP, p[1]],
-      [p[0], S.lift, p[1], pins],
-      [p[0], S.lift - DEPTH, p[1]],
-    ]),
-    ...t.marks.flatMap((m) =>
-      [-0.4, 0.4].map((k) => [m.p[0] + (k * m.W + x * m.H) * sized(m), S.lift + y * m.H * sized(m), m.p[1] + z * m.H * sized(m)]),
-    ),
+      ...t.poly.filter((_, i) => i % 4 === 0).flatMap((p) => [
+        [p[0], S.lift + TREETOP, p[1]],
+        [p[0], S.lift, p[1], pins],
+        [p[0], S.lift - DEPTH, p[1]],
+      ]),
+      ...buildings(t, yaw),
     ];
   };
+  /* the view a raised town rests at */
+  const townView = (t) =>
+    size().w < PHONE_TOWN.under
+      ? fit(outline(t, YAW), YAW, TOWN_TILT, PHONE_TOWN.fills, buildings(t, YAW))
+      : fit(outline(t, YAW), YAW, TOWN_TILT, TOWN_FILLS);
   /* the view it rests at, how far off that is, and the nearest a reader can come */
   const rests = { ...view };
   let room = 300;
@@ -1221,7 +1248,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     return [clamp((phone() ? 2.61 : 2.35) - 666 / w, 0.4, 0.87), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
   };
   function frame() {
-    Object.assign(rests, up ? fit(outline(up, YAW), YAW, TOWN_TILT, [0.95, 0.94]) : fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()));
+    Object.assign(rests, up ? townView(up) : fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()));
     room = rests.dist;
     farOff = up ? fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()).dist : room;
     /* the land of a raised town is that much nearer the camera */
@@ -3167,6 +3194,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
        and the top of its land, which that room is over; `rests`: how far off it is seen from once it is framed */
     lies: (places) => ({
       rests: rests.dist,
+      /* the painted buildings of the raised town: left, top, right, bottom */
+      painted: up && buildings(up, YAW).length ? [buildings(up, YAW).map((p) => pr(...p))].map((at) => [Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2]))))[0] : null,
       town: up && [outline(up, YAW).map((p) => [...pr(...p.slice(0, 3)), p[3]])].map((at) => [...[Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2]))), Math.min(...at.filter((q) => q[2]).map((q) => q[1]))])[0],
       boxes: [true, false].map((still) => {
         const at = (growth ? lying() : edges(still)).map((p) => pr(...p));
