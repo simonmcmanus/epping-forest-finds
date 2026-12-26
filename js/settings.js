@@ -381,7 +381,7 @@ function settingsFormHtml() {
       <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
       <button id="settingsMapSetupButton" class="button button-ghost button-small settings-btn" type="button">Map setup</button>
     </section>
-    ${Native.widget ? widgetSettingsHtml() : ""}
+    ${Native.widget && Native.platform !== "android" ? widgetSettingsHtml() : ""}
     ${Native.siri ? siriSettingsHtml() : ""}
     <section class="settings-section settings-appearance">
       <h3 class="settings-section-title">Appearance</h3>

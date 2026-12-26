@@ -1,6 +1,7 @@
-// The place being navigated to (spec/spec-native.md "Apple Watch", "A picked place on the lock screen"): told to the Apple
-// Watch, the lock screen and the widget. Sends nothing outside the app shells, so the website is unchanged. app.js calls
-// watchDestinationSync() on every fix and selection change. Only the place is sent; the reader's position never is.
+// The place being navigated to (spec/spec-native.md "Apple Watch", "Wear OS", "A picked place on the lock screen",
+// "Lock screen on Android"): told to the Apple Watch or Wear OS watch, the lock screen and the widget. Sends nothing outside
+// the app shells, so the website is unchanged. app.js calls watchDestinationSync() on every fix and selection change. Only
+// the place is sent; the reader's position never is.
 
 // The name of the app's picture for a selection, which the Watch holds as "Place-<key>" in its asset catalog
 // (test/watch-destination.test.js fails on a key with no picture there).
@@ -43,11 +44,13 @@ function lockFollowsWalk(walk) {
   return typeof walkLockFollowing === "function" && walkLockFollowing(walk);
 }
 
-// The widget's walk under way (widgetActiveWalk, js/widget-state.js, and its one day limit, AroundYou.walkLifetime): its
-// next stop is the walk itself, followed or not. A trail walk is never one.
+// The one walk the widget shows as under way, followed or not, so its next stop is the walk itself there: the walk
+// sent to it (widgetActiveWalk, js/widget-state.js), for a member, started under 24 hours ago (AroundYou.walkLifetime,
+// GuideMode on Android). A trail walk is never one.
 const WALK_UNDER_WAY_MS = 24 * 60 * 60 * 1000;
 function walkUnderWay(walk) {
-  const active = !walk.routeKind && typeof widgetActiveWalk === "function" ? widgetActiveWalk() : null;
+  if (walk.routeKind || typeof widgetActiveWalk !== "function" || !widgetMember()) return false;
+  const active = widgetActiveWalk();
   return Boolean(active) && active.id === walk.id && Date.now() - active.startedAt <= WALK_UNDER_WAY_MS;
 }
 
@@ -104,7 +107,9 @@ const guideRound = (degrees) => Math.round(degrees * 1e6) / 1e6;
  */
 function guideDestination() {
   if (typeof state === "undefined") return null;
-  const found = guideSelection((walk) => watchFollowsWalk(walk) || lockFollowsWalk(walk) || walkUnderWay(walk));
+  // Android's watch link is there with or without a watch, so a walk sent to it is not taken as followed.
+  const onWatch = (walk) => Native.platform !== "android" && watchFollowsWalk(walk);
+  const found = guideSelection((walk) => onWatch(walk) || lockFollowsWalk(walk) || walkUnderWay(walk));
   if (!found) return null;
   const { selected, type, item, at } = found;
   // Runs with every compass frame, so the picture and path are worked out once per thing.

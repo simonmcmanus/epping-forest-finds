@@ -43,11 +43,12 @@ test("without a way to ask for the destination the widget is told there is none"
 });
 
 // js/watch-destination.js and js/widget-state.js together, on a walk screen looking at stop `stopIndex`.
-function loadOnWalk({ stopIndex, reached, completedAt = null, routeKind, startedAt = Date.now() - 3600000, endedAt, newer }) {
+function loadOnWalk({ stopIndex, reached, completedAt = null, routeKind, startedAt = Date.now() - 3600000, endedAt, newer, member = true }) {
   const stop = { name: "Stop", latitude: 51.66, longitude: 0.05 };
   const walk = { id: "w", stops: [stop, stop, stop, stop], routeKind };
   const progress = { w: { reached, completedAt, startedAt }, ...(newer ? { newer: { reached: [0], completedAt: null, startedAt: startedAt + 1 } } : {}) };
   const app = load({
+    walksEnabled: () => member,
     readWalkProgress: () => progress,
     walkLockStored: () => ({ ended: endedAt === undefined ? {} : { w: endedAt } }),
     Native: { widget: { setState: async () => true }, watch: null },
@@ -83,6 +84,7 @@ test("the next stop of a walk the widget no longer shows as under way is a place
     { stopIndex: 1, reached: [0], startedAt: Date.now() - 25 * 3600000 },
     { stopIndex: 1, reached: [0], endedAt: 1 },
     { stopIndex: 1, reached: [0], newer: true },
+    { stopIndex: 1, reached: [0], member: false },
   ]) {
     assert.equal(loadOnWalk(looking)?.path, "/walks/w", JSON.stringify(looking));
   }

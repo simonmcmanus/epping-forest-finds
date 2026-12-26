@@ -10809,6 +10809,17 @@ test("the privacy policy tells iPhone app users what Apple Health, locked-phone 
     assert.ok(queryHtmlAll(html, "li strong").some((el) => htmlNodeText(el) === topic), `the policy should cover ${topic}`);
   }
   assertShowsText(html, "it never reads your Health data", "the policy should say Health is write-only");
+  assertElementShowsText(html, "h3#android-app", "The Android app");
+  assert.ok(html.indexOf('id="android-app"') < html.indexOf("<strong>Wear OS watch</strong>"), "the Wear OS watch is described under the Android app");
+});
+
+test("the privacy policy tells Android app users when the lock screen uses their location", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assertShowsText(html, "Location in the Android app", "the policy should cover Android");
+  assertShowsText(html, "a walk on your lock screen (up to 4 hours)", "the walk's limit");
+  assertShowsText(html, "what is near you or a place you picked on your lock screen (up to 3 hours)", "the nearby and picked place limit");
+  assertShowsText(html, "A notification stays up while it does", "the policy should say the phone shows it");
+  assertShowsText(html, "and in the Android app (a walk, a place you picked or what is near you on your lock screen)", "section 2 should not say only the iPhone app");
 });
 
 test("the privacy policy says up front that a recorded walk stays on the iPhone unless saved to Apple Health", () => {

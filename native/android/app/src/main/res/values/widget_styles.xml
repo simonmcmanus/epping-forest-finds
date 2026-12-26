@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">What is near you, the way to the place you picked, or the next stop of your walk.</string>
+    <string name="widget_refresh">Update my location</string>
+    <string name="widget_loading">Forest Finds</string>
+    <string name="widget_also_near">ALSO NEAR</string>
+    <string name="widget_verify">Verify</string>
+
+    <style name="WidgetText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="WidgetText.Muted">
+        <item name="android:textColor">@color/widget_muted</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <style name="WidgetText.Heading">
+        <item name="android:fontFamily">@font/roboto_slab_bold</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+    <style name="WidgetText.Green">
+        <item name="android:textColor">@color/widget_green</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="WidgetText.Name">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="WidgetCoin">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">20dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:background">@drawable/widget_coin_bg</item>
+    </style>
+    <style name="WidgetPill" parent="WidgetText">
+        <item name="android:layout_height">48dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textColor">@color/widget_on_green</item>
+        <item name="android:background">@drawable/widget_button</item>
+    </style>
+</resources>

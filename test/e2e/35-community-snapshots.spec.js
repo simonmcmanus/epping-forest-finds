@@ -117,7 +117,7 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("#communityRecoveryStatus")).toContainText("No reports found for that code");
     await page.locator("#communityRecoveryStatus").scrollIntoViewIfNeeded();
     await settle(page);
-    await expect(page).toHaveScreenshot("community-restore-no-reports.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("community-restore-code-unknown.png", { fullPage: false });
   });
 
   test("snapshot: account card, signed out, in frame", async ({ page }) => {
@@ -1738,7 +1738,7 @@ test.describe("Recovery code restore result snapshots", () => {
   test("snapshot: community screen, recovery code with no reports, nothing changed", async ({ page }) => {
     await openBackup(page);
     await mockRestored(page, []);
-    await restore(page, CODE, "No reports found for that code. Check it and try again. Nothing on this device has changed.", "community-restore-no-reports.png");
+    await restore(page, CODE, "No reports found for that code. Check it and try again. Nothing on this device has changed.", "community-restore-code-unchanged.png");
   });
 
   test("snapshot: community screen, recovery code not recognised", async ({ page }) => {
