@@ -1614,7 +1614,8 @@ function placesMapWake(town) {
   pill.append(text);
   pill.append(bar);
   placesMapStage().append(pill);
-  const say = (words) => { text.textContent = words; pill.classList.add("is-there"); };
+  // Written only when they change, or they are read out again.
+  const say = (words) => { if (text.textContent !== words) text.textContent = words; pill.classList.add("is-there"); };
   const { life, words, slow, town: late } = PLACES_MAP_WAKE_MS;
   const bare = () => !(s.still && s.still.there);
   bar.hidden = Boolean(town);
