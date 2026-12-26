@@ -3278,9 +3278,9 @@ const tflArrivals = (vehicle, line, stops, more = {}) => stops.map(([naptanId, s
   timestamp: new Date().toISOString(), ...more,
 }));
 const BUS_20 = [["150042005006", "Goldingham Avenue", 20], ["150042005010", "Colebrook Lane", 200], ["150042006003", "Chandler Road", 420]];
-async function answerBuses(page) {
+async function answerBuses(page, more = {}) {
   await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
-  await page.route("https://api.tfl.gov.uk/Line/20,**", (route) => route.fulfill({ json: tflArrivals("LX1", "20", BUS_20, { destinationName: "Debden" }) }));
+  await page.route("https://api.tfl.gov.uk/Line/20,**", (route) => route.fulfill({ json: tflArrivals("LX1", "20", BUS_20, { destinationName: "Debden", ...more }) }));
 }
 // Puts that bus on the map, as the poller would with movement on, and taps one that is in sight.
 async function tapBus(page, isMobile) {
@@ -3507,7 +3507,8 @@ for (const theme of ["light", "dark"]) {
     });
 
     test(`snapshot: a stop picked from a bus's list, with the buses due there, ${theme}`, async ({ page, isMobile }) => {
-      await answerBuses(page);
+      // A fixed time on TfL's answer, so the time of day in the picture is the same on every run.
+      await answerBuses(page, { timestamp: "2026-12-28T10:00:00.000Z" });
       await openStill(page, "/places/");
       await tapBus(page, isMobile);
       const panel = page.locator(".transit-screen");
@@ -3517,7 +3518,7 @@ for (const theme of ["light", "dark"]) {
       // On a phone the sheet rests at its peek: its list is reached by the keyboard as well as by a finger.
       await stop.evaluate((button) => button.click());
       await expect(panel.locator(".transit-title")).toHaveText("Colebrook Lane");
-      await expect(panel.locator(".departure-go")).toHaveText(/20\s*Debden\s*3 min/);
+      await expect(panel.locator(".departure-go")).toHaveText(/20\s*Debden\s*10:03 · 3 min/);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.dist)).toBeLessThan(before);
       expect(await page.evaluate(() => placesMap3d.map.state.picked)).toBe("20:LX1");
       await drawnOut(page);
@@ -7883,16 +7884,16 @@ test("a bus stop's departures count down while its page is open, and are asked f
   });
   await open(page, "/nearby#place=id:node/474892584", { force: false });
   const time = page.locator("#inspectorBody .departure-time");
-  await expect(time).toHaveText("7 min");
+  await expect(time).toHaveText(/^\d{2}:\d{2} · 7 min$/);
   const first = asked;
   // Fetched again after a minute: the same answer starts again from where it says.
   await page.clock.fastForward(61000);
   await expect.poll(() => asked).toBeGreaterThan(first);
-  await expect(time).toHaveText("7 min");
+  await expect(time).toHaveText(/ · 7 min$/);
   // With no answer to be had it counts down from the last one.
   await page.route("**/.netlify/functions/transport-departures?**", (route) => route.abort());
   await page.clock.runFor(290000);
-  await expect(time).toHaveText("2 min");
+  await expect(time).toHaveText(/ · 2 min$/);
 });
 
 test("a bus on a stop's departures opens that bus, with where it is going and its stops", async ({ page }) => {

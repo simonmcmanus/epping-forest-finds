@@ -24,6 +24,15 @@
     return { due, time: due ? "Due" : `${Math.round(seconds / 60)} min` };
   }
 
+  // The time of day, HH:MM in the phone's time zone, `seconds` after `at` (the server's time, so a phone clock that is out
+  // does not move it).
+  function clockAt(at, seconds) {
+    const then = new Date(at + seconds * 1000);
+    return [then.getHours(), then.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":");
+  }
+  // A row's time as it is written: at a bus stop the time of day the bus is expected, then how long that is.
+  const timeText = (row) => (row.clock ? `${row.clock} · ${row.time}` : row.time);
+
   // TfL's arrivals that still say something, each with the seconds it has left now, soonest first.
   function coming(arrivals, now, keep) {
     if (!Array.isArray(arrivals)) return [];
@@ -76,12 +85,14 @@
   // A bus stop: the buses due at it, from the routes the map follows.
   function stopView(arrivals, { stop, name }, now) {
     const due = coming(arrivals, now, (item) => item.naptanId === stop && item.vehicleId);
+    const at = serverNow(arrivals, now);
     const rows = due.map((item) => ({
       line: item.lineId,
       label: item.lineName || item.lineId.toUpperCase(),
       id: item.vehicleId,
       to: station(item.destinationName || item.towards),
       ...when(item.seconds),
+      clock: clockAt(at, item.seconds),
     }));
     return { title: name || due[0]?.stationName || "Bus stop", sub: "Bus stop", rows, state: answered(arrivals) };
   }
@@ -113,7 +124,7 @@
       if (!Number.isFinite(seconds)) return [{ ...d, time: d.due ? "Due" : `${d.minutesAway} min`, due: Boolean(d.due) }];
       if (seconds < GONE_S) return [];
       const due = (Boolean(d.due) && passed < DUE_S) || seconds <= DUE_S;
-      return [{ ...d, due, time: due ? "Due" : `${Math.max(1, Math.round(seconds / 60))} min` }];
+      return [{ ...d, due, time: due ? "Due" : `${Math.max(1, Math.round(seconds / 60))} min`, clock: clockAt(serverTime, seconds) }];
     });
   }
 
@@ -187,7 +198,7 @@
   const ESTIMATE = "Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.";
   const estimate = (kind) => (kind === "bus" ? `<p class="departures-note departures-note--lead">${ESTIMATE}</p>` : "");
 
-  const time = (row) => `<span class="departure-time${row.due ? " due" : ""}">${escape(row.time)}</span>`;
+  const time = (row) => `<span class="departure-time${row.due ? " due" : ""}">${escape(timeText(row))}</span>`;
   // A row that leads somewhere is a button across the whole of it. `key` is which one it is, whatever place it has in the list.
   const item = (inside, { go = null, passed = false, key = "" } = {}) =>
     `<li class="departure-item${go === null ? "" : " has-go"}${passed ? " is-passed" : ""}">${go === null ? inside : `<button class="departure-go" type="button" data-row="${go}" data-key="${escape(key)}">${inside}<span class="town-row-chevron" aria-hidden="true">›</span></button>`}</li>`;
@@ -352,7 +363,7 @@
   }
 
   const api = {
-    when, busView, stopView, trainView, boardRows, countdown,
+    when, timeText, busView, stopView, trainView, boardRows, countdown,
     use: (given) => { host = given; },
     open, close, draw, isOpen, current,
   };
