@@ -167,6 +167,13 @@ for (const beta of [30, 40, 60]) {
   });
 }
 
+// At home the pointer button stays on the map, pressed while the map follows the reader.
+async function expectFollowing(page) {
+  const button = page.locator("#recentreMapButton");
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+}
+
 test("on a short map the dot's halo still clears the sheet and every find fits", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 560 });
   await openAhead(page, 180, 40);
@@ -436,7 +443,7 @@ test("a wheel or drag looks around freely, leaves the walking radius alone, and 
   expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
   await recentre.click();
   await settled(page);
-  await expect(recentre).toBeHidden();
+  await expectFollowing(page);
   const back = await look(page);
   expectAheadView(back);
   expect(back.names).toEqual(home.names);
@@ -534,7 +541,7 @@ for (const safari of [false, true]) {
       send("pointerup", 42, 254);
     }, safari);
     await expectMapTurnsTo(page, 220);
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expectFollowing(page);
     await expectMapTurnsTo(page, 330);
   });
 }

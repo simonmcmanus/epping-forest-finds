@@ -189,7 +189,8 @@ for (const [label, location, inForest] of [
         const after = await readZoom(page);
         expectSameFit(after, nearbyFit);
         expect(after.minutes).toBe(start.minutes);
-        await expect(page.locator("#recentreMapButton")).toBeHidden();
+        if (inForest) await expectFollowing(page);
+        else await expect(page.locator("#recentreMapButton")).toBeHidden();
       });
       await toCommunity(page);
       await test.step("going Back from Community after a zoom restores the Nearby framing", async () => {
@@ -198,7 +199,8 @@ for (const [label, location, inForest] of [
         await waitForUiToSettle(page);
         await expect.poll(() => readPinsAndGestures(page)).toMatchObject({ gestureLive: false, grouping: false, pinch: false });
         await waitForCameraIdle(page);
-        await expect(page.locator("#recentreMapButton")).toBeHidden();
+        if (inForest) await expectFollowing(page);
+        else await expect(page.locator("#recentreMapButton")).toBeHidden();
         expectSameFit(await readZoom(page), nearbyFit);
       });
       await toCommunity(page);
@@ -385,6 +387,13 @@ async function dragNearbyMap(page, dx, dy) {
   await wheelCanvas(page, -300, true);
 }
 
+// At home the pointer button stays on the map, pressed while the map follows the reader.
+async function expectFollowing(page) {
+  const button = page.locator("#recentreMapButton");
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+}
+
 const userScreenPoint = (page) => page.evaluate(() => {
   // worldToScreen is in canvas pixels (CSS pixels times the pixel ratio); the rect is CSS pixels.
   const point = worldToScreen(state.userLocation.point);
@@ -418,7 +427,7 @@ async function backToNearby(page) {
   await page.click("#nearbyToggle");
   await waitForUiToSettle(page);
   await waitForCameraIdle(page);
-  await expect(page.locator("#recentreMapButton")).toBeHidden();
+  await expectFollowing(page);
 }
 
 // The camera as two samples a few frames apart: a screen that has landed does not move again.
@@ -459,7 +468,7 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
       await page.click("#nearbyToggle");
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
-      await expect(page.locator("#recentreMapButton")).toBeHidden();
+      await expectFollowing(page);
     }
   });
 
@@ -562,7 +571,7 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
       await page.goBack();
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
-      await expect(page.locator("#recentreMapButton")).toBeHidden();
+      await expectFollowing(page);
       expect(await page.evaluate(() => state.freePan)).toBe(false);
       expect(await readPinsAndGestures(page)).toMatchObject({ gestureLive: false, pinch: false });
       expectSameFit(await readZoom(page), nearbyFit);
@@ -576,7 +585,7 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
       await expectNoSecondMove(page);
       // Closing the dialog changes nothing about the pan: the way back is still on offer, or the user is framed.
       const stillPanned = await page.evaluate(() => state.freePan);
-      await expect(page.locator("#recentreMapButton")).toBeVisible({ visible: stillPanned });
+      await expect(page.locator("#recentreMapButton")).toHaveAttribute("aria-pressed", String(!stillPanned));
     });
   });
 });
@@ -751,7 +760,7 @@ test.describe("Leaving Settings after a radius change", () => {
         return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
       });
       expectSameFit(first, nearbyFit);
-      await expect(page.locator("#recentreMapButton")).toBeHidden();
+      await expectFollowing(page);
     });
   });
 

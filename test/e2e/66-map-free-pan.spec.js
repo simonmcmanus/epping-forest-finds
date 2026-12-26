@@ -23,6 +23,13 @@ const userOnScreen = (page) => page.evaluate(() => {
 
 // Presses on the map, drags by (dx, dy) in CSS pixels and lets go.
 // Each move redraws the map, so a caller on a heavy view can pass fewer steps.
+// At home the pointer button stays on the map, pressed while the map follows the reader.
+async function expectFollowing(page) {
+  const button = page.locator("#recentreMapButton");
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+}
+
 async function dragMap(page, box, dx, dy, { release = true, steps = 8 } = {}) {
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
   await page.mouse.move(from.x, from.y);
@@ -94,11 +101,11 @@ test.describe("Free pan, staying put and the way back", () => {
     expect(after.rotation, "the map keeps the heading it was explored at").toBeCloseTo(rotationBefore, 3);
   });
 
-  test("a drag shows the recentre button, and using it eases back and hides it", async ({ page }) => {
+  test("a drag releases the pointer button, and using it eases back to following", async ({ page }) => {
     const box = await openNearby(page);
     const anchor = await userOnScreen(page);
     const button = page.getByRole("button", { name: "Recentre map" });
-    await expect(button).toBeHidden();
+    await expectFollowing(page);
 
     await dragMap(page, box, 150, 100);
     await expect(button).toBeVisible();
@@ -113,7 +120,7 @@ test.describe("Free pan, staying put and the way back", () => {
     // Only the ring's drawing fades while the map is panned away.
 
     await button.click();
-    await expect(button).toBeHidden();
+    await expectFollowing(page);
     await expect.poll(async () => {
       const now = await userOnScreen(page);
       return Math.hypot(now.x - anchor.x, now.y - anchor.y);
@@ -297,7 +304,7 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await tapCanvasPoint(page, found.target, { alreadyClient: true });
     await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).toBe(found.target.type);
     expect(await page.evaluate(() => ({ anchor: state.nearbyAnchor, free: state.freePan }))).toEqual({ anchor: null, free: false });
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expectFollowing(page);
   });
 
   test("tapping open ground, or opening a screen, ends free pan", async ({ page }) => {
@@ -307,7 +314,7 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await page.evaluate(() => { focusNearbyOnMapPoint(unprojectPoint(screenToWorld(40, 200)), screenToWorld(40, 200)); });
     await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expectFollowing(page);
     await dragMap(page, box, -200, 50);
     await waitForPanSettled(page);
     await page.locator("#settingsToggle").click();
@@ -346,7 +353,7 @@ test.describe("Free pan, a release that never arrives", () => {
 
     await page.getByRole("button", { name: "Recentre map" }).click();
 
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expectFollowing(page);
     await expect.poll(async () => {
       const at = await userOnScreen(page);
       return Math.hypot(at.x - anchor.x, at.y - anchor.y);
@@ -360,7 +367,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.25);
     await waitForFrames(page, 6);
     expect(await page.evaluate(() => ({ free: state.freePan, panPause: _markerPauseSources.has("pan") }))).toEqual({ free: false, panPause: false });
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expectFollowing(page);
   });
 
   test("a drag, and a second one, keep the pins on screen while the map moves and settle on their own new area", async ({ page }) => {
@@ -494,15 +501,16 @@ test.describe("Free pan, repeated drags and the way out", () => {
     }), "the place is inside the visible map").toBe(true);
   });
 
-  test("the recentre button hands focus to the map for a keyboard user, and has a tooltip and clear space", async ({ page }) => {
+  test("the recentre button keeps keyboard focus, and has a tooltip and clear space", async ({ page }) => {
     const box = await openNearby(page);
     await dragMap(page, box, -150, 60);
     const button = page.getByRole("button", { name: "Recentre map" });
     await button.focus();
     await page.keyboard.press("Enter");
-    await expect(button).toBeHidden();
-    expect(await page.evaluate(() => document.activeElement && document.activeElement !== document.body && document.activeElement.id)).toBe("mapCanvas");
+    await expectFollowing(page);
+    await expect(button).toBeFocused();
     // The map has a role and a name to announce, and a focus ring that lies inside the clipped stage.
+    await page.evaluate(() => els.canvas.focus({ focusVisible: true }));
     await expect(page.getByRole("img", { name: /Interactive map/ })).toHaveAttribute("id", "mapCanvas");
     const ring = await page.evaluate(() => {
       const style = getComputedStyle(els.canvas);
@@ -896,6 +904,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
       const out = [];
       let phase = 0;
       let frame = 0;
+      let downAt = 0;
       const read = () => { const user = worldToScreen(state.userLocation.point); return { scale: state.viewport.scale, x: user.x, y: user.y }; };
       const tick = () => {
         frame += 1;
@@ -907,9 +916,10 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
           send("pointerdown", 6502, 40);
           send("pointermove", 6502, 42);
           send("pointermove", 6501, -42);
-        } else if (phase === 1) {
+          downAt = frame;
+        } else if (phase === 1 && frame - downAt >= 20) {
           phase = 2;
-          // Let go well inside the blend.
+          // Let go inside the blend, but after longer than a two-finger tap (which zooms out) lasts.
           send("pointerup", 6502, 42);
           send("pointerup", 6501, -42);
         }
@@ -2189,12 +2199,12 @@ test.describe("Free pan on a selected place", () => {
         || mine.y + mine.height <= theirs.y || mine.y >= theirs.y + theirs.height;
       expect(apart, `the button does not overlap ${selector}`).toBe(true);
     }
-    // From the keyboard it works and hands focus to the map.
+    // From the keyboard it works, and stays focused as the pressed pointer button.
     await recentre(page).focus();
     await expect(recentre(page)).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(recentre(page)).toBeHidden();
-    await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mapCanvas");
+    await expectFollowing(page);
+    await expect(page.locator("#recentreMapButton")).toBeFocused();
     await dragMap(page, box, -140, -90);
     // Back on Nearby, a pan offers the round Recentre map icon again, with no text.
     await page.evaluate(() => goToInitialView());
@@ -3482,10 +3492,14 @@ test.describe("A finger whose release was lost", () => {
     });
   }
 
-  test("the next tap still moves the browse point", async ({ page }) => {
+  test("the next double tap still zooms in", async ({ page }) => {
     await openNearby(page);
     await touches(page, [["pointerdown", 7001, true, 30, 0]]);
-    await touches(page, [["pointerdown", 7003, true, -150, -20], ["pointerup", 7003, true, -150, -20]]);
-    await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor || state.selected))).toBe(true);
+    const scale = await page.evaluate(() => state.viewport.scale);
+    await touches(page, [
+      ["pointerdown", 7003, true, -150, -20], ["pointerup", 7003, true, -150, -20],
+      ["pointerdown", 7004, true, -150, -20], ["pointerup", 7004, true, -150, -20],
+    ]);
+    await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(scale * 1.5);
   });
 });
