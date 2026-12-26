@@ -569,6 +569,7 @@ const state = {
   routingGraph: null,
   routingGraphReady: false,
   routingGraphBuilding: false,
+  routingGraphStale: false,
   selectedRouteCache: null,
   overviewOutsideRadiusFallback: false,
   clusterZoomed: false,
@@ -12591,6 +12592,7 @@ function updateSelectedDetailFields() {
   // Paths and roads still on their way: the figure would be the straight line presented as a route.
   if (distancePill && !arrived && walkRoutePendingNow(item)) {
     if (!distancePill.querySelector(".walk-chip--route-pending")) distancePill.innerHTML = walkRoutePendingHtml();
+    distancePill._liveFigure = null; // the next figure is written, even one shown before
     updateCowTimeAgoField();
     return;
   }

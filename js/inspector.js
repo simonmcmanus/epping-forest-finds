@@ -3393,10 +3393,13 @@ function walkChipPendingHtml() {
 }
 
 // The route is asked for before the paths and roads (or the graph built from them) are in: any figure would be the
-// crow-flies line dressed as a walk. Say what is happening until the graph is ready (ensureRoutingGraph, js/loader.js).
+// crow-flies line dressed as a walk. Say what is happening until the graph is ready (ensureRoutingGraph, js/loader.js),
+// and, where no route is found, until the graph has both of them: "No walking route" is not yet known.
 const WALK_ROUTE_PENDING_TEXT = "Working out the walking route\u2026";
 function walkRoutePendingNow(target) {
-  return Boolean(target && target.point && !state.routingGraphReady && canGuideToPlaces() && hasRealLocation());
+  if (!target || !target.point || !canGuideToPlaces() || !hasRealLocation()) return false;
+  if (!state.routingGraphReady) return true;
+  return Boolean(state.routingGraph) && routingGraphIncomplete() && selectedRouteIsFallback(target);
 }
 function walkRoutePendingHtml() {
   return `<span class="walk-chip walk-chip--pending walk-chip--route-pending" role="status"><span class="walk-chip-spinner" aria-hidden="true"></span><span class="walk-chip-values">${escapeHtml(WALK_ROUTE_PENDING_TEXT)}</span></span>`;
