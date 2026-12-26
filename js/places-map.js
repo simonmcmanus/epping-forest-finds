@@ -964,6 +964,8 @@ function placesMapRemove() {
   placesMapKeep(false);
   s.move += 1;
   map.destroy();
+  forgetCrowd();
+  Object.assign(s, { whole: null, painted: [] });
   placesMapMark("hidden");
 }
 
