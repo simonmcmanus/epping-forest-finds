@@ -5257,12 +5257,14 @@ test.describe("The seams between the towns", () => {
     await page.mouse.move(page.viewportSize().width - 100, 40);
     await page.waitForFunction(() => placesMap3d.map.state.towns.every((town) => Math.abs(town.y) < 0.001) && !placesMap3d.map.state.moving);
     await startDrawing(page);
-    await page.waitForTimeout(1500);
+    // Until a frame has been drawn there is no line there at all.
     for (const [what, line] of Object.entries({ road, grass })) {
-      const seen = await colours(page, line);
-      const wide = darkest(seen);
-      expect(wide, `${what}: ${seen.map(String).join(" ")}`).toBeGreaterThan(0);
-      expect(wide, `${what}: ${seen.map(String).join(" ")}`).toBeLessThanOrEqual(3);
+      await expect(async () => {
+        const seen = await colours(page, line);
+        const wide = darkest(seen);
+        expect(wide, `${what}: ${seen.map(String).join(" ")}`).toBeGreaterThan(0);
+        expect(wide, `${what}: ${seen.map(String).join(" ")}`).toBeLessThanOrEqual(3);
+      }).toPass({ timeout: 15000 });
     }
   });
 });
@@ -6509,9 +6511,12 @@ test.describe("Small repairs to the 3D Places map", () => {
       const picture = page.waitForRequest(/\/places-map\/still\/(land|forest)-/);
       await open(page, "/nearby");
       await picture;
-      await page.waitForTimeout(1500);
-      expect(asked.some((url) => ENGINE.test(url))).toBe(true);
-      expect(asked.some((url) => /places-map\/(ground|trees|cows)|still\/town-/.test(url))).toBe(fetched);
+      const ahead = () => asked.some((url) => /places-map\/(ground|trees|cows)|still\/town-/.test(url));
+      await expect.poll(() => asked.some((url) => ENGINE.test(url))).toBe(true);
+      // That nothing is fetched can only be seen by giving it the time to be.
+      if (fetched) await expect.poll(ahead).toBe(true);
+      else await page.waitForTimeout(1500);
+      expect(ahead()).toBe(fetched);
     });
   }
 
@@ -7712,7 +7717,8 @@ test.describe("The reader is one blue, on the map and off it", () => {
     test(`the arrow towards You is the blue of the dot on the flat town, ${theme}`, async ({ page }) => {
       await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
       await open(page, "/places/loughton/", { force: false });
-      await page.waitForTimeout(2000);
+      await expect(page.locator("#loadingOverlay")).toBeHidden();
+      await waitForUiToSettle(page);
       // They stand on a bare part of the town, where no pin lies over their dot.
       const at = [215, 128];
       await page.evaluate(([x, y]) => {
@@ -7725,13 +7731,14 @@ test.describe("The reader is one blue, on the map and off it", () => {
         applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: lat, longitude: lon } }, { preserveSelection: true });
         requestDraw();
       }, at);
-      await page.waitForTimeout(2000);
-      const dot = await drawnAbout(page, at, 40);
+      let dot;
+      await expect.poll(async () => (dot = await drawnAbout(page, at, 40)).filter(([r, , b]) => b - r > 100).length, { message: "the blue dot is drawn" }).toBeGreaterThan(5);
       await put(page, 0.2);
-      await page.waitForTimeout(2000);
-      const arrow = await arrowColour(page);
-      expect(arrow[2] - arrow[0], "the arrow is blue").toBeGreaterThan(100);
-      expect(dot.filter((pixel) => apart(pixel, arrow) < 20).length, `pixels of the arrow's colour ${arrow} on the dot`).toBeGreaterThan(5);
+      await expect(async () => {
+        const arrow = await arrowColour(page);
+        expect(arrow[2] - arrow[0], "the arrow is blue").toBeGreaterThan(100);
+        expect(dot.filter((pixel) => apart(pixel, arrow) < 20).length, `pixels of the arrow's colour ${arrow} on the dot`).toBeGreaterThan(5);
+      }).toPass({ timeout: 10000 });
     });
   }
 });
@@ -8425,5 +8432,56 @@ test.describe("The 3D Places map's work for each frame", () => {
     const drawn = await buildingsDrawn(page);
     expect(drawn).toBeGreaterThanOrEqual(onScreen);
     expect(drawn).toBeLessThan(there - 3);
+  });
+
+  // three.js says on the console when the graphics card will not have a shader: what it draws is then missing.
+  for (const theme of ["light", "dark"]) {
+    test(`every shader of the forest and of a town compiles, far off and close to, ${theme}`, async ({ page }) => {
+      const broken = [];
+      page.on("console", (message) => { if (/Shader Error|WebGLProgram|not compiled|not linked/i.test(message.text())) broken.push(message.text().slice(0, 400)); });
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+      await openReal(page, "/places/", { drawn: true });
+      // Loughton has painted pubs and churches of its own.
+      await chooseReal(page, "loughton");
+      // Its large buildings come with its streets, and are a shader of their own.
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.streets.find((town) => town.slug === "loughton")?.there), { timeout: 20000 }).toBeGreaterThan(0.99);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.spots().filter((spot) => spot.id.startsWith("pub-") && spot.seen).length)).toBeGreaterThan(0);
+      const [x, y, w, h] = await page.evaluate(clearPart);
+      await comeIn(page, [x + w / 2, y + h / 2], 8);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving), { timeout: 20000 }).toBe(false);
+      // A frame has been asked for and drawn since.
+      await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+      expect(broken).toEqual([]);
+    });
+  }
+
+  test("a stop's ring goes when another bus is picked", async ({ page }) => {
+    await answerBuses(page);
+    await openReal(page, "/places/loughton/");
+    await page.evaluate((stops) => placesMap3d.map.buses(stops.map((stop, i) => ({ id: `LX${i + 1}`, line: "20", stop, seconds: 60, way: 0 }))), ["150042005006", "150042005010"]);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.pickBus("20:LX1"))).toBe(true);
+    const ringed = () => page.evaluate(() => placesMap3d.map.state.ringed);
+    expect(await page.evaluate(() => {
+      const stop = placesMap3d.map.busStops("20", ["150042005006"], 0).find((one) => one.town === "loughton");
+      return placesMap3d.map.toStop(stop.at, "loughton");
+    })).toBe(true);
+    expect(await ringed()).toBe("loughton");
+    expect(await page.evaluate(() => placesMap3d.map.pickBus("20:LX2"))).toBe(true);
+    expect(await ringed()).toBe(null);
+  });
+
+  test("the cliff that did not come is asked for again each time the signal comes back, until it has", async ({ page }) => {
+    let asked = 0;
+    await page.route(/\/places-map\/.*cliff/, (route) => { asked += 1; return route.abort(); });
+    await openReal(page, "/places/");
+    for (let back = 0; back < 2; back += 1) {
+      const before = asked;
+      await expect.poll(async () => {
+        await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        return asked;
+      }).toBeGreaterThan(before);
+      // The one asked for has failed before the signal comes back again.
+      await page.waitForLoadState("networkidle");
+    }
   });
 });
