@@ -273,7 +273,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     shut: L({ map: dim, along: 'x' }),
     plain: L({ vertexColors: true }),
   };
-  const bridges = bridgeMaterial();
+  const bridgeWalls = bridgeMaterial();
+  const decks = [];
   let seen = [1, 1, 0];
   await turn();
   const pieces = [];
@@ -366,6 +367,23 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
           }
       }
   }
+  /* the land's material, but for the flattening of all that stands on the land's own shape: a deck stands above it */
+  const worn = (top, turf) => {
+    if (top.userData.turf !== turf) {
+      const m = turf.clone();
+      m.onBeforeCompile = (s, R) => {
+        turf.onBeforeCompile(s, R);
+        s.vertexShader = s.vertexShader.replace('transformed.y*=lip.x;', '');
+      };
+      m.customProgramCacheKey = () => 'deck';
+      top.userData.turf = turf;
+      top.material = m;
+    }
+    /* what changes of the land's as the town comes and goes, or a finer painting of it comes */
+    top.material.map = turf.map;
+    top.material.color.copy(turf.color);
+    top.material.emissive.copy(turf.emissive);
+  };
   return {
     textures: [bed, brick, dim],
     /* one town's railway, or with no town the viaducts between them */
@@ -390,13 +408,19 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       }
       const deck = town && bridgeShape(W, CROSSINGS.filter((c) => W.townOf([c.x, c.y]) === town));
       if (deck) {
-        const q = new T.Mesh(deck, bridges.material);
+        const walls = new T.Mesh(deck.walls, bridgeWalls);
         /* over the track, which is laid on the land without depth of its own */
-        q.renderOrder = 2;
-        q.frustumCulled = false;
-        q.visible = false;
-        groups[town.i].add(q);
-        pieces.push(q);
+        walls.renderOrder = 2;
+        /* the road on the decks, painted as the land is */
+        const top = new T.Mesh(deck.top);
+        top.receiveShadow = true;
+        for (const q of [top, walls]) {
+          q.frustumCulled = false;
+          q.visible = false;
+          groups[town.i].add(q);
+          pieces.push(q);
+        }
+        decks.push({ town, top, place: deck.place });
       }
     },
     /* how high a bus at [x, y] stands on a bridge, or null under one */
@@ -411,17 +435,23 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         overBridge([c], c.x, c.y, ...seen) || 0,
       ]),
     fade(v) {
-      M.track.opacity = bridges.material.opacity = v;
+      M.track.opacity = bridgeWalls.opacity = v;
     },
     /* the share of its full width that it has, seen from here, and how much of it is drawn as on a map */
     narrow(v, afar, big = v, ppu = 1) {
       slim.value = v;
       mapped.value = afar;
       seen = [v, big, afar];
-      bridges.set(v, big, ppu, afar);
+      for (const d of decks) d.place(v, big, ppu, afar);
     },
     show(on) {
       for (const q of pieces) q.visible = on;
+      /* a deck wears its town's own painting, once that land is made */
+      for (const { town, top } of decks) {
+        const turf = town.mesh?.material[0];
+        if (!turf) top.visible = false;
+        else worn(top, turf);
+      }
     },
   };
 }
