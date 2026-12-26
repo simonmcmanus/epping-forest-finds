@@ -229,6 +229,27 @@ test.describe("signing in from the native app", () => {
     expect(await stateOf(page)).not.toBe(first);
   });
 
+  for (const [name, end] of [
+    ["cancelling", (page) => page.locator("#settingsAccountBody [data-action='native-signin-cancel']").click()],
+    ["failing", async (page) => page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?error=failed&state=${state}`), await stateOf(page))],
+  ]) {
+    test(`${name} sign-in from Settings does not announce "Signed out" to someone who never signed in`, async ({ page }) => {
+      await open(page, "/settings");
+      await page.locator("#settingsAccountBody [data-action='native-signin']").click();
+      await expect(page.locator("#settingsAccountBody [data-action='native-signin-cancel']")).toBeFocused();
+      await end(page);
+      await expect(page.locator("#settingsSignIn")).toBeFocused();
+      await expect(page.locator("#settingsAccountStatus")).toHaveText("");
+    });
+  }
+
+  test("signing out from Settings announces it", async ({ page }) => {
+    await open(page, "/settings", { stored: ACCOUNT });
+    await page.locator("#settingsSignOut").click();
+    await expect(page.locator("#settingsSignIn")).toBeFocused();
+    await expect(page.locator("#settingsAccountStatus")).toHaveText("Signed out");
+  });
+
   test("offline, sign-in says so and opens nothing", async ({ page }) => {
     await open(page, "/community");
     await goOffline(page);
@@ -447,6 +468,19 @@ test.describe("signing in from the native app", () => {
     await expect(page.locator("#inspectorType")).not.toContainText("Signed in as");
     await expect(page.locator(".community-contributions")).toBeVisible();
     expect(await page.evaluate(() => "ff-native-session-v1" in window.__native.secure)).toBe(false);
+  });
+
+  test("signing in and out from Settings by keyboard keeps the focus on the account control and says who is signed in", async ({ page }) => {
+    await open(page, "/settings");
+    await page.locator("#settingsSignIn").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#settingsAccountBody")).toContainText("Signing in…");
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect(page.locator("#settingsSignOut")).toBeFocused();
+    await expect(page.locator("#settingsAccountStatus")).toHaveText("Signed in as Sam Walker");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#settingsSignIn")).toBeFocused();
+    await expect(page.locator("#settingsAccountStatus")).toHaveText("Signed out");
   });
 
   test("Settings signs in and out the same way, with no merge", async ({ page }) => {

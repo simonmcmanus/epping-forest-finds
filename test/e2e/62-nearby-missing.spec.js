@@ -232,7 +232,8 @@ test.describe("Nearby: something missing from here", () => {
     await waitForFrames(page, 20);
     expect(community).toHaveLength(1);
     expect(sent).toHaveLength(0);
-    await expect(page.getByRole("button", { name: "Send report" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Send report" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   });
 
   test("a Tree report without an accurate fix sends nothing and says what to do", async ({ page, context }) => {
@@ -562,40 +563,33 @@ test.describe("Nearby: something missing from here", () => {
     expect(await overflow()).toBe(before);
   });
 
-  test("a second press after a successful send files nothing more and Cancel reads Close", async ({ page }) => {
+  test("after a successful send there is nothing left to press twice: the form gives way to Done", async ({ page }) => {
     const sent = await captureReports(page);
     await setup(page);
     await toggle(page).click();
     await pickPlace(page);
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
-    await expect(page.getByRole("button", { name: "Send report" })).toBeDisabled();
-    await page.getByRole("button", { name: "Send report" }).click({ force: true });
+    await expect(page.getByRole("button", { name: "Send report" })).toHaveCount(0);
     await waitForFrames(page, 20);
     await expect.poll(() => sent.length).toBe(1);
+    await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
   });
 
-  test("Tab and Shift+Tab stay inside the report after a send, when Send is disabled and Cancel is hidden", async ({ page }) => {
+  test("Tab and Shift+Tab stay inside the report after a send", async ({ page }) => {
     await captureReports(page);
     await setup(page);
     await toggle(page).click();
     await pickPlace(page);
     await page.getByRole("button", { name: "Send report" }).click();
-    await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
-    await expect(page.getByRole("button", { name: "Send report" })).toBeDisabled();
-    const where = () => page.evaluate(() => {
-      const a = document.activeElement;
-      const r = a && a.getBoundingClientRect();
-      return { inside: !!(a && a.closest(".nearby-missing-overlay")), visible: !!(a && r.width > 0 && r.height > 0 && !a.closest("[hidden]")) };
-    });
-    await page.locator(".nearby-missing .report-textarea").focus();
+    const done = page.getByRole("button", { name: "Done" });
+    await expect(done).toBeFocused();
+    const close = page.getByRole("dialog").getByRole("button", { name: "Close" }).first();
     await page.keyboard.press("Tab");
-    expect(await where()).toEqual({ inside: true, visible: true });
-    await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().focus();
+    await expect(close).toBeFocused();
     await page.keyboard.press("Shift+Tab");
-    expect(await where()).toEqual({ inside: true, visible: true });
-    await expect(page.getByRole("dialog").getByRole("button", { name: "Close" }).first()).not.toBeFocused();
+    await expect(done).toBeFocused();
   });
 
   test("a walker can close the form after a send and report a second missing item", async ({ page }) => {
