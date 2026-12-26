@@ -8245,7 +8245,7 @@ test.describe("The 3D Places map's still picture and warm-up", () => {
 test.describe("The panel for a bus or a stop", () => {
   const STOP = { kind: "stop", stop: "150042005010", name: "Colebrook Lane" };
   // `answer` is what TfL says each time it is asked: arrivals, "fail" or "never".
-  async function openPanels(page, { answer, clock = false, path = "/places/", motion = false }) {
+  async function openPanels(page, { answer, clock = false, path = "/places/", motion = false, force = true }) {
     const tfl = { answer };
     if (clock) await page.clock.install();
     await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
@@ -8255,7 +8255,7 @@ test.describe("The panel for a bus or a stop", () => {
       if (tfl.answer === "fail") return route.fulfill({ status: 500, headers, body: "" });
       return route.fulfill({ headers, json: tfl.answer() });
     });
-    await open(page, path, { motion });
+    await open(page, path, { motion, force });
     await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
     return tfl;
   }
@@ -8567,6 +8567,22 @@ test.describe("The panel for a bus or a stop", () => {
     await panel(page).getByRole("button", { name: "Close" }).press("Enter");
     await expect(panel(page)).toHaveCount(0);
     expect(await scrolled(page)).toBe(before);
+  });
+
+  test("a tap on the 2D map closes an open panel at once, and a drag of it does not @desktop", async ({ page }) => {
+    await openPanels(page, { answer: buses, path: "/nearby", force: false });
+    await openStop(page);
+    await expect(panel(page)).toBeVisible();
+    const { x, y } = onTheMap(page);
+    expect(await elementAt(page, { x, y })).toBe("mapCanvas");
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + 40, { steps: 5 });
+    await page.mouse.up();
+    await expect(panel(page)).toBeVisible();
+    await page.mouse.click(x, y);
+    // Counted at once: the panel's own once-a-second look would be too late.
+    expect(await panel(page).count()).toBe(0);
   });
   });
 
