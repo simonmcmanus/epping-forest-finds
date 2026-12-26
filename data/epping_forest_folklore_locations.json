@@ -12235,10 +12235,9 @@
         "All Saints Church",
         "All Saints Church, Woodford Wells"
       ],
-      "type": "church / local history",
+      "type": "historic building / local history",
       "area": "Inmans Row, Woodford Wells",
       "category": [
-        "church history",
         "historic building",
         "architecture",
         "local history",
@@ -12252,7 +12251,7 @@
       "location_precision": "osm_building_point",
       "address": "Inmans Row, Woodford Green IG8 0NH",
       "coordinate_source": "https://www.openstreetmap.org/way/240484337",
-      "story": "All Saints opened in 1874, the year Winston Churchill was born. We know of no link between him and the church: the year is the coincidence. It was designed by F. E. C. Streatfeild and was listed Grade II in 1979.",
+      "story": "All Saints opened in 1874, the year Winston Churchill was born. We know of no link between him and the church: only the year is shared. It was designed by F. E. C. Streatfeild and was listed Grade II in 1979.",
       "notes": "Linked by osm_id to OpenStreetMap way/240484337, so the map shows one place.",
       "confidence": "high",
       "sources": [
