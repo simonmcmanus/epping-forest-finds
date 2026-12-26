@@ -125,6 +125,11 @@ test("every town the app lists has land on the 3D Places map", () => {
   assert.deepEqual([...context.api.landed()].sort(), towns.sort());
 });
 
+test("the trees from close to have the layout of those that they take the place of, so none is cut through", () => {
+  const [far, near] = ["", "close/"].map((size) => webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${size}trees.webp`))));
+  assert.deepEqual([near.width, near.height], [far.width * 2, far.height * 2]);
+});
+
 test("a landmark is on the map once both its pictures are there and left out until then, and each opens a page the app has", async () => {
   const { LANDMARKS, MARKS } = await engine("monuments.js");
   const painted = ({ id }) => ["", "close/"].every((size) => fs.existsSync(path.join(ROOT, `data/places-map/${size}${id}.webp`)));

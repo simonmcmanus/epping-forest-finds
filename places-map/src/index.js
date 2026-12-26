@@ -3,6 +3,7 @@
    app's own map, and can stand over that as clear glass. The app side is js/places-map.js; spec/spec-data-rendering.md says how the two fit together. */
 import * as T from 'three';
 import LAYOUT from 'places-map:layout';
+import { stopsOf } from './buses.js';
 import { MARKS } from './monuments.js';
 import { start } from './map.js';
 import { hosted, storyApi } from 'places-map:story';
@@ -393,6 +394,14 @@ export async function create(given) {
       touched();
     },
     hit: (x, y) => map.hit(x, y),
+    /* the panel for a bus or a stop of its way (js/transit.js) */
+    busStops: (line, stops, way) => stopsOf(line, stops, way),
+    pickBus: (key) => map.pickBus(key),
+    toStop(at, slug) {
+      const is = map.toStop(at, slug);
+      if (is) touched();
+      return is;
+    },
     /* the town whose row in the app's list the mouse or the keyboard is on rises as it does under the mouse, until null */
     named(slug) {
       if (!dead) map.named(slug);

@@ -10,15 +10,32 @@
   // A prediction older than this says nothing about where a train is now.
   const STALE_S = 120;
 
-  // [{ id, station, seconds, east }]: for each train the next station it is due at, and in how many seconds. `east` is
-  // undefined where the platform does not say.
+  // A phone's clock may be minutes out, so the age of a prediction is measured by the server's: how far that is from the
+  // phone's is kept for each answer as it arrives.
+  const clocks = new WeakMap();
+  // The answer's Date header says it, with its Age where a cache held it. Without one (TfL does not let a browser read it)
+  // the newest prediction in the answer stands for the time it was given.
+  function keepClock(answer, headers, receivedAt) {
+    const header = (name) => (headers && headers.get(name)) || "";
+    let said = Date.parse(header("date")) + (Number(header("age")) || 0) * 1000;
+    if (!Number.isFinite(said) && Array.isArray(answer)) {
+      said = answer.reduce((newest, item) => Math.max(newest, Date.parse(item && item.timestamp) || -Infinity), -Infinity);
+    }
+    if (Number.isFinite(said)) clocks.set(answer, said - receivedAt);
+  }
+  // What the server's clock says when the phone's says `now`, going by this answer.
+  const serverNow = (answer, now = Date.now()) => now + (clocks.get(answer) || 0);
+
+  // [{ id, station, seconds, east, location }]: for each train the next station it is due at, and in how many seconds.
+  // `east` is undefined where the platform does not say; `location` is TfL's words for where the train is now.
   function estimate(arrivals, now) {
     if (!Array.isArray(arrivals)) return [];
+    const at = serverNow(arrivals, now);
     const next = new Map();
     for (const item of arrivals) {
-      const { vehicleId, stationName, timeToStation, platformName, timestamp } = item || {};
+      const { vehicleId, stationName, timeToStation, platformName, timestamp, currentLocation } = item || {};
       if (!vehicleId || typeof stationName !== "string" || !Number.isFinite(timeToStation)) continue;
-      const age = Math.max(0, (now - Date.parse(timestamp)) / 1000) || 0;
+      const age = Math.max(0, (at - Date.parse(timestamp)) / 1000) || 0;
       if (age > STALE_S) continue;
       const seconds = Math.max(0, timeToStation - age);
       const had = next.get(vehicleId);
@@ -29,18 +46,21 @@
         station: stationName.replace(/ Underground Station$/, ""),
         seconds,
         east: way ? way[1].toLowerCase() === "east" : undefined,
+        location: typeof currentLocation === "string" ? currentLocation : "",
       });
     }
     return [...next.values()];
   }
 
   // The arrivals, or null however it fails. Nothing about the reader goes with the request: no cookies and no page address.
-  async function fetchArrivals(url, { fetch, signal }) {
+  async function fetchArrivals(url, { fetch, signal, now = () => Date.now() }) {
     try {
       const response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
       if (!response.ok) return null;
       const arrivals = await response.json();
-      return Array.isArray(arrivals) ? arrivals : null;
+      if (!Array.isArray(arrivals)) return null;
+      keepClock(arrivals, response.headers, now());
+      return arrivals;
     } catch {
       return null;
     }
@@ -95,7 +115,7 @@
       round = mine;
       const at = now();
       const late = setTimeout(() => mine.abort(), GIVE_UP_MS);
-      const arrivals = await fetchArrivals(url, { fetch, signal: mine.signal });
+      const arrivals = await fetchArrivals(url, { fetch, signal: mine.signal, now });
       clearTimeout(late);
       if (round !== mine) return;
       last = { at, arrivals };
@@ -143,7 +163,7 @@
     };
   }
 
-  const api = { estimate, fetchArrivals, fetchCentralArrivals, poller };
+  const api = { estimate, fetchArrivals, fetchCentralArrivals, poller, keepClock, serverNow };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.TflLiveTrains = api;
 })(typeof window !== "undefined" ? window : globalThis);

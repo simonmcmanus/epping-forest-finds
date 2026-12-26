@@ -1,0 +1,296 @@
+// Epping Forest Finds — the panel for a bus, a bus stop or a train, and the departure times that count down
+// (spec/spec-data-rendering.md, "Bus, stop and train panel"). It asks TfL nothing itself: the pollers of
+// js/tfl-live-buses.js and js/tfl-live-trains.js, run by js/places-map.js, hold what was last answered, and each second
+// this works out from it how long is left.
+//
+// A classic script loaded after js/tfl-live-buses.js and before js/places-map.js (see app.html).
+(function (root) {
+  // A prediction older than this says nothing (as in js/tfl-live-trains.js).
+  const STALE_S = 120;
+  // It was due this long ago: it has gone.
+  const GONE_S = -30;
+  const DUE_S = 30;
+  const TICK_MS = 1000;
+  const REFRESH_MS = 60000;
+
+  // Ages are measured by TfL's clock, not the phone's (js/tfl-live-trains.js).
+  const serverNow = (answer, now) => (root.TflLiveTrains || require("./tfl-live-trains.js")).serverNow(answer, now);
+  const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const station = (name) => String(name || "").replace(/ (Underground|Rail) Station$/, "");
+
+  // What a departures row says when `seconds` are left.
+  function when(seconds) {
+    const due = seconds <= DUE_S;
+    return { due, time: due ? "Due" : `${Math.round(seconds / 60)} min` };
+  }
+
+  // TfL's arrivals that still say something, each with the seconds it has left now, soonest first.
+  function coming(arrivals, now, keep) {
+    if (!Array.isArray(arrivals)) return [];
+    const at = serverNow(arrivals, now);
+    return arrivals.flatMap((item) => {
+      if (!item || !Number.isFinite(item.timeToStation) || !keep(item)) return [];
+      const age = Math.max(0, (at - Date.parse(item.timestamp)) / 1000) || 0;
+      const seconds = item.timeToStation - age;
+      return age > STALE_S || seconds < GONE_S ? [] : [{ ...item, seconds }];
+    }).sort((a, b) => a.seconds - b.seconds);
+  }
+
+  // `state` says why there may be no rows: "loading" while the first answer is awaited, "unavailable" when there is none.
+  const answered = (arrivals) => (arrivals === undefined ? "loading" : arrivals === null ? "unavailable" : "live");
+
+  // One bus: where it goes and every stop of its way, with the time at those it has still to reach. `route` is the stops of
+  // that way as the map has them ([{ stop, name, town }]), or null without a map, when only TfL's stops to come are listed.
+  function busView(arrivals, { line, id }, route, now) {
+    const mine = coming(arrivals, now, (item) => item.vehicleId === id && item.lineId === line);
+    const times = new Map();
+    for (const item of mine) if (!times.has(item.naptanId)) times.set(item.naptanId, item);
+    const stops = route && route.length
+      ? route
+      : [...times.values()].map((item) => ({ stop: item.naptanId, name: item.stationName, town: null }));
+    const next = stops.findIndex((s) => times.has(s.stop));
+    const rows = stops.map((s, i) => {
+      const item = times.get(s.stop);
+      return {
+        stop: s.stop,
+        name: s.name || item?.stationName || s.stop,
+        town: s.town || null,
+        at: s.at || null,
+        passed: next > 0 && i < next,
+        ...(item ? when(item.seconds) : { due: false, time: "" }),
+      };
+    });
+    const to = mine.find((item) => item.destinationName)?.destinationName || (route && route.length ? rows.at(-1).name : "");
+    const state = answered(arrivals);
+    return { title: `Bus ${line.toUpperCase()}`, sub: to ? `To ${station(to)}` : "", to: station(to), rows, listed: mine.length > 0, state };
+  }
+
+  // A bus stop: the buses due at it, from the routes the map follows.
+  function stopView(arrivals, { stop, name }, now) {
+    const due = coming(arrivals, now, (item) => item.naptanId === stop && item.vehicleId);
+    const rows = due.map((item) => ({
+      line: item.lineId,
+      label: item.lineName || item.lineId.toUpperCase(),
+      id: item.vehicleId,
+      to: station(item.destinationName || item.towards),
+      ...when(item.seconds),
+    }));
+    return { title: name || due[0]?.stationName || "Bus stop", sub: "Bus stop", rows, state: answered(arrivals) };
+  }
+
+  // One Central line train: where it goes and the stations it has still to call at.
+  function trainView(arrivals, { id }, now) {
+    const mine = coming(arrivals, now, (item) => item.vehicleId === id && typeof item.stationName === "string");
+    const seen = new Set();
+    const rows = mine.flatMap((item) => {
+      const name = station(item.stationName);
+      if (seen.has(name)) return [];
+      seen.add(name);
+      return [{ name, ...when(item.seconds) }];
+    });
+    const named = mine.find((item) => item.towards && !/check front/i.test(item.towards))?.towards
+      || mine.find((item) => item.destinationName)?.destinationName;
+    return { title: "Central line", sub: named ? `To ${station(named)}` : "", rows, state: answered(arrivals) };
+  }
+
+  // The departures of a stop's or station's own page (netlify/functions/transport-departures.js), counted down from when
+  // they were answered. `expectedArrival` is the better clock, read against the server's time (`serverTime`), unless that and
+  // the count from the answer are far apart.
+  function boardRows(departures, fetchedAt, now, serverTime = now) {
+    return departures.flatMap((d) => {
+      const passed = (now - fetchedAt) / 1000;
+      const told = Number(d.minutesAway) * 60 - passed;
+      const expected = (Date.parse(d.expected) - serverTime) / 1000;
+      const seconds = Math.abs(expected - told) < STALE_S ? expected : told;
+      if (!Number.isFinite(seconds)) return [{ ...d, time: d.due ? "Due" : `${d.minutesAway} min`, due: Boolean(d.due) }];
+      if (seconds < GONE_S) return [];
+      const due = (Boolean(d.due) && passed < DUE_S) || seconds <= DUE_S;
+      return [{ ...d, due, time: due ? "Due" : `${Math.max(1, Math.round(seconds / 60))} min` }];
+    });
+  }
+
+  // Draws every second while `alive()`, and with `load` fetches again once the last answer is `every` old. Nothing happens
+  // while the page is hidden; on return it is drawn, and fetched if it is old, at once. Returns what stops it.
+  function countdown({
+    draw,
+    load = null,
+    alive,
+    loadedAt,
+    every = REFRESH_MS,
+    now = () => Date.now(),
+    setInterval = (run, ms) => root.setInterval(run, ms),
+    clearInterval = (id) => root.clearInterval(id),
+    document = root.document,
+  }) {
+    if (!alive()) return () => {};
+    let at = loadedAt ?? now();
+    let loading = false;
+    let timer = 0;
+    const stop = () => {
+      clearInterval(timer);
+      timer = 0;
+      document.removeEventListener("visibilitychange", seen);
+    };
+    function tick() {
+      if (!alive()) { stop(); return; }
+      if (document.visibilityState === "hidden") return;
+      draw();
+      if (!load || loading || now() - at < every) return;
+      loading = true;
+      Promise.resolve(load()).catch(() => {}).then(() => {
+        loading = false;
+        at = now();
+        if (timer && alive()) draw();
+      });
+    }
+    function seen() { tick(); }
+    timer = setInterval(tick, TICK_MS);
+    document.addEventListener("visibilitychange", seen);
+    return stop;
+  }
+
+  // --- The panel -------------------------------------------------------------------------------------------------------
+  // It takes the place of the inspector's screen while it is open (css/inspector.css .inspector.is-transit); the screen
+  // under it is left as it is. `host` (js/places-map.js): arrivals(kind), route(view), go(view, row), pick(view),
+  // changed() as it opens and closes, and gone() once the reader is on another screen.
+  let host = null;
+  let panel = null;
+  // What is shown, and what it was opened from.
+  let views = [];
+  let stopTicking = () => {};
+  let drawnHtml = "";
+
+  const current = () => views.at(-1) || null;
+  const isOpen = () => views.length > 0;
+  const same = (a, b) => Boolean(a && b) && a.kind === b.kind && a.id === b.id && a.line === b.line && a.stop === b.stop;
+
+  const NONE = {
+    bus: "This bus is no longer listed.",
+    stop: "No buses due in the next few minutes.",
+    train: "This train is no longer listed.",
+  };
+  const NOTE = {
+    bus: "Live from Transport for London. Times can change.",
+    stop: "Buses on the routes this map follows, live from Transport for London. Times can change.",
+    train: "Live from Transport for London. Times can change.",
+  };
+
+  const time = (row) => `<span class="departure-time${row.due ? " due" : ""}">${escape(row.time)}</span>`;
+  // A row that leads somewhere is a button across the whole of it.
+  const item = (inside, { go = null, passed = false } = {}) =>
+    `<li class="departure-item${go === null ? "" : " has-go"}${passed ? " is-passed" : ""}">${go === null ? inside : `<button class="departure-go" type="button" data-row="${go}">${inside}<span class="town-row-chevron" aria-hidden="true">›</span></button>`}</li>`;
+
+  function bodyHtml(kind, view) {
+    if (!view.rows.length || (kind === "bus" && !view.listed)) {
+      if (view.state === "loading") return `<p class="departures-loading">Loading live times…</p>`;
+      if (view.state === "unavailable") return `<p class="departures-error">Live times are not available right now.</p>`;
+      if (!view.rows.length) return `<p class="departures-empty">${NONE[kind]}</p>`;
+    }
+    const gone = kind === "bus" && !view.listed ? `<p class="departures-empty">${NONE.bus}</p>` : "";
+    const rows = view.rows.map((row, i) => {
+      if (kind === "stop") {
+        return item(`<span class="departure-line">${escape(row.label)}</span><span class="departure-direction">${escape(row.to)}</span>${time(row)}`, { go: i });
+      }
+      return item(`<span class="departure-direction">${escape(row.name)}</span>${time(row)}`, { go: kind === "bus" && row.town ? i : null, passed: row.passed });
+    }).join("");
+    const heading = kind === "bus" ? "Stops" : kind === "stop" ? "Buses due" : "Next stations";
+    return `${gone}<h3 class="detail-section-heading departures-heading">${heading}</h3>
+      <ul class="departures-list${kind === "stop" ? "" : " departures-list--stops"}">${rows}</ul>
+      <p class="departures-note">${NOTE[kind]}</p>`;
+  }
+
+  function viewOf(what) {
+    const now = Date.now();
+    if (what.kind === "train") return trainView(host.arrivals("train"), what, now);
+    if (what.kind === "stop") return stopView(host.arrivals("bus"), what, now);
+    return busView(host.arrivals("bus"), what, host.route(what), now);
+  }
+
+  let shown = null;
+  function draw() {
+    const what = current();
+    if (!what) return;
+    shown = viewOf(what);
+    const icon = what.kind === "train" ? "underground" : "bus";
+    const html = `<div class="inspector-title-section panel-header">
+        <span class="inspector-title-emoji" aria-hidden="true">${root.appIconHtml ? root.appIconHtml(icon) : ""}</span>
+        <div class="inspector-title-copy"><h2 class="transit-title">${escape(shown.title)}</h2><p class="type">${escape(shown.sub)}</p></div>
+        <span class="inspector-header-action"><button class="button button-ghost button-small transit-close" type="button">${views.length > 1 ? "Back" : "Close"}</button></span>
+      </div>
+      <div class="inspector-body"><div class="departures-section transit-board">${bodyHtml(what.kind, shown)}</div></div>`;
+    // Only when it says something new: a button under a finger is left where it is.
+    if (html === drawnHtml) return;
+    drawnHtml = html;
+    const held = panel.contains(root.document.activeElement) ? root.document.activeElement.closest("button") : null;
+    const focus = held && (held.dataset.row !== undefined ? `[data-row="${held.dataset.row}"]` : ".transit-close");
+    panel.innerHTML = html;
+    if (focus) panel.querySelector(focus)?.focus({ preventScroll: true });
+  }
+
+  function press(event) {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.classList.contains("transit-close")) { back(); return; }
+    const what = current();
+    const row = shown.rows[Number(button.dataset.row)];
+    if (!row) return;
+    if (what.kind === "stop") {
+      open({ kind: "bus", line: row.line, id: row.id }, { from: true });
+      host.pick(current());
+    } else {
+      host.go(what, row);
+      open({ kind: "stop", stop: row.stop, name: row.name }, { from: true });
+    }
+  }
+
+  const element = () => root.document.getElementById("inspector");
+
+  function show() {
+    const inspector = element();
+    const scroller = inspector.querySelector(".inspector-scroll");
+    if (!panel) {
+      panel = root.document.createElement("div");
+      panel.className = "transit-screen";
+      panel.addEventListener("click", press);
+      root.document.addEventListener("keydown", (event) => { if (event.key === "Escape" && isOpen()) close(); });
+    }
+    if (panel.parentNode !== scroller) scroller.append(panel);
+    inspector.classList.add("is-transit");
+    drawnHtml = "";
+    draw();
+    scroller.scrollTop = 0;
+  }
+
+  // Shows a bus, a stop or a train. `from`: it was reached from the panel, which leads back there.
+  function open(what, { from = false } = {}) {
+    if (!host) return;
+    if (same(current(), what)) return;
+    const was = isOpen();
+    views = from ? [...views, what] : [what];
+    show();
+    if (!was) stopTicking = countdown({ draw: () => { if (host.gone()) close(); else draw(); }, alive: isOpen });
+    host.changed();
+  }
+  function back() {
+    if (views.length < 2) { close(); return; }
+    views.pop();
+    show();
+    if (current().kind === "bus") host.pick(current());
+  }
+  function close() {
+    if (!isOpen()) return;
+    views = [];
+    stopTicking();
+    panel.remove();
+    element().classList.remove("is-transit");
+    host.changed();
+  }
+
+  const api = {
+    when, busView, stopView, trainView, boardRows, countdown,
+    use: (given) => { host = given; },
+    open, close, draw, isOpen, current,
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.Transit = api;
+})(typeof window !== "undefined" ? window : globalThis);

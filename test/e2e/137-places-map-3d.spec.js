@@ -3278,6 +3278,28 @@ test.describe("The 3D Places map with a place open", () => {
   });
 });
 
+// TfL's answer for a bus of route 20 and a Central line train, each with so long to each stop.
+const tflArrivals = (vehicle, line, stops, more = {}) => stops.map(([naptanId, stationName, timeToStation]) => ({
+  vehicleId: vehicle, lineId: line, lineName: line, naptanId, stationName, timeToStation, direction: "inbound",
+  timestamp: new Date().toISOString(), ...more,
+}));
+const BUS_20 = [["150042005006", "Goldingham Avenue", 20], ["150042005010", "Colebrook Lane", 200], ["150042006003", "Chandler Road", 420]];
+async function answerBuses(page) {
+  await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+  await page.route("https://api.tfl.gov.uk/Line/20,**", (route) => route.fulfill({ json: tflArrivals("LX1", "20", BUS_20, { destinationName: "Debden" }) }));
+}
+// Puts that bus on the map, as the poller would with movement on, and taps one that is in sight.
+async function tapBus(page, isMobile) {
+  await page.evaluate((stops) => placesMap3d.map.buses(stops.map((stop, i) => ({ id: `LX${i + 1}`, line: "20", stop, seconds: 60, way: 0 }))), ["150042005006", "150042005010", "150042006003", "150042005002"]);
+  await expect.poll(() => page.evaluate(() => placesMap3d.map.state.buses.length)).toBeGreaterThan(0);
+  const spot = await page.waitForFunction(() => {
+    const { buses, names } = placesMap3d.map.state;
+    const named = ([x, y]) => names.some(({ box }) => box && x > box[0] - 8 && x < box[0] + box[2] + 8 && y > box[1] - 8 && y < box[1] + box[3] + 8);
+    return buses.map(([x, y]) => [x, y - 2]).find((at) => !named(at) && document.elementFromPoint(...at)?.matches(".places-map-3d-scene") && placesMap3d.map.hit(...at)?.key === "20:LX1") || null;
+  }).then((found) => found.jsonValue());
+  await (isMobile ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
+}
+
 for (const theme of ["light", "dark"]) {
   test.describe(`The 3D Places map, ${theme}`, () => {
     test.beforeEach(async ({ page }) => {
@@ -3391,8 +3413,8 @@ for (const theme of ["light", "dark"]) {
       await expect.poll(picked).toMatch(/^20:LX/);
       const note = page.locator(".bus-note");
       await expect(note).toHaveText(/estimated from TfL arrival times.*not GPS. It can lag/);
-      // Off the map, so that the pointer points at nothing.
-      const title = await page.locator("#inspectorTitle").boundingBox();
+      // Off the map, so that the pointer points at nothing. The bus's panel is where the screen was.
+      const title = await page.locator(".transit-title").boundingBox();
       await page.mouse.move(title.x + 20, title.y + 10);
       await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot(`places-3d-bus-route${suffix}.png`);
@@ -3408,6 +3430,73 @@ for (const theme of ["light", "dark"]) {
       await expect.poll(picked).toBeNull();
       await expect(note).toHaveText("");
       await expect(page).toHaveURL(/\/places\/$/);
+    });
+
+    test(`snapshot: a tapped bus's panel with its destination and stops, ${theme}`, async ({ page, isMobile }) => {
+      await answerBuses(page);
+      await openStill(page, "/places/");
+      await tapBus(page, isMobile);
+      const panel = page.locator(".transit-screen");
+      await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
+      await expect(panel.locator(".type")).toHaveText("To Debden");
+      await expect(panel.locator(".departure-item", { hasText: "Colebrook Lane" })).toContainText("3 min");
+      expect(await panel.locator(".departure-item").count()).toBeGreaterThan(20);
+      await expect(page.locator(".bus-note")).toContainText("not GPS");
+      const title = await panel.locator(".transit-title").boundingBox();
+      await page.mouse.move(title.x + 20, title.y + 10);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-bus-panel${suffix}.png`);
+    });
+
+    test(`snapshot: a stop picked from a bus's list, with the buses due there, ${theme}`, async ({ page, isMobile }) => {
+      await answerBuses(page);
+      await openStill(page, "/places/");
+      await tapBus(page, isMobile);
+      const panel = page.locator(".transit-screen");
+      const stop = panel.locator(".departure-go", { hasText: "Colebrook Lane" });
+      await expect(stop).toBeAttached();
+      const before = await page.evaluate(() => placesMap3d.map.state.dist);
+      // On a phone the sheet rests at its peek: its list is reached by the keyboard as well as by a finger.
+      await stop.evaluate((button) => button.click());
+      await expect(panel.locator(".transit-title")).toHaveText("Colebrook Lane");
+      await expect(panel.locator(".departure-go")).toHaveText(/20\s*Debden\s*3 min/);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.dist)).toBeLessThan(before);
+      expect(await page.evaluate(() => placesMap3d.map.state.picked)).toBe("20:LX1");
+      await drawnOut(page);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-stop-panel${suffix}.png`);
+      // Back to the bus, and Close to the screen that was under it.
+      await panel.getByRole("button", { name: "Back" }).evaluate((button) => button.click());
+      await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
+      await panel.getByRole("button", { name: "Close" }).evaluate((button) => button.click());
+      await expect(panel).toHaveCount(0);
+      await expect(page.locator("#inspectorTitle")).toBeAttached();
+      await expect(page.locator("#inspector")).not.toHaveClass(/is-transit/);
+    });
+
+    test(`snapshot: a tapped train's panel with its destination, ${theme}`, async ({ page, isMobile }) => {
+      await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
+      await page.route("https://api.tfl.gov.uk/Line/central/Arrivals", (route) => route.fulfill({ json: tflArrivals("T1", "central",
+        [["940GZZLULGN", "Loughton Underground Station", 0], ["940GZZLUDBN", "Debden Underground Station", 180]],
+        { towards: "Epping", platformName: "Eastbound - Platform 2" }) }));
+      // With movement, as a real train is only where it is said to be on a map whose trains move.
+      await open(page, "/places/", { engine: "real", drawn: true, motion: true });
+      await settled(page, "/places/");
+      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      // One of its carriages once it has come to rest at the station.
+      const spot = await page.waitForFunction(() => {
+        const found = placesMap3d.map.state.carriages.find((at) => document.elementFromPoint(...at)?.matches(".places-map-3d-scene") && placesMap3d.map.hit(...at)?.kind === "train");
+        const still = found && window.__train && Math.hypot(found[0] - window.__train[0], found[1] - window.__train[1]) < 1;
+        window.__train = found;
+        return still ? found : null;
+      }, null, { timeout: 60000, polling: 500 }).then((found) => found.jsonValue());
+      await (isMobile ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
+      const panel = page.locator(".transit-screen");
+      await expect(panel.locator(".transit-title")).toHaveText("Central line");
+      await expect(panel.locator(".type")).toHaveText("To Epping");
+      await expect(panel.locator(".departure-item")).toHaveText([/Loughton\s*Due/, /Debden\s*3 min/]);
+      // The panel alone: the map behind it is on the move.
+      await expect(page.locator("#inspector")).toHaveScreenshot(`places-3d-train-panel${suffix}.png`);
     });
 
     test(`snapshot: a town raised by itself in 3D, ${theme}`, async ({ page }) => {
@@ -7718,6 +7807,56 @@ test.describe("The 3D Places map makes the likeliest towns ready", () => {
     expect(asked).toEqual([]);
     expect(await streets(page)).toEqual([]);
   });
+});
+
+test("a bus stop's departures count down while its page is open, and are asked for again", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-28T10:00:00Z") });
+  let asked = 0;
+  await page.route("**/.netlify/functions/transport-departures?**", (route) => {
+    asked += 1;
+    return route.fulfill({ json: { stopName: "Loughton Station", departures: [{ line: "20", direction: "Debden", minutesAway: 7, due: false }] } });
+  });
+  await open(page, "/nearby#place=id:node/474892584", { force: false });
+  const time = page.locator("#inspectorBody .departure-time");
+  await expect(time).toHaveText("7 min");
+  const first = asked;
+  // Fetched again after a minute: the same answer starts again from where it says.
+  await page.clock.fastForward(61000);
+  await expect.poll(() => asked).toBeGreaterThan(first);
+  await expect(time).toHaveText("7 min");
+  // With no answer to be had it counts down from the last one.
+  await page.route("**/.netlify/functions/transport-departures?**", (route) => route.abort());
+  await page.clock.runFor(290000);
+  await expect(time).toHaveText("2 min");
+});
+
+test("a bus on a stop's departures opens that bus, with where it is going and its stops", async ({ page }) => {
+  await answerBuses(page);
+  await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: {
+    stopName: "Loughton Station", departures: [{ line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false }],
+  } }));
+  await open(page, "/nearby#place=id:node/474892584", { force: false });
+  await page.locator("#inspectorBody .departure-go").evaluate((button) => button.click());
+  const panel = page.locator(".transit-screen");
+  await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
+  await expect(panel.locator(".type")).toHaveText("To Debden");
+  await expect(panel.locator(".departure-item", { hasText: "Colebrook Lane" })).toContainText("3 min");
+});
+
+test("a stop on another town, picked from a bus on a raised town, raises that town and shows the stop", async ({ page, isMobile }) => {
+  await answerBuses(page);
+  await openReal(page, "/places/loughton/", { drawn: true });
+  await tapBus(page, isMobile);
+  const panel = page.locator(".transit-screen");
+  await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
+  const far = await page.evaluate(() => {
+    const route = JSON.parse(JSON.stringify(placesMap3d.map.busStops("20", ["150042005006"], 0)));
+    return route.find((stop) => stop.town && stop.town !== "loughton" && route.filter((other) => other.name === stop.name).length === 1);
+  });
+  await panel.locator(".departure-go", { hasText: far.name }).evaluate((button) => button.click());
+  await expect(page).toHaveURL(new RegExp(`/places/${far.town}/$`));
+  await expect(panel.locator(".transit-title")).toHaveText(far.name);
+  await expect.poll(() => page.evaluate(() => placesMap3d.map.state.picked), { timeout: 20000 }).toBe("20:LX1");
 });
 
 test.describe("The 3D Places map's making ahead, broken off", () => {

@@ -16,7 +16,8 @@ import { skyline } from './london.js';
 import { railway } from './rails.js';
 import { seams } from './seams.js';
 import { trains } from './trains.js';
-import { targetsFor } from './live.js';
+import { busAt } from './buses.js';
+import { targetsFor, trainAt } from './live.js';
 import { busfleet } from './busfleet.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
@@ -2977,14 +2978,31 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const close = () => view.dist < room * CLOSE;
   /* the live bus under a point, with a finger's room round it */
   const busUnder = (x, y) => kit.buses.at(x, y, always() ? 22 : 14, pr);
+  /* the real train under a point, by its id: none while they all pretend */
+  const trainUnder = (x, y) => {
+    if (!real.length) return null;
+    const car = busAt(kit.fleet.running.map((c) => ({ key: c, at: pr(c.x, c.y, c.z) })), x, y, always() ? 22 : 14);
+    return car && trainAt(W, targetsFor(W, real), [car.x, car.z]);
+  };
+  /* a bus or a real train: what a tap opens wherever it has got to */
+  const riding = (x, y) => busUnder(x, y) || trainUnder(x, y);
+  /* the app's panel for a bus or a train goes by these (js/places-map.js) */
+  const announce = (type, detail) => document.dispatchEvent(new CustomEvent(type, { detail }));
   /* What a tap here does, and whether at once: it may be the first of two, which come nearer. Null for nothing */
   function tapped(x, y) {
     /* a tap on a bus shows the way it has still to go; on it again, or anywhere else, takes that away. The app's pins and
        the towns' names stand over it */
     const covered = up || visit ? !!host.pin?.(x, y) : !!kit.label.townAt(x, y);
     const bus = covered ? null : busUnder(x, y);
-    if (bus) return { now: true, act: () => kit.buses.pick(bus) };
+    if (bus) return { now: true, act: () => {
+      kit.buses.pick(bus);
+      /* the same one again lets it go */
+      if (!kit.buses.picked) announce('places-map-tap');
+    } };
     kit.buses.pick(null);
+    const train = covered ? null : trainUnder(x, y);
+    if (train) return { now: true, act: () => announce('places-train-pick', { id: train }) };
+    announce('places-map-tap');
     if (up) {
       /* the app's own pins stand over everything on the land */
       const pin = host.pin?.(x, y);
@@ -3069,8 +3087,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         if (up) one = null;
         return;
       }
-      /* what is under a bus is left alone */
-      if (busUnder(x, y)) {
+      /* what is under a bus or a train is left alone */
+      if (riding(x, y)) {
         press = one = null;
         return;
       }
@@ -3100,12 +3118,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
       const t = up || visit ? null : townAt(x, y);
-      /* over a bus nothing rises or settles: a town that rose would carry the bus away from the pointer */
-      if (!up && !busUnder(x, y)) point(t, x, y);
+      /* over a bus or a train nothing rises or settles: a town that rose would carry it away from the pointer */
+      if (!up && !riding(x, y)) point(t, x, y);
       const pin = up && settledIn() && !!host.pin?.(x, y);
       one = pin || !settledIn() || (visit && !up && !close()) || (!up && !visit && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
       if (one !== before) caught = one ? [x, y] : null;
-      const on = onLondon || (pin && !visit) || t || one || busUnder(x, y) || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
+      const on = onLondon || (pin && !visit) || t || one || riding(x, y) || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
       cursor(on ? 'pointer' : 'grab');
     },
     pointerup(e) {
@@ -3588,7 +3606,34 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!live() || !settledIn()) return null;
       const key = busUnder(x, y);
       if (key) return { kind: 'bus', key };
+      const id = trainUnder(x, y);
+      if (id) return { kind: 'train', id };
       return up ? under(x, y) : null;
+    },
+    /* picks a bus as a tap would, for the app's panel. False where there is no such bus to see */
+    pickBus(key) {
+      const is = !!kit?.buses.take(key);
+      if (is) changed();
+      return is;
+    },
+    /* the camera goes over to a stop of a town's land, [x, z] (stopsOf, buses.js), which is ringed. False while that town is not what shows */
+    toStop(at, slug) {
+      const t = townBy(slug);
+      if (!t || !live() || (up && (up !== t || staging))) return false;
+      grip.clear();
+      if (visit) visit.free = true;
+      kit.buses.mark(at, slug);
+      const [a, m, high] = [area(), middle(), heightOf(t)];
+      const dist = clamp(Math.min(view.dist, room * 0.4), nearest0, room);
+      const v = { ...view, dist, pitch: leans(dist, view.pitch - leans(view.dist, 0)) };
+      const q = floor(a.x + a.w / 2, a.y + a.h / 2, v, [0, 0], m, high);
+      v.x += at[0] - q[0];
+      v.z += at[1] - q[1];
+      const { x, z } = bounds(v, { x: 0, z: 0 });
+      Object.assign(to, v, { x, z });
+      fly(NEARER);
+      changed();
+      return true;
     },
     /* a row of the app's list of towns is pointed at, or null: none is any more */
     point(slug) {

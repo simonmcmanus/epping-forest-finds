@@ -73,6 +73,9 @@ const placesMap3d = {
   turned: NaN, turning: 0, turns: false,
   // What was open before Places: the town, and whether it was a view of the map at all.
   came: null,
+  // The panel for a bus, a stop or a train: TfL's last answers, the stops of the buses shown in it, the address it opened on,
+  // and whether it is picking a bus or raising a town itself.
+  answers: { bus: undefined, train: undefined }, ways: new Map(), panelHref: "", picking: false, going: false,
   // The still picture of the forest, or of one town (`slug`), while it stands in for the 3D one: { el, of, slug, kind, src, going, and
   // where it is }. `up`: until when it is on its way up, on the clock of performance.now().
   still: null,
@@ -545,7 +548,7 @@ function placesMapLive() {
     s.trains = window.TflLiveTrains.poller({
       ...sample("trains"),
       onTrains: (list) => { s.heard = { list, at: Date.now() }; if (s.map && s.map.live) s.map.live(prefersReducedMotion() ? [] : list); },
-      onArrivals: (arrivals) => window.TownTrains?.feed(arrivals),
+      onArrivals: (arrivals) => { placesMapHeard("train", arrivals); window.TownTrains?.feed(arrivals); },
     });
   }
   // A map that comes up while the town page has been asking is given what has already been heard.
@@ -554,16 +557,24 @@ function placesMapLive() {
     s.map.live(s.heard.list.map((train) => ({ ...train, seconds: Math.max(0, train.seconds - age) })));
   }
   s.mapTrains = map;
-  if (s.trains && (map || board)) s.trains.start();
+  // The panel for a bus or a train (js/transit.js) has its times from the same answers, so they go on while it is open.
+  const panel = Boolean(window.Transit?.isOpen());
+  if (s.trains && (map || board || panel)) s.trains.start();
   else {
     if (s.trains) s.trains.stop();
     if (board) window.TownTrains.feed(null);
   }
-  if (!map) {
+  if (!map && !panel) {
     if (s.buses) s.buses.stop();
     return;
   }
-  if (!s.buses && window.TflLiveBuses) s.buses = window.TflLiveBuses.poller({ ...sample("buses"), onBuses: (list) => { if (s.map && s.map.buses) s.map.buses(list); } });
+  if (!s.buses && window.TflLiveBuses) {
+    s.buses = window.TflLiveBuses.poller({
+      ...sample("buses"),
+      onBuses: (list) => { if (s.map && s.map.buses && (!prefersReducedMotion() || !list.length)) s.map.buses(list); },
+      onArrivals: (arrivals) => placesMapHeard("bus", arrivals),
+    });
+  }
   if (s.buses) s.buses.start();
 }
 
@@ -1291,10 +1302,88 @@ function placesMapBusNote(picked) {
   placesMapBusLine.textContent = picked ? PLACES_MAP_BUS_NOTE : "";
   placesMapBusLine.classList.toggle("is-there", picked);
 }
-function placesMapBusHeard(event) { placesMapBusNote(event.detail); }
+function placesMapBusHeard(event) {
+  const bus = event.detail;
+  placesMapBusNote(Boolean(bus));
+  // One picked by a tap on the map has its panel; one picked from the panel has it already.
+  if (bus && !placesMap3d.picking) window.Transit?.open({ kind: "bus", line: bus.line, id: bus.id });
+}
+function placesMapTrainHeard(event) { window.Transit?.open({ kind: "train", id: event.detail.id }); }
+
+// --- The panel for a bus, a stop or a train (js/transit.js) -----------------------------------------------------------
+// What TfL last answered. Undefined while the first answer is awaited, null when there has never been one: a later answer
+// that fails leaves the last one, whose times go on counting down until they are too old to say.
+function placesMapHeard(kind, arrivals) {
+  const s = placesMap3d;
+  if (Array.isArray(arrivals)) s.answers[kind] = arrivals;
+  else if (arrivals === null) s.answers[kind] = s.answers[kind] || null;
+  window.Transit?.draw();
+}
+function placesMapPick(view) {
+  const s = placesMap3d;
+  s.picking = true;
+  try { return Boolean(s.map?.pickBus?.(`${view.line}:${view.id}`)); } finally { s.picking = false; }
+}
+// The stops of the way a bus is on. Kept, as the answer it came from goes.
+function placesMapBusStops({ line, id }) {
+  const s = placesMap3d;
+  const key = `${line}:${id}`;
+  const mine = (s.answers.bus || []).filter((item) => item.vehicleId === id && item.lineId === line);
+  if (s.map?.busStops && mine.length) {
+    const way = { inbound: 0, outbound: 1 }[mine[0].direction];
+    s.ways.set(key, s.map.busStops(line, mine.map((item) => item.naptanId), way));
+  }
+  return s.ways.get(key) || null;
+}
+// The camera goes to a stop of the list, on whichever town it is. A town that is not up is raised first.
+function placesMapToStop(view, row) {
+  const s = placesMap3d;
+  if (!s.map?.toStop) return;
+  // A phone's sheet comes down so that the stop is in sight.
+  if (isBottomSheetLayout()) {
+    if (state.townChoosing) placesMapSetSheet({ minimized: true, height: null });
+    else springInspectorBack({ reframe: false });
+    s.measuredAt = 0;
+    placesMapMeasure();
+  }
+  const there = () => { placesMapPick(view); return s.map.toStop(row.at, row.town); };
+  if (!placesMapTown(s.mode) || placesMapSlug(s.mode) === row.town) { there(); return; }
+  s.going = true;
+  placesMapOpenTown(row.town);
+  let tries = 0;
+  const wait = () => {
+    if (!window.Transit.isOpen() || !s.map || (s.mode === `town:${row.town}` && there()) || (tries += 1) > 60) {
+      s.going = false;
+      s.panelHref = window.location.href;
+      return;
+    }
+    setTimeout(wait, 200);
+  };
+  setTimeout(wait, 200);
+}
+function placesMapPanel() {
+  const s = placesMap3d;
+  window.Transit?.use({
+    arrivals: (kind) => s.answers[kind],
+    route: placesMapBusStops,
+    go: placesMapToStop,
+    pick: placesMapPick,
+    changed: () => {
+      if (window.Transit.isOpen()) s.panelHref = window.location.href;
+      else s.ways.clear();
+      placesMapLive();
+    },
+    gone: () => !s.going && window.location.href !== s.panelHref,
+  });
+  document.addEventListener("places-bus-pick", placesMapBusHeard);
+  document.addEventListener("places-train-pick", placesMapTrainHeard);
+  document.addEventListener("places-map-tap", () => window.Transit?.close());
+  // The nav bar and the browser's own Back leave it, also for the screen it is over.
+  document.querySelector?.(".inspector-actions")?.addEventListener("click", () => window.Transit?.close(), true);
+  window.addEventListener("popstate", () => window.Transit?.close());
+}
 
 function placesMapHost() {
-  document.addEventListener("places-bus-pick", placesMapBusHeard);
   return {
     stage: placesMapStage(),
     mapCanvas: els.canvas,
@@ -1684,6 +1773,7 @@ function placesMapPoint(slug) {
 }
 
 function wirePlacesMap3d() {
+  placesMapPanel();
   // A finger or the mouse has gone down on what leads to a town's page, or the keyboard has come to it.
   // A finger may only be scrolling the list: the browser is given a moment to say so (pointercancel). A mouse or a pen starts at once.
   let touched = 0;

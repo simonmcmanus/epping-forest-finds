@@ -4,6 +4,7 @@
 // TfL's public API (spec-data-rendering.md, "3D Places map", "Live buses"). Then run `npm run build:places-map`.
 //
 //   node scripts/build-places-buses.js
+//   node scripts/build-places-buses.js --names   only the stop names again, leaving the routes and lines as they are
 //
 // The candidates are the day routes with a stop near a town's centre, but for night and school routes. Each town that any of
 // them serves gets the one with the most kilometres on its land, and the rest of the COUNT places go to those with the most
@@ -120,12 +121,19 @@ function stopsAlong(points, stops) {
   });
 }
 
+// What the panel calls each stop (js/transit.js): TfL's own name for it.
+const stopsOf = (sequence) => sequence.stopPointSequences.flatMap((s) => s.stopPoint);
+function nameStops(names, routes, stops) {
+  const wanted = new Set(Object.values(routes).flatMap((ways) => ways.flatMap((way) => way.stops.map(([id]) => id))));
+  for (const { id, name } of stops) if (wanted.has(id) && name) names[id] = name.replace(/\s+/g, " ").trim();
+}
+
 async function direction(id, way, towns) {
   const sequence = await get(`/Line/${id}/Route/Sequence/${way}`);
   const order = sequence.orderedLineRoutes?.[0]?.naptanIds;
   const line = sequence.lineStrings?.[0];
   if (!order || !line) return null;
-  const known = new Map(sequence.stopPointSequences.flatMap((s) => s.stopPoint).map((s) => [s.id, xy(s.lon, s.lat)]));
+  const known = new Map(stopsOf(sequence).map((s) => [s.id, xy(s.lon, s.lat)]));
   const stops = order.filter((stop) => known.has(stop)).map((stop) => ({ id: stop, at: known.get(stop) }));
   // TfL can give more than one line for a direction, each a variant of the way: the one that passes the stops best is it
   const parts = JSON.parse(line).map((part) => part.map(([lon, lat]) => xy(lon, lat)));
@@ -134,6 +142,7 @@ async function direction(id, way, towns) {
   const points = walk(simpler(best, SIMPLE), towns);
   return {
     points,
+    named: stopsOf(sequence),
     stops: stopsAlong(points, stops),
     pieces: pieces(points),
   };
@@ -184,12 +193,27 @@ async function main() {
   for (const c of chosen) console.log(c.id, Object.entries(c.km).map(([t, k]) => `${t} ${k.toFixed(1)}`).join(", "));
   const routes = Object.fromEntries(chosen.map((c) => [c.id, c.directions.map(({ stops, pieces: p }) => ({ stops, pieces: p }))]));
   const ordered = chosen.map((c) => c.id);
-  const text = JSON.stringify({ order: ordered, routes });
+  const names = {};
+  nameStops(names, routes, chosen.flatMap((c) => c.directions.flatMap((d) => d.named)));
+  write({ order: ordered, routes, names });
+}
+
+function write(data) {
+  const text = JSON.stringify(data);
   fs.writeFileSync(OUTPUT, text);
   console.log(`${path.relative(ROOT, OUTPUT)}: ${(text.length / 1024).toFixed(1)} KB`);
 }
 
-main().catch((error) => {
+async function namesOnly() {
+  const data = JSON.parse(fs.readFileSync(OUTPUT, "utf8"));
+  const names = {};
+  for (const id of data.order) {
+    for (const way of ["inbound", "outbound"]) nameStops(names, data.routes, stopsOf(await get(`/Line/${id}/Route/Sequence/${way}`)));
+  }
+  write({ order: data.order, routes: data.routes, names });
+}
+
+(process.argv.includes("--names") ? namesOnly : main)().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
