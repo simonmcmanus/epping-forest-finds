@@ -53,7 +53,6 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   routeHalo: "rgb(255, 255, 255)", routeLine: "rgb(158, 45, 12)", routeWidth: 5, routeHaloExtra: 4,
   footprint: "#233d30",
   rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null,
-  limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
 // The forest edge (layerMain/layerBuffer strokes) is a 1 px line in the fill's own hue, so the detailed edge reads as the
 // flat forestOverviewFill silhouette it fades into, rather than a heavy dark outline appearing as you zoom in.
@@ -99,7 +98,6 @@ const MAP_PALETTE_DARK = Object.freeze({
   userBlue: "#70a3ff", userBlueRgb: "112, 163, 255", userLabelFill: "rgba(24, 31, 40, 0.96)",
   userLabelStroke: "rgba(192, 214, 244, 0.32)", userLabelInk: "#f1f6ff",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
-  limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
 });
 function mapPaletteFor(resolved) { return resolved === "dark" ? MAP_PALETTE_DARK : MAP_PALETTE_LIGHT; }
 let MP = mapPaletteFor(typeof ForestFindsTheme !== "undefined" ? ForestFindsTheme.resolved() : "light");
@@ -1124,12 +1122,6 @@ function drawOverlay() {
 }
 
 function paintOverlay() {
-  // A terrain/compass repaint already refreshes this layer. Coalesce the feedback's
-  // pending frame so a held limit does not build the same overlay twice per frame.
-  if (_walkingRadiusLimitFrame != null) {
-    cancelAnimationFrame(_walkingRadiusLimitFrame);
-    _walkingRadiusLimitFrame = null;
-  }
   clearTimeout(_selectedIconMotionTimer);
   _selectedIconMotionTimer = null;
   _selectedIconMotionDrawn = false;
@@ -1153,13 +1145,6 @@ function paintOverlay() {
     : (typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen);
   if (isTilted) drawUserRadarOverlayTilted(ctx);
   else drawUserRadarOverlay(ctx, toScreen);
-  // Keep the limit colour above the radar wash, below the pins and labels.
-  // The walking ring (and the dim it casts) is not drawn while a town frame is in force: the town is the map's subject.
-  const radiusGeometry = walkingRingHiddenOnScreen() || walkingRadiusOff() || townFrameScope() ? null : walkingRadiusScreenGeometry(true);
-  if (radiusGeometry) {
-    const { center, radiusPx, tilted, dpr } = radiusGeometry;
-    drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
-  }
   // The first-location highlight is anchored to the pin that holds its tree, so it is built from
   // the markers the map paints (the overlay's own set when it draws the pins).
   // Only built when the overlay draws the pins or a highlight needs them: on the flat map with no
@@ -2966,158 +2951,6 @@ function drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, cone) {
 // drawWalkingRadiusDimming requires.
 // (Light keeps these exact values through the palette's rimHighlight/rimShadow; dark also draws a crisp ringEdge
 // line on the boundary, over a dark separation band, so the circle reads against the linework crossing it.)
-
-// The feedback stays on the actual radius boundary. Only its light breathes: the
-// radius and camera never move to suggest that more zoom is available.
-const _walkingRadiusLimitFeedback = { active: false, startedAt: null, phaseStartedAt: null, from: 0, releasedAt: null, releaseOpacity: 0 };
-const WALKING_RADIUS_LIMIT_ATTACK_MS = 120;
-const WALKING_RADIUS_LIMIT_RELEASE_MS = 260;
-const WALKING_RADIUS_LIMIT_BREATH_MS = 1500;
-const WALKING_RADIUS_LIMIT_INHALE_MS = 500;
-// Limit light, a crimson-leaning garnet rather than the app's orange-leaning error and selected
-// reds (--status-error #b34733 and --selected #b95838 both sit near 10 deg hue; this core is
-// ~350 deg), so it reads as a deliberate light on the boundary and not as a stock error state.
-// A pale inner-edge specular gives the line a crisp lit lip, and the halo falls from a
-// mid-tone near the core to a deeper garnet so it stays visible over both light and dark terrain.
-// The colours themselves are the limitCore / limitHighlight / limitHalo / limitHaloInner entries of the map palette.
-// Smoothstep-style falloff (1 at the edge, 0 at the reach) so the halo has no visible band.
-const walkingRadiusLimitFalloff = t => (1 - t) * (1 - t) * (1 + 2 * t);
-const WALKING_RADIUS_LIMIT_FALLOFF = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map(t => [t, walkingRadiusLimitFalloff(t)]);
-
-let _walkingRadiusLimitFrame = null;
-let _walkingRadiusLimitReleaseTimer = null;
-
-function requestWalkingRadiusLimitDraw() {
-  if (_walkingRadiusLimitFrame != null || document.visibilityState === "hidden") return;
-  _walkingRadiusLimitFrame = requestAnimationFrame(() => {
-    _walkingRadiusLimitFrame = null;
-    drawOverlay();
-  });
-}
-
-function setWalkingRadiusLimitFeedback(active, { delayMs = 0 } = {}) {
-  const feedback = _walkingRadiusLimitFeedback;
-  clearTimeout(_walkingRadiusLimitReleaseTimer);
-  _walkingRadiusLimitReleaseTimer = null;
-  if (!active && delayMs > 0 && feedback.active && document.visibilityState !== "hidden") {
-    _walkingRadiusLimitReleaseTimer = setTimeout(() => {
-      _walkingRadiusLimitReleaseTimer = null;
-      setWalkingRadiusLimitFeedback(false);
-    }, delayMs);
-    return;
-  }
-  if (feedback.active === active) return;
-  const now = performance.now();
-  const opacity = walkingRadiusLimitOpacity(now);
-  feedback.active = active;
-  if (active) {
-    // A new attempt during release resumes the held light's phase as well as its
-    // brightness; otherwise its halo would snap dimmer while the core stayed still.
-    feedback.phaseStartedAt = opacity > 0 && feedback.releasedAt != null
-      ? feedback.phaseStartedAt + now - feedback.releasedAt
-      : now;
-    feedback.startedAt = now;
-    feedback.from = opacity;
-    feedback.releasedAt = null;
-  } else {
-    feedback.releasedAt = now;
-    feedback.releaseOpacity = opacity;
-  }
-  requestWalkingRadiusLimitDraw();
-}
-
-function walkingRadiusLimitBreath(elapsed) {
-  const phase = Math.max(0, elapsed) % WALKING_RADIUS_LIMIT_BREATH_MS;
-  const t = phase < WALKING_RADIUS_LIMIT_INHALE_MS
-    ? phase / WALKING_RADIUS_LIMIT_INHALE_MS
-    : (WALKING_RADIUS_LIMIT_BREATH_MS - phase) / (WALKING_RADIUS_LIMIT_BREATH_MS - WALKING_RADIUS_LIMIT_INHALE_MS);
-  return (1 - Math.cos(Math.PI * t)) / 2;
-}
-
-function walkingRadiusLimitOpacity(now = performance.now()) {
-  const feedback = _walkingRadiusLimitFeedback;
-  if (feedback.startedAt == null) return 0;
-  if (!feedback.active) {
-    const t = clamp((now - feedback.releasedAt) / WALKING_RADIUS_LIMIT_RELEASE_MS, 0, 1);
-    if (t >= 1) return 0;
-    return feedback.releaseOpacity * (1 + Math.cos(Math.PI * t)) / 2;
-  }
-  const elapsed = Math.max(0, now - feedback.startedAt);
-  const reducedMotion = _iconMotionPreference?.matches ?? window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const breath = walkingRadiusLimitBreath(now - feedback.phaseStartedAt);
-  const target = reducedMotion ? 0.6 : 0.56 + 0.04 * breath;
-  return feedback.from + (target - feedback.from) * easeOutCubic(clamp(elapsed / WALKING_RADIUS_LIMIT_ATTACK_MS, 0, 1));
-}
-
-function drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr) {
-  const feedback = _walkingRadiusLimitFeedback;
-  const now = performance.now();
-  const reducedMotion = _iconMotionPreference?.matches ?? window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if ((feedback.active && (!reducedMotion || now - feedback.startedAt < WALKING_RADIUS_LIMIT_ATTACK_MS))
-      || (!feedback.active && feedback.releasedAt != null && now - feedback.releasedAt < WALKING_RADIUS_LIMIT_RELEASE_MS)) {
-    requestWalkingRadiusLimitDraw();
-  }
-  const opacity = walkingRadiusLimitOpacity(now);
-  if (opacity <= 0) return;
-  ctx.save();
-  const lightAt = feedback.active ? now : feedback.releasedAt;
-  const breath = reducedMotion ? 0.5 : walkingRadiusLimitBreath(lightAt - feedback.phaseStartedAt);
-  drawWalkingRadiusLimitHalo(ctx, center, radiusPx, tilted, dpr, opacity * (0.18 + 0.05 * breath));
-  ctx.beginPath();
-  if (tilted) traceGroundCirclePath(ctx, center, radiusPx);
-  else ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-  ctx.lineWidth = 2.5 * dpr;
-  ctx.strokeStyle = `rgba(${MP.limitCore}, ${opacity})`;
-  ctx.stroke();
-  // One extra stroke: a thin specular on the inner lip of the core, so the line looks lit.
-  const lip = 0.9 * dpr;
-  ctx.beginPath();
-  if (tilted) traceGroundCirclePath(ctx, center, radiusPx - lip);
-  else ctx.arc(center.x, center.y, radiusPx - lip, 0, Math.PI * 2);
-  ctx.lineWidth = 0.8 * dpr;
-  ctx.strokeStyle = `rgba(${MP.limitHighlight}, ${opacity * 0.5})`;
-  ctx.stroke();
-  ctx.restore();
-}
-
-// Most of the light falls outside the clear circle. Keep the same asymmetry under
-// perspective: clipping each shoulder at the exact projected edge avoids a second ring.
-function drawWalkingRadiusLimitHalo(ctx, center, radiusPx, tilted, dpr, opacity) {
-  const inner = Math.min(6 * dpr, radiusPx * 0.3);
-  const outer = Math.min(20 * dpr, radiusPx * 0.45);
-  if (!tilted) {
-    const glow = ctx.createRadialGradient(center.x, center.y, radiusPx - inner, center.x, center.y, radiusPx + outer);
-    const edge = inner / (inner + outer);
-    const halo = (rgb, a) => `rgba(${rgb}, ${opacity * a})`;
-    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) glow.addColorStop(edge * (1 - t), halo(MP.limitHaloInner, a));
-    for (const [t, a] of WALKING_RADIUS_LIMIT_FALLOFF) if (t > 0) glow.addColorStop(edge + (1 - edge) * t, halo(MP.limitHalo, a));
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, radiusPx + outer, 0, Math.PI * 2);
-    ctx.fillStyle = glow;
-    ctx.fill();
-    return;
-  }
-  for (const shoulder of [{ outside: true, reach: outer, steps: 20 }, { outside: false, reach: inner, steps: 12 }]) {
-    ctx.save();
-    ctx.beginPath();
-    if (shoulder.outside) ctx.rect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
-    traceGroundCirclePath(ctx, center, radiusPx);
-    ctx.clip(shoulder.outside ? "evenodd" : "nonzero");
-    ctx.beginPath();
-    traceGroundCirclePath(ctx, center, radiusPx);
-    // Stacked strokes, widest first. Stroke k alone is sized so the composited coverage at
-    // its band equals the flat gradient's smoothstep falloff at the same distance.
-    const covered = k => opacity * walkingRadiusLimitFalloff((k - 1) / shoulder.steps);
-    for (let step = shoulder.steps; step >= 1; step--) {
-      const outer = step === shoulder.steps ? 0 : covered(step + 1);
-      ctx.lineWidth = 2 * shoulder.reach * step / shoulder.steps;
-      ctx.strokeStyle = `rgba(${shoulder.outside ? MP.limitHalo : MP.limitHaloInner}, ${1 - (1 - covered(step)) / (1 - outer)})`;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-}
-
 function drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr) {
   const lineWidth = Math.max(1.5 * dpr, radiusPx * 0.012);
   const inset = lineWidth * 1.2;
@@ -3305,8 +3138,6 @@ function drawWalkingRadius(ctx) {
   const geometry = walkingRadiusScreenGeometry();
   if (!geometry) return;
   const { center, radiusPx, tilted, dpr } = geometry;
-  // The live radius label follows the ring from the same geometry, in the same frame (js/nav.js placeRadiusGestureLabel).
-  if (typeof placeRadiusGestureLabel === "function") placeRadiusGestureLabel(center, radiusPx, tilted);
 
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * Math.min(1, opacity);
@@ -7572,7 +7403,7 @@ function addNearestSelectedFilterReach(lookup) {
 function buildFullNearbyIconLookup() {
   // Every screen highlights the same thing: the matches inside the walking radius, scanned from
   // nearbyOrigin(). Filters/Settings/Report used to build their own unlimited, radius-blind set
-  // instead, so resizing the ring from any of them (their pinch/wheel/slider all do) changed the
+  // instead, so resizing the ring from any of them (the slider does) changed the
   // circle on the map and nothing inside it. They now differ only in reaching past the ring for
   // the nearest match of each selected filter, which is what their camera fit frames.
   const reachesPastRing = Boolean(secondaryScreenActive() && state.userLocation);

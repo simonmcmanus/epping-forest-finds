@@ -1334,8 +1334,7 @@ button.settings-toggle.has-update::after {
   cursor: pointer;
 }
 
-.walk-radius-floor-note,
-.walk-radius-floor-notice {
+.walk-radius-floor-note {
   color: var(--muted);
   font-weight: 600;
 }
@@ -3260,19 +3259,6 @@ dd {
 .ledger-mention a {
   color: inherit;
   font-weight: 800;
-}
-
-@keyframes walk-radius-floor-pop {
-  0%   { opacity: 0; transform: translateY(-4px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-.walk-radius-floor-notice {
-  animation: walk-radius-floor-pop var(--motion-base) ease both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .walk-radius-floor-notice { animation: none; }
 }
 
 .named-tree {

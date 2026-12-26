@@ -288,10 +288,7 @@ const state = {
   // nearby browsing to selected navigation, or back -- see cameraOriginPoint().
   cameraOriginTransition: null,
   activePointers: new Map(),
-  pinchActive: false,
   pinchHandover: null,
-  pinchBaseDistance: null,
-  pinchBaseMinutes: null,
   multiTouchOccurred: false,
   // The selection (by object identity) whose camera the user has taken over by panning or
   // zooming by hand. While it matches state.selected, the GPS-driven "keep user + target
@@ -387,16 +384,6 @@ const state = {
   farFromForest: false,
   nearestItemsCount: 10,
   walkingDistanceMinutes: DEFAULT_WALKING_DISTANCE_MINUTES,
-  walkingRadiusAtFloor: false,
-  // The wheel/trackpad radius gesture's running (unrounded) value and its settle timer --
-  // a wheel has no pointerup to end on, so the gesture ends on a timeout instead
-  // (updateNearbyRadiusWheel/endNearbyRadiusWheel, js/nav.js).
-  wheelRadiusMinutes: null,
-  wheelRadiusSettleTimer: null,
-  // Where the wheel gesture is heading (the radius glides there frame by frame, js/nav.js), and
-  // whether the wheel asked for less than the radius floor allows (the limit notice).
-  wheelRadiusTargetMinutes: null,
-  wheelRadiusOvershoot: false,
   // True while a single pointer is down on the map in an anchored state (navigationAnchorActive):
   // the drag owns the camera until release, so GPS fixes, compass ticks and refits must not
   // re-anchor it underneath the finger. See alignHeadingUpNavigationViewport.
@@ -428,9 +415,6 @@ const state = {
   panOutsideAllowance: null,
   // The map-scale wheel zoom in flight (zoomAt): { target, screenPoint, world, frame, last }.
   zoomChase: null,
-  // Safari's trackpad pinch (gesturestart/change/end) measures from where the gesture began,
-  // like the two-finger pinch does -- see startNearbyRadiusGesture, js/nav.js.
-  gestureRadiusBaseMinutes: null,
   townChoosing: false,
   forestOutline: null,
   townHover: null,
@@ -2860,10 +2844,6 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   if (holdingForGesture) _gestureSettledOverlapRect = result;
   return result;
 }
-
-// Shown (and patched in place mid-gesture, patchFloorNoticeInPlace, js/nav.js) while the radius is
-// pinned at its floor.
-const FLOOR_NOTICE_TEXT = "This is as close as it gets — nothing closer to show.";
 
 // A re-aim of the glide this call itself cancels (stopViewportAnimation ends the "mapWheel" source)
 // must not read as the end of the gesture: the pins would reveal and hide again on every notch.
@@ -6719,13 +6699,6 @@ function overviewPlacesListHtml() {
   // already answers that, for as long as the stand-in is what the list is actually measuring
   // from, without a second sentence saying the same thing underneath it.
 
-  // Set by the pinch-to-resize gesture (updateNearbyRadiusPinch, js/nav.js) while the user
-  // is actively squeezing past the walking-radius floor -- visual feedback for a gesture
-  // that has no slider to show it on. Transient: cleared as soon as the pinch ends.
-  const floorNotice = state.walkingRadiusAtFloor
-    ? `<p class="source-note walk-radius-floor-notice">${FLOOR_NOTICE_TEXT}</p>`
-    : "";
-
   // overviewItemsForActiveFilter() now returns every match within the radius (see its
   // comment) so the map can show all of them -- this scrollable text list still only
   // wants to display the nearest handful, so cap it here instead.
@@ -6774,7 +6747,7 @@ function overviewPlacesListHtml() {
     + (nudgeHtml ? "" : nearbyExcludedRowHtml(townScope, allEntries.filter((entry) => entry.type === "landmark").length));
 
   const fallbackNotice = state.overviewOutsideRadiusFallback ? outsideSearchAreaHtml(allEntries) : "";
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // How many matches of the active filters a radius of `minutes` holds, by the scan the list itself runs. Kept for as long as

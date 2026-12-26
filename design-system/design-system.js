@@ -389,16 +389,6 @@
     });
   }
 
-  /** The live radius label shown above the walking ring while a pinch or wheel resizes it (css/map-ui.css .radius-gesture-label). */
-  function radiusGestureLabel() {
-    demo("radius-gesture-label", {
-      title: "Radius label while pinching",
-      html: `<div class="ds-radius-gesture-stage"><span class="radius-gesture-label" aria-hidden="true">15 min</span></div>`,
-      classes: [".radius-gesture-label"], source: "js/nav.js showRadiusGestureLabel(), css/map-ui.css",
-      note: "Shows the radius being set, above the ring. It fades about a second after the gesture ends.",
-    });
-  }
-
   /** The pill over the Nearby map for something within 20 m that is out of view (css/map-ui.css .ahead-hint). */
   function aheadHint() {
     const pill = (name, where, angle, short = "") => `<button type="button" class="ahead-hint is-shown${short}"><span class="ahead-hint-arrow" style="transform: rotate(${angle}deg)" aria-hidden="true">\u2191</span><span class="ahead-hint-text"><span class="ahead-hint-name">${name}</span> <span class="ahead-hint-where">${where}</span></span></button>`;
@@ -1179,7 +1169,6 @@
     nearbyTiles(towns);
     townLabels(towns);
     treeKinds();
-    radiusGestureLabel();
     christmasRobinDemo();
     aheadHint();
     walkTiles(walks);

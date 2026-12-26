@@ -1414,7 +1414,7 @@ function endNearbyHold(keepPendingCue = false) {
   els.inspectorBody?.removeAttribute("aria-busy");
 }
 
-// A reader's own change to what the list shows (a rendered filter change, a radius pinch or wheel). It ends the hold
+// A reader's own change to what the list shows (a rendered filter change, a radius change). It ends the hold
 // only where the reader is looking at a live list on Nearby that would otherwise ignore them: bare /nearby's static
 // list. A skeleton has no list to resize, so it keeps holding and the one real render uses the new filters or radius;
 // input on another screen (a place, Settings) is not about Nearby's list and leaves the hold alone.
@@ -1538,13 +1538,6 @@ function deferOverviewRefreshUntilListRests() {
 // (opening a town from the Places list: the same slide as opening a place).
 function selectOverview(animate = false) {
   if (bootFailureStillShowing()) return;
-  // Keep live data/location/heading refreshes from replacing the held gesture's list
-  // or re-announcing its floor note. Each input clears its state before the final refresh.
-  if (!animate && (state.pinchActive || Number.isFinite(state.gestureRadiusBaseMinutes)
-    || Number.isFinite(state.wheelRadiusTargetMinutes))) {
-    if (_nearbySkeletonHold) railPatchPending = false;
-    return;
-  }
   if ((state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) {
     if (_nearbySkeletonHold) railPatchPending = false;
     return;
