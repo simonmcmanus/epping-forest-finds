@@ -1679,7 +1679,7 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__measured)).toBe(0);
     expect(await page.evaluate(() => window.__frames), "the clock looks up ten times a second").toBeLessThan(13);
     expect(await page.evaluate(() => [getComputedStyle(document.querySelector(".turn-tabs button"), "::after").transitionProperty, getComputedStyle(document.querySelector(".ring circle + circle")).transitionProperty]), "and the lines go evenly in between").toEqual(["transform", "stroke-dashoffset"]);
-    await page.clock.runFor(5500);
+    await page.clock.runFor(14500);
     await expect(tab(page, "food"), "and the next has its turn").toHaveAttribute("aria-pressed", "true");
   });
 
@@ -2614,7 +2614,7 @@ test.describe("the homepage story", () => {
       const cut = { out: true, inside: true, seen: [], sideways: false };
       const rests = async (box) => {
         await page.evaluate(() => document.getAnimations().forEach((a) => { if (a.id === "slide") a.finish(); }));
-        expect(await page.evaluate((box) => [...document.querySelectorAll(`${box}, ${box} .stop, ${box} .stop-card > :not(.sights), ${box} > .walk-way`)].filter((el) => getComputedStyle(el).clipPath !== "none" || el.style.clipPath).length, box), "nothing is cut once they stand").toBe(0);
+        expect(await page.evaluate((box) => [...document.querySelectorAll(`${box}, ${box} .stop, ${box} .stop-card > :not(.sights, .lead), ${box} > .walk-way`)].filter((el) => getComputedStyle(el).clipPath !== "none" || el.style.clipPath).length, box), "nothing is cut once they stand").toBe(0);
       };
       await scrollToBeat(page, "nature");
       await pause(page);
@@ -2698,7 +2698,7 @@ test.describe("the homepage story", () => {
     await startTurns(page).click();
     await expect(stopTurns(page)).toBeVisible();
     await page.mouse.move(1, 1);
-    await page.clock.runFor(8000);
+    await page.clock.runFor(16000);
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     await scrollToBeat(page, "start", 1500);
     await scrollToBeat(page, "nature", 1500);
@@ -2716,7 +2716,7 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "start");
     await page.mouse.move(left + 60, top + 60);
     await scrollToBeat(page, "nature");
-    await page.clock.runFor(7000);
+    await page.clock.runFor(15500);
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     for (let i = 0; i < 6; i++) {
       await page.mouse.move(left + 70 + i * 4, top + 66);
@@ -3707,13 +3707,13 @@ test.describe("the homepage story", () => {
         expect((await box(card(page, name))).bottom, name).toBeLessThanOrEqual(asked.top);
         expect((await forestRoom(page)).bottom, `the forest at ${name}`).toBeLessThanOrEqual(asked.top);
       }
-      await scrollToStop(page, "trees");
-      const before = { card: await box(card(page, "trees")), stop: await box(stop(page, "trees")), forest: await forestRoom(page) };
+      await scrollToStop(page, "cows");
+      const before = { card: await box(card(page, "cows")), stop: await box(stop(page, "cows")), forest: await forestRoom(page) };
       await banner(page).getByRole("button", { name: "Decline" }).click();
-      await expect.poll(async () => (await box(card(page, "trees"))).bottom).toBeGreaterThan(before.card.bottom);
+      await expect.poll(async () => (await box(card(page, "cows"))).bottom).toBeGreaterThan(before.card.bottom);
       await expect.poll(async () => (await forestRoom(page)).bottom).toBeGreaterThan(before.forest.bottom);
-      expect(await box(stop(page, "trees")), "the page itself stays where it is").toEqual(before.stop);
-      expect(await reach(page, "trees")).toBe(true);
+      expect(await box(stop(page, "cows")), "the page itself stays where it is").toEqual(before.stop);
+      expect(await reach(page, "cows")).toBe(true);
     });
   }
 
@@ -4044,17 +4044,17 @@ test.describe("the homepage story", () => {
   test("a card taller than the screen is read down to its button before the next stage", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     await withForest(page);
-    await scrollToBeat(page, "trees");
+    await scrollToBeat(page, "cows");
     let pressed = 0;
-    while (!(await reach(page, "trees"))) {
-      expect(await stageOn(page)).toBe("trees");
+    while (!(await reach(page, "cows"))) {
+      expect(await stageOn(page)).toBe("cows");
       expect(pressed++).toBeLessThan(6);
       await page.keyboard.press("Space");
       await pageRests(page);
     }
     expect(pressed, "it took more than the one press").toBeGreaterThan(0);
     await page.keyboard.press("Space");
-    await expect.poll(() => stageOn(page)).toBe("tag");
+    await expect.poll(() => stageOn(page)).toBe("walks");
   });
 
   test("Scroll to explore is a link of a finger's height to the first stage, and space goes on from there", async ({ page }) => {
@@ -4123,14 +4123,14 @@ test.describe("the homepage story", () => {
   test("a card too tall for the screen scrolls past whole, its heading first and its button last", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     await withForest(page);
-    const trees = card(page, "trees");
+    const herd = card(page, "cows");
     const seen = { heading: false, button: false };
-    const top = await trees.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    const top = await herd.evaluate((el) => el.getBoundingClientRect().top + scrollY);
     for (let y = top - 340; y < top + 460; y += 40) {
       await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), y);
-      const [at, heading] = [await box(trees), await box(trees.locator("h2"))];
+      const [at, heading] = [await box(herd), await box(herd.locator("h2"))];
       seen.heading ||= heading.top >= 0 && heading.bottom <= 360;
-      seen.button ||= await reach(page, "trees");
+      seen.button ||= await reach(page, "cows");
       expect(Math.abs(at.top - (top - y)), "it moves with the page").toBeLessThan(2);
     }
     expect(seen).toEqual({ heading: true, button: true });

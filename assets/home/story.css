@@ -542,6 +542,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .far img { height: 16px; }
   .herd + p { font-size: .88rem; }
 }
+@media (max-height: 430px) { .stop-card .hunt .find { padding-block: var(--space-1); } }
 @media (max-width: 379px) { .find .far { min-height: 2.7em; } .find strong { font-size: .88rem; } }
 
 /* ---------- the walks, each on a panel of the same kind: what it asks, its badge with its name, length and what it earns, its way as one line with a mark for
@@ -1007,7 +1008,11 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story-stops :is(.stop, .stop-turns, .stop-card, .turns-card, .ending, .join, .walk-ways, .town-faces), .home-rest, .rest-card { position: static !important; display: block !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }
   .story-stops .stop, .home-rest > .rest-card { break-inside: avoid; margin-bottom: calc(2 * var(--space-5)) !important; }
   .walk-ways > .walk-way { margin-top: var(--space-3); }
-  .veterans li { border: 1px solid var(--line-strong); background: none; color: var(--ink); break-inside: avoid; }
+  .veterans li { min-height: 0; border: 1px solid var(--line-strong); padding-left: var(--space-4); background: none; color: var(--ink); break-inside: avoid; }
+  .veterans li::before, [data-each] > .turns-card::before { content: none !important; }
+  .its-tag { position: static; width: auto; color: inherit; text-align: left; }
+  /* also of a walk that the reader has not come to yet */
+  .story .walk-badge { background-image: url("story/walk-badges.webp"); }
   /* a stop and what there is to tell of it are one sentence after the other */
   .walk-list li { display: block !important; }
   .walk-list ol li::before { display: inline-grid; margin-right: var(--space-2); }
