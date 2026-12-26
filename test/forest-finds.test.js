@@ -6197,13 +6197,13 @@ test("a town category row shows no street address", () => {
 });
 
 test("a town category tests each place against the borders once, however often its list and chip counts are asked for", () => {
-  // The border is a counting proxy: pointInRing reads vertex 0 exactly twice per test (first and closing edge).
-  let vertexZeroReads = 0;
-  const countedTowns = TOWN_FIXTURE_TOWNS().map((town) => ({ ...town, border: new Proxy(town.border, { get(target, key) { if (key === "0") vertexZeroReads += 1; return target[key]; } }) }));
+  // Each test of a point against a town (pointInTown) begins with one read of that town's bounds, whatever is kept of its border.
+  let tests = 0;
+  const countedTowns = TOWN_FIXTURE_TOWNS().map((town) => ({ ...town, get bounds() { tests += 1; return town.bounds; } }));
   const places = [townFixturePlace("pub", "Near Pub", 51.51, 0.5), townFixturePlace("pub", "Far Pub", 51.55, 0.5), townFixturePlace("cafe", "A Cafe", 51.52, 0.5), townFixturePlace("restaurant", "A Restaurant", 51.53, 0.5), townFixturePlace("pub", "Epping Pub", 51.7, 0.5)];
   withTownCategory(app, () => {
     app.setLoadedTowns({ towns: countedTowns });
-    vertexZeroReads = 0;
+    tests = 0;
     const scope = app.townCategoryScope();
     const askAll = () => {
       app.townScopePlaces(scope);
@@ -6212,11 +6212,11 @@ test("a town category tests each place against the borders once, however often i
       app.overviewItemsForActiveFilter();
     };
     askAll();
-    const firstPass = vertexZeroReads / 2;
-    assert.ok(firstPass > 0 && firstPass <= places.length, `one border test per place at most (${firstPass} for ${places.length} places)`);
+    const firstPass = tests;
+    assert.ok(firstPass > 0 && firstPass <= places.length * countedTowns.length, `one test per place and town at most (${firstPass} for ${places.length} places)`);
     askAll();
     askAll();
-    assert.equal(vertexZeroReads / 2, firstPass, "asking again, for the list or for every chip's count, tests nothing more");
+    assert.equal(tests, firstPass, "asking again, for the list or for every chip's count, tests nothing more");
     // The counts the chips carry are still right, and asking for them did not drop the active list.
     const counts = Object.fromEntries(Array.from(app.townCategoryChipEntries(scope)).map((entry) => [entry.def.key, entry.count]));
     assert.equal(counts.pubs, 2);
@@ -6226,7 +6226,7 @@ test("a town category tests each place against the borders once, however often i
     // New places invalidate: the next ask tests the new set.
     app.state.landmarks = [...places, townFixturePlace("pub", "New Pub", 51.56, 0.5)];
     assert.equal(app.townScopePlaces(scope).length, 3);
-    assert.ok(vertexZeroReads / 2 > firstPass, "a changed place list is tested again");
+    assert.ok(tests > firstPass, "a changed place list is tested again");
   }, { places });
 });
 
