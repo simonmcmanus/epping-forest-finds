@@ -88,11 +88,16 @@ test.describe("report forms", () => {
   test("Report missing fields have the same visible border as the other report fields", async ({ page }) => {
     await setup(page);
     await page.getByRole("button", { name: "Something missing from here?" }).click();
-    const border = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).borderTopColor);
-    const missing = await border(".nearby-missing textarea");
+    // #85888e, the 3:1 resting border. toHaveCSS retries, so a border still fading after blur is not read mid-way.
+    const resting = "rgb(133, 136, 142)";
+    const missing = page.locator(".nearby-missing textarea");
+    await expect(missing).not.toBeFocused();
+    await expect(missing).toHaveCSS("border-top-color", resting);
     await page.goto("/feedback");
-    await page.locator("#reportDetails").blur();
-    expect(missing).toBe(await border("#reportDetails"));
+    const details = page.locator("#reportDetails");
+    await details.blur();
+    await expect(details).not.toBeFocused();
+    await expect(details).toHaveCSS("border-top-color", resting);
   });
 
   test("a focused report field shows a focus ring", async ({ page }) => {
