@@ -2365,8 +2365,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      large it is (beside.js). Most of them face us, `yaw` being which way we look */
   for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
   /* On which of its two places a building is to be (spots.js), and how it gets there: true while it does. It goes by how near all of it is seen from
-     now, and not if the camera's way ends where it is on its place already. On a flight back out, which is short, they go at once, and so are there
-     when it is. A raised town's are on their real places */
+     now, and not if the camera's way ends where it is on its place already. On a flight, which is short, they go at once, and so are there when it is.
+     A raised town's are on their real places */
   const queue = { next: 0 };
   let nearWas = 0;
   function placing(m, dt, { near, leapt, falls, apart }) {
@@ -2377,7 +2377,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const turns = m.local ? spots.LOCAL_TURNS : spots.TURNS;
     const own = up === m.town && !m.local;
     const last = own ? 1 : spots.turn(m.side, end, turns);
-    const side = goes ? m.side : own || (flight && end < now1) || last === m.side || m.pop <= 0.003 ? last : spots.turn(m.side, now1, turns);
+    const side = goes ? m.side : own || flight || last === m.side || m.pop <= 0.003 ? last : spots.turn(m.side, now1, turns);
     if (!apart) return void Object.assign(m, { side, gone: side, hop: null });
     if (falls && m.hop) spots.put(m, m.side);
     const seen = side === m.side || [m.stand, m.p].some((q) => inSight(pr(q[0], heightOf(m.town), q[1])));
