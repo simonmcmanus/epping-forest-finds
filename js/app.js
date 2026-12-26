@@ -3876,8 +3876,6 @@ function openCommunityOrFeedback() {
 
 // Declared inside: boot() calls this mid-script, before top-level constants further down have initialised.
 function applyFeatureGates() {
-  const NAV_COMMUNITY_ICON = '<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/>';
-  const NAV_FEEDBACK_ICON = '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>';
   const tab = els.reportToggle;
   if (!tab) return;
   const on = communityEnabled();
@@ -3908,12 +3906,7 @@ function applyFeatureGates() {
   if (!on && communityFeaturesKnown() && (state.townTab === "walks" || state.walksPage)) applyShowFilterFromQuery();
   // ...and with it, the Walks tab it was waiting for shows the walks (the chip did not exist when the arrival chose its view).
   if (on && walksChanged && (state.townTab === "walks" || state.walksPage) && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true, pinTransition: false });
-  const label = on ? "Community" : "Feedback";
-  tab.setAttribute("href", on ? "/community" : "/feedback");
-  const icon = tab.querySelector("svg");
-  if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
-  const text = tab.querySelector(".nav-label");
-  if (text) text.textContent = label;
+  drawCommunityTab(tab, on); // js/theme.js
   // The walks Siri and Spotlight offer come and go with the beta too.
   if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
   if (typeof syncSettingsSiriPhrases === "function") syncSettingsSiriPhrases();

@@ -98,3 +98,29 @@
     else show();
   }, true);
 })();
+
+// The last tab of the bar: Community for a member of the beta, Feedback for everybody else. The answer is the server's and is kept on the
+// device (COMMUNITY_FEATURES_KEY, js/community.js); js/app.js applyFeatureGates draws the tab whenever it changes. The page is served with
+// Community, so for a reader whose device does not say that they are a member it is put right here as soon as it is parsed, before it is painted.
+var drawCommunityTab = function (tab, on) {
+  var icon = tab.querySelector("svg");
+  var label = tab.querySelector(".nav-label");
+  tab.setAttribute("href", on ? "/community" : "/feedback");
+  if (icon) icon.innerHTML = on
+    ? '<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/>'
+    : '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>';
+  if (label) label.textContent = on ? "Community" : "Feedback";
+};
+(function () {
+  if (typeof MutationObserver !== "function") return;
+  var kept = null;
+  try { kept = JSON.parse(window.localStorage.getItem("ff-features-v1")); } catch (e) {}
+  if (kept && kept.community && (!kept.at || kept.v === 2)) return;
+  var parsed = new MutationObserver(function () {
+    // What comes after the tab is there, so the tab is whole.
+    if (!document.getElementById("navPoints")) return;
+    parsed.disconnect();
+    drawCommunityTab(document.getElementById("reportToggle"), false);
+  });
+  parsed.observe(document.documentElement, { childList: true, subtree: true });
+})();
