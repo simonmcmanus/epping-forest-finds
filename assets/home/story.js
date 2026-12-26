@@ -63,7 +63,7 @@
      for which the engine keeps more room over the buildings (the app has the same figures, `boxes` in PLACES_MAP_STILLS) */
   const LIES = {
     phone: [[0.2729, 0.1833, 0.7627, 0.7367], [0.2729, 0.1507, 0.7627, 0.7367]],
-    tall: [[0.4066, 0.3815, 0.607, 0.6185], [0.4066, 0.3665, 0.607, 0.6185]],
+    tall: [[0.3006, 0.2322, 0.7164, 0.7678], [0.3006, 0.197, 0.7164, 0.7678]],
     wide: [[0.3033, 0.1017, 0.6967, 0.9606], [0.3033, 0.0394, 0.6967, 0.9606]],
   };
   const STOPS = {
