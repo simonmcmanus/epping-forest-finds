@@ -675,10 +675,11 @@ function placesMapArrowsTurn(now) {
   if (!now) s.turning = setTimeout(() => placesMapArrowsTurn(true), PLACES_MAP_SETTLED_MS);
   if (!now && Math.abs(yaw - s.turned) < Math.PI / 180) return;
   s.turned = yaw;
-  placesMapArrows();
+  placesMapArrows(!now);
 }
-function placesMapArrows() {
-  updateOverviewDirectionArrows({ snap: true });
+// `inSight`: only those that are, while the camera turns.
+function placesMapArrows(inSight = false) {
+  updateOverviewDirectionArrows({ snap: true, inSight });
   updateCompassOverlay({ snap: true });
 }
 // Part of that way can lie beside the land, where the country is lower.

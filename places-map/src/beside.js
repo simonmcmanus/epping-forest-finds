@@ -74,10 +74,13 @@ export function turned(heading, yaw) {
   const f = a - Math.PI * Math.round(a / Math.PI);
   return Math.sign(f) * Math.min(Math.abs(f), MOST * smooth(0, ROUND, Math.PI / 2 - Math.abs(f)));
 }
+/* how much of the land beside a line its trains take, and they or a platform at most */
+const trains = (slim, big) => CAR.lane * slim + (CAR.W / 2 + CAR.H * HIDES) * CAR.K * big;
+const most = (slim, big) => Math.max(trains(slim, big), PLATFORM[0] * slim);
 /* What is free between a building's foot and a line, over what the trains and the platforms there take: less than nothing if they run
    into it. `foot`: which way it lies, `half` how long half of it is, `slim` and `big` how wide the line is and how large its trains (stature.js) */
 export function free(line, [x, y], foot, half, slim, big) {
-  const train = CAR.lane * slim + (CAR.W / 2 + CAR.H * HIDES) * CAR.K * big;
+  const train = trains(slim, big);
   let least = 1e9;
   for (let i = 0; i <= STEPS; i++) {
     const at = half * ((2 * i) / STEPS - 1);
@@ -96,9 +99,12 @@ export function sides(W, p, stand) {
 }
 /* where it stands clear of every line round it: straight away from each, by as little as it takes */
 export function clear(all, [x, y], foot, half, slim, big) {
+  /* most of them are nowhere near one: then one look at its middle does for all of its foot */
+  const wide = half + most(slim, big);
   for (let i = 0; i < 16; i++) {
     let [short, off] = [0.002, null];
     for (const line of all) {
+      if (nearest(line, x, y).away > wide) continue;
       const by = -free(line, [x, y], foot, half, slim, big);
       if (by > short) [short, off] = [by, line.off];
     }

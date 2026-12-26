@@ -5469,3 +5469,46 @@ test.describe("The 3D Places map answers a tap at once", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// A frame of the turning town leaves out what nobody sees. All of it is right by the time it is seen.
+test.describe("The 3D Places map, what is out of sight while it turns", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("an arrow further down a place's page points to its place as soon as the page is scrolled to it, in the middle of a turn", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    await page.evaluate(() => {
+      const place = (heading) => { state.compassHeading = heading; state.compassHeadingTarget = heading; };
+      window.__face = place;
+      applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: 51.654191, longitude: 0.064332 } }, { preserveSelection: true });
+      place(0);
+    });
+    await goTo(page, "/find/the-plume-of-feathers/");
+    await film(page, atPlace("loughton"));
+    await settle(page);
+    // How far each arrow of the page is off the way to its place on the 3D picture, in degrees, and whether it can be seen.
+    const arrows = () => page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-arrow[data-item-lat]")].map((arrow) => {
+      const { a, b } = new DOMMatrix(getComputedStyle(arrow).transform);
+      const wanted = placesMapArrowAngle({ latitude: Number(arrow.dataset.itemLat), longitude: Number(arrow.dataset.itemLon) });
+      const { top, bottom } = arrow.getBoundingClientRect();
+      return { off: Math.abs(((((Math.atan2(b, a) * 180) / Math.PI - wanted + 180) % 360) + 360) % 360 - 180), seen: bottom > 0 && top < innerHeight };
+    }));
+    // The arrows ease to where they are to point by the browser's own clock.
+    const allRight = (when) => expect.poll(async () => (await arrows()).filter(({ off }) => off >= 2), { message: when }).toEqual([]);
+    const before = await arrows();
+    expect(before.length).toBeGreaterThan(3);
+    expect(before.at(-1).seen, "the last is out of sight").toBe(false);
+    await allRight("at rest");
+    for (let heading = 10; heading <= 100; heading += 10) {
+      await page.evaluate((to) => window.__face(to), heading);
+      await page.clock.fastForward(FRAME);
+    }
+    expect((await look(page)).moving, "it is still turning").toBe(true);
+    // The page's clock stands still from here: only the scrolling can put it right.
+    await page.locator("#inspectorBody .nearest-arrow[data-item-lat]").last().scrollIntoViewIfNeeded();
+    await expect.poll(async () => { const { off, seen } = (await arrows()).at(-1); return seen && off < 2; }).toBe(true);
+    await film(page, atPlace("loughton"));
+    await settle(page);
+    await allRight("at rest again");
+    expect(errors).toEqual([]);
+  });
+});
