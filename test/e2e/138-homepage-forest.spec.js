@@ -12,7 +12,8 @@ const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
 // The forest alone on a page. `drawn: false`: all of its work but the last step, which takes nearly all of a frame in software.
 // `quick`: a clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up.
 // `late`: every frame carries a time 2 ms before the one that the page's clock had until then, as a frame does that began just before the page drew something.
-async function forest(page, { drawn = false, quick = false, late = false, size = [390, 664], insets = INSETS } = {}) {
+// `london: false`: the painted London is left out, as on the homepage.
+async function forest(page, { drawn = false, quick = false, late = false, size = [390, 664], insets = INSETS, london = undefined } = {}) {
   const [width, height] = size;
   await page.setViewportSize({ width, height });
   if (quick) await page.addInitScript(() => {
@@ -29,7 +30,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
   });
   await page.route("**/forest-alone", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><style>body{margin:0}</style><div id="stage" style="position:relative;width:${width}px;height:${height}px"></div><script src="/assets/home/forest-3d.js"></script>` }));
   await page.goto("/forest-alone");
-  await page.evaluate(async ([insets, drawn]) => {
+  await page.evaluate(async ([insets, drawn, london]) => {
     if (!drawn) for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
     // With nothing drawn this browser stops giving out frames after a while, unless the page itself asks for them.
     (function frames() { requestAnimationFrame(frames); })();
@@ -38,7 +39,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     let fail = () => {};
     const failed = new Promise((done) => { fail = () => done(null); });
     const api = (w.api = await w.HomeForest3d.create({
-      stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, calm: () => false, busy: () => false, waiting: () => true,
+      stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, london, calm: () => false, busy: () => false, waiting: () => true,
       free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
     }));
     w.go = (look) => api.look({ mix: [[look, 0, insets], [look, 0, insets], 0], names: 0 });
@@ -46,7 +47,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     await api.prepare("forest");
     // One that has failed is never there.
     await Promise.race([api.open({ wakes: false }), failed]);
-  }, [insets, drawn]);
+  }, /** @type {const} */ ([insets, drawn, london]));
 }
 const go = (page, look) => page.evaluate((look) => void window.go(look), look);
 const set = (page, is) => page.evaluate((is) => void Object.assign(window.is, is), is);
@@ -197,6 +198,38 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("London comes out of the train at the south end of the land and goes back into it as that sets off, and is not there before, after, at another stop or for a tap where it would stand", async ({ page }) => {
+    test.setTimeout(180_000);
+    await forest(page, { quick: true, london: false });
+    const box = async () => (await state(page, "london"))[0];
+    // How the page comes to a stop, `k` of the way through it.
+    const at = (look, k = 0) => page.evaluate(([look, k, insets]) => void /** @type {any} */ (window).api.look({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 }), /** @type {const} */ ([look, k, INSETS]));
+    const train = { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: true };
+    const never = async (why, tap) => {
+      for (let i = 0; i < 6; i++) { if (tap) await page.mouse.click(...tap); await waitForFrames(page, 20); expect(await box(), why).toBeNull(); }
+    };
+    await never("as the forest begins", [195, 280]);
+    for (const again of [false, true]) {
+      await at(train);
+      await expect.poll(box, { timeout: 40_000, message: again ? "and again for one who comes back" : "with the train" }).not.toBeNull();
+      // It stands whole in what the card leaves clear.
+      await expect.poll(async () => { const b = await box(); return b[0] >= 0 && b[1] >= INSETS.top && b[0] + b[2] <= 390 && b[1] + b[3] <= 664 - INSETS.bottom + 1; }).toBe(true);
+      await at(train, 0.7);
+      await expect.poll(box, { timeout: 40_000, message: "gone with the train" }).toBeNull();
+      await at(HERD);
+      await never("at another stop");
+      await at({});
+      await never("with all of the forest in view");
+    }
+    // A reader who goes on while it stands there.
+    await at(train);
+    await expect.poll(box, { timeout: 40_000 }).not.toBeNull();
+    await at({});
+    await expect.poll(box).toBeNull();
+    await never("after that", [195, 280]);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   test("the ground that is looked at from near is painted once more, finer, but never while the camera moves", async ({ browser, baseURL }) => {
     test.setTimeout(180_000);
     const page = await browser.newPage({ baseURL, deviceScaleFactor: 2 });
@@ -343,3 +376,26 @@ test.describe("the homepage's 3D forest", () => {
     }
   });
 });
+
+// The page itself with its 3D forest, for a reader who wants no movement: the train has just come in, with London beside it.
+for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
+  test(`snapshot: homepage story, the train from London at the south end of the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      w.__homeForest3dForce = true;
+      localStorage.setItem("ff-location-v1", "declined");
+      let own;
+      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+    });
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    await page.evaluate(() => scrollTo({ top: document.querySelector('.stop[data-stop="train"]').getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
+    await expect(page.locator('.stop[data-stop="train"]')).toHaveClass(/\bhere\b/);
+    await expect.poll(async () => (await state(page, "london"))[0], { timeout: 30_000 }).not.toBeNull();
+    await atRest(page);
+    await expect(page).toHaveScreenshot(`homepage-story-train-london-${colorScheme}.png`, { caret: "hide" });
+  });
+}

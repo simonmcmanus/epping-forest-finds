@@ -2314,6 +2314,26 @@ test.describe("the homepage story", () => {
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("the forest begins without London, which the train stop alone asks for, and a reader who has stopped what moves has the train wait there with it until they let it go on", async ({ page }) => {
+    await withMotion(page);
+    expect(await page.evaluate(() => window.__forest.host.london)).toBe(false);
+    await scrollToBeat(page, "nature", 2500);
+    await stopTurns(page).click();
+    const asks = {};
+    for (const name of ["nature", "train", "woodford", "trees", "tag", "cows", "walks", "filters", "news"]) {
+      await scrollToBeat(page, name, 2500);
+      asks[name] = !!(await lookedAt(page)).london;
+    }
+    expect(Object.keys(asks).filter((name) => asks[name])).toEqual(["train"]);
+    const far = () => page.evaluate(() => window.__forest.look.mix[0][1]);
+    await scrollToBeat(page, "train", 2500);
+    await page.clock.runFor(20000);
+    expect(await far(), "the train is where it came in").toBe(0);
+    await startTurns(page).click();
+    await page.clock.runFor(6000);
+    expect(await far(), "and goes on from there").toBeGreaterThan(0.3);
+  });
+
   test("the train passes its stations, and the tag is typed in, filled in and paid for, by themselves", async ({ page }) => {
     await withMotion(page);
     await scrollToStop(page, "train");
@@ -2324,13 +2344,15 @@ test.describe("the homepage story", () => {
     await expect(sign).toHaveAttribute("alt", "");
     await expect.poll(() => sign.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
     const [at, name] = [await box(sign), await box(station)];
-    expect(at.right - at.left).toBe(20);
+    expect(Math.round(at.right - at.left)).toBe(24);
+    expect(await sign.evaluate((img) => /** @type {HTMLImageElement} */ (img).currentSrc)).toContain("roundel.svg");
     expect(Math.abs((at.top + at.bottom - name.top - name.bottom) / 2)).toBeLessThan(4);
-    const signed = () => stop(page, "train").locator(".rail-line li").evaluateAll((all) => all.filter((li) => getComputedStyle(li.querySelector("i")).backgroundImage.includes("underground.png")).map((li) => li.dataset.station));
-    await page.clock.runFor(5000);
+    const signed = () => stop(page, "train").locator(".rail-line li").evaluateAll((all) => all.filter((li) => getComputedStyle(li.querySelector("i")).backgroundImage.includes("roundel.svg")).map((li) => li.dataset.station));
+    await expect.poll(signed, "the first of them is marked as well").toEqual(["Leytonstone"]);
+    await page.clock.runFor(7000);
     await expect(station).toHaveText("Snaresbrook");
     expect(await signed()).toEqual(["Snaresbrook"]);
-    await page.clock.runFor(5500);
+    await page.clock.runFor(7500);
     await expect(station).toHaveText("Woodford");
     const tag = stop(page, "tag");
     await expect(tag.locator(".typed")).toHaveText("Tag number");
@@ -3934,7 +3956,7 @@ test.describe("the homepage story", () => {
     });
   }
   test("snapshot: homepage story, the train card on its way with the forest up", async ({ page }) => {
-    await atOnce(page, "train", 5000);
+    await atOnce(page, "train", 7500);
     await expect(stop(page, "train").locator(".soon")).toHaveText("Snaresbrook");
     await picturesIn(stop(page, "train"));
     await expect(page).toHaveScreenshot("homepage-story-train-forest.png", { caret: "hide" });

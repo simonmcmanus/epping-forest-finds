@@ -276,6 +276,9 @@ test("the camera has all of a walk in the clear part of the screen with its pins
   }
 });
 
+// The painted London as the map hands it over, which writes down what it is told: `here` once its picture is.
+const noLondon = (here = false) => ({ here, lively: false, told: [], load() {}, show(on) { this.told.push(on ? "shown" : "away"); }, burst({ back }) { this.told.push(back ? "into the train" : "out of the train"); } });
+
 // Trees that stand at these places on the land, as the map has them.
 function wood(spots) {
   const attributes = { at: { count: spots.length, getX: (i) => spots[i][0], getZ: (i) => spots[i][1] } };
@@ -283,7 +286,7 @@ function wood(spots) {
 }
 // The story as the map tells it over this land, on one of these screens, for a reader who wants no movement.
 let told;
-async function telling(t, W, screen, calm = true) {
+async function telling(t, W, screen, calm = true, london = noLondon()) {
   inPage(t);
   document.createElement = lettered;
   const { story } = await (told ||= engine("story/story.js"));
@@ -296,7 +299,7 @@ async function telling(t, W, screen, calm = true) {
   const everything = [...W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])), ...W.marks.map((m) => [m.stand[0], w < 800 ? m.H * 1.35 : 5.88 + m.H * 2.19, m.stand[1]])];
   seen.whole = (...a) => { const v = seen.fit(...a); return { ...v, dist: v.dist * 1.048 }; };
   const tale = story({
-    W, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; } }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => box, phone: () => w < 800,
+    W, london, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; } }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => box, phone: () => w < 800,
     calm: () => calm, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false, tilt: () => 0.99, fit: seen.whole,
     aim: (eye, v) => { seen.aim(v); if (eye !== seen.cam) eye.copy(seen.cam); }, everything: () => everything,
   });
@@ -776,7 +779,7 @@ test("a place is in the town whose outline goes round it, also right at a corner
 
 // The looks the page asks for, one of each kind.
 const LOOKS = {
-  train: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 },
+  train: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: true },
   woodford: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] },
   statue: { mark: "churchill", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   church: { mark: "church-all-saints", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
@@ -801,6 +804,85 @@ async function viewOf(look, k, screen, arrived = 1, walk = () => null, calm = ()
   seen.aim(to);
   return { W, to, view, ...seen };
 }
+test("the train from London comes in at the south end of the land with London beside it, clear of the card, the buttons and the line, and the camera then goes on with it to Woodford in one move", async () => {
+  for (const screen of [...SCREENS, [390, 664, { left: 0, right: 0, top: 60, bottom: 400 }], [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [360, 640, { left: 0, right: 0, top: 60, bottom: 385 }]]) {
+    const [w, h, insets] = screen;
+    const what = `${w}x${h}, ${h - insets.top - insets.bottom} clear`;
+    const at = await viewOf(LOOKS.train, 0, screen);
+    const { W, view, pr, to, aim } = at;
+    const main = W.routes.find((r) => r.n === "main");
+    const told = (k) => { const eye = {}; const { london, riding } = view.aim(eye, [[LOOKS.train, k, insets], [LOOKS.train, k, insets], 0]); return { eye, london, riding }; };
+    const first = told(0);
+    assert.ok(first.london.on, `${what}: London is out as the stop begins`);
+    const { base, width } = first.london.at;
+    const [x, y] = pr(base[0], 0, base[1]);
+    const box = [x - 0.55 * width, y - 0.92 * width, x + 0.55 * width, y];
+    assert.ok(box[0] >= insets.left && box[1] >= insets.top && box[2] <= w - insets.right && box[3] <= h - insets.bottom, `${what}: London is cut off, ${box.map(Math.round)}`);
+    assert.ok(width >= Math.min(300, 0.6 * (h - insets.top - insets.bottom), 0.48 * (w - insets.left - insets.right)), `${what}: only ${Math.round(width)}px wide`);
+    /* the train on its line, which ends at the edge of the land, is beside it: Big Ben is the first of it on that side, and lower than the rest */
+    const line = Array.from({ length: 30 }, (_, i) => W.where(main, 171 - i));
+    for (const p of line.map(([a, b]) => pr(a, 0, b))) assert.ok(!(p[0] > x - 0.42 * width && p[0] < box[2] && p[1] > y - 0.8 * width && p[1] < box[3]), `${what}: London, ${box.map(Math.round)}, stands on the line at ${p.map(Math.round)}`);
+    const [u, v] = pr(W.where(main, first.riding.d)[0], 0, W.where(main, first.riding.d)[1]);
+    assert.ok(u > insets.left + 20 && u < w - insets.right - 20 && v > insets.top && v < h - insets.bottom, `${what}: the train is at ${Math.round(u)}, ${Math.round(v)}`);
+    assert.equal(first.riding.next, "Leytonstone");
+    /* from then on: the train goes one way, and the camera makes no jump */
+    let [last, move] = [first, 0];
+    for (let k = 0.01; k <= 1.001; k += 0.01) {
+      const now = told(Math.min(1, k));
+      assert.ok(now.riding.d < last.riding.d, `${what}: the train stands or goes back at ${k.toFixed(2)}`);
+      const step = Math.hypot(now.eye.x - last.eye.x, now.eye.z - last.eye.z);
+      assert.ok(Math.abs(step - move) < 0.2 && Math.abs(Math.log(now.eye.dist / last.eye.dist)) < 0.06, `${what}: a jerk at ${k.toFixed(2)}, from ${move.toFixed(2)} to ${step.toFixed(2)}`);
+      if (last.london.on !== now.london.on) assert.ok(k > 0.35 && k < 0.5, `${what}: London goes at ${k.toFixed(2)}`);
+      [last, move] = [now, step];
+    }
+    assert.ok(!last.london.on);
+    assert.equal(last.riding.next, "Woodford");
+    /* with no movement wanted it is all there, wherever the page is */
+    const still = await viewOf(LOOKS.train, 1, screen, 1, () => null, () => true);
+    assert.ok(still.view.aim({}, [[LOOKS.train, 1, insets], [LOOKS.train, 1, insets], 0]).london.on, what);
+    aim(to);
+    assert.ok(to.dist < 200, `${what}: from ${Math.round(to.dist)} off a train is only a mark on the land`);
+  }
+});
+
+test("London bursts out of the train once the camera is there, goes back into it as that sets off, and is nowhere else: not on the way, at another stop, or for one who scrolls on or back", async (t) => {
+  const W = await forest();
+  const screen = SCREENS[1];
+  const spot = (look, k = 0) => [look, k, screen[2]];
+  const [train, news, woodford] = [(k) => spot(LOOKS.train, k), spot({}), spot(LOOKS.woodford)];
+  const start = async (calm = false, here = true) => {
+    const london = noLondon(here);
+    const { tale } = await telling(t, W, screen, calm, london);
+    tale.ready({ fleet: [] });
+    const to = {};
+    const go = (a, b, far, near = true) => { tale.look({ mix: [a, b, far], names: 0 }); tale.aim(to); tale.step(0.02, 1, near ? 400 : 700); return london.told.splice(0).join(); };
+    return { go, london };
+  };
+  const { go, london } = await start();
+  assert.equal(go(news, news, 0), "");
+  assert.equal(go(news, train(0), 0.1), "", "as the page leans over to it");
+  assert.equal(go(news, train(0), 0.9), "", "on the way");
+  assert.equal(go(train(0), train(0), 0, false), "", "the camera is still far off");
+  assert.equal(go(train(0), train(0), 0), "out of the train");
+  assert.equal(go(train(0.3), train(0.3), 0), "", "and stands there");
+  assert.equal(go(train(0.5), train(0.5), 0), "into the train");
+  assert.equal(go(train(1), woodford, 0.1), "");
+  assert.equal(go(train(1), woodford, 0.6), "away");
+  assert.equal(go(woodford, woodford, 0), "");
+  assert.equal(go(woodford, train(0), 0.9), "", "back from Woodford it is as it is from above");
+  assert.equal(go(train(0), train(0), 0), "out of the train");
+  assert.equal(go(train(0.2), news, 0.05), "", "leaning over to the next");
+  assert.equal(go(train(0.2), news, 0.3), "away", "the reader has gone on");
+  assert.equal(go(news, news, 0), "");
+  london.here = false;
+  assert.equal(go(train(0), train(0), 0), "", "its picture is not there yet");
+  london.here = true;
+  assert.equal(go(train(0.1), train(0.1), 0), "out of the train");
+  const still = await start(true);
+  assert.equal(still.go(train(1), train(1), 0, false), "out of the train", "with no movement wanted it is there at once, and stays");
+  assert.equal(still.go(woodford, woodford, 0), "away");
+});
+
 // A town's own file, as the map reads it, with the trees that are only there from near.
 async function streetsOf(slug) {
   const [W, { unpack }, { thicken }] = await Promise.all([forest(), engine("detail.js"), engine("thicket.js")]);
@@ -1268,7 +1350,7 @@ const beside = (x, y, a, b) => { const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) **
 test("under the homepage's words on a phone only the towns whose names fit are named: none on the land, and no pointer over another", async () => {
   const W = await forest();
   const [{ names }, { story }, { view }] = await Promise.all(["names.js", "story/story.js", "field.js"].map(engine));
-  const { few } = story({ W, host: { within: (insets, work) => work() }, canvas: { style: {} } });
+  const { few } = story({ W, london: noLondon(), host: { within: (insets, work) => work() }, canvas: { style: {} } });
   const TILT = 0.9876;
   globalThis.document = { createElement: paper };
   try {
@@ -1325,7 +1407,7 @@ test("the app's stand-in for the story answers everything that the story does fo
   const W = await forest();
   const quiet = (await engine("story/quiet.js")).story();
   const { story } = await engine("story/story.js");
-  const real = story({ W, host: { within: (insets, work) => work() }, canvas: { style: {} } });
+  const real = story({ W, london: noLondon(), host: { within: (insets, work) => work() }, canvas: { style: {} } });
   for (const [name, value] of Object.entries(quiet)) assert.equal(typeof real[name], typeof value, name);
 });
 
@@ -1387,7 +1469,7 @@ test("the forest wakes once it covers the still picture: town after town hops fr
     let told = null;
     const [hops, names] = [new Map(), new Map()];
     const tale = story({
-      W, host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {},
+      W, london: noLondon(), host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {},
       cam: lens(SCREENS[0]).cam, size: () => ({ w: 390, h: 664 }), phone: () => true, calm: () => calm, dive: { on: false }, covers: () => covered, hop: (town) => hops.set(town, now),
     });
     tale.wake(wakes).then((done) => (told ??= [done, now]));
@@ -1433,7 +1515,7 @@ test("the tagged oak and the walks' badges are asked for when they are first wan
   const errors = [];
   const groups = W.towns.map(() => new T.Group());
   const tale = story({
-    W, host: { within: (_, work) => work(), onError: (error) => errors.push(error) }, canvas: { style: {} }, groups, scene: new T.Scene(), night: { value: 0 }, changed() {}, reframe: () => false,
+    W, london: noLondon(), host: { within: (_, work) => work(), onError: (error) => errors.push(error) }, canvas: { style: {} }, groups, scene: new T.Scene(), night: { value: 0 }, changed() {}, reframe: () => false,
     cam: lens(SCREENS[0]).cam, size: () => ({ w: 390, h: 664 }), phone: () => true, calm: () => false, dive: { on: false }, covers: () => true, hop() {},
   });
   const planted = () => groups.some((group) => group.children.length > 0);
@@ -1573,7 +1655,7 @@ async function cast(t, screen, { late = false, calm = false, fleet: plain } = {}
   const railway = () => line.some(([x, z]) => { const q = new T.Vector3(x, 0, z).project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && Math.abs(q.z) < 1; });
   const fleet = plain || { lead: null, scripted: (on) => calls.push({ on, dist: view.dist, railway: railway() }) };
   const tale = story({
-    W, host: { insets: () => insets, within: (_, work) => work() }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything,
+    W, london: noLondon(), host: { insets: () => insets, within: (_, work) => work() }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything,
     size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, calm: () => calm, dive: { on: false }, covers: () => true, hop() {}, larger() {}, reframe: () => { if (tale.on) tale.aim(to); return true; },
   });
   const step = (share) => { for (const k of Object.keys(to)) view[k] = view[k] === undefined ? to[k] : view[k] + (to[k] - view[k]) * share; aim(view); tale.step(0.05, 1, view.dist); };
@@ -1720,7 +1802,7 @@ test("a drag, a pinch or a wheel stays the page's own, and a tap opens the town 
   const { story } = await engine("story/story.js");
   let free = false;
   const canvas = { style: {} };
-  const tale = story({ W, host: { free: () => free, within: (insets, work) => work() }, canvas, reframe: () => false });
+  const tale = story({ W, london: noLondon(), host: { free: () => free, within: (insets, work) => work() }, canvas, reframe: () => false });
   const heard = [];
   const names = ["pointerdown", "pointerup", "pointercancel", "pointermove", "pointerleave", "wheel", "contextmenu", "gesturestart", "gesturechange", "gestureend"];
   const listeners = Object.fromEntries(names.map((name) => [name, () => heard.push(name)]));

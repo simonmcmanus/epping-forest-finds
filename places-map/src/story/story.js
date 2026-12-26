@@ -5,7 +5,7 @@ import * as T from 'three';
 import { cutouts } from '../cutouts.js';
 import { CAR, TAGGED } from '../constants.js';
 import { METRE } from '../plan.js';
-import { clamp, distLine, lerp, smooth, xy } from '../util.js';
+import { clamp, distLine, lerp, lonLat, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
@@ -206,10 +206,12 @@ const RUNS = 0.56;
 const WAITS = [92, 150];
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
 const GROWS = 0.45;
+/* the camera is at its place when it is no further off than it is to be there by this, as a logarithm */
+const NEARLY = 0.05;
 /* The one that a walk sets out from is drawn after the walk's line, which passes behind it, and so among what can be seen through */
 const OVER = 25;
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, london }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   /* Where things will be on the screen once the camera has come to the view that `where` gives, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over
@@ -360,12 +362,29 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     });
   };
   /* Where in the mix of two stops the tagged tree is, and where the walks are: each time the page comes nearer to them, what is still missing is asked for */
-  let comes = [-1, -1];
+  let comes = [-1, -1, -1];
   function fetchFor(o) {
-    const at = [['tagged'], ['walk', 'trail']].map((keys) => (o ? o.mix.slice(0, 2).findIndex(([v]) => keys.some((key) => key in v)) : -1));
-    [plant, strolls.near].forEach((ask, i) => at[i] >= 0 && at[i] !== comes[i] && ask());
+    const at = [['tagged'], ['walk', 'trail'], ['london']].map((keys) => (o ? o.mix.slice(0, 2).findIndex(([v]) => keys.some((key) => key in v)) : -1));
+    [plant, strolls.near, london.load].forEach((ask, i) => at[i] >= 0 && at[i] !== comes[i] && ask());
     comes = at;
   }
+  /* ---------- London, which has come with the train to where that comes onto the land: it bursts out of it there once the camera has come close to its place, and
+     goes back into it as it sets off for the forest. Wherever else the camera goes it sinks away ---------- */
+  let visited = null;
+  let is = '';
+  let stood = null;
+  const train = () => (stood = riding ? lonLat(...W.where(riding.r, riding.d)) : stood);
+  function visits(dist) {
+    const want = !visited ? '' : visited.on ? 'out' : 'in';
+    if (want === is) return;
+    if (want === 'out') {
+      if (!london.here || !riding || (!calm() && Math.abs(Math.log(dist / to.dist)) > NEARLY)) return;
+      london.burst({ from: train, at: visited.at });
+    } else if (want && is) london.burst({ from: train, at: visited.at, back: true });
+    else if (is) london.show(false);
+    is = want;
+  }
+
   /* how tall most of the trees round it are drawn just now: larger than life from far off, and life-size from near */
   function round() {
     const { uniforms: u } = [home.fine, home.far].map((o) => o?.trees).find((o) => o?.visible)?.material || {};
@@ -509,6 +528,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     get names() {
       return looking && !dive.on ? (looking.names ?? 1) : 1;
     },
+    /* London is up on the names' own canvas, with none of the names */
+    get alone() {
+      return is === 'out' || london.lively;
+    },
     get ahead() {
       return ahead;
     },
@@ -528,7 +551,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!o) {
         part = nowhere;
         glade.value = 0;
-        riding = star = ahead = trail = null;
+        riding = star = ahead = trail = visited = null;
         raised = [];
         host.stand?.(null);
         lead?.hold(null);
@@ -562,7 +585,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       /* seen from so near it needs its large painting */
       if (found.star && found.star.m !== star?.m) larger(found.star.m.id);
       star = found.star;
-      ({ raised, trail } = found);
+      ({ raised, trail, london: visited } = found);
       host.stand?.(trail?.id === COWS ? sought.start : null);
       lead?.hold(riding, calm());
     },
@@ -668,6 +691,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!halted) now += dt;
       awake(dt);
       players.given(dist);
+      visits(dist);
       if (comes[0] >= 0 && view.oakTall() !== aimedAt) {
         reframe();
         changed();

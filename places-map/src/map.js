@@ -432,6 +432,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   if (host.london === false) london.show(false, 0, true);
   /* shown, left out or burst as the page asks */
   const londons = {
+    load: london.load,
+    get here() {
+      return london.here;
+    },
+    get lively() {
+      return london.lively(now);
+    },
     show(on) {
       london.show(on, now, calm());
       kit?.label.forget();
@@ -646,7 +653,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let beginning = null;
   const begins = () => (beginning ||= (async () => {
     land.wanted = true;
-    london.load();
+    if (host.london !== false) london.load();
     const pictures = Promise.all([under3d().then(sharpen), art.load(['trees']), cattle()]);
     pictures.catch(ignore);
     const rising = fromSouth(W);
@@ -2000,7 +2007,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     rails.narrow(slim, stature.mapped(ppu, far, framed));
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
-    opacity(over, tale.names * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
+    opacity(over, (tale.alone ? 1 : tale.names) * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
   }
   /* the still picture of a town is without its trains and cows: they are somewhere else by the time the live one comes in over it */
   let plain = false;
@@ -2573,7 +2580,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (where !== movedAt || (dive.on && whole) || kit?.you.lively) host.onMoved();
       movedAt = where;
     }
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening && !tale.waking, loose: !!up || !!opening || tale.waking || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null, tilted: tilted[0] || tilted[1] ? `${tilted}` : '' });
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on || tale.alone ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening && !tale.waking, loose: !!up || !!opening || tale.waking || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null, tilted: tilted[0] || tilted[1] ? `${tilted}` : '' });
     if (finished && shown && !flight && !staging && !dive.on && !growth && !after) arrived();
     return true;
   }
@@ -3045,7 +3052,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (grip.pinched(e.clientX - left, e.clientY - top, e.scale, ((e.rotation || 0) * Math.PI) / 180, is)) api.home({ whole: true });
     };
   const tale = story({
-    W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive, aim,
+    W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive, aim, london: londons,
     everything: () => edges(),
     /* What the app's own map begins with, for the way into it (a town raised, as it is there) */
     whole: (slug) => whole(slug && townBy(slug)),

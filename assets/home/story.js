@@ -76,7 +76,8 @@
     nature: { ms: 6000, light: "nature", sub: "wild" },
     food: { ms: 6000, light: "food" },
     history: { ms: 6000, light: "history" },
-    train: { ms: 8000, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, streets: ["wanstead", "leytonstone", "woodford"] },
+    /* the train comes in from the painted London at the south end of the land, and the camera then goes on with it */
+    train: { ms: 13000, even: true, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: true }, streets: ["leyton", "leytonstone", "wanstead", "woodford"] },
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown */
     woodford: { ms: 14500, look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.5 / 14.5, "churchill"], [8.5 / 14.5, "church-all-saints"]], streets: ["woodford", "chingford", "buckhurst-hill"] },
     loughton: { ms: 3000, more: 21000, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
@@ -528,6 +529,7 @@
     return { mix: [{ share }, 0, { left, top: mid - high, right, bottom: stage.height - mid - high }], names: step ? 0 : named(0), still: true };
   }
   const label = $(".next-stop strong");
+  let marked = null;
   function steer() {
     if (!api) return;
     const here = view(step, done);
@@ -560,8 +562,8 @@
     if (live && key === looked) return;
     looked = key;
     const station = api.look(look);
-    if (station && now() === STOPS.train && label.textContent !== station) {
-      label.textContent = station;
+    if (station && now() === STOPS.train && marked !== station) {
+      label.textContent = marked = station;
       $$(".rail-line li").forEach((li) => li.classList.toggle("soon", li.dataset.station === station));
     }
   }
@@ -1907,6 +1909,8 @@
       insets: () => insets,
       viewport: () => ({ scale: 1000, tx: 0, ty: 0 }),
       pins: () => [],
+      /* the painted London is only there with the train from it (places-map/src/story/) */
+      london: false,
       dark: () => dark.matches,
       still: () => zoomed,
       calm: () => calm.matches,
