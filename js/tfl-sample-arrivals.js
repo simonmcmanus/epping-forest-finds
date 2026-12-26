@@ -49,6 +49,8 @@
       const last = stations.length - 1;
       const round = last ? [...stations.keys(), ...[...stations.keys()].slice(1, -1).reverse()] : [0, 0];
       const { i, left } = due(round.map(() => TRAIN_LEG_S), now / 1000 + start);
+      const from = stations[round[(i + round.length - 1) % round.length]];
+      const currentLocation = from === stations[round[i]] ? `At ${from}` : `Between ${from} and ${stations[round[i]]}`;
       return round.map((_, ahead) => {
         const at = (i + ahead) % round.length;
         const west = last ? at > 0 && at <= last : at === 0;
@@ -59,6 +61,7 @@
           timeToStation: left + ahead * TRAIN_LEG_S,
           platformName: west ? "Westbound" : "Eastbound",
           towards,
+          currentLocation,
           timestamp: new Date(now).toISOString(),
         };
       });

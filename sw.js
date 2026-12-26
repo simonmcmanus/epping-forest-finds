@@ -101,6 +101,7 @@ const APP_SHELL = [
   "./js/town-sheet.js",
   "./js/tfl-live-trains.js",
   "./js/tfl-live-buses.js",
+  "./js/transit.js",
   "./js/tfl-sample-arrivals.js",
   "./js/town-trains.js",
   "./js/places-map.js",

@@ -15,6 +15,8 @@
   const LEAVING = ".inspector-screen-ghost, [data-tab-slide-layer]";
 
   const stationFor = (slug) => STATIONS[slug] || null;
+  // Ages are measured by TfL's clock, not the phone's (js/tfl-live-trains.js).
+  const serverNow = (answer, now) => (root.TflLiveTrains || require("./tfl-live-trains.js")).serverNow(answer, now);
   const bare = (name) => String(name || "").replace(/ Underground Station$/, "");
 
   // { state: "loading" | "live" | "none" | "unavailable", trains: [{ towards, due }] }. `arrivals` is what TfL answered:
@@ -22,9 +24,10 @@
   function board(arrivals, station, now) {
     const answer = (state, trains = []) => ({ state, trains });
     if (arrivals === undefined) return answer("loading");
+    const at = serverNow(arrivals, now);
     const fresh = (Array.isArray(arrivals) ? arrivals : []).flatMap((item) => {
       if (!item || typeof item.stationName !== "string" || !Number.isFinite(item.timeToStation)) return [];
-      const age = Math.max(0, (now - Date.parse(item.timestamp)) / 1000) || 0;
+      const age = Math.max(0, (at - Date.parse(item.timestamp)) / 1000) || 0;
       return age > STALE_S ? [] : [{ item, seconds: Math.max(0, item.timeToStation - age) }];
     });
     if (!fresh.length) return answer("unavailable");

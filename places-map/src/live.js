@@ -6,19 +6,60 @@ import { clamp } from './util.js';
 const OUT = 90;
 const SHORT = 3;
 
-/* [{ id, station, seconds, east }] as [{ id, line, d, dir }]. Distances along the two lines with trains grow towards London,
-   so an eastbound one runs down them. Stations that are not on the map are left out. */
+/* Which branch each real train was last known to be on, by its id */
+const known = new WeakMap();
+
+/* The lines with trains that have this station: two from Leytonstone on towards London */
+const linesOf = (W, dist) => Object.keys(dist || {}).filter((n) => W.routes.some((r) => r.n === n && r.k === 'central' && r.trains));
+
+/* The one branch that is named in TfL's words for where a train is ("Between Wanstead and Leytonstone"), or undefined */
+function namedIn(W, location) {
+  if (!location) return undefined;
+  const lines = new Set(W.stations.flatMap((s) => {
+    const on = linesOf(W, s.dist);
+    return on.length === 1 && location.includes(s.n) ? on : [];
+  }));
+  return lines.size === 1 ? [...lines][0] : undefined;
+}
+
+/* [{ id, station, seconds, east, location }] as [{ id, line, d, dir }]. Distances along the two lines with trains grow
+   towards London, so an eastbound one runs down them. Stations that are not on the map are left out, and so is a train
+   coming in to where the branches meet when nothing says, or has said, which one it is on. */
 export function targetsFor(W, list) {
   const out = [];
-  for (const { id, station, seconds, east } of list) {
-    const dist = W.stations.find((s) => s.n === station && s.dist)?.dist;
-    const line = dist && (dist.main !== undefined ? 'main' : Object.keys(dist).find((n) => W.routes.some((r) => r.n === n && r.k === 'central' && r.trains)));
-    if (!line) continue;
+  if (!known.has(W)) known.set(W, new Map());
+  const branches = known.get(W);
+  /* where the branches meet: the first station, coming from the far end, that both have */
+  const junction = W.stations.filter((s) => linesOf(W, s.dist).length > 1).sort((a, b) => a.dist.main - b.dist.main)[0];
+  for (const { id, station, seconds, east, location } of list) {
+    const at = W.stations.find((s) => s.n === station && s.dist);
+    const lines = linesOf(W, at?.dist);
+    if (!lines.length) continue;
     const dir = east === undefined ? null : east ? -1 : 1;
     const short = clamp(seconds / OUT, 0, 1) * SHORT;
-    out.push({ id, line, dir, d: clamp(dist[line] - (dir || 1) * short, 0, W.routes.find((r) => r.n === line).len) });
+    const branch = lines.length === 1 ? lines[0] : namedIn(W, location) || branches.get(id);
+    if (branch) branches.set(id, branch);
+    /* short of the junction from the far end, it is on one branch or the other and main would be a guess */
+    else if (at === junction && dir !== -1 && short > 0) continue;
+    const line = lines.includes(branch) ? branch : 'main';
+    out.push({ id, line, dir, d: clamp(at.dist[line] - (dir || 1) * short, 0, W.routes.find((r) => r.n === line).len) });
   }
   return out;
+}
+
+/* further than this from where any real train is said to be, a carriage is a made-up one */
+const REAL = 6;
+
+/* The id of the real train that a carriage at [x, y] is, of those `targetsFor` gave: the nearest, or null */
+export function trainAt(W, targets, [x, y]) {
+  let best = null;
+  let near = REAL;
+  for (const { id, line, d } of targets) {
+    const p = W.where(W.routes.find((r) => r.n === line), d);
+    const far = Math.hypot(p[0] - x, p[1] - y);
+    if (far < near) [best, near] = [id, far];
+  }
+  return best;
 }
 
 /* Gives each train on the map a real one to be: the one it had, or else the nearest on its line. One with none has

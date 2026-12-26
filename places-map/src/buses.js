@@ -36,13 +36,27 @@ export const ROUTES = BUSES.order.flatMap((id) =>
 export function busTargets(list) {
   const out = [];
   for (const { id, line, stop, seconds, way } of list) {
-    const ways = ROUTES.filter((r) => r.line === line && r.stops.some((s) => s.stop === stop));
-    const route = ways.find((r) => r.way === way) || ways[0];
+    const route = routeFor(line, [stop], way);
     if (!route) continue;
     const i = route.stops.findIndex((s) => s.stop === stop);
     out.push({ key: `${line}:${id}`, route, at: route.stops[i].d, seconds });
   }
   return out;
+}
+
+/* the way of a line that has these stops on it (that which TfL says, where both do), or null */
+const routeFor = (line, stops, way) => {
+  const has = ROUTES.filter((r) => r.line === line && r.stops.some((s) => stops.includes(s.stop)));
+  return has.find((r) => r.way === way) || has[0] || null;
+};
+
+/* Every stop of that way, in order, as the panel lists them (js/transit.js): [{ stop, name, town, at }], `town` and `at`
+   null where the stop is off the land */
+export function stopsOf(line, stops, way) {
+  return (routeFor(line, stops, way)?.stops || []).map(({ stop, d }) => {
+    const spot = where(routeFor(line, stops, way), d);
+    return { stop, name: BUSES.names[stop] || '', town: spot ? spot[4] : null, at: spot ? [spot[0], spot[1]] : null };
+  });
 }
 
 /* how far along its way a bus is that is due in `seconds`: as far back from that stop as it would go in that time at SPEED,

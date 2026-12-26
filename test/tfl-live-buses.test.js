@@ -417,7 +417,7 @@ test("a picked bus stays picked while overdue and while fading, and its route go
   fleet.pick(key);
   run(30);
   assert.equal(fleet.picked, key);
-  assert.deepEqual(heard, [true]);
+  assert.deepEqual(heard.map(Boolean), [true]);
   fleet.steer([]);
   run(0.5);
   assert.equal(fleet.picked, key, "let go while still on the map");
@@ -425,6 +425,13 @@ test("a picked bus stays picked while overdue and while fading, and its route go
   run(1.5);
   frame();
   assert.equal(fleet.picked, null);
-  assert.deepEqual(heard, [true, false]);
+  assert.deepEqual(heard.map(Boolean), [true, false]);
+  assert.deepEqual([heard[0].line, heard[0].id], [route.line, "LX1"]);
   assert.equal(drawn().length, 0, "its route is left on the map");
+});
+
+test("every stop on every route has a name to be listed by", () => {
+  const { routes, names = {} } = JSON.parse(fs.readFileSync(DATA, "utf8"));
+  const nameless = Object.values(routes).flatMap((ways) => ways.flatMap((way) => way.stops.map(([id]) => id))).filter((id) => !names[id]);
+  assert.deepEqual(nameless.slice(0, 5), []);
 });
