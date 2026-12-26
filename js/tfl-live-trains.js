@@ -57,6 +57,8 @@
     every = EVERY_MS,
     flag = "__ffLiveTrainsOn",
     good = () => true,
+    // What TfL answered, as it came, for js/town-trains.js: undefined as a first answer is awaited, null when there is none.
+    onArrivals = () => {},
     fetch = (...args) => root.fetch(...args),
     now = () => Date.now(),
     setTimeout = (run, ms) => root.setTimeout(run, ms),
@@ -94,13 +96,18 @@
       clearTimeout(late);
       if (round !== mine) return;
       tell(read(arrivals, now()));
+      onArrivals(arrivals);
       timer = setTimeout(ask, every);
     }
     function check() {
       if (!may()) {
         quiet();
         tell([]);
-      } else if (!round) ask();
+        onArrivals(null);
+      } else if (!round) {
+        onArrivals(undefined);
+        ask();
+      }
     }
     const listen = (how) => {
       document[how]("visibilitychange", check);

@@ -56,6 +56,7 @@ const mobileTestMatch = [
   "**/135-arrival-celebration.spec.js",
   "**/136-contribute-coins.spec.js",
   "**/108-town-trees.spec.js",
+  "**/138-town-next-trains.spec.js",
   "**/108-town-trees-loading.spec.js",
   "**/108-nearby-outside-search-area.spec.js",
   "**/108-map-recentre-community-far.spec.js",

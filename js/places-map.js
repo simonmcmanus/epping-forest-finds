@@ -475,18 +475,37 @@ function placesMapMark(mode) {
 }
 
 // The real Central line trains and buses are asked for (js/tfl-live-trains.js, js/tfl-live-buses.js) while the forest or a raised town is on screen: the
-// only views with trains and buses in them. Not with reduced motion, where none of them moves.
+// only views with trains and buses in them. Trains are also asked for while a town page lists its station's next ones (js/town-trains.js), with or without
+// the 3D map. One poller serves both. Not with reduced motion.
 function placesMapLive() {
   const s = placesMap3d;
-  if (!s.map || !placesMapRaised(s.mode) || prefersReducedMotion()) {
+  const still = prefersReducedMotion();
+  const map = Boolean(s.map) && placesMapRaised(s.mode) && !still;
+  const board = Boolean(window.TownTrains?.wanted());
+  // On a preview deploy, made-up ones where the address asks for them (js/tfl-sample-arrivals.js).
+  const sample = (kind) => window.TflSampleArrivals?.options(kind);
+  if (!s.trains && (map || (board && !still)) && window.TflLiveTrains) {
+    s.trains = window.TflLiveTrains.poller({
+      ...sample("trains"),
+      onTrains: (list) => { s.heard = { list, at: Date.now() }; if (s.map && s.map.live) s.map.live(list); },
+      onArrivals: (arrivals) => window.TownTrains?.feed(arrivals),
+    });
+  }
+  // A map that comes up while the town page has been asking is given what has already been heard.
+  if (map && !s.mapTrains && s.heard?.list.length && s.map.live) {
+    const age = (Date.now() - s.heard.at) / 1000;
+    s.map.live(s.heard.list.map((train) => ({ ...train, seconds: Math.max(0, train.seconds - age) })));
+  }
+  s.mapTrains = map;
+  if (s.trains && (map || (board && !still))) s.trains.start();
+  else {
     if (s.trains) s.trains.stop();
+    if (board) window.TownTrains.feed(null);
+  }
+  if (!map) {
     if (s.buses) s.buses.stop();
     return;
   }
-  // On a preview deploy, made-up ones where the address asks for them (js/tfl-sample-arrivals.js).
-  const sample = (kind) => window.TflSampleArrivals?.options(kind);
-  if (!s.trains && window.TflLiveTrains) s.trains = window.TflLiveTrains.poller({ ...sample("trains"), onTrains: (list) => { if (s.map && s.map.live) s.map.live(list); } });
-  if (s.trains) s.trains.start();
   if (!s.buses && window.TflLiveBuses) s.buses = window.TflLiveBuses.poller({ ...sample("buses"), onBuses: (list) => { if (s.map && s.map.buses) s.map.buses(list); } });
   if (s.buses) s.buses.start();
 }

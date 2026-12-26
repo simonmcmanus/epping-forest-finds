@@ -42,20 +42,26 @@
     return { i, left: Math.ceil(legs[i] - into) };
   }
 
-  // As TfL's /Line/central/Arrivals answers, cut down to what is read. Each train goes to and fro along its stations.
+  // As TfL's /Line/central/Arrivals answers, cut down to what is read. Each train goes to and fro along its stations, with a
+  // prediction for each station of the next round.
   function trains(now) {
-    return TRAINS.map(({ id, stations, start }) => {
+    return TRAINS.flatMap(({ id, stations, start }) => {
       const last = stations.length - 1;
       const round = last ? [...stations.keys(), ...[...stations.keys()].slice(1, -1).reverse()] : [0, 0];
       const { i, left } = due(round.map(() => TRAIN_LEG_S), now / 1000 + start);
-      const west = last ? i > 0 && i <= last : i === 0;
-      return {
-        vehicleId: id,
-        stationName: `${stations[round[i]]} Underground Station`,
-        timeToStation: left,
-        platformName: west ? "Westbound" : "Eastbound",
-        timestamp: new Date(now).toISOString(),
-      };
+      return round.map((_, ahead) => {
+        const at = (i + ahead) % round.length;
+        const west = last ? at > 0 && at <= last : at === 0;
+        const towards = west ? "West Ruislip" : "Epping";
+        return {
+          vehicleId: id,
+          stationName: `${stations[round[at]]} Underground Station`,
+          timeToStation: left + ahead * TRAIN_LEG_S,
+          platformName: west ? "Westbound" : "Eastbound",
+          towards,
+          timestamp: new Date(now).toISOString(),
+        };
+      });
     });
   }
 

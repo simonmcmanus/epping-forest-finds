@@ -1689,7 +1689,8 @@ function selectOverview(animate = false) {
   else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
   else els.inspectorType.textContent = overviewHeadingText();
   // The town entrance class dropping once it has played is not content: the About pictures keep their nodes.
-  const listKey = overviewListKeyOf((locatingHtml + listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, ""));
+  const keyed = (locatingHtml + listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, "");
+  const listKey = overviewListKeyOf(window.TownTrains ? window.TownTrains.withoutBlock(keyed) : keyed);
 
   // The town About tab and the forest panel have no list: the same markup again keeps its nodes, so their pictures are not re-created
   // (and re-decoded) on every GPS fix.
