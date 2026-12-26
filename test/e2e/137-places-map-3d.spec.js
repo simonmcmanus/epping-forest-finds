@@ -4681,10 +4681,11 @@ test.describe("The 3D Places map, rows of trees", () => {
     }, ends);
     const ppu = () => page.evaluate(() => placesMap3d.map.state.ppu);
     // `apart`: how much of the way to the next tree a crown may take at most.
-    const expectRows = async (least, apart) => {
+    const expectRows = async (least, apart, alone = true) => {
       const { long, onRoad, against, sides } = await rows();
       expect(onRoad).toBe(0);
-      expect(against).toBe(0);
+      // From close to, the recorded trees of the green are there too.
+      if (alone) expect(against).toBe(0);
       for (const side of sides) {
         expect(side.length).toBeGreaterThanOrEqual(least);
         const steps = side.slice(1).map((q, i) => q.along - side[i].along);
@@ -4708,7 +4709,7 @@ test.describe("The 3D Places map, rows of trees", () => {
     }
     expect(await ppu()).toBeGreaterThan(from * 3);
     // From near all of them are there, smaller, with a gap between each and the next.
-    const near = await expectRows(8, 1);
+    const near = await expectRows(8, 1, false);
     expect(near.trees).toBeGreaterThan(whole.trees);
     expect(near.tall).toBeLessThan(whole.tall * 0.75);
   });

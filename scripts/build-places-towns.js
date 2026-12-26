@@ -531,7 +531,7 @@ async function town(slug) {
     for (let i = 0; i < 3; i++) { q = outOfDoors(q) || q; q = offRoad(q) || q; }
     return q;
   };
-  const recorded = trees.filter((q) => q.p.every(Number.isFinite) && land.at(...q.p) && !(q.kind !== undefined && pond.at(...q.p)) && ![...beside.by(...q.p, 0.06)].some((r) => Math.hypot(r.x - q.p[0], r.y - q.p[1]) < 0.06));
+  const recorded = trees.filter((q) => q.p.every(Number.isFinite) && land.at(...q.p) && !(q.kind !== undefined && pond.at(...q.p)) && ![...beside.by(...q.p, 0.06)].some((r) => Math.hypot(r.x - q.p[0], r.y - q.p[1]) < 0.2));
   const known = recorded.map((q) => { const [x, y] = stoodAt(q.p); return { x, y, at: q.p, kind: q.kind ?? kindOf(q.latin), size: sizeOf(q), wood: !!wood.at(x, y), real: true }; });
   // one of which no kind is said takes that of a neighbour
   const mix = new Near(2);
