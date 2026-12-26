@@ -8137,3 +8137,34 @@ test.describe("A group of pins opened from inside another on a town", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("The 3D Places map's making ahead, asked again with nobody touching the map", () => {
+  test.use({ deviceScaleFactor: 1 });
+  const streets = (page) => page.evaluate(() => placesMap3d.map.state.streets.map(({ slug }) => slug));
+
+  test("towns are made ready once a slow connection has turned good", async ({ page, isMobile }) => {
+    await page.addInitScript(() => {
+      window.__net = "3g";
+      Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, get effectiveType() { return window.__net; }, addEventListener: () => {} }) });
+    });
+    await openReal(page, "/places/");
+    // Well past the time that the forest has to rest before anything is made.
+    await page.waitForTimeout(5000);
+    expect(await streets(page)).toEqual([]);
+    await page.evaluate(() => { window.__net = "4g"; });
+    await expect.poll(async () => (await streets(page)).length, { timeout: 30000 }).toBe(isMobile ? 3 : 4);
+  });
+
+  test("a town whose file could not be had at first is made ready later", async ({ page, isMobile }) => {
+    let first;
+    await page.route("**/places-map/towns/*.bin", (route) => {
+      if (first) return route.continue();
+      first = /\/towns\/([a-z-]+)\.bin/.exec(route.request().url())[1];
+      return route.abort();
+    });
+    await openReal(page, "/places/");
+    await expect.poll(() => first, { timeout: 20000 }).toBeTruthy();
+    await expect.poll(async () => (await streets(page)).length, { timeout: 30000 }).toBe(isMobile ? 3 : 4);
+    expect(await streets(page)).toContain(first);
+  });
+});
