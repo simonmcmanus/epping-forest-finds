@@ -5469,3 +5469,54 @@ test.describe("The 3D Places map answers a tap at once", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("The land under a phone's sheet that is pulled up", () => {
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
+
+  // Where the sheet's top is, and the camera that the land is seen with, a few times over the next second.
+  const seen = async (page, times = 1) => {
+    const views = [];
+    for (let i = 0; i < times; i += 1) {
+      if (i) await page.waitForTimeout(120);
+      views.push(await page.evaluate(() => { const { dist, at, yaw, pitch } = placesMap3d.map.state; return [dist, ...at, yaw, pitch].map((n) => Math.round(n * 20) / 20).join(); }));
+    }
+    return views;
+  };
+  const top = (page) => page.evaluate(() => document.getElementById("inspector").getBoundingClientRect().top);
+  async function pull(page, to) {
+    const box = await page.locator("#inspectorDragHandle").boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + 8];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) await page.mouse.move(x, y + ((to - y) * i) / 8);
+    await page.mouse.up();
+  }
+
+  for (const [name, path] of [["the whole forest", "/places/"], ["a town", "/places/loughton/"], ["a place and the way to it", "/find/gunmakers-arms/"]]) {
+    test(`${name} stays as it is under a sheet that is pulled right up, and is there at once when that comes down`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "a desktop's panel stands beside the map");
+      if (path.startsWith("/find/")) { await openReal(page, "/places/loughton/"); await goTo(page, path); await page.waitForFunction(() => placesMap3d.map.state.visiting && !placesMap3d.map.state.moving); }
+      else await openReal(page, path);
+      const [before] = await seen(page);
+      const rests = await top(page);
+      await pull(page, 20);
+      expect(await top(page)).toBeLessThan(page.viewportSize().height * 0.1);
+      expect(new Set(await seen(page, 9))).toEqual(new Set([before]));
+      await pull(page, rests + 8);
+      expect(new Set(await seen(page, 9))).toEqual(new Set([before]));
+    });
+  }
+
+  test("a sheet pulled a little way up from where it rests slides over the town, and one pulled down makes room for it", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "a desktop's panel stands beside the map");
+    await openReal(page, "/places/loughton/");
+    const [before] = await seen(page);
+    const wide = () => page.evaluate(() => { const [ring] = placesMap3d.map.state.land; const xs = ring.map(([x]) => x); return Math.max(...xs) - Math.min(...xs); });
+    const was = await wide();
+    const { height } = page.viewportSize();
+    await pull(page, height * 0.22);
+    expect(new Set(await seen(page, 9))).toEqual(new Set([before]));
+    await pull(page, height * 0.55);
+    await expect.poll(wide).toBeGreaterThan(was * 1.05);
+  });
+});
