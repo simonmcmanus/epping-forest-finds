@@ -180,10 +180,31 @@
           <img class="stand" src="assets/home/story/stand-wood.webp" width="317" height="280" loading="lazy" alt="">
           <h2 id="stop-nature">Looking for a bit of nature?</h2>
           <p class="lead"><strong data-fig="group-nature">25,007</strong> veteran trees, ponds and streams</p>
-          <ul class="facts" style="--n:2">
+          <ul class="facts pair" style="--n:2">
             <li><a class="fact" href="/nearby/trees/" data-sub="trees"><img src="assets/home/map-icons/tree.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-trees">24,906</strong><span>veteran trees</span></a></li>
             <li><a class="fact" href="/nearby/ponds-streams/" data-sub="ponds_streams"><img src="assets/home/map-icons/ponds.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-ponds_streams">101</strong><span>ponds and streams</span></a></li>
           </ul>
+          <div class="tree-figures">
+            <div data-leaf="kind">
+              <h3>The trees by type</h3>
+              <ul class="facts kinds" style="--n:4">
+                <li><div class="fact" data-sub="beech"><img src="assets/home/story/kind-beech.webp" width="80" height="104" loading="lazy" alt=""><strong data-fig="tree-beech">13,317</strong><span>beeches</span></div></li>
+                <li><div class="fact" data-sub="oak"><img src="assets/home/story/kind-oak.webp" width="80" height="104" loading="lazy" alt=""><strong data-fig="tree-oak">7,978</strong><span>oaks</span></div></li>
+                <li><div class="fact" data-sub="hornbeam"><img src="assets/home/story/kind-hornbeam.webp" width="80" height="104" loading="lazy" alt=""><strong data-fig="tree-hornbeam">3,576</strong><span>hornbeams</span></div></li>
+                <li><div class="fact" data-sub="other"><img src="assets/home/story/kind-holly.webp" width="76" height="104" loading="lazy" alt=""><strong data-fig="tree-other">35</strong><span>others</span></div></li>
+              </ul>
+            </div>
+            <div data-leaf="age">
+              <h3>The trees by age, in years</h3>
+              <ul class="facts ages" style="--n:4">
+                <li><div class="fact" data-sub="under100"><i class="bar"><b data-bar="under100" style="--h:100%"></b></i><strong data-fig="tree-under100">8,487</strong><span>under 100</span></div></li>
+                <li><div class="fact" data-sub="from100"><i class="bar"><b data-bar="from100" style="--h:99%"></b></i><strong data-fig="tree-from100">8,429</strong><span>100 to 149</span></div></li>
+                <li><div class="fact" data-sub="from150"><i class="bar"><b data-bar="from150" style="--h:21%"></b></i><strong data-fig="tree-from150">1,741</strong><span>150 to 199</span></div></li>
+                <li><div class="fact" data-sub="over200"><i class="bar"><b data-bar="over200" style="--h:6%"></b></i><strong data-fig="tree-over200">221</strong><span>200 or more</span></div></li>
+              </ul>
+              <p class="fine">Estimated from the girth of <span data-fig="tree-measured">18,878</span> trunks. <span class="whole">Pollards are often older.</span></p>
+            </div>
+          </div>
           <a class="cta-btn go" href="/nearby/nature/">See nature on the map</a>
         </div>
       </section>
@@ -293,6 +314,7 @@
       <section class="stop" data-stop="trees" id="trees" aria-labelledby="stop-trees">
         <div class="stop-card">
           <h2 id="stop-trees">Meet the veteran trees</h2>
+          <p class="lead">Three of our widest tagged trees.</p>
           <!-- story:veterans:start -->
           <ul class="veterans">
             <li data-tag="4951" data-at="0.043424,51.669063" data-kind="beech" data-age="over200"><strong>Common beech</strong> <span class="its-tag">Tag 4951</span><p>The third widest tagged beech on our record: 6.86 m round, about 298 years old.</p></li>
@@ -300,21 +322,6 @@
             <li data-tag="4694" data-at="0.039368,51.666818" data-kind="hornbeam" data-age="from150"><strong>Hornbeam</strong> <span class="its-tag">Tag 4694</span><p>One of the widest tagged hornbeams on our record: 3.96 m round, about 165 years old.</p></li>
           </ul>
           <!-- story:veterans:end -->
-          <h3 class="lead"><strong data-fig="key-trees">24,906</strong> on record, by type</h3>
-          <ul class="facts kinds" style="--n:4">
-            <li><div class="fact" data-sub="beech"><img src="assets/home/story/kind-beech.webp" width="80" height="104" loading="lazy" alt=""><strong data-fig="tree-beech">13,317</strong><span>beeches</span></div></li>
-            <li><div class="fact" data-sub="oak"><img src="assets/home/story/kind-oak.webp" width="80" height="104" loading="lazy" alt=""><strong data-fig="tree-oak">7,978</strong><span>oaks</span></div></li>
-            <li><div class="fact" data-sub="hornbeam"><img src="assets/home/story/kind-hornbeam.webp" width="80" height="104" loading="lazy" alt=""><strong data-fig="tree-hornbeam">3,576</strong><span>hornbeams</span></div></li>
-            <li><div class="fact" data-sub="other"><img src="assets/home/story/kind-holly.webp" width="76" height="104" loading="lazy" alt=""><strong data-fig="tree-other">35</strong><span>others</span></div></li>
-          </ul>
-          <h3>By age, in years</h3>
-          <ul class="facts ages" style="--n:4">
-            <li><div class="fact" data-sub="under100"><i class="bar"><b data-bar="under100" style="--h:100%"></b></i><strong data-fig="tree-under100">8,487</strong><span>under 100</span></div></li>
-            <li><div class="fact" data-sub="from100"><i class="bar"><b data-bar="from100" style="--h:99%"></b></i><strong data-fig="tree-from100">8,429</strong><span>100 to 149</span></div></li>
-            <li><div class="fact" data-sub="from150"><i class="bar"><b data-bar="from150" style="--h:21%"></b></i><strong data-fig="tree-from150">1,741</strong><span>150 to 199</span></div></li>
-            <li><div class="fact" data-sub="over200"><i class="bar"><b data-bar="over200" style="--h:6%"></b></i><strong data-fig="tree-over200">221</strong><span>200 or more</span></div></li>
-          </ul>
-          <p class="fine">Estimated from the girth of <span data-fig="tree-measured">18,878</span> trunks. <span class="whole">Pollards are often older.</span></p>
           <a class="cta-btn go" href="/nearby/trees/">See the trees on the map</a>
         </div>
       </section>

@@ -72,7 +72,8 @@
   };
   const STOPS = {
     start: { names: 1 },
-    nature: { ms: 6000, light: "nature", sub: "wild" },
+    /* `tour`: from where in it each kind of the trees and each age is shown on the map, once there has been time to see all of nature */
+    nature: { ms: 14500, light: "nature", sub: "wild", tour: ["beech", "oak", "hornbeam", "other", "under100", "from100", "from150", "over200"].map((key, i) => [(2.5 + 1.5 * i) / 14.5, key]) },
     food: { ms: 6000, light: "food" },
     history: { ms: 6000, light: "history" },
     /* the train comes out from behind the painted London at the south end of the land, and the camera then goes on with it. `london`: how far through this it is half out */
@@ -513,8 +514,8 @@
     if (i === step && sight()) return { mark: sight(), ...SIGHT };
     if (i === step && strolling()) return FROM_HERE;
     if (!s.look && !stacked && !i && calm.matches) return { share: WIDE.share };
-    if (s === STOPS.trees && !sub) return { ...s.look, on: i === step ? telling() : 0 };
-    return (s === STOPS.trees ? null : s.look) || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
+    if (s === STOPS.trees) return { ...s.look, on: i === step ? telling() : 0 };
+    return s.look || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   }
   /* what there is to see at a beat, `u` of the way through it. Where stops take turns the time is theirs, and the camera is still */
   function view(i, u) {
@@ -617,8 +618,7 @@
     if (!api || key === alight) return;
     if (key && !grid) return wantGrid();
     alight = key;
-    /* the kinds of tree are shown over the whole forest, which the camera is still on its way back to */
-    api.light(key, key ? pointsFor(key) : [], null, now() === STOPS.trees);
+    api.light(key, key ? pointsFor(key) : []);
   }
 
   /* ---------- the filters' words, for the whole forest or the town pointed at ---------- */
@@ -678,7 +678,8 @@
       if (live) b.setAttribute("aria-pressed", String(b.dataset.key === group));
       $("strong", b).textContent = count(b.dataset.key);
     });
-    $$("[data-sub]").forEach((b) => { if (live) b.setAttribute("aria-pressed", String(b.dataset.sub === sub)); });
+    $$("[data-sub]").forEach((b) => { if (live) b.setAttribute("aria-pressed", String(beats[step].picked && b.dataset.sub === sub)); });
+    turnLeaf();
   }
 
   /* with the forest up, a tile that can show its kind on the map is a button; without it, a link or plain figures */
@@ -712,8 +713,10 @@
     if (key) {
       lit = key === lit ? null : key;
       sub = null;
-    } else sub = sub === kind ? now().sub || null : kind;
-    if (key ? lit || over : sub !== (now().sub || null)) rest(beat);
+    }
+    const putAway = !key && beat.picked && sub === kind;
+    if (!key) sub = putAway ? due() : kind;
+    if (key ? lit || over : !putAway) rest(beat);
     else letOn(beat);
     words();
     signs();
@@ -722,7 +725,52 @@
     else say(button.getAttribute("aria-pressed") === "true" ? `Showing ${$("span", button).textContent} on the map` : "");
   });
 
-  /* ---------- the veteran trees: three of them, one after another. The card tells of the one that the map is at, whose kind and age are marked among all of them ---------- */
+  /* ---------- what nature's card has of the trees: how many there are of each kind and of each age, one list in the place of the other. While it plays they
+     are on the map one after another, and marked here (`tour`) ---------- */
+  const natureCard = $(".stop-card", stopOf("nature"));
+  let leaf = "kind";
+  let toured = false;
+  /* the kind that a stop itself has on the map */
+  function due() {
+    const { tour, sub: own = null } = now();
+    return (toured && tour?.findLast(([from]) => done >= from)?.[1]) || own;
+  }
+  const leaves = document.createElement("div");
+  leaves.className = "leaves";
+  leaves.setAttribute("role", "group");
+  leaves.setAttribute("aria-label", "The trees");
+  for (const [name, text, first] of [["kind", "Trees by type", 0], ["age", "By age", 4]]) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: text });
+    button.dataset.to = name;
+    button.addEventListener("click", () => {
+      const beat = beats.find(({ card }) => card.contains(button));
+      if (beat !== beats[step]) return goFirst(beat, () => button.click());
+      if (now() !== STOPS.nature) turnTo(beat, 0);
+      leaf = name;
+      /* where it moves it goes on from the first of them */
+      toured = !calm.matches;
+      if (toured) {
+        done = STOPS.nature.tour[first][0];
+        [spent, late] = [done * time(STOPS.nature, stopOf("nature")), 0];
+      }
+      beat.picked = false;
+      sub = due();
+      signal();
+      words();
+      signs();
+      wake();
+    });
+    leaves.append(button);
+  }
+  function turnLeaf() {
+    const on = sub && $(`[data-leaf] [data-sub="${sub}"]`, natureCard);
+    if (on) leaf = on.closest("[data-leaf]").dataset.leaf;
+    $$("[data-leaf]", natureCard).forEach((el) => el.classList.toggle("here", el.dataset.leaf === leaf));
+    $$("button", leaves).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.to === leaf)));
+    $$("[data-sub]", natureCard).forEach((el) => el.classList.toggle("its", live && el === on && !beats[step].picked));
+  }
+
+  /* ---------- the veteran trees: three of them, one after another. The card tells of the one that the map is at ---------- */
   const treeCard = $(".stop-card", stopOf("trees"));
   const veterans = $$(".veterans li", treeCard);
   const VETERANS = veterans.map(({ dataset: { at, tag, kind } }) => ({ at: at.split(",").map(Number), tag, kind }));
@@ -734,14 +782,6 @@
     if (beat !== beats[step]) return goFirst(beat, () => nextTree.click());
     const n = (telling() + 1) % veterans.length;
     const from = view(step, done);
-    /* a kind that is shown over the whole forest is put away */
-    if (sub) {
-      sub = null;
-      beat.picked = false;
-      words();
-      signs();
-      signal();
-    }
     /* the movement goes on from this one, if it is started again */
     done = STOPS.trees.look.veterans[n][0];
     [spent, late] = [done * time(STOPS.trees, beat.el), 0];
@@ -760,8 +800,7 @@
     const here = live && now() === STOPS.trees;
     const n = here ? telling() : 0;
     const still = live && (calm.matches || stopped);
-    /* a kind that the reader has picked is all that is marked then */
-    const key = [live, n, here && sub, still].join();
+    const key = [live, n, still].join();
     /* what has been told last stays for as long as any of it is to be seen */
     if (met === key || (met && live && !here && (!moved || onScreen(veterans[0])))) return;
     met = key;
@@ -770,8 +809,6 @@
     $("span", nextTree).textContent = which;
     nextTree.setAttribute("aria-label", `Next tree, ${which}`);
     veterans.forEach((el, i) => el.classList.toggle("here", i === n));
-    const { kind, age } = veterans[n].dataset;
-    $$("[data-sub]", treeCard).forEach((el) => el.classList.toggle("its", live && !(here && sub) && [kind, age].includes(el.dataset.sub)));
   }
 
   /* ---------- the tagged tree: its number is typed in, then its record fills in, and the coin is paid ---------- */
@@ -982,7 +1019,7 @@
     if (stopped) {
       if (now() === STOPS.tag) done = 1;
       hush();
-    } else if (!spent && done === 1 && now().ms && lit === (now().light || null) && sub === (now().sub || null)) arrive(view(step, done));
+    } else if (!spent && done === 1 && now().ms && lit === (now().light || null) && sub === due()) arrive(view(step, done));
     wake();
     if (beat !== journey || !stopped) return;
     /* Woodford's card has both rows now. On a low screen it is then taller than the screen, and not held in view any more: the page goes along, so
@@ -1051,13 +1088,15 @@
     const s = now();
     if (calm.matches || stopped) rode = journey.on;
     lit = s.light || null;
-    sub = s.sub || null;
     [left, leant] = [from, lean];
     spent = late = 0;
     handled = false;
     /* a reader who has stopped the movement, or wants none, is at the first of the veteran trees, and has the train half out from behind London */
     const rested = calm.matches || (!s.sights && rests(beat));
     done = !s.ms || (!s.even && rested) ? 1 : (rested && s.look?.london) || 0;
+    toured = !rested;
+    leaf = "kind";
+    sub = due();
     const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
     flown = !grown || calm.matches || stays ? 1 : 0;
     /* the town pointed at is let go only as the camera leaves: from nature to food it stays, and so does the name */
@@ -1227,6 +1266,11 @@
     if (done < 1 && !waits) {
       const from = beat === journey && view(step, done);
       done = Math.min(1, done + ms / s.ms);
+      if (sub !== due()) {
+        sub = due();
+        words();
+        signs();
+      }
       /* from one thing to see to the next the camera goes as it does from stop to stop */
       if (sight() !== shown || strolling()) [left, flown, leant] = [from, 0, 0];
       stroll();
@@ -1250,6 +1294,7 @@
   function deal() {
     back.append(exhibits);
     const list = $(".veterans", treeCard);
+    $(".tree-figures", natureCard).before(leaves);
     const panel = piece("div", "veterans-on");
     list.replaceWith(panel);
     panel.append(list, nextTree);
@@ -1919,6 +1964,7 @@
     for (const beat of beats) for (const tab of beat.tabs) tab.style.removeProperty("--done");
     const piloting = pilot.contains(at);
     pilot.remove();
+    leaves.remove();
     $(".play")?.remove();
     try { api?.destroy(); } catch (e) { console.error(e); }
     api = null;
