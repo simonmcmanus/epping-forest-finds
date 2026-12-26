@@ -217,16 +217,3 @@ export function guide() {
 
 /* degrees the reader is turned by, clockwise from north, as the camera's own turn nearest to the one it has */
 export const headed = (heading, yaw) => yaw + turnOf((-heading * Math.PI) / 180 - yaw);
-
-/* What of a way lies on the land, for a reader who is not on it: from where it first comes in over the edge. `on([x, z])`: is that land? */
-export function landfall(from, way, on) {
-  const i = way.findIndex(on);
-  if (i < 0) return [];
-  let [a, b] = [i ? way[i - 1] : from, way[i]];
-  for (let k = 0; k < 12; k++) {
-    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    if (on(m)) b = m;
-    else a = m;
-  }
-  return [b, ...way.slice(i)];
-}

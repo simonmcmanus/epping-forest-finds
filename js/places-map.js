@@ -583,6 +583,15 @@ function placesMapArrows() {
   updateOverviewDirectionArrows({ snap: true });
   updateCompassOverlay({ snap: true });
 }
+// Part of that way can lie beside the land, where the country is lower.
+const placesMapBeside = new WeakMap();
+function placesMapBesideLand(point) {
+  if (!placesMapBeside.has(point)) {
+    const { longitude, latitude } = unprojectPoint(point);
+    placesMapBeside.set(point, !townForPoint(loadedTowns(), longitude, latitude));
+  }
+  return placesMapBeside.get(point);
+}
 // Whether they are outside it. Near the border it stays as it was until they are well past it, and while a hand has the map.
 function placesMapOutside(slug) {
   const s = placesMap3d;
@@ -657,7 +666,12 @@ function placesMapThin(points, metres) {
 }
 const placesMapOnLand = new WeakMap();
 function placesMapRoute(points) {
-  if (placesMapWide()) return [[points[0], ...placesMapThin(points, 111.2 / placesMap3d.map.lens.scale)]];
+  if (placesMapWide()) {
+    const { scale, round } = placesMap3d.map.lens;
+    const way = placesMapThin(points, 111.2 / scale);
+    // It comes out from the place as the other towns come up round it, and not over nothing before that.
+    return [round < 1 ? way.slice(Math.min(way.length - 1, Math.ceil((1 - round) * way.length))) : [points[0], ...way]];
+  }
   const slug = placesMapSlug(placesMap3d.mode);
   const town = loadedTownBySlug(slug);
   const here = (point) => {
@@ -729,7 +743,8 @@ function placesMapOldPins() {
 // The pins of the raised town are the app's own (js/renderer.js), put through the 3D camera.
 function placesMapToScreen(point) {
   const { longitude, latitude } = unprojectPoint(point);
-  const at = placesMap3d.map.place(longitude, latitude);
+  const { map, mode, guide } = placesMap3d;
+  const at = map.place(longitude, latitude, Boolean(guide && guide.wide) && mode.startsWith("place:") && placesMapBesideLand(point));
   const dpr = pixelRatio();
   return at ? { x: at[0] * dpr, y: at[1] * dpr } : { x: NaN, y: NaN };
 }

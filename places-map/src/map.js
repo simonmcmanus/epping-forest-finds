@@ -18,7 +18,7 @@ import { trains } from './trains.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
-import { guide, headed, landfall, middleOf, outline as rounds } from './guide.js';
+import { guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
 import { clear, sides, turned } from './beside.js';
@@ -92,7 +92,7 @@ const YOU_TALL = 50;
 const CLEAR = [0.06, 4];
 const REACH = [2.6, 2];
 /* the way over the whole forest is seen from no more than so many times further off than the forest by itself */
-const WIDEST = 1.25;
+const WIDEST = 1.6;
 /* directions, or a compass, that come once it is there, or a finger that only held the map: the view goes to where it should be in this long */
 const TURN_IN = 0.7;
 /* while the map turns with the reader, how often the ground is looked at again, in ms */
@@ -984,12 +984,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     return [((V.x + 1) / 2) * w, ((1 - V.y) / 2) * h];
   };
   /* where a place is on the screen, on the land as high as the town that is raised, or on its way down, stands now: the app
-     puts its pins there. Null for one behind the camera */
+     puts its pins there. `low`: beside the land, on the country round it. Null for one behind the camera */
   const pinned = () => up || visit?.town || (dive.on && !dive.clear ? townBy(dive.slug) : null);
-  function place(lon, lat) {
+  function place(lon, lat, low = false) {
     const [x, z] = xy(lon, lat);
     const t = pinned();
-    const q = pr(x, t ? heightOf(t) : 0, z);
+    const q = pr(x, (t ? heightOf(t) : 0) - (low ? DEPTH : 0), z);
     return V.z > 1 ? null : q;
   }
   /* The same for thousands of places at once, as a town's trees are. `flat`: where each [lon, lat] is on the land, [x, z, x, z ...], which
@@ -1017,13 +1017,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     };
   }
   /* How a raised town is seen, for how the app groups its pins: `key` says which view it is, `scale` how many pixels a map unit has, `lean`
-     how much of its depth the land keeps as it leans away, `nearer` how many times nearer a reader can still come, `yaw` how it is turned, `at` the land in the middle */
+     how much of its depth the land keeps as it leans away, `round` how much of the forest is there round it, `nearer` how many times nearer a reader can still come, `yaw` how it is turned, `at` the land in the middle */
   function lensOf(v, m, c, y) {
     const { x, z, far: off0 } = under0(v, S.lift);
     return {
       key: [v.x, v.z, v.dist, v.yaw, v.pitch, m.x, m.y].map((n) => Math.round(n * 500)).join(),
       scale: up ? ppuAt(Math.max(4, off0)) : ppuOf(v),
       lean: Math.sin(v.pitch),
+      round: 1 - alone,
       nearer: v.dist / nearest0,
       yaw: v.yaw,
       at: [x, z],
@@ -1237,15 +1238,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return;
     }
     const wide = !up;
-    /* over the whole forest, one who is so far off the land that "You" is not on it has the way from its edge on */
-    const here = told.you && (up || kit.you.placed) ? xy(...told.you) : null;
+    const here = told.you ? xy(...told.you) : null;
     const at = here || visit.p;
     const other = !!before && visit.here !== !!here;
     if (visit.from !== told.way || visit.here !== !!here) {
       /* it turns round something else from now on */
       if (visit.here !== !!here) leader.forget();
-      const way = told.way.map((q) => xy(...q));
-      Object.assign(visit, { from: told.way, here: !!here, way: rounds(here ? way : wide ? landfall(xy(...told.you), way, (q) => !!W.townOf(q)) : ending(way)) });
+      /* what lies beside the land is on the country round it, lower down */
+      const way = told.way.map((q) => xy(...q)).map((q) => [...q, wide && !W.townOf(q)]);
+      Object.assign(visit, { from: told.way, here: !!here, way: rounds(here ? way : ending(way)) });
     }
     const live = told.heading !== null;
     const yaw = live ? headed(told.heading, visit.yaw) : visit.yaw;
@@ -1269,11 +1270,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       room: { w: a.w / 2 - edge, t: a.h / 2 - edge, b: a.h / 2 - edge },
       key: `${a.x},${a.y},${a.w},${a.h}`,
     };
-    const points = visit.way.map(([x, z]) => [x - at[0], z - at[1], 4]);
+    /* seen from above that is as if it were so much nearer */
+    const by = wide ? DEPTH / Math.tan(pitch(visit.tall || visit.near)) : 0;
+    const nearer = [Math.sin(visit.yaw) * by, Math.cos(visit.yaw) * by];
+    const points = visit.way.map(([x, z, low]) => (low ? [x - at[0] + nearer[0], z - at[1] + nearer[1], 4] : [x - at[0], z - at[1], 4]));
     points.push([visit.p[0] - at[0], visit.p[1] - at[1], tallOf(visit.tall || visit.near)]);
-    /* beside the land "You" stands on the country round it, lower down, which is seen as if it were nearer */
-    const by = here && wide && !youOn ? DEPTH / Math.tan(pitch(visit.tall || visit.near)) : 0;
-    if (here) points.push([Math.sin(visit.yaw) * by, Math.cos(visit.yaw) * by, YOU_TALL]);
+    if (here) points.push(wide && !youOn ? [...nearer, YOU_TALL] : [0, 0, YOU_TALL]);
     const now = leader.step(dt, { points, at, yaw: visit.yaw, live, wide, lens, calm: calm() });
     visit.tall = now.far;
     const p = pitch(now.far);
@@ -1554,6 +1556,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const hub = t || up;
     up = t;
     visit = null;
+    stoodAt = null;
     upAt = now;
     going = null;
     /* it is seen from far off still, however ready its streets are */
@@ -1614,8 +1617,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (!fix) return you.place(null);
     const p = xy(fix.lon, fix.lat);
     const t = W.townOf(p);
-    /* only on or beside the land: further off it would stand in open country a long way from anything */
-    if (!t && !W.towns.some((o) => distLine(...p, o.poly, true) < 6)) return you.place(null);
+    /* only on or beside the land: further off it would stand in open country a long way from anything, unless the way from there is shown */
+    if (!t && !(visit && !up) && !W.towns.some((o) => distLine(...p, o.poly, true) < 6)) return you.place(null);
     you.place(p, t ? groups[t.i] : scene, t ? 0 : DEPTH);
     youOn = t || null;
   }
