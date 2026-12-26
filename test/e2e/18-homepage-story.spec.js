@@ -671,6 +671,7 @@ test.describe("the homepage story", () => {
         await page.clock.runFor(7000);
         await expect(caption(page)).toHaveCSS("opacity", "1");
         await expect(caption(page)).toHaveText(FACTS[id]);
+        await expect(caption(page).locator("span"), "what there is to say of it").toBeVisible();
         const [words, landmark] = [await box(caption(page)), await forestRoom(page)];
         expect(landmark.top >= 0 && words.left >= 0 && words.right <= width && words.bottom <= height, id).toBe(true);
         expect(landmark.bottom - landmark.top, `the room for ${id}`).toBeGreaterThan(least);
