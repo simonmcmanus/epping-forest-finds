@@ -3706,7 +3706,12 @@ function navHighlightPosition(current) {
     nav._navHighlightPosition = nextPosition;
   }
   nav._navHighlightTarget = current;
+  // The first time it takes over from the tab's own box, which the page has from its first paint: it is simply there, in the same place.
+  const still = previousPosition ? [] : [highlight, current].filter((el) => el.style);
+  still.forEach((el) => { el.style.transition = "none"; });
   nav.classList.add("nav-has-highlight");
+  if (still.length) void highlight.offsetWidth;
+  still.forEach((el) => { el.style.transition = ""; });
 }
 
 // setNavScreenActive runs many times while the app boots, usually re-asserting the tab that is

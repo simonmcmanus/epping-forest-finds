@@ -1481,7 +1481,8 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
 // Once JS is running they become the live filter rail, so the first tap already works in place.
 function swapStaticChipsForRail() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector("nav.nearby-category-nav");
-  if (!nav || typeof filterRailHtml !== "function") return;
+  // A town's own rail says Everything, and the app can only say so once it knows the town (settleTownArrival).
+  if (!nav || state.townArrivalPending || typeof filterRailHtml !== "function") return;
   nav.outerHTML = filterRailHtml();
   railAfterInsert();
 }
