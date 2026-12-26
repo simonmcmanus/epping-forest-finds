@@ -844,7 +844,7 @@ test.describe("the homepage story", () => {
         const { color, fontWeight, backgroundColor, webkitTextStrokeWidth } = getComputedStyle(el, part);
         return [color, fontWeight, backgroundColor, webkitTextStrokeWidth];
       })))).size;
-      return [ways(".rail-line li", [null]), ways(".rail-line i", [null]), ways(".walk-ways > .here li", [null, "::before"]), new DOMMatrix(getComputedStyle(document.querySelector('[data-each] .turn-tabs [aria-pressed="true"]'), "::after").transform).a];
+      return [ways(".rail-line li", [null]), ways(".rail-line i", [null]), ways("[data-stop=\"walks\"] .walk-ways > .here ol li", [null, "::before"]), new DOMMatrix(getComputedStyle(document.querySelector('[data-each] .turn-tabs [aria-pressed="true"]'), "::after").transform).a];
     });
     await expect.poll(looks).toEqual([2, 2, 3, 0]);
     await page.emulateMedia({ media: "print" });

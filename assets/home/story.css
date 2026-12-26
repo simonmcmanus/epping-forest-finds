@@ -391,7 +391,8 @@ html:not(.js) :is([data-stop="walks"] .walk-ways, .walk-more) { display: none; }
 /* what a walk earns: a coin, and how many of them */
 .pays { position: relative; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); font: 800 .92rem/1.2 "Public Sans", system-ui, sans-serif; letter-spacing: 0; vertical-align: middle; white-space: nowrap; }
 .pays img { width: 20px; height: 20px; margin: 0; }
-/* the badge of a walk with its words beside it. The name of the one that is on is in its colour on the map */
+/* the badge of a walk with its words beside it, one over the other where the letters are large. The name of the one that is on is in its colour on the map */
+.walk-tiles { grid-template-columns: repeat(auto-fit, minmax(max(8rem, 40%), 1fr)); }
 .walk-tiles .fact { flex-direction: row; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-3); text-align: left; }
 .walk-tiles .fact .tile-words { min-width: 0; color: var(--ink); font-size: 1rem; }
 .walk-tiles .fact strong { display: block; margin-bottom: var(--space-1); font: 700 .92rem/1.2 "Public Sans", system-ui, sans-serif; letter-spacing: 0; text-wrap: balance; }
@@ -443,12 +444,12 @@ html:not(.js) :is([data-stop="walks"] .walk-ways, .walk-more) { display: none; }
 .stop-card .walk-ways .told { box-sizing: border-box; height: calc(var(--told) - var(--named)); padding-top: var(--space-2); color: var(--ink); }
 .is-walking .stop-card .told { height: var(--told); }
 .story:not(.is-live) .told { visibility: hidden; }
-.told.of-tree { padding-left: calc(24px + var(--space-2)); background: url("story/coin-front.webp") 0 var(--space-2) / 24px no-repeat; font-weight: 600; }
+.told.of-tree { padding-left: calc(var(--space-5) + var(--space-2)); background: url("story/coin-front.webp") 0 var(--space-2) / 24px no-repeat; font-weight: 600; }
 /* The trees by the way that pay a coin. Where the forest plays the walk it tells of each as it comes to it, and the list is for a screen reader. Everywhere else the list is there
    to be seen, in the place of the line */
 .stop-card .walk-ways .trees-say { padding-top: var(--space-2); color: var(--ink); font-size: .92rem; }
 .coin-trees { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; padding: 0; color: var(--ink); font-size: .92rem; font-weight: 600; line-height: 1.5; list-style: none; }
-.stop-card .walk-ways .coin-trees li { display: block; max-width: none; border-radius: 0; padding-left: calc(18px + var(--space-1)); background: url("story/coin-front.webp") 0 50% / 18px no-repeat; counter-increment: none; }
+.stop-card .walk-ways .coin-trees li { display: block; max-width: none; border-radius: 0; padding-left: calc(var(--space-4) + var(--space-2)); background: url("story/coin-front.webp") 0 50% / 18px no-repeat; counter-increment: none; }
 .coin-trees li::before { content: none !important; }
 .story:is(.is-plain, html:not(.story-3d) *) .told { display: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -468,6 +469,7 @@ html:not(.js) :is([data-stop="walks"] .walk-ways, .walk-more) { display: none; }
 :is(.walk-here, .walk-named) .walk-badge { width: 34px; height: 34px; }
 :is(.walk-here, .walk-named) strong { color: color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)); }
 .stop-card .walk-here { display: none; align-items: center; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--ink); font-size: .95rem; line-height: 1.25; }
+.story-3d .turns-card .stop-card:has(.town-faces) { grid-template-rows: auto 1fr auto; }
 @media screen and (prefers-reduced-motion: no-preference) {
   .story-3d.story-js .story:not(.is-plain, .is-told) .town-faces { display: grid; }
   .story-3d.story-js .story:not(.is-plain, .is-told) .town-faces > * { grid-area: 1 / 1; min-width: 0; transition: opacity var(--motion-slow) var(--ease-in-out); }
@@ -507,10 +509,13 @@ html:not(.js) :is([data-stop="walks"] .walk-ways, .walk-more) { display: none; }
    landmarks at Woodford keep their room over the card, and the tabs' pictures are smaller */
 @media (max-width: 359px) {
   :is(.walk-here, .walk-named) .walk-badge { display: none; }
+  .story .stop-card .walk-out h3 { font-size: .88rem; }
+  .story .stop-card .walk-out .walk-named { margin-bottom: var(--space-1); font-size: .84rem; }
   .six .fact { padding-block: var(--space-1); }
   .turn-tabs [data-to]::before { --kind-high: 20px; }
   .turn-tabs [data-to] { font-size: .88rem; }
 }
+.story-3d [data-stop="walks"] .walk-ways .coin-trees { column-gap: var(--space-2); margin-top: 0; font-size: .8rem; line-height: 1.35; }
 /* the trees that pay are for a screen reader only where the card would be taller than the screen with them */
 @media (max-height: 559px) { .story-3d [data-stop="walks"] .walk-ways .coin-trees { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } }
 /* on a phone on its side the names and the stops have the room, and the badge of the walk that is on is on the map */
@@ -520,7 +525,8 @@ html:not(.js) :is([data-stop="walks"] .walk-ways, .walk-more) { display: none; }
   .walk-tiles .fact strong { font-size: .84rem; }
   .is-walking .stop-card h2 { font-size: 1rem; }
   .walk-named .walk-badge { display: none; }
-  .story .stop-card .walk-out h3 { font-size: .95rem; }
+  .story .stop-card .walk-out h3 { font-size: .88rem; }
+  .story .stop-card .walk-out .walk-named { margin-bottom: var(--space-1); font-size: .84rem; }
   .walk-ways, .story .walk-out .walk-ways { --told: 2.7rem; }
   [data-stop="walks"] .walk-ways { margin-top: var(--space-1); }
   .walk-ways ol { column-gap: var(--space-2); font-size: .84rem; }
