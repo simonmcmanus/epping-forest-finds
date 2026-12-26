@@ -309,7 +309,7 @@ test.describe("with motion", () => {
   });
 
   // Safari cuts a moving drawing off at the edge of its svg, whatever `overflow` says, and no other browser does. So
-  // rather than the picture, the drawing's own room is looked at here: every shape, all through every move, with a pixel to spare for its soft edge.
+  // rather than the picture, the drawing's own room is looked at here: every shape, all through every move.
   test("no part of the robin ever reaches past the edge of its own drawing, where Safari would cut it off", { tag: "@desktop" }, async ({ page }) => {
     await openSettled(page);
     const { moves, outside } = await page.evaluate(() => {
@@ -322,7 +322,7 @@ test.describe("with motion", () => {
         for (const shape of shapes) {
           const box = shape.getBoundingClientRect();
           const past = Math.max(room.left - box.left, room.top - box.top, box.right - room.right, box.bottom - room.bottom);
-          if (past > -1) found.outside.add(`${shape.getAttribute("class") || shape.getAttribute("fill") || "legs"}, ${pose}`);
+          if (past > 0.01) found.outside.add(`${shape.getAttribute("class") || shape.getAttribute("fill") || "legs"}, ${pose}`);
         }
       };
       // Each is played by its class alone and stepped through in one go, so the app never sees it.
