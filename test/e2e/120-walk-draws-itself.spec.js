@@ -235,8 +235,12 @@ test.describe("with motion", () => {
     const headings = page.locator("#inspectorBody .walks-town-group > h3");
     await expect.poll(() => page.evaluate(() => window.__headings.length)).toBeGreaterThan(0);
     await expect(headings.first()).toHaveCSS("opacity", "1");
-    await headings.last().scrollIntoViewIfNeeded();
-    const name = await headings.last().textContent();
+    // Found and scrolled in one page step: the list redraws as data arrives, which detaches a heading held between the two.
+    const name = await page.evaluate(() => {
+      const last = [...document.querySelectorAll("#inspectorBody .walks-town-group > h3")].at(-1);
+      last.scrollIntoView({ block: "center" });
+      return last.textContent;
+    });
     await expect.poll(() => page.evaluate((n) => window.__headings.filter((h) => h === n).length, name)).toBe(1);
     await expect(headings.last()).toHaveCSS("opacity", "1");
     await expect(page.locator(".walk-heading-entering")).toHaveCount(0);
