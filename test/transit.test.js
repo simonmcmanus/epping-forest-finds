@@ -116,3 +116,23 @@ test("a carriage beside where a real train is said to be is that train, and one 
   assert.equal(trainAt(W, targets, [38, 0]), "T2");
   assert.equal(trainAt(W, targets, [25, 0]), null);
 });
+
+// 14:25 by the phone's own clock, wherever the test runs.
+const AT_1425 = new Date(2026, 11, 28, 14, 25, 0).getTime();
+
+test("a bus stop says what time each bus is expected, beside the minutes away", () => {
+  const due = (seconds, vehicleId) => arrival("B", seconds, { vehicleId, timestamp: new Date(AT_1425).toISOString() });
+  const view = transit().stopView([due(420, "LX1"), due(0, "LX2")], { stop: "B", name: "Second Road" }, AT_1425);
+  assert.deepEqual(view.rows.map(transit().timeText), ["14:25 · Due", "14:32 · 7 min"]);
+});
+
+test("a bus stop page's departures say what time each bus is expected, by the server's clock and not a fast phone's", () => {
+  const { boardRows, timeText } = transit();
+  const departures = [{ line: "20", direction: "Debden", minutesAway: 0, due: true }, { line: "397", direction: "Debden", minutesAway: 7, due: false }];
+  const texts = (rows) => rows.map(timeText);
+  assert.deepEqual(texts(boardRows(departures, AT_1425, AT_1425)), ["14:25 · Due", "14:32 · 7 min"]);
+  const fast = AT_1425 + 5 * 60000;
+  assert.deepEqual(texts(boardRows(departures, fast, fast, AT_1425)), ["14:25 · Due", "14:32 · 7 min"]);
+  // A minute on, the count has come down and the time is the same.
+  assert.deepEqual(texts(boardRows(departures, AT_1425, AT_1425 + 60000)), ["14:32 · 6 min"]);
+});
