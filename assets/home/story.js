@@ -753,7 +753,10 @@
     aboard = !!(n && from && from.mix[0].mark);
     beat.tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === n)));
     if (beat === walkBeat) follow(n);
-    else beat.stops.forEach((s, i) => s.classList.toggle("here", i === n));
+    else {
+      beat.stops.forEach((s, i) => s.classList.toggle("here", i === n));
+      if (beat === beats[step]) carry(beat.stops[n]);
+    }
     if (from) arrive(from);
   }
   /* another stop is on: the camera leaves the view `from` for it, and it plays from its beginning. With reduced motion both are at
@@ -1035,14 +1038,24 @@
     come();
     watch(scrollY);
   }
-  /* once it is there its stop is the one that is on, and a screen reader is told which that is */
+  /* The keyboard's focus goes along with the reader where it was in what they leave, or it would be in a card that is out of sight: to the heading
+     of the stage `el`. True where it has gone there */
+  function carry(el) {
+    const was = document.activeElement?.closest(".stop, .stop-turns");
+    if (!was || was.contains(el)) return false;
+    const title = $("h1, h2", el);
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    return true;
+  }
+  /* once it is there its stop is the one that is on, and a screen reader is told which that is, by the focus or by the status line */
   function come() {
     if (!bound || Math.abs(scrollY - bound.top) > 1) return;
     const { el, beat, n } = stages[bound.i];
     bound = null;
     reach();
     if (beat.stops.length > 1 && (beat.on !== n || (shares(beat) && !beat.picked))) turnTo(beat, n, true);
-    say($("h1, h2", el).innerText.replace(/\s+/g, " "));
+    if (!carry(el)) say($("h1, h2", el).innerText.replace(/\s+/g, " "));
   }
   /* a page that stands still short of it has been stopped by the reader */
   function watch(at) {
@@ -1062,10 +1075,11 @@
     reach();
     const i = stages.findIndex(({ beat, n }) => beat === beats[step] && (n === beat.on || beat.stops.length === 1));
     const past = scrollY - placeOf(stages[i]);
-    if (i === last && (by > 0 ? past > -2 : past > 1)) return by > 0 ? null : { to: last };
-    if (!i) return by > 0 ? { to: 1 } : null;
     const { top, bottom, height } = stages[i].beat.card.getBoundingClientRect();
     const [foot, more] = [innerHeight - asked, by > 0 ? bottom - innerHeight + asked : -top];
+    /* the sign-up is read on, and back up to its head, as in any page */
+    if (i === last && (by > 0 ? past > -2 : past > 1)) return by > 0 || (height + 16 > foot && more > 1) ? null : { to: last };
+    if (!i) return by > 0 ? { to: 1 } : null;
     if (more < 2) return { to: i + by };
     /* some of its card is out of sight that way: it comes into its place, or is read on where it is taller than the screen */
     if (past * by < -1 || height + 16 < foot) return { to: i };
@@ -1073,7 +1087,8 @@
   }
   addEventListener("keydown", (event) => {
     const { key, target, shiftKey: shift } = event;
-    if (!KEYS[key] || !live || story.getBoundingClientRect().bottom <= 0 || story.classList.contains("is-leaving")) return;
+    /* on a page that is pinched larger they go over what is in view, a little at a time */
+    if (!KEYS[key] || !live || visualViewport?.scale > 1.01 || story.getBoundingClientRect().bottom <= 0 || story.classList.contains("is-leaving")) return;
     if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || (shift && key !== " ")) return;
     const arrow = key.startsWith("Arrow");
     if (target.closest?.([KEEPS, key === " " ? PRESSED : "", arrow ? ARROWED : ""].filter(Boolean).join())) return;

@@ -1431,13 +1431,19 @@ test.describe("the homepage story", () => {
     const beat = document.querySelector(".story-stops > .here");
     return (beat.matches(".stop") ? beat : beat.querySelector(".stop.here")).dataset.stop;
   });
+  /* what a screen reader has been told last: the heading that the focus has gone to, or else the status line */
+  const announced = (page) => page.evaluate(() => {
+    const at = document.activeElement;
+    return at.matches("h1, h2") ? at.innerText.replace(/\s+/g, " ") : document.querySelector("#storyStatus").textContent;
+  });
   /* the page has come to a stage: it is the one that is on, its card is in view, and a screen reader is told */
   async function expectStage(page, name) {
     await expect.poll(() => stageOn(page), name).toBe(name);
-    await expect(page.locator("#storyStatus")).toHaveText(await heading(page, name));
+    await expect.poll(() => announced(page), name).toBe(await heading(page, name));
     if (name !== "start") await expect(stop(page, name).locator("h2").first(), `the heading of ${name}`).toBeInViewport({ ratio: 1 });
     if (TABS[name]) await expect(tab(page, name)).toHaveAttribute("aria-pressed", "true");
   }
+  const expectOn = (page, name) => expect.poll(() => stageOn(page), name).toBe(name);
   /* whether the last key was left to the browser, by a listener that hears it after the page's own */
   const listen = (page) => page.evaluate(() => addEventListener("keydown", (event) => { window.__left = !event.defaultPrevented; }));
   const left = (page) => page.evaluate(() => window.__left);
@@ -1556,16 +1562,84 @@ test.describe("the homepage story", () => {
     }
   });
 
-  test("without the forest the keys are the browser's own", async ({ page }) => {
-    await page.goto("/");
+  for (const [why, zoom] of [["without the forest", 0], ["on a page that is pinched larger", 1.5]]) {
+    test(`${why} the keys are the browser's own`, async ({ page }) => {
+      if (zoom) await withForest(page);
+      else await page.goto("/");
+      await listen(page);
+      await page.evaluate((scale) => { if (scale) Object.defineProperty(visualViewport, "scale", { value: scale }); }, zoom);
+      for (const key of ["ArrowDown", "Space", "PageDown", "ArrowUp"]) {
+        await page.keyboard.press(key);
+        expect(await left(page), key).toBe(true);
+      }
+    });
+  }
+
+  test("a key that goes on takes the keyboard's focus along, from the card that goes to the heading of the next stage", async ({ page }) => {
+    await page.setViewportSize(TALL);
+    await withForest(page);
+    const title = (name) => stop(page, name).locator("h1, h2").first();
+    await scrollToBeat(page, "trees");
+    await stop(page, "trees").getByRole("link", { name: "See the trees on the map" }).focus();
+    for (const [key, name, before] of [["ArrowDown", "tag", "trees"], ["PageDown", "cows", "tag"], ["ArrowUp", "tag", null], ["ArrowUp", "trees", null], ["ArrowUp", "loughton", null], ["ArrowUp", "woodford", null]]) {
+      await page.keyboard.press(key);
+      await expectStage(page, name);
+      await expect(title(name)).toBeFocused();
+      await expect(title(name)).toHaveCSS("outline-style", "solid");
+      if (before) await expect(card(page, before), "what has been read makes way").toHaveCSS("opacity", "0");
+    }
+    /* the next thing after the heading is the card's own */
+    await scrollToStop(page, "cows");
+    await title("cows").focus();
+    await page.keyboard.press("Tab");
+    await expect(stop(page, "cows").locator(":focus")).toHaveCount(1);
+    /* the tabs of a card are there for all of its stages, so the focus stays on them */
+    await scrollToStop(page, "nature");
+    await page.keyboard.press("ArrowDown");
+    await expectOn(page, "food");
+    await expect(tab(page, "nature")).toBeFocused();
+    await stop(page, "food").getByRole("link", { name: "See food and drink on the map" }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expectStage(page, "history");
+    await expect(title("history")).toBeFocused();
+  });
+
+  test("the focus on Woodford's heading does not keep the train there, and goes with it to Loughton's", async ({ page }) => {
+    await atWoodford(page);
+    await stop(page, "woodford").locator("h2").evaluate((h) => { h.tabIndex = -1; h.focus(); });
+    await page.keyboard.press("Shift");
+    await page.clock.runFor(30000);
+    expect(await trainAt(page)).toBe("Loughton");
+    await expect(stop(page, "loughton").locator("h2")).toBeFocused();
+  });
+
+  test("up a sign-up that is taller than the screen the page goes as any page does, until its head is reached", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await withForest(page);
     await listen(page);
-    for (const key of ["ArrowDown", "Space", "PageDown", "ArrowUp"]) {
+    await scrollToBeat(page, "news");
+    const at = () => page.evaluate(() => scrollY);
+    const [head, tall] = [await at(), await card(page, "news").evaluate((el) => el.offsetHeight)];
+    expect(tall).toBeGreaterThan(664);
+    await scrollPage(page, head + 220);
+    for (const key of ["ArrowUp", "ArrowUp"]) {
+      const from = await at();
       await page.keyboard.press(key);
       expect(await left(page), key).toBe(true);
+      await pageRests(page);
+      const gone = from - await at();
+      expect(gone > 0 && gone < 120, `it goes up a little: ${gone}px`).toBe(true);
     }
+    await scrollPage(page, head + 30);
+    await page.keyboard.press("ArrowUp");
+    await expectStage(page, "news");
+    expect(Math.abs(await at() - head)).toBeLessThan(2);
+    await page.keyboard.press("ArrowUp");
+    await expectStage(page, "filters");
   });
 
   test("from the sign-up on the keys are the browser's own again, and up from the page below comes back to it", async ({ page }) => {
+    if (page.viewportSize().height < 800) await page.setViewportSize(TALL);
     await withForest(page);
     await listen(page);
     await scrollToBeat(page, "news");
@@ -1611,6 +1685,7 @@ test.describe("the homepage story", () => {
     })).toEqual([true, true, true]);
     await cue.click();
     await expectStage(page, "nature");
+    await expect(stop(page, "nature").locator("h2"), "no ring for a finger or a mouse").toHaveCSS("outline-style", "none");
     await page.keyboard.press("Space");
     await expectStage(page, "food");
   });
