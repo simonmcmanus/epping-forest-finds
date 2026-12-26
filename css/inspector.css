@@ -1526,6 +1526,7 @@ img.inline-icon {
 .visit-stamp-copy { display: block; min-width: 0; }
 .visit-stamp-title { display: block; font-size: 0.9rem; color: var(--ink); }
 .visit-stamp-note { display: block; font-size: 0.84rem; line-height: 1.4; color: var(--muted); }
+.visit-stamp-earn[hidden] { display: none; }
 .visit-stamp-welcome { display: block; font-size: 0.84rem; color: var(--ink); }
 .visit-stamp-welcome:not(:empty) { margin-top: var(--space-1); }
 @media (prefers-reduced-motion: no-preference) {
