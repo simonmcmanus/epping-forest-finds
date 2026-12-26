@@ -493,7 +493,8 @@ test.describe("the homepage story", () => {
       if (await stageOn(page) !== "nature") break;
       const lit = await lastLit(page);
       if (lit === "wild" || told.at(-1)?.[0] === lit) continue;
-      await expect.poll(async () => (await leafOf(page)).seen).toMatch(/^(kind|age)$/);
+      /* the ages come up where the kinds were, which takes them a moment */
+      await expect.poll(async () => (await leafOf(page)).seen).toBe(["beech", "oak", "hornbeam", "other"].includes(lit) ? "kind" : "age");
       const { seen, marked } = await leafOf(page);
       told.push([lit, seen, marked]);
       expect(await card(page, "nature").evaluate((el) => el.offsetHeight)).toBe(high);
@@ -2413,7 +2414,7 @@ test.describe("the homepage story", () => {
       await page.setViewportSize({ width, height });
       await withMotion(page);
       for (const [name, second] of [["woodford", false], ["loughton", true]]) {
-        await scrollToHalf(page, second);
+        await scrollToTown(page, second);
         await expect(stop(page, name)).toHaveClass(/\bhere\b/);
         const over = await stop(page, name).locator(".six .fact").evaluateAll((cells) => cells.map((cell) => {
           const inside = [...cell.children].map((el) => el.getBoundingClientRect());
