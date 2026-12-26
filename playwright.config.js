@@ -40,6 +40,7 @@ const launchOptions = chromiumExecutablePath
 // taken: the location-page snapshot was silently skipped on both projects for that reason.
 // One entry per line so concurrent PRs adding a spec do not conflict (#959).
 const mobileTestMatch = [
+  "**/139-route-from-you.spec.js",
   "**/0[12345]-*.spec.js",
   "**/130-open-from-siri.spec.js",
   "**/93-design-system.spec.js",
