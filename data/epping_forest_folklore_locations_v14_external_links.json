@@ -683,9 +683,10 @@
         "lng": 0.0166425,
         "accuracy": "OSM mapped point"
       },
-      "folklore_summary": "A pub-history listing says the Forest Hotel near the Hunting Lodge was renamed the Royal Forest Hotel in 1882, the year of Queen Victoria’s visit to Epping Forest. Whether the visit prompted the renaming, or the hotel marked it with celebrations, is not confirmed by a source found.",
-      "confidence": "low",
+      "folklore_summary": "This building opened in 1880 as the Forest Hotel and was renamed the Royal Forest Hotel in 1882, when Queen Victoria visited Chingford. A fire in 1912 led to it being rebuilt without its top storey. It is now the pub The Royal Forest, 4 Ranger’s Road.",
+      "confidence": "medium",
       "source_links": [
+        "https://chingfordhistory.org.uk/royal-forest-hotel",
         "https://www.pubology.co.uk/pubs/1327.html",
         "https://free-4883429.webadorsite.com/4-chingford-town-and-epping-forest",
         "https://news.cityoflondon.gov.uk/kings-tree-planted-in-epping-forest-to-mark-coronation/"
