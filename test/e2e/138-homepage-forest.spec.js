@@ -201,24 +201,43 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
-  test("London comes out of the train at the south end of the land and goes back into it as that sets off, and is not there before, after, at another stop or for a tap where it would stand", async ({ page }) => {
+  test("the train comes out from behind London at the south end of the land, London then goes, and it is not there before, after, at another stop or for a tap where it would stand", async ({ page }) => {
     test.setTimeout(180_000);
     await forest(page, { quick: true, london: false });
     const box = async () => (await state(page, "london"))[0];
     // How the page comes to a stop, `k` of the way through it.
     const at = (look, k = 0) => page.evaluate(([look, k, insets]) => void /** @type {any} */ (window).api.look({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 }), /** @type {const} */ ([look, k, INSETS]));
-    const train = { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: true };
+    const train = { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: 0.25 };
     const never = async (why, tap) => {
       for (let i = 0; i < 6; i++) { if (tap) await page.mouse.click(...tap); await waitForFrames(page, 20); expect(await box(), why).toBeNull(); }
+    };
+    // How many carriages there are over London's roofs, in the part of the picture that the line goes through, and how many beside its feet or below them.
+    const carriages = async () => {
+      const [b, all] = await state(page, "london", "carriages");
+      if (!b) return null;
+      const [x, y, w, h] = b;
+      const near = all.filter((p) => p[0] > x - 30 && p[0] < x + w + 30 && p[1] > y - 0.9 * h && p[1] < y + h + 30);
+      return { out: near.filter((p) => p[1] < y + 0.42 * h).length, astray: near.filter((p) => p[1] > y + h || (p[1] > y + 0.55 * h && (p[0] < x + 0.3 * w || p[0] > x + 0.75 * w))).length };
+    };
+    const there = async (k, wanted, why) => {
+      await at(train, k);
+      await expect.poll(carriages, { timeout: 40_000, message: why }).toEqual({ out: wanted, astray: 0 });
     };
     await never("as the forest begins", [195, 280]);
     for (const again of [false, true]) {
       await at(train);
-      await expect.poll(box, { timeout: 40_000, message: again ? "and again for one who comes back" : "with the train" }).not.toBeNull();
+      await expect.poll(box, { timeout: 40_000, message: again ? "and again for one who comes back" : "as the camera comes" }).not.toBeNull();
       // It stands whole in what the card leaves clear.
-      await expect.poll(async () => { const b = await box(); return b[0] >= 0 && b[1] >= INSETS.top && b[0] + b[2] <= 390 && b[1] + b[3] <= 664 - INSETS.bottom + 1; }).toBe(true);
+      await expect.poll(async () => { const b = await box(); return b[0] >= 0 && b[1] >= INSETS.top && b[0] + b[2] <= 390 && b[1] + b[3] <= 664 - INSETS.bottom + 1; }, { timeout: 40_000 }).toBe(true);
+      await there(0, 0, "nothing of the train is to be seen yet");
+      await there(0.2, 1, "its first carriage");
+      await there(0.38, 3, "all of it");
+      await there(0, 0, "and behind London again for one who goes back");
+      await there(0.38, 3, "and out once more");
+      await at(train, 0.41);
+      await expect.poll(box, { timeout: 40_000, message: "gone once the train is out" }).toBeNull();
       await at(train, 0.7);
-      await expect.poll(box, { timeout: 40_000, message: "gone with the train" }).toBeNull();
+      await never("on the way to Woodford");
       await at(HERD);
       await never("at another stop");
       await at({});
@@ -397,9 +416,9 @@ test.describe("the homepage's 3D forest", () => {
   });
 });
 
-// The page itself with its 3D forest, for a reader who wants no movement: the train has just come in, with London beside it.
+// The page itself with its 3D forest, for a reader who wants no movement: the train is half out from behind London.
 for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
-  test(`snapshot: homepage story, the train from London at the south end of the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
+  test(`snapshot: homepage story, the train half out from behind London at the south end of the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.addInitScript(() => {

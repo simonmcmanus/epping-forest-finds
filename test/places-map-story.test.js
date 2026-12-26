@@ -277,7 +277,7 @@ test("the camera has all of a walk in the clear part of the screen with its pins
 });
 
 // The painted London as the map hands it over, which writes down what it is told: `here` once its picture is.
-const noLondon = (here = false) => ({ here, lively: false, told: [], load() {}, move() { this.told.push("moved"); }, show(on) { this.told.push(on ? "shown" : "away"); }, burst({ back }) { this.told.push(back ? "into the train" : "out of the train"); } });
+const noLondon = (here = false) => ({ here, lively: false, told: [], load() {}, stand(at) { this.told.push(at ? `stands at ${Math.round(at.width)}` : "goes"); } });
 
 // Trees that stand at these places on the land, as the map has them.
 function wood(spots) {
@@ -779,7 +779,7 @@ test("a place is in the town whose outline goes round it, also right at a corner
 
 // The looks the page asks for, one of each kind.
 const LOOKS = {
-  train: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: true },
+  train: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: 0.25 },
   woodford: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] },
   statue: { mark: "churchill", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   church: { mark: "church-all-saints", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
@@ -804,88 +804,136 @@ async function viewOf(look, k, screen, arrived = 1, walk = () => null, calm = ()
   seen.aim(to);
   return { W, to, view, ...seen };
 }
-test("the train from London comes in at the south end of the land with London beside it, clear of the card, the buttons and the line, and the camera then goes on with it to Woodford in one move", async () => {
+// What of the painted London nothing can be seen through, in its own widths from the middle of its foot: St Paul's with the bridge before it, its dome, and the
+// Shard and the Gherkin with their bushes, as [left, right, foot, top].
+const SOLID = [[-0.19, 0.13, 0.03, 0.43], [-0.11, 0.05, 0.4, 0.54], [0.1, 0.4, 0.03, 0.42]];
+// The followed train as it is drawn at `d` along its line: of each of its three carriages that is there at all, the corners of its box on the ground and on its roof.
+async function carsOf(W) {
+  const [{ thereOf, toLondon }, { CAR }] = await Promise.all([engine("ends.js"), engine("constants.js")]);
+  toLondon(W);
+  const main = W.routes.find((r) => r.n === "main");
+  const size = CAR.K * 0.56;
+  const on = (d) => {
+    const [p, a, b] = [0, -0.35, 0.35].map((v) => W.where(main, d + v));
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    /* it keeps to the left of the two tracks as it goes north */
+    return [p[0] - ((b[1] - a[1]) / l) * CAR.lane * 0.56, p[1] + ((b[0] - a[0]) / l) * CAR.lane * 0.56];
+  };
+  return (d) => [1, 0, -1].flatMap((k) => {
+    const mid = d + k * CAR.S * 0.56;
+    if (thereOf(W, main, mid, CAR.L * size) < 0.08 || mid > main.len + 0.4) return [];
+    const [a, b] = [on(mid + CAR.L * size * 0.34), on(mid - CAR.L * size * 0.34)];
+    const l = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const [u, v] = [(a[0] - b[0]) / l, (a[1] - b[1]) / l];
+    const [long, wide] = [(CAR.L * size) / 2, (CAR.W * size) / 2];
+    return [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, -1], [0, 1]].flatMap(([i, j]) => [0.12, 0.12 + CAR.H * size].map((y) => [(a[0] + b[0]) / 2 + u * long * i - v * wide * j, y, (a[1] + b[1]) / 2 + v * long * i + u * wide * j]));
+  });
+}
+test("the train is hidden behind London at the south end of the land, comes out over it carriage after carriage for about 3 seconds, and only then London goes and the camera rides on with the train to Woodford in one move", async () => {
   for (const screen of [...SCREENS, [390, 664, { left: 0, right: 0, top: 60, bottom: 400 }], [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [360, 640, { left: 0, right: 0, top: 60, bottom: 385 }]]) {
     const [w, h, insets] = screen;
     const what = `${w}x${h}, ${h - insets.top - insets.bottom} clear`;
-    const at = await viewOf(LOOKS.train, 0, screen);
-    const { W, view, pr, to, aim } = at;
-    const main = W.routes.find((r) => r.n === "main");
+    const { W, view, pr, to, aim } = await viewOf(LOOKS.train, 0, screen);
+    const carriages = await carsOf(W);
     const told = (k) => { const eye = {}; const { london, riding } = view.aim(eye, [[LOOKS.train, k, insets], [LOOKS.train, k, insets], 0]); return { eye, london, riding }; };
+    const clear = (x, y) => x >= insets.left && x <= w - insets.right && y >= insets.top && y <= h - insets.bottom;
     const first = told(0);
-    assert.ok(first.london.on, `${what}: London is out as the stop begins`);
+    assert.ok(first.london.on, `${what}: London is there as the stop begins`);
     const { base, width } = first.london.at;
     const [x, y] = pr(base[0], 0, base[1]);
     const box = [x - 0.55 * width, y - 0.92 * width, x + 0.55 * width, y];
-    assert.ok(box[0] >= insets.left && box[1] >= insets.top && box[2] <= w - insets.right && box[3] <= h - insets.bottom, `${what}: London is cut off, ${box.map(Math.round)}`);
-    assert.ok(width >= Math.min(300, 0.6 * (h - insets.top - insets.bottom), 0.48 * (w - insets.left - insets.right)), `${what}: only ${Math.round(width)}px wide`);
-    /* the train on its line, which ends at the edge of the land, is beside it: Big Ben is the first of it on that side, and lower than the rest */
-    const line = Array.from({ length: 30 }, (_, i) => W.where(main, 171 - i));
-    for (const p of line.map(([a, b]) => pr(a, 0, b))) assert.ok(!(p[0] > x - 0.42 * width && p[0] < box[2] && p[1] > y - 0.8 * width && p[1] < box[3]), `${what}: London, ${box.map(Math.round)}, stands on the line at ${p.map(Math.round)}`);
-    const [u, v] = pr(W.where(main, first.riding.d)[0], 0, W.where(main, first.riding.d)[1]);
-    assert.ok(u > insets.left + 20 && u < w - insets.right - 20 && v > insets.top && v < h - insets.bottom, `${what}: the train is at ${Math.round(u)}, ${Math.round(v)}`);
-    assert.equal(first.riding.next, "Leytonstone");
-    /* from then on: the train goes one way, and the camera makes no jump */
-    let [last, move] = [first, 0];
-    for (let k = 0.01; k <= 1.001; k += 0.01) {
+    assert.ok(clear(box[0], box[1]) && clear(box[2], box[3]), `${what}: London is cut off, ${box.map(Math.round)}`);
+    assert.ok(width >= Math.min(300, 0.6 * (h - insets.top - insets.bottom), 0.48 * (w - insets.left - insets.right), 0.43 * h), `${what}: only ${Math.round(width)}px wide`);
+    /* the end of the line and the edge of the land there are behind it */
+    const inLondon = ([a, b]) => [(a - x) / width, (y - b) / width];
+    const [end] = (await engine("ends.js")).toLondon(W);
+    const edge = inLondon(pr(end[0], 0, end[1]));
+    assert.ok(Math.abs(edge[0]) < 0.2 && edge[1] > 0.1 && edge[1] < 0.35, `${what}: the line ends at ${edge}`);
+    const hidden = ([a, b]) => SOLID.some(([l, r, foot, top]) => a > l && a < r && b > foot && b < top);
+    const seen = (k) => carriages(told(k).riding.d).map((p) => inLondon(pr(...p))).filter((p) => !hidden(p));
+    assert.deepEqual(seen(0), [], `${what}: some of the train is to be seen before it comes out`);
+    /* from then on: what is seen is over London and never beside or below it, the train goes one way, and the camera makes no jump */
+    let [last, move, out, gone, sets] = [first, 0, null, null, null];
+    for (let k = 0.005; k <= 1.0001; k += 0.005) {
       const now = told(Math.min(1, k));
-      assert.ok(now.riding.d < last.riding.d, `${what}: the train stands or goes back at ${k.toFixed(2)}`);
+      if (now.london.on) {
+        const parts = seen(k);
+        if (parts.length) out ??= k;
+        for (const [a, b] of parts) assert.ok(b > 0.4 && a > -0.3 && (a < 0.13 || b > 0.65), `${what}: at ${k.toFixed(3)} some of the train is seen at ${a.toFixed(2)}, ${b.toFixed(2)} of London`);
+        for (const p of carriages(now.riding.d)) if (!hidden(inLondon(pr(...p)))) assert.ok(clear(...pr(...p)), `${what}: at ${k.toFixed(3)} the train is cut off`);
+      } else if (gone === null) {
+        gone = k;
+        assert.ok(carriages(now.riding.d).every((p) => { const [a, b] = inLondon(pr(...p)); return b > 0.62 || Math.abs(a + 0.03) > 0.25; }), `${what}: London goes with some of the train still behind it`);
+      }
       const step = Math.hypot(now.eye.x - last.eye.x, now.eye.z - last.eye.z);
-      assert.ok(Math.abs(step - move) < 0.2 && Math.abs(Math.log(now.eye.dist / last.eye.dist)) < 0.06, `${what}: a jerk at ${k.toFixed(2)}, from ${move.toFixed(2)} to ${step.toFixed(2)}`);
-      if (last.london.on !== now.london.on) assert.ok(k > 0.35 && k < 0.5, `${what}: London goes at ${k.toFixed(2)}`);
+      if (step > 1e-6) sets ??= k;
+      assert.ok(now.riding.d < last.riding.d, `${what}: the train stands or goes back at ${k.toFixed(3)}`);
+      assert.ok(Math.abs(step - move) < 0.1 && Math.abs(Math.log(now.eye.dist / last.eye.dist)) < 0.03, `${what}: a jerk at ${k.toFixed(3)}, from ${move.toFixed(2)} to ${step.toFixed(2)}`);
+      const pace = [last, now].map((v) => v.riding.d);
+      assert.ok(pace[0] - pace[1] < 0.9, `${what}: the train leaps at ${k.toFixed(3)}`);
       [last, move] = [now, step];
     }
-    assert.ok(!last.london.on);
+    const seconds = (gone - out) * 13;
+    assert.ok(out * 13 > 1.2 && out * 13 < 2 && seconds > 2.5 && seconds < 4, `${what}: it comes out at ${(out * 13).toFixed(1)}s, for ${seconds.toFixed(1)}s`);
+    assert.ok((sets - gone) * 13 >= 0.45, `${what}: the camera sets off ${((sets - gone) * 13).toFixed(2)}s after London begins to go`);
+    assert.equal(first.riding.next, "Leytonstone");
     assert.equal(last.riding.next, "Woodford");
-    /* with no movement wanted it is all there, wherever the page is */
+    /* with no movement wanted it is half out, wherever the page is, and so it is for one who has stopped it */
     const still = await viewOf(LOOKS.train, 1, screen, 1, () => null, () => true);
-    assert.ok(still.view.aim({}, [[LOOKS.train, 1, insets], [LOOKS.train, 1, insets], 0]).london.on, what);
+    const rests = still.view.aim({}, [[LOOKS.train, 1, insets], [LOOKS.train, 1, insets], 0]);
+    assert.ok(rests.london.on, what);
+    assert.equal(rests.riding.d, told(LOOKS.train.london).riding.d);
+    const half = carriages(rests.riding.d).map((p) => hidden(inLondon(pr(...p))));
+    const share = half.filter(Boolean).length / half.length;
+    assert.ok(share > 0.25 && share < 0.65, `${what}: ${Math.round(share * 100)}% of the train is hidden`);
     aim(to);
     assert.ok(to.dist < 200, `${what}: from ${Math.round(to.dist)} off a train is only a mark on the land`);
   }
 });
 
-test("London bursts out of the train once the camera is there, goes back into it as that sets off, and is nowhere else: not on the way, at another stop, or for one who scrolls on or back", async (t) => {
+test("London stands there before the camera does, goes once the train is out of it, comes back as the page goes back, and is nowhere else: not at another stop, or for one who scrolls on or back", async (t) => {
   const W = await forest();
   const screen = SCREENS[1];
   const spot = (look, k = 0) => [look, k, screen[2]];
   const [train, news, woodford] = [(k) => spot(LOOKS.train, k), spot({}), spot(LOOKS.woodford)];
-  const start = async (calm = false, here = true) => {
-    const london = noLondon(here);
+  const start = async (calm = false) => {
+    const london = noLondon(true);
     const { tale } = await telling(t, W, screen, calm, {}, london);
     tale.ready({ fleet: [] });
     const to = {};
-    const go = (a, b, far, near = true) => { tale.look({ mix: [a, b, far], names: 0 }); tale.aim(to); tale.step(0.02, 1, near ? 400 : 700); return london.told.splice(0).join(); };
-    return { go, london };
+    const go = (a, b, far) => { tale.look({ mix: [a, b, far], names: 0 }); tale.aim(to); tale.step(0.02, 1, 400); return london.told.splice(0).join().replace(/ at \d+/g, ""); };
+    return { go, london, tale };
   };
-  const { go, london } = await start();
+  const { go, london, tale } = await start();
   assert.equal(go(news, news, 0), "");
   assert.equal(go(news, train(0), 0.1), "", "as the page leans over to it");
-  assert.equal(go(news, train(0), 0.9), "", "on the way");
-  assert.equal(go(train(0), train(0), 0, false), "", "the camera is still far off");
-  assert.equal(go(train(0), train(0), 0), "out of the train");
-  assert.equal(go(train(0.3), train(0.3), 0), "", "and stands there");
-  assert.equal(go(train(0.5), train(0.5), 0), "into the train");
+  assert.equal(go(news, train(0), 0.5), "stands", "on the way");
+  assert.equal(tale.alone, true, "with none of the names, which are on the same canvas");
+  assert.equal(go(train(0), train(0), 0), "", "and is there as the camera comes to rest");
+  assert.equal(go(train(0.3), train(0.3), 0), "", "while the train comes out");
+  assert.equal(go(train(0.4), train(0.4), 0), "goes");
+  assert.equal(tale.alone, false);
+  assert.equal(go(train(0.2), train(0.2), 0), "stands", "it goes back in behind them");
+  assert.equal(go(train(0.5), train(0.5), 0), "goes");
   assert.equal(go(train(1), woodford, 0.1), "");
-  assert.equal(go(train(1), woodford, 0.6), "away");
+  assert.equal(go(train(1), woodford, 0.6), "");
   assert.equal(go(woodford, woodford, 0), "");
-  assert.equal(go(woodford, train(0), 0.9), "", "back from Woodford it is as it is from above");
-  assert.equal(go(train(0), train(0), 0), "out of the train");
+  assert.equal(go(woodford, train(0), 0.9), "stands", "back from Woodford it is as it is from above");
   assert.equal(go(train(0.2), news, 0.05), "", "leaning over to the next");
-  assert.equal(go(train(0.2), news, 0.3), "away", "the reader has gone on");
+  assert.equal(go(train(0.2), news, 0.2), "goes", "the reader has gone on");
   assert.equal(go(news, news, 0), "");
   const banner = [LOOKS.train, 0, { ...screen[2], bottom: screen[2].bottom + 60 }];
-  assert.equal(go(train(0), train(0), 0), "out of the train");
-  assert.equal(go(banner, banner, 0), "moved", "with less room it stands where that has it");
+  assert.equal(go(train(0), train(0), 0), "stands");
+  assert.equal(go(banner, banner, 0), "stands", "with less room it stands where that has it");
   assert.equal(go(banner, banner, 0), "");
-  assert.equal(go(news, news, 0), "away");
+  assert.equal(go(news, news, 0), "goes");
   london.here = false;
   assert.equal(go(train(0), train(0), 0), "", "its picture is not there yet");
   london.here = true;
-  assert.equal(go(train(0.1), train(0.1), 0), "out of the train");
+  assert.equal(go(train(0.1), train(0.1), 0), "stands");
   const still = await start(true);
-  assert.equal(still.go(train(1), train(1), 0, false), "out of the train", "with no movement wanted it is there at once, and stays");
-  assert.equal(still.go(woodford, woodford, 0), "away");
+  assert.equal(still.go(train(1), train(1), 0), "stands", "with no movement wanted it is there, and stays");
+  assert.equal(still.go(woodford, woodford, 0), "goes");
 });
 
 // A town's own file, as the map reads it, with the trees that are only there from near.

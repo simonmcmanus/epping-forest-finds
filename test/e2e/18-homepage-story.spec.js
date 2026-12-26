@@ -2623,10 +2623,12 @@ test.describe("the homepage story", () => {
     const far = () => page.evaluate(() => window.__forest.look.mix[0][1]);
     await scrollToBeat(page, "train", 2500);
     await page.clock.runFor(20000);
-    expect(await far(), "the train is where it came in").toBe(0);
+    const half = await page.evaluate(() => window.__forest.look.mix[0][0].london);
+    expect(half).toBeGreaterThan(0.1);
+    expect(await far(), "the train is half out from behind London").toBe(half);
     await startTurns(page).click();
     await page.clock.runFor(6000);
-    expect(await far(), "and goes on from there").toBeGreaterThan(0.3);
+    expect(await far(), "and goes on from there").toBeGreaterThan(half + 0.2);
   });
 
   test("the train passes its stations, and the tag is typed in, filled in and paid for, by themselves", async ({ page }) => {
@@ -2784,7 +2786,7 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "history")).toHaveCSS("opacity", "1");
     expect(await lastLit(page)).toBe("history");
     await scrollToStop(page, "train");
-    // the train has just come in, with London beside it
+    // the train is half out from behind London
     await expect(stop(page, "train").locator(".next-stop strong")).toHaveText("Leytonstone");
     await scrollToStop(page, "tag");
     expect(await lookedAt(page)).toMatchObject({ tagged: true });

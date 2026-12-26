@@ -75,8 +75,8 @@
     nature: { ms: 6000, light: "nature", sub: "wild" },
     food: { ms: 6000, light: "food" },
     history: { ms: 6000, light: "history" },
-    /* the train comes in from the painted London at the south end of the land, and the camera then goes on with it */
-    train: { ms: 13000, even: true, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: true }, streets: ["leyton", "leytonstone", "wanstead", "woodford"] },
+    /* the train comes out from behind the painted London at the south end of the land, and the camera then goes on with it. `london`: how far through this it is half out */
+    train: { ms: 13000, even: true, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: 0.25 }, streets: ["leyton", "leytonstone", "wanstead", "woodford"] },
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown */
     woodford: { ms: 14500, look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.5 / 14.5, "churchill"], [8.5 / 14.5, "church-all-saints"]], streets: ["woodford", "chingford", "buckhurst-hill"] },
     loughton: { ms: 3000, more: 21000, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
@@ -1044,8 +1044,9 @@
     [left, leant] = [from, lean];
     spent = late = 0;
     handled = false;
-    /* among the veteran trees (`even`) a reader who has stopped the movement, or wants none, is at the first of them */
-    done = !s.ms || (!s.even && (calm.matches || (!s.sights && rests(beat)))) ? 1 : 0;
+    /* a reader who has stopped the movement, or wants none, is at the first of the veteran trees, and has the train half out from behind London */
+    const rested = calm.matches || (!s.sights && rests(beat));
+    done = !s.ms || (!s.even && rested) ? 1 : (rested && s.look?.london) || 0;
     const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
     flown = !grown || calm.matches || stays ? 1 : 0;
     /* the town pointed at is let go only as the camera leaves: from nature to food it stays, and so does the name */
