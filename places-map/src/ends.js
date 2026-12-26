@@ -25,14 +25,15 @@ const DOWN = -3;
    where the land ends there than where another town goes on */
 function last(W, on, r, d, way, half, most) {
   for (const across of [ACROSS, [0]])
-    for (let k = 0; k < most; k++) {
-      const at = d - way * k * 0.1;
-      const [a, q, b] = [-0.3, 0, 0.3].map((v) => W.where(r, at + v));
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const [x, y] = [(-(b[1] - a[1]) / l) * half, ((b[0] - a[0]) / l) * half];
-      if (across.every((v) => on([q[0] + x * v, q[1] + y * v]))) return at;
-    }
+    for (let k = 0; k < most; k++) if (whole(W, on, r, d - way * k * 0.1, half, across)) return d - way * k * 0.1;
   return d;
+}
+/* whether the line is on the land at this place along it, across all its width */
+function whole(W, on, r, at, half, across = ACROSS) {
+  const [a, q, b] = [-0.3, 0, 0.3].map((v) => W.where(r, at + v));
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const [x, y] = [(-(b[1] - a[1]) / l) * half, ((b[0] - a[0]) / l) * half];
+  return across.every((v) => on([q[0] + x * v, q[1] + y * v]));
 }
 /* A bit of a line at the very edge of its town, too short to be whole anywhere, with the rest of it there again after a stretch past the edge: it
    has no ends of its own, and is gone with what lies past the end of the rest */
@@ -43,8 +44,19 @@ function scrap(r, i) {
     return v && v.t === s.t && v.b - v.a > WHOLE[0] && (way > 0 ? v.a - s.a : s.b - v.b) < BEYOND - WHOLE[0] / 2;
   });
 }
+/* A line that runs along the edge of the land for long, with a part of its width over it, leaves the land where that begins: here the first place
+   on this stretch of it that has more than `LONG` like that before it, or null. From there on all of it is gone */
+const LONG = 6;
+function edged(W, on, r, s, half) {
+  let from = null;
+  for (let d = s.a + WHOLE[0]; d < s.b - WHOLE[0]; d += 0.1) {
+    if (whole(W, on, r, d, half)) from = null;
+    else if (d - (from ??= d) > LONG) return from;
+  }
+  return null;
+}
 /* Every end of these stretches of line, on the land that they lie `on`. A line that begins at its last station does not leave the land there */
-function endsOf(W, on, wanted) {
+function endsOf(W, on, wanted, alone) {
   const list = [];
   for (const r of W.routes)
     for (const [i, s] of r.runs.entries()) {
@@ -52,8 +64,10 @@ function endsOf(W, on, wanted) {
       for (const way of [-1, 1]) {
         const next = r.runs[i + way];
         if (!next || !wanted(s, next, r.runs[i + way * 2])) continue;
-        const at = HALF.map((half) => last(W, on, r, way > 0 ? s.b : s.a, way, half, next.t ? 40 : 64));
-        list.push({ r, way, at, p: W.where(r, at[0]) });
+        const along = alone && way > 0 ? HALF.map((half) => edged(W, on, r, s, half)) : [];
+        const rest = along.length > 0 && !along.includes(null);
+        const at = rest ? along : HALF.map((half) => last(W, on, r, way > 0 ? s.b : s.a, way, half, next.t && !alone ? 40 : 64));
+        list.push({ r, way, at, rest, p: W.where(r, at[0]) });
       }
     }
   return list;
@@ -87,23 +101,23 @@ export function fades(W, up, alone, close) {
   if (state.key === key) return;
   const t = up || (alone > 0 ? state.town : null);
   Object.assign(state, { key, town: t });
-  if (t && !state.towns.has(t)) state.towns.set(t, endsOf(W, (p) => inPoly(...p, t.poly), (s) => s.t === t));
+  if (t && !state.towns.has(t)) state.towns.set(t, endsOf(W, (p) => inPoly(...p, t.poly), (s) => s.t === t, true));
   const own = t ? state.towns.get(t) : [];
   const same = (a) => (b) => a.r === b.r && a.way === b.way && Math.abs(a.at[0] - b.at[0]) < 1;
   const list = (!t || alone < 1 ? [...state.map.map((e) => [e, 1]), ...own.filter((e) => !state.map.some(same(e))).map((e) => [e, alone])] : own.map((e) => [e, 1])).slice(0, MOST);
   const { leaves, whose, ebbing } = state.uniforms;
   whose.value.fill(0);
-  const whole = lerp(...WHOLE, close);
+  const uncut = lerp(...WHOLE, close);
   state.now = [];
-  list.forEach(([{ r, way, at }, share], i) => {
+  list.forEach(([{ r, way, at, rest }, share], i) => {
     const d = lerp(...at, close);
     const [p, q] = [W.where(r, d), W.where(r, d - way * 2)];
     const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
     leaves.value.splice(i * 4, 4, ...p, (p[0] - q[0]) / l, (p[1] - q[1]) / l);
-    whose.value.splice(i * 2, 2, lineOf(W, r), share);
-    if (share === 1) state.now.push([p, W.where(r, d - way * whole)]);
+    whose.value.splice(i * 2, 2, lineOf(W, r) + (rest ? 0.25 : 0), share);
+    if (share === 1) state.now.push([p, W.where(r, d - way * uncut)]);
   });
-  ebbing.value = [lerp(...GONE, close), whole];
+  ebbing.value = [lerp(...GONE, close), uncut];
 }
 /* the ends as they are now: where each line is gone, and where it is still whole */
 export const leaving = (W) => stateOf(W).now;
@@ -124,7 +138,7 @@ export function thin(material, W, p, before, least = '.02') {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 lies;uniform vec4 leaves[${MOST}];uniform vec2 whose[${MOST}],ebbing;
         float ebb(){float e=1.;for(int i=0;i<${MOST};i++){if(whose[i].y<=0.||abs(whose[i].x-lies.z)>.5)continue;vec4 k=leaves[i];vec2 d=lies.xy-k.xy;
-          float to=-dot(d,k.zw),side=abs(d.x*k.w-d.y*k.z);if(to>-${BEYOND.toFixed(1)})e=min(e,mix(1.,max(smoothstep(ebbing.x,ebbing.y,to),smoothstep(3.,4.,side)),whose[i].y));}return e;}`)
+          float to=-dot(d,k.zw),side=fract(whose[i].x)>.1?0.:abs(d.x*k.w-d.y*k.z);if(to>-${BEYOND.toFixed(1)}||side==0.)e=min(e,mix(1.,max(smoothstep(ebbing.x,ebbing.y,to),smoothstep(3.,4.,side)),whose[i].y));}return e;}`)
       .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\nfloat rest=ebb();if(rest<${least})discard;diffuseColor.a*=rest;`);
   };
   return material;
