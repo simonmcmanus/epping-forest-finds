@@ -38,6 +38,8 @@
   --motion-entrance: 1600ms; --motion-stagger: 60ms;
   /* The town entrances (js/town-entrance.js). */
   --motion-town-entrance: 1.5s;
+  /* The land of the 3D Places map while its forest is on the way: the light going over it once, and its trees breathing. */
+  --motion-waking: 2.6s;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1); --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
   /* System-bar insets. Android WebView older than 140 reports env() as 0 under edge-to-edge, so
      the Capacitor shell's injected --safe-area-inset-* values are taken when they are larger. */
@@ -102,6 +104,10 @@
      as the verified green, so the two rings read as a pair. */
   --reported-amber-rgb: 214, 138, 12;
   --reported-amber: rgb(var(--reported-amber-rgb));
+  /* The blue of the reader: their dot on the 2D map, "You" on the 3D town and the arrow towards them when they are off the view.
+     The canvases read the channels (youBlueRgb, js/renderer.js). */
+  --you-blue-rgb: 31, 94, 255;
+  --you-blue: rgb(var(--you-blue-rgb));
   /* Deliberately separate from --c-reward (the reward gold): this one mirrors the map's "Reported wrong" marker, so
      retuning the reward colour must never shift it. */
   /* The row tile: a Nearby row (.nearest-item) and a Your Finds row (.community-log-item) share these, so
@@ -239,6 +245,8 @@
    dark-only rules sit at the end of each stylesheet. */
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --you-blue-rgb: 112, 163, 255;
+  --you-blue: rgb(var(--you-blue-rgb));
   --ink: #e9ecef;
   --muted: #a9b0b8;
   --line: #3b434c;
@@ -516,7 +524,7 @@ canvas {
 }
 
 /* The first /places/ open (js/town-sheet.js townsPageLoadReveal): the canvas fades up while the camera eases in from a slightly wider frame. */
-.map-stage.towns-load-in canvas {
+.map-stage.towns-load-in > canvas {
   animation: towns-load-fade-in calc(var(--motion-slow) * 2) var(--ease-out) both;
 }
 @keyframes towns-load-fade-in {
@@ -528,7 +536,7 @@ canvas {
   .map-stage::after {
     transition: none;
   }
-  .map-stage.towns-load-in canvas {
+  .map-stage.towns-load-in > canvas {
     animation: none;
   }
 }

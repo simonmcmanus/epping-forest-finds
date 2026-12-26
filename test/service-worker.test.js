@@ -74,7 +74,7 @@ const until = async (condition) => {
   assert.fail("condition was never met");
 };
 
-function loadServiceWorker({ dev = false, network, update = false, waiting = false, installing = false, fastTimers = false, failPuts = [] } = {}) {
+function loadServiceWorker({ dev = false, network, update = false, waiting = false, installing = false, fastTimers = false, failPuts = [], saveData = false } = {}) {
   const handlers = {};
   const waitingMessages = [];
   const registration = { ...(update ? { active: {} } : {}), ...(waiting ? { waiting: { postMessage: (message) => waitingMessages.push(message) } } : {}), ...(installing ? { installing: {} } : {}) };
@@ -103,6 +103,7 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
         matchAll: (...args) => matchAllImpl(...args),
       },
       registration,
+      navigator: { connection: { saveData } },
     },
     importScripts: (...files) => {
       for (const file of files) vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context);
@@ -282,6 +283,134 @@ test.describe("installing", () => {
     const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
     assert.ok(await dataCache.match("./data/trees/index.json"), "the tree chunk index is in the cache");
     assert.ok(!(await dataCache.match("./data/trees/chunk-lat5163_lon0.json")), "a chunk that failed to download is simply absent, not an install failure");
+  });
+
+  test("a release keeps the 3D Places map for a device that had it, and does not download it for one that never opened it", async () => {
+    const file = "/js/places-map-3d.js";
+    const offered = (changed) => (url, init) => {
+      if (!url.includes(file)) return new Response("ok");
+      const known = init.headers && init.headers.get("If-None-Match") === '"v1"';
+      return known && !changed ? new Response(null, { status: 304 }) : new Response("the new engine");
+    };
+    const updated = async (network, had = true) => {
+      const sw = loadServiceWorker({ update: true, network });
+      const old = await sw.cacheStorage.open("forest-finds-app-0");
+      if (had) await old.put(`.${file}?v=0`, new Response("the old engine", { headers: { ETag: '"v1"' } }));
+      await sw.dispatchLifecycle("install");
+      await sw.settle();
+      const asked = sw.requested.filter((request) => request.url.includes(file)).length;
+      const url = `${file}${sw.constant("RELEASE_QUERY")}`;
+      const saved = async () => {
+        const hit = await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).match(`.${url}`);
+        return hit ? body(hit) : null;
+      };
+      return { sw, asked, saved };
+    };
+    const same = await updated(offered(false));
+    assert.equal(await same.saved(), "the old engine", "unchanged: the copy this device has, under the new release's address");
+    const changed = await updated(offered(true));
+    assert.equal(await changed.saved(), "the new engine");
+    const never = await updated(offered(true), false);
+    assert.equal(never.asked, 0, "never opened: not downloaded");
+    const portal = await updated((url) => new Response(url.includes(file) ? "<p>Sign in</p>" : "ok", { headers: { "content-type": url.includes(file) ? "text/html" : "" } }));
+    assert.equal(await portal.saved(), null, "a sign-in page is not kept as the engine");
+  });
+
+  test("the 3D Places map missed while installing with no signal is fetched when the release takes over", async () => {
+    let signal = false;
+    const sw = loadServiceWorker({
+      update: true,
+      network: (url) => { if (url.includes("places-map-3d") && !signal) throw new TypeError("offline"); return new Response("the new engine"); },
+    });
+    const old = await sw.cacheStorage.open("forest-finds-app-0");
+    await old.put("./js/places-map-3d.js?v=0", new Response("the old engine"));
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    signal = true;
+    await sw.dispatchLifecycle("activate");
+    await sw.settle();
+    const cache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    assert.equal(await body(await cache.match(`./js/places-map-3d.js${sw.constant("RELEASE_QUERY")}`)), "the new engine");
+    assert.ok(!(await sw.cacheStorage.keys()).includes("forest-finds-app-0"), "the old release's cache still goes");
+  });
+
+  test("a slow 3D Places map holds up neither the install for ever nor the new release's start, and is downloaded once", async () => {
+    const file = "places-map-3d";
+    let arrive;
+    const sw = loadServiceWorker({
+      update: true,
+      fastTimers: true,
+      network: (url) => (url.includes(file) ? new Promise((resolve) => { arrive = () => resolve(new Response("the new engine")); }) : new Response("ok")),
+    });
+    const old = await sw.cacheStorage.open("forest-finds-app-0");
+    await old.put(`./js/${file}.js?v=0`, new Response("the old engine"));
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    assert.ok(!(await sw.cacheStorage.keys()).includes("forest-finds-app-0"));
+    arrive();
+    await sw.settle();
+    const cache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    assert.equal(await body(await cache.match(`./js/${file}.js${sw.constant("RELEASE_QUERY")}`)), "the new engine");
+    assert.equal(sw.requested.filter(({ url }) => url.includes(file)).length, 1);
+  });
+
+  test("the install waits for the 3D Places map, so the worker is not stopped before it is saved", async () => {
+    let done = false;
+    const sw = loadServiceWorker({
+      update: true,
+      network: async (url) => {
+        if (url.includes("places-map-3d")) { await new Promise((resolve) => setTimeout(resolve, 30)); done = true; }
+        return new Response("ok");
+      },
+    });
+    await (await sw.cacheStorage.open("forest-finds-app-0")).put("./js/places-map-3d.js?v=0", new Response("the old engine"));
+    await sw.dispatchLifecycle("install");
+    assert.equal(done, true);
+  });
+
+  test("a sign-in page that answers for the 3D Places map's script is not kept as the script", async () => {
+    let signedIn = false;
+    const sw = loadServiceWorker({
+      network: (url) => (url.includes("places-map-3d") && !signedIn
+        ? new Response("<p>Sign in</p>", { headers: { "content-type": "text/html; charset=utf-8" } })
+        : new Response("the engine", { headers: { "content-type": "text/javascript" } })),
+    });
+    const script = `/js/places-map-3d.js${sw.constant("RELEASE_QUERY")}`;
+    await sw.request(script);
+    await sw.settle();
+    signedIn = true;
+    assert.equal(await body((await sw.request(script)).response), "the engine");
+  });
+
+  test("a page of an older release is not given the new 3D Places map, nor is it kept under the old address", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("the new engine") });
+    const { response } = await sw.request("/js/places-map-3d.js?v=v1");
+    await sw.settle();
+    assert.equal((await response).type, "error");
+    assert.ok(!(await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).match("./js/places-map-3d.js?v=v1")));
+  });
+
+  test("with data saving on a release does not download the 3D Places map again, or ask about its pictures", async () => {
+    const sw = loadServiceWorker({ update: true, saveData: true, network: () => new Response("new") });
+    await (await sw.cacheStorage.open("forest-finds-app-0")).put("./js/places-map-3d.js?v=0", new Response("the old engine"));
+    await (await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"))).put("./data/places-map/trees.webp", new Response("old trees"));
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    assert.equal(sw.requested.filter(({ url }) => /places-map(-3d\.js|\/trees)/.test(url)).length, 0);
+  });
+
+  test("a release brings the 3D Places map's pictures that this device has up to date as it installs", async () => {
+    const run = async (network) => {
+      const sw = loadServiceWorker({ update: true, network });
+      const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+      await cache.put("./data/places-map/trees.webp", new Response("old trees", { headers: { ETag: '"v1"' } }));
+      await sw.dispatchLifecycle("install");
+      return body(await cache.match("./data/places-map/trees.webp"));
+    };
+    const trees = (answer) => (url) => (url.includes("places-map/trees") ? answer() : new Response("ok"));
+    assert.equal(await run(trees(() => new Response("new trees", { headers: { "content-type": "image/webp" } }))), "new trees");
+    assert.equal(await run(trees(() => new Response(null, { status: 304 }))), "old trees");
+    assert.equal(await run(trees(() => { throw new TypeError("offline"); })), "old trees");
   });
 
   test("the app and data caches are named from their independent version markers", () => {
@@ -747,7 +876,7 @@ test.describe("serving requests", () => {
         ? new Response("<html>Sign in to wifi</html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
         : new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } })),
     });
-    for (const file of ["/data/trees/index.json", "/data/local-paths.geojson"]) {
+    for (const file of ["/data/trees/index.json", "/data/local-paths.geojson", "/data/places-map/towns/loughton.bin"]) {
       portal = true;
       await sw.request(file);
       await sw.settle();

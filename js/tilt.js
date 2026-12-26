@@ -1,8 +1,9 @@
 // Epping Forest Finds — Tilt: the tilt camera's state and geometry, and the 3D projection that places points on the tilted ground plane.
 //
-// A classic script loaded before js/app.js (see app.html). It holds function declarations only,
-// so it runs no code at load time; every value these functions read is declared in app.js or an
-// earlier script, and they are first called once boot() has begun.
+// A classic script loaded before js/app.js (see app.html). It runs no code at load time: it declares functions, what they
+// keep between calls, and the key of the "3D view" switch. Every other value these functions read is declared in app.js or
+// an earlier script, and they are first called once boot() has begun. The one exception is map3dPreferenceOn(), which
+// js/places-map.js asks while the scripts are still loading: it may read nothing of a later script.
 
 // 3D perspective (tiltActive()) is available on every screen — nearby overview,
 // selected navigation, and the filter/settings/feedback screens all allow full tilt,
@@ -13,10 +14,13 @@ function tiltAllowedForCurrentScreen() {
 
 // The Settings "3D view" switch (default on). Off holds the pitch target at 0, so the camera eases flat and
 // stays flat however the phone is held; tiltActive() and everything keyed to the pitch then follow.
+// "1" once the person has turned it off; absent means on.
+const MAP_3D_OFF_KEY = "ff-3d-off-v1";
 let _map3dPreference = null;
 function map3dPreferenceOn() {
   if (_map3dPreference === null) {
-    try { _map3dPreference = localStorage.getItem(MAP_3D_OFF_KEY) !== "1"; } catch { _map3dPreference = true; }
+    // What could not be read counts as on, and is not kept as the person's answer.
+    try { _map3dPreference = localStorage.getItem(MAP_3D_OFF_KEY) !== "1"; } catch { return true; }
   }
   return _map3dPreference;
 }

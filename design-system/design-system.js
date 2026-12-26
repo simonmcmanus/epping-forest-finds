@@ -137,6 +137,7 @@
   }
 
   function tokenGroup(name) {
+    if (/^--you-blue/.test(name)) return "Reader";
     if (/status|^--ok-|warn|surface-warning|reported-amber|tint-ok|amber-line|moved-line|error-ink|recover-ink/.test(name)) return "Status";
     if (/^--walk-(map|route|crease)/.test(name)) return "Walk map";
     if (/^--tile-/.test(name) || /verified-green/.test(name)) return "Tile";
@@ -148,7 +149,7 @@
   function colours() {
     const names = rootTokenNames().filter((n) => !/-rgb$/.test(n));
     const values = readTokens(names);
-    const groups = new Map(["Surface", "Ink and lines", "Accent", "Status", "Tile", "Walk map"].map((g) => [g, []]));
+    const groups = new Map(["Surface", "Ink and lines", "Accent", "Status", "Tile", "Walk map", "Reader"].map((g) => [g, []]));
     for (const name of names) {
       if (!COLOUR_VALUE.test(values.light[name]) && !COLOUR_VALUE.test(values.dark[name])) continue;
       groups.get(tokenGroup(name)).push(name);
@@ -236,6 +237,7 @@
     const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance, and a screen opening (slide in with a --space-2 rise; Back slides the list in again)", "--ease-in-out"],
       ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, the Map setup list entering, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
       ["--motion-town-entrance", "a once-per-session arrival: the towns map boundary and swinging crests, a town page header crest and its counting tiles; any input finishes it", "--ease-in-out"],
+      ["--motion-waking", "the 3D Places map on its way: the light going over the land once, and its small trees breathing", "linear"],
       ["--motion-spin", "one turn of a loading spinner (Nearby locating, loading steps)", "linear"],
       ["--motion-shimmer", "one sweep of a skeleton shimmer (Nearby, Community), and each of the two pulses that nudge the check card", "linear"],
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"],
@@ -341,12 +343,13 @@
       ["Reported (is-reported)", tile({ classes: "is-reported", metaParts: [walkInfo("120 m · 2 min"), "Pub"] })],
       ["Out of radius", tile({ classes: "out-of-radius", iconHtml: icon("cafe"), name: "Beyond the radius", metaParts: [walkInfo("1.4 km · 17 min"), "Café"] })],
       ["No distance: name and category only", tile({ arrow: null, metaParts: ["Pub"] })],
+      ["A place with a painting of its own", tile({ iconHtml: fixUrls(placePaintingHtml({ findSlug: "st-john-the-baptist-ig10" }, iconPath("church"), { meanwhile: false })), name: "St John the Baptist", metaParts: [walkInfo("230 m · 3 min"), "Churches"] })],
       ["A tree, with its tag", tile({ iconHtml: fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), name: "English Oak", metaParts: [walkInfo("120 m · 2 min"), "Tree · #4215"] })],
     ];
     demo("nearby-tile", {
       title: "Row tile: every state",
       html: frame(`<ul class="nearest-list overview-list">${states.map(([, html]) => html).join("")}</ul>`),
-      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
+      classes: [".nearest-item", ".nearest-icon", ".place-painting", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
       source: "js/shared.js nearestTileHtml(), the builder behind js/app.js renderNearestItemsHtml()",
       note: `Top to bottom: ${states.map(([label]) => label.toLowerCase()).join("; ")}. Hover, press and focus states are the real ones: try them.`,
     });
@@ -396,6 +399,16 @@
       html: `<div class="ds-radius-gesture-stage"><span class="radius-gesture-label" aria-hidden="true">15 min</span></div>`,
       classes: [".radius-gesture-label"], source: "js/nav.js showRadiusGestureLabel(), css/map-ui.css",
       note: "Shows the radius being set, above the ring. It fades about a second after the gesture ends.",
+    });
+  }
+
+  /** The pill over the still picture while the 3D Places map is on its way (css/map-ui.css .map-wait-pill). */
+  function mapWait() {
+    demo("map-wait", {
+      title: "Part of the way there",
+      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div><div class="map-wait-pill bus-note is-there">Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.</div></div>`,
+      classes: [".map-wait-pill", ".map-wait-bar", ".map-wait-pill.bus-note"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
+      note: "The line is --tree on --surface-tint. .bus-note is the same pill, without the line, while a bus on the 3D map is picked.",
     });
   }
 
@@ -468,13 +481,14 @@
   function visitStamp() {
     const replay = '<button type="button" class="button button-ghost button-small" data-ds-replay>Replay the arrival</button>';
     demo("visit-stamp", {
-      title: "Once, 20 times, 100 times, and the arrival",
+      title: "Once, 20 times, 100 times, with the coin line, and the arrival",
       html: `<div class="visit-stamp-slot">${visitStampHtml(1, 0)}</div><div class="visit-stamp-slot">${visitStampHtml(20, Date.UTC(2026, 2, 14))}</div>`
         + `<div class="visit-stamp-slot">${visitStampHtml(100, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot">${visitStampHtml(1, Date.UTC(2026, 2, 14), { extraHtml: `<span class="visit-stamp-note visit-stamp-earn">Verify this to earn ${pointsCurrencyEarnHtml(2, { prefix: false })}</span>` })}</div>`
         + `<div class="visit-stamp-slot" data-ds-arrival>${visitStampHtml(21, Date.UTC(2026, 2, 14), { from: 20, arrival: true })}</div>${replay}`,
-      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".is-arriving"],
+      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".visit-stamp-earn", ".is-arriving"],
       source: "js/visit-log.js visitStampHtml(), visitStampText(), visitWelcomeText()",
-      note: "The count of times this phone has been at or close to a place. Ink (<code>--visit-stamp-ink</code>, <code>--accent</code> at the chosen mix) and the panel heading font only; it is never a coin or a reward. Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud of the stamp's row, the count rolls up, a welcome line fades in), with one light haptic (none under reduced motion). The visible welcome is <code>aria-hidden</code>; the place screen has one persistent <code>role=status</code> region that announces it. Reduced motion shows the final state at once. When the same fix is also the arrival, <code>.is-following</code> and <code>--visit-delay</code> hold the sequence back while the map pin hops (js/arrival.js). The ring is an ink impression: <code>--visit-stamp-noise</code> (a fixed-seed data-URI mask on <code>.visit-stamp-ring::before</code>) gives it an uneven stroke, a rough edge and a few ink dropouts (the same on every render, coverage only, the one ink colour; under forced colours the mask is dropped for a plain ring); the label and count stay clean. The stamp is decorative; the copy beside it carries a text equivalent.",
+      note: "The count of times this phone has been at or close to a place. Ink (<code>--visit-stamp-ink</code>, <code>--accent</code> at the chosen mix) and the panel heading font only; the stamp itself is never a coin or a reward. A veteran tree whose verify still pays has one <code>.visit-stamp-earn</code> line under the bold line (js/community.js). Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud of the stamp's row, the count rolls up, a welcome line fades in), with one light haptic (under reduced motion too, at once). The visible welcome is <code>aria-hidden</code>; the place screen has one persistent <code>role=status</code> region that announces it. Reduced motion shows the final state at once. When the same fix is also the arrival, the sequence starts at once, while the map pin hops (js/arrival.js). The ring is an ink impression: <code>--visit-stamp-noise</code> (a fixed-seed data-URI mask on <code>.visit-stamp-ring::before</code>) gives it an uneven stroke, a rough edge and a few ink dropouts (the same on every render, coverage only, the one ink colour; under forced colours the mask is dropped for a plain ring); the label and count stay clean. The stamp is decorative; the copy beside it carries a text equivalent.",
     });
     const arrival = document.querySelector("[data-ds-arrival]");
     const again = document.querySelector("[data-ds-replay]");
@@ -849,6 +863,12 @@
       note: "Step states are <code>pending</code>, <code>active</code> and <code>done</code>.",
     });
     demo("states", {
+      title: "Loading: a map on its way",
+      html: `<div style="position:relative;height:88px"><div class="map-wait-pill is-there" role="status"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share:0.62"></div></div></div><div style="position:relative;height:104px"><div class="map-wait-pill is-there" role="status"><div class="map-wait-words">Slow signal, but it's growing. The list of places is ready</div><div class="map-wait-bar" style="--share:0.24"></div></div></div>`,
+      classes: [".map-wait-pill", ".map-wait-words", ".map-wait-bar"], source: "js/places-map.js placesMapWake(); css/map-ui.css",
+      note: "Over a map whose picture stands there already while the live one is on its way. It comes after 0.7 s, so a quick one says nothing, and changes its words after 8 s. The line is what has really arrived (<code>--share</code>); a screen reader hears the words only.",
+    });
+    demo("states", {
       title: "Empty",
       html: frame(`<p class="empty">No pubs found in this place.</p>${uiEmptyStateHtml({ className: "walks-empty", title: "No walks to show yet.", hintHtml: "Walks will appear here as soon as they are ready.", actionsHtml: '<button class="button button-ghost button-small walks-empty-pick" type="button">Choose another place</button>' })}${uiEmptyStateHtml({ className: "community-empty", title: "No reports yet", hintHtml: "Open a tree or a place and tap “Help check”." })}${uiEmptyStateHtml({ title: "No matches", hintHtml: "Nothing on the map matches “zzzz”." })}<p class="empty departures-empty">No departures in the next few minutes.</p><p class="empty community-empty-filter">Nothing needs attention.</p>`),
       classes: [".empty", ".empty-state", ".empty-state-icon", ".empty-state-title", ".empty-state-hint", ".empty-state-actions", ".walks-empty", ".departures-empty", ".community-empty-filter"], source: "js/ui.js uiEmptyStateHtml(); js/app.js, js/community.js, js/map-search.js",
@@ -891,9 +911,9 @@
     });
     demo("monarch", {
       title: "Place era badge",
-      html: frame(`<div class="tree-history place-era"><p>From 1933, in George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div>`),
-      classes: [".tree-history", ".place-era", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
-      note: "On a place card whose connection to a year is sourced, in the tree history card's badge. Before 1066 the badge gives way to the history scroll at the same size.",
+      html: frame(`<div class="tree-measurement-story place-era"><div class="tree-measurements"><dl><div class="row"><dt>From</dt><dd>1933</dd></div></dl></div><div class="tree-history"><p>In George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div></div>`),
+      classes: [".tree-measurement-story", ".place-era", ".tree-history", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
+      note: "On a place card whose connection to a year is sourced: the tree story card with one From row. Before 1066 the badge gives way to the history scroll at the same size.",
     });
   }
 
@@ -1182,6 +1202,7 @@
     radiusGestureLabel();
     christmasRobinDemo();
     aheadHint();
+    mapWait();
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();

@@ -155,6 +155,29 @@ test("pointInTown follows the border, not just the bounding box", () => {
   assert.equal(pointInTown(town, NaN, 51.65), false, "no coordinates");
 });
 
+test("a point is in a town exactly when a line from it crosses that town's border an odd number of times", () => {
+  const plain = (ring, lon, lat) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [[xi, yi], [xj, yj]] = [ring[i], ring[j]];
+      if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  for (const town of loadTowns(ROOT)) {
+    const [west, south, east, north] = town.bounds;
+    const wrong = [];
+    // All over it and a little beside it, and at the height of each of its corners, where a crossing is easily counted twice or not at all.
+    const points = town.border.flatMap(([lon, lat]) => [[lon - 1e-7, lat], [lon + 1e-7, lat], [(west + east) / 2, lat]]);
+    for (let i = -2; i <= 62; i += 1) for (let j = -2; j <= 62; j += 1) points.push([west + ((east - west) * i) / 60, south + ((north - south) * j) / 60]);
+    for (const [lon, lat] of points) {
+      const inBounds = lon >= west && lon <= east && lat >= south && lat <= north;
+      if (pointInTown(town, lon, lat) !== (inBounds && plain(town.border, lon, lat))) wrong.push([lon, lat]);
+    }
+    assert.deepEqual(wrong, [], town.slug);
+  }
+});
+
 test("when borders overlap, the first town in file order wins", () => {
   const first = townFixture("loughton", 0.05, 51.65);
   const second = townFixture("high-beach", 0.055, 51.65);

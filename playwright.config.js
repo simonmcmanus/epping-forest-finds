@@ -56,6 +56,7 @@ const mobileTestMatch = [
   "**/135-arrival-celebration.spec.js",
   "**/136-contribute-coins.spec.js",
   "**/108-town-trees.spec.js",
+  "**/138-town-next-trains.spec.js",
   "**/108-town-trees-loading.spec.js",
   "**/108-nearby-outside-search-area.spec.js",
   "**/108-map-recentre-community-far.spec.js",
@@ -178,6 +179,8 @@ const mobileTestMatch = [
   "**/125-tree-photos.spec.js",
   "**/133-walk-sheet-resize.spec.js",
   "**/134-map-reframes-with-panel.spec.js",
+  "**/137-places-map-3d.spec.js",
+  "**/138-homepage-forest.spec.js",
   "**/140-add-widget.spec.js",
 ];
 

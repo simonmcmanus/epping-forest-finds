@@ -466,7 +466,7 @@ function townTreeLinkHeld() {
 }
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("click", (event) => {
-    if (!event.target.closest?.("#nearbyToggle, #inspectorBack")) return;
+    if (!event.target.closest?.("#nearbyToggle, #inspectorBack, [data-forest-nearby]")) return;
     // A walk link still waiting to hear whether walks are on is dropped by a reader who goes back to Nearby.
     if (walkIdFromPath(window.location.pathname) && !communityFeaturesKnown()) readerLeftLaunchScreen = true;
     if (!heldTownTreeLink) return;
@@ -697,7 +697,8 @@ function navigateInApp(href, direction = "forward") {
   // Following a link is arriving somewhere new: the panel starts at its top, even when the new view is patched into the one
   // that was open (a town's About into its Pubs page keeps the Nearby rail and would otherwise stay part-way down).
   // Back/forward go through the popstate path instead, which restores where the reader was.
-  resetInspectorScrollPosition();
+  // A page that is a frame away (openOnRaisedTown) does it when it comes, not to the list that is there until then.
+  if (!(typeof placesMapTurns === "function" && placesMapTurns())) resetInspectorScrollPosition();
 }
 
 // Applies the route named in the URL at load time. Unlike applyRouteFromUrl this leaves an
@@ -1120,38 +1121,63 @@ function showRoutedSelection(route, item) {
   // selection from an anchored Nearby view makes the 3D/heading-up camera jump to the GPS fix
   // before the selection's own camera animation can take over.
   state.selectionCluster = null;
-  startCameraOriginTransition();
+  startCameraOriginTransition({ type: route.type, item });
   state.nearbyAnchor = null;
   state.selected = { type: route.type, item };
-  route.show(item);
-  // The direction arrow for the new selection: it spins while a first fix is still out.
-  updateCompassOverlay();
+  const panel = (item) => {
+    route.show(item);
+    // The direction arrow for the new selection: it spins while a first fix is still out.
+    updateCompassOverlay();
+  };
+  const camera = (item) => {
+    if (state.userLocation) {
+      // The same choice zoomToSelection makes: while heading-up navigation is on, the camera frames the
+      // place the way the heading-up follow will keep it. The flat fit used here before landed about
+      // twice as far in, so the next compass or GPS update pulled the camera back out after the move.
+      if (selectedNavigationHeadingUpActive()) {
+        animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS, { assumeInspectorOpen: true, deliberate: true });
+      } else {
+        ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, deliberate: true });
+      }
+    } else if (item.point) {
+      // A deep-linked selection can arrive before a location fix exists. The inspector has already
+      // been opened above, so the first fit must use the map area that remains visible beside/above
+      // that panel; fitting against the full canvas leaves the destination underneath it until a
+      // later resize or camera correction happens.
+      fitToPoints([item.point], false, { animate: true, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
+    }
+  };
+  // On a raised town of the 3D Places map its camera goes first (js/places-map.js).
+  if (openOnRaisedTown(panel, camera)) return;
+  panel(item);
   // Deep-linked selections behave like a map-tap selection: the inspector opens expanded
   // immediately on both mobile and desktop (spec.md "Inspector modes"). Force it open (not
   // just skip minimizing) so arriving at a new linked location while the inspector was
   // already minimized doesn't stay collapsed.
   springInspectorBack({ reframe: false });
   startCompassNavigation();
-  if (state.userLocation) {
-    // The same choice zoomToSelection makes: while heading-up navigation is on, the camera frames the
-    // place the way the heading-up follow will keep it. The flat fit used here before landed about
-    // twice as far in, so the next compass or GPS update pulled the camera back out after the move.
-    if (selectedNavigationHeadingUpActive()) {
-      animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS, { assumeInspectorOpen: true, deliberate: true });
-    } else {
-      ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, deliberate: true });
-    }
-  } else if (item.point) {
-    // A deep-linked selection can arrive before a location fix exists. The inspector has already
-    // been opened above, so the first fit must use the map area that remains visible beside/above
-    // that panel; fitting against the full canvas leaves the destination underneath it until a
-    // later resize or camera correction happens.
-    fitToPoints([item.point], false, { animate: true, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
-  }
+  camera(item);
   // Hold the selection's map state until this camera move lands, as zoomToSelection does. Without it
   // the renderer hid the Nearby pins and ring for the whole move, so a #tree= link blanked the map.
   holdSelectionMapUntilCameraSettles();
   requestDraw();
+}
+
+// What the reader has just picked, where it stands on the raised town of the 3D Places map: that map's camera starts for it at once, and
+// the panel and the 2D map underneath follow a frame later, with the way it came (`panel` slides in by that). False anywhere else.
+function openOnRaisedTown(panel, camera) {
+  if (typeof placesMapGoes !== "function") return false;
+  const direction = routeNavDirection;
+  const applying = routeApplyDepth;
+  const asRouted = (run) => (item) => {
+    const outer = [routeNavDirection, routeApplyDepth];
+    [routeNavDirection, routeApplyDepth] = [direction, applying];
+    try { run(item); } finally { [routeNavDirection, routeApplyDepth] = outer; }
+  };
+  if (!placesMapGoes(asRouted(panel), asRouted((item) => { camera(item); requestDraw(); }), () => refreshSelectedDetailForNearbyData())) return false;
+  // In the tap itself: a phone may have to ask for its compass.
+  startCompassNavigation();
+  return true;
 }
 
 // --- Router ---------------------------------------------------------------------------
@@ -1394,6 +1420,9 @@ function townTabFilterSet(tab, current) {
   return everything ? everythingFilterKeys() : points;
 }
 
+// The chip that a town's tile turns on in the tab it opens (openTownChip, js/nav.js): the tab's list is drawn once, with that chip.
+let townChipToOpen = null;
+
 function applyShowFilterFromQuery({ render = true } = {}) {
   // /places/<slug>/walks/ names the town sheet's town. A town that is new to this entry is an arrival: its default view (the
   // Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own ?show=. Re-applying
@@ -1431,7 +1460,10 @@ function applyShowFilterFromQuery({ render = true } = {}) {
     } else if (tabChanged && !state.townArrivalPending && loadedTowns()) {
       // Another tab of the town already on screen: the tab's own view (Walks lists walks alone, the others every place).
       setOverviewFilters(townTabFilterSet(walksRoute.tab, state.overviewFilters), { persist: false, render: false });
-      if (render) selectOverview();
+      const chip = townChipToOpen;
+      townChipToOpen = null;
+      if (chip) setOverviewFilters([chip], { persist: false, render });
+      else if (render) selectOverview();
       return;
     }
     if (state.townArrivalPending && loadedTowns()) {
@@ -1441,7 +1473,9 @@ function applyShowFilterFromQuery({ render = true } = {}) {
         return;
       }
     }
-  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug) {
+  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug
+    // A cow's page opened on a raised town keeps that town, as a place's does (js/places-map.js).
+    && !(window.location.hash.startsWith("#cow=") && typeof placesMapOnTown === "function" && placesMapOnTown())) {
     state.townSlug = null;
     state.townTab = "about";
     state.townArrivalPending = false;

@@ -405,6 +405,9 @@ async function loadMapData() {
   setLoadStep("forest", "loading");
 
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // On Places the 3D forest goes first (placesMapWoken, js/places-map.js; some seconds at most): the trees, paths and roads are
+  // three times as large as all that it begins on, and nothing on that screen shows them. Anywhere else this waits for nothing.
+  const forestFirst = () => (typeof placesMapWoken === "function" ? placesMapWoken() : null);
 
   const loadJson = loadJsonWithin;
 
@@ -418,6 +421,7 @@ async function loadMapData() {
     const index = await loadJson(indexUrl, timeoutMs);
     const chunks = Array.isArray(index && index.chunks) ? index.chunks : [];
     if (chunks.length === 0) throw new Error("Tree chunk index empty");
+    await forestFirst();
 
     const results = new Array(chunks.length);
     const maxConcurrent = Math.min(6, chunks.length);
@@ -921,12 +925,13 @@ async function loadMapData() {
   const placesSettledOrWaited = Promise.race([placesPromise.catch(() => null), delay(8000)]);
   const pathsAndRoadsTurn = launchIsCategoryLanding || launchNeeds("path", "road")
     ? Promise.resolve()
-    : placesSettledOrWaited.then(() => idleThen(500));
+    : placesSettledOrWaited.then(forestFirst).then(() => idleThen(500));
 
   // The full place sources are fetched (for the offline cache) and checked against the boot file once the browser is
   // idle after the places are in. A mismatch rebuilds the places from the sources, as before the boot file existed.
   // Part of initialMapDownloads (below): SYNC_DATA must not start before this page has fetched and handed over the landmark files.
   const bootVerifiedPromise = placesPromise
+    .then(forestFirst)
     .then(() => (bootPlaces ? idleThen(1000).then(() => bootPlacesAreCurrent(bootPlaces)) : true))
     .then((current) => {
       if (current) return null;
@@ -965,21 +970,7 @@ async function loadMapData() {
     });
   };
 
-  const pathsPromise = pathsAndRoadsTurn.then(() => fetchMapData(PATHS_URL))
-    .then(async (r) => {
-      if (!r.ok) throw new Error(`Paths data HTTP ${r.status}`);
-      const data = await r.json();
-      state.paths = clipLineItemsToMapReach((data.features || []).map(toPathFeature).filter(Boolean));
-      setLoadStep("paths", "done", state.paths.length);
-      notifyInteractiveDataChange();
-      return data;
-    })
-    .catch(() => {
-      setLoadStep("paths", "error");
-      // Search's "Still loading paths and roads" note and a walking route "being worked out" read this step: redraw them.
-      notifyInteractiveDataChange();
-      return { features: [] };
-    });
+  const pathsPromise = pathsAndRoadsTurn.then(() => loadWalkLayer("paths")).then(retryWalkLayersIfMissing);
 
   // The tiny forest silhouette the places overview fills in place of the detailed layers (scripts/generate-forest-outline.js).
   fetchMapData(FOREST_OUTLINE_URL)
@@ -1000,31 +991,7 @@ async function loadMapData() {
     })
     .catch(() => {});
 
-  const roadsPromise = pathsAndRoadsTurn.then(() => loadJson(ROADS_URL, 90000))
-    .catch(() => delay(2000).then(() => loadJson(ROADS_URL, 120000)))
-    .then(async (data) => {
-      const roadFeatures = data.features || [];
-      state.roads = [];
-      const batchSize = 500;
-      for (let i = 0; i < roadFeatures.length; i += batchSize) {
-        const end = Math.min(i + batchSize, roadFeatures.length);
-        for (let j = i; j < end; j++) {
-          const road = toRoadFeature(roadFeatures[j]);
-          if (road) state.roads.push(road);
-        }
-        if (i + batchSize < roadFeatures.length) await new Promise((resolve) => setTimeout(resolve, 0));
-      }
-      // Cut at the reach in one pass (the outline is small and usually already in; if not, its arrival cuts them).
-      state.roads = clipLineItemsToMapReach(state.roads);
-      setLoadStep("roads", "done", state.roads.length);
-      notifyInteractiveDataChange();
-      return data;
-    })
-    .catch(() => {
-      setLoadStep("roads", "error");
-      notifyInteractiveDataChange();
-      return { features: [] };
-    });
+  const roadsPromise = pathsAndRoadsTurn.then(() => loadWalkLayer("roads")).then(retryWalkLayersIfMissing);
 
   // The heavy detail layers go once paths and roads are in (or have waited long enough), when the browser is idle.
   const detailTurn = launchIsCategoryLanding || launchNeeds("water", "area", "railway")
@@ -1100,6 +1067,69 @@ async function loadMapData() {
   };
 }
 
+// Paths and roads, the two layers a walking route is found on. A failed download is tried once more at once, then asked for
+// again later, waiting as long as the buildings do (below).
+const missingWalkLayers = new Set();
+let walkLayersRetrying = false;
+let walkLayersFailures = 0;
+let walkLayersRetryTimer = null;
+
+async function loadWalkLayer(key) {
+  const [url, toFeature] = key === "paths" ? [PATHS_URL, toPathFeature] : [ROADS_URL, toRoadFeature];
+  try {
+    const data = await loadJsonWithin(url, 90000)
+      .catch(() => new Promise((resolve) => setTimeout(resolve, 2000)).then(() => loadJsonWithin(url, 120000)));
+    const features = data.features || [];
+    const items = [];
+    const batchSize = 500;
+    for (let i = 0; i < features.length; i += batchSize) {
+      const end = Math.min(i + batchSize, features.length);
+      for (let j = i; j < end; j++) {
+        const item = toFeature(features[j]);
+        if (item) items.push(item);
+      }
+      if (end < features.length) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    // Cut at the reach in one pass (the outline is small and usually already in; if not, its arrival cuts them).
+    state[key] = clipLineItemsToMapReach(items);
+    if (missingWalkLayers.delete(key)) state.routingGraphStale = true; // the graph in use was built without it
+    setLoadStep(key, "done", state[key].length);
+    scheduleInteractiveDataChange();
+    return data;
+  } catch (error) {
+    missingWalkLayers.add(key);
+    setLoadStep(key, "error");
+    // Search's "Still loading paths and roads" note and a walking route "being worked out" read this step: redraw them.
+    scheduleInteractiveDataChange();
+    return { features: [] };
+  }
+}
+
+function retryWalkLayersIfMissing(data) {
+  if (!missingWalkLayers.size || walkLayersRetrying || walkLayersRetryTimer != null) return data;
+  const wait = Math.min(BUILDINGS_RETRY_FIRST_MS * 2 ** walkLayersFailures, BUILDINGS_RETRY_MAX_MS);
+  walkLayersRetryTimer = setTimeout(retryWalkLayers, wait);
+  return data;
+}
+
+function retryWalkLayers() {
+  if (walkLayersRetrying || !missingWalkLayers.size) return;
+  clearTimeout(walkLayersRetryTimer);
+  walkLayersRetryTimer = null;
+  walkLayersRetrying = true;
+  Promise.all([...missingWalkLayers].map(loadWalkLayer)).then(() => {
+    walkLayersRetrying = false;
+    walkLayersFailures = missingWalkLayers.size ? walkLayersFailures + 1 : 0;
+    retryWalkLayersIfMissing();
+    if (state.routingGraphStale) ensureRoutingGraph();
+  });
+}
+
+// True while the graph in use lacks paths or roads: a route it does not find may still exist.
+function routingGraphIncomplete() {
+  return missingWalkLayers.size > 0 || Boolean(state.routingGraphStale) || Boolean(state.routingGraphReady && state.routingGraphBuilding);
+}
+
 const BUILDINGS_RETRY_FIRST_MS = 30000;
 const BUILDINGS_RETRY_MAX_MS = 240000;
 
@@ -1125,6 +1155,9 @@ function loadBuildingsIfNeeded() {
       // A route that crossed a house now reads differently, so the walk chip is refreshed with the line.
       if (typeof updateSelectedDetailFields === "function") updateSelectedDetailFields();
       requestDraw();
+      // Where each of them is, before the first route asks (js/renderer.js).
+      const { buildingFeatures } = state;
+      if (typeof requestIdleCallback === "function" && typeof buildingBoxes === "function") requestIdleCallback(() => buildingBoxes(buildingFeatures), { timeout: 5000 });
     })
     .catch(() => {
       state.buildingsLoading = false;
@@ -1136,6 +1169,9 @@ function loadBuildingsIfNeeded() {
 
 // Back online after a failed tree or place download: try again straight away.
 window.addEventListener("online", () => { if (retryMapDataNow) retryMapDataNow(); });
+
+// Back online after a failed paths or roads download: try again straight away.
+window.addEventListener("online", retryWalkLayers);
 
 // Back online after a failed buildings fetch: try again straight away.
 window.addEventListener("online", () => {
@@ -1165,13 +1201,15 @@ function ensureRoutingGraphWhenIdle() {
 // state.buildingsLoaded, so repeated calls (it's called on every drawSelectedRoute) are free
 // once building has started.
 function ensureRoutingGraph() {
-  if (state.routingGraphReady || state.routingGraphBuilding) return;
-  // The graph is built once, from whatever roads and paths are in state. Built before they have arrived it would
+  // Built once, and again when a layer that failed has arrived; the old graph serves meanwhile. A build that threw is not repeated.
+  if (state.routingGraphBuilding || (state.routingGraphReady && !(state.routingGraphStale && state.routingGraph))) return;
+  // It is built from whatever roads and paths are in state. Built before they have arrived it would
   // be empty for the rest of the session, so every route would stay a straight line. Until both are settled the
   // caller keeps drawing its straight-line fallback (the graph is not ready), and the draw their arrival asks
   // for calls this again.
   if (pathsOrRoadsLoading()) return;
   state.routingGraphBuilding = true;
+  state.routingGraphStale = false;
   buildRoutingGraphAsync(state.roads, state.paths, unprojectPoint, distanceMetres)
     .then((graph) => {
       state.routingGraph = graph;
@@ -1186,6 +1224,8 @@ function ensureRoutingGraph() {
       // Non-forced and animation-aware -- see refitSelectionAfterRoutingGraphReady in index.html.
       if (typeof refitSelectionAfterRoutingGraphReady === "function") refitSelectionAfterRoutingGraphReady();
       requestDraw();
+      // A layer arrived while this one was being built.
+      if (state.routingGraphStale) ensureRoutingGraph();
     })
     .catch(() => {
       state.routingGraph = null;

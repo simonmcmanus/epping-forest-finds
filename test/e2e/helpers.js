@@ -431,6 +431,13 @@ async function waitForFrames(page, n) {
   }), n);
 }
 
+// A town chosen in the list of the places, as a reader opens one inside the app: only then does its page make its entrance (the crest, the tab strip,
+// the tiles and their counts). A page that is opened at the town's own address is there from its first paint and just stays.
+async function openTownFromPlaces(page, slug = "loughton") {
+  await gotoAndWaitForMap(page, "/places/");
+  await page.locator(`#inspectorBody [data-forest-town="${slug}"]`).first().click();
+}
+
 // The colour the browser renders for a CSS value, so a test compares against the page's own token
 // (var(--verified-green)) and never against an rgb() typed into the test.
 const renderedColor = (page, value) => page.evaluate((v) => {
@@ -660,8 +667,46 @@ async function browseBesideReader(page) {
   await waitForUiToSettle(page);
 }
 
+// The story card's picture may rise beside its figures, but never covers any of the card's words (2px allows for line-height).
+async function expectPictureClearOfText(card) {
+  await expect.poll(() => card.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect.poll(() => card.evaluate((el) => {
+    const picture = el.querySelector(".tree-history img").getBoundingClientRect();
+    return [...el.querySelectorAll("dt, dd, .tree-history p")].flatMap((node) => {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const covered = [];
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (!text.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        for (const r of range.getClientRects()) {
+          if (picture.left + 2 < r.right && picture.right - 2 > r.left && picture.top + 2 < r.bottom && picture.bottom - 2 > r.top) covered.push(text.textContent.trim());
+        }
+      }
+      return covered;
+    });
+  }), { message: "words the card's picture covers" }).toEqual([]);
+}
+
+/**
+ * Waits until every picture that is to be seen in `area` has come: its images, and the sheet that the homepage's walk badges are
+ * cut from, which is a background and so is asked for by the stylesheet.
+ */
+const picturesIn = (area) => expect.poll(() => area.evaluate(async (el) => {
+  const shown = (what) => [...el.querySelectorAll(what)].filter((one) => one.getClientRects().length);
+  if (!shown("img").every((image) => image.complete && image.naturalWidth > 0)) return false;
+  const [badge] = shown(".walk-badge");
+  if (!badge) return true;
+  const sheet = /url\("(.+?)"\)/.exec(getComputedStyle(badge).backgroundImage)?.[1];
+  if (sheet) await Object.assign(new Image(), { src: sheet }).decode();
+  return !!sheet;
+})).toBe(true);
+
 module.exports = {
+  expectPictureClearOfText,
+  picturesIn,
   browseBesideReader,
+  openTownFromPlaces,
   installPhoneMotion,
   useSourcePlaces,
   waitForMapData,

@@ -293,6 +293,7 @@ const HIGH_BEACH_NOTICE_MS = 60_000;
 // card and a stale "OK" cannot answer a question that is no longer on screen.
 let consentCardTeardown = null;
 function tearDownConsentCard() {
+  delete els.consentBanner?.dataset.question;
   const teardown = consentCardTeardown;
   consentCardTeardown = null;
   if (teardown) teardown();
@@ -356,6 +357,8 @@ function explainRefusedLocationRequest({ denied }) {
   } else {
     showOkNotice({ title: "Can't find your location", text: LOCATION_FAILED_MESSAGE });
   }
+  // The answer to the question the reader has just tapped: /places/ shows it too (css/inspector.css).
+  if (els.consentBanner) els.consentBanner.dataset.question = "location";
 }
 
 // Says what happened after the 3D card's tap, so it never ends in silence: a refusal, or an allowed ask the
@@ -502,6 +505,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   let stage = askLocation && askAnalytics ? "permissions" : askLocation ? "location" : "analytics";
   function renderPermissionsStage() {
     banner.setAttribute("aria-label", "Location and usage analytics");
+    banner.dataset.question = "location";
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Allow location & cookies";
     if (els.consentBannerText) {
       const motionClause = compassPermissionCanBeRequested() && state.compassPermission === "unknown"
@@ -520,6 +524,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
 
   function renderLocationStage() {
     banner.setAttribute("aria-label", "Location");
+    banner.dataset.question = "location";
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "See what's near you";
     // Generated landing pages replace the shell's default paragraph with a lead that names the
     // category or place. Keep that useful server-rendered copy when the live page only needs the
@@ -545,6 +550,7 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
 
   function renderAnalyticsStage() {
     banner.setAttribute("aria-label", "Usage analytics");
+    delete banner.dataset.question;
     if (els.consentBannerTitle) els.consentBannerTitle.textContent = "Help improve the map?";
     if (els.consentBannerText) {
       // Location is refused below the app, so this card is the only one on screen: it also says why the

@@ -172,26 +172,20 @@ function handleMapClick(event) {
   // rather than lingering for whenever Nearby is next shown.
   springInspectorBack({ reframe: false });
   // Before state.selected changes below -- see startCameraOriginTransition (js/app.js).
-  startCameraOriginTransition();
+  startCameraOriginTransition(hit);
   state.nearbyAnchor = null;
   if (hit.type === "tree") {
     state.selected = { type: "tree", item: hit.item };
     syncHashFromSelection();
-    showTreeDetails(hit.item, distanceFromUser(hit.item), "Tree record");
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked((item) => showTreeDetails(item, distanceFromUser(item), "Tree record"));
   } else if (hit.type === "addedtree") {
     state.selected = { type: "addedtree", item: hit.item };
     syncHashFromSelection();
-    showAddedTreeDetails(hit.item);
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked((item) => showAddedTreeDetails(item));
   } else if (hit.type === "town-tree") {
     state.selected = { type: "town-tree", item: hit.item };
     syncHashFromSelection();
-    showTownTreeDetails(hit.item, distanceFromUser(hit.item));
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked((item) => showTownTreeDetails(item, distanceFromUser(item)));
   } else if (hit.type === "cow") {
     state.selected = { type: "cow", item: hit.item };
     syncHashFromSelection();
@@ -201,9 +195,7 @@ function handleMapClick(event) {
   } else if (hit.type === "landmark") {
     state.selected = { type: "landmark", item: hit.item };
     syncHashFromSelection();
-    showLandmarkDetails(hit.item, distanceFromUser(hit.item));
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked((item) => showLandmarkDetails(item, distanceFromUser(item)));
   } else if (hit.type === "water") {
     state.selected = { type: "water", item: hit.item };
     syncHashFromSelection();
@@ -264,15 +256,32 @@ function mapMarkersForHit(toScreen, tilted) {
   return markers;
 }
 
+// The projection the pins are drawn through now, and whether each is drawn at its own scale (js/renderer.js): the flat map's, a
+// turned or tilted one's, or that of the raised town of the 3D Places map.
+function pinProjection() {
+  if (typeof placesMapPinned === "function" && placesMapPinned()) return { toScreen: placesMapToScreen, tilted: true, raised: true };
+  if (tiltActive()) return { toScreen: worldToScreenForOverlayTilted, tilted: true };
+  return nearbyHeadingUpActive() ? { toScreen: worldToScreenForOverlay, tilted: true } : { toScreen: worldToScreen, tilted: false };
+}
+
+// The nearest lone pin of those painted that a tap reaches, a place before a cow, a cow before a tree, and those before water, as below.
+const CROWD_PIN_ORDER = { landmark: 0, cow: 1, tree: 2, "town-tree": 2, water: 3 };
+function crowdPinHit(markers, distanceTo, reach) {
+  let best = null;
+  for (const { items, itemType, screenPt } of markers) {
+    if (items.length !== 1 || !(itemType in CROWD_PIN_ORDER)) continue;
+    const distance = distanceTo(screenPt, items[0]);
+    if (!(distance < reach(items[0]))) continue;
+    const before = best ? CROWD_PIN_ORDER[itemType] - CROWD_PIN_ORDER[best.type] : -1;
+    if (before < 0 || (before === 0 && distance < best.distance)) best = { type: itemType, item: items[0], distance };
+  }
+  return best || { type: "none" };
+}
+
 function findHit(screen, world) {
   const dpr = pixelRatio();
   const mapScale = mapEmojiScale();
-  const tilted = tiltActive() || nearbyHeadingUpActive();
-  const toScreen = tiltActive()
-    ? worldToScreenForOverlayTilted
-    : nearbyHeadingUpActive()
-      ? worldToScreenForOverlay
-      : worldToScreen;
+  const { toScreen, tilted, raised } = pinProjection();
   // Compact pin head: half-width R*1.2, half-height R; centre R*1.3 above the tip.
   // Unselected pins drive overview taps; use MAP_ICON_SCALE_UNSELECTED for accurate centering.
   const pinScaleFor = item => tilted ? mapMarkerPinScale(item, true) : mapScale;
@@ -296,6 +305,12 @@ function findHit(screen, world) {
   // hidden because a location is selected (where only the selected pin itself is drawn -- so
   // that one stays tappable, and tapping anywhere else near it is open ground).
   const iconLookup = activeIconLookup();
+  // Of the thousands of places on a raised town only the few that are painted as pins of their own are looked at.
+  if (raised && crowdedLookup(iconLookup)) {
+    const markers = mapMarkersForHit(toScreen, tilted);
+    _hitTestMarkerCache = null;
+    return crowdPinHit(markers, pinDistance, (item) => mapMarkerPinHitRadius(dpr, pinScaleFor(item)));
+  }
   const markerByItem = new Map();
   for (const marker of mapMarkersForHit(toScreen, tilted)) {
     for (const item of marker.items) markerByItem.set(item, marker);
@@ -379,6 +394,8 @@ function findHit(screen, world) {
     }
   }
   if (bestWater) return bestWater;
+  // The streets and paths of the raised 3D town are its own: only the pins on it are the app's.
+  if (raised) return { type: "none" };
 
   let bestPath = null;
   const pathClickRadius = 12 * dpr;
@@ -465,9 +482,7 @@ function findHit(screen, world) {
 function pinDrawnOverCluster(screen, cluster) {
   const hit = findHit(screen, screenToWorld(screen.x, screen.y));
   if (!hit || hit.type === "none" || !MARKER_TYPES.includes(hit.type) || !hit.item || !hit.item.point) return null;
-  const toScreen = tiltActive() ? worldToScreenForOverlayTilted
-    : nearbyHeadingUpActive() ? worldToScreenForOverlay : worldToScreen;
-  return toScreen(hit.item.point).y > cluster.screenPt.y ? hit : null;
+  return pinProjection().toScreen(hit.item.point).y > cluster.screenPt.y ? hit : null;
 }
 
 // The group marker under the tap, or null (a lone pin, or open ground). Built by the same pass
@@ -477,9 +492,7 @@ function pinDrawnOverCluster(screen, cluster) {
 function findClusterHit(screen) {
   const dpr = pixelRatio();
   const isTilted = tiltActive();
-  const tilted = isTilted || nearbyHeadingUpActive();
-  const toScreen = isTilted ? worldToScreenForOverlayTilted
-    : nearbyHeadingUpActive() ? worldToScreenForOverlay : worldToScreen;
+  const { toScreen, tilted } = pinProjection();
   let hit = null;
   for (const marker of mapMarkersForHit(toScreen, tilted)) {
     if (marker.items.length < 2) continue;
@@ -565,21 +578,30 @@ function treeHistoryPictureHtml(icon) {
   return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span></span>`;
 }
 
-// What a place's sourced era says: { line, icon } or null. Only a sourced year (or ancient: true) shows anything;
+// The story card a tree and a place share: rows of term over value on top, then the history sentence and its picture. `rowsHtml`
+// is the <dl>'s content, `history` { line, icon } or null.
+function storyCardHtml(rowsHtml, history, extraClass = "") {
+  const historyHtml = history
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  return `<div class="tree-measurement-story${extraClass}"><div class="tree-measurements"><dl>${rowsHtml}</dl></div>${historyHtml}</div>`;
+}
+
+// What a place's sourced era says: { year, line, icon } or null. Only a sourced year (or ancient: true) shows anything;
 // an era with no reliable year, or none at all, shows nothing (never a guess). The year is when the connection began.
 function placeEraHistory(place) {
   const era = place && place.era;
   if (!era || typeof era !== "object") return null;
-  if (era.ancient === true) return { line: "Ancient site, from before 1066.", icon: TREE_HISTORY_EVENT_ONLY_ICON };
+  if (era.ancient === true) return { year: "Before 1066", line: "Ancient site.", icon: TREE_HISTORY_EVENT_ONLY_ICON };
   const year = Number(era.year);
   if (era.year == null || !Number.isInteger(year) || year < 1) return null;
   const reign = year < 1066 ? null : reignForYear(year); // before 1066 a place shows the history scroll
-  return reign ? { line: `From ${year}, ${reign.phrase}.`, icon: reign.icon } : { line: `From ${year}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON };
+  const line = reign ? `${reign.phrase.charAt(0).toUpperCase()}${reign.phrase.slice(1)}.` : "Before the Norman Conquest.";
+  return { year: String(year), line, icon: reign ? reign.icon : TREE_HISTORY_EVENT_ONLY_ICON };
 }
 
 function placeEraHtml(place) {
   const history = placeEraHistory(place);
-  return history ? `<div class="tree-history place-era"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  return history ? storyCardHtml(`<div class="row"><dt>From</dt><dd>${escapeHtml(history.year)}</dd></div>`, history, " place-era") : "";
 }
 
 // The recorded form read for people: the register spells it "Veteran Pollard", "Veteran_Pollard", "Veteran _ Multistem_pollard"
@@ -623,19 +645,17 @@ function treeMeasurementStoryHtml(rows) {
   const measurementRows = rows.filter(([, value]) => value != null && value !== "");
   if (!measurementRows.length) return "";
   const girthInfo = measurementRows.some(([name]) => name === "Girth (estimate)") ? TOWN_TREE_GIRTH_INFO : VETERAN_TREE_GIRTH_INFO;
-  const measurementsHtml = `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
+  const rowsHtml = measurementRows.map(([name, value]) => {
     const age = name === "Estimated age" && String(value).match(/^(.*?)( at today’s girth)? (\(c\.-?\d+\))$/);
     const shown = age
       ? `<span class="tree-age-value"><span class="tree-age-number">${escapeHtml(age[1].replace(/ years$/, ""))}</span><span class="tree-measurement-unit"> years${age[2] ? " at today’s girth" : ""}</span></span> <small>${escapeHtml(age[3])}</small>`
       : escapeHtml(displayValue(value));
     const trigger = name === "Estimated age" ? treeAgeInfoButtonHtml(girthInfo) : "";
     return `<div class="row"><dt>${escapeHtml(name)}${trigger}</dt><dd>${shown}</dd></div>`;
-  }).join("")}</dl></div>`;
+  }).join("");
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");
   const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
-  const historyHtml = history
-    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
-  return `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`;
+  return storyCardHtml(rowsHtml, history);
 }
 
 // The recorded facts under that card (who maintains the tree, sizes, preservation order), in the comments' row style.
@@ -713,13 +733,13 @@ function showTreeDetails(tree, distance, label) {
   const verified = communityVerifiedSlotsHtml(tree);
   const topRow = `<div class="detail-top-row">${distancePill}<span class="detail-top-actions">${verified.pointer}${verified.chip}${mapsLink}${shareLocationHtml()}</span></div>`;
   const namedTreeHtml = namedTreeDetailsHtml(tree);
-  const nearbySectionHtml = nearbySectionsHtml({ latitude: tree.latitude, longitude: tree.longitude, name: tree.commonName || null, subfilterKey: "trees" });
+  const nearbySectionHtml = nearbySectionsSoonHtml({ latitude: tree.latitude, longitude: tree.longitude, name: tree.commonName || null, subfilterKey: "trees" });
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
   const namedTreeSources = namedTreeSourcesHtml(tree);
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
   const treeVisitEntry = visitLogEnabled() ? readVisitLog()[treeVisitKey(tree)] : null;
-  const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt) : "";
+  const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt, { extraHtml: visitEarnLineHtml({ type: "tree", item: tree }) }) : "";
   const visitLogHtml = `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${treeVisitStamp ? treeVisitEntry.count : 0}"${treeVisitStamp ? "" : " hidden"}>${treeVisitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
   transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treePhotosHtml === "function" ? treePhotosHtml(tree) : ""}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, redrawOfShownTree ? null : routeScreenDirection());
@@ -831,7 +851,7 @@ function showLandmarkDetails(place, distance) {
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
   // Every location with coordinates gets the same Nearest and Related sections (nearbySectionsHtml),
   // keyed to whichever category the place belongs to for its Related links.
-  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), pagePath: placePagePath(place) });
+  const relatedLinksHtml = nearbySectionsSoonHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), pagePath: placePagePath(place) });
   // The check form belongs to the same top-of-detail stack as the community status, so a
   // submission can visibly transition into that status instead of leaving a second summary at
   // the bottom of the location details.
@@ -859,19 +879,24 @@ function showLandmarkDetails(place, distance) {
   }
 }
 
+// The coin line under the visit stamp (js/community.js): a tree only, as verifying a place earns nothing.
+function visitEarnLineHtml(selected) {
+  return selected && selected.type === "tree" && typeof communityVisitEarnHtml === "function" ? communityVisitEarnHtml(selected.item) : "";
+}
+
 // The passport stamp on a place's screen (js/visit-log.js, "Visit stamp" in /design-system/). Hidden with no visits or with tracking
 // off. Opening a place only shows it; a visit recorded while the place is open plays the arrival (the count rolls up, a
-// "Welcome back" line stays) and gives one light haptic at the landing.
+// "Welcome back" line stays). Returns true when that arrival gives the light haptic itself, as the stamp lands.
 function refreshVisitLogLine() {
   const field = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="visit-log"]');
   const visitKey = field ? visitKeyForSelected(state.selected) : "";
-  if (!visitKey) return;
+  if (!visitKey) return false;
   const entry = visitLogEnabled() ? readVisitLog()[visitKey] : null;
   const count = entry ? entry.count : 0;
   const shown = field.hidden ? 0 : Number(field.dataset.visitCount) || 0;
-  if (count === shown) return;
+  if (count === shown) return false;
   const arrival = count > shown;
-  field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival });
+  field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival, extraHtml: visitEarnLineHtml(state.selected) });
   field.dataset.visitCount = String(count);
   field.hidden = !count;
   // One announcement, from a live region that is never replaced: its text is set after the frame it was in, so screen readers see a change.
@@ -880,22 +905,17 @@ function refreshVisitLogLine() {
     announce.textContent = "";
     if (arrival) requestAnimationFrame(() => { if (announce.isConnected) announce.textContent = visitWelcomeText(count); });
   }
-  if (!arrival) return;
-  // On the fix that also arrives, the stamp waits for the map pin's celebration (js/arrival.js). syncArrival is safe to repeat.
-  if (typeof syncArrival === "function") syncArrival();
-  const delay = typeof arrivalStampDelayMs === "function" ? arrivalStampDelayMs(state.selected.item) : 0;
-  const wrap = delay && field.querySelector(".visit-stamp-wrap");
-  if (wrap) {
-    wrap.style.setProperty("--visit-delay", `${delay}ms`);
-    wrap.classList.add("is-following");
-  }
-  // The haptic lands with the stamp (58% through the slam animation). Nothing visibly lands under reduced motion, so no haptic then.
+  if (!arrival) return false;
+  // The haptic lands with the stamp (58% through the slam animation). With nothing animating (reduced motion) the caller ticks
+  // at once: a tick is not motion (js/haptics.js).
   const ring = field.querySelector(".visit-stamp-ring");
   const style = ring && getComputedStyle(ring);
-  if (!style || style.animationName === "none") return;
+  if (!style || style.animationName === "none") return false;
   const duration = parseFloat(style.animationDuration) * (/ms$/.test(style.animationDuration) ? 1 : 1000);
-  if (!(duration > 0)) return;
-  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, delay + duration * 0.58);
+  if (!(duration > 0)) return false;
+  // The visit is recorded whether or not the screen is still open when the stamp would land, so the tick still plays.
+  setTimeout(() => { if (typeof appHaptic === "function") appHaptic("select"); }, duration * 0.58);
+  return true;
 }
 
 function ledgerMentionHtml(place) {
@@ -1157,6 +1177,14 @@ function staticNearbyIndexFiltersAreDefault() {
 // A town hub or walks page (data-server-rendered-town) keeps its content until the town sheet can render for real: the towns,
 // the places and the walks have each arrived or failed. A real location fix does not end it by itself.
 let _serverRenderedTownPage = null;
+let _serverTownAbout = null;
+
+// A served town page's About stays as it was served until the app has every count of it: fewer would show in between.
+function servedTownAboutStands() {
+  if (!_serverTownAbout?.isConnected || state.townSlug !== _serverRenderedTownPage || typeof loadStepStatus === "undefined") return false;
+  if (townPlacesPending() || loadStepStatus.get("trees") === "loading") return true;
+  return TOWN_TREE_SLUGS.includes(state.townSlug) && townTreeIndexStatus() === "loading";
+}
 // The generated page's walk cards (see boot in js/app.js): they stand in for the walks panel until walks.json arrives.
 let _serverWalkCardsHtml = "";
 function townSheetReadyToRender() {
@@ -1170,6 +1198,8 @@ let _serverRenderedTownsIndex = false;
 function serverRenderedNearbyListStillValid() {
   // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
   if (state.townChoosing || state.walksPage) return false;
+  // A group opened on the map lists its own places.
+  if (state.clusterExpanded) return false;
   // /places/'s towns list holds until the towns map opens (openTownPicker sets townChoosing, above) or a town is chosen
   // from it (chooseTown renders before the address moves on, so the address alone still says /places/).
   if (_serverRenderedTownsIndex) return onTownsPage() && !state.townSlug;
@@ -1468,7 +1498,8 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
 // Once JS is running they become the live filter rail, so the first tap already works in place.
 function swapStaticChipsForRail() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector("nav.nearby-category-nav");
-  if (!nav || typeof filterRailHtml !== "function") return;
+  // A town's own rail says Everything, and the app can only say so once it knows the town (settleTownArrival).
+  if (!nav || state.townArrivalPending || typeof filterRailHtml !== "function") return;
   nav.outerHTML = filterRailHtml();
   railAfterInsert();
 }
@@ -1567,7 +1598,7 @@ function selectOverview(animate = false) {
   }
   els.inspector.classList.add("nearby-overview");
   // Before the early returns below, which keep a server-rendered list: the Christmas robin sits on this list too.
-  markForestNearby();
+  markForestWide();
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
   // Bare /nearby's static list stays as drawn while the hold is on; the one rebuild happens on release.
@@ -1676,11 +1707,14 @@ function selectOverview(animate = false) {
   else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
   else els.inspectorType.textContent = overviewHeadingText();
   // The town entrance class dropping once it has played is not content: the About pictures keep their nodes.
-  const listKey = overviewListKeyOf((locatingHtml + listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, ""));
+  const keyed = (locatingHtml + listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, "");
+  const listKey = overviewListKeyOf(window.TownTrains ? window.TownTrains.withoutBlock(keyed) : keyed);
 
   // The town About tab and the forest panel have no list: the same markup again keeps its nodes, so their pictures are not re-created
   // (and re-decoded) on every GPS fix.
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list, .town-about, [data-forest-panel], .nearby-walks")) return;
+
+  if (townAboutOpen && !animate && servedTownAboutStands()) return;
 
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;
@@ -1764,19 +1798,7 @@ function overviewListKeyOf(listHtml) {
 // against the chip's box, again whenever the title text, the width or the fonts change.
 let crumbFitWatching = false;
 function fitTownCrumb() {
-  const section = els.inspectorTitleSection;
-  const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
-  const title = document.getElementById("inspectorTitle");
-  if (!crumb || !title) return;
-  // A walk's back pill always has its own row above the title (it never shares the title's row, so it cannot overlap it).
-  if (crumb.hasAttribute("data-crumb-stacked")) { section.dataset.crumb = "stacked"; return; }
-  section.dataset.crumb = "inline";
-  const chip = crumb.getBoundingClientRect();
-  const range = document.createRange();
-  range.selectNodeContents(title);
-  const gap = 4;
-  const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
-  if (collides) section.dataset.crumb = "stacked";
+  fitCrumbPill(els.inspectorTitleSection);
 }
 function watchTownCrumbFit() {
   const section = els.inspectorTitleSection;
@@ -2597,14 +2619,15 @@ function animateNearestItemReorder(previousPositions) {
     item.style.opacity = "";
   }
 
-  for (const item of items) {
+  // Where they all are is read before any of them is moved: read in between, the page is laid out again for every row.
+  const tops = Array.from(items, (item) => item.getBoundingClientRect().top);
+  for (const [i, item] of Array.from(items).entries()) {
     const key = nearestItemDomKey(item);
     if (!key) continue;
-    const nextRect = item.getBoundingClientRect();
     const previous = previousPositions.get(key);
 
     if (previous) {
-      const deltaY = previous.top - nextRect.top;
+      const deltaY = previous.top - tops[i];
       if (Math.abs(deltaY) > 0.5) {
         item.style.transform = `translateY(${deltaY}px)`;
       }
@@ -2631,11 +2654,11 @@ function animateNearestItemReorder(previousPositions) {
   });
 }
 
-// The forest's own Nearby list, not a town page, the towns view or the Walks page (css/map-ui.css, the Christmas robin).
-function markForestNearby() {
+// The forest's own Nearby list or Places, not a town page or the Walks page (css/map-ui.css, the Christmas robin).
+function markForestWide() {
   const scope = townCategoryScope();
-  const town = state.townChoosing || state.townSlug || _serverRenderedTownPage || onTownsPage() || (scope && !scope.def.synthetic);
-  els.inspector.classList.toggle("is-forest-nearby", !town && !walksPageShowing());
+  const town = !state.townChoosing && (state.townSlug || _serverRenderedTownPage || onTownsPage() || (scope && !scope.def.synthetic));
+  els.inspector.classList.toggle("is-forest-wide", !town && !walksPageShowing());
 }
 
 function isOverviewScreenActive() {
@@ -3015,6 +3038,7 @@ function townBackLabel() {
 
 // Cancels any in-flight slide and clones the outgoing screen as the ghost for the next transition. Called before the DOM changes.
 function captureScreenSnapshot() {
+  if (typeof placesMapSettle === "function") placesMapSettle();
   if (_transitionAnimation) {
     _transitionAnimation.cancel();
     endScreenSlide();
@@ -3192,9 +3216,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "tree", item: tree };
     syncHashFromSelection();
-    showTreeDetails(tree, metres, "Nearest tree");
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked((item) => showTreeDetails(item, metres, "Nearest tree"));
     trackSelectionClick("tree", tree, "overview");
     requestDraw();
     return;
@@ -3206,9 +3228,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "town-tree", item: tree };
     syncHashFromSelection();
-    showTownTreeDetails(tree, distanceFromUser(tree));
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked((item) => showTownTreeDetails(item, distanceFromUser(item)));
     requestDraw();
     return;
   }
@@ -3220,9 +3240,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "landmark", item: place };
     syncHashFromSelection();
-    showLandmarkDetails(place, metres);
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked((item) => showLandmarkDetails(item, metres));
     trackSelectionClick("landmark", place, "overview");
     requestDraw();
     return;
@@ -3310,6 +3328,22 @@ function holdSelectionMapUntilCameraSettles() {
   requestAnimationFrame(settleMapTransition);
 }
 
+function frameSelection() {
+  if (typeof animateToHeadingUpNavigationViewport === "function" && selectedNavigationHeadingUpActive()) {
+    animateToHeadingUpNavigationViewport(500, { deliberate: true, assumeInspectorOpen: true });
+  } else {
+    ensureUserAndSelectionVisible({ animate: true, force: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: true });
+  }
+}
+
+// Draws the page of what has just been picked from the map or a list, and moves the camera to it.
+function showPicked(show) {
+  if (typeof openOnRaisedTown === "function" && openOnRaisedTown((item) => { show(item); updateCompassOverlay(); }, () => frameSelection())) return;
+  show(state.selected.item);
+  startCompassNavigation();
+  zoomToSelection();
+}
+
 function zoomToSelection() {
   holdSelectionMapUntilCameraSettles();
   const startCamera = () => {
@@ -3320,11 +3354,7 @@ function zoomToSelection() {
       state.cameraOriginTransition.startedAt = performance.now();
       state.cameraOriginTransition.held = true;
     }
-    if (typeof animateToHeadingUpNavigationViewport === "function" && selectedNavigationHeadingUpActive()) {
-      animateToHeadingUpNavigationViewport(500, { deliberate: true, assumeInspectorOpen: true });
-    } else {
-      ensureUserAndSelectionVisible({ animate: true, force: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: true });
-    }
+    frameSelection();
   };
   const doZoom = () => {
     const delay = typeof selectionOutgoingRevealDurationMs === "function"
@@ -3383,10 +3413,13 @@ function walkChipPendingHtml() {
 }
 
 // The route is asked for before the paths and roads (or the graph built from them) are in: any figure would be the
-// crow-flies line dressed as a walk. Say what is happening until the graph is ready (ensureRoutingGraph, js/loader.js).
+// crow-flies line dressed as a walk. Say what is happening until the graph is ready (ensureRoutingGraph, js/loader.js),
+// and, where no route is found, until the graph has both of them: "No walking route" is not yet known.
 const WALK_ROUTE_PENDING_TEXT = "Working out the walking route\u2026";
 function walkRoutePendingNow(target) {
-  return Boolean(target && target.point && !state.routingGraphReady && canGuideToPlaces() && hasRealLocation());
+  if (!target || !target.point || !canGuideToPlaces() || !hasRealLocation()) return false;
+  if (!state.routingGraphReady) return true;
+  return Boolean(state.routingGraph) && routingGraphIncomplete() && selectedRouteIsFallback(target);
 }
 function walkRoutePendingHtml() {
   return `<span class="walk-chip walk-chip--pending walk-chip--route-pending" role="status"><span class="walk-chip-spinner" aria-hidden="true"></span><span class="walk-chip-values">${escapeHtml(WALK_ROUTE_PENDING_TEXT)}</span></span>`;
@@ -3514,16 +3547,24 @@ function nearbyCardFilterKeys() {
 // if the reader browsed from this spot.
 function countNearbyEntries(filterKeys, latitude, longitude) {
   const limit = walkingDistanceToMetres(state.walkingDistanceMinutes);
-  const seen = new Set();
-  let within = 0;
+  // Only what is within the radius is looked at. Every place and tree of the forest was sorted by its distance for each
+  // category before, which held a slow phone up for a third of a second as a place opened.
+  const box = scanBoundingBox(latitude, longitude, limit);
+  const near = (item) => pointInScanBox(box, item.latitude, item.longitude)
+    && distanceMetres(latitude, longitude, item.latitude, item.longitude) <= limit;
+  const within = new Set();
+  let places = null;
   for (const key of filterKeys) {
-    for (const entry of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity, { townTrees: false })) {
-      if (seen.has(entry.item)) continue;
-      seen.add(entry.item);
-      if (entry.metres <= limit) within += 1;
+    if (key === "trees" || key === "cows") {
+      for (const item of state[key]) if (near(item)) within.add(item);
+    } else if (key === "waymarked_trails" || key === "ponds_streams") {
+      for (const { item, metres } of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity)) if (metres <= limit) within.add(item);
+    } else {
+      places ||= state.landmarks.filter(near);
+      for (const place of places) if (!within.has(place) && matchesPlaceFilter(place, key)) within.add(place);
     }
   }
-  return { within };
+  return { within: within.size };
 }
 
 // One plain sentence for a category: "43 trees within 30 min walk of The Foresters." The words are
@@ -3573,6 +3614,12 @@ function nearbyPlacesSectionHtml(latitude, longitude, pagePath) {
     })
     .join("");
   return `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${cards}</ul>`;
+}
+
+// The same for a page with a slot for them (data-live-nearby): while the camera of the raised town is on its way to the place they
+// are left for the piece of work after the panel's own (openOnRaisedTown, js/router.js), which fills the slot.
+function nearbySectionsSoonHtml(options) {
+  return typeof placesMap3d === "object" && placesMap3d.rest ? "" : nearbySectionsHtml(options);
 }
 
 function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = null, pagePath = null }) {

@@ -55,6 +55,7 @@ const APP_SHELL = [
   "./css/tracking.css",
   "./assets/fonts/RobotoSlab-latin-var.woff2",
   "./js/theme.js",
+  "./js/places-town-still.js",
   "./js/entrance.js",
   "./js/native.js",
   "./js/shared.js",
@@ -98,6 +99,12 @@ const APP_SHELL = [
   "./js/beta-notices.js",
   "./js/report.js",
   "./js/town-sheet.js",
+  "./js/tfl-live-trains.js",
+  "./js/tfl-live-buses.js",
+  "./js/tfl-sample-arrivals.js",
+  "./js/town-trains.js",
+  "./js/places-map.js",
+  "./js/places-map-sway.js",
   "./js/town-entrance.js",
   "./js/walk-confetti.js",
   "./js/walk-recording.js",
@@ -124,6 +131,11 @@ const APP_SHELL = [
   "./js/adventure.js",
   "./js/app.js",
 ].map(withRelease);
+
+// Code the page downloads only when a screen wants it, so it is not part of the shell. A device that has it keeps it
+// through a release (keepOptionalCode); one that never opened that screen is not made to download it.
+const OPTIONAL_CODE = ["./js/places-map-3d.js"];
+const OPTIONAL_CODE_WAIT_MS = 30000;
 
 // DATA_SHELL: Essential data that loads with the app (install blocks until all succeed)
 const DATA_SHELL = [
@@ -824,6 +836,73 @@ async function missingFromCache(cache, urls) {
   return missing;
 }
 
+const savingData = () => Boolean(self.navigator && self.navigator.connection && self.navigator.connection.saveData);
+
+// The 3D Places map's pictures and town files that this device has are asked about as a release installs: its code reads
+// numbers out of them, and the background sync replaces them only one at a time, after it has started. Unchanged ones cost
+// a conditional request each; with no signal the old ones stay.
+async function refreshPlacesFiles() {
+  if (savingData() || !self.registration || !self.registration.active) return;
+  const cache = await caches.open(DATA_CACHE_NAME);
+  const kept = (await cache.keys()).filter((request) => new URL(request.url).pathname.includes("/data/places-map/"));
+  await Promise.all(kept.map(async (request) => {
+    const response = await fetch(request.url, { headers: conditionalHeaders(await cache.match(request)) });
+    const type = response.headers.get("content-type") || "";
+    if (response.ok && !response.redirected && !/^text\/html/i.test(type)) await cache.put(request.url, response);
+  }).map((asked) => asked.catch(() => {})));
+}
+
+// The 3D map's engine asked for by a page of an older release than this one, with no copy kept: the server has only the
+// newest, which that page cannot run and which would be kept under the old address.
+function olderOptionalCode(url) {
+  const asked = /^v(\d+)$/.exec(url.searchParams.get("v") || "");
+  const own = /v(\d+)$/.exec(APP_CACHE_VERSION);
+  return Boolean(asked && own && Number(asked[1]) < Number(own[1])) && OPTIONAL_CODE.some((file) => url.pathname.endsWith(file.slice(1)));
+}
+
+// The optional files an earlier release on this device had saved and this one has not: this release's address for each,
+// with the old copy, read out of the old cache because that may be deleted before the download is done.
+async function wantedOptionalCode() {
+  const cache = await caches.open(APP_CACHE_NAME);
+  const earlier = (await caches.keys()).filter((name) => name !== APP_CACHE_NAME && /^forest-finds-app-/.test(name));
+  const wanted = [];
+  if (savingData()) return wanted;
+  for (const file of OPTIONAL_CODE) {
+    const url = withRelease(file);
+    if (await cache.match(url)) continue;
+    const { pathname } = new URL(file, self.location.href);
+    for (const name of earlier) {
+      const old = await caches.open(name);
+      const request = (await old.keys()).find((key) => new URL(key.url).pathname === pathname);
+      const saved = request && (await old.match(request));
+      if (!saved) continue;
+      wanted.push({ url, saved: new Response(await saved.arrayBuffer(), { status: saved.status, headers: saved.headers }) });
+      break;
+    }
+  }
+  return wanted;
+}
+
+// This release's copy of each of them, so its screen still works offline after the update. An unchanged file costs one
+// conditional request. With no signal the file is simply absent, and is downloaded when its screen next opens. A
+// download that is already on its way is joined, not started again.
+let optionalCodeInFlight = null;
+function keepOptionalCode(wanted) {
+  optionalCodeInFlight = optionalCodeInFlight || caches.open(APP_CACHE_NAME).then((cache) => Promise.all(
+    wanted.map(async ({ url, saved }) => {
+      const response = await fetch(url, { headers: conditionalHeaders(saved) });
+      if (response.status === 304) await cache.put(url, saved);
+      else if (response.ok && !signInPageForCode(new URL(url, self.location.href), response)) await cache.put(url, response);
+    }).map((download) => download.catch(() => {}))
+  )).finally(() => { optionalCodeInFlight = null; });
+  return optionalCodeInFlight;
+}
+
+// A captive portal answers 200 with its sign-in page for any address. Kept as a script, that would break its screen.
+function signInPageForCode(url, response) {
+  return /\.js$/i.test(url.pathname) && /^text\/html/i.test(response.headers.get("content-type") || "");
+}
+
 async function readDataSyncState(cache) {
   try {
     const stored = await cache.match(DATA_SYNC_STATE_URL);
@@ -927,18 +1006,28 @@ self.addEventListener("install", (event) => {
       });
     });
 
-  event.waitUntil(Promise.all([appReady, dataReady]));
+  // Then the optional code. The old release is still serving the page, so waiting holds nothing up, and it keeps this
+  // worker running until the download is done. One that fails or stalls does not fail the install.
+  event.waitUntil(Promise.all([appReady, dataReady]).then(() => Promise.race([
+    Promise.all([wantedOptionalCode().then(keepOptionalCode).catch(() => {}), refreshPlacesFiles().catch(() => {})]),
+    new Promise((resolve) => setTimeout(resolve, OPTIONAL_CODE_WAIT_MS)),
+  ])));
 });
 
 self.addEventListener("activate", (event) => {
+  // Every request the page makes waits for this, so it only reads and deletes caches. What install could not fetch is
+  // looked up before the cache that says it was wanted goes, and asked for once more when the new release is serving.
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
+    wantedOptionalCode().catch(() => []).then(async (wanted) => {
+      const keys = await caches.keys();
+      await Promise.all(
         keys
           .filter((key) => key !== APP_CACHE_NAME && key !== DATA_CACHE_NAME && key !== COMMUNITY_CACHE_NAME && key !== PAGES_CACHE_NAME)
           .map((key) => caches.delete(key))
-      )
-    ).then(() => self.clients.claim())
+      );
+      await self.clients.claim();
+      if (wanted.length > 0) keepOptionalCode(wanted);
+    })
   );
 });
 
@@ -1378,15 +1467,17 @@ self.addEventListener("fetch", (event) => {
       const cached = (await cache.match(event.request))
         || (cacheName === APP_CACHE_NAME ? await otherReleaseMatch(event.request, requestUrl) : undefined);
       if (cached) return cached;
+      // The page shows the 2D map.
+      if (cacheName === APP_CACHE_NAME && olderOptionalCode(requestUrl)) return Response.error();
       return fetch(event.request).then((response) => {
         // A failed response goes to the page as it is but is never stored as the file's body.
         // An icon is only kept when it really is an image: a 200 HTML error page cached under a .png
         // path would leave the icon blank on every later visit.
         const type = response.headers.get("content-type") || "";
-        const badIcon = /\/data\/icons\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
+        const badIcon = /\/data\/(?:icons|places-map)\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
         // A data file is only kept when it is not an HTML page (a captive portal's sign-in page answers 200 for any URL).
-        const badData = /\/data\/[^?]*\.(json|geojson)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
-        if (response.ok && !badIcon && !badData) {
+        const badData = /\/data\/[^?]*\.(json|geojson|bin)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
+        if (response.ok && !badIcon && !badData && !signInPageForCode(requestUrl, response)) {
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }

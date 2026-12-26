@@ -1,0 +1,108 @@
+/* How big things are drawn. From far off a church stands as tall as a hill, so that it can be seen; the nearer the camera
+   comes the closer everything is to its real size, so a town looks like the town. It all follows from one number: how
+   many pixels a map unit (about 111 m) takes on the screen, `ppu`, against what it is with the whole forest in view, `far`,
+   and with one town in view, `town`. */
+import { S } from './settings.js';
+import { clamp, lerp, smooth } from './util.js';
+
+/* all of its size with the forest in view, `at` of it with a town, and less from nearer still: `by` 1 would keep it as large
+   on the screen as it is, and 0 as large on the land */
+function share(ppu, far, town, at, by, least, whole = 1) {
+  if (ppu >= town) return Math.max(least, at * Math.pow(town / ppu, by));
+  return whole * Math.pow(at / whole, Math.max(0, Math.log(ppu / far)) / Math.log(Math.max(1.5, town / far)));
+}
+/* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
+/* `life`: how much larger than the others one is from near that has less room than it needs with all of the forest or its town in view */
+/* `small`: how much of that size one keeps with its town in view (monuments.js) */
+export const landmark = (ppu, far, town, life = 1, small = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town)) * (1 + (small - 1) * smooth(far, town, ppu));
+/* From a town at rest inwards, where a street or a place is what is looked at, a building comes down evenly with the zoom to its real
+   size among the houses, so that it is not in the way. `wide`: how wide it is drawn at size 1, `kind`: what it is. It is never narrower
+   than `LEAST` pixels, or its painting is mush. NEAR times nearer than a town it has all come down */
+const TRUE_WIDE = { church: 0.32, hall: 0.4, station: 0.45, statue: 0.04, obelisk: 0.06 };
+const [NEAR, LEAST] = [8, 44];
+export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
+  const usual = landmark(ppu, far, town, life, small);
+  if (ppu <= town) return usual;
+  const rest = landmark(town, far, town, life, small);
+  const even = rest * Math.pow(Math.min(1, (TRUE_WIDE[kind] || 0.25) / wide / rest), smooth(0, 1, Math.log(ppu / town) / Math.log(NEAR)));
+  return Math.min(usual, Math.max(even, LEAST / (wide * ppu)));
+}
+/* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
+export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
+/* The railway, down to its real width. With the forest in view it has only so much of the width that it is made with (`rails`, PAINTED) that it
+   is no wider than a main road, and it widens a little until one town is in view */
+export const line = (ppu, far, town, rails) => share(ppu, far, town, 0.45, 1.1, 0.058, rails);
+/* its trains are larger for it there, to be seen */
+export const train = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058, 0.62);
+/* and it is drawn as a map would: all of it with the forest in view, and nothing with one town */
+export const mapped = (ppu, far, town) => 1 - smooth(0, 1, Math.log(Math.max(1, ppu / far)) / Math.log(Math.max(1.5, town / far)));
+/* how far the rest of a town's houses and trees have come up between the first */
+export const fineness = (ppu, far) => smooth(1.4, 2.7, ppu / far);
+/* the few large trees that stand for a wood, until its own come up */
+export const crowns = (ppu, far) => Math.max(0.55, Math.pow(Math.max(1, ppu / far), -0.6));
+
+/* From further off than this, in pixels to a map unit, streets are only smaller, as all the rest is: the ground is then one
+   picture at every distance */
+export const PICTURE = 6.5;
+
+/* From far off all the land is one painting with the houses, trees and streets on it (painting.js), and the live town that is come nearer
+   to begins just as it is there. One for a phone and one for a wider map. `scale`: its own pixels to a map unit. `homes` and `trees`: how
+   far apart they are, and so how large. `roads`: the streets are as wide as with this many pixels of the page to a map unit. It is painted as
+   seen from the camera's resting tilt. `crowns`: how tall the woods' live trees are that stand on it (woods.js), and `rails`: how much of
+   its width the railway has there */
+export const PAINTED = [
+  { name: 'phone', scale: 14, pitch: S.tilt + 0.08, homes: 0.5, trees: 0.5, roads: 6, crowns: 2.4, rails: 0.3 },
+  { name: 'wide', scale: 20, pitch: S.tilt, homes: 0.38, trees: 0.34, roads: 8.5, crowns: 2, rails: 0.245 },
+];
+/* The live trees of the woods are larger than life with all of the forest in view. As it is come nearer to they grow a little on the screen
+   and draw in on the land, until the town's own trees are there, which are then as large */
+export const giants = (ppu, far) => Math.pow(Math.max(1, ppu / far), -0.6);
+
+/* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
+   `px`: pixels of the scene to a map unit, `ppu` pixels of the page. A plain screen has no fewer of them than a sharp one has
+   with a town or more in view */
+/* A town's file has its trees this far apart, and each is as tall as five houses. Between these many pixels to a map unit the rest of a wood
+   comes up among them (thicket.js), and a tree draws in to two and a half houses: a mature oak or beech beside one of two storeys */
+const FILED = 0.25;
+const REAL = 0.128;
+const DRAWING = [70, 300];
+const between = (ppu) => FILED * Math.pow(REAL / FILED, smooth(0, 1, Math.log(Math.max(ppu, 1) / DRAWING[0]) / Math.log(DRAWING[1] / DRAWING[0])));
+export const houseGap = (px, ppu) => clamp(6.6 / px, 0.043, clamp(3.3 / ppu, 0.5, 1));
+export const treeGap = (px, ppu) => clamp(8.2 / px, between(ppu), clamp(4.1 / ppu, 0.7, 1.25));
+
+/* The trees of a row along a road stand closer together than others do from near, and are as much smaller, so that it is a row at
+   every distance. Every second one of them is there from however far off, and by itself until there are 50 pixels or so to a map unit:
+   with a town at rest a few large trees are seen to be a row, where twice as many small ones are not */
+export const rowGap = (ppu) => clamp(9 / ppu, 0.158, 0.318);
+
+/* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
+const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
+const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
+export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / Math.max(PICTURE, ppu));
+/* half of what a house has to keep clear of: the street it stands on, by its kind */
+export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
+/* how large a tree is from far off and from near, for how far apart they are. As near as can be it is `TREE` */
+export const treeSize = (apart) => Math.max(0.25, apart * (1.95 + 0.6 * smooth(0.7, 1.1, apart)));
+export const TREE = treeSize(REAL);
+/* A recorded tree (`own`, its size by what is recorded of it, 1 the largest) from close to, where the app has a pin for each tree: every
+   one is there, at a size that lets a street of them be seen as trees along a street. `c`, 0 to 1: how much of that is so */
+export const closeness = (ppu) => smooth(60, 140, ppu);
+export const closeTree = (c, apart, bulk, own) => (own > 0 ? [lerp(apart, 0.03, c), lerp(bulk, 0.24 * own, c)] : [apart, bulk]);
+/* those of a row are a quarter larger than that from far off, or a village's avenue is lost on a phone */
+export const rowSize = (apart) => treeSize(apart) * (1 + 0.25 * smooth(0.2, 0.318, apart));
+/* From far off, 1, the houses of a street are one row of warm roofs along it; from near, 0, each is by itself. By their gap */
+export const rows = (gap) => smooth(0.1, 0.34, gap);
+/* how long and how deep a house is at least, for its gap */
+export const least = (gap) => [gap * (0.76 + 0.26 * rows(gap)), gap * (0.54 - 0.12 * rows(gap))];
+/* how large a house is drawn: its length, its depth, how far it is moved back from the street, and what its height is times */
+export function drawn(long, short, turned, off, road, gap, ppu, out) {
+  const [len, deep] = least(gap);
+  const l = Math.max(long, len);
+  const s = Math.max(short, Math.min(deep, l));
+  const half = (Math.abs(Math.cos(turned)) * l + Math.abs(Math.sin(turned)) * s) / 2;
+  out[0] = l;
+  out[1] = s;
+  out[2] = Math.max(0, kerb(ppu, road) + half - off);
+  out[3] = Math.max(1, (s / short) * 0.85);
+  return out;
+}

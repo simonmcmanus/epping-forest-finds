@@ -551,15 +551,6 @@ function nearbyLockMerge() {
 
 // --- A picked place (spec/spec-native.md "A picked place on the lock screen") -------------------------------------------
 
-// The destination that belongs on the lock screen. A walk's own card shows its walk: a stop counts only for a trail walk
-// (never followed on the lock screen) or another stop of the walk that is followed.
-function destinationLockTarget() {
-  const destination = guideDestination();
-  if (!destination || destination.type !== "walkstop") return destination;
-  const walk = loadedWalkById(state.selected.walkId);
-  return walk && (walk.routeKind || walkLockFollowing(walk)) ? destination : null;
-}
-
 // The nearby answer decides; a yes to walks covers it until that is given.
 function destinationLockAllowed() {
   return nearbyLockStored().choice === "on" || nearbyLockByWalk();
@@ -591,11 +582,11 @@ function destinationLockAsk() {
 function destinationLockPayload({ type, name, latitude, longitude, icon, path, at }) {
   const payload = { name, lat: latitude, lon: longitude, icon, path, since: at };
   if (type !== "tree" && type !== "town-tree") {
-    if (type === "landmark") payload.name = nearbyLockPlaceName(name, placeLabelFilterKey(state.selected.item));
+    if (type === "landmark") payload.name = nearbyLockPlaceName(name, placeLabelFilterKey(guideHeldItem()));
     return payload;
   }
   delete payload.icon;
-  const tree = type === "tree" ? state.selected.item : null;
+  const tree = type === "tree" ? guideHeldItem() : null;
   if (!tree || !treeIsTagged(tree)) return payload;
   const coins = typeof communityEnabled === "function" && communityEnabled();
   payload.tree = nearbyLockTreeEntry(tree, { coins, local: coins ? communityReadLocal() : {}, adventure: coins ? nearbyLockAdventureTarget() : "" });
@@ -606,7 +597,8 @@ function destinationLockPayload({ type, name, latitude, longitude, icon, path, a
 /** Tells the phone which picked place the lock screen is for, or that there is none. */
 function destinationLockSync() {
   if (!destinationLockReady || !nearbyLockAvailable() || document.visibilityState === "hidden") return;
-  let destination = destinationLockTarget();
+  // A walk's own card shows only the next stop of the walk followed on it: any other stop is a picked place like any other.
+  let destination = guideDestination(lockFollowsWalk);
   if (destination && !destinationLockAllowed()) {
     destinationLockAsk();
     destination = null;

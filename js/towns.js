@@ -89,12 +89,35 @@ function townCategoryHeading(def, town) {
   return `${def.label} in ${town.name}`;
 }
 
-/** Ray casting. `ring` is a closed ring of [lon, lat]; a point exactly on an edge may fall either side. */
-function pointInRing(ring, lon, lat) {
-  let inside = false;
+// Each ring's edges by the strip of latitude they cross, made the first time a ring is asked about: a border has hundreds of
+// edges and a town page asks about thousands of trees, and only a few of the edges cross the latitude of any one of them.
+const RING_STRIPS = 128;
+const _ringStrips = new WeakMap();
+function ringStrips(ring) {
+  let known = _ringStrips.get(ring);
+  if (known) return known;
+  let south = Infinity, north = -Infinity;
+  for (const [, lat] of ring) { south = Math.min(south, lat); north = Math.max(north, lat); }
+  const per = RING_STRIPS / (north - south || 1);
+  const stripOf = (lat) => Math.min(RING_STRIPS - 1, Math.floor((lat - south) * per));
+  const strips = Array.from({ length: RING_STRIPS }, () => []);
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i];
     const [xj, yj] = ring[j];
+    for (let k = stripOf(Math.min(yi, yj)); k <= stripOf(Math.max(yi, yj)); k += 1) strips[k].push(xi, yi, xj, yj);
+  }
+  _ringStrips.set(ring, (known = { south, north, stripOf, strips }));
+  return known;
+}
+
+/** Ray casting. `ring` is a closed ring of [lon, lat], which is not changed after; a point exactly on an edge may fall either side. */
+function pointInRing(ring, lon, lat) {
+  const { south, north, stripOf, strips } = ringStrips(ring);
+  if (!(lat >= south && lat <= north)) return false;
+  const edges = strips[stripOf(lat)];
+  let inside = false;
+  for (let i = 0; i < edges.length; i += 4) {
+    const xi = edges[i], yi = edges[i + 1], xj = edges[i + 2], yj = edges[i + 3];
     if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
@@ -192,6 +215,27 @@ function forestCrumbMarkup() {
 /** The "‹ <Town>" back pill in the panel header's top-right corner (text only: a badge that small is not legible). A plain link; the app opens it in place (js/nav.js). */
 function townCrumbMarkup(town, escape) {
   return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" aria-label="Back to ${escape(town.name)}"><span aria-hidden="true">‹ ${escape(town.name)}</span></a></div>`;
+}
+
+/**
+ * Where a panel header (`section`) has its back pill: in the corner beside a title that leaves it room ("inline"), or on a row of its own
+ * above the title ("stacked", the CSS default). Measured, not guessed: the title's real lines against the pill's box. The app asks again
+ * whenever they change (js/inspector.js fitTownCrumb). A generated page carries the text of this function in a script right behind its
+ * header (scripts/generate-find-pages.js), so it lies from its first paint as the app will have it: nothing in here but the page itself.
+ */
+function fitCrumbPill(section) {
+  const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
+  const title = document.getElementById("inspectorTitle");
+  if (!crumb || !title) return;
+  // A walk's back pill always has its own row above the title (it never shares the title's row, so it cannot overlap it).
+  if (crumb.hasAttribute("data-crumb-stacked")) { section.dataset.crumb = "stacked"; return; }
+  section.dataset.crumb = "inline";
+  const chip = crumb.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const gap = 4;
+  const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
+  if (collides) section.dataset.crumb = "stacked";
 }
 
 // The category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and plaques, a rail group rather than a chip).
@@ -691,6 +735,7 @@ if (typeof module !== "undefined" && module.exports) {
     walksOriginCaption,
     townCrumbMarkup,
     forestCrumbMarkup,
+    fitCrumbPill,
     TOWN_SUBFILTER_CHIP_KEYS,
     townWalksRoute,
     townWalksPathFor,
@@ -699,7 +744,7 @@ if (typeof module !== "undefined" && module.exports) {
     selectTownStatTiles,
     townTabPathFor,
     townTabsMarkup,
-    townAboutMarkup,
+    notableTrees, townAboutMarkup,
     townStatEntries,
     townExploreMarkup,
     townNeighbours,

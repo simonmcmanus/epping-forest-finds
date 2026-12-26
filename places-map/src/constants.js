@@ -1,0 +1,32 @@
+/* Sizes and colours. One map unit is a thousandth of a degree of latitude, about 111 m. */
+export const RED = '#dc241f',
+  ORANGE = '#ee7c10',
+  BLUE = '#0019a8',
+  RAIL_BLUE = '#1c3f94';
+/* how thick the land is, how high the track lies, and the turn the forest rests at */
+export const DEPTH = 5,
+  BED = 0.12,
+  YAW = -0.3;
+/* one carriage: length, width, height, the gap to the next, how far its track is from the middle of the line, scale */
+export const CAR = { L: 4.5, W: 1.55, H: 1.75, gap: 0.26, lane: 0.6, K: 0.74 };
+CAR.S = (CAR.L + CAR.gap) * CAR.K;
+/* how far a line goes on past the land, unseen: a train is on it until all of it is out of sight (ends.js) */
+export const PAST = 3;
+/* The ground painting's edges: west, north, east, south, a little past the land. The far-off trees are planted in rows from its
+   corner, 2.05 and 1.64 apart (planting.js), so it grows by whole rows, two at a time down, and those that stood stay */
+export const PAD = [-64.45, -89.12, 68, 94],
+  GW = PAD[2] - PAD[0],
+  GH = PAD[3] - PAD[1];
+/* the kinds of tree in the picture of trees (trees.webp), in the order they are painted there */
+export const KINDS = ['beech', 'oak', 'hornbeam', 'holly', 'birch', 'lime', 'plane', 'ash', 'cherry', 'hawthorn', 'maple', 'rowan'];
+/* where each is on that picture, six to a row in two rows: left, bottom, width and height, as shares of the whole */
+export const TREE_CELLS = KINDS.map((_, i) => [(i % 6) / 6, i < 6 ? 0.5 : 0, 1 / 6, 0.5]);
+/* No other tree is this near to one of a row along a road: neither those of the towns' files (scripts/build-places-towns.js) nor those between them (thicket.js) */
+export const AGAINST = 0.42;
+/* the sun: where it is, where it shines, and how far a shadow runs, across and down the map, for each unit of height */
+export const SUN = [-70, 120, 55],
+  LIT = [4, 0, 14],
+  SLOPE = [(LIT[0] - SUN[0]) / SUN[1], (LIT[2] - SUN[2]) / SUN[1]];
+/* the homepage's tagged oak (story/): tag 6664, an English oak 4.65 m round at a path junction above Loughton, and how tall
+   it is drawn against the usual height of the trees round it, which is a third taller than most of them */
+export const TAGGED = { lon: 0.0428472, lat: 51.665398, over: 1.4 };

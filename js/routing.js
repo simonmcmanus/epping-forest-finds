@@ -56,6 +56,9 @@ function routingNodeKey(point) {
   return point.x.toFixed(ROUTING_NODE_PRECISION) + "," + point.y.toFixed(ROUTING_NODE_PRECISION);
 }
 
+// The app works its network out so many points at a time and lets the page draw in between: all of it at once holds a phone up for 150 ms.
+const ROUTING_PIECE = 6000;
+
 // Flood-fills `adjacency` to find every node's connected component, via a plain iterative
 // stack (not recursion -- the biggest component here is 160k+ nodes deep) since OSM road/path
 // data is never one single connected graph: small fenced-off fragments, mapped-but-unlinked
@@ -66,9 +69,15 @@ function routingNodeKey(point) {
 // component two orders of magnitude smaller, so "largest" reliably means "the real, walkable
 // network" rather than a coin flip between comparably-sized regions.
 function computeRoutingComponents(adjacency) {
+  return routingComponentsInPieces(adjacency, Infinity).next().value;
+}
+
+// The same as a generator that stops after every `piece` nodes.
+function* routingComponentsInPieces(adjacency, piece) {
   const n = adjacency.length;
   const componentId = new Int32Array(n).fill(-1);
   const componentSizes = [];
+  let looked = 0;
   for (let start = 0; start < n; start += 1) {
     if (componentId[start] !== -1) continue;
     const id = componentSizes.length;
@@ -84,6 +93,8 @@ function computeRoutingComponents(adjacency) {
           stack.push(edge.to);
         }
       }
+      looked += 1;
+      if (looked % piece === 0) yield;
     }
     componentSizes.push(size);
   }
@@ -92,6 +103,15 @@ function computeRoutingComponents(adjacency) {
     if (componentSizes[i] > componentSizes[largestComponentId]) largestComponentId = i;
   }
   return { componentId, componentSizes, largestComponentId };
+}
+
+async function inPieces(work, pause) {
+  let step = work.next();
+  while (!step.done) {
+    await pause();
+    step = work.next();
+  }
+  return step.value;
 }
 
 // Shared graph-accumulation state used by both buildRoutingGraph (synchronous, for tests and
@@ -149,8 +169,10 @@ function createRoutingGraphBuilder(toLatLon, distanceMetresFn) {
       }
     },
     build() {
-      const { componentId, componentSizes, largestComponentId } = computeRoutingComponents(adjacency);
-      return { nodes, adjacency, componentId, componentSizes, largestComponentId };
+      return { nodes, adjacency, ...computeRoutingComponents(adjacency) };
+    },
+    async buildInPieces(pause) {
+      return { nodes, adjacency, ...await inPieces(routingComponentsInPieces(adjacency, ROUTING_PIECE), pause) };
     },
   };
 }
@@ -185,7 +207,12 @@ function buildRoutingGraphAsync(roadFeatures, pathFeatures, toLatLon, distanceMe
       builder.addFeatures(allFeatures.slice(i, i + batchSize));
       if (i + batchSize < allFeatures.length) await yieldToMainThread();
     }
-    return builder.build();
+    await yieldToMainThread();
+    const graph = await builder.buildInPieces(yieldToMainThread);
+    await yieldToMainThread();
+    // Made here, and not in the tap that asks for the first route.
+    await inPieces(routingEdgeCellsInPieces(graph, graph.largestComponentId, ROUTING_PIECE), yieldToMainThread);
+    return graph;
   }
 
   return run();
@@ -356,21 +383,67 @@ function dijkstraPath(graph, startNode, endNode, priorityKey) {
   return { nodeIds, metres: metres[endNode] };
 }
 
+// The edges of the graph (or of one component) by the square of ground that they begin in, each square with the box that holds all of its
+// edges, so that a search looks only into the squares that can hold one of the nearest. In the world's units: about 200 metres.
+const ROUTING_EDGE_CELL = 0.003;
+const _routingEdgeCells = new WeakMap();
+function routingEdgeCells(graph, componentId) {
+  const kept = _routingEdgeCells.get(graph);
+  if (kept && kept.nodes === graph.nodes.length && kept.componentId === componentId) return kept.cells;
+  return routingEdgeCellsInPieces(graph, componentId, Infinity).next().value;
+}
+function* routingEdgeCellsInPieces(graph, componentId, piece) {
+  const { nodes, adjacency } = graph;
+  const componentIds = componentId != null ? graph.componentId : null;
+  const byPlace = new Map();
+  let order = 0;
+  for (let a = 0; a < nodes.length; a += 1) {
+    if (a && a % piece === 0) yield;
+    if (componentIds && componentIds[a] !== componentId) continue;
+    const pa = nodes[a];
+    const place = Math.floor(pa.x / ROUTING_EDGE_CELL) * 1e6 + Math.floor(pa.y / ROUTING_EDGE_CELL);
+    for (const { to: b } of adjacency[a]) {
+      if (b < a) continue; // each undirected edge once
+      const pb = nodes[b];
+      let cell = byPlace.get(place);
+      if (!cell) byPlace.set(place, cell = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, edges: [] });
+      cell.minX = Math.min(cell.minX, pa.x, pb.x);
+      cell.maxX = Math.max(cell.maxX, pa.x, pb.x);
+      cell.minY = Math.min(cell.minY, pa.y, pb.y);
+      cell.maxY = Math.max(cell.maxY, pa.y, pb.y);
+      cell.edges.push(a, b, order);
+      order += 1;
+    }
+  }
+  const cells = [...byPlace.values()];
+  _routingEdgeCells.set(graph, { nodes: nodes.length, componentId, cells });
+  return cells;
+}
+
 // The `limit` edges of the graph (restricted to one component when `componentId` is given) closest to
 // `point`, nearest first, each with the closest point on the edge: { a, b, t, point, distSq }, where t
 // is how far along a->b the snap point lies. Edges are straight between their two vertices, which is
-// exactly how the path or road is drawn.
+// exactly how the path or road is drawn. Of two as near as each other the one that the graph has first comes first.
 function nearestRoutingEdges(graph, point, componentId, limit) {
   const nodes = graph && graph.nodes;
   if (!nodes || !nodes.length) return [];
-  const componentIds = componentId != null ? graph.componentId : null;
+  const cells = routingEdgeCells(graph, componentId);
   const best = [];
-  for (let a = 0; a < nodes.length; a += 1) {
-    if (componentIds && componentIds[a] !== componentId) continue;
-    const pa = nodes[a];
-    for (const edge of graph.adjacency[a]) {
-      const b = edge.to;
-      if (b < a) continue; // each undirected edge once
+  // None of the nearest is further off than the furthest corner of a square that has as many edges as are asked for.
+  let reach = Infinity;
+  for (const { minX, maxX, minY, maxY, edges } of cells) {
+    if (edges.length < limit * 3) continue;
+    const dx = Math.max(Math.abs(point.x - minX), Math.abs(point.x - maxX));
+    const dy = Math.max(Math.abs(point.y - minY), Math.abs(point.y - maxY));
+    reach = Math.min(reach, (dx * dx + dy * dy) * (1 + 1e-9));
+  }
+  for (const { minX, maxX, minY, maxY, edges } of cells) {
+    const wide = Math.max(0, minX - point.x, point.x - maxX);
+    const high = Math.max(0, minY - point.y, point.y - maxY);
+    if (wide * wide + high * high > reach) continue;
+    for (let i = 0; i < edges.length; i += 3) {
+      const a = edges[i], b = edges[i + 1], order = edges[i + 2];
+      const pa = nodes[a];
       const pb = nodes[b];
       const dx = pb.x - pa.x;
       const dy = pb.y - pa.y;
@@ -380,12 +453,13 @@ function nearestRoutingEdges(graph, point, componentId, limit) {
       const sx = pa.x + dx * t;
       const sy = pa.y + dy * t;
       const distSq = (point.x - sx) * (point.x - sx) + (point.y - sy) * (point.y - sy);
-      if (best.length === limit && distSq >= best[best.length - 1].distSq) continue;
-      const entry = { a, b, t, point: { x: sx, y: sy }, distSq };
+      const before = (one) => one.distSq < distSq || (one.distSq === distSq && one.order < order);
+      if (best.length === limit && before(best[best.length - 1])) continue;
       let at = best.length;
-      while (at > 0 && best[at - 1].distSq > distSq) at -= 1;
-      best.splice(at, 0, entry);
+      while (at > 0 && !before(best[at - 1])) at -= 1;
+      best.splice(at, 0, { a, b, t, point: { x: sx, y: sy }, distSq, order });
       if (best.length > limit) best.pop();
+      if (best.length === limit) reach = Math.min(reach, best[best.length - 1].distSq * (1 + 1e-9));
     }
   }
   return best;

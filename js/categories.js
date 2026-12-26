@@ -190,6 +190,60 @@ function placeIconSlug(place) {
     || fromFilters(PLACE_FILTER_FALLBACK_PRIORITY);
 }
 
+// The places that have a painting of their own (the landmarks of the 3D Places map), by the address a landmark opens there: the
+// picture, data/icons/places/<id>.webp, and what of it fills a pin's face where that is not all of it, as left, top, right and bottom
+// in hundredths. Written from places-map/src/monuments.js by `npm run icons:places`; never by hand.
+// <place-paintings>
+const PLACE_PAINTINGS = {
+  "/nearby#place=id:node/3590858249": ["churchill", 0, 0, 100, 68],
+  "/find/all-saints-woodford-wells/": ["church-all-saints"],
+  "/find/st-john-the-baptist-cm16/": ["church-epping"],
+  "/find/st-mary-the-virgin-theydon-bois/": ["church-theydon-bois"],
+  "/find/holy-innocents-high-beach/": ["church-high-beach"],
+  "/find/st-john-the-baptist-ig10/": ["church-loughton"],
+  "/find/st-john-the-baptist-buckhurst-hill/": ["church-buckhurst-hill"],
+  "/find/all-saints-the-old-church/": ["church-chingford", 0, 0, 92, 100],
+  "/find/st-mary-the-virgin-e11/": ["church-wanstead"],
+  "/find/st-john-the-baptist-leytonstone/": ["church-leytonstone"],
+  "/nearby#place=id:queen-elizabeths-hunting-lodge": ["hunting-lodge"],
+  "/nearby#place=id:manual/lopping-hall": ["lopping-hall"],
+  "/find/kings-oak-hotel-2009/": ["pub-kings-oak", 8, 0, 90, 100],
+  "/nearby#place=id:node/3235187235": ["obelisk"],
+  "/nearby#place=id:way/109883852": ["temple"],
+  "/nearby#place=id:manual/the-ancient-house": ["ancient-house"],
+  "/nearby#place=id:manual/waltham-forest-town-hall": ["walthamstow-town-hall", 24, 0, 76, 100],
+  "/nearby#place=id:manual/walthamstow-wetlands-engine-house": ["engine-house", 0, 0, 88, 100],
+  "/find/parish-church-of-st-mary-s/": ["church-walthamstow", 0, 0, 80, 100],
+  "/nearby#place=id:manual/the-water-house-william-morris-gallery": ["william-morris-gallery"],
+  "/find/parish-church-of-st-mary-the-virgin-293623/": ["church-leyton", 0, 0, 80, 100],
+  "/nearby#place=id:folklore-218": ["leyton-town-hall"],
+  "/find/waltham-abbey-church-church-of-the-holy-cross-and-st-lawrence/": ["church-waltham-abbey", 0, 0, 78, 100],
+  "/nearby#place=id:manual/abbey-gateway": ["abbey-gateway"],
+  "/nearby#place=id:manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills": ["gunpowder-mills", 14, 0, 80, 100],
+  "/nearby#place=id:node/6353329614": ["station-loughton", 10, 0, 90, 100],
+};
+// </place-paintings>
+
+// A landmark's address names its place by the page it has or by its id.
+const PLACE_PAINTINGS_BY_PAGE = new Map();
+const PLACE_PAINTINGS_BY_ID = new Map();
+for (const [link, [id, ...face]] of Object.entries(PLACE_PAINTINGS)) {
+  const painting = { id, src: `data/icons/places/${id}.webp`, face: (face.length ? face : [0, 0, 100, 100]).map((part) => part / 100) };
+  const [, slug, placeId] = /^(?:\/find\/([^/]+)\/|\/nearby#place=id:(.+))$/.exec(link);
+  if (slug) PLACE_PAINTINGS_BY_PAGE.set(slug, painting);
+  else PLACE_PAINTINGS_BY_ID.set(placeId, painting);
+}
+
+// The painting of a place that has one, or null. This is the one place that is decided: a row, a card, the place's own page
+// (placePaintingHtml, through landmarkEmoji) and its pin (drawPaintedPin, js/renderer.js) all ask here. Its kind's icon
+// (placeIconSlug) is what filters, chips, groups of pins and places without a painting show.
+function placePainting(place) {
+  if (!place) return null;
+  return PLACE_PAINTINGS_BY_PAGE.get(place.findSlug)
+    || [place.id, ...(place.aliasIds || [])].map((id) => PLACE_PAINTINGS_BY_ID.get(id)).find(Boolean)
+    || null;
+}
+
 // The filter a place is listed under, highest-priority first. Deliberately only
 // the keys that are filter chips: the topic keys above have no chip, so
 // filterMeta() has no label for them and a royal site would read "Place".
@@ -846,6 +900,30 @@ function appIconHtml(name, className = "app-icon", options = {}) {
   return iconImgHtml(src, className, Boolean(options.eager));
 }
 
+// A place's own painting as its icon, in the box its kind's icon has (`kindIcon`, a path), or "" for a place without one. The kind's
+// icon stands there until the painting has come, and stays if it does not: the listeners at the end of this file see to both, so a
+// page that is written before they run leaves it out (`meanwhile: false`). Lists are drawn again and again, so what has come is
+// remembered, and one that could not is asked for again only after a while.
+const PLACE_PAINTING_AGAIN_MS = 60000;
+const _paintingsCome = new Set();
+const _paintingsMissing = new Map();
+function placePaintingHtml(place, kindIcon, { meanwhile = true } = {}) {
+  const painting = placePainting(place);
+  if (!painting || Date.now() - (_paintingsMissing.get(painting.src) || 0) < PLACE_PAINTING_AGAIN_MS) return "";
+  const behind = meanwhile && !_paintingsCome.has(painting.src) ? ` style="background-image:url(${kindIcon})"` : "";
+  return iconImgHtml(painting.src, "app-icon place-painting", false).replace("<img", `<img data-kind-icon="${kindIcon}"${behind}`);
+}
+function placePaintingCame(img) {
+  _paintingsCome.add(img.getAttribute("src"));
+  img.style.backgroundImage = "";
+}
+function placePaintingMissing(img) {
+  _paintingsMissing.set(img.getAttribute("src"), Date.now());
+  img.classList.remove("place-painting");
+  img.style.backgroundImage = "";
+  img.setAttribute("src", img.dataset.kindIcon);
+}
+
 // Screen-header controls use the same restrained monochrome line language as the Back arrow and
 // the dark forest sign: no gradients, bevels or character faces. Artwork remains PNG-based for
 // map/place imagery; these three small UI marks are deliberately semantic inline SVGs.
@@ -1347,6 +1425,7 @@ function getTransportType(place) {
   document.addEventListener("error", (event) => {
     const img = event.target;
     if (!img || img.tagName !== "IMG") return;
+    if (img.classList.contains("place-painting")) { placePaintingMissing(img); return; }
     const src = img.getAttribute("src") || "";
     if (!/(^|\/)data\/icons\//.test(src)) return;
     const attempt = Number(img.dataset.iconRetry || 0);
@@ -1362,5 +1441,6 @@ function getTransportType(place) {
   document.addEventListener("load", (event) => {
     const img = event.target;
     if (img && img.tagName === "IMG" && img.dataset && img.dataset.iconRetry) delete img.dataset.iconRetry;
+    if (img && img.tagName === "IMG" && img.classList.contains("place-painting")) placePaintingCame(img);
   }, true);
 })();

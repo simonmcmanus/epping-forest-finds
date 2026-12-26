@@ -24,6 +24,8 @@
   <meta name="theme-color" content="#24382f">
   <!-- Blocking on purpose: puts the resolved light/dark theme on <html> before the first paint. -->
   <script src="js/theme.js"></script>
+  <!-- Blocking on purpose: a town's page has the picture of that town from its first paint where the 3D map is used. -->
+  <script src="js/places-town-still.js"></script>
   <title>Nearby | Epping Forest Finds</title>
   <!-- The map itself. The public front door is the marketing homepage at /
        (index.html); this page is reached from there, and during the closed
@@ -97,8 +99,10 @@
     <main class="map-stage">
       <canvas id="mapCanvas" role="img" tabindex="-1" aria-label="Interactive map of veteran trees and local landmarks"></canvas>
       <canvas id="overlayCanvas" aria-hidden="true"></canvas>
+      <!-- The 3D Places map draws its own canvases in here (js/places-map.js); empty and hidden without it. -->
+      <div id="placesMapStage" class="places-map-stage" data-mode="hidden"></div>
       <!-- On a town whose frame leaves the reader outside it: points from the town towards where they are (js/app.js updateTownUserArrow). -->
-      <div id="townUserArrow" class="town-user-arrow" role="img" aria-label="" hidden><img src="data/icons/map-you-are-here.png" width="28" height="28" alt="" aria-hidden="true"></div>
+      <div id="townUserArrow" class="town-user-arrow" role="img" aria-label="" hidden><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M14 2.5 24.5 24.5 14 19.5 3.5 24.5Z"/></svg></div>
 
       <!-- The live walking-radius minutes beside the ring while a pinch or wheel resizes it, and a one-time hint
            (js/nav.js showRadiusGestureLabel). -->
@@ -359,6 +363,12 @@
   <script src="js/beta-notices.js"></script>
   <script src="js/report.js"></script>
   <script src="js/town-sheet.js"></script>
+  <script src="js/tfl-live-trains.js"></script>
+  <script src="js/tfl-live-buses.js"></script>
+  <script src="js/tfl-sample-arrivals.js"></script>
+  <script src="js/town-trains.js"></script>
+  <script src="js/places-map.js"></script>
+  <script src="js/places-map-sway.js"></script>
   <script src="js/town-entrance.js"></script>
   <script src="js/walk-confetti.js"></script>
   <script src="js/walk-recording.js"></script>

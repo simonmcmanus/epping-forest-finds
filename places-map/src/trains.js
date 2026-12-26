@@ -1,0 +1,251 @@
+/* Running the trains: they stop at stations, keep their distance and turn round out of sight. Carriages of one kind are
+   drawn together. Their shadows are flattened copies of themselves: the shadows of the land stand still, so the real
+   ones need not be drawn again for every frame a train moves. */
+import * as T from 'three';
+import { carModel } from './carriages.js';
+import { follow, pair } from './live.js';
+import { fading, thereOf } from './ends.js';
+import { leader } from 'places-map:story';
+import { CAR, BED, SLOPE } from './constants.js';
+import { rise } from './rails.js';
+import { S } from './settings.js';
+import { clamp, lerp } from './util.js';
+
+const CARS = 3;
+/* seconds a train is out of sight at the edge of a town that stands alone */
+const AWAY = 1.6;
+const LENGTH = CARS * CAR.S;
+/* how much a carriage shines by day */
+const DAY = 0.42;
+
+/* laid flat on the track along the light (scenery.js) */
+const FLAT = new T.Matrix4().set(1, SLOPE[0], 0, 0, 0, 0, 0, 0, 0, SLOPE[1], 1, 0, 0, 0, 0, 1);
+
+export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn }) {
+  const fleet = [];
+  const cars = { 'true-true': 0, 'true-false': 0, 'false-true': 0, 'false-false': 0 };
+  for (const r of W.routes) {
+    for (let i = 0; i < r.trains; i++) {
+      const d = r.n === 'main' ? [r.len * 0.24, r.len * 0.66][i] : r.len * (r.n === 'wanstead' ? 0.12 : 0.35);
+      const dir = r.n === 'main' && i ? -1 : 1;
+      const units = Array.from({ length: CARS }, (_, k) => {
+        const kind = `${r.k === 'central'}-${k === 0 || k === CARS - 1}`;
+        return { kind, slot: cars[kind]++, x: 0, y: 0, z: 0, visible: false };
+      });
+      fleet.push({ r, cars: units, d, dir, lane: dir, dwell: 0, v: 0 });
+    }
+  }
+  const kinds = {};
+  const dark = new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  for (const kind of Object.keys(cars)) {
+    const model = carModel(...kind.split('-').map((v) => v === 'true'), aniso);
+    /* each carriage fades as it crosses the edge of the land (ends.js). Its shadow has the same shape, and fades with it */
+    const there = fading(cars[kind], model.children.map((m) => m.geometry), [dark, ...model.children.flatMap((m) => m.material)]);
+    const parts = model.children.map((m) => new T.InstancedMesh(m.geometry, m.material, cars[kind]));
+    const shade = new T.InstancedMesh(model.children[0].geometry, dark, cars[kind]);
+    shade.renderOrder = 2;
+    for (const m of [...parts, shade]) {
+      m.frustumCulled = m.visible = false;
+      scene.add(m);
+    }
+    kinds[kind] = { parts, shade, there };
+    await turn();
+  }
+  const each = Object.values(kinds);
+  /* the stretch of each line that a town standing alone has, and how far past it a train waits before it comes back */
+  const span = (r, t) => {
+    const own = r.runs.filter((s) => s.t === t);
+    return own.length ? [Math.min(...own.map((s) => s.a)), Math.max(...own.map((s) => s.b))] : null;
+  };
+  const OFF = LENGTH / 2 + 0.6;
+  let only = null;
+  const over = (r, d) => {
+    for (const s of r.runs) if (d >= s.a && d <= s.b) return s.t;
+    return null;
+  };
+  const at = new T.Matrix4();
+  const lay = new T.Matrix4();
+  const spin = new T.Quaternion();
+  const spot = new T.Vector3();
+  const size = new T.Vector3();
+  const tilt = new T.Euler(0, 0, 0, 'YXZ');
+
+  /* is another train close in front, on the same line and going the same way? */
+  function close(f) {
+    const me = W.where(f.r, f.d);
+    const ahead = W.where(f.r, f.d + f.dir * 6);
+    const ux = ahead[0] - me[0];
+    const uy = ahead[1] - me[1];
+    const l = Math.hypot(ux, uy) || 1;
+    return fleet.some((o) => {
+      if (o === f || o.r.k !== f.r.k || o.dir !== f.dir || o.d < 0 || o.d > o.r.len) return false;
+      const p = W.where(o.r, o.d);
+      const dx = p[0] - me[0];
+      const dy = p[1] - me[1];
+      const q = Math.hypot(dx, dy);
+      return q < LENGTH + 5 && (dx * ux + dy * uy) / l > 0.5 * q && q > 0.1;
+    });
+  }
+
+  /* `slim`: how wide the line is that they run on, and `big` how large they are themselves (stature.js). They go that much
+     slower over the ground */
+  let slim = 1;
+  let big = 1;
+  /* on the homepage one of them is led (story/) */
+  const lead = leader(fleet);
+  let real = [];
+  let telling = false;
+  /* `halted`: only the one that is led moves */
+  function drive(dt, halted = false) {
+    lead.drive(dt);
+    if (halted) return;
+    for (const f of fleet) {
+      if (lead.has(f)) continue;
+      const { r } = f;
+      const half = LENGTH / 2;
+      if (only && !f.span) continue;
+      f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
+      /* one that is a real train goes where that is, and stops when it does */
+      if (typeof f.live === 'number') {
+        f.v = f.dwell = 0;
+        follow(f, 2 * S.trainSpeed * dt * Math.max(slim, 0.12));
+        continue;
+      }
+      if (f.dwell > 0) {
+        f.dwell -= dt;
+        f.v = 0;
+        continue;
+      }
+      /* a line that begins on the land has its last stop there, and a train does not go past that */
+      const stays = !r.startOpen && !(f.span?.[0] > 0);
+      const lo = stays ? half + 0.4 : f.span ? f.span[0] - OFF : -half - 2;
+      const hi = f.span ? f.span[1] + OFF : r.len + half + 2;
+      let next = 99;
+      /* past where the followed one stands it goes without a stop (story/) */
+      if (!f.through) for (const s of r.stops) {
+        const far = (s - f.d) * f.dir;
+        if (far > 0.05 && far < next) next = far;
+      }
+      const stop = close(f);
+      const want = stop ? 0 : Math.min(S.trainSpeed, 1.1 + next * 1.5);
+      f.v += clamp(want - f.v, -26 * dt, S.trainPull * dt);
+      if (stop && f.v < 0.4) f.v = 0;
+      const was = f.d;
+      f.d += f.dir * f.v * dt * Math.max(slim, 0.12);
+      const at = r.stops.find((s) => (s - was) * f.dir > 0.0001 && (s - f.d) * f.dir <= 0.02);
+      if (at !== undefined && at > lo && at < hi) {
+        f.d = at;
+        f.dwell = S.trainStop;
+      } else if (f.d >= hi) {
+        Object.assign(f, { d: hi, dir: -1, lane: -1, dwell: f.span ? AWAY : 2.6 });
+      } else if (f.d <= lo) {
+        Object.assign(f, { d: lo, dir: 1, dwell: stays ? 2.2 : f.span ? AWAY : 2.6 });
+        if (!stays) f.lane = 1;
+      }
+    }
+  }
+
+  function onTrack(r, d, lane) {
+    const a = W.where(r, d - 0.35);
+    const b = W.where(r, d + 0.35);
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const p = W.where(r, d);
+    return [p[0] + ((b[1] - a[1]) / l) * lane * CAR.lane * slim, p[1] - ((b[0] - a[0]) / l) * lane * CAR.lane * slim];
+  }
+
+  /* The trains of one town that stands alone keep to its own stretch of line: `t`, or null for the whole railway. Those
+     elsewhere come round to its ends, which is only done once they are out of sight. */
+  function keepTo(t) {
+    if (t === only) return;
+    only = t;
+    const share = new Map();
+    for (const f of fleet) {
+      f.span = t && span(f.r, t);
+      if (!f.span) continue;
+      const [a, b] = f.span;
+      if (f.d > a - OFF && f.d < b + OFF) continue;
+      const n = share.get(f.r) || 0;
+      share.set(f.r, n + 1);
+      const dir = f.d < a ? 1 : -1;
+      Object.assign(f, { d: dir > 0 ? a - OFF : b + OFF, dir, lane: dir, v: 0, dwell: 0.3 + n * 2.2 });
+    }
+  }
+
+  /* grown(k) is how much of carriage k is there, 0 to 1: they shrink away over the app's map. stands(town) is how
+     much of a town is, or with null of the country between them */
+  function place(grown, stands, wide = 1, large = wide) {
+    let any = false;
+    [slim, big] = [wide, large];
+    for (const f of fleet) {
+      for (let k = 0; k < CARS; k++) {
+        const c = f.cars[k];
+        const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * big;
+        let z = grown(k) * stands(over(f.r, d));
+        /* past the edge of the land it has faded away */
+        const there = thereOf(W, f.r, d, CAR.L * CAR.K * big);
+        kinds[c.kind].there.setX(c.slot, there);
+        if (!there) z = 0;
+        c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4);
+        any ||= c.visible;
+        const q = CAR.L * CAR.K * 0.34 * big;
+        const a = onTrack(f.r, d + q, f.lane);
+        const b = onTrack(f.r, d - q, f.lane);
+        /* one that keeps to a town rides at its height, also where its line runs out over the edge */
+        const y = c.visible && f.span ? heightOf(only) : c.visible ? (liftAt(W.where(f.r, d + q)) + liftAt(W.where(f.r, d - q))) / 2 : 0;
+        c.x = (a[0] + b[0]) / 2;
+        c.z = (a[1] + b[1]) / 2;
+        c.y = y;
+        /* up on its arches, and leaning on the way there */
+        const [high, low] = f.r.high ? [rise(f.r, d + q) * slim, rise(f.r, d - q) * slim] : [0, 0];
+        const back = k === CARS - 1;
+        c.y += (high + low) / 2;
+        spot.set(c.x, c.y + BED + 0.02 * slim, c.z);
+        spin.setFromEuler(tilt.set((back ? 1 : -1) * Math.atan2(high - low, 2 * q), Math.atan2(a[0] - b[0], a[1] - b[1]) + (back ? Math.PI : 0), 0));
+        at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z * big : 0));
+        const { parts, shade } = kinds[c.kind];
+        for (const m of parts) m.setMatrixAt(c.slot, at);
+        at.setPosition(0, 0, 0);
+        lay.multiplyMatrices(FLAT, at).setPosition(c.x, spot.y - 0.02 * slim, c.z);
+        shade.setMatrixAt(c.slot, lay);
+      }
+    }
+    for (const { parts, shade, there } of each) {
+      there.needsUpdate = true;
+      for (const m of parts) {
+        m.visible = any;
+        m.instanceMatrix.needsUpdate = true;
+      }
+      shade.visible = any;
+      shade.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  const near = (p, far) => fleet.some((f) => f.cars.some((c) => c.visible && Math.hypot(c.x - p[0], c.z - p[1]) < far));
+  /* A carriage shines a little with its own painting (carriages.js), so that it is white and red and not a grey one in its own shade: by
+     day, and more so at night, when its windows are lit. The light of the night is blue, and this makes up for that */
+  const light = () => {
+    const n = night.value;
+    for (const { parts } of each)
+      for (const m of parts)
+        for (const q of [].concat(m.material)) q.emissiveMap ? q.emissive.setRGB(lerp(DAY, 1.2, n), lerp(DAY, 1.05, n), lerp(DAY, 0.74, n)) : q.emissive.setScalar(0.03 + n * 0.09);
+  };
+  const textures = each.flatMap(({ parts }) => parts.flatMap((m) => [].concat(m.material).flatMap((q) => [q.map, q.emissiveMap].filter(Boolean))));
+  return {
+    /* the carriages there are to see */
+    get running() {
+      return fleet.flatMap((f) => f.cars.filter((c) => c.visible));
+    },
+    /* where the real ones are (live.js) */
+    steer(targets) {
+      real = targets;
+      if (!telling) pair(fleet, real);
+    },
+    /* The homepage's story has them (story/cast.js): each runs on from where it is as a made-up one, and goes back to being a real one,
+       on its own wheels, once the story gives them back */
+    scripted(on) {
+      telling = on;
+      pair(fleet, on ? [] : real);
+    },
+    drive, place, lead, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
+  };
+}

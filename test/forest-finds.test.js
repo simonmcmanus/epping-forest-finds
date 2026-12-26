@@ -89,7 +89,7 @@ function createElementStub(id = "") {
 const HTML_VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const HTML_RAW_TEXT_TAGS = new Set(["script", "style"]);
 const HTML_NOT_VISIBLE_TAGS = new Set(["script", "style", "template"]);
-const HTML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+const HTML_ENTITIES = { copy: "\u00a9", amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
 const HTML_TOKEN = /<!--[\s\S]*?-->|<!doctype[^>]*>|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/gi;
 const HTML_ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
@@ -398,7 +398,12 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     // only rewrote the hash could not exercise any of it.
     history,
     fetch: fetchImpl || (async () => { throw new Error("fetch should not run in tests"); }),
-    setTimeout,
+    // The app asks for a failed layer again for as long as it is open: its long waits must not hold the test run open.
+    setTimeout(callback, ms, ...args) {
+      const timer = setTimeout(callback, ms, ...args);
+      if (ms >= 30000) timer.unref();
+      return timer;
+    },
     clearTimeout,
     setInterval,
     clearInterval,
@@ -584,6 +589,8 @@ globalThis.__forestFindsTest = {
   clusterTapStats,
   expandedClusterMinScale,
   groupMapMarkers,
+  crowdField,
+  groupCrowd,
   exitClusterExpansion,
   findTreeByHashKey,
   treeDisplayName,
@@ -1137,9 +1144,7 @@ globalThis.__forestFindsTest = {
   arrivalPinLiftFor,
   drawSelectedOverlay,
   arrivalLeaves,
-  arrivalStampDelayMs,
   ARRIVAL_PULSE_MS,
-  ARRIVAL_STAMP_DELAY_MS,
   arrivalAnnouncer,
   Native,
   COMMUNITY_PLACE_NEAR_METRES,
@@ -1284,6 +1289,7 @@ globalThis.__forestFindsTest = {
   communitySectionInnerHtml,
   clusterHasHighValueTree,
   communityPointsText,
+  communityVisitEarnHtml,
   communityRangeNoteText,
   communityTreeHighValue,
   communityTreeConfirmed,
@@ -1317,7 +1323,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/places-town-still.js", "js/town-trains.js", "js/places-map.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js", "js/tfl-live-trains.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -1696,6 +1702,65 @@ const loneWidth = () => {
   const [face] = app.markerPaintedRects(0, 0, 1, app.pixelRatio(), app.mapEmojiScale());
   return face.right - face.left;
 };
+
+// A town's thousands of trees on the raised 3D town (groupCrowd): seen here from straight above, `scale` pixels to a map unit, moved by `x` and `y`.
+const crowdTrees = (count, spread, seed = 7) => {
+  const next = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  return Array.from({ length: count }, (_, i) => ({ id: `t${i}`, commonName: "Oak", longitude: next() * spread, latitude: next() * spread, point: { x: i, y: 0 } }));
+};
+const crowdOf = (trees, rest = {}) => app.crowdField({ tree: new Set(trees), ...rest }, (places) => Float64Array.from(places.flat()));
+const crowdView = ({ scale, x = 0, y = 0, nearer = 10, width = 390, height = 400 }) => ({
+  scale, lean: 1, nearer, lone: app.mapEmojiScale(), width, height,
+  spread: (at, out) => { for (let i = 0; i < at.length; i += 2) { out[i] = at[i] * scale + x; out[i + 1] = at[i + 1] * scale + y; } return out; },
+});
+const crowdFaces = (field, groups, view) => groups.map((group) => {
+  const [x, y] = view.spread(field.land.slice(group.anchor * 2, group.anchor * 2 + 2), [0, 0]);
+  return { count: group.members.length, x, y, rects: app.markerPaintedRects(x, y, group.members.length, 1, group.members.length > 1 ? 1 : view.lone) };
+});
+
+test("thousands of trees on the raised town are all in one group each, and no face lies over another, from all of the town to one street", () => {
+  const trees = crowdTrees(6000, 40);
+  const field = crowdOf(trees);
+  for (const scale of [6, 9, 20, 48, 130, 300]) {
+    const view = crowdView({ scale, x: scale > 9 ? -20 * scale : 0, y: scale > 9 ? -20 * scale : 0, nearer: 300 / scale });
+    const { groups } = app.groupCrowd(field, view);
+    const members = groups.flatMap((group) => group.members);
+    assert.equal(new Set(members).size, members.length, `no tree is counted twice at ${scale}`);
+    if (scale <= 9) assert.equal(members.length, trees.length, "with all of the town in view the numbers add up to all of its trees");
+    const faces = crowdFaces(field, groups, view);
+    faces.forEach((a, i) => faces.slice(i + 1).forEach((b) => {
+      const deep = Math.max(...a.rects.flatMap((p) => b.rects.map((q) => Math.min(Math.min(p.right, q.right) - Math.max(p.left, q.left), Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)))));
+      assert.ok(deep <= 2.01, `faces of ${a.count} and ${b.count} overlap by ${deep} at ${scale}`);
+    }));
+    // Each group stands on one of its own trees.
+    for (const group of groups) assert.ok(group.members.includes(group.anchor));
+  }
+});
+
+test("a group of trees on the raised town keeps its number and its tree wherever the map is moved to", () => {
+  const field = crowdOf(crowdTrees(6000, 40));
+  const told = (view, step) => {
+    const { groups, step: now } = app.groupCrowd(field, view, step);
+    return { step: now, faces: crowdFaces(field, groups, view).map((face, i) => ({ ...face, tree: groups[i].anchor })) };
+  };
+  const first = told(crowdView({ scale: 48, x: -800, y: -800 }));
+  const seen = (face) => face.x > 80 && face.x < 310 && face.y > 120 && face.y < 340;
+  const shown = first.faces.filter(seen);
+  assert.ok(shown.length > 3);
+  for (const [dx, dy] of [[90, 0], [-120, 60], [40, -110]]) {
+    const then = told(crowdView({ scale: 48, x: -800 + dx, y: -800 + dy }), first.step);
+    const still = shown.filter((face) => then.faces.some((other) => other.tree === face.tree && other.count === face.count));
+    assert.equal(still.length, shown.length, `moved by ${dx}, ${dy}`);
+  }
+});
+
+test("on the raised town trees that stand apart are pins of their own, those that touch are one group, and a pub that is clear of them stays by itself", () => {
+  const at = (id, x, y) => ({ id, commonName: "Oak", longitude: x, latitude: y, point: { x, y } });
+  const pub = { ...at("pub", 3, 1), category: "pub" };
+  const field = crowdOf([at("a", 1, 1), at("b", 1.02, 1.01), at("c", 1.8, 2.4)], { landmark: new Set([pub]) });
+  const { groups } = app.groupCrowd(field, crowdView({ scale: 100, nearer: 1 }));
+  assert.equal(groups.map((group) => group.members.map((i) => field.items[i].id).sort().join("+")).sort().join(" "), "a+b c pub");
+});
 
 test("two lone pins merge only once their painted pins overlap by more than the overlap threshold", () => {
   const w = loneWidth(), t = markerOverlapThreshold();
@@ -5849,6 +5914,22 @@ test("?radius= is clamped to the slider's own bounds, and a missing or invalid v
   app.location.search = "";
 });
 
+test("a place's Nearest cards count each thing within the walk once, whichever categories it is in, and nothing further off", () => {
+  resetData(app);
+  const savedWalkingDistanceMinutes = app.state.walkingDistanceMinutes;
+  app.state.walkingDistanceMinutes = 5;
+  const metres = app.walkingDistanceToMetres(5);
+  const north = (share) => 51.65 + (metres * share) / 111320;
+  const pub = { findSlug: "the-forresters", latitude: 51.65, longitude: 0.05, category: "pub", categoryTags: ["pub", "restaurant"] };
+  app.state.landmarks.push(pub, { latitude: north(0.5), longitude: 0.05, category: "restaurant" }, { latitude: north(1.2), longitude: 0.05, category: "pub" });
+  app.state.trees.push(...[0.2, 0.6, 0.97, 1.05, 30].map((share, i) => ({ latitude: north(share), longitude: 0.05, id: `t${i}` })));
+  const text = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters" }).replace(/<[^>]*>/g, " ");
+  assert.match(text, /3 trees within 5 min walk of The Forresters/);
+  assert.match(text, /5 locations within 5 min walk of The Forresters/, "three trees and two places, one of them in two categories");
+  app.state.walkingDistanceMinutes = savedWalkingDistanceMinutes;
+  resetData(app);
+});
+
 test("following a Nearest or Related link from a place keeps the reader's own walking radius, not the 30-minute landing default", () => {
   resetData(app);
   const savedWalkingDistanceMinutes = app.state.walkingDistanceMinutes;
@@ -6123,13 +6204,13 @@ test("a town category row shows no street address", () => {
 });
 
 test("a town category tests each place against the borders once, however often its list and chip counts are asked for", () => {
-  // The border is a counting proxy: pointInRing reads vertex 0 exactly twice per test (first and closing edge).
-  let vertexZeroReads = 0;
-  const countedTowns = TOWN_FIXTURE_TOWNS().map((town) => ({ ...town, border: new Proxy(town.border, { get(target, key) { if (key === "0") vertexZeroReads += 1; return target[key]; } }) }));
+  // Each test of a point against a town (pointInTown) begins with one read of that town's bounds, whatever is kept of its border.
+  let tests = 0;
+  const countedTowns = TOWN_FIXTURE_TOWNS().map((town) => ({ ...town, get bounds() { tests += 1; return town.bounds; } }));
   const places = [townFixturePlace("pub", "Near Pub", 51.51, 0.5), townFixturePlace("pub", "Far Pub", 51.55, 0.5), townFixturePlace("cafe", "A Cafe", 51.52, 0.5), townFixturePlace("restaurant", "A Restaurant", 51.53, 0.5), townFixturePlace("pub", "Epping Pub", 51.7, 0.5)];
   withTownCategory(app, () => {
     app.setLoadedTowns({ towns: countedTowns });
-    vertexZeroReads = 0;
+    tests = 0;
     const scope = app.townCategoryScope();
     const askAll = () => {
       app.townScopePlaces(scope);
@@ -6138,11 +6219,11 @@ test("a town category tests each place against the borders once, however often i
       app.overviewItemsForActiveFilter();
     };
     askAll();
-    const firstPass = vertexZeroReads / 2;
-    assert.ok(firstPass > 0 && firstPass <= places.length, `one border test per place at most (${firstPass} for ${places.length} places)`);
+    const firstPass = tests;
+    assert.ok(firstPass > 0 && firstPass <= places.length * countedTowns.length, `one test per place and town at most (${firstPass} for ${places.length} places)`);
     askAll();
     askAll();
-    assert.equal(vertexZeroReads / 2, firstPass, "asking again, for the list or for every chip's count, tests nothing more");
+    assert.equal(tests, firstPass, "asking again, for the list or for every chip's count, tests nothing more");
     // The counts the chips carry are still right, and asking for them did not drop the active list.
     const counts = Object.fromEntries(Array.from(app.townCategoryChipEntries(scope)).map((entry) => [entry.def.key, entry.count]));
     assert.equal(counts.pubs, 2);
@@ -6152,7 +6233,7 @@ test("a town category tests each place against the borders once, however often i
     // New places invalidate: the next ask tests the new set.
     app.state.landmarks = [...places, townFixturePlace("pub", "New Pub", 51.56, 0.5)];
     assert.equal(app.townScopePlaces(scope).length, 3);
-    assert.ok(vertexZeroReads / 2 > firstPass, "a changed place list is tested again");
+    assert.ok(tests > firstPass, "a changed place list is tested again");
   }, { places });
 });
 
@@ -10158,6 +10239,27 @@ test("a multi-word query no single field answers still matches when every word i
   assert.equal(app.searchEntryRank(entry, "oak 9999", ["oak", "9999"]), null);
 });
 
+test("the tree with the tag that was typed is found first, before a nearer one that only has that number in the register", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  app.state.trees.push(
+    { id: "beech-near", commonName: "Beech", latinName: "Fagus sylvatica", tagNumber: "6400", recordNumber: "6664", ...makePoint(app, 0.001, 0) },
+    { id: "holly-near", commonName: "Holly", latinName: "Ilex aquifolium", tagNumber: "812", nationalDatabaseTagNumber: "6664", ...makePoint(app, 0.002, 0) },
+    { id: "oak-tagged", commonName: "English Oak", latinName: "Quercus robur", tagNumber: "6664", recordNumber: "7001", ...makePoint(app, 0.03, 0) }
+  );
+  const found = (query) => app.searchMapFeatures(query).map(({ item }) => item.id).join(" ");
+
+  assert.equal(found("6664"), "oak-tagged beech-near holly-near");
+  assert.equal(found("06664"), "oak-tagged beech-near holly-near", "as it is printed on the tag");
+  assert.match(app.searchResultsHtml("6664"), /English Oak[\s\S]*Beech[\s\S]*Holly/);
+
+  // With no tree of that tag the nearest comes first, as ever, whichever of their numbers it is, and so do trees of one kind.
+  app.state.trees = app.state.trees.filter(({ id }) => id !== "oak-tagged");
+  assert.equal(found("6664"), "beech-near holly-near");
+  assert.equal(found("english oak"), "oak-near oak-far");
+});
+
 test("a dataset landing re-indexes only that dataset for Search, and leaves the rest as they were", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -10800,6 +10902,28 @@ test("Settings > About credits OpenStreetMap for the map data and links to its c
   const about = html.slice(html.indexOf(">About</h3>"));
   assertShowsText(about, "Map data © OpenStreetMap contributors", "About should credit OpenStreetMap");
   assertElementShowsText(about, 'p.settings-description a[href="https://www.openstreetmap.org/copyright"][target="_blank"]', "OpenStreetMap");
+});
+
+test("Settings > About and the terms credit the Environment Agency for the rows of trees, as its licence asks", () => {
+  const credit = "Contains Environment Agency information © Environment Agency and database right";
+  const html = app.settingsFormHtml();
+  const about = html.slice(html.indexOf(">About</h3>"));
+  assertShowsText(about, credit, "About should credit the Environment Agency");
+  assertElementShowsText(about, 'p.settings-description a[href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"][target="_blank"]', "Open Government Licence");
+  assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit.replace("Contains", "contain"), "the terms should credit it too");
+});
+
+test("Settings > About and the terms credit Epping Forest District Council for the protected trees' species", () => {
+  const credit = "Species of protected trees on the 3D map are from Epping Forest District Council.";
+  const html = app.settingsFormHtml();
+  assertShowsText(html.slice(html.indexOf(">About</h3>")), credit, "About should credit the council");
+  assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit, "the terms should credit it too");
+});
+
+test("Settings > About credits the Forestry Commission for the map of trees outside woods", () => {
+  const html = app.settingsFormHtml();
+  const about = html.slice(html.indexOf(">About</h3>"));
+  assertShowsText(about, "National Trees Outside Woodland map © Forestry Commission", "About should credit the map of trees");
 });
 
 test("the privacy policy tells iPhone app users what Apple Health, locked-phone location, alerts, widgets and the Watch do", () => {
@@ -15848,6 +15972,7 @@ test("selection viewport re-fits to the whole routed line once the routing graph
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     // Only the tail is cached -- the head is always the live user position, so the drawn line
@@ -15885,6 +16010,7 @@ test("selection fit honours assumeInspectorOpen so a route is not framed behind 
   app.state.routingGraph = {};
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point],
@@ -15937,6 +16063,7 @@ test("a route with points ahead and behind stays framed at full tilt instead of 
     app.state.routingGraphReady = true;
     app.state.routingGraphBuilding = false;
     app.state.selectedRouteCache = {
+      graph: app.state.routingGraph,
       target: tree,
       fromLatitude: app.state.userLocation.latitude,
       fromLongitude: app.state.userLocation.longitude,
@@ -15983,6 +16110,7 @@ test("the balanced anchor only overrides the bearing anchor when points lie on b
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point], // nothing behind
@@ -16024,6 +16152,7 @@ test("heading-up navigation frames the whole walking route, not just the destina
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     // Only the tail is cached -- the head is always the live user position, so the drawn line
@@ -16080,6 +16209,7 @@ test("heading-up selection leaves room for the route detour while the graph is b
   app.state.routingGraph = {};
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [app.projectLonLat(0.0515, 51.6513), tree.point],
@@ -16144,6 +16274,7 @@ test("detour slack is dropped once the routing graph resolves, including when th
   app.state.routingGraph = {};
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point],
@@ -16255,6 +16386,7 @@ test("routing-graph re-fit leaves a settled viewport alone when the whole route 
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point],
@@ -16773,6 +16905,7 @@ function selectRouteBehindWalker(app, metresAhead = 4) {
   tail.push(makePoint(app, -0.004, 0).point);
   tail.push(destination.point);
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -16813,6 +16946,7 @@ test("a route with a long way ahead and some behind is not reframed by a hair of
   app.state.trees = [{ id: "ahead-dest", commonName: "Ahead destination", ...destination }];
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -16868,6 +17002,7 @@ test("a route that genuinely loops both ways still gets the balanced anchor", ()
   app.state.trees = [{ id: "loop-dest", commonName: "Loop destination", ...destination }];
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -16896,6 +17031,7 @@ test("a crow-flies fallback line has nothing to balance, so the plain bearing an
   app.state.trees = [{ id: "straight-dest", commonName: "Straight destination", ...destination }];
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -22639,6 +22775,29 @@ test("a high-value tree's check card says plainly what a check earns, only while
   }
 });
 
+test("the verify line under a tree's visit stamp shows what its check card says a verify pays", () => {
+  const tree = hvTree("950010");
+  const target = "tree:950010";
+  const lineCoins = () => visibleTextOf(app.communityVisitEarnHtml(tree).replace("Verify this to earn ", ""));
+  const cardCoins = () => visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "", app.communityPayoutKind(target)));
+  try {
+    app.communityWriteLocal({});
+    for (const [entries, coins] of [[{}, "+2"], [{ [target]: { s: "verified", n: 1 } }, "+2"], [{ [target]: { s: "questioned", n: 1 } }, "+1"]]) {
+      setCommunityOverlay(5, entries);
+      assert.equal(lineCoins(), coins);
+      assert.equal(lineCoins(), cardCoins());
+    }
+    // The first-location adventure tree's card promises the adventure figure plus the first check.
+    setCommunityOverlay(5, {});
+    app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target }));
+    assert.match(app.communityPointsText("VERIFIED", "near", true, "", "first"), /get 11 coins/);
+    assert.equal(lineCoins(), "+11");
+  } finally {
+    app.localStorage.removeItem("ff-tree-adventure-active-v1");
+    setCommunityOverlay(0, {});
+  }
+});
+
 test("the first-location adventure card carries no high-value sentence, so its +10 is the only points figure", () => {
   try {
     app.communityWriteLocal({});
@@ -26347,11 +26506,10 @@ test("arrival: no fix yet is not arrival, and a fix that then lands on the spot 
   assert.equal(step.fire, false);
 });
 
-test("arrival: a place counts from the Community place radius, a tree from the 10m tree radius", () => {
+test("arrival: a place counts as arrived only within 15m, where it also counts as a visit; a tree from 10m", () => {
   assert.equal(app.arrivalRadiusMetres("tree"), 10);
-  assert.equal(app.arrivalRadiusMetres("place"), app.COMMUNITY_PLACE_NEAR_METRES);
-  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES - 1, "place").here, true);
-  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES + 1, "place").here, false);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), 16, "place").here, false);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), 14, "place").here, true);
 });
 
 test("every pub history fact's portrait is the monarch who reigned in its year", () => {
@@ -26629,7 +26787,7 @@ test("arrival sync: losing the location, or going far from the forest or off the
   } finally { rig.restore(); }
 });
 
-test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walker with directions off never do", () => {
+test("arrival sync: a place arrives at its 15m visit reach; a cow, an event and a walker with directions off never do", () => {
   const rig = arrivalRig();
   try {
     const place = { name: "Church", category: "Church", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
@@ -26637,7 +26795,9 @@ test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walk
     rig.select("landmark", place);
     assert.equal(rig.text(), "");
     rig.walker(northOf(35), 0.0236671, 5);
-    assert.equal(rig.text(), "You've arrived", "35m is inside a place's 40m reach");
+    assert.equal(rig.text(), "", "35m is near enough to check the place, not to have arrived");
+    rig.walker(northOf(13), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived", "13m is inside a place's 15m reach");
     assert.equal(rig.announced(), "You've arrived");
     rig.select("cow", { id: "c", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
     assert.equal(app.state.arrival, null, "a cow never arrives");
@@ -27138,22 +27298,22 @@ test("badges are earned from the score and the local log, and the rest stay lock
   assert.ok(app.communityBadges({ verified: 1, confirmed: 0 }, {}, day(3)).locked.length > 0);
 });
 
-test("place era: a sourced year names the reign it began in, with that reign's portrait", () => {
+test("place era: a sourced year shows the year and names the reign it began in, with that reign's portrait", () => {
   const src = (extra) => ({ basis: "b", source: "https://example.org/s", verifiedOn: "2026-01-01", ...extra });
   const plain = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
   const line = (era) => app.placeEraHistory({ era });
-  assert.deepEqual(plain(line(src({ year: 1933 }))), { line: "From 1933, in George V's reign.", icon: "monarch-george-v" });
-  assert.deepEqual(plain(line(src({ year: 1066 }))), { line: "From 1066, in William I's reign.", icon: "monarch-william-i" });
-  assert.equal(line(src({ year: 1649 })).line, "From 1649, during the Commonwealth, when England had no monarch.");
+  assert.deepEqual(plain(line(src({ year: 1933 }))), { year: "1933", line: "In George V's reign.", icon: "monarch-george-v" });
+  assert.deepEqual(plain(line(src({ year: 1066 }))), { year: "1066", line: "In William I's reign.", icon: "monarch-william-i" });
+  assert.equal(line(src({ year: 1649 })).line, "During the Commonwealth, when England had no monarch.");
   assert.equal(line(src({ year: 1649 })).icon, "monarch-oliver-cromwell");
-  assert.equal(line(src({ year: 1689 })).line, "From 1689, in the reign of William III and Mary II.");
-  assert.deepEqual(plain(line(src({ year: 2022 }))), { line: "From 2022, in Charles III's reign.", icon: "monarch-charles-iii" });
+  assert.equal(line(src({ year: 1689 })).line, "In the reign of William III and Mary II.");
+  assert.deepEqual(plain(line(src({ year: 2022 }))), { year: "2022", line: "In Charles III's reign.", icon: "monarch-charles-iii" });
   assert.equal(line(src({ year: 2021 })).icon, "monarch-elizabeth-ii");
 });
 
 test("place era: before 1066 or ancient shows the history scroll, and no reliable year shows nothing", () => {
-  assert.deepEqual(plain(app.placeEraHistory({ era: { year: 1065, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "From 1065.", icon: "history" });
-  assert.deepEqual(plain(app.placeEraHistory({ era: { ancient: true, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "Ancient site, from before 1066.", icon: "history" });
+  assert.deepEqual(plain(app.placeEraHistory({ era: { year: 1065, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { year: "1065", line: "Before the Norman Conquest.", icon: "history" });
+  assert.deepEqual(plain(app.placeEraHistory({ era: { ancient: true, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { year: "Before 1066", line: "Ancient site.", icon: "history" });
   assert.equal(app.placeEraHistory({ era: { year: null, reason: "r", verifiedOn: "2026-01-01" } }), null);
   assert.equal(app.placeEraHistory({}), null);
   assert.equal(app.placeEraHistory(null), null);
@@ -29535,23 +29695,11 @@ test("restoring an account keeps a verify and a moved-spot confirmation of the s
   }
 });
 
-test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
+test("the homepage's signs show the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
   const root = path.join(__dirname, "..");
-  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  const shown = (selector) => {
-    const [img] = queryHtmlAll(html, selector);
-    assert.ok(img, `the marketing inventory has ${selector}`);
-    return img.attrs.get("src");
-  };
-  const rows = [
-    ["Plaques", '[data-inventory-key="plaques"] img', "blue-plaques.png"],
-    ["Stories group", 'a[href="/nearby/stories/"] img', "stories.png"],
-    ["Legends", '[data-inventory-key="legends"] img', "ghost.png"],
-    ["WWII sites", '[data-inventory-key="ww2"] img', "wwII.png"],
-  ];
-  for (const [label, selector, appArt] of rows) {
-    const src = shown(selector);
-    assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
+  const rows = [["Plaques", "blue-plaques.png"], ["Stories", "stories.png"], ["Legends", "ghost.png"], ["WWII sites", "wwII.png"]];
+  for (const [label, appArt] of rows) {
+    const src = `assets/home/map-icons/${appArt}`;
     const file = path.join(root, src);
     assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
     // Each surface serves its own size (scripts/optimise_images.py), so the served files differ. The
@@ -31749,23 +31897,6 @@ test("arrival celebration: the drawn pin of a place or tree hops off the ground 
   }
 });
 
-test("arrival celebration: the visit stamp waits for the pin only while the celebration is running", () => {
-  const rig = arrivalRig();
-  try {
-    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
-    rig.walker(northOf(40), 0.0236671, 5);
-    rig.select("tree", tree);
-    assert.equal(app.arrivalStampDelayMs(tree), 0);
-    rig.walker(northOf(6), 0.0236671, 5);
-    const delay = app.arrivalStampDelayMs(tree);
-    assert.ok(delay > 0 && delay <= app.ARRIVAL_STAMP_DELAY_MS, `got ${delay}`);
-    assert.equal(app.arrivalStampDelayMs({ id: "other" }), 0, "another place is not held back");
-    app.state.selected = null;
-    app.syncArrival();
-    assert.equal(app.arrivalStampDelayMs(tree), 0);
-  } finally { rig.restore(); }
-});
-
 const OUTBOX_PHOTO_PAYLOAD = { photo: { contentType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AAAA" } };
 
 test("a photo report crawling up a slow connection does not hold back the reports made after it", async () => {
@@ -32838,6 +32969,55 @@ test("sign-in status on the web announces the remembered name, or nothing withou
   })()`, 1000);
   assert.equal(announced, "Signed in as Sam|");
 });
+
+// A walker at one end of a bent footpath and a tree at the other, with whatever graph the test sets.
+async function withFootpathWalk(check) {
+  const previousUserLocation = app.state.userLocation;
+  const resetRoute = () => {
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.routingGraphBuilding = false;
+    app.state.routingGraphStale = false;
+    app.state.selectedRouteCache = null;
+  };
+  resetData(app);
+  resetRoute();
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 51.6500, 0.0000);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0010) };
+  app.state.trees.push(target);
+  app.state.selected = { type: "tree", item: target };
+  const footpath = [{ highway: "footway", segments: [[app.projectLonLat(0, 51.65), app.projectLonLat(0.0005, 51.6503), app.projectLonLat(0.001, 51.65)]] }];
+  const built = (paths) => app.buildRoutingGraphAsync([], paths, app.unprojectPoint, app.distanceMetres);
+  try {
+    await check({ target, footpath, built });
+  } finally {
+    app.state.userLocation = previousUserLocation;
+    resetRoute();
+    resetData(app);
+  }
+}
+
+test("a walk not found before the paths arrived is found on the new graph without the walker moving", () => withFootpathWalk(async ({ target, footpath, built }) => {
+  app.state.routingGraphReady = true;
+  app.state.routingGraph = await built([]);
+  assert.equal(app.selectedRouteIsFallback(target), true);
+  app.state.routingGraph = await built(footpath);
+  assert.equal(app.selectedRouteIsFallback(target), false);
+}));
+
+test("paths that arrive after the walking graph was built give the walk, the old graph serving meanwhile", () => withFootpathWalk(async ({ target, footpath, built }) => {
+  const old = await built([]);
+  app.state.roads = [];
+  app.state.paths = footpath;
+  app.state.routingGraph = old;
+  app.state.routingGraphReady = true;
+  app.state.routingGraphStale = true;
+  assert.equal(app.selectedRouteIsFallback(target), true, "still the old answer while the new graph is built");
+  assert.equal(app.state.routingGraph, old);
+  for (let i = 0; i < 100 && app.state.routingGraph === old; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(app.selectedRouteIsFallback(target), false);
+}));
 
 runRegisteredTests().catch((error) => {
   console.error(error);

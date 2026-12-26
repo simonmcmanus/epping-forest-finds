@@ -1,0 +1,251 @@
+/* The real buses, drawn: nothing unless there are live buses to show, and no line of any route until one is picked
+   (map.js). The picked bus is larger, with a ring round it, and the way it has still to go is drawn bold along its streets.
+   Each town has its own stretches of that line, which rise and sink with its land. */
+import * as T from 'three';
+import { FADE, ROUTES, ahead, behind, busAt, busTargets, crossing, drive, picking, steer } from './buses.js';
+import { BED, RED, SLOPE } from './constants.js';
+import { fading } from './ends.js';
+import { clamp, cnv, lerp, texture } from './util.js';
+
+/* length, width and height of a bus, in map units, before `big` (stature.js) */
+const L = 1.9,
+  WIDE = 0.72,
+  H = 0.9;
+/* more than the ten routes ever have out at once */
+const MOST = 400;
+const DAY = 0.42;
+/* how much larger the picked bus is */
+const PICKED = 1.4;
+const FLAT = new T.Matrix4().set(1, SLOPE[0], 0, 0, 0, 0, 0, 0, 0, SLOPE[1], 1, 0, 0, 0, 0, 1);
+
+/* a side, an end or the roof: red, with its windows */
+function paint(kind, lit) {
+  const c = cnv(256, 128);
+  const g = c.getContext('2d');
+  const fill = (x, y, w, h, f, r = 0) => {
+    g.fillStyle = f;
+    g.beginPath();
+    g.roundRect(x, y, w, h, r);
+    g.fill();
+  };
+  fill(0, 0, 256, 128, lit ? '#000' : RED);
+  const glass = lit ? '#f6d694' : '#182635';
+  if (kind === 'side') {
+    for (let x = 12; x < 240; x += 48) {
+      fill(x, 16, 38, 32, glass, 6);
+      fill(x, 68, 38, 32, glass, 6);
+    }
+  } else if (kind === 'end') {
+    fill(24, 14, 208, 36, glass, 10);
+    fill(24, 66, 208, 36, glass, 10);
+  } else if (!lit) fill(20, 20, 216, 88, '#b51813', 18);
+  return c;
+}
+
+export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
+  const faces = Object.fromEntries(
+    ['side', 'end', 'roof'].map((kind) => [kind, new T.MeshPhongMaterial({ shininess: 50, specular: 0x50555c, map: texture(paint(kind), aniso), emissiveMap: texture(paint(kind, true), aniso) })]),
+  );
+  /* right, left, top, bottom, front, back */
+  const body = new T.BoxGeometry(WIDE, H, L).translate(0, H / 2, 0);
+  const cars = new T.InstancedMesh(body, [faces.side, faces.side, faces.roof, faces.roof, faces.end, faces.end], MOST);
+  const shade = new T.InstancedMesh(body, new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), MOST);
+  shade.renderOrder = 2;
+  /* each fades as it crosses the edge of the land (buses.js) */
+  const there = fading(MOST, [body], [...Object.values(faces), shade.material]);
+  for (const m of [cars, shade]) {
+    m.frustumCulled = m.visible = false;
+    m.count = 0;
+    scene.add(m);
+  }
+
+  /* the lines are ribbons, widened in the shader so that it keeps a few pixels from far off and a lane's width from near */
+  const half = { value: 0.1 };
+  const widened = (material, times) => {
+    const halfWidth = { value: 0.1 };
+    Object.assign(material, { side: T.DoubleSide, polygonOffset: true });
+    material.onBeforeCompile = (s) => {
+      s.uniforms.halfWidth = halfWidth;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float halfWidth;attribute vec2 side;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz+=side*halfWidth;');
+    };
+    material.userData.widen = () => (halfWidth.value = half.value * times);
+    return material;
+  };
+  const offset = (material, by) => Object.assign(material, { polygonOffsetFactor: by, polygonOffsetUnits: by });
+  /* the picked bus's way: red over a soft white, unlit, so that it reads on the land at night too */
+  const soft = new T.Color(RED).lerp(new T.Color('#fff'), 0.85);
+  const under = offset(widened(new T.MeshBasicMaterial({ color: soft }), 2.6), -6);
+  const bold = offset(widened(new T.MeshBasicMaterial({ color: RED }), 1.5), -10);
+  /* the triangles along these lines, each a list of [x, y] */
+  function strip(lines) {
+    const position = [];
+    const side = [];
+    const normal = [];
+    for (const points of lines)
+      for (let i = 1; i < points.length; i++) {
+        const [ax, ay] = points[i - 1];
+        const [bx, by] = points[i];
+        const l = Math.hypot(bx - ax, by - ay);
+        if (!l) continue;
+        const [nx, ny] = [(by - ay) / l, (ax - bx) / l];
+        /* a little past each end, so that the corners close */
+        const [ex, ey] = [(bx - ax) / l, (by - ay) / l];
+        const corner = (x, y, k, on) => {
+          position.push(x, 0, y);
+          side.push(nx * k + ex * on * 0.6, ny * k + ey * on * 0.6);
+          normal.push(0, 1, 0);
+        };
+        corner(ax, ay, 1, -1);
+        corner(bx, by, 1, 1);
+        corner(ax, ay, -1, -1);
+        corner(bx, by, 1, 1);
+        corner(bx, by, -1, 1);
+        corner(ax, ay, -1, -1);
+      }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(normal, 3));
+    g.setAttribute('side', new T.Float32BufferAttribute(side, 2));
+    return g;
+  }
+  const laid = (town, geometry, material, height) => {
+    const mesh = new T.Mesh(geometry, material);
+    mesh.frustumCulled = mesh.visible = false;
+    mesh.position.y = height;
+    groups[town.i].add(mesh);
+    return mesh;
+  };
+  const stretches = (ways, slug) => ways.filter((piece) => piece.town === slug).map((piece) => piece.points);
+  const ways = W.towns.map((t) => {
+    const g = new T.BufferGeometry();
+    return [laid(t, g, under, 0.045), laid(t, g, bold, 0.055)];
+  });
+  const ring = new T.Mesh(new T.RingGeometry(1.5, 2.3, 48).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: soft, polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -12 }));
+  ring.visible = false;
+  scene.add(ring);
+  let picked = null;
+  /* what the way is drawn for now: it is made again as the bus goes on */
+  let drawn = '';
+  function chosen(bus) {
+    const key = bus ? `${ROUTES.indexOf(bus.route)}:${Math.round(bus.d * 5)}` : '';
+    if (key === drawn) return;
+    drawn = key;
+    const rest = bus ? ahead(bus.route, bus.d) : [];
+    ways.forEach((pair, i) => {
+      const g = strip(stretches(rest, W.towns[i].slug));
+      pair[0].geometry.dispose();
+      for (const mesh of pair) mesh.geometry = g;
+      pair[0].userData.laid = g.attributes.position.count > 0;
+    });
+  }
+
+  const fleet = new Map();
+  const towns = new Map(W.towns.map((t) => [t.slug, t]));
+  const shown = [];
+  const at = new T.Matrix4();
+  const lay = new T.Matrix4();
+  const spin = new T.Quaternion();
+  const spot = new T.Vector3();
+  const size = new T.Vector3();
+  const up = new T.Vector3(0, 1, 0);
+
+  /* the app says where a picked bus's place comes from while there is one to see (js/places-map.js) */
+  let told = false;
+  function tell() {
+    const there = fleet.has(picked);
+    if (there === told) return;
+    told = there;
+    document.dispatchEvent(new CustomEvent('places-bus-pick', { detail: there }));
+  }
+
+  /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
+     line is drawn (both stature.js), `ppu` how many pixels a map unit takes, `stations` the station buildings as they stand
+     (`behind`, buses.js) */
+  function place(grown, stands, big, wide, ppu, stations) {
+    half.value = clamp(1.2 / ppu, 0.03, 0.16);
+    for (const m of [under, bold]) m.userData.widen();
+    const whole = (i) => grown > 0.99 && stands(W.towns[i]) > 0.99;
+    tell();
+    chosen(fleet.get(picked));
+    ways.forEach((pair, i) => pair.forEach((mesh) => (mesh.visible = !!pair[0].userData.laid && whole(i))));
+    ring.visible = false;
+    let n = 0;
+    shown.length = 0;
+    for (const [key, bus] of fleet) {
+      const found = crossing(bus.route, bus.d, L * big, (slug) => stands(towns.get(slug)));
+      const p = found?.at;
+      const town = p && towns.get(p[4]);
+      const z = town ? grown * stands(town) : 0;
+      if (!z || n === MOST) continue;
+      const [x, y, dx, dy] = p;
+      /* on the left of the road, as buses here drive */
+      const out = 0.5 * WIDE * big * wide;
+      const large = z * big * (key === picked ? PICKED : 1);
+      /* one that is fading shrinks away where it is going */
+      const shrunk = large * (bus.fading === undefined ? 1 : bus.fading / FADE);
+      let road = [x + dy * out, y - dx * out];
+      /* how far it reaches from its middle, one way and the one square to it: it lies along [dx, dy] */
+      const reach = ([u, v]) => ((Math.abs(dx * u + dy * v) * L + Math.abs(dy * u - dx * v) * WIDE) * large) / 2;
+      for (const station of stations) road = behind(road, station, [reach(station.off), reach([-station.off[1], station.off[0]])]);
+      spot.set(road[0], heightOf(town) + BED * 0.5, road[1]);
+      spin.setFromAxisAngle(up, Math.atan2(dx, dy));
+      at.compose(spot, spin, size.setScalar(shrunk));
+      if (key === picked) {
+        ring.visible = true;
+        ring.position.copy(spot);
+        ring.scale.setScalar(shrunk);
+      }
+      there.setX(n, found.there);
+      cars.setMatrixAt(n, at);
+      at.setPosition(0, 0, 0);
+      lay.multiplyMatrices(FLAT, at).setPosition(spot.x, spot.y - 0.02, spot.z);
+      shade.setMatrixAt(n, lay);
+      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, middle: (H * shrunk) / 2 });
+      n++;
+    }
+    there.needsUpdate = true;
+    for (const m of [cars, shade]) {
+      m.count = n;
+      m.visible = n > 0;
+      m.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  return {
+    /* a picked bus that TfL drops is picked until it has faded. With reduced motion nothing drives the buses (map.js), and
+       a dropped one goes at once */
+    steer(list) {
+      steer(fleet, busTargets(list));
+      if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) for (const [key, bus] of fleet) if (bus.fading) fleet.delete(key);
+      if (!fleet.has(picked)) picked = null;
+      tell();
+    },
+    drive(dt) {
+      drive(fleet, dt);
+      if (!fleet.has(picked)) picked = null;
+      tell();
+    },
+    place,
+    /* the bus within `reach` pixels of a point of the screen, or null; `screen(x, y, z)` is where a point of the scene is */
+    at: (x, y, reach, screen) => busAt(shown.map((b) => ({ key: b.key, at: screen(b.x, b.y + b.middle, b.z) })), x, y, reach),
+    /* a tap on the bus `key`, or on none (null) */
+    pick(key) {
+      picked = picking(picked, key);
+      tell();
+    },
+    get picked() {
+      return picked;
+    },
+    /* the windows shine at night, as the trains' do (trains.js) */
+    light() {
+      const n = night.value;
+      for (const m of Object.values(faces)) m.emissive.setRGB(lerp(DAY * 0.3, 1.1, n), lerp(DAY * 0.3, 1, n), lerp(DAY * 0.3, 0.72, n));
+    },
+    get running() {
+      return shown;
+    },
+    textures: Object.values(faces).flatMap((m) => [m.map, m.emissiveMap]),
+  };
+}

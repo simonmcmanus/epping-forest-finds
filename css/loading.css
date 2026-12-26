@@ -156,6 +156,24 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   visibility: hidden;
 }
 
+/* The forest of /places/, and a visit that begins at a town's page in 3D: the card waits until that has come up and stood for a
+   moment (placesMapCards, js/places-map.js). On a phone it is below, over the panel, not over the land; so it is while a town
+   is being chosen on the 2D map. */
+body[data-raised-town="coming"] .consent-banner:not(#bootFailed) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  body:is([data-raised-town], .town-choosing) .consent-banner:not(#bootFailed) {
+    --over-bar: calc(var(--nav-bar-h) + var(--safe-bottom) + var(--space-5));
+    top: auto;
+    bottom: var(--over-bar);
+    max-height: calc(100dvh - var(--over-bar) - var(--safe-top) - var(--space-3));
+  }
+}
+
 .consent-banner.fading-out {
   opacity: 0;
   pointer-events: none;

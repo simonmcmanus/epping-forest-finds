@@ -429,18 +429,24 @@ test.describe("town sheet header while Nearby is still finding places", () => {
   // page.route() does not see requests made by the service worker, so keep it out of the way: once it controls the
   // page the held places file is fetched around the route, the list fills in and the loading placeholder is gone.
   test.use({ serviceWorkers: "block" });
-  for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) {
-    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
+  // The app's own shell at the town's address (the iPhone app, or a phone with no signal) puts a placeholder list up; the page as the web
+  // serves it has its list already, and that stays.
+  const WAYS = [["on the placeholder list", true, ".nearby-skel-list"], ["on the list that was served", false, ".nearest-list:not(.nearby-skel-list) > li"]];
+  for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) for (const [way, shell, list] of WAYS) {
+    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${way}, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
-      // The places file is held back, so Nearby keeps its placeholder list (and the rail's skeleton) up.
+      // The places file is held back, so Nearby keeps the list it has (and the placeholder's rail) up.
       await skipOnboarding(page);
       await mockCowApi(page);
+      if (shell) await page.route("**/places/loughton/nearby/", async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) }));
       let release;
       const held = new Promise((resolve) => { release = resolve; });
       await page.route("**/data/local-landmarks-food.geojson", async (route) => { await held; await route.continue().catch(() => {}); });
       await page.goto("/places/loughton/nearby/");
       await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
-      await expect(page.locator("#inspectorBody .nearby-skel-list")).toBeVisible({ timeout: 15000 });
+      await expect(page.locator(`#inspectorBody ${list}`).first()).toBeVisible({ timeout: 15000 });
+      await page.waitForFunction(() => typeof state === "object" && Boolean(loadedTowns()));
+      await expect(page.locator(".nearby-skel-list")).toHaveCount(shell ? 1 : 0);
       // Whatever the list is doing, the one line under the name is the tagline, and it ends inside the header, clear of the rail's top edge.
       const report = await page.evaluate(() => {
         const title = document.getElementById("inspectorTitle").getBoundingClientRect();
@@ -1021,11 +1027,12 @@ test.describe("town page tabs", () => {
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
 
-  test("the town page animates in once: the crest swing and tab strip on first load, the walk cards on the first Walks tab, never on a later tab change", async ({ page }) => {
+  test("the town page animates in once: the crest swing and tab strip when the town is first opened, the walk cards on the first Walks tab, never on a later tab change", async ({ page }) => {
     const animationOf = (selector) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName);
     await page.emulateMedia({ reducedMotion: "no-preference" }); // the suite runs with reduced motion on; this test is about the motion
     await page.addInitScript(() => { window.__played = []; document.addEventListener("animationend", (event) => window.__played.push(event.animationName), true); });
-    await open(page, "/places/loughton/");
+    await open(page, "/places/");
+    await page.locator('#inspectorBody [data-forest-town="loughton"]').first().click();
     // The first visit of a session swings the crest, in place of the sign's fade-in.
     const headerEntrances = () => page.evaluate(() => window.__played.filter((name) => /^town-(sign-in|tabs-in|crest-swing)$/.test(name)).sort());
     await expect.poll(headerEntrances).toEqual(["town-crest-swing", "town-tabs-in"]);

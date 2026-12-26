@@ -132,12 +132,13 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 
 ## Marketing and app surfaces
 
-- `index.html` (marketing homepage, `/`) and `assets/home/**` are a separate surface from the app (`app.html`, `js/**`, `css/**`). Marketing must not import app CSS/JS or reference app icons at runtime; small brand assets are independent copies in `assets/home/`.
+- `index.html` (marketing homepage, `/`) and `assets/home/**` are a separate surface from the app (`app.html`, `js/**`, `css/**`). Marketing must not import app CSS/JS or reference app icons at runtime; small brand assets are independent copies in `assets/home/`. One approved exception, the homepage's 3D forest (`/data/places-map/**` and `assets/home/forest-3d.js`), is set out in `spec/spec-marketing.md` §5.
 - `/`, `/app`, `/reports/`, `/terms.html`, and `/api/subscribe` are the integration contract between the two surfaces.
 - `assets/home/**` is outside the app cache and the app-release workflow's watched paths — marketing-only edits need no app cache/version bump; app changes retain the cache-release rules below.
 
 ## Project Structure
-- `index.html` — the public marketing homepage at `/`. Static content, its own `assets/home/` styles, scripts and images, no app code
+- `index.html` — the public marketing homepage at `/`. Static content, its own `assets/home/` styles, scripts and images, no app code (bar the 3D forest exception above)
+- `assets/home/story.js`, `story.css` — the homepage's scroll story; `forest-3d.js` is its built 3D bundle (never edited by hand); `scripts/build-home-story.js` writes the story's figures and files (`spec/spec-marketing.md` §4, §5)
 - `app.html` — the map application, served at `/app`. Markup only: head tags, DOM skeleton, and the `<script src>` list. No logic, no inline `<script>` body
 - `netlify/edge-functions/alpha-gate.js` — closed alpha gate on `/app` (see `spec/spec-alpha-access.md`)
 - `netlify/edge-functions/native-cors.js` — CORS on `/api/*` for the native app's two WebView origins only (see `spec/spec-native.md`)
@@ -166,6 +167,12 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/walks.js` — the walks the app has loaded (`data/walks.json`), their ordering by start distance, stop and place matching, and the walk card, thumbnail and progress-ring markup, and what the card entrance adds to a route (`prepareWalkRoute`); otherwise pure. A walk's drawn line is `walkRoutePieces` (the route split at `routeGaps`): a leg with no walkable route is a gap, never a straight line, and a walk with no route draws no line. `scripts/compute-walk-routes.js` writes `route`, `routeGaps` and `km` and refuses connectors across buildings (`makeConnectorBlocked`). Loaded after `towns.js`
 - `js/walk-progress.js` — the device-only walk progress store (`ff-walk-progress-v1`): `markStopReached`, `markWalkComplete`, `progressFor`, `resetWalk`; pure over an injectable storage. Loaded after `walks.js`
 - `js/town-sheet.js` — the town sheet's context and header markup (`townSheetContext`, the `townSheet*Html` helpers) and the town picker, the towns map (`openTownPicker`, `dismissTownPicker`, `closeTownPicker`, `chooseTown`); its document and history listeners are registered by `app.js` (`wireTownPickerEvents`). Loaded before `app.js`
+- `js/places-town-still.js` — a blocking `<head>` script: the still picture of a town, up from the first paint of its page where the 3D map is going to be used, with the numbers of those pictures and the check of what the device can draw, which `js/places-map.js` takes over (spec-data-rendering.md "A town from the page's first paint")
+- `js/places-map.js` — the 3D Places map's app side (spec-data-rendering.md "3D Places map"): whether to use it, loading `js/places-map-3d.js` (the generated engine bundle), which screen it shows on, the 2D map's part (no painting while covered, a category's pins on the raised town, pins hidden under monuments, taps on a town's map), Places' own sheet on a phone (the peek), and the still pictures that stand in for the forest until it is ready, flat before the opening and standing otherwise (`scripts/render-places-map-stills.js` draws them and writes their numbers there, those of the towns in `js/places-town-still.js`). Loaded before `app.js`; runs nothing until the app draws
+- `js/tfl-live-trains.js` — real Central line trains for the 3D Places map: asks TfL while it is on screen (spec-data-rendering.md "3D Places map"). Loaded before `places-map.js`; does nothing until started. The homepage's bundle has it built in (`places-map/src/story/story.js`, `asks`)
+- `js/town-trains.js` — "Next Central line trains" on a town page, fed by the trains' poller through `js/places-map.js` (spec-data-rendering.md "Next trains on a town page"). Loaded before `places-map.js`; `app.js` wires it to the panel
+- `js/tfl-live-buses.js` — the same for buses on ten TfL routes, with the trains' poller; loaded after `tfl-live-trains.js`
+- `js/tfl-sample-arrivals.js` — made-up trains and buses for those pollers on preview deploys opened with `?sample=live`; does nothing on any other host. Loaded before `places-map.js`
 - `js/town-entrance.js` — the once-per-session town entrances: the towns map boundary and swinging crests, the town header crest swing and the About count-up; any input finishes them. Pure pose maths, unit-tested by `test/town-entrance.test.js`. Loaded before `app.js`
 - `js/walk-screen.js` — the walk screen (`walkScreen`, `walkScreenHtml`, `renderWalkScreen`, `openWalk`): stop and checkpoint actions, checkpoint loading, walk map framing and its click handling. Loaded before `app.js`
 - `js/walk-recording.js` — recording a walk for Apple Health on the walk screen (the record button, the Recording row, the "Walk recorded" card and their actions), empty without `Native.walkRecorder`. Loaded before `walk-screen.js`; `app.js` calls `wireWalkRecording()`
@@ -186,7 +193,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (the leaf pop and the treasure coin, then the count-up); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
 - `js/sunset.js` — the Nearby sunset line: `sunsetTime` (standard solar calculation for the Forest centre) and `sunsetLineText`; pure. Loaded after `arrival.js`, before `adventure.js`
 - `js/badge-moment.js` — the new-badge and rank-up card: the pure `badgeMomentStep` decision, the per-account record of what was celebrated, the modal card, share and confetti (its own burst plan, in the points HUD's piece look). Loaded after `points-hud.js`, before `app.js`
-- `js/christmas-robin.js` — the Christmas robin on the Nearby panel: the 24 December to 5 January season, the button and artwork, the one-off snow (`syncChristmasRobin`). Loaded before `app.js`
+- `js/christmas-robin.js` — the Christmas robin on the Nearby and Places panels: the 24 December to 5 January season, the button and artwork, the one-off snow (`syncChristmasRobin`). Loaded before `app.js`
 - `js/loader.js` — data fetching, parallel fetch, normalisation triggers
 - `js/routing.js` — walkable road/path graph builder and pathfinding for the selected-route line (pure, no state/DOM access)
 - `js/normalize.js` — data normalisation utilities

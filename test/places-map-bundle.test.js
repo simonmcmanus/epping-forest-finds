@@ -1,0 +1,190 @@
+"use strict";
+// The 3D Places map ships as one generated file. These check the shipped product hangs together: the committed file is
+// what the sources build, the pictures it asks for are there, and every town the app lists has land on it.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.join(__dirname, "..");
+const { bundle, engine, layout, OUTPUT, HOME_OUTPUT } = require("../scripts/build-places-map.js");
+
+test("the committed 3D Places map is what its sources and the towns data build", async () => {
+  assert.ok(fs.readFileSync(OUTPUT, "utf8") === (await bundle()), "out of date: run npm run build:places-map and commit js/places-map-3d.js");
+});
+
+test("the homepage's committed copy of the map is what the same sources build", async () => {
+  assert.ok(fs.readFileSync(HOME_OUTPUT, "utf8") === (await bundle({ home: true })), "out of date: run npm run build:places-map and commit assets/home/forest-3d.js");
+});
+
+test("only the homepage's copy of the map can tell the story, so the app carries none of it", () => {
+  const story = (file, name) => {
+    const context = vm.createContext({ console });
+    vm.runInContext(`${fs.readFileSync(file, "utf8")};globalThis.api = ${name};`, context);
+    return [...context.api.STORY];
+  };
+  assert.deepEqual(story(OUTPUT, "PlacesMap3d"), []);
+  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "way", "far", "tag", "point", "streets", "asks"]);
+});
+
+test("every picture the 3D Places map loads is served, and none is left over", () => {
+  const context = vm.createContext({ console });
+  vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground"].includes(file) && !/^(still|towns|waking)/.test(file)).sort());
+  // The trees over the still picture while it is on its way, which the app itself shows.
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/waking")).sort(), ["dark.webp", "light.webp"]);
+});
+
+test("the app has a still picture of the forest, standing and as flat land, for each kind of screen in each theme, with every town in its place", () => {
+  const context = vm.createContext({ console });
+  vm.runInContext(`${fs.readFileSync(path.join(ROOT, "js/places-town-still.js"), "utf8")}\n${fs.readFileSync(path.join(ROOT, "js/places-map.js"), "utf8")};globalThis.stills = PLACES_MAP_STILLS;`, context);
+  const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug).sort();
+  const all = ["forest", "land"].flatMap((of) => ["phone", "wide", "tall"].map((kind) => [`${of}-${kind}`, context.stills[of][kind]]));
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/still")).filter((name) => !name.startsWith("town-")).sort(), all.flatMap(([name]) => [`${name}-dark.webp`, `${name}-light.webp`]).sort());
+  for (const [name, still] of all) {
+    assert.deepEqual(Object.keys(still.towns).sort(), towns, `${name}: run npm run picture:places-map`);
+    for (const theme of ["light", "dark"]) assert.ok(still[theme].seed.length < 1000, `${name} ${theme}: ${still[theme].seed.length} characters of seed`);
+  }
+});
+
+test("the app has a still picture of every town raised by itself, for a phone and a wider screen, by day and at night, with the town inside it", () => {
+  const context = vm.createContext({ console });
+  vm.runInContext(`${fs.readFileSync(path.join(ROOT, "js/places-town-still.js"), "utf8")}\n${fs.readFileSync(path.join(ROOT, "js/places-map.js"), "utf8")};globalThis.stills = PLACES_MAP_STILLS;`, context);
+  const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug).sort();
+  assert.deepEqual(Object.keys(context.stills.town).sort(), towns, "run npm run picture:places-map -- town");
+  const names = towns.flatMap((slug) => ["phone", "wide"].flatMap((kind) => ["light", "dark"].map((theme) => `town-${slug}-${kind}-${theme}.webp`)));
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/still")).filter((name) => name.startsWith("town-")).sort(), names.sort());
+  const bright = (tone) => [1, 3, 5].reduce((sum, i) => sum + parseInt(tone.slice(i, i + 2), 16), 0) / 3;
+  for (const slug of towns) for (const kind of ["phone", "wide"]) {
+    const [w, h, left, top, right, bottom, land, day, night] = context.stills.town[slug][kind];
+    // Open country is all round it, so there is no edge to be seen.
+    assert.ok(left > w * 0.05 && right < w * 0.95 && top > h * 0.05 && bottom < h * 0.95 && land >= top && land < bottom, `${slug} ${kind} lies inside its picture`);
+    // The tone round it is that country's: a picture that ran off the screen it was drawn on would have a darker one.
+    assert.ok(bright(day) > 200 && bright(night) > 45 && bright(night) < 100, `${slug} ${kind}: ${day} and ${night}`);
+  }
+});
+
+test("every town the app lists has land on the 3D Places map", () => {
+  const context = vm.createContext({ console });
+  vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
+  const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug);
+  assert.deepEqual([...context.api.landed()].sort(), towns.sort());
+});
+
+test("a landmark is on the map once both its pictures are there and left out until then, and each opens a page the app has", async () => {
+  const { LANDMARKS, MARKS } = await engine("monuments.js");
+  const painted = ({ id }) => ["", "close/"].every((size) => fs.existsSync(path.join(ROOT, `data/places-map/${size}${id}.webp`)));
+  assert.deepEqual(MARKS.map((mark) => mark.id), LANDMARKS.filter(painted).map((mark) => mark.id));
+  const pages = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "data/business-slugs.json"), "utf8")).entries.map(({ slug }) => `/find/${slug}/`));
+  const places = fs.readFileSync(path.join(ROOT, "data/boot-places.json"), "utf8");
+  const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug);
+  for (const { id, t, link } of LANDMARKS) {
+    assert.ok(towns.includes(t), `${id} is in ${t}`);
+    const place = /^\/nearby#place=id:(.+)$/.exec(link)?.[1];
+    assert.ok(place ? places.includes(JSON.stringify(place)) : pages.has(link) || link === `/places/${t}/`, `${id} opens ${link}`);
+  }
+});
+
+test("every town with a station has its name point to its own, and the trains go through every station there is", async () => {
+  const { towns, stations, routes } = await layout();
+  const own = Object.fromEntries(towns.map((town) => [town.slug, stations[town.station]?.[0] || null]));
+  assert.deepEqual(own, {
+    loughton: "Loughton", epping: "Epping", "buckhurst-hill": "Buckhurst Hill", "theydon-bois": "Theydon Bois", chingford: "Chingford", woodford: "Woodford",
+    wanstead: "Wanstead", leytonstone: "Leytonstone", walthamstow: "Walthamstow Central", leyton: "Leyton", "waltham-abbey": null, "high-beach": null,
+  });
+  const lines = routes.map(({ p }) => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]));
+  const off = ([x, y], line) => Math.min(...line.slice(1).map((b, i) => {
+    const [a, d] = [line[i], [b[0] - line[i][0], b[1] - line[i][1]]];
+    const u = Math.max(0, Math.min(1, ((x - a[0]) * d[0] + (y - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1)));
+    return Math.hypot(a[0] + d[0] * u - x, a[1] + d[1] * u - y);
+  }));
+  for (const [name, ...at] of stations) assert.ok(Math.min(...lines.map((line) => off(at, line))) < 0.5, `${name} is on a line`);
+  // The Overground by the marshes, from the west to the east.
+  const barking = lines[routes.findIndex((route) => route.n === "barking")];
+  const along = ["Blackhorse Road", "Walthamstow Queen’s Road", "Leyton Midland Road", "Leytonstone High Road"].map((wanted) => {
+    const [, ...at] = stations.find(([name]) => name === wanted);
+    assert.ok(off(at, barking) < 0.5, `${wanted} is on it`);
+    return barking.reduce((best, p, i) => (Math.hypot(p[0] - at[0], p[1] - at[1]) < Math.hypot(barking[best][0] - at[0], barking[best][1] - at[1]) ? i : best), 0);
+  });
+  assert.deepEqual(along, [...along].sort((a, b) => a - b));
+});
+
+test("a line is whole right to the edge of the land and gone a very short piece past it, at every edge of the map and of a town raised by itself", async () => {
+  const [{ shapes }, { fades, leaving }, { inPoly }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
+  const W = shapes();
+  // Two lines that have become one by then leave the map at one place: six ends, at five places.
+  fades(W, null, 0, 0);
+  assert.equal(leaving(W).filter(([p], i, all) => !all.slice(0, i).some(([q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)).length, 5);
+  // Each town's lines, and how often they leave its own land: not where one begins, at Epping and at Chingford.
+  const cuts = { epping: 1, chingford: 1, "waltham-abbey": 0, "high-beach": 0 };
+  for (const up of [null, ...W.towns]) {
+    for (const close of [0, 1]) {
+      fades(W, up, up ? 1 : 0, close);
+      const ends = leaving(W);
+      const where = `${up ? up.slug : "the map"}, ${close ? "near" : "far"}`;
+      if (!up) assert.equal(ends.length, 6, where);
+      else if (up.slug in cuts) assert.equal(ends.length, cuts[up.slug], where);
+      const land = (p) => (up ? [up] : W.towns).some((t) => inPoly(...p, t.poly));
+      for (const [gone, whole] of ends) {
+        const past = Math.hypot(gone[0] - whole[0], gone[1] - whole[1]);
+        assert.ok(past > 0.1 && past < 1, `${where}: gone ${past} past`);
+        assert.ok(land(whole), `${where}: whole on the land at ${whole}`);
+        // A line that runs along the edge of its town leaves it where its side goes over, before its middle does.
+        const on = [(whole[0] * 4 - gone[0]) / 3, (whole[1] * 4 - gone[1]) / 3];
+        assert.ok(land(on), `${where}: and before that at ${on}`);
+        const along = up && up.slug === "leytonstone";
+        if (!along) assert.ok(!land(gone), `${where}: stops short of the edge at ${whole}`);
+      }
+    }
+  }
+});
+
+test("a carriage is whole until its nose is at the edge of the land, and fades evenly as it crosses it, at every end of a line and every size", async () => {
+  const [{ shapes }, { fades, leaving, thereOf }] = await Promise.all(["shapes.js", "ends.js"].map(engine));
+  const W = shapes();
+  let seen = 0;
+  for (const up of [null, ...W.towns]) {
+    for (const close of [0, 1]) {
+      fades(W, up, up ? 1 : 0, close);
+      for (const [, edge] of leaving(W)) {
+        // How far along which line the edge is, and which way it is off the land.
+        for (const r of W.routes.filter((r) => r.trains)) {
+          let d = 0, best = 1e9;
+          for (const [step, span] of [[0.01, r.len], [0.0001, 0.02]]) for (let at = Math.max(0, d - span), to = span < r.len ? d + span : r.len; at <= to; at += step) { const [x, y] = W.where(r, at), off = Math.hypot(x - edge[0], y - edge[1]); if (off < best) [best, d] = [off, at]; }
+          const way = [-1, 1].find((way) => thereOf(W, r, d + way * 2, 1) === 0 && thereOf(W, r, d - way * 2, 1) === 1);
+          if (best > 0.02 || !way) continue;
+          // Its own edge there, to a hair: two lines that are one there have each their own, a step apart at most.
+          let [on, off] = [d - way * 2, d + way * 2];
+          for (let i = 0; i < 30; i++) { const mid = (on + off) / 2; if (thereOf(W, r, mid, 1) > 1 / 1.3) on = mid; else off = mid; }
+          assert.ok(Math.abs(on - d) < 0.1, `${r.n}: at the edge, ${on} and ${d}`);
+          d = on;
+          for (const long of [0.3, 1, 2]) {
+            const at = (inside) => thereOf(W, r, d - way * inside * long, long);
+            const where = `${up ? up.slug : "the map"} ${r.n} at ${d.toFixed(1)}, ${long} long`;
+            for (const inside of [3, 1, 0.5, 0.31]) assert.ok(at(inside) > 0.99, `${where}: ${inside} inside ${at(inside)}`);
+            for (const inside of [-1.01, -1.5]) assert.ok(at(inside) < 0.01, `${where}: ${inside} inside ${at(inside)}`);
+            for (const share of [0.25, 0.5, 0.75]) assert.ok(Math.abs(at(0.3 - share * 1.3) - (1 - share)) < 0.03, `${where}: ${share} of the way ${at(0.3 - share * 1.3)}`);
+          }
+          seen++;
+        }
+      }
+    }
+  }
+  assert.ok(seen > 30, `${seen} ends`);
+});
+
+test("a place is in the town whose outline goes round it, also right at a corner of that, and in none beside the land", async () => {
+  const [{ shapes }, { inPoly }] = await Promise.all(["shapes.js", "util.js"].map(engine));
+  const W = shapes();
+  const places = W.towns.flatMap(({ poly }) => poly.flatMap(([x, y]) => [[0, 0], [1e-6, 0], [-1e-6, 0], [0, 1e-6], [0, -1e-6], [1, 0.5]].map(([a, b]) => [x + a, y + b])));
+  for (let x = -66; x < 70; x += 1.3) for (let y = -90; y < 95; y += 1.7) places.push([x, y]);
+  let [inside, other] = [0, 0];
+  for (const p of places) {
+    const town = W.towns.find(({ poly }) => inPoly(...p, poly));
+    inside += town ? 1 : 0;
+    other += W.townOf(p) === town ? 0 : 1;
+  }
+  assert.ok(inside > 5000 && inside < places.length - 3000, `${inside} of ${places.length} places are on the land`);
+  assert.equal(other, 0, `${other} of ${places.length} places are in another town`);
+});

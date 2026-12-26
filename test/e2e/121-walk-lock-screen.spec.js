@@ -148,6 +148,22 @@ test.describe("a walk on the iPhone lock screen", () => {
     expect(await calls(page, "stop")).toEqual([]);
   });
 
+  test("a walk under way but not on the lock screen still shows the way to the stop being walked to; Stop leaves it", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-nearby-lockscreen-v1", JSON.stringify({ choice: "on", since: null })));
+    await openWalkPage(page, { progress: { [FOREST]: { startedAt: Date.now(), reached: [0] } } });
+    await startButton(page).click();
+    await sheet(page).getByRole("button", { name: "Not now" }).click();
+    await expect(page.locator(".walk-stop-panel")).toBeVisible();
+    const stop = await page.evaluate((id) => loadedWalkById(id).stops[state.selected.stopIndex].name, FOREST);
+    await expect.poll(async () => (await calls(page, "setDestination")).at(-1)?.destination.name).toBe(stop);
+    expect(await calls(page, "start")).toEqual([]);
+
+    const cleared = (await calls(page, "clearDestination")).length;
+    await page.evaluate(() => window.__walk.open("eppingforestfinds://end-destination"));
+    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(cleared + 1);
+    await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+  });
+
   test("the first Start asks once; saying yes follows the walk and the row can turn it off and on", async ({ page }) => {
     await openWalkPage(page);
     await expect(row(page)).toContainText("On your lock screen");

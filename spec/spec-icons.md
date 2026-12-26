@@ -462,7 +462,12 @@ After adding or regenerating any image, run
 `pip install Pillow imagequant` once, then `python3 scripts/optimise_images.py`
 (it also refreshes the icon inventory; a second run changes nothing).
 `test/image-budget.test.js` fails until it has been run for an image over budget
-or one that replaces art with a kept original. The app screenshots and the
+or one that replaces art with a kept original. The 3D Places map's WebP pictures
+(`data/places-map/`) have budgets of their own there (`places3d`,
+`places3dClose` for the large ones in `data/places-map/close/` and
+`places3dStill` and `places3dStillTown` for the still pictures in `data/places-map/still/`, in
+`scripts/image-budgets.json`: height, bytes each and bytes together). The small ones that are icons (`placePaintings`) are under "Painted places". The still
+ones are drawn by `npm run picture:places-map`; the others are prepared by hand, and `npm run build:places-map` follows any change to them. The app screenshots and the
 homepage hero are prepared separately and are out of scope. Town badges are
 sized by width (the number in the name), so their rules allow a longest side of
 up to 1.75x that width.
@@ -521,7 +526,7 @@ is what the audit below exists to count.
 `js/renderer.js` picks a pin by working down a fixed order — the food and
 transport special cases, then `PLACE_FILTER_PRIORITY` via `matchesPlaceFilter`,
 then `landmarkIconSlug` — and when nothing matches it falls back to an emoji
-glyph. That fallback is silent: nothing errors, a pin appears, and only a
+glyph. (A place with a painting of its own has that before all of these, see "Painted places".) That fallback is silent: nothing errors, a pin appears, and only a
 person looking at the map notices the artwork is not the product's own.
 
 It used to be silent *and* conspicuous. The glyph was painted straight onto
@@ -636,6 +641,20 @@ never centred against the meta lines under it, and the title (the first line) is
 centred on it (`109-row-icons-top.spec.js`). Town rows keep their larger crest centred on the
 row. The Everything row's walking figure has wide empty margins, so its image is
 drawn at 220% of the box, out of flow and centred on it.
+
+## Painted places
+
+A place that is one of the painted landmarks of the 3D Places map (`places-map/src/monuments.js`, see "3D Places map" in `spec-data-rendering.md`) has that painting as its icon, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 26 of them. It is so wherever the app shows the place itself:
+
+- **Its tile**, in every list and card and in Search: the whole building in the box the icon has, standing on the box's lower edge. The rows in a list page's static copy (`/nearby/...`, `/places/<town>/...`, the plaque hub) have it too.
+- **Its own page**: the same picture in the 84px box beside the title, with a long building centred in it. The page's static copy (`/find/<slug>/`) has it too.
+- **Its pin**, whether the place is open or not (on a raised 3D town a place whose landmark stands there has no pin, the landmark is what is tapped): the usual pin, of the same shape and size, with the building standing in the head. Of a long building the part that tells it from others fills the head, and the rest runs on to the head's edge: Waltham Abbey's tower, the arch of Loughton station, Churchill without most of his plinth. The part is written beside the painting in `FACES` (`scripts/build-place-pictures.js`). A painted pin has no motion of its own when it is selected.
+
+The kind's icon stays for everything that is not one place: filters, chips, the rail, category pages and the pins of groups, whose face shows what kinds are in them. The iPhone's widgets, lock screen and Watch and the search entries of the phone use the kind's icon as well.
+
+`placePainting(place)` (`js/categories.js`) is the one place that is decided, from the table `PLACE_PAINTINGS` in the same file; `placeIconSlug(place)` still gives the kind. The table goes from the address a landmark opens on the 3D map to its picture. `npm run icons:places` writes it from the landmarks themselves, and `test/place-paintings.test.js` fails when a landmark was added or opens another page and that has not been done. It needs nothing of the 3D engine.
+
+The pictures are `data/icons/places/<id>.webp`, small enough to be sharp in a tile, a header and a pin on a 3x screen; their size, each and together, is held by `placePaintings` in `scripts/image-budgets.json` (`test/image-budget.test.js`). `npm run icons:places -- --paint` makes them from `data/places-map/close/`. They are not in the install list: each is asked for when it comes on the screen and kept from then on, like the 3D map's own pictures, and the iPhone app has them in its bundle. Until one has come its kind's icon stands in the same box or pin, so nothing moves, and if it does not come that icon stays; a list asks for it again after a minute.
 
 ## Town tree species pictures
 
@@ -753,9 +772,9 @@ William III and Mary II share one combined portrait because their reign is repre
 
 ### Monarch portrait assets
 
-The tree history card uses one named portrait asset for every reign from 1042 onward; there are no era-level portrait fallbacks. Every reign in the table above has a portrait, registered in `js/categories.js` as `monarch-<slug>` where `<slug>` is the file name in `data/icons/monarchs/` (for example `monarch-henry-viii`, `monarch-william-iii-mary-ii`, `monarch-anne`); the 41 keys are exactly the 41 reigns in the table (William III and Mary II share one). The 192px served files live in `data/icons/monarchs/`: each master is cropped to its artwork and fitted to 96% of the height of a transparent square (and, where the shoulders would otherwise reach the square's corners, to 88% of its width: `anne`, `king-john`, `william-ii`, `william-iii-mary-ii` at 80%, `william-iv`; `queen-victoria`, a tight close-up master, also at 88%), centred across and flush with the bottom edge, for the card's 64px box at up to 2x. `npm run gen:icons` skips them and the map-pin fit check exempts them. The transparent source masters live in `data/icons/src/monarchs/` with the same slug: 1024px, except `queen-victoria` and `william-iii-mary-ii` at 384px and 16 at 768px (`anne`, `edward-iii`, `edward-iv`, `george-i`, `george-ii`, `george-iv`, `george-vi`, `henry-i`, `henry-v`, `james-i`, `james-ii`, `king-john`, `mary-i`, `richard-i`, `william-ii`, `william-iv`). All use the approved left-facing illustrated style.
+The tree history card uses one named portrait asset for every reign from 1042 onward; there are no era-level portrait fallbacks. Every reign in the table above has a portrait, registered in `js/categories.js` as `monarch-<slug>` where `<slug>` is the file name in `data/icons/monarchs/` (for example `monarch-henry-viii`, `monarch-william-iii-mary-ii`, `monarch-anne`); the 41 keys are exactly the 41 reigns in the table (William III and Mary II share one). The 192px served files live in `data/icons/monarchs/`: each master is cropped to its artwork and fitted to 96% of the height of a transparent square (and, where the shoulders would otherwise reach the square's corners, to 88% of its width: `anne`, `king-john`, `william-ii`, `william-iii-mary-ii` at 80%, `william-iv`; `queen-victoria`, a tight close-up master, also at 88%), centred across and flush with the bottom edge, for the card's 80px box (64px at 340px and under) at up to 2x. `npm run gen:icons` skips them and the map-pin fit check exempts them. The transparent source masters live in `data/icons/src/monarchs/` with the same slug: 1024px, except `queen-victoria` and `william-iii-mary-ii` at 384px and 16 at 768px (`anne`, `edward-iii`, `edward-iv`, `george-i`, `george-ii`, `george-iv`, `george-vi`, `henry-i`, `henry-v`, `james-i`, `james-ii`, `king-john`, `mary-i`, `richard-i`, `william-ii`, `william-iv`). All use the approved left-facing illustrated style.
 
-A portrait is drawn on a round badge (`.tree-history-badge`, 64px, 56px at 340px and under) built from a disc (`.tree-history-disc`), a clip wrapper (`.tree-history-clip`) holding the image (`.tree-history-portrait`), a ring (`.tree-history-ring`) and a shine (`.tree-history-shine`). The disc and ring are centred 62% down the box and 76% as wide. In light mode the disc is "moonlit": a radial gradient from `#eef3f9` to `#9fb4c8` with a 1.5px `#8e9eaf` ring; in dark mode (`:root[data-theme="dark"]`) it is a frosted tint, `rgba(127, 160, 120, 0.28)` with a 1.5px `#285f41` ring. The clip masks the image to the disc's inner edge plus a column above it, so the served PNGs stay unmasked art, and the ring sits behind the head. The head and crown rise above the badge's top edge into the gap above the history row (there is no horizontal rule between the measurements and the sentence), which then needs little height beyond the text; the shoulders are clipped along the inside of the ring; the badge never reaches the age and girth values.
+A portrait is drawn on a round badge (`.tree-history-badge`, 80px, 64px at 340px and under) built from a disc (`.tree-history-disc`), a clip wrapper (`.tree-history-clip`) holding the image (`.tree-history-portrait`), a ring (`.tree-history-ring`) and a shine (`.tree-history-shine`). The disc and ring are centred 62% down the box and 76% as wide. In light mode the disc is "moonlit": a radial gradient from `#eef3f9` to `#9fb4c8` with a 1.5px `#8e9eaf` ring; in dark mode (`:root[data-theme="dark"]`) it is a frosted tint, `rgba(127, 160, 120, 0.28)` with a 1.5px `#285f41` ring. The clip masks the image to the disc's inner edge plus a column above it, so the served PNGs stay unmasked art, and the ring sits behind the head. The head and crown rise above the badge's top edge into the space above the history row (there is no horizontal rule between the measurements and the sentence), which then needs little height beyond the text; the shoulders are clipped along the inside of the ring; the badge may rise beside the age and girth values into empty space but never covers their words.
 
 The card plays one entrance when it is inserted, with motion allowed (`prefers-reduced-motion: no-preference`): the age, girth and sentence fade up in turn (0.35s from 0s, 0.35s from 0.11s, 0.38s from 0.25s); the badge pops (0.42s from 0.38s, overshooting to 1.1x); the disc grows from its centre (0.46s from 0.38s); the head rises (0.46s from 0.5s); the ring draws round (0.69s from 0.42s, a conic mask on `--tree-history-sweep`); a shine crosses the disc (0.69s from 0.92s). Only transform, opacity and the ring mask move, and each animation fills backwards only (the start state holds through its delay, and every end state is the resting style), so a finished entrance leaves nothing in `document.getAnimations()`. It is CSS only, so it plays when the card is rendered and never again when slots inside it or the layout change; there is no tap to replay. With reduced motion the finished state shows at once.
 

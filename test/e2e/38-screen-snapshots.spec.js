@@ -844,6 +844,57 @@ test.describe("Legend place snapshots", () => {
   });
 });
 
+// A place with a painting of its own has that, not its kind's icon, on its tile, beside its name and on its pin (spec/spec-icons.md
+// "Painted places"). The statue is one whose pin shows part of the picture.
+test.describe("Painted place snapshots", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+  const PAINTING = "data/icons/places/churchill.webp";
+
+  async function openStatueNearby(page) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const feature = {
+      type: "Feature",
+      id: "node/3590858249",
+      geometry: { type: "Point", coordinates: [0.0452, 51.6652] },
+      properties: {
+        id: "node/3590858249", osmType: "node", osmId: 3590858249, name: "Sir Winston Churchill", category: "memorial", categoryLabel: "Memorial",
+        historic: "memorial", website: null, phone: null, address: null, distanceToForestBoundaryMetres: 10, distanceLimitFromForestBoundaryMetres: 466.7,
+      },
+    };
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [] } }));
+    await page.route("**/data/local-landmarks-historic.geojson", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [feature] } }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [] } }));
+    // The category's page: nothing but the statue on the map and in the list, so its pin stands alone and its row is on the screen.
+    await setup(page, "/nearby/monuments/");
+    // The trees too: the list says how many results the category leaves out.
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && state.landmarks.some((p) => p.id === "node/3590858249"));
+    const row = page.locator("#inspectorBody .nearest-item", { hasText: "Sir Winston Churchill" });
+    await expect(row).toBeVisible();
+    await paintingIsThere(page, row.locator(".nearest-icon img"));
+    return row;
+  }
+
+  async function paintingIsThere(page, icon) {
+    await expect(icon).toHaveAttribute("src", PAINTING);
+    await expect.poll(() => icon.evaluate((img) => img.naturalWidth > 0)).toBe(true);
+    await page.waitForFunction((src) => { requestDraw(); return getMapImage(src).naturalWidth > 0; }, PAINTING);
+  }
+
+  test("snapshot: nearby row and map pin for a painted place", async ({ page }) => {
+    await (await openStatueNearby(page)).evaluate((row) => row.scrollIntoView({ block: "center" }));
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-painted-place.png", { fullPage: false });
+  });
+
+  test("snapshot: inspector title icon and map pin for a selected painted place", async ({ page }) => {
+    await (await openStatueNearby(page)).click();
+    await expect(page.locator("#inspectorTitle")).toContainText("Sir Winston Churchill");
+    await paintingIsThere(page, page.locator("#inspectorTitleEmoji img"));
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-painted-selected.png", { fullPage: false });
+  });
+});
+
 // External links ("ext-link": label plus the open-in-a-new-tab arrow icon, js/shared.js externalLinkHtml) appear in
 // five places. Each state below really reaches one and asserts the link is on screen before the shot, so a change
 // to how the link looks shows up as a diff in the PR.

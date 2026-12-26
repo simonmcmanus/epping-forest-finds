@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 const ROOT = path.join(__dirname, "..");
 const BUDGETS = require("../scripts/image-budgets.json");
 const MANIFEST = require("../scripts/image-manifest.json");
+const webpSize = require("../scripts/lib/webp-size.js");
 const RUN = "run python3 scripts/optimise_images.py";
 
 const excluded = BUDGETS.exclude.map((pattern) => new RegExp(pattern));
@@ -62,6 +63,39 @@ test("large homepage photos have smaller WebP copies for the size they are shown
       assert.ok(bytes.length <= maxBytes, `${file} is ${bytes.length} bytes, over ${maxBytes}`);
     }
   }
+});
+
+for (const [which, budget, count] of [["", "places3d", 28], [" large", "places3dClose", 28], [" still", "places3dStill", 12], [" still town", "places3dStillTown", 48]]) {
+  test(`the 3D Places map's${which} pictures are no taller than they are drawn, and download within their budget together`, () => {
+    const { root, match = "", maxHeight, maxFileBytes, maxTotalBytes } = BUDGETS[budget];
+    const pictures = fs.readdirSync(path.join(ROOT, root)).filter((name) => name.endsWith(".webp") && new RegExp(match).test(name)).map((name) => {
+      const file = `${root}/${name}`;
+      const bytes = fs.readFileSync(path.join(ROOT, file));
+      return { file, bytes: bytes.length, height: webpSize(bytes).height };
+    });
+    assert.ok(pictures.length >= count, `found the pictures (${pictures.length})`);
+    assert.deepEqual(pictures.filter(({ bytes, height }) => height > maxHeight || bytes > maxFileBytes), []);
+    const total = pictures.reduce((sum, { bytes }) => sum + bytes, 0);
+    assert.ok(total <= maxTotalBytes, `${total} bytes together, over ${maxTotalBytes}`);
+  });
+}
+
+test("the 3D Places map's painted land is as fine as it is seen, one picture for a phone and one for a wider map, within their budgets", () => {
+  const { root, maxHeight, maxFileBytes, maxTotalBytes } = BUDGETS.places3dGround;
+  const names = fs.readdirSync(path.join(ROOT, root)).sort();
+  assert.deepEqual(names, Object.keys(maxFileBytes).map((name) => `${name}.webp`).sort());
+  let total = 0;
+  for (const name of names) {
+    const bytes = fs.readFileSync(path.join(ROOT, root, name));
+    const { width, height } = webpSize(bytes);
+    total += bytes.length;
+    assert.ok(bytes.length <= maxFileBytes[path.basename(name, ".webp")], `${name} is ${bytes.length} bytes`);
+    assert.ok(height <= maxHeight, `${name} is ${height} pixels tall`);
+    // The land is 183 map units from north to south, and the live town takes over at 2.7 times the size it has with all of it in view.
+    assert.ok(height / 183.12 > (name === "phone.webp" ? 13 : 19), `${name} has ${(height / 183.12).toFixed(1)} pixels to a map unit`);
+    assert.ok(Math.abs(width / height - 132.45 / 183.12) < 0.001, `${name} covers the land`);
+  }
+  assert.ok(total <= maxTotalBytes, `${total} bytes together, over ${maxTotalBytes}`);
 });
 
 test("every served image with a kept original is the file the optimiser wrote from it", () => {
