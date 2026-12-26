@@ -1079,7 +1079,7 @@ test.describe("A report from another device", () => {
     await expect(chip).toHaveAttribute("aria-expanded", "true");
     const detail = page.locator("#inspectorBody #communityPlaceStatusDetail");
     await expect(detail).toBeVisible();
-    await expect(detail).toContainText("You reported");
+    await expect(detail).toContainText("You confirmed this is still right.");
     await expect(detail).not.toContainText("on this device");
     await settle(page);
     // The line opens below the address card, under the fold on a phone. "nearest" keeps the chip in shot.

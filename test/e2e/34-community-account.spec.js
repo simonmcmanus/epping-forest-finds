@@ -1358,7 +1358,7 @@ test.describe("Reports made on another device", () => {
     await expect(chip).toContainText("1");
     await chip.click();
     const detail = page.locator("#inspectorBody #communityPlaceStatusDetail");
-    await expect(detail).toContainText("You reported");
+    await expect(detail).toContainText("You confirmed this is still right.");
     await expect(detail).not.toContainText("on this device");
   });
 

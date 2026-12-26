@@ -4064,7 +4064,9 @@ function communityPlaceStatusDetailHtml(target) {
   const title = COMMUNITY_STATUS_TEXT[local.status] || local.status;
   // A report pulled from the server was made elsewhere, so nothing is claimed about this device.
   const saved = local.remote ? "" : " Your report is saved on this device.";
-  return `<p class="community-verified-detail" id="communityPlaceStatusDetail">You reported ${escapeHtml(title.toLowerCase())}.${saved}</p>`;
+  // A confirmation's status text ("Confirmed still right") does not follow "You reported", so it has its own sentence.
+  const said = local.status === "OPEN_CONFIRMED" ? "You confirmed this is still right" : `You reported ${title.toLowerCase()}`;
+  return `<p class="community-verified-detail" id="communityPlaceStatusDetail">${escapeHtml(said)}.${saved}</p>`;
 }
 
 function communityPlaceStatusSlotsHtml(place) {

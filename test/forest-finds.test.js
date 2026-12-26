@@ -28303,6 +28303,17 @@ test("a place's community report count shows a hostile count from the server as 
   }
 });
 
+test("expanding your own place confirmation reads as a sentence", () => {
+  const target = "place:own-confirmation";
+  app.communityWriteLocal({ [target]: { id: "own-confirmation", status: "OPEN_CONFIRMED", ts: Date.now(), kind: "place" } });
+  try {
+    const text = visibleTextOf(app.communityPlaceStatusDetailHtml(target));
+    assert.equal(text.trim(), "You confirmed this is still right. Your report is saved on this device.");
+  } finally {
+    app.communityWriteLocal({});
+  }
+});
+
 test("a Nearby tree keeps a hostile latitude inside its own attribute", () => {
   const html = app.renderNearestItemsHtml([{
     type: "tree",
