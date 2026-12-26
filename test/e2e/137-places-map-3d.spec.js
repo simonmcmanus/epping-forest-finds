@@ -4697,12 +4697,12 @@ test.describe("The seams between the towns", () => {
       return Array.from({ length: n + 1 }, (_, i) => [...context.getImageData(Math.round(ax + ((bx - ax) * i) / n), Math.round(ay + ((by - ay) * i) / n), 1, 1).data].slice(0, 3));
     }, [shot.toString("base64"), line]);
   };
-  // The longest stretch of it, within 6 pixels of the border in its middle, that is much darker than the whole line is: in pixels.
+  // The longest stretch of it, within 4 pixels of the border in its middle, that is much darker than the whole line is: in pixels.
   const darkest = (line) => {
     const light = line.map(([r, g, b]) => r * 0.3 + g * 0.6 + b * 0.1);
     const usual = [...light].sort((a, b) => a - b)[Math.floor(light.length * 0.6)];
     const middle = Math.floor(light.length / 2);
-    return light.slice(middle - 6, middle + 7).reduce(([most, now], v) => (v < usual * 0.72 ? [Math.max(most, now + 1), now + 1] : [most, 0]), [0, 0])[0];
+    return light.slice(middle - 4, middle + 5).reduce(([most, now], v) => (v < usual * 0.72 ? [Math.max(most, now + 1), now + 1] : [most, 0]), [0, 0])[0];
   };
 
   test("where two towns meet there is one thin line and no ditch, and a road goes straight on over it", async ({ page }) => {
@@ -4713,8 +4713,8 @@ test.describe("The seams between the towns", () => {
     await page.addStyleTag({ content: ".places-map-3d-names { visibility: hidden }" });
     const [x, y] = await page.evaluate((at) => placesMap3d.map.lies([at]).at[0], [0.0225, 51.5852]);
     await page.mouse.move(x, y);
-    for (let i = 0; i < 14; i += 1) await page.mouse.wheel(0, -100);
-    await page.waitForFunction(() => placesMap3d.map.state.ppu > 14 && !placesMap3d.map.state.moving);
+    for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, -100);
+    await page.waitForFunction(() => placesMap3d.map.state.ppu > 5.5 && !placesMap3d.map.state.moving);
     // The town under the mouse rises: away from the land all of them lie level.
     await page.mouse.move(page.viewportSize().width - 100, 40);
     await page.waitForFunction(() => placesMap3d.map.state.towns.every((town) => Math.abs(town.y) < 0.001) && !placesMap3d.map.state.moving);
@@ -4724,7 +4724,7 @@ test.describe("The seams between the towns", () => {
       const seen = await colours(page, line);
       const wide = darkest(seen);
       expect(wide, `${what}: ${seen.map(String).join(" ")}`).toBeGreaterThan(0);
-      expect(wide, `${what}: ${seen.map(String).join(" ")}`).toBeLessThanOrEqual(4);
+      expect(wide, `${what}: ${seen.map(String).join(" ")}`).toBeLessThanOrEqual(3);
     }
   });
 });

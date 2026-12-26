@@ -383,3 +383,21 @@ test("towns that share a border have the very same line there, and three that me
     assert.ok(rings.some((t) => holds(spot, t.p)), `land all round where ${[...of].join(", ")} meet`);
   }
 });
+
+test("the turf of a town is whole up to its outline, so nothing of the earth under it shows through where two towns meet", async () => {
+  const { layout, engine } = require("../scripts/build-places-map.js");
+  const { land } = await engine("land.js");
+  for (const { slug, poly } of (await layout()).towns) {
+    const outline = Array.from({ length: poly.length / 2 }, (_, k) => [poly[k * 2], poly[k * 2 + 1]]);
+    const { position: p, rim } = (await land({ poly: outline, beside: outline.map(() => 0) }, async () => {})).attributes;
+    // the triangles on top, each point where it is while the border is shut
+    let turf = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      if ([i, i + 1, i + 2].some((k) => p.getY(k) < -0.001)) continue;
+      const [a, b, c] = [i, i + 1, i + 2].map((k) => [p.getX(k) + rim.getX(k), p.getZ(k) + rim.getY(k)]);
+      turf += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    }
+    const whole = Math.abs(outline.reduce((sum, a, i) => { const b = outline[(i + 1) % outline.length]; return sum + (a[0] * b[1] - b[0] * a[1]) / 2; }, 0));
+    assert.ok(Math.abs(turf - whole) < 0.1, `${slug}: ${turf.toFixed(2)} of ${whole.toFixed(2)} square units have turf`);
+  }
+});
