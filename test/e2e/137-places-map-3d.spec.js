@@ -342,7 +342,8 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     });
     expect(above.lowest).toBeLessThanOrEqual(above.top);
     expect(above.lowest).toBeGreaterThan(above.top * 0.75);
-    await page.waitForFunction(() => placesMap3d.lost === "forest");
+    // The script has failed, and nothing stands in for a map that is not coming.
+    await page.waitForFunction(() => placesMap3d.noScript && !document.querySelector(".places-map-still, .map-wait-pill"));
     await waitForFrames(page, 10);
     expect(await sheet(page)).toBeLessThan(PEEK);
   });
@@ -6206,7 +6207,7 @@ for (const theme of ["light", "dark"]) {
       test.skip(!isMobile, "only a phone's Places has its own sheet; a desktop's is the usual towns map and panel");
       await open(page, "/places/", { engine: "broken" });
       await noStrip(page);
-      await page.waitForFunction(() => placesMap3d.failed && !document.querySelector(".places-map-still"));
+      await page.waitForFunction(() => placesMap3d.noScript && !document.querySelector(".places-map-still, .map-wait-pill"));
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(`places-3d-none${suffix}.png`);
