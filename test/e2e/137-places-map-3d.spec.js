@@ -5852,3 +5852,93 @@ test.describe("The arrow towards a reader outside a raised town", () => {
     });
   }
 });
+
+test.describe("Small repairs to the 3D Places map", () => {
+  const still = (page) => page.locator(".places-map-still");
+
+  // A browser that does not say how good its connection is, as Safari, with the app's own downloads at this speed.
+  for (const [how, ms, fetched] of [["slow", 1000, false], ["fast", 100, true]]) {
+    test(`where the connection is not told and the visit's downloads were ${how}, the forest's large pictures are ${fetched ? "" : "not "}fetched ahead`, async ({ page }) => {
+      await page.addInitScript((took) => {
+        Object.defineProperty(navigator, "connection", { configurable: true, get: () => undefined });
+        const entries = performance.getEntriesByType.bind(performance);
+        performance.getEntriesByType = (type) => (type === "resource" ? [{ transferSize: 100000, responseStart: 1000, responseEnd: 1000 + took }] : entries(type));
+      }, ms);
+      const asked = [];
+      page.on("request", (request) => asked.push(request.url()));
+      const picture = page.waitForRequest(/\/places-map\/still\/(land|forest)-/);
+      await open(page, "/nearby");
+      await picture;
+      await page.waitForTimeout(1500);
+      expect(asked.some((url) => ENGINE.test(url))).toBe(true);
+      expect(asked.some((url) => /places-map\/(ground|trees|cows)|still\/town-/.test(url))).toBe(fetched);
+    });
+  }
+
+  test("with reduced motion a town's picture moves with the panel", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the sheet");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Reached from another screen: one that the page had up from its first paint follows already.
+    await open(page, "/nearby", { hold: true });
+    await page.evaluate(() => navigateInApp("/places/loughton/"));
+    const picture = page.locator(".places-map-still-picture");
+    await expect(still(page)).toHaveClass(/is-up/);
+    const top = () => picture.evaluate((el) => parseFloat(el.style.top));
+    await waitForUiToSettle(page);
+    const before = await top();
+    await page.evaluate(() => setInspectorMinimized(true));
+    await expect.poll(top).not.toBe(before);
+  });
+
+  test("the list of places is as high as it was left after Settings and Back", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the sheet");
+    await open(page, "/places/");
+    await placesList(page);
+    const height = () => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height));
+    await waitForUiToSettle(page);
+    const before = await height();
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#settingsMap3dToggle")).toBeVisible();
+    await page.locator("#inspectorBack").click();
+    await expectForest(page);
+    await expect.poll(height).toBe(before);
+    await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
+  });
+
+  for (const file of ["places-map.js", "places-town-still.js"]) {
+    test(`the app starts when js/${file} does not come @desktop`, async ({ page }) => {
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.route(new RegExp(`/js/${file.replace(".", "\\.")}`), (route) => route.abort());
+      for (const path of ["/places/", "/places/loughton/"]) {
+        await open(page, path);
+        await expect(page.locator("#inspectorBody")).not.toBeEmpty();
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("after Whole forest by keyboard the focus is on the panel, not under the 3D picture @desktop", async ({ page }) => {
+    await open(page, "/places/");
+    await expectForest(page);
+    await page.evaluate(() => placesMapStrayed("loughton"));
+    const pill = page.getByRole("button", { name: "Back to Loughton" });
+    await pill.focus();
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => placesMapStrayed(null));
+    expect(await page.evaluate(() => Boolean(document.activeElement.closest("#inspector")))).toBe(true);
+  });
+
+  test("a waiting town says that it is growing once", async ({ page }) => {
+    await page.clock.install();
+    await page.addInitScript(() => {
+      window.__said = 0;
+      new MutationObserver((changes) => { window.__said += changes.filter(({ target }) => target.className === "map-wait-words").length; }).observe(document, { childList: true, subtree: true });
+    });
+    await open(page, "/places/loughton/", { hold: true });
+    await page.clock.fastForward(5000);
+    await page.clock.fastForward(5000);
+    await expect(page.locator(".map-wait-words")).toHaveText("Growing Loughton");
+    expect(await page.evaluate(() => window.__said)).toBe(1);
+  });
+});
