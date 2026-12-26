@@ -8,7 +8,7 @@ import { clamp, lerp, smooth, xy } from '../util.js';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
 import { SIGNS, clear, gather, signs, spaced } from './signs.js';
-import { apart, overAll, stops } from './stops.js';
+import { LEANS, apart, overAll, stops } from './stops.js';
 import { NEVER } from './walk-lines.js';
 import { HIGH, walks } from './walks.js';
 import { NAME, wave } from './wave.js';
@@ -125,7 +125,7 @@ export function room(x, y, near, yaw) {
   return ahead > -0.35 && ahead < 6 && Math.abs(side) < 0.72 + 0.62 * Math.max(0, ahead) ? 0.5 : 1;
 }
 /* Teaches a town's trees (cutouts.js) to make way: for the tagged oak (`room`, by how much of its `glade` there is), and for the walk that
-   is there, shrinking as its head has come by them (`path`, how far along it that is, against `trod`) */
+   is there, shrinking to a little over a third as its head has come by them (`path`, how far along it that is, against `trod`) */
 export function dress(mesh, near, trod, glade = { value: 0 }, yaw = 0) {
   const { geometry, material } = mesh;
   const at = geometry.attributes.at;
@@ -134,7 +134,7 @@ export function dress(mesh, near, trod, glade = { value: 0 }, yaw = 0) {
   Object.assign(material.uniforms, { trod, glade });
   material.vertexShader = material.vertexShader
     .replace('void main(){', 'attribute float path,room;uniform vec2 trod;uniform float glade;\n      void main(){')
-    .replace('float gr=grow*', 'float gr=clamp(room*2.-glade,0.,1.)*(1.-.72*trod.y*smoothstep(0.,1.5,trod.x-path))*grow*');
+    .replace('float gr=grow*', 'float gr=clamp(room*2.-glade,0.,1.)*(1.-.62*trod.y*smoothstep(0.,1.5,trod.x-path))*grow*');
   material.needsUpdate = true;
   mesh.userData.story = { near, yaw, by: null, open: false };
 }
@@ -168,8 +168,6 @@ const GATHERED = { wild: [[23, 9], [16, 15]], history: [[21, 18], [17, 30]], oth
 const KINDS = { wild: [(p) => !p[3].includes('pond'), (p) => p[3].includes('pond')] };
 /* so high over the land they stand */
 const UP = 5;
-/* the page leans over to its next stop by less than this much of the way (LEAN, assets/home/story.js), and is on its way there from then on */
-const LEANS = 0.12;
 
 /* how large the train that is followed is, and how long one that waits is on the screen, in pixels: [phone, wider]. The tracks are as wide as
    their trains, or those that go the other way would come through them */
@@ -177,6 +175,8 @@ const RUNS = 0.56;
 const WAITS = [92, 150];
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
 const GROWS = 0.45;
+/* the one that a walk sets out from is drawn after the walk's line, which passes behind it */
+const OVER = 25;
 
 export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
   const base = host.storyBase || BASE;
@@ -215,9 +215,25 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       return last.view;
     };
   }
-  const settled = lens(HIGH, (id) => looking?.mix.slice(0, 2).findLast(([o]) => o.walk === id));
+  const at = (id, key, k) => looking?.mix.slice(0, 2).findLast(([o]) => o[key] === id)?.map((v, i) => (i === 1 && k !== undefined ? k : v));
+  const stands = lens(HIGH, (id) => at(id, 'walk'));
+  /* The camera goes on along a trail while the names where it sets out are read, so they have the room that is clear at both ends of that */
+  const [sets, goes] = [0, 0.3].map((k) => lens(HIGH, (id) => at(id, 'trail', k)));
+  let both = {};
+  function settled(id) {
+    const from = sets(id);
+    const to = from && goes(id);
+    const start = strolls.route(id)?.start;
+    if (!to || !start) return from || stands(id);
+    if (both.from !== from || both.to !== to) {
+      const by = to.on(...start)[0] - from.on(...start)[0];
+      const [l, t, r, b] = from.room;
+      both = { from, to, seen: { ...from, room: [l + Math.max(0, -by), t, r - Math.max(0, by), b] } };
+    }
+    return both.seen;
+  }
   const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (...a) => host.onStop?.(...a) });
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, arrived: () => home.arrive });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, arrived: () => home.arrive, calm });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
@@ -230,6 +246,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let riding = null;
   /* the landmark that is shown, and how tall it is to be */
   let star = null;
+  /* those that are only to be recognised, each with how many pixels tall */
+  let raised = [];
+  /* the walk that the camera goes along, and how far along that its line is */
+  let trail = null;
   /* the view that the tagged tree's stop ends in, and the insets there, from when the camera sets off for it until it leaves */
   let ahead = null;
   /* how tall the tagged tree was when the view was last worked out: it comes down to size as its town's streets arrive */
@@ -294,7 +314,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* Where in the mix of two stops the tagged tree is, and where the walks are: each time the page comes nearer to them, what is still missing is asked for */
   let comes = [-1, -1];
   function fetchFor(o) {
-    const at = ['tagged', 'walk'].map((key) => (o ? o.mix.slice(0, 2).findIndex(([v]) => key in v) : -1));
+    const at = [['tagged'], ['walk', 'trail']].map((keys) => (o ? o.mix.slice(0, 2).findIndex(([v]) => keys.some((key) => key in v)) : -1));
     [plant, strolls.near].forEach((ask, i) => at[i] >= 0 && at[i] !== comes[i] && ask());
     comes = at;
   }
@@ -458,7 +478,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!o) {
         part = nowhere;
         glade.value = 0;
-        riding = star = ahead = null;
+        riding = star = ahead = trail = null;
+        raised = [];
         lead?.hold(null);
       }
       if (!reframe()) return null;
@@ -490,6 +511,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       /* seen from so near it needs its large painting */
       if (found.star && found.star.m !== star?.m) larger(found.star.m.id);
       star = found.star;
+      ({ raised, trail } = found);
       lead?.hold(riding, calm());
     },
     /* a town's name with no place that is clean and near enough for this is left out */
@@ -509,11 +531,14 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
        on the ground, and nothing stands in front of it (`shown`) */
     star(m, goal, dt) {
       const on = !!looking && star?.m === m;
+      const seen = !!looking && !on && raised.find((o) => o.m === m);
       if (on) m.tall = star.tall;
-      m.grown = clamp((m.grown || 0) + (on ? dt : -dt) / GROWS, 0, 1);
+      else if (seen) m.tall = (seen.px * 2 * Math.tan((cam.fov * Math.PI) / 360) * to.dist) / size().h;
+      m.grown = clamp((m.grown || 0) + (on || seen ? dt : -dt) / GROWS, 0, 1);
       const shown = m.grown > 0 || (!!m.shown && Math.abs(m.pop - 1) > 0.03);
       if (shown !== !!m.shown) m.mesh.material.depthFunc = shown ? T.AlwaysDepth : T.LessEqualDepth;
       m.shown = shown;
+      m.mesh.renderOrder = shown && seen?.over ? OVER : (m.order0 ??= m.mesh.renderOrder);
       return m.grown ? lerp(goal, Math.max(goal, m.tall / (m.H * m.size)), smooth(0, 1, m.grown)) : goal;
     },
     /* on the homepage a drag or a wheel is the page's own: only a tap, and a mouse's pointing, are for the map */
@@ -578,7 +603,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       }
       const tagged = pulse(dt);
       const flagged = flagging(dt, there);
-      const walked = strolls.step(dt, there, dist, calm(), halted);
+      const walked = strolls.step(dt, there, dist, calm(), halted, trail);
       trees(halted || calm());
       return tagged || flagged || walked || !!waking;
     },

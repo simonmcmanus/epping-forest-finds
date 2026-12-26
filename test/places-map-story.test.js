@@ -21,7 +21,7 @@ function handed() {
   const lead = FEATURED.map((id) => real.find((walk) => walk.id === id));
   const list = [...lead, ...real.filter((walk) => !lead.includes(walk))].map((walk) => {
     const line = walkRoutePieces(walk).sort((a, b) => b.length - a.length)[0] || [];
-    return { name: walk.title, at: line[0], line, stops: (walk.stops || []).map((stop) => [stop.lon, stop.lat, stop.name]) };
+    return { name: walk.title, at: line[0], line, stops: (walk.stops || []).map((stop) => [stop.lon, stop.lat, stop.name, ...(walk.tag === "pubs" && !/station/i.test(stop.name) ? [{ pub: true }] : [])]) };
   });
   return [...list, { at: [1, 50], line: [[1, 50], [1.001, 50.001]] }];
 }
@@ -60,6 +60,11 @@ function lens([w, h, insets]) {
   };
   return { cam, clear, aim, pr, fit };
 }
+
+// how large a pin is on this screen, a walk's badge, and the beer over a pub's pin
+const PIN = ([w]) => (w < 800 ? 37 : 32);
+const SIGN = 56;
+const BEER = ([w]) => (w < 800 ? 30 : 26);
 
 // What the story asks of a page: canvases, and pictures that are there at once.
 function inPage(t) {
@@ -129,11 +134,13 @@ async function strolling(t, screen, late = false) {
       const [wide, high] = [o.scale.x / pixel, o.scale.y / pixel];
       return { name: o.name, order: o.renderOrder, x: x + (0.5 - o.center.x) * wide, y: y - (0.5 - o.center.y) * high, wide, high };
     });
+    const beers = boxes.filter(({ name }) => /^beer \d+$/.test(name)).map(({ name, x, y, wide }) => ({ n: Number(name.slice(5)), x, y, size: (wide * 96) / 104 }));
+    const sizes = Object.fromEntries(boxes.map(({ name, wide }) => [name, wide]));
     const isMark = ({ name }) => /^(badge|pin \d+)$/.test(name);
-    const marks = boxes.filter(isMark).map(({ name, x, y }) => [x, y, name === "badge" ? 56 : w < 800 ? 30 : 26, Number(name.slice(4))]).sort((a, b) => b[2] - a[2]);
+    const marks = boxes.filter(isMark).map(({ name, x, y }) => [x, y, name === "badge" ? SIGN : PIN(screen), Number(name.slice(4))]).sort((a, b) => b[2] - a[2]);
     /* a card has six pixels of shadow round it */
-    const names = Object.fromEntries(boxes.filter((o) => !isMark(o)).map(({ name, x, y, wide, high }) => [name, [x - wide / 2 + 6, y - high / 2 + 6, x + wide / 2 - 6, y + high / 2 - 6]]));
-    return { line, marks, names };
+    const names = Object.fromEntries(boxes.filter((o) => !isMark(o) && !/^beer /.test(o.name)).map(({ name, x, y, wide, high }) => [name, [x - wide / 2 + 6, y - high / 2 + 6, x + wide / 2 - 6, y + high / 2 - 6]]));
+    return { line, marks, names, beers, sizes };
   };
   return { W, list, told, clear, pr, look, seen, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
 }
@@ -147,7 +154,7 @@ test("only the walk that is picked is drawn, on its own streets and paths, and i
   for (const screen of SCREENS) {
     const { W, list, stroll, after, drawn, go } = await strolling(t, screen);
     after(1);
-    assert.deepEqual(drawn(), { line: [], marks: [], names: {} }, "none before one is picked");
+    assert.deepEqual(drawn(), { line: [], marks: [], names: {}, beers: [], sizes: {} }, "none before one is picked");
     for (const i of [0, 1, 2]) {
       const route = landOf(W, list[i]);
       go(i);
@@ -161,7 +168,7 @@ test("only the walk that is picked is drawn, on its own streets and paths, and i
     }
     stroll(-1);
     after(0.4);
-    assert.deepEqual(drawn(), { line: [], marks: [], names: {} }, "none once it is let go");
+    assert.deepEqual(drawn(), { line: [], marks: [], names: {}, beers: [], sizes: {} }, "none once it is let go");
   }
 });
 
@@ -238,7 +245,7 @@ test("the camera has all of a walk in the clear part of the screen with its pins
       const inside = ([x, y], half) => x - half >= clear[0] && y - half >= clear[1] && x + half <= clear[2] && y + half <= clear[3];
       for (const p of landOf(W, list[i])) assert.ok(inside(pr(p[0], 0, p[1]), 6), `${name}: ${p} is out of the picture`);
       const { marks } = drawn();
-      assert.deepEqual(marks.map(([, , size]) => size), [56, ...placesOf(list[i]).map(() => (screen[0] < 800 ? 30 : 26))], `${name}: its badge and a pin for each stop`);
+      assert.deepEqual(marks.map(([, , size]) => size), [SIGN, ...placesOf(list[i]).map(() => PIN(screen))], `${name}: its badge and a pin for each stop`);
       marks.forEach((at, n) => {
         assert.ok(inside(at, at[2] / 2), `${name}: mark ${n} at ${at} is out of the picture`);
         for (const [o, other] of marks.slice(0, n).entries()) assert.ok(Math.hypot(at[0] - other[0], at[1] - other[1]) >= (at[2] + other[2]) / 2 - 0.5, `${name}: marks ${o} and ${n} lie over each other`);
@@ -355,6 +362,7 @@ test("each stop's name comes up at its pin as the line gets there, none over ano
         for (const name of was) if (!up.includes(name)) gone.push(name);
         was = up;
       }
+      if (process.env.WHERE) console.log(title, screen.slice(0, 2), clear, JSON.stringify(drawn().marks.map((m) => m.map(Math.round))), Object.entries(drawn().names).map(([n, b]) => `${n} ${b.map(Math.round)}`), drawn().beers.map((b) => `${b.n}: ${Math.round(b.x)},${Math.round(b.y)}`));
       assert.deepEqual(covered, []);
       assert.deepEqual([...seen].sort(), [title, ...stops].sort(), "each has been up");
       assert.ok(gone.length <= stops.length - 1, `${title}: names come and go: ${gone}`);

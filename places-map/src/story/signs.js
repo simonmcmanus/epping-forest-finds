@@ -3,7 +3,7 @@ import * as T from 'three';
 import { over } from './walk-lines.js';
 
 const pictures = new Map();
-const picture = (src) => {
+export const picture = (src) => {
   if (!pictures.has(src)) {
     const img = new Image();
     img.src = src;

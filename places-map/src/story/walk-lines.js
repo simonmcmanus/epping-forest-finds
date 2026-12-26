@@ -76,9 +76,11 @@ export function rounded(p) {
 }
 
 /* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, the `pins` of its stops
-   as { at, d, n, name }, the `calls` it makes at them on its way, [which pin, how far along], where it sets out, and to which side its
+   as { at, d, n, name, pub }, the `calls` it makes at them on its way, [which pin, how far along], where it sets out, and to which side its
    badge leans there. Those of its stops that are off the land have no pin, and one that a walk comes back to has the one it has already.
-   Null with no route on the land */
+   `hall` is the painted landmark that it sets out from, if there is one with no other stop near it. Null with no route on the land */
+const HALL = 0.3;
+const ALONE = 2.5;
 export function laid(W, { line, at, stops = [] }) {
   let long = 0;
   const runs = stretches(W, line).map((run) => rounded(run).map((p, i, all) => [...p, (long += i ? gone(all[i - 1], p) : 0)]));
@@ -86,7 +88,7 @@ export function laid(W, { line, at, stops = [] }) {
   const way = runs.flat();
   const pins = [];
   const calls = [];
-  stops.forEach(([lon, lat, name], i) => {
+  stops.forEach(([lon, lat, name, { pub = false } = {}], i) => {
     const p = xy(lon, lat);
     if (!onLand(W, p)) return;
     /* a walk may come by a stop again on its way back, and they are in the order they are walked */
@@ -95,7 +97,7 @@ export function laid(W, { line, at, stops = [] }) {
     /* where two parts of the way are as near to it, as at the end of a round, it is the last of them for a stop that is come back to */
     const q = way.filter((v) => v[2] >= from).reduce((a, b) => (gone(b, p) < gone(a, p) + (known < 0 ? 0 : 1e-3) ? b : a));
     calls.push([known < 0 ? pins.length : known, q[2]]);
-    if (known < 0) pins.push({ at: p, d: q[2], n: i + 1, name });
+    if (known < 0) pins.push({ at: p, d: q[2], n: i + 1, name, pub });
   });
   const start = at && onLand(W, xy(...at)) ? xy(...at) : null;
   /* the badge stands over the way that a walk sets out on, if that is away from us: it leans to the other side */
@@ -105,11 +107,13 @@ export function laid(W, { line, at, stops = [] }) {
       const [dx, dy] = [x - start[0], y - start[1]];
       if (d < SETS_OUT && dx * Math.sin(YAW) + dy * Math.cos(YAW) < 0) lean -= dx * Math.cos(YAW) - dy * Math.sin(YAW);
     }
-  return { runs, long, pins, calls, start, lean: Math.sign(lean) };
+  const [first, ...others] = pins;
+  const hall = (first?.n === 1 && others.every(({ at: p }) => gone(p, first.at) > ALONE) && W.marks.find((m) => gone(m.p, first.at) < HALL)) || null;
+  return { runs, long, pins, calls, start, hall, lean: Math.sign(lean) };
 }
 
 /* How a walk goes along: easily from one stop to the next, so that it slows down at each, and with time at every one to read its name.
-   `at(age)` is how far it has come after so many seconds, `calls` when it comes to each of its stops, and `ends` when it is all there */
+   `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, `calls` when it comes to each of its stops, and `ends` when it is all there */
 const LEG = 1.1;
 const ROUTE = 2.2;
 const SHORT = 0.1;
@@ -128,21 +132,30 @@ export function paced({ long, calls }) {
   });
   if (long - d > SHORT) go(long);
   else if (legs.length) legs.at(-1).to = long;
+  const at = (age) => {
+    const leg = legs.findLast((o) => age >= o.t) || legs[0];
+    return leg.d + (leg.to - leg.d) * smooth(leg.t, leg.t + leg.secs, age);
+  };
   return {
     calls: times,
     ends: t,
-    at(age) {
-      const leg = legs.findLast((o) => age >= o.t) || legs[0];
-      return leg.d + (leg.to - leg.d) * smooth(leg.t, leg.t + leg.secs, age);
+    at,
+    when(d) {
+      let [a, b] = [0, t];
+      for (let i = 0; i < 24; i++) [a, b] = at((a + b) / 2) < d ? [(a + b) / 2, b] : [a, (a + b) / 2];
+      return b;
     },
   };
 }
-/* Where the middle of the badge is from where it sets out, on the screen: on the ground there, or over the pin of the first stop */
-export function badgeOver({ pins, lean }, sign, pin) {
+/* Where the middle of the badge is from where it sets out, on the screen: on the ground there, or over the pin of the first stop. A landmark that it sets
+   out from stands there itself, so the pin is at its feet (`footed`) and the badge beside that */
+export function badgeOver({ pins, lean, hall }, sign, pin) {
   if (pins[0]?.n !== 1) return [0, -sign / 2];
+  if (hall) return [((lean || -1) * (sign + pin + 6)) / 2, (sign - pin) / 2];
   const far = (sign + pin) / 2 + 3;
   return lean ? [lean * far * 0.7, -far * 0.714] : [0, -far];
 }
+export const footed = ({ hall }, on, pin) => (hall ? [[on[0][0], on[0][1] + pin / 2 + 1], ...on.slice(1)] : on);
 
 /* Does a tree this far from a path stand on it, or between it and us? `size`: how large it is, 1 for those that stand for a wood */
 const [ws, wc] = [Math.sin(-0.45), Math.cos(-0.45)];
@@ -199,6 +212,23 @@ export function parted(at, near, over = [0, 0], clear = 0) {
   return p;
 }
 
+/* Where the beer of each pin that is a pub's goes: straight over it, or to one side of that where another pin, the badge or another beer is in the way. `on`: the middles
+   of the pins on the screen, `signs`: other round marks there, [x, y, size]. `hand`: the side that is tried
+   first, 1 for the right. How far from its pin, or null for one that is no pub */
+const POURS = [0, 0.75, -0.75, 1.4, -1.4, 2.1, -2.1];
+export function poured(on, pubs, pin, beer, signs = [], hand = 1) {
+  const others = [...on.map((p) => [...p, pin]), ...signs];
+  const far = (pin + beer) / 2 - 3;
+  return on.map((p, i) => {
+    if (!pubs[i]) return null;
+    const free = ([x, y]) => Math.min(...others.map((o, n) => (n === i ? Infinity : gone(o, [p[0] + x, p[1] + y]) - (o[2] + beer) / 2)));
+    const all = POURS.map((a) => [Math.sin(a) * far * hand, -Math.cos(a) * far]);
+    const best = all.find((o) => free(o) >= 0) || all.reduce((a, b) => (free(b) > free(a) ? b : a));
+    others.push([p[0] + best[0], p[1] + best[1], beer]);
+    return best;
+  });
+}
+
 /* ---------- names: each lies behind its pin, which is at one end of it, as a station's is on a town's name ---------- */
 /* a name over so many lines, each as short as can be */
 export function broken(name, lines, wide) {
@@ -219,40 +249,46 @@ const under = ([l, t, r, b], [x, y], half) => Math.hypot(x - clamp(x, l, r), y -
 /* The places a name can have by its mark, `size` across: beyond it to the right or the left, and over or under it, more to one side or the other. `sizes`: how much room its words
    take over one line, two and three. As { box: [left, top, right, bottom], lines, words: the middle of them, side } */
 const PAD = 9;
+/* so far from its mark its words begin: the newest pin is larger, and does not reach them */
+const BESIDE = 8;
+/* and in a crowd a name may lie this far under its mark or over it */
+const LOOSE = 18;
 function places([x, y], size, sizes, [l, , r]) {
   const out = [];
   sizes.forEach(([w, h], i) => {
     /* the near end is behind the mark, and it may lean a little up or down from there */
-    const [end, far] = [size > 40 ? 14 : 4, size / 2 + 6 + w + PAD];
+    const [end, far] = [size > 40 ? 14 : 4, size / 2 + BESIDE + w + PAD];
     out.push(
       ...[0, -1, 1, -2, 2].flatMap((lean) => {
         const [top, foot] = [y - h / 2 + (lean * h) / 8, y + h / 2 + (lean * h) / 8];
         return [
-          { side: Math.abs(lean) / 5, box: [x - end, top, x + far, foot], words: x + size / 2 + 6 + w / 2 },
-          { side: Math.abs(lean) / 5, box: [x - far, top, x + end, foot], words: x - size / 2 - 6 - w / 2 },
+          { side: Math.abs(lean) / 5, box: [x - end, top, x + far, foot], words: x + size / 2 + BESIDE + w / 2 },
+          { side: Math.abs(lean) / 5, box: [x - far, top, x + end, foot], words: x - size / 2 - BESIDE - w / 2 },
         ];
       }),
-      ...[-1, 1].flatMap((down) => [0, -0.5, 0.5, -1, 1].map((aside) => {
+      ...[-1, 1].flatMap((down) => [2, LOOSE].flatMap((off) => [0, -0.5, 0.5, -1, 1].map((aside) => {
         const mid = clamp(x + aside * (w / 2 + PAD - size / 2), l + w / 2 + PAD, r - w / 2 - PAD);
-        const top = down < 0 ? y - size / 2 - 2 - h : y + size / 2 + 2;
-        return { side: 1 + Math.abs(aside) / 4, box: [mid - w / 2 - PAD, top, mid + w / 2 + PAD, top + h], words: mid };
-      })),
+        const top = down < 0 ? y - size / 2 - off - h : y + size / 2 + off;
+        return { side: 1 + Math.abs(aside) / 4 + (off > 2 ? 4 : 0), box: [mid - w / 2 - PAD, top, mid + w / 2 + PAD, top + h], words: mid };
+      }))),
     );
-    for (const o of out.slice(-20)) o.lines = i + 1;
+    for (const o of out.slice(-30)) o.lines = i + 1;
   });
   return out;
 }
 /* Where the walk's own name goes, and that of each of its stops, once for all of the walk so that none ever changes sides, and which of them there
    are after each call. The newest always has its place, and any that it would lie over is only a number from then on, until the walk is
    over: then all that there is room for are there. `pins` and `badge`: their middles on the screen, `pin` and `sign`: how large they are, `way`: places along the line there, `room`: the clear
-   part of the screen, `calls`: the pins in the order they are come to, `names` and `title`: how much room each takes over one line, two and three */
-export function signed({ pins, badge, pin, sign, way, room, calls, names, title }) {
+   part of the screen, `calls`: the pins in the order they are come to, `names` and `title`: how much room each takes over one line, two and three.
+   `rounds`: other round marks, [x, y, size], and `blocks`: what else is to be seen, [left, top, right, bottom] */
+export function signed({ pins, badge, pin, sign, way, room, calls, names, title, rounds = [], blocks = [] }) {
   const dots = way.map((p) => [...p, ...p]);
   const cost = (o, own) => {
     const [l, t, r, b] = o.box;
     const out = Math.max(0, room[0] - l) + Math.max(0, room[1] - t) + Math.max(0, r - room[2]) + Math.max(0, b - room[3]);
     return (out ? 1e5 + out * 100 : 0) + [0, 6, 40][o.lines - 1] + o.side * 14
       + pins.reduce((n, p, i) => n + (i !== own && under(o.box, p, pin / 2 - 2) ? 3000 : 0), 0)
+      + rounds.reduce((n, p) => n + (under(o.box, p, p[2] / 2 - 2) ? 3000 : 0), 0) + blocks.reduce((n, b) => n + (over(o.box, b) ? 3000 : 0), 0)
       + dots.reduce((n, p) => n + (over(o.box, p, 2) ? 1.5 : 0), 0);
   };
   const mine = names.map((sizes, i) => places(pins[i], pin, sizes, room).map((o) => ({ ...o, cost: cost(o, i) + (badge && under(o.box, badge, sign / 2 - 3) ? 3000 : 0) })));

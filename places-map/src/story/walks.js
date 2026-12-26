@@ -2,16 +2,19 @@
    with its badge and its name where it sets out, and a numbered pin at each of its stops as it comes by, out of which springs the name
    of that. The trees that stand in its way make room for it (story.js) */
 import * as T from 'three';
-import { COLOURS, badgeOver, broken, laid, onLand, paced, parted, passing, signed, stretches } from './walk-lines.js';
-import { LOOK } from './signs.js';
+import { COLOURS, badgeOver, broken, footed, laid, onLand, paced, parted, passing, poured, signed, stretches } from './walk-lines.js';
+import { LOOK, picture as load } from './signs.js';
 import { smooth, xy } from '../util.js';
 
 /* the badges' sheet: this many across, each this large */
 const ACROSS = 11;
 const BADGE = 96;
-/* how large the badge is on the screen, and a pin on a wide one and on a phone */
+/* how large the badge is on the screen, and a pin on a wide one and on a phone, and the beer that stands over a pub's */
 export const SIGN = 56;
-export const PIN = [26, 30];
+export const PIN = [32, 37];
+export const BEER = [26, 30];
+/* and how tall the painted landmark is that a walk sets out from */
+export const HALL = [84, 68];
 /* in seconds: the walk before goes, the camera is nearly there and its name comes, and the line sets out (`paced`). A stop's name comes just after
    its pin, one that has to give way goes back into it, and so long after the last of them all is told */
 const GOING = 0.25;
@@ -21,8 +24,15 @@ const POP = 0.42;
 const LATER = 0.1;
 const BACK = 0.24;
 const TOLD = 1;
-/* the pin that the line has just come to is so much larger than the others */
-const NEWEST = 0.14;
+/* The pin that the line has just come to is so much larger than the others for as long as it is the newest, and once it is up it pulses twice, each time by so
+   much more and for so long */
+const NEWEST = 0.28;
+const PULSE = 0.24;
+const BEAT = 0.46;
+/* On a walk with pubs the pins are this far apart, in pixels. A pub's beer comes so long after its pin, and bounces for this long */
+const CROWD = 16;
+const POURED = 0.3;
+const SETTLES = 1;
 /* It lies close to the ground, or from the camera's slant it would be beside its street. Trees have made way this far behind its head */
 export const HIGH = 0.03;
 const ROOM = 1.5;
@@ -40,7 +50,7 @@ const FONT = '700 52px "Roboto Slab", serif';
 const SHEET = 112;
 const DISC = 96;
 /* The names' letters, in pixels, on a wide screen and on a phone, those of the stops and that of the walk. Their pictures are drawn so many times as large */
-const LETTERS = [[14.5, 14], [19, 17]];
+const LETTERS = [[17, 16.5], [21, 19]];
 const lettering = (px) => `700 ${px}px "Roboto Slab", serif`;
 const FINE = 3;
 const EDGES = 6;
@@ -50,6 +60,10 @@ const spring = (k) => {
   const q = Math.min(1, k) - 1;
   return Math.max(1e-4, 1 + 2.7 * q * q * q + 1.7 * q * q);
 };
+
+/* over its size and back under it, less each time */
+const bounce = (s) => (s >= SETTLES ? 1 : Math.max(1e-4, 1 - Math.exp(-4.6 * s) * Math.cos(11 * s) * (1 - s / SETTLES)));
+const pulse = (s) => (s > 0 && s < 2 * BEAT ? PULSE * Math.sin((s / BEAT) * Math.PI) ** 2 : 0);
 
 const canvas = (size) => {
   const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
@@ -177,11 +191,13 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
 export function walks({ W, scene, base, night, changed, cam, size, phone, settled = () => null, reached = () => {} }) {
   let list = [];
   const routes = new Map();
+  let picked = -1;
+  /* that, or the one that the camera goes along */
   let want = -1;
   /* seconds since that one was asked for */
   let asked = 0;
-  /* the walk that there is: { id, route, pace, by, age, on, dusk, marks, plates, told }, with a mark for each of its pins and then one for its badge, a
-     plate for each name and then one for its own, and how many of its stops it has come to */
+  /* the walk that there is: { id, route, pace, by, age, on, dusk, marks, beers, plates, told }, with a mark for each of its pins and then one for its badge, a beer for
+     each of its pubs, a plate for each name and then one for its own, and how many of its stops it has come to */
   let now = null;
   let sheet = null;
   let lines = [];
@@ -210,7 +226,13 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   }
   /* The badges, in one picture, which is large: only once the reader comes near to the walks, and again if it did not come */
   let coming = null;
+  let beer = null;
   function near() {
+    if (!beer && list.some(({ stops = [] }) => stops.some((s) => s[3]?.pub)))
+      load(`${base}../map-icons/beer.png`).then((img) => {
+        beer = img;
+        if (!dead) changed();
+      });
     if (coming) return;
     coming = new Image();
     coming.src = `${base}walk-badges.webp`;
@@ -240,9 +262,10 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   }
   function begin(id) {
     const { colour } = list[id];
-    const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0, told: 0, plates: [], plan: null, seen: null };
+    const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0, told: 0, plates: [], plan: null, seen: null, head: 0 };
     it.pace = paced(it.route);
-    it.marks = it.route.pins.map(({ at, n }, i) => ({ at, t: OFF + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0 }));
+    it.marks = it.route.pins.map(({ at, n }, i) => ({ at, t: OFF + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0, beat: 0 }));
+    it.beers = it.route.pins.flatMap(({ at, n, pub }, i) => (pub ? [{ i, at, order: 62, what: `beer ${n}`, draw: pint }] : []));
     now = it;
     reached(id, null, []);
     near();
@@ -251,13 +274,19 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     u.ink.value.set(colour);
     badge();
   }
+  const pint = () => {
+    const [c, g] = canvas(BADGE + 8);
+    g.drawImage(beer, 4, 2, BADGE, BADGE);
+    return c;
+  };
+  const pictures = () => [...now.marks, ...now.beers, ...now.plates];
   function end() {
     if (!now) return;
     for (const o of lines) {
       o.geometry.dispose();
       o.geometry = nothing;
     }
-    for (const { o } of [...now.marks, ...now.plates]) drop(o);
+    for (const { o } of pictures()) drop(o);
     now = null;
   }
   function drop(o) {
@@ -268,8 +297,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   }
   /* the badge stands over the first pin where that is there too */
   const badged = () => now.marks.length > now.route.pins.length && now.route.pins[0]?.n === 1;
-  /* the pins step aside from one another, and from the badge */
-  const apart = (on, wide) => parted(on, wide + 2, ...(badged() ? [badgeOver(now.route, SIGN, wide), (SIGN + wide) / 2 + 2] : []));
+  /* the pins step aside from one another, and from the badge. Pubs leave room for their beers */
+  const apart = (on, wide) => parted(footed(now.route, on, wide), wide + (now.beers.length ? CROWD : 2), ...(badged() ? [badgeOver(now.route, SIGN, wide), (SIGN + wide) / 2 + 2] : []));
   /* where every name goes, worked out from where the camera will be. Those that are up already are made anew when the screen changes */
   function name() {
     const seen = settled(now.id);
@@ -293,11 +322,21 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const over = badgeOver(now.route, SIGN, wide);
     const from = start && now.marks.length > pins.length ? (pins[0]?.n === 1 ? at[0] : seen.on(...start)) : null;
     const badge = from && [from[0] + over[0], from[1] + over[1]];
+    const pint = BEER[small];
+    /* the landmark that it sets out from is not covered either */
+    const hall = now.route.hall && [seen.on(...start), HALL[small]];
+    const blocks = hall ? [[hall[0][0] - hall[1] * 0.4, hall[0][1] - hall[1], hall[0][0] + hall[1] * 0.4, hall[0][1]]] : [];
     const names = pins.map((p) => room(p.name, 0));
     const title = room(list[now.id].name, 1);
     const flat = runs.flat();
     const every = Math.max(1, Math.floor(flat.length / 60));
-    now.plan = signed({ pins: at, badge, pin: wide, sign: SIGN, way: flat.filter((_, i) => i % every === 0).map(([x, y]) => seen.on(x, y)), room: seen.room, calls: calls.map(([i]) => i), names, title });
+    /* the beers may be on either side where they cannot be right over their pins: as leaves the names the most room */
+    const plans = (now.beers.length ? [1, -1] : [1]).map((hand) => {
+      const pours = poured(at, pins.map((p) => p.pub), wide, pint, badge ? [[...badge, SIGN]] : [], hand);
+      const rounds = pours.flatMap((o, i) => (o ? [[at[i][0] + o[0], at[i][1] + o[1], pint]] : []));
+      return { pours, ...signed({ pins: at, badge, pin: wide, sign: SIGN, way: flat.filter((_, i) => i % every === 0).map(([x, y]) => seen.on(x, y)), room: seen.room, calls: calls.map(([i]) => i), names, title, rounds, blocks }) };
+    });
+    now.plan = plans.reduce((a, b) => (b.sum < a.sum ? b : a));
     now.seen = seen;
     const { colour } = list[now.id];
     for (const { o } of plates) drop(o);
@@ -354,16 +393,32 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
         return show(m, spring(m.age / POP), [full, full], [lead[0] + over[0], lead[1] + over[1] + 2]);
       }
       const goal = i === newest ? 1 : 0;
+      m.beat = goal ? m.beat + dt : 0;
+      busy ||= goal && m.beat < POP + 2 * BEAT;
       m.near += Math.max(-dt / BACK, Math.min(dt / BACK, goal - m.near));
       busy ||= m.near !== goal;
       m.o.renderOrder = goal ? 61 : m.order;
-      const big = 1 + NEWEST * smooth(0, 1, m.near);
+      const big = (m.big = 1 + (NEWEST + pulse(m.beat - POP)) * smooth(0, 1, m.near));
       const full = (wide * SHEET) / DISC;
       const [x, y] = aside(i);
       /* it grows from its own middle */
       show(m, spring(m.age / POP) * big, [full, full], [x / big, y / big]);
     });
     name();
+    for (const b of now.beers) {
+      const m = now.marks[b.i];
+      if (!beer || !now.plan || !m.o || m.age < POURED) continue;
+      b.o ||= picture(b);
+      b.age = (b.age || 0) + dt;
+      busy ||= b.age < SETTLES;
+      b.o.material.color.setScalar(1 - 0.2 * night.value);
+      const full = (BEER[phone() ? 1 : 0] * (BADGE + 8)) / BADGE;
+      const s = bounce(b.age);
+      const [[x, y], [right, down]] = [aside(b.i), now.plan.pours[b.i]];
+      /* it stays on its pin as that grows, and comes up out of it */
+      const [sx, sy] = [x + right * m.big, y + down * m.big + ((1 - s) * full) / 2];
+      show(b, s, [full, full], [sx / s, sy / s]);
+    }
     const { plan } = now;
     const called = !plan ? [] : all ? plan.whole : plan.after[now.pace.calls.filter((t) => age >= t + LATER).length - 1] || [];
     now.plates.forEach((m, i) => {
@@ -406,30 +461,39 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     },
     near,
     pick(id) {
-      if (id === want) return;
-      want = id;
-      asked = 0;
+      picked = id;
     },
     /* `dist`: how far off the camera is. True while something of it is on its way. With no movement wanted, or for as long as the reader has stopped it
-       (`halted`), a walk is all there and told to its end at once */
-    step(dt, there, dist, calm, halted = false) {
+       (`halted`), a walk is all there and told to its end at once. `trail`: the walk that the camera goes along, { id, head }, and how far along that its line is. That one
+       is as far as the camera has it whatever the clock says, and all there only with no movement wanted */
+    step(dt, there, dist, calm, halted = false, trail = null) {
       const t = calm || halted ? 99 : dt;
+      const id = trail ? trail.id : picked;
+      if (id !== want) {
+        want = id;
+        asked = 0;
+      }
       asked += t;
       if (now) now.on = Math.max(0, Math.min(1, now.on + ((now.id === want ? 1 : -1) * t) / GOING));
-      if (now && !now.on) end();
+      const led = trail && !calm && now?.id === trail.id;
+      /* back where it set out from it begins again */
+      if (now && (!now.on || (led && trail.head < now.head - 1))) end();
       if (!now && route(want)) begin(want);
       for (const o of lines) o.visible = !now || (now.age > OFF && there > 0);
       trod.y = 0;
       if (!now) return false;
-      now.age += t;
       const { long } = now.route;
       const { ends } = now.pace;
+      if (trail && !calm) {
+        now.head = trail.head;
+        now.age = Math.min(now.age + t, OFF + now.pace.when(trail.head));
+      } else now.age += t;
       const age = now.age - OFF;
       const drawn = now.pace.at(age) / long;
       const px = (2 * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
       if (night.value > 0.5 !== !!now.dusk) {
         now.dusk = 1 - now.dusk;
-        for (const { o, draw } of [...now.marks, ...now.plates]) if (o) Object.assign(o.material.map, { image: draw(), needsUpdate: true });
+        for (const { o, draw } of pictures()) if (o) Object.assign(o.material.map, { image: draw(), needsUpdate: true });
       }
       u.on.value = now.on * there;
       u.head.value = drawn * long;
@@ -437,9 +501,9 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       u.unit.value = dist * px * (phone() ? SLIM : 1);
       if (!calm && !halted) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);
-      return stand(t, there, px) || now.id !== want || now.on < 1 || age < ends + TOLD;
+      return stand(t, there, px) || now.id !== want || now.on < 1 || (trail && !calm ? now.age < OFF : age < ends + TOLD);
     },
-    objects: () => [...lines, ...(now ? [...now.marks, ...now.plates].flatMap(({ o }) => o || []) : [])],
+    objects: () => [...lines, ...(now ? pictures().flatMap(({ o }) => o || []) : [])],
     dispose() {
       dead = true;
       end();

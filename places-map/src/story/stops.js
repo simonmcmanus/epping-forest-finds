@@ -5,6 +5,7 @@
    { mark: id, scale }  that landmark, so many pixels to a map unit: its foot in the middle of the foot of what is clear, and grown to fill the height of that
    { towns: [slug] } or { box: [west, south, east, north] } or {}  those towns, that ground or all of it, fitted
    { app: slug }  that town as the app's own map begins with it, or with "" all of the forest as it does
+   { trail: i, yaw, pitch, dist }  low over the woods along that walk, whose line goes on just ahead of us. `yaw` may be [from, to] and `dist` [phone, wider]
    { path: [[lon, lat]], yaw: [from, to], dist: [phone, wider] }  on a way over the land, at one pace
    { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height
    { herd: true }  the herd with the most collars
@@ -15,12 +16,13 @@ import { TAGGED, YAW } from '../constants.js';
 import { FULL, view as lying } from '../field.js';
 import { PAINTED, TREE, treeSize } from '../stature.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
+import { along } from './trail.js';
 import { badgeOver } from './walk-lines.js';
-import { PIN, SIGN } from './walks.js';
+import { BEER, HALL, PIN, SIGN } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
 /* is all of the forest seen in this look? */
-const PLACES = ['rail', 'ride', 'mark', 'towns', 'box', 'app', 'path', 'tagged', 'herd', 'walk'];
+const PLACES = ['rail', 'ride', 'mark', 'towns', 'box', 'app', 'path', 'trail', 'tagged', 'herd', 'walk'];
 export const overAll = (look) => !PLACES.some((key) => key in look);
 
 /* A herd is seen from near here, so its cows stand about over all of its field that is in view: no further than this from
@@ -85,12 +87,25 @@ const FILLS = 0.94;
 const LEAVES = [0, 0.32];
 const COMES = [0.56, 1];
 
+/* the page leans over to its next stop by less than this much of the way (LEAN, assets/home/story.js), and is on its way there from then on */
+export const LEANS = 0.12;
+
 /* round each pin of a walk there is so much more room to its sides on a phone, in pixels, or its name would have to lie under its neighbours */
 const NAMES = 52;
 /* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
 const ROUND = 9.45;
+/* Where a train waits on a small screen, the landmarks of that ground are as tall as this, and those that are lower in life a little lower, but none takes more than
+   this share of the height that is clear */
+const KNOWN = 84;
+const MOST = 0.36;
+const SMALL = 500;
+/* what the station takes there with its train, in pixels */
+const STATION = [44, 96];
+/* until a walk is there the camera goes over the same woods by itself, and for a reader who wants no movement it stands where the walk has set out */
+const WOODS = { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] };
+const STANDS = 0.3;
 
-export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, arrived }) {
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall the tagged tree is from near: the trees round it are larger until its town's own have come */
   let ends = false;
@@ -125,16 +140,57 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return lines.get(n);
   }
   const framings = new Map();
+  const ways = new Map();
   /* the herd with the most collars, and with no collars the one with the most cows and the largest field */
   const herd = () => W.herds.filter((h) => !h.going).sort((a, b) => b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length)[0];
+
+  /* a pixel of the screen from as far off as 1, and the corners of a mark that is so many of them large, whose middle is so many to the right of a place and below it */
+  const pixel = () => (2 * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
+  const marker = (yaw, pitch, unit) => (at, wide, [x, y] = [0, 0], high = wide) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+    const [right, up] = [(x + (a * wide) / 2) * unit, (((b * high) / 2 - y) * unit) / Math.sin(pitch)];
+    return [at[0] + Math.cos(yaw) * right - Math.sin(yaw) * up, 0, at[1] - Math.sin(yaw) * right - Math.cos(yaw) * up];
+  });
+
+  /* and those of a landmark that is so many pixels tall, which leans back towards us as all of them do (`crown`, map.js) */
+  const painted = (yaw, pitch, unit) => (at, px) => {
+    const l = Math.hypot(0.55 * Math.cos(pitch) + 0.45, 0.55 * Math.sin(pitch));
+    const [up, back] = [(0.55 * Math.cos(pitch) + 0.45) / l, (0.55 * Math.sin(pitch)) / l];
+    return [0, px * unit].flatMap((tall) => [-0.4, 0.4].map((side) => {
+      const right = side * px * unit;
+      return [at[0] + Math.cos(yaw) * right - Math.sin(yaw) * back * tall, up * tall, at[1] - Math.sin(yaw) * right - Math.cos(yaw) * back * tall];
+    }));
+  };
+
+  /* the landmarks that are drawn larger in this look, to be recognised, each with how many pixels tall, and if the walk's line is behind it */
+  function raised(o, insets) {
+    const hall = 'walk' in o && walk(o.walk)?.hall;
+    if (hall) return [{ m: hall, px: HALL[phone() ? 1 : 0], over: true }];
+    const { w, h } = size();
+    if (!o.box || !o.train || Math.min(w, h) >= SMALL) return [];
+    const { top = 0, bottom = 0 } = insets || {};
+    const most = Math.min(KNOWN, (h - top - bottom) * MOST);
+    const [[l, foot], [r, head]] = [xy(o.box[0], o.box[1]), xy(o.box[2], o.box[3])];
+    const marks = W.marks.filter(({ p }) => p[0] > l && p[0] < r && p[1] > head && p[1] < foot);
+    return marks.map((m) => ({ m, px: most * Math.sqrt(m.H / Math.max(...marks.map((v) => v.H))) }));
+  }
+  /* the station where a train waits, with those */
+  function halt(o, marks, yaw, pitch, share) {
+    const { p } = line(o.train[0]).all.find((s) => s.n === o.train[1]);
+    let v = { dist: 100 };
+    for (let i = 0; i < 5; i++) {
+      const [mark, tall] = [marker, painted].map((make) => make(yaw, pitch, v.dist * pixel()));
+      v = fit([...mark(p, STATION[0], [0, 0], STATION[1]), ...marks.flatMap(({ m, px }) => [m.p, m.stand].flatMap((at) => tall(at, px)))], yaw, pitch, share);
+    }
+    return v;
+  }
 
   /* A walk with its pins and its badge, which keep their size on the screen: how much of the land they take is known once it is
      known how far off it is seen from */
   function round(o, yaw, pitch, share) {
-    const { runs, pins, start } = o;
+    const { runs, pins, start, hall } = o;
     const { w, h } = size();
     const { left = 0, right = 0, top = 0, bottom = 0 } = room() || {};
-    const px = (2 * Math.tan((cam.fov * Math.PI) / 360)) / h;
+    const px = pixel();
     const least = ROUND / Math.min(w - left - right, h - top - bottom) / px;
     /* the outermost points of its way are enough to go by */
     const way = Array.from({ length: 24 }, (_, i) => {
@@ -143,16 +199,18 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       return [x, 0, y];
     });
     const pin = PIN[phone() ? 1 : 0];
+    const [beer, tall] = [BEER[phone() ? 1 : 0], HALL[phone() ? 1 : 0]];
     const over = badgeOver(o, SIGN, pin);
     let v = { dist: least };
     for (let i = 0; i < 4; i++) {
-      const unit = v.dist * px;
-      /* the corners of a mark this large, whose middle is so many pixels to the right of a place and below it */
-      const mark = (at, wide, [x, y] = [0, 0], high = wide) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
-        const [right, up] = [(x + (a * wide) / 2) * unit, (((b * high) / 2 - y) * unit) / Math.sin(pitch)];
-        return [at[0] + Math.cos(yaw) * right - Math.sin(yaw) * up, 0, at[1] - Math.sin(yaw) * right - Math.cos(yaw) * up];
-      });
-      v = fit([...way, ...pins.flatMap(({ at }) => mark(at, pin + (phone() ? NAMES : 0), [0, 0], pin)), ...(start ? mark(start, SIGN, over) : [])], yaw, pitch, share);
+      const mark = marker(yaw, pitch, v.dist * px);
+      const names = phone() ? NAMES : 0;
+      v = fit([
+        ...way,
+        ...pins.flatMap(({ at, pub }) => mark(at, pin + names, [0, pub ? -beer / 2 : 0], pin + (pub ? beer : 0))),
+        ...(start ? mark(start, SIGN, over) : []),
+        ...(hall ? painted(yaw, pitch, v.dist * px)(start, tall) : []),
+      ], yaw, pitch, share);
       v.dist = Math.max(v.dist, least);
     }
     return v;
@@ -203,6 +261,15 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       ride?.({ r, d, way: goes, next: (goes > 0 ? all : [...all].reverse()).find((v) => (v.d - d) * goes > -0.8)?.n });
       return eye(p[0], p[1], { rail: 1, yaw: Array.isArray(o.yaw) ? lerp(o.yaw[0], o.yaw[1], k) : Math.atan2(-(q[0] - s[0]) / l, -(q[1] - s[1]) / l) * 0.75 + (o.yaw || 0) });
     }
+    if ('trail' in o) {
+      const route = walk(o.trail);
+      const way = route && (ways.has(route) ? ways : ways.set(route, along(route))).get(route);
+      if (!way) return view(WOODS, k, insets);
+      const s = calm() ? STANDS : k;
+      const [x, z] = way.at(s);
+      const [yaw, dist] = [Array.isArray(o.yaw) ? lerp(...o.yaw, s) : o.yaw, Array.isArray(o.dist) ? o.dist[phone() ? 0 : 1] : o.dist];
+      return eye(x, z, { yaw: yaw ?? YAW, dist, trail: { id: o.trail, head: way.head(s) } });
+    }
     if (o.path) {
       const pts = o.path.map((v) => xy(...v));
       const f = k * (pts.length - 1);
@@ -229,10 +296,11 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     /* with none of it on the land, all of the forest */
     if ('walk' in o && !walked) return view({}, k, insets);
     const { w, h } = size();
+    const marks = raised(o, insets);
     const key = JSON.stringify([o, insets, w, h]);
     if (!framings.has(key)) {
       if (framings.size > 60) framings.clear();
-      const found = within(insets, () => ('app' in o ? () => whole(o.app) : walked ? round.bind(null, walked) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
+      const found = within(insets, () => ('app' in o ? () => whole(o.app) : walked ? round.bind(null, walked) : marks.length ? halt.bind(null, o, marks) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
       framings.set(key, { ...found, stand: o.train ? 1 : 0 });
     }
     return framings.get(key);
@@ -263,7 +331,11 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const gap = Math.hypot(u.x - v.x, u.z - v.z) / (Math.max(u.dist, v.dist) * narrow);
     to.dist *= 1 + Math.sin(Math.PI * t) * Math.min(1.1, Math.max(0, gap - 0.35) * 0.8);
     const share = (k) => (a[0][k] ? 1 - t : 0) + (b[0][k] ? t : 0);
+    const [here, there] = [t < 0.5 ? a : b, t < LEANS ? u : v];
     return {
+      raised: raised(here[0], here[2]),
+      /* the walk that the camera goes along is there from when it sets off for that until it is well on its way to something else */
+      trail: there.trail || (t < 0.6 && u.trail) || null,
       /* the train that is followed is in place before we reach it, and runs on once we leave it. One that rides is where the ride has it from the start */
       riding: (t && b[0].ride) || t > 0.25 ? second : first,
       star: (t > 0.85 ? v.star : t < 0.15 && u.star) || null,
