@@ -2610,22 +2610,6 @@
       "id": "node/6604554006"
     },
     {
-      "slug": "caffe-nero",
-      "key": "cafes",
-      "groupKey": "food",
-      "name": "Caffe Nero",
-      "address": "271 High Street, Epping, Essex, CM16 4DA",
-      "phone": null,
-      "website": null,
-      "lat": 51.700897,
-      "lon": 0.113469,
-      "distanceToForestBoundaryMetres": 72.6,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/caffe-nero"
-    },
-    {
       "slug": "cake-and-custard-factory-south-woodford",
       "key": "restaurants",
       "groupKey": "food",
