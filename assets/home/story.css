@@ -440,11 +440,14 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .stop-card .lookup p { margin: 0; }
 .stop-card .ask { display: flex; align-items: center; gap: var(--space-2); min-height: 46px; border: 2px solid var(--line-strong); border-radius: var(--radius-control); padding: 0 var(--space-3); background: var(--story-field); }
 .stop-card .ask.some { border-color: var(--tree); color: var(--ink); }
+.stop-card .ask.pressed { border-color: var(--tree); }
 .ask svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .ask.some .typed, .printed { font-size: 1.2rem; font-weight: 700; letter-spacing: .12em; }
 .printed { display: none; }
 .ask i { width: 2px; height: 22px; background: var(--tree); visibility: hidden; }
-.is-driven .ask.some i { visibility: visible; }
+.is-driven .ask:is(.some, .pressed) i { visibility: visible; }
+/* pressed, with nothing in it yet: the cursor stands before the words, and takes no room from them */
+.ask.pressed:not(.some) i { position: absolute; translate: calc(20px + var(--space-2) - 3px); }
 .is-driven.known .ask i { visibility: hidden; }
 .lookup dl { display: flex; flex-wrap: wrap; margin: var(--space-3) 0; border-block: 1px solid var(--line); }
 .lookup dl div { position: relative; flex: 1 0 auto; border-left: 1px solid var(--line); padding: var(--space-2) 0 var(--space-2) var(--space-3); }
@@ -498,7 +501,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .hunt { display: none; }
 .story-3d .story:not(.is-plain) .hunt { display: contents; }
 .hunt .ask svg { stroke-width: 2; }
-.ask.some { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tree) 22%, transparent); }
+.ask:is(.some, .pressed) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tree) 22%, transparent); }
 .hunt .ask.some .typed { font-size: 1.06rem; font-weight: 500; letter-spacing: normal; }
 .hunt .typed { flex: none; }
 .ask .wipe { width: 18px; height: 18px; margin-left: auto; color: var(--muted); opacity: 0; }

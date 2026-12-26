@@ -9,7 +9,7 @@
    { app: slug }  that town as the app's own map begins with it, or with "" all of the forest as it does
    { veterans: [[from, to]], on, yaw: [from, to], dist: [phone, wider] }  low over the woods from one of the trees that the page introduces to the next, at rest at each of them for
      that part of the way through it. `on`: the one that is told of
-   { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height. With `train` one waits for the reader meanwhile
+   { tagged: true, tall }  the tagged tree, from where it takes that share of the clear height. It has its tag up from when its number has been typed in. With `train` one waits for the reader meanwhile
    { herd: true }  the nearest herd
    { herd: true, hunt: { pitch, share, out, known, picked, all } }  the herds are searched for (hunt.js): from over all of the forest, as the look `out` has it, to all of the way to the
      nearest, fitted. `known`: they have been found, each with its sign, and `picked`: the nearest is the one. `all`: there is no movement, and it stays over all of the forest
@@ -359,16 +359,13 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     /* with none of them on the page the woods round the tagged tree are there to be seen */
     if (o.veterans) return meets(o, among(met.length ? met : [at], o.veterans, off(o), k), k, eye);
     if (o.tagged) {
-      const e = smooth(0.05, 0.7, k);
       const H = oakTall();
       /* the ground behind the trunk that is in line with what we want in the middle */
       const back = (H * 0.44) / Math.tan(o.pitch);
       const { top = 0, bottom = 0 } = insets || {};
       const { h } = size();
-      const near = (H * h) / (2 * Math.tan((cam.fov * Math.PI) / 360) * (h - top - bottom) * o.tall) + back * Math.cos(o.pitch);
-      /* where little is clear it ends further off than others begin, and is there from the start */
-      const from = Math.max(o.dist, near);
-      return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist: from * Math.pow(near / from, e) });
+      const dist = (H * h) / (2 * Math.tan((cam.fov * Math.PI) / 360) * (h - top - bottom) * o.tall) + back * Math.cos(o.pitch);
+      return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist });
     }
     if (o.herd) {
       const h = herd();
@@ -461,6 +458,12 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const v = t > 0 ? view(...b, (r) => (second = r), false) : u;
     const { rail, stand, near, ...way } = between(u, v, t);
     Object.assign(to, way);
+    /* From the station that is right beside the tagged tree the camera goes straight over to that: it comes in as it goes there, so that the tree comes to its place on the
+       screen without a way round */
+    if (b[0].tagged && a[0].box && u.dist > v.dist) {
+      const s = (way.dist - v.dist) / (u.dist - v.dist);
+      Object.assign(to, { x: lerp(v.x, u.x, s), z: lerp(v.z, u.z, s) });
+    }
     /* it is still past the edge of the land as the camera comes to it */
     if (b[0].london && t > 0 && second) second.d -= second.way * IN * (1 - t);
     /* a long way between two close views is made higher up. From one walk to another it is as long as it is on the narrow side of a phone */
@@ -481,7 +484,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       /* the place of London, and whether it is there, from when the camera is well on its way to it until it leaves */
       london: (t < LEANS ? u.london : t > COMES_UP && v.london) || null,
       star: (t > 0.85 ? v.star : t < 0.15 && u.star) || null,
-      part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].on ?? 0, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
+      part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].on ?? 0, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.36, 0.44, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
   return { aim, at, herd, herds, last, oakTall, view };

@@ -903,7 +903,7 @@ const LOOKS = {
   town: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
   trees: { veterans: [[0, 0.25], [0.34, 0.59], [0.77, 1]], yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7], on: 0 },
   halt: { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
-  tag: { tagged: true, yaw: -0.75, pitch: 0.36, dist: 8, tall: 0.6, train: ["main", "Buckhurst Hill"] },
+  tag: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Buckhurst Hill"] },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },
   walks: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] },
   news: {},
@@ -1230,6 +1230,38 @@ test("from the station at Buckhurst Hill the camera goes over to the tagged tree
     assert.ok(Math.max(...ways.map(({ dist }) => dist)) < Math.max(first.dist, last.dist) * 1.05, `${screen[0]}x${screen[1]}: from ${first.dist} by ${Math.max(...ways.map(({ dist }) => dist))} to ${last.dist}`);
     assert.ok(first.left < first.dist * 0.4, `${screen[0]}x${screen[1]}: the tree is ${first.left} from the middle of the view of the station, from ${first.dist} off`);
     assert.ok(Math.abs(first.yaw - last.yaw) < 0.5, "and it hardly turns");
+  }
+});
+
+test("on the way over from the station the tagged tree comes to its place on the screen without a way round, and the camera is then at rest there while the tree is looked up", async () => {
+  for (const screen of FRONTS) {
+    const { view, aim, pr } = await viewOf(LOOKS.halt, 1, screen);
+    const seen = (a, b, t) => {
+      const to = {};
+      const { part } = view.aim(to, [a, b, t]);
+      aim(to);
+      return { to, tag: part.tag, at: pr(view.at[0], 0, view.at[1]) };
+    };
+    const [halt, tree] = [LOOKS.halt, LOOKS.tag].map((look) => [look, 0, screen[2]]);
+    const end = seen(tree, tree, 0);
+    const far = Array.from({ length: 41 }, (_, i) => seen(halt, tree, i / 40).at).map(([x, y]) => Math.hypot(x - end.at[0], y - end.at[1]));
+    for (const [i, now] of far.entries()) if (i) assert.ok(now < far[i - 1] + 1, `${screen[0]}x${screen[1]}, ${i} of 40: ${now} pixels from its place, after ${far[i - 1]}`);
+    assert.ok(far.at(-1) < 1e-6);
+    for (const k of [0.1, 0.35, 0.6, 1]) assert.deepEqual(seen([LOOKS.tag, k, screen[2]], tree, 0).to, end.to, "it does not go on from there");
+    /* the number is whole from 0.335 of the way through, and the plate with the wood's name is gone by then (`lookup` and `PLATE`, assets/home/story.js) */
+    assert.deepEqual([0, 0.2, 0.34].map((k) => seen([LOOKS.tag, k, screen[2]], tree, 0).tag), [0, 0, 0]);
+    assert.equal(seen([LOOKS.tag, 0.5, screen[2]], tree, 0).tag, 1);
+  }
+});
+
+test("the town that the tagged tree is beside is in the picture behind its wood, on a screen with room for that", async () => {
+  for (const screen of FRONTS.filter(([w]) => w > 1000)) {
+    const { W, view, pr, clear } = await viewOf(LOOKS.tag, 1, screen);
+    const { buildings } = JSON.parse(require("node:zlib").gunzipSync(fs.readFileSync(path.join(ROOT, "places-map/data/osm-towns.json.gz"))));
+    const { xy } = await engine("util.js");
+    const houses = buildings.map(([, , [lon, lat]]) => xy(lon / 1e5, lat / 1e5)).filter(([x, y]) => Math.hypot(x - view.at[0], y - view.at[1]) < 14 && W.townOf([x, y])?.slug === "buckhurst-hill");
+    const seen = houses.map(([x, y]) => pr(x, 0, y)).filter(([x, y]) => x > clear[0] && x < clear[2] && y > 0 && y < pr(view.at[0], 0, view.at[1])[1]);
+    assert.ok(seen.length > 100, `${screen[0]}x${screen[1]}: ${seen.length} houses of Buckhurst Hill`);
   }
 });
 
@@ -1813,7 +1845,7 @@ test("every stop of the story has a view to go to, on a phone and on a desktop",
       const to = {};
       return { to, ...view.aim(to, [[look, k, null], [look, k, null], 0]) };
     };
-    assert.ok(at(LOOKS.tag, 1).to.dist < at(LOOKS.tag, 0).to.dist / 2, "the camera zooms in on the tagged tree");
+    assert.deepEqual(at(LOOKS.tag, 1).to, at(LOOKS.tag, 0).to, "the camera is at rest at the tagged tree");
     assert.equal(at(LOOKS.train, 0.5).riding.r.n, "main");
     assert.ok(at(LOOKS.train, 1).riding.d !== at(LOOKS.train, 0).riding.d, "the train goes as the page is scrolled");
   }
