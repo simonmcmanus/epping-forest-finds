@@ -1415,7 +1415,7 @@ test.describe("the homepage story", () => {
           expect(await toldOn(panel)).toEqual(box);
           expect(await markOn(panel)).toEqual([i, i + 1]);
           expect(await place()).toEqual(still);
-          const [picture, ground] = await panel.locator(".walk-stop.here").evaluate((el) => [getComputedStyle(el, "::after").backgroundImage, getComputedStyle(el.parentElement).backgroundColor === getComputedStyle(el.closest(".walk-way").querySelector(".walk-line .here:not(.tree)") || el.parentElement).backgroundColor]);
+          const [picture, ground] = await panel.locator(".walk-stop.here").evaluate((el) => [getComputedStyle(el.matches(".pub") ? el.querySelector("strong + p") : el, "::after").backgroundImage, getComputedStyle(el.parentElement).backgroundColor === getComputedStyle(el.closest(".walk-way").querySelector(".walk-line .here:not(.tree)") || el.parentElement).backgroundColor]);
           expect(ground).toBe(true);
           /* a stamp is larger than its room until it is down */
           await expect.poll(() => panel.locator(".walk-stop.here").evaluate((el) => el.scrollHeight <= el.parentElement.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1), `${box} fits`).toBe(true);

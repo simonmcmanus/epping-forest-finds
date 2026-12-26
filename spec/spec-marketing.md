@@ -575,7 +575,7 @@ no height to the card. In the list of all the stops at once (reduced motion, or 
   walking order. A round has its first stop at both ends. It fills as the line on the map goes on
   (`onWalk`: how far that is among the marks), and the mark that is on is large, a stop with its number.
 - The stop that is on, in a box of the walk's colour, the largest thing there: “Stop 2 of 5”, its name and what there is to
-  tell of it. A pub has a pint and “Time for a pint.”; the first tree has its coin, “By the way”, “English oak, tag 7163” and “Check trees along the way
+  tell of it. A pub has “Time for a pint.” and a pint after it; the first tree has its coin, “By the way”, “English oak, tag 7163” and “Check trees along the way
   and earn a coin for each.” (below); a first stop with nothing told has “The walk sets out here.” As the map comes to the next, that comes
   in from the side while the one before goes, and its number beats with the pin.
 

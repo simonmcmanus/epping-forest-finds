@@ -149,7 +149,13 @@ async function strolling(t, screen, late = false) {
   };
   /* the landmarks that are drawn larger at a walk */
   const lifted = (i) => view.aim({}, [[look(i), 0, insets], [look(i), 0, insets], 0]).raised;
-  return { W, list, told, ways, clear, pr, look, seen, lifted, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
+  /* the camera comes to rest somewhere else, from where the walk is so much smaller on the screen */
+  const rests = (id, share) => {
+    const { on, room } = settled(id);
+    const mid = [(room[0] + room[2]) / 2, (room[1] + room[3]) / 2];
+    rest[id] = { on: (x, y) => on(x, y).map((v, k) => mid[k] + (v - mid[k]) * share), room };
+  };
+  return { W, list, told, ways, rests, clear, pr, look, seen, lifted, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
 }
 // the stops of a walk, with one that it comes back to only once
 const placesOf = ({ stops }) => stops.filter(([lon, lat], i) => stops.findIndex((o) => o[0] === lon && o[1] === lat) === i);
@@ -576,6 +582,20 @@ test("the line waits at the first tree that pays a coin only, or at none, and go
     assert.ok(first.trees[0] > 2.5, `there is time to read of the first: ${first.trees}`);
     for (const wait of [...first.trees.slice(1), ...none.trees]) assert.ok(wait < 2.4, `it goes on: ${first.trees}, ${none.trees}`);
     assert.ok(all.secs > first.secs + 2 && first.secs > none.secs + 2);
+  }
+});
+
+test("with reduced motion the names that there is no more room for go as the camera comes to rest somewhere else, and the walk stays", async (t) => {
+  for (const screen of SCREENS) {
+    const { list, rests, stroll, go, strolls, drawn } = await strolling(t, screen);
+    for (const i of [0, 1, 2]) {
+      go(i);
+      stroll(i);
+      for (let n = 0; n < 3; n++) strolls.step(1 / 60, 1, 20, true);
+      rests(i, 0.15);
+      for (let n = 0; n < 3; n++) strolls.step(1 / 60, 1, 20, true);
+      assert.ok(drawn().marks.length > 1, list[i].name);
+    }
   }
 });
 

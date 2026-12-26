@@ -556,15 +556,16 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .walk-stop { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; column-gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); opacity: 0; transform: translateX(var(--space-5)); transition: opacity var(--motion-fast), transform 0s var(--motion-fast); }
 .walk-stop.here { opacity: 1; transform: none; transition: opacity var(--motion-slow) var(--motion-fast), transform var(--motion-entrance) var(--ease-out) var(--motion-fast); }
 .walk-stop > * { grid-column: 1; }
-/* What there is to tell goes on under the stamp, and at a pub the pint is there */
-.walk-stop:not(.pub, .tree) > strong ~ p { grid-column: 1 / -1; }
+/* what there is to tell goes on under the stamp */
+.walk-stop:not(.tree) > strong ~ p { grid-column: 1 / -1; }
 .stop-card .walk-stop p { margin: var(--space-1) 0 0; color: inherit; font-size: 1.05rem; line-height: 1.35; }
 .stop-card .walk-stop .nth { display: flex; align-items: center; gap: var(--space-2); min-height: 26px; margin: 0; font-size: .92rem; font-weight: 700; }
 .nth b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--join-ink); color: var(--walk); font-weight: 800; }
 .here .nth b { animation: stop-reached var(--motion-entrance) var(--ease-out); }
 .walk-stop strong { margin-top: var(--space-1); font: 700 1.5rem/1.15 var(--heading-font); text-wrap: balance; }
-.walk-stop:is(.pub, .tree)::after { grid-area: 3 / 2; align-self: center; justify-self: center; width: 48px; height: 48px; background: url("map-icons/beer.png") 50% / contain no-repeat; content: ""; }
-.walk-stop.tree::after { grid-area: 1 / 2 / span 3; width: 64px; height: 64px; }
+.pub > strong + p { display: flex; align-items: center; gap: var(--space-2); }
+.pub > strong + p::after { width: 48px; height: 48px; background: url("map-icons/beer.png") 50% / contain no-repeat; content: ""; }
+.walk-stop.tree::after { grid-area: 1 / 2 / span 3; align-self: center; width: 64px; height: 64px; content: ""; }
 .walk-stop.tree::after { background-image: url("story/coin-front.webp"); }
 /* The app's own visit stamp ("Visit stamp" in its design system) in the ink of the box: a ring that is a little out of round, pressed on by hand, with a mask that thins its ink. It is
    larger here, for its word to be read, and lies over the top of the box a little, so that no box is taller for it */
