@@ -709,6 +709,10 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story-stops :is(.stop, .stop-turns, .stop-card, .turns-card, .ending, .join, .walk-ways), .home-rest, .rest-card { position: static !important; display: block !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }
   .story-stops .stop, .home-rest > .rest-card { break-inside: avoid; margin-bottom: calc(2 * var(--space-5)) !important; }
   .walk-ways > .walk-way { margin-top: var(--space-3); }
+  /* a stop and what there is to tell of it are one sentence after the other */
+  .walk-ways li { display: block; }
+  .walk-ways li::before { display: inline-grid; margin-right: var(--space-2); }
+  .seen .walk-ways .pub::after { display: inline-block; margin-left: var(--space-1); vertical-align: middle; }
   .story-stops *, .reveal { opacity: 1 !important; transition: none !important; }
   :is(.bar b, .lookup dd, .reign > *, .check > *, .slot img), .reveal { transform: none !important; }
   /* the bars of a record that is still being filled in */
