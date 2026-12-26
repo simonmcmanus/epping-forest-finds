@@ -110,8 +110,9 @@ export const leaving = (W) => stateOf(W).now;
 /* which line something belongs to, as the shader below knows it: its attribute `line` */
 export const lineOf = (W, r) => W.routes.indexOf(r) + 1;
 /* That for a shader, `p` being the place on the map of what it draws, and its attribute `line` the line it belongs to: another one that passes
-   there is not touched. It is measured along the line, so what is past the end is gone as well */
-export function thin(material, W, p, before) {
+   there is not touched. It is measured along the line, so what is past the end is gone as well. `least`: with less of it left than this nothing
+   is drawn */
+export function thin(material, W, p, before, least = '.02') {
   const { uniforms } = stateOf(W);
   material.transparent = true;
   material.onBeforeCompile = (s, R) => {
@@ -124,7 +125,7 @@ export function thin(material, W, p, before) {
       .replace('#include <common>', `#include <common>\nvarying vec3 lies;uniform vec4 leaves[${MOST}];uniform vec2 whose[${MOST}],ebbing;
         float ebb(){float e=1.;for(int i=0;i<${MOST};i++){if(whose[i].y<=0.||abs(whose[i].x-lies.z)>.5)continue;vec4 k=leaves[i];vec2 d=lies.xy-k.xy;
           float to=-dot(d,k.zw),side=abs(d.x*k.w-d.y*k.z);if(to>-${BEYOND.toFixed(1)})e=min(e,mix(1.,max(smoothstep(ebbing.x,ebbing.y,to),smoothstep(3.,4.,side)),whose[i].y));}return e;}`)
-      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\nfloat rest=ebb();if(rest<.02)discard;diffuseColor.a*=rest;');
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\nfloat rest=ebb();if(rest<${least})discard;diffuseColor.a*=rest;`);
   };
   return material;
 }

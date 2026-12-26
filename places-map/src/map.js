@@ -1543,6 +1543,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let upAt = 0;
   /* how much of the way it is from the one to the other: the names, and the lines at a town's edges, go by it */
   let alone = 0;
+  /* how much of a town's land shows on its way up or down: the rest of it has faded into the country round it */
+  const shows = (a) => smooth(0, a.rising ? 0.2 : 0.45, a.stand);
   /* a town, or the country between them, is still on its way up or down */
   let staging = false;
   /* The others drop away in a ripple from the one that was chosen, or come back up round it. `now`: at once, unseen */
@@ -1685,6 +1687,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     el.style.opacity = v;
   };
   const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
+  /* how narrow the railway was as its shadow was last drawn */
+  let cast = 0;
   /* the railway and the trains */
   function running(dt) {
     const { rails, fleet } = kit;
@@ -1700,6 +1704,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const slim = slimOf(ppu);
     fleet.place(() => plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(ppu, far, framed));
     rails.narrow(slim, stature.mapped(ppu, far, framed));
+    /* and its shadow goes with it, a step at a time */
+    if (Math.abs(slim / cast - 1) > 0.06) {
+      cast = slim;
+      land.stale = true;
+    }
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
     opacity(over, fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
@@ -1866,7 +1875,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!t.mesh) return;
       const [turf, side] = t.mesh.material;
       /* the last of it fades into the country round it as it goes down */
-      const faint = 1 - smooth(0, a.rising ? 0.2 : 0.45, a.stand);
+      const faint = 1 - shows(a);
       const lit = a.glow * (1 - night.value * 0.55);
       turf.emissive.setRGB(0.13 * lit, 0.12 * lit, 0.03 * lit).lerp(kit.beyond.tone, faint);
       side.emissive.setRGB(0.1 * lit, 0.07 * lit, 0.03 * lit).lerp(kit.beyond.tone, faint);
@@ -1874,10 +1883,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       turf.color.setScalar(c);
       side.color.setScalar(c);
     });
-    /* a border is shut while the land on both its sides is level (scenery.js, seams.js) */
+    /* a border is shut while the land on both its sides is level (scenery.js) */
     const heights = groups.map((o) => o.position.y);
     W.towns.forEach((t, i) => t.apart && heights.forEach((y, k) => (t.apart.value[k] = smooth(0.02, 0.6, Math.abs(y - heights[i])))));
-    kit?.between.lie(heights, lip.value.y);
     hush = visit && !up ? Math.max(hush, calm() ? 1 : Math.min(1, hush + dt / CHANGE)) : up && alone < 1 ? hush : up ? 0 : Math.max(0, hush - dt / CHANGE);
     alone = calm() ? (up ? 1 : 0) : clamp(alone + ((up ? 1 : -1) * dt) / CHANGE, 0, 1);
     staging ||= alone > 0 && alone < 1;
@@ -2047,6 +2055,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(t.mesh, !clear && a > 0);
     }
     if (!kit) return;
+    /* a seam is there as much as the land on both its sides is */
+    kit.between.lie(W.towns.map(heightOf), W.towns.map((t) => (groups[t.i].visible && t.mesh?.visible ? shows(anim[t.i]) : 0)), lip.value.y);
     kit.rails.show(!clear && (there > 0.01 || dive.out !== null));
     kit.beyond.show(!clear);
   }
@@ -3076,6 +3086,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],
+        /* how many borders between two towns have their line now (seams.js) */
+        seams: kit ? kit.between.there : 0,
         /* where the lines leave the land, of the map or of a raised town: where each is gone, and where it is still whole */
         ends: leaving(W).map((e) => e.map((p) => pr(p[0], up ? heightOf(up) : 0, p[1]))),
         moving: moving(),
