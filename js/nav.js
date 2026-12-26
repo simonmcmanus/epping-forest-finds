@@ -1557,9 +1557,7 @@ function reframeForSheet(fromRect, { animate, durationMs }) {
   } else if (state.searchScreenOpen && state.searchHighlightResults.length) {
     fitCameraToSearchHighlights();
   } else if (state.selected && selectedCompassTarget()) {
-    if (!state.userLocation) {
-      fitToPoints([selectedCompassTarget().point], false, { ...move, focusVisibleArea: true, assumeInspectorOpen: true });
-    } else if (selectedNavigationHeadingUpActive()) {
+    if (selectedNavigationHeadingUpActive()) {
       // The map is turned to the phone: the move is to that framing in one go, not a north-up centring the compass
       // follow would then correct. Longer: this can change the zoom a lot with the sheet's height.
       alignHeadingUpNavigationViewport({ animate, durationMs: Math.max(durationMs, HEADING_UP_NAV_ANIMATION_MS), force: true, assumeInspectorOpen: true });

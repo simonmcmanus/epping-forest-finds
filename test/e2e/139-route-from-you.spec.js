@@ -157,3 +157,59 @@ test("a first fix does not take back a map the reader has moved while waiting fo
   await page.waitForTimeout(2000);
   expect(await where()).toEqual(left);
 });
+
+// No location shared: the place opened stays close in, between any card and the panel.
+const closeIn = () => {
+  const target = selectedCompassTarget();
+  const d = pixelRatio();
+  const at = worldToScreen(target.point);
+  const cards = [...document.querySelectorAll("#consentBanner, #locationInviteBanner")].filter((el) => !el.hidden);
+  const top = Math.max(0, ...cards.map((el) => el.getBoundingClientRect().bottom));
+  const bottom = document.querySelector(".inspector").getBoundingClientRect().top;
+  const east = projectLonLat(target.longitude + 0.0144, target.latitude); // about 1 km
+  const acrossKm = 390 / (Math.abs(worldToScreen(east).x - at.x) / d);
+  return {
+    acrossKm,
+    seen: at.x / d > 0 && at.x / d < 390 && at.y / d > top && at.y / d < bottom,
+  };
+};
+
+// Near enough to know the spot, far enough to see what is round it.
+const expectCloseIn = (page, message) => expect.poll(
+  () => page.evaluate(closeIn).then(({ seen, acrossKm }) => ({ seen, near: acrossKm > 0.3 && acrossKm < 3 })),
+  { message, timeout: 20_000 },
+).toEqual({ seen: true, near: true });
+
+// The card goes, the place stays close in, and the reader can still zoom out to see where it is.
+async function expectStillCloseInAndFreeToZoomOut(page, dismiss) {
+  for (const id of dismiss) await page.locator(id).click();
+  await page.waitForTimeout(1500);
+  await expectCloseIn(page, "once the card has gone");
+  await page.mouse.move(195, 100);
+  for (let i = 0; i < 8; i += 1) await page.mouse.wheel(0, 500);
+  await expect.poll(() => page.evaluate(closeIn).then((v) => v.acrossKm), { message: "zoomed out by hand" }).toBeGreaterThan(5);
+}
+
+for (const [what, path] of [["place", `/find/${PUB}/`], ["tree", "/nearby#tree=r17338"], ["cow", "/nearby#cow=E2E-001"]]) {
+  test(`a ${what} opened by link with no location stays close in when a card comes and goes`, async ({ page }) => {
+    // A cow is opened in the app: the herd's feed lands after boot.
+    await phone(page, { choice: "denied", path: what === "cow" ? "/places/loughton/" : path });
+    if (what === "cow") {
+      await page.waitForFunction(() => state.cows.length > 0);
+      await page.evaluate((href) => navigateInApp(href), path);
+    }
+    await page.waitForFunction(() => state.selected?.item);
+    // The app may stand High Beach in for You: take it away, so nothing at all says where the reader is.
+    await page.evaluate(() => { state.userLocation = null; showOkNotice({ title: "A notice", text: "Something to read." }); });
+    await expectCloseIn(page, "under the card");
+    await expectStillCloseInAndFreeToZoomOut(page, ["#consentBannerDecline"]);
+  });
+}
+
+test("a place opened by link from far away stays close in when a card comes and goes", async ({ page }) => {
+  await phone(page, { choice: "granted", path: `/find/${PUB}/`, whileBooting: true });
+  await page.evaluate(() => window.__fix({ latitude: 53.48, longitude: -2.24 }));
+  await page.waitForFunction(() => routerBooting === false && state.selected?.item && hasRealLocation());
+  await expectCloseIn(page, "under the card");
+  await expectStillCloseInAndFreeToZoomOut(page, ["#locationInviteDismiss"]);
+});
