@@ -182,7 +182,8 @@ export function skyline(base, ready = () => {}, without = false) {
         g.save();
         g.translate(px, py);
         g.rotate((turn * Math.PI) / 180);
-        g.scale(Math.min(1, 0.4 + size * 0.6) * (1 + 0.28 * Math.max(0, v)), size);
+        /* the low ones would lie there flat as they go */
+        g.scale((seat ? Math.sqrt(size) : Math.min(1, 0.4 + size * 0.6)) * (1 + 0.28 * Math.max(0, v)), size);
         g.drawImage(sheet, left, 0, w, h, -wide / 2, -tall, wide, tall);
         g.restore();
       });
