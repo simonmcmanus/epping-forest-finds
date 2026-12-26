@@ -5,9 +5,11 @@ import * as T from 'three';
 import { cutouts } from '../cutouts.js';
 import { CAR, TAGGED } from '../constants.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
+import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
 import { cast } from './cast.js';
+import { COWS, ROUTE, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, signs, spaced } from './signs.js';
 import { LEANS, apart, overAll, stops } from './stops.js';
 import { NEVER } from './walk-lines.js';
@@ -23,16 +25,31 @@ const OAK = { w: 460, h: 597, tag: 250 };
 const TAG = [50, 70];
 const WIDEST = 0.3;
 
+/* is this collar in one of the pastures that are shown, or beside it? In map units */
+const ASIDE = 2.7;
+const grazes = ({ lon, lat }) => {
+  const [x, y] = xy(lon, lat);
+  return KNOWN.some(({ box: [l, t, r, b] }) => x > l - ASIDE && x < r + ASIDE && y > t - ASIDE && y < b + ASIDE);
+};
 /* What the page hands over, made whole: it has no 2D map, and the insets can be asked for at a stop we are not at */
 export function hosted(host) {
   let clear = null;
+  /* where "you" are while the story shows the way to the cows */
+  let stands = null;
   return {
     viewport: () => ({ scale: 1, tx: 0, ty: 0 }),
-    you: () => null,
-    cows: () => [],
     onTown: () => {},
     onOpen: () => {},
     ...host,
+    you: () => stands || host.you?.() || null,
+    stand(at) {
+      stands = at;
+    },
+    /* with no collar near a pasture that this land has, the pastures have cows of their own, as with no answer at all */
+    cows() {
+      const seen = host.cows?.() || [];
+      return seen.some(grazes) ? seen : [];
+    },
     mapCanvas: host.mapCanvas || Object.assign(document.createElement('canvas'), { width: 0, height: 0 }),
     insets: () => clear || host.insets(),
     within(insets, what) {
@@ -67,6 +84,12 @@ export const storyApi = (tale, touched) => ({
     touched();
     return secs;
   },
+  /* the ways to the pastures, [{ from, line: [[lon, lat]] }], and the one to the herd that is to be seen: { from, metres, own }, or null */
+  ways(list) {
+    tale.ways(list);
+    touched();
+  },
+  way: () => tale.way(),
   tag: () => tale.tag(),
   point(slug) {
     tale.point(slug);
@@ -236,8 +259,22 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     }
     return set.seen;
   }
-  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (...a) => host.onStop?.(...a) });
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, arrived: () => home.arrive, calm });
+  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a) });
+  /* The way to the herd that the camera goes to, once the page has handed over the ways: worked out anew only when the herds have been laid out again */
+  let ways = null;
+  let sought = null;
+  function hunt(h) {
+    if (!ways) return null;
+    if (sought?.h !== h) {
+      const way = wayTo(ways, h);
+      if (way) strolls.lay(COWS, { line: way.line, colour: ROUTE[0], dusky: ROUTE[1] });
+      const [lon, lat] = way?.line[0] || [];
+      sought = { h, way, start: way && { lon, lat } };
+    }
+    const route = sought.way && strolls.route(COWS);
+    return route ? { id: COWS, route, ...sought.way } : null;
+  }
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, hunt, arrived: () => home.arrive, calm });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
@@ -487,6 +524,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         glade.value = 0;
         riding = star = ahead = trail = null;
         raised = [];
+        host.stand?.(null);
         lead?.hold(null);
       }
       if (!reframe()) return null;
@@ -519,6 +557,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (found.star && found.star.m !== star?.m) larger(found.star.m.id);
       star = found.star;
       ({ raised, trail } = found);
+      host.stand?.(trail?.id === COWS ? sought.start : null);
       lead?.hold(riding, calm());
     },
     /* a town's name with no place that is clean and near enough for this is left out */
@@ -583,6 +622,16 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (looking) reframe();
     },
     stroll: strolls.pick,
+    ways(list) {
+      ways = list;
+      sought = null;
+      if (looking) reframe();
+    },
+    way() {
+      const herd = ways && view.herd();
+      const found = herd && hunt(herd);
+      return found && { from: found.from, metres: found.metres, own: found.own };
+    },
     /* where the tag and the foot of its tree are on the stage, and how wide the tag is there */
     tag() {
       if (!beat?.at || !beat.tag.visible) return null;

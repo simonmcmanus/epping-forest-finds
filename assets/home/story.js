@@ -82,7 +82,8 @@
     /* the camera goes along a walk, or over the same woods until the forest has the walks */
     trees: { ms: 9000, even: true, look: { trail: walkAt("pollard-trees-trail"), yaw: [0.2, -0.3], pitch: 0.55, dist: [32, 26] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     tag: { ms: 4200, more: 6500, rest: 3000, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, streets: ["high-beach", "loughton"] },
-    cows: { ms: 8000, look: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
+    /* the herd is searched for, the way to it is drawn, and the camera goes along that (`hunt`) */
+    cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: 22 }, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
     filters: { free: true, more: 10000 },
     news: { look: { yaw: 0.25, pitch: 0.62 } },
@@ -611,6 +612,7 @@
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
     if (live && now() === STOPS.tag && blank) lookup(done);
+    if (live && now() === STOPS.cows) hunt(done);
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
     if (zoomed && !was) api.point(null);
@@ -795,10 +797,44 @@
   let blank = false;
   function clean() {
     kept &&= onScreen($(".sights"));
+    if (live && now() !== STOPS.cows && !onScreen(cowCard)) hunt(calm.matches || stopped ? 1 : 0);
     if (!live || now() === STOPS.tag || onScreen($(".lookup", tagCard))) return;
     blank = true;
     lookup(calm.matches || stopped ? 1 : 0);
   }
+
+  /* ---------- the cows: they are searched for, as in the app, the way there comes up as the result, and they are found as the camera comes to them ---------- */
+  const cowCard = $(".stop-card", stopOf("cows"));
+  const HUNT = { types: 0.05, letter: 0.028, known: 0.19, found: 0.92 };
+  /* a distance and the time that it takes on foot, in the app's own words for them (formatDistance and walkTimeStr, js/) */
+  function onFoot(metres) {
+    const km = metres / 1000;
+    const far = Math.round(metres) < 1000 ? `${Math.round(metres)}m` : `${km.toFixed(km < 10 ? 1 : 0).replace(/\.0$/, "")}km`;
+    const mins = metres / (5000 / 60);
+    const [h, m] = [Math.floor(mins / 60), Math.round(mins % 60)];
+    return `${far} · ${mins < 1 ? "< 1 min" : mins < 60 ? `${Math.round(mins)} min` : m ? `${h}h ${m}min` : `${h}h`}`;
+  }
+  let huntedAt = "";
+  function hunt(u) {
+    const word = "cows".slice(0, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
+    const known = u >= HUNT.known;
+    /* a herd that is shown on another field than its own is as far as the map says only on the map */
+    const way = known ? api?.way?.() : null;
+    const far = way?.own ? `${onFoot(way.metres)} from ${way.from}` : "Last reported near here";
+    const key = [word, known && far, u >= HUNT.found].join();
+    if (huntedAt === key) return;
+    huntedAt = key;
+    $(".typed", cowCard).textContent = word || "Search the forest";
+    $(".ask", cowCard).classList.toggle("some", !!word);
+    if (known) $(".far", cowCard).textContent = far;
+    cowCard.classList.add("is-driven");
+    for (const [name, on] of [["asked", !!word], ["known", known], ["found", u >= HUNT.found]]) cowCard.classList.toggle(name, on);
+  }
+  const wantWays = () => want("cow-routes.json", (list) => {
+    api?.ways?.(list);
+    looked = "";
+    wake();
+  });
 
   /* ---------- the coin for checking a tree: the tag spins round, becomes a coin, and lands in the card ---------- */
   const purse = document.createElement("div");
@@ -1014,6 +1050,7 @@
     signs();
     ahead();
     if (live && grown && step) headStart();
+    if (idled) wantWays();
     wake();
   }
   /* the beat that the page has been scrolled to is the last whose top has come above this line */
@@ -1101,7 +1138,7 @@
   /* ---------- the journey goes on by itself, stop after stop, to the sign-up. There is time to read first: as many words as a card has, at an easy pace ---------- */
   const lengths = new Map();
   function time(s, el) {
-    if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .longhorns + p, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
+    if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .herd + p, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
     return Math.max((s.ms || 0) + (s.more || 0), 1500 + 240 * lengths.get(el));
   }
   /* what the map does in its own time has been done, or has been waited for long enough */
@@ -1622,6 +1659,7 @@
     story.classList.remove("is-live", "is-covered", "is-showing");
     story.classList.add("is-plain");
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
+    cowCard.classList.remove("is-driven", "asked", "known", "found");
     $(".typed", tagCard).textContent = TAG;
     $(".ask", tagCard).classList.add("some");
     over = lit = sub = null;
@@ -1762,6 +1800,7 @@
     if (api !== forest) return;
     idled = true;
     hand();
+    wantWays();
   }
 
   /* whether this device draws the forest is asked in the page's head, which has made room for it and asked for its script */
