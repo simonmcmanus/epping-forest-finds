@@ -1,6 +1,7 @@
 /* The seams between the towns: one thin quiet line along each border two of them share, as wide on the page from far off as from near. It is
-   there while the land on both its sides lies level, and gone as soon as one of them rises. It has a soft light line along each side, so that it is
-   found again over woods and between houses. It only darkens and lightens what is under it, by day and by night */
+   there while the land on both its sides is there and lies level. It goes as soon as one of them rises, and with the first of them that sinks into
+   the country, as much as that one's land does. It has a soft light line along each side, so that it is found again over woods and between houses.
+   It only darkens and lightens what is under it, by day and by night */
 import * as T from 'three';
 import { distLine } from './util.js';
 /* Half as wide as it is, in pixels of the page, how far out the light line beside it goes, and how much of the light is left on the one and the
@@ -45,13 +46,16 @@ export function seams(W, size) {
   const g = new T.BufferGeometry();
   for (const [name, list, n] of [['position', at, 3], ['along', along, 2], ['side', side, 1], ['pair', pair, 2], ['lift', over, 1]]) g.setAttribute(name, new T.Float32BufferAttribute(list, n));
   g.setIndex(index);
+  /* the towns on both sides of each border */
+  const pairs = W.towns.flatMap((t) => [...new Set(t.beside)].filter((k) => k > t.i).map((k) => [t.i, k]));
   const high = { value: new Array(W.towns.length).fill(0) };
+  const stands = { value: new Array(W.towns.length).fill(0) };
   const share = { value: 1 };
   const page = { value: new T.Vector2(1, 1) };
   const mesh = new T.Mesh(
     g,
     new T.ShaderMaterial({
-      uniforms: { high, page, share },
+      uniforms: { high, stands, page, share },
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
@@ -64,9 +68,9 @@ export function seams(W, size) {
       blendDst: T.SrcColorFactor,
       blendSrcAlpha: T.ZeroFactor,
       blendDstAlpha: T.OneFactor,
-      vertexShader: `attribute vec2 along,pair;attribute float side,lift;uniform float high[${W.towns.length}],share;uniform vec2 page;varying float over,there;
+      vertexShader: `attribute vec2 along,pair;attribute float side,lift;uniform float high[${W.towns.length}],stands[${W.towns.length}],share;uniform vec2 page;varying float over,there;
         void main(){
-          float a=high[int(pair.x)],b=high[int(pair.y)];there=1.-smoothstep(.02,.3,abs(a-b));
+          float a=high[int(pair.x)],b=high[int(pair.y)];there=min(stands[int(pair.x)],stands[int(pair.y)])*(1.-smoothstep(.02,.3,abs(a-b)));
           vec4 p=modelViewMatrix*vec4(position.x,max(a,b)+.004,position.z,1.),q=p+modelViewMatrix*vec4(along.x,0.,along.y,0.)*.05;
           vec4 c=projectionMatrix*p,d=projectionMatrix*q;
           vec2 way=normalize((d.xy/d.w-c.xy/c.w)*page+vec2(1e-6,0.));
@@ -83,11 +87,18 @@ export function seams(W, size) {
   mesh.frustumCulled = false;
   return {
     mesh,
-    /* `heights`: how high the land of each town is now, and `close` how near it is seen from, 0 to 1 */
-    lie(heights, close) {
+    /* `heights`: how high the land of each town is now, `shown` how much of it is there, and `close` how near it is seen from, 0 to 1. Nothing is
+       drawn while no two of them that share a border are there, as with one town raised by itself */
+    lie(heights, shown, close) {
       share.value = 1 + (NEAR - 1) * close;
       heights.forEach((v, i) => (high.value[i] = v));
+      shown.forEach((v, i) => (stands.value[i] = v));
       page.value.set(size().w, size().h);
+      mesh.visible = pairs.some(([a, b]) => Math.min(shown[a], shown[b]) > 0.01);
+    },
+    /* how many borders have their line now */
+    get there() {
+      return mesh.visible ? pairs.filter(([a, b]) => Math.min(stands.value[a], stands.value[b]) > 0.01 && Math.abs(high.value[a] - high.value[b]) < 0.3).length : 0;
     },
   };
 }
