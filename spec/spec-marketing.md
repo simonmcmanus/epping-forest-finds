@@ -421,10 +421,12 @@ the other 52”, beside the number of walks, shows the row in the place of the
 stops, under the name of the walk that is on, and “See the stops” puts them
 back. The card stays as high.
 
-**What changes with it.** Tiles that can show their kind become toggle buttons,
-with a line along the foot that fills when one is pressed: pressing one lights
-only that kind, and the tree types and ages pull the camera back over the whole
-forest. Signs say what is where. On the filters stop, pointing at a town gives
+**What changes with it.** Tiles that can show their kind become toggle buttons.
+Every box of figures has the same hairlines, whether its tiles can be pressed or
+not. The one that is pressed has a tint and a line along its foot, and only its
+kind is lit. The tree types and ages pull the camera back over the whole forest.
+The walks' tiles alone have a line all the time, which their turns fill. Signs say
+what is where. On the filters stop, pointing at a town gives
 that town's figures, and so does choosing it from the list “Figures for” over
 the tiles, by keyboard or touch. The button then goes into that town. The longhorns are placed where the cow feed
 (`/api/cows`) last reported them, or on the engine's own pastures.

@@ -413,10 +413,27 @@ test.describe("the homepage story", () => {
     await expect.poll(() => lastLit(page)).toBe(null);
   });
 
-  test("a tile that can be pressed shows it by a line along its foot, and a plain one has none", async ({ page }) => {
+  test("the boxes of figures look the same whether their tiles can be pressed or not, and only the one that is pressed has a tint and a line along its foot", async ({ page }) => {
     await withForest(page);
-    await expect(stop(page, "trees").getByRole("button", { name: /oaks/ })).toHaveCSS("box-shadow", /inset/);
-    await expect(stop(page, "woodford").locator(".fact").first()).toHaveCSS("box-shadow", "none");
+    /* the tint of a tile, and whether anything is drawn along its foot */
+    const look = (tile) => tile.evaluate((el) => {
+      const { content, transform, opacity } = getComputedStyle(el, "::after");
+      const line = !/^(none|normal)$/.test(content) && opacity !== "0" && !transform.startsWith("matrix(0,");
+      return { tint: getComputedStyle(el).backgroundColor, foot: line || getComputedStyle(el).boxShadow !== "none" };
+    });
+    const plain = await look(stop(page, "woodford").locator(".fact").first());
+    expect(plain.foot).toBe(false);
+    for (const [name, tile] of [["nature", /ponds and streams/], ["trees", /oaks/], ["filters", /Food/]]) {
+      await scrollToStop(page, name);
+      const button = stop(page, name).getByRole("button", { name: tile });
+      await expect.poll(() => look(button), name).toEqual(plain);
+      await button.click();
+      await page.mouse.move(1, 1);
+      await expect.poll(async () => (await look(button)).foot, name).toBe(true);
+      expect((await look(button)).tint, name).not.toBe(plain.tint);
+    }
+    /* the walks' tiles have a line of their own, which fills as the time of the one that is on runs */
+    await expect(walkTile(page, 1)).toHaveCSS("box-shadow", /inset/);
   });
 
   test("a filter tapped on the last stop counts that kind and points the button at it", async ({ page }) => {
