@@ -10,7 +10,8 @@
 //   node scripts/build-places-towns.js --fetch leyton    asks only for what lies on that town: the rest of the file stays as it is
 //   node scripts/build-places-towns.js --shops           takes where the app's own shops and cafés are from its places again first
 //
-// Streets, paths, streams, parks, woods and the recorded trees (with OpenStreetMap's own, where the borough data ends) are the app's own data. Buildings, pitches, allotments,
+// Streets, paths, streams, parks, woods and the recorded trees (with OpenStreetMap's own, where the borough data ends, and the trees
+// and kinds that the district's preservation orders give, scripts/fetch-protected-trees.js) are the app's own data. Buildings, pitches, allotments,
 // churchyards, school grounds and car parks are OpenStreetMap's, which the app credits, and so is all of it west of where the
 // app's own maps stop, in Walthamstow and Leyton. Garden, hedge and street trees,
 // and those that fill the woods between the recorded ones, are made up, and so are the houses of the few residential
@@ -50,6 +51,8 @@ const SHOPS = path.join(ROOT, "places-map/data/shops.json");
 const SELLS = new Set(["restaurant", "convenience", "deli", "cafe", "pastry", "bakery", "supermarket", "bar", "butcher", "greengrocer", "confectionery", "chemist", "dry_cleaning"]);
 // OpenStreetMap's own trees on the Essex side: [lon, lat, latin name or ""], in hundred-thousandths of a degree
 const OSM_TREES = path.join(ROOT, "places-map/data/osm-trees.json");
+// The trees that Epping Forest District Council protects on the Essex side, and their kinds (scripts/fetch-protected-trees.js)
+const PROTECTED = path.join(ROOT, "places-map/data/protected-trees.json");
 // OpenStreetMap's rows of trees and its needle-leaved woods, each as [lon, lat, dlon, dlat, ...]
 const OSM_LINES = path.join(ROOT, "places-map/data/osm-tree-lines.json");
 const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
@@ -243,6 +246,38 @@ const gapByte = (gap) => Math.max(0, Math.min(255, Math.round(Math.log(gap / 0.0
 const linesOf = (g) => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : g.type === "Polygon" ? g.coordinates.slice(0, 1) : []);
 const ringsOf = (g) => (g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map((p) => p[0]) : []);
 
+// the nearest of those within `far` of a place that `may` be taken
+const nearest = (near, [x, y], far, may) => [...near.by(x, y, far)].reduce((best, c) => { const d = Math.hypot(c.p[0] - x, c.p[1] - y); return d < best.d && may(c) ? { d, c } : best; }, { d: far, c: null }).c;
+
+/* What a preservation order says of the trees of which only a position is known and no kind (`loose`: OpenStreetMap's and the crowns of the
+   map of trees), and the trees it has that nothing else does. A tree of an order by itself is a real one: a recorded tree within 6 m is that
+   tree already, else a loose one within 8 m is it and takes its kind, else it is new. Then every loose tree inside a group of one kind takes that kind;
+   where groups lie in one another the smallest says. No place is made up for a tree of a group */
+function protect(loose, recorded, orders) {
+  const known = new Near(0.1);
+  const nearBy = (near, [x, y], r, of) => [...near.by(x, y, r)].filter((q) => Math.hypot(of(q)[0] - x, of(q)[1] - y) < r);
+  for (const p of recorded) known.add(...p, p);
+  const bare = new Near(0.1);
+  for (const t of loose) bare.add(...t.p, t);
+  const added = [];
+  for (const [lon, lat, latin] of orders.trees) {
+    const p = xy([lon / 1e5, lat / 1e5]);
+    if (nearBy(known, p, 6 * METRE, (q) => q).length) continue;
+    const there = nearest(bare, p, 8 * METRE, (t) => !t.latin);
+    if (there) Object.assign(there, { latin, by: "single" });
+    else added.push({ p, latin, by: "single" });
+    known.add(...p, p);
+  }
+  const groups = orders.groups.map(([latin, flat]) => { const p = pairs(flat).map(xy); return { latin, p, box: boxOf(p), size: Math.abs(area(p)) }; }).sort((a, b) => a.size - b.size);
+  for (const t of loose) {
+    if (t.latin) continue;
+    const [x, y] = t.p;
+    const group = groups.find(({ p, box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3] && inPoly(x, y, p));
+    if (group) Object.assign(t, { latin: group.latin, by: "group" });
+  }
+  return added;
+}
+
 let shared = null;
 async function sources() {
   if (shared) return shared;
@@ -280,16 +315,28 @@ async function sources() {
   const known = new Near(0.1);
   for (const t of trees) if (t.p.every(Number.isFinite)) known.add(...t.p, t.p);
   for (const r of rows) for (const p of r.p) known.add(...p, p);
+  const recorded = trees.filter((t) => t.p.every(Number.isFinite)).map((t) => t.p).concat(rows.flatMap((r) => r.p));
+  const loose = [];
   for (const [lon, lat, latin] of JSON.parse(fs.readFileSync(OSM_TREES, "utf8"))) {
     const p = xy([lon / 1e5, lat / 1e5]);
-    if (![...known.by(...p, 0.06)].some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 6 * METRE)) trees.push({ p, latin });
+    if ([...known.by(...p, 0.06)].some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 6 * METRE)) continue;
+    const t = latin ? { p, latin } : { p, latin, loose: true };
+    trees.push(t);
+    (latin ? recorded : loose).push(latin ? p : t);
   }
   // every tree of the map of trees outside woods (scripts/build-places-crowns.js), and OpenStreetMap's rows and conifers
   const lidar = crowns().map(([x, y, tall, wide]) => ({ p: [x, y], tall, wide }));
   const osm = JSON.parse(fs.readFileSync(OSM_LINES, "utf8"));
   const [osmRows, conifers] = [osm.rows, osm.conifers].map((l) => l.map((flat) => pairs(flat).map(xy)));
+  /* OpenStreetMap's trees with no kind, and the crowns that no recorded tree is, go by the orders; a recorded tree of another source is left as it is */
+  const orders = JSON.parse(fs.readFileSync(PROTECTED, "utf8"));
+  const unclaimed = new Set(lidar);
+  const crownsBy = new Near(0.1);
+  for (const c of lidar) crownsBy.add(...c.p, c);
+  for (const t of trees) if (!t.loose && t.p.every(Number.isFinite)) unclaimed.delete(nearest(crownsBy, t.p, 8 * METRE, (c) => unclaimed.has(c)));
+  trees.push(...protect([...loose, ...unclaimed], recorded, orders));
   const sells = JSON.parse(fs.readFileSync(SHOPS, "utf8")).map(([lon, lat]) => xy([lon / 1e5, lat / 1e5]));
-  shared = { map, ways, areas, trees, rows, sells, lidar, osmRows, conifers, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
+  shared = { map, ways, areas, trees, rows, sells, lidar, osmRows, conifers, protected: orders, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
   return shared;
 }
 function takeShops() {
@@ -546,12 +593,14 @@ async function town(slug) {
   const crownsBy = new Near(0.1);
   for (const c of onLand) crownsBy.add(...c.p, c);
   const one = new Set();
-  const nearest = ([x, y], far) => [...crownsBy.by(x, y, far)].reduce((best, c) => { const d = Math.hypot(c.p[0] - x, c.p[1] - y); return !one.has(c) && d < best.d ? { d, c } : best; }, { d: far, c: null }).c;
   const known = recorded.map((q) => {
-    const crown = nearest(q.p, 8 * METRE);
+    /* two trees that orders know by themselves are two trees */
+    const crown = nearest(crownsBy, q.p, 8 * METRE, (c) => !one.has(c) && !(q.by === "single" && c.by === "single"));
     if (crown) one.add(crown);
+    /* one of which only the position was known takes what an order says of its crown, and of the two an order for one tree says more */
+    const said = q.loose && crown?.latin && (!q.latin || (q.by !== "single" && crown.by === "single")) ? crown : q;
     const [x, y] = stoodAt(q.p);
-    return { x, y, at: q.p, kind: q.kind ?? kindOf(q.latin), size: sizeOf(crown ? { tall: crown.tall } : q), tall: crown?.tall || q.tall || 0, wood: !!wood.at(x, y), real: true };
+    return { x, y, at: q.p, kind: q.kind ?? kindOf(said.latin), by: said.by, size: sizeOf(crown ? { tall: crown.tall } : q), tall: crown?.tall || q.tall || 0, wood: !!wood.at(x, y), real: true };
   });
   // one of which no kind is said takes that of a neighbour
   const mix = new Near(2);
@@ -559,23 +608,25 @@ async function town(slug) {
   const like = (x, y, k) => { const l = [...mix.by(x, y, 1)]; return l.length > 5 ? l[Math.floor(k * l.length)].kind : [0, 1, 1, 2, 2, 4, 5][Math.floor(k * 7)]; };
   for (const q of known) if (q.kind === null) q.kind = like(q.x, q.y, rnd(q.x, q.y));
   const needled = (x, y) => conifers.some((r) => inPoly(x, y, r));
-  /* the other crowns are trees of no known kind where they stand. None is on a road, a railway or water, or in a house: it goes to the kerb
+  /* the other crowns are trees where they stand, of the kind that an order says or of no known kind. None is on a road, a railway or water, or in a house: it goes to the kerb
      or the wall, and where there is no room for it there it is left out */
   const lost = { road: 0, house: 0, rail: 0, water: 0 };
   const wet = new Mask(reach);
   for (const v of map.water) wet.fill(v);
   for (const v of map.rivers) wet.line(v.p, v.w / 2);
   for (const w of lines) if (w.kind === WAYS.stream) wet.line(w.p, 0.02);
-  const unnamed = (p, tall) => {
+  const crowned = (p, tall, { latin, by } = {}) => {
     const [x, y] = stoodAt(p);
     const why = before(x, y) || !land.at(x, y) ? "house" : line.at(x, y) ? "rail" : wet.at(x, y) ? "water" : outOfDoors([x, y]) || Math.hypot(x - p[0], y - p[1]) > 12 * METRE ? "house" : offRoad([x, y]) ? "road" : "";
     if (why) return void lost[why]++;
     /* a small one is a hawthorn or a cherry to look at, whatever is painted of those */
     const k = rnd(x, y);
-    const kind = needled(x, y) ? TREES.indexOf("holly") : tall < 6 ? [2, 4, 4, 2, 5][Math.floor(k * 5)] : like(x, y, k);
-    known.push({ x, y, at: p, kind, size: sizeOf({ tall }), tall, wood: !!wood.at(x, y), real: true });
+    const kind = kindOf(latin || "") ?? (needled(x, y) ? TREES.indexOf("holly") : tall < 6 ? [2, 4, 4, 2, 5][Math.floor(k * 5)] : like(x, y, k));
+    if (kindOf(latin || "") !== null) mix.add(x, y, { x, y, kind });
+    known.push({ x, y, at: p, by, kind, size: sizeOf({ tall }), tall, wood: !!wood.at(x, y), real: true });
   };
-  for (const c of onLand) if (!one.has(c)) unnamed(c.p, c.tall);
+  /* those that an order names first, so that the others can take after them */
+  for (const c of onLand.filter((c) => !one.has(c)).sort((a, b) => !a.latin - !b.latin)) crowned(c.p, c.tall, c);
   /* OpenStreetMap's rows of trees, a tree every 8 m where neither a record nor a crown has one */
   const stoodBy = new Near(0.5);
   for (const q of known) stoodBy.add(q.x, q.y, q);
@@ -588,7 +639,7 @@ async function town(slug) {
         const x = a[0] + ((b[0] - a[0]) * d) / l, y = a[1] + ((b[1] - a[1]) * d) / l;
         if (!land.at(x, y) || beyond([x, y]) || taken8(x, y)) continue;
         const was = known.length;
-        unnamed([x, y], 7);
+        crowned([x, y], 7);
         if (known.length > was) stoodBy.add(known[was].x, known[was].y, known[was]);
       }
     }
@@ -899,7 +950,7 @@ async function forest(slugs) {
   }));
 }
 
-module.exports = { saveLines, town, pack, reduce, save, sources, ask, area, boxOf, inPoly, simpler, simplerRing, xy, sketch, forest, WAYS, AREAS, KIND, TREES };
+module.exports = { saveLines, town, pack, protect, kindOf, reduce, save, sources, ask, area, boxOf, inPoly, simpler, simplerRing, xy, sketch, forest, WAYS, AREAS, KIND, TREES };
 
 if (require.main === module) {
   (async () => {
