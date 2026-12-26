@@ -15,6 +15,18 @@ function share(ppu, far, town, at, by, least, whole = 1) {
 /* `life`: how much larger than the others one is from near that has less room than it needs with all of the forest or its town in view */
 /* `small`: how much of that size one keeps with its town in view (monuments.js) */
 export const landmark = (ppu, far, town, life = 1, small = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town)) * (1 + (small - 1) * smooth(far, town, ppu));
+/* From a town at rest inwards, where a street or a place is what is looked at, a building comes down evenly with the zoom to its real
+   size among the houses, so that it is not in the way. `wide`: how wide it is drawn at size 1, `kind`: what it is. It is never narrower
+   than `LEAST` pixels, or its painting is mush. NEAR times nearer than a town it has all come down */
+const TRUE_WIDE = { church: 0.32, hall: 0.4, station: 0.45, statue: 0.04, obelisk: 0.06 };
+const [NEAR, LEAST] = [8, 44];
+export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
+  const usual = landmark(ppu, far, town, life, small);
+  if (ppu <= town) return usual;
+  const rest = landmark(town, far, town, life, small);
+  const even = rest * Math.pow(Math.min(1, (TRUE_WIDE[kind] || 0.25) / wide / rest), smooth(0, 1, Math.log(ppu / town) / Math.log(NEAR)));
+  return Math.min(usual, Math.max(even, LEAST / (wide * ppu)));
+}
 /* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
 /* The railway, down to its real width. With the forest in view it has only so much of the width that it is made with (`rails`, PAINTED) that it

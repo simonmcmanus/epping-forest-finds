@@ -24,7 +24,7 @@ import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
-import { clear, sides, turned, away } from './beside.js';
+import { grown, sides, turned, away } from './beside.js';
 import { details } from './detail.js';
 import { story } from 'places-map:story';
 import * as stature from './stature.js';
@@ -74,6 +74,8 @@ const SINK = 0.42;
 const RISE = 0.2;
 const RIPPLE = [2.4, 1.9];
 const BESIDE = 26;
+/* a pointer is clearly inside another town this many pixels in from its edge */
+const CLEARLY = 6;
 /* a building goes over the railway in this long */
 const HOP = 0.3;
 /* back to all of it from wherever the reader has gone */
@@ -2128,17 +2130,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      large it is (beside.js). Most of them face us, `yaw` being which way we look */
   for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
   /* `dt`: one that is planned on the other side of a line goes over the rails in one hop when it is time, and never rests on them */
-  function stood(m, home, big, yaw, px, dt = 1e3) {
+  function stood(m, home, size, pop, yaw, px, dt = 1e3) {
     const at = [lerp(m.stand[0], m.p[0], home), lerp(m.stand[1], m.p[1], home)];
     const own = m.along && m.rails.near.find((l) => l.n === m.along);
     const turn = own ? turned(own.heading, yaw) : 0;
     const foot = [Math.cos(yaw + turn), -Math.sin(yaw + turn)];
-    const to = (all) => clear(all, at, foot, (m.W * big) / 2, slimOf(px), stature.train(px, far, framed));
+    const to = (all) => grown(all, at, foot, (m.W * size) / 2, pop, S.hoverOne * (m.lift || 1), slimOf(px), stature.train(px, far, framed));
     const over = m.rails.over(at) ? 1 : 0;
     m.over = calm() || m.over === undefined ? over : clamp(m.over + (over ? 1 : -1) * (dt / HOP), 0, 1);
-    if (!m.over || m.over === 1) return { q: to(m.over ? m.rails.far : m.rails.near), turn, foot };
+    if (!m.over || m.over === 1) return { ...to(m.over ? m.rails.far : m.rails.near), turn, foot };
     const [a, b] = [to(m.rails.near), to(m.rails.far)];
-    return { q: [0, 1].map((i) => lerp(a[i], b[i], smooth(0, 1, m.over))), turn, foot };
+    const mix = (k) => [0, 1].map((i) => lerp(a[k][i], b[k][i], smooth(0, 1, m.over)));
+    return { q: mix('q'), rest: mix('rest'), turn, foot };
   }
   /* how big a building is to be */
   function wanted(m, small) {
@@ -2174,7 +2177,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         continue;
       }
       const size1 = own ? kept(m, k) : 1;
-      const goal = tale.star(m, wanted(m, size1), dt);
+      /* Close to in the app it is as large as the houses round it, but for the one that is open or pointed at. The homepage's stops are
+         composed with them large */
+      const usual = stature.landmark(ppu, far, framed, m.life, m.small);
+      const normal = tale.on ? usual : stature.among(ppu, far, framed, m.W, m.k, m.life, m.small);
+      m.lift = m === one || (visit && visit.m === m) ? usual / normal : 1;
+      const goal = tale.star(m, wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       if (up !== m.town) m.out = false;
       else if (!m.out && goal > 1) {
         m.out = true;
@@ -2184,11 +2192,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         }
       }
       /* over the app's map a zoom changes the size at once; only the pointer's own part of it springs */
-      if (dive.clear && m.k) {
-        m.pop *= m.k / k;
-        m.speed *= m.k / k;
+      if (dive.clear && m.scaled) {
+        m.pop *= m.scaled / k;
+        m.speed *= m.scaled / k;
       }
-      m.k = dive.clear ? k : 0;
+      m.scaled = dive.clear ? k : 0;
       /* on the way into the app's map it goes with that, straight to the size it has there or into the ground, and does not bounce */
       const falls = own && !dive.clear && !dive.back && !calm();
       m.from = falls ? (m.from ?? m.pop) : null;
@@ -2213,10 +2221,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(stature.landmark(ppu, far, framed, m.life, m.small), 1, e);
+      m.size = lerp(normal, 1, e);
       const home = Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       /* over the app's map all of them face us on their real places */
-      const { q, turn, foot } = stood(m, home, m.size * Math.max(m.pop, 0), view.yaw, ppu, dt);
+      const { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
+      m.rest = [lerp(rest[0], m.p[0], e), lerp(rest[1], m.p[1], e)];
       m.q[0] = lerp(q[0], m.p[0], e);
       m.q[1] = lerp(q[1], m.p[1], e);
       m.turn = turn * (1 - e);
@@ -2595,13 +2604,33 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      another's, so there the nearest wins */
   const nearest = [...W.marks].sort((a, b) => b.v.Y - a.v.Y);
   /* `room`: with the room that a finger is given round a small one */
+  /* is a point on a building as it lies at rest, neither grown nor on a risen town? */
+  function atRest(m, x, y) {
+    const yy = up ? heightOf(m.town) : 0;
+    const q = m.rest || m.q;
+    const a = pr(q[0], yy, q[1]);
+    const h = a[1] - crown(q, yy, m.H * m.size * (up ? TOWN_POP : 1))[1];
+    return onto(m, x, y, a, (h * m.W) / m.H, h);
+  }
+  /* The building the mouse is on keeps it while the pointer is on it, as it stands now or as it stood at rest. Another takes it
+     only where that one lies at rest and this one does not: so under a still pointer nothing goes to and fro */
   function markAt(x, y, room = true) {
+    const found = markOn(x, y, room);
+    const held = one?.mesh?.visible && W.marks.includes(one) && (!up || one.town === up) ? one : null;
+    if (!held || found === held) return found;
+    const rest = atRest(held, x, y);
+    if (!rest && !markOn(x, y, false, held)) return found;
+    return found && !rest && atRest(found, x, y) ? found : held;
+  }
+  /* what is under a point as things stand now; `only`: whether it is this one */
+  function markOn(x, y, room, only = null) {
     const on = dive.on;
     let best = null;
     let near = 1e9;
-    for (const m of nearest) {
+    for (const m of only ? [only] : nearest) {
       if (!m.mesh?.visible) continue;
-      const H = m.H * m.size * Math.min(m.pop, 1.08);
+      /* one that is asked about by itself counts at all the size it has grown to; the others do not, so that they are not in each other's way */
+      const H = m.H * m.size * (only ? m.pop : Math.min(m.pop, 1.08 * (m.lift || 1)));
       if (H < 0.01 || (on && m.t !== dive.slug) || (up && m.town !== up)) continue;
       const a = pr(m.q[0], heightOf(m.town), m.q[1]);
       const b = crown(m.q, heightOf(m.town), H);
@@ -2690,13 +2719,26 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     return false;
   }
+  /* the town a point is clearly on, as the land lies at rest: there and a little round it */
+  function restTown(x, y) {
+    let town = null;
+    for (const [dx, dy] of [[0, 0], [CLEARLY, 0], [-CLEARLY, 0], [0, CLEARLY], [0, -CLEARLY]]) {
+      shoot(x + dx, y + dy);
+      const { origin: o, direction: d } = ray.ray;
+      const u = -o.y / d.y;
+      const t = u > 0 ? W.townOf([o.x + d.x * u, o.z + d.z * u]) : null;
+      if (!t || (town && t !== town)) return null;
+      town = t;
+    }
+    return town;
+  }
   function townAt(x, y) {
     const name = kit.label.townAt(x, y);
     if (name) return name;
     const m = markAt(x, y);
     if (m) return m.town;
     const own = townBy(hover);
-    if (own && covers(own, x, y)) return own;
+    if (own && covers(own, x, y)) return restTown(x, y) || own;
     const q = treeAt(x, y);
     if (q) return q.t;
     shoot(x, y);
@@ -3466,6 +3508,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         back: dive.back,
         clear: dive.clear,
         up: up?.slug || null,
+        /* what the mouse is on */
+        over: { town: hover, mark: one?.id || null },
         /* a place is open with the whole forest round it */
         wide: !!visit && !up,
         /* how much of each town is there, how high it stands, and how far apart its houses are at least: as they are painted on it from far off

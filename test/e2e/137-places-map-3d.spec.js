@@ -7112,3 +7112,47 @@ test.describe("3D Places map: Back to a place", () => {
     await open();
   });
 });
+
+test.describe("The 3D Places map under a pointer that lies still", () => {
+  // A hand is never quite still: it is moved a pixel to and fro, and what is pointed at is to stay as it is after a second.
+  for (const [id, turned] of [["church-leytonstone", false], ["church-leytonstone", true], ["station-loughton", false], ["lopping-hall", false], ["church-buckhurst-hill", false], ["church-woodford", false]]) {
+    test(`what the mouse points at on and round the building ${id} does not go to and fro${turned ? ", with the map turned" : ""} @desktop`, async ({ page }) => {
+      await smallWindow(page);
+      const errors = await openMoving(page, "/places/");
+      if (turned) {
+        await page.keyboard.down("Shift");
+        await page.mouse.move(300, 300);
+        await page.mouse.down();
+        await page.mouse.move(430, 300, { steps: 8 });
+        await page.mouse.up();
+        await page.keyboard.up("Shift");
+        await film(page, (now) => !now.moving, 200);
+      }
+      const spots = await spotsOf(page);
+      const wrong = [];
+      const over = () => page.evaluate(() => JSON.stringify(placesMap3d.map.state.over));
+      {
+        const { at, top } = spots[id];
+        const high = at[1] - top[1];
+        // On the building, a hand that shifts by more than the little that a grown building is held through; round it, by a pixel.
+        for (const [across, up, shift] of [[0, 0.5, 16], [0, 0.2, 16], [0, 0.75, 16], [-0.25, 0.2, 1], [0.25, 0.2, 1], [0, 1.15, 1], [0.6, 0.6, 1], [0, -0.2, 1]]) {
+          const [x, y] = [at[0] + across * high - shift / 2, at[1] - up * high];
+          await page.mouse.move(2, 2);
+          await page.clock.runFor(900);
+          await page.mouse.move(x, y);
+          await page.clock.runFor(1000);
+          const seen = [];
+          for (let i = 1; i <= 4; i += 1) {
+            await page.mouse.move(x + (i % 2) * shift, y);
+            await page.clock.runFor(200);
+            seen.push(await over());
+          }
+          if (new Set(seen).size > 1) wrong.push(`${id} ${across} ${up}: ${[...new Set(seen)].join(" then ")}`);
+          else if (shift > 1 && across === 0 && up === 0.5 && JSON.parse(seen[0]).mark !== id) wrong.push(`${id} pointed at in its middle: ${seen[0]}`);
+        }
+      }
+      expect(wrong).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+});
