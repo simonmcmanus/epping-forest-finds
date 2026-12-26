@@ -39,12 +39,12 @@ test("the stops quote the map's own counts", () => {
   const signed = Object.keys(cells).filter((key) => groups[key] === "food").flatMap((key) => cells[key].filter((_, i) => i % 2));
   assert.equal(signed.reduce((a, b) => a + b, 0), food);
   assert.match(text(stop("history")), new RegExp(`${sub.historic} historic sites ${sub.plaques} plaques`));
-  assert.match(text(stop("trees")), new RegExp(`${formatCount(readCounts(ROOT).veteranTrees)} on record`));
+  assert.match(text(stop("nature")), new RegExp(`${formatCount(readCounts(ROOT).veteranTrees)} veteran trees`));
   assert.match(text(stop("filters")), new RegExp(`${formatCount(inventory.total)} places and features`));
 });
 
 test("the trees by type add up to the register, and by age to the measured trunks", () => {
-  const html = text(stop("trees"));
+  const html = text(stop("nature"));
   const number = (pattern) => Number(pattern.exec(html)[1].replace(/,/g, ""));
   const kinds = ["beeches", "oaks", "hornbeams", "others"].map((label) => number(new RegExp(`([\\d,]+) ${label}`)));
   const ages = ["under 100", "100 to 149", "150 to 199", "200 or more"].map((label) => number(new RegExp(`([\\d,]+) ${label}`)));

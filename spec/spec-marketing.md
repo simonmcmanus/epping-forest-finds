@@ -335,13 +335,14 @@ not by scrolling, and it plays again when the reader comes back:
 
 | Beat | By itself |
 | --- | --- |
-| Nature, food, history | 6 seconds each, and each lights its kind on the map |
+| Nature | 14.5 seconds: 2.5 with all of nature on the map, and then the trees alone, 1.5 seconds each: beeches, oaks, hornbeams and others, and by age under 100, 100 to 149, 150 to 199 and 200 or more (below) |
+| Food, history | 6 seconds each, and each lights its kind on the map |
 | Train | The train comes out from behind London. As the camera flies to the south end of the land, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) come up from their foot in 0.7 s in front of where the line comes onto the land, so they stand there before the camera rests, clear of the card and the buttons. Nothing of the train is to be seen at first. It then comes out over St Paul's, carriage after carriage and up the line, for about 3 seconds. Once the last carriage is clear they go down into their foot in half a second, the front ones first, and only then the camera rides with the train to Woodford in one move, naming the next stop, and stands there. All of it takes 13 seconds. It is so by the clock and from either side, and a reader who comes back to the stop sees it again from its beginning. London is nowhere else on the homepage: a reader who goes on or back while it stands there sees it go down at once, and nothing brings it up at another stop, in the opening or for a tap. It hides a train there, so it does not burst when it is touched. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train half out from behind London (`london` in the stop's look says how far through that is), and from there Play goes on |
 | Woodford | The train waits at the station for 14.5 seconds: 2.5 of the station, 6 of Churchill's statue and 6 of All Saints' Church |
 | Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and on the card the figures give way to it. Its line waits at each stop and tree as on the walks card, and the town stays until the map has told it and 2.5 seconds more |
 | Veteran trees | The camera goes low over the woods from one veteran tree to the next, in 12 seconds: a common beech (tag 4951), an English oak (20863) and a hornbeam (4694), about 3 seconds at each (below), and then on to the tagged tree, which stands near by. A reader who has stopped the movement, or wants none, sees the first of them, and goes to the others with a button on the panel |
 | Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
-| Longhorns | “cows” is typed into a search, the result comes up, the way there is drawn and followed, and the herd is found, in 14 seconds (below) |
+| Longhorns | “cow” is typed into a search, the result comes up, the way there is drawn and followed, and the herd is found, in 14 seconds (below) |
 | Walks | The three walks, one after another, each until the map has told it and 2.5 seconds more, and then the journey goes on. None is told by itself a second time: once its line has come to its second stop, a reader who comes back has the next, or, with none left, the one that was on, and the journey goes on past the others. Each is a stage of the journey, so its buttons and the keys go from walk to walk, also back to one that has been told. The line waits at each stop and tree for as long as its name and what the card says of it take to read, 0.28 seconds a word and never less than 3 (`paced` in `walk-lines.js`), and 1.8 at a stop with nothing told, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
 
 **The journey goes on by itself** (owner, 26 Dec 2026). The opening waits. Once
@@ -394,6 +395,17 @@ Tab goes on from its heading. Without the 3D, and without JavaScript, the names 
 stops' sections, so the same address leads to the stop's card, and the browser looks
 after the scroll itself.
 
+**The trees on nature's card** (owner, 26 Dec 2026). Under the two tiles, veteran trees and ponds and
+streams, the card has how many trees there are by type and, in the same place, by age. While it plays
+each is on the map in turn, over the whole forest and with the camera still, and its figure has a frame and
+heavier words (`tour` in `STOPS`, `turnLeaf()`). Two buttons over them, “Trees by type” and “By age”, go to the
+first of either, and the journey goes on from there. A figure that the reader presses stays on the map, and
+holds the journey, until it is pressed again. With reduced motion, or for a reader who comes with the movement
+stopped, all of nature stays on the map, the trees are there by type, and the button shows them by age. The ages
+have their fine print under them. On a low phone the line over the tiles, and “Pollards are often older.”, are
+only for a screen reader. Without the 3D both lists are there one under the other, each with its heading.
+Food and history have larger pictures, as the three share one card.
+
 **Meeting the veteran trees.** Three real, living trees of the register, one of each of the
 common kinds, stand in the forest where the register has them, each with the picture of its own kind and a
 little taller than the trees round it (`places-map/src/story/veterans.js`). They are there from when the
@@ -403,20 +415,18 @@ gently from one to the next, a little higher on a long way (`veterans` in `STOPS
 when to when it rests). Until the town's own trees have come, when all the trees are drawn larger, it is as much
 further off, so a tree is whole and as tall on the screen from the first. The one that it is at has a tin tag with its number at its foot, in the manner of
 the tagged tree's, that comes and goes softly. The colours of the map do not change. The card's panel
-tells of that tree from half way there until half way to the next, and its kind and its age group have a
-frame and heavier words among the tiles. All three panels lie over one another, so the card keeps its
-height. A kind or an age that the reader presses is shown over the whole forest as before, and is then the
-only thing marked. The tagged tree's stop begins from as near as this one ends (`dist`), so the camera only
+tells of that tree from half way there until half way to the next, with the picture of its kind and its tag
+under that. All three panels lie over one another, so the card keeps its height. The figures of all the trees
+are on nature's card. The tagged tree's stop begins from as near as this one ends (`dist`), so the camera only
 goes on and in. The place of each tree is on its panel in the page (`data-at`), so it needs no list.
 A reader who comes back meets them from the first. To a screen reader all three are a list, and nothing
 is announced as they take turns.
 
 Where nothing moves by itself, with reduced motion or while the movement is stopped, a small button at the
 head of the panel says which of the three is on, “1 of 3” (on a screen narrower than 380px it has only its arrow), and
-goes to the next, from the last to the first: the panel, the marks among the tiles, and the camera with the
+goes to the next, from the last to the first: the panel, and the camera with the
 tag. It is called “Next tree, 1 of 3”, is 44px to press, takes no room of its own, so that the card stays as high, and the status line then
-says that tree's panel. A kind that was picked is put away by it. With Play the journey goes on
-from the tree that is on.
+says that tree's panel. With Play the journey goes on from the tree that is on.
 
 **A walk on the map.** Its name is on a sign in its colour beside its badge, where it
 sets out. It ends where the land does, but the narrow gap between two towns, where
@@ -435,11 +445,16 @@ way stays at the stop that is being read, on both, and goes on from there.
 The signs are not announced: the list has the same names.
 
 **Finding the cows.** The stop begins with “You” at Loughton station and the herd in one
-view. “cows” is typed into a search box that looks as the tag's does, and the
-result says how far the herd is and how long that takes on foot, in the app's own
-words (`formatDistance` and `walkTimeStr`). The way there is then drawn in the
-dashes and colours of the app's own route, the camera follows its head, and it
-comes to rest at the cows, whose result is marked “Found”. Coming back begins it
+view. The card is a search that looks as the app's own does, in the page's own CSS: a field
+with its magnifier and clear mark, how many it finds, and a tile for each with its picture,
+name, distance and time on foot, in the app's own words (`formatDistance` and
+`walkTimeStr`), and an arrow the way that it lies on the map. “cow” is typed in: the app
+finds each cow by that word, and not by “cows”. What it finds are the pastures that the
+page has a way to. The first is the one that is gone to, the other is as far as its own way
+is long, and is “English longhorns” where a collar has been reported near its end, or else
+“The longhorns’ pasture”. The way to the first is then drawn in the dashes and colours of
+the app's own route, and its tile is marked as picked; the camera follows the head of the
+line and comes to rest at the cows, and the tile's arrow turns into a tick. Coming back begins it
 anew. With reduced motion the whole way is there at once, with both of its ends in view.
 
 The ways are made by the app's own routing (`js/routing.js` over the local paths and
@@ -452,8 +467,9 @@ land, which is shown on another field: that has no distance, only “Last report
 near here”. With no answer from the collars it is “The longhorns’ pasture” that is
 found. With no collar in any pasture on this land the forest has cows of its own.
 
-On small and low screens the photograph gives way to the search as that begins, and
-the card stays as high. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
+The photograph is in the place of the results until they come, and on a wide screen at
+least 850px high it stays under them. The card has the room for both tiles from the start and stays
+as high; a herd off the map, or no way to any, leaves the second one's room free. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
 finds is once in the card's visually hidden sentence too, as soon as it is known: “They are 1.9km from Loughton
 station, 23 min on foot.”, or “Their pasture is …” where no collar has said that they are there. It is not announced.
 
@@ -497,6 +513,12 @@ has the name only. The facts:
 - **All Saints' Church**, built in 1874: Historic England, list entry 1358005, and the
   Victoria County History of Essex, volume 6. Churchill was born on 30 November 1874:
   Hansard.
+
+**A town's figures** stand in cells that are as tall as what is in them. On the
+journey's card each stop is only as high as its own words: the card has the room of
+the tallest from the start, and what a lower one leaves of it is not seen (`trim()`,
+`--spare`), from the foot of a card beside the forest and from the head of one under it.
+It goes over from one height to the other as the train sets off, never while a stop plays.
 
 **Stops that share a card.** A line under the tab or tile that is on fills as its
 time runs. The tab, the card's words and the signs change in the same frame, and

@@ -72,7 +72,8 @@
   };
   const STOPS = {
     start: { names: 1 },
-    nature: { ms: 6000, light: "nature", sub: "wild" },
+    /* `tour`: from where in it each kind of the trees and each age is shown on the map, once there has been time to see all of nature */
+    nature: { ms: 14500, light: "nature", sub: "wild", tour: ["beech", "oak", "hornbeam", "other", "under100", "from100", "from150", "over200"].map((key, i) => [(2.5 + 1.5 * i) / 14.5, key]) },
     food: { ms: 6000, light: "food" },
     history: { ms: 6000, light: "history" },
     /* the train comes out from behind the painted London at the south end of the land, and the camera then goes on with it. `london`: how far through this it is half out */
@@ -428,6 +429,15 @@
   const ledger = $(".site-head .head-link", document);
   let stacked = false;
   let asked = 0;
+  /* how much of the journey's card the stop that is on has no need of, which is not seen (story.css) */
+  let spared = 0;
+  function trim(eases = false) {
+    const { card, stops, tabs, on } = journey;
+    if (!tabs.length) return;
+    card.classList.toggle("eases", eases);
+    spared = Math.max(0, card.offsetHeight - tabs[on].parentElement.offsetHeight - stops[on].offsetHeight);
+    card.style.setProperty("--spare", `${spared}px`);
+  }
   function settle() {
     const styles = getComputedStyle(html);
     stacked = styles.getPropertyValue("--story-layout").trim() === "stacked";
@@ -438,6 +448,7 @@
       el.style.setProperty("--card-high", `${high}px`);
       el.classList.toggle("is-tall", high + 16 > h);
     }
+    trim();
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
     story.classList.toggle("no-cue", foot.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
     /* The opening's pause button is on that row too, where all of it has 16px at each side: 8px on from Play, and 44px wide. With a mouse a wide screen has it
@@ -482,7 +493,7 @@
     }
     if (i === beats.length - 1) return { left: 0, right: 0, top: 8 + pilots, bottom: Math.max(h * 0.35, asked) };
     const top = pilots + (now(beats[i]).light ? 34 : 8);
-    return { left: 0, right: 0, top, bottom: Math.min(card.offsetHeight + 16 + asked, close(seen(i)) ? h * 0.72 : h - top - least(h)) };
+    return { left: 0, right: 0, top, bottom: Math.min(card.offsetHeight - (beats[i] === journey ? spared : 0) + 16 + asked, close(seen(i)) ? h * 0.72 : h - top - least(h)) };
   }
   /* How much of the towns' names is wanted. With a mouse only the town pointed at has its name up, and there is room for that
      wherever the whole forest is seen. With nothing to point with all twelve are up, so they are only in the opening, and only
@@ -503,8 +514,8 @@
     if (i === step && sight()) return { mark: sight(), ...SIGHT };
     if (i === step && strolling()) return FROM_HERE;
     if (!s.look && !stacked && !i && calm.matches) return { share: WIDE.share };
-    if (s === STOPS.trees && !sub) return { ...s.look, on: i === step ? telling() : 0 };
-    return (s === STOPS.trees ? null : s.look) || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
+    if (s === STOPS.trees) return { ...s.look, on: i === step ? telling() : 0 };
+    return s.look || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   }
   /* what there is to see at a beat, `u` of the way through it. Where stops take turns the time is theirs, and the camera is still */
   function view(i, u) {
@@ -607,8 +618,7 @@
     if (!api || key === alight) return;
     if (key && !grid) return wantGrid();
     alight = key;
-    /* the kinds of tree are shown over the whole forest, which the camera is still on its way back to */
-    api.light(key, key ? pointsFor(key) : [], null, now() === STOPS.trees);
+    api.light(key, key ? pointsFor(key) : []);
   }
 
   /* ---------- the filters' words, for the whole forest or the town pointed at ---------- */
@@ -668,7 +678,8 @@
       if (live) b.setAttribute("aria-pressed", String(b.dataset.key === group));
       $("strong", b).textContent = count(b.dataset.key);
     });
-    $$("[data-sub]").forEach((b) => { if (live) b.setAttribute("aria-pressed", String(b.dataset.sub === sub)); });
+    $$("[data-sub]").forEach((b) => { if (live) b.setAttribute("aria-pressed", String(beats[step].picked && b.dataset.sub === sub)); });
+    turnLeaf();
   }
 
   /* with the forest up, a tile that can show its kind on the map is a button; without it, a link or plain figures */
@@ -702,8 +713,10 @@
     if (key) {
       lit = key === lit ? null : key;
       sub = null;
-    } else sub = sub === kind ? now().sub || null : kind;
-    if (key ? lit || over : sub !== (now().sub || null)) rest(beat);
+    }
+    const putAway = !key && beat.picked && sub === kind;
+    if (!key) sub = putAway ? due() : kind;
+    if (key ? lit || over : !putAway) rest(beat);
     else letOn(beat);
     words();
     signs();
@@ -712,7 +725,52 @@
     else say(button.getAttribute("aria-pressed") === "true" ? `Showing ${$("span", button).textContent} on the map` : "");
   });
 
-  /* ---------- the veteran trees: three of them, one after another. The card tells of the one that the map is at, whose kind and age are marked among all of them ---------- */
+  /* ---------- what nature's card has of the trees: how many there are of each kind and of each age, one list in the place of the other. While it plays they
+     are on the map one after another, and marked here (`tour`) ---------- */
+  const natureCard = $(".stop-card", stopOf("nature"));
+  let leaf = "kind";
+  let toured = false;
+  /* the kind that a stop itself has on the map */
+  function due() {
+    const { tour, sub: own = null } = now();
+    return (toured && tour?.findLast(([from]) => done >= from)?.[1]) || own;
+  }
+  const leaves = document.createElement("div");
+  leaves.className = "leaves";
+  leaves.setAttribute("role", "group");
+  leaves.setAttribute("aria-label", "The trees");
+  for (const [name, text, first] of [["kind", "Trees by type", 0], ["age", "By age", 4]]) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: text });
+    button.dataset.to = name;
+    button.addEventListener("click", () => {
+      const beat = beats.find(({ card }) => card.contains(button));
+      if (beat !== beats[step]) return goFirst(beat, () => button.click());
+      if (now() !== STOPS.nature) turnTo(beat, 0);
+      leaf = name;
+      /* where it moves it goes on from the first of them */
+      toured = !calm.matches;
+      if (toured) {
+        done = STOPS.nature.tour[first][0];
+        [spent, late] = [done * time(STOPS.nature, stopOf("nature")), 0];
+      }
+      beat.picked = false;
+      sub = due();
+      signal();
+      words();
+      signs();
+      wake();
+    });
+    leaves.append(button);
+  }
+  function turnLeaf() {
+    const on = sub && $(`[data-leaf] [data-sub="${sub}"]`, natureCard);
+    if (on) leaf = on.closest("[data-leaf]").dataset.leaf;
+    $$("[data-leaf]", natureCard).forEach((el) => el.classList.toggle("here", el.dataset.leaf === leaf));
+    $$("button", leaves).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.to === leaf)));
+    $$("[data-sub]", natureCard).forEach((el) => el.classList.toggle("its", live && el === on && !beats[step].picked));
+  }
+
+  /* ---------- the veteran trees: three of them, one after another. The card tells of the one that the map is at ---------- */
   const treeCard = $(".stop-card", stopOf("trees"));
   const veterans = $$(".veterans li", treeCard);
   const VETERANS = veterans.map(({ dataset: { at, tag, kind } }) => ({ at: at.split(",").map(Number), tag, kind }));
@@ -724,14 +782,6 @@
     if (beat !== beats[step]) return goFirst(beat, () => nextTree.click());
     const n = (telling() + 1) % veterans.length;
     const from = view(step, done);
-    /* a kind that is shown over the whole forest is put away */
-    if (sub) {
-      sub = null;
-      beat.picked = false;
-      words();
-      signs();
-      signal();
-    }
     /* the movement goes on from this one, if it is started again */
     done = STOPS.trees.look.veterans[n][0];
     [spent, late] = [done * time(STOPS.trees, beat.el), 0];
@@ -750,8 +800,7 @@
     const here = live && now() === STOPS.trees;
     const n = here ? telling() : 0;
     const still = live && (calm.matches || stopped);
-    /* a kind that the reader has picked is all that is marked then */
-    const key = [live, n, here && sub, still].join();
+    const key = [live, n, still].join();
     /* what has been told last stays for as long as any of it is to be seen */
     if (met === key || (met && live && !here && (!moved || onScreen(veterans[0])))) return;
     met = key;
@@ -760,8 +809,6 @@
     $("span", nextTree).textContent = which;
     nextTree.setAttribute("aria-label", `Next tree, ${which}`);
     veterans.forEach((el, i) => el.classList.toggle("here", i === n));
-    const { kind, age } = veterans[n].dataset;
-    $$("[data-sub]", treeCard).forEach((el) => el.classList.toggle("its", live && !(here && sub) && [kind, age].includes(el.dataset.sub)));
   }
 
   /* ---------- the tagged tree: its number is typed in, then its record fills in, and the coin is paid ---------- */
@@ -797,7 +844,10 @@
 
   /* ---------- the cows: they are searched for, as in the app, the way there comes up as the result, and they are found as the camera comes to them ---------- */
   const cowCard = $(".stop-card", stopOf("cows"));
-  const HUNT = { types: 0.05, letter: 0.028, known: 0.19, found: 0.92 };
+  /* `picked`: the way to the first of them is drawn (GOES, places-map/src/story/hunt.js). The word is one that the app finds each cow by */
+  const HUNT = { word: "cow", types: 0.05, letter: 0.036, known: 0.19, picked: 0.33, found: 0.92 };
+  /* the ways to the pastures that the forest has been given, and how long each is */
+  let ways = [];
   /* a distance and the time that it takes on foot, in the app's own words for them (its formatDistance and walkTimeStr) */
   function onFoot(metres) {
     const km = metres / 1000;
@@ -817,26 +867,51 @@
     const far = way?.own ? `${onFoot(way.metres)} from ${way.from}` : cows.length ? "Last reported near here" : "Grazing in the forest";
     const name = way?.own && !way.seen ? "The longhorns’ pasture" : "English longhorns";
     const [off, takes] = way?.own ? onFoot(way.metres).split(" · ") : [];
+    /* The other pasture on this land is found too. It is as far as the way to it is long, and its herd is there where a collar has been reported near the end of that */
+    const next = way?.own && ways.find(({ from }) => from !== way.from);
+    const there = next && cows.some(({ lon, lat }) => between([lon, lat], next.line.at(-1)) < 700);
+    const other = next && { name: there ? "English longhorns" : "The longhorns’ pasture", metres: next.line.slice(1).reduce((sum, p, i) => sum + between(next.line[i], p), 0), from: next.from };
     herdSaid.textContent = way?.own ? ` ${way.seen ? "They are" : "Their pasture is"} ${off} from ${way.from}, ${takes} on foot.` : "";
-    return (result = { way, cows, far, name });
+    return (result = { way, cows, far, name, other });
   }
+  /* in metres, near enough for as small a piece of land as this */
+  const between = ([x, y], [lon, lat]) => Math.hypot((lon - x) * 69100, (lat - y) * 111320);
+  /* a row as the app has it: the distance and the time on foot with the walker beside them, and an arrow the way that it lies on the map */
+  function row(el, name, far, from) {
+    $("strong", el).textContent = name;
+    const line = ways.find((way) => way.from === from)?.line;
+    el.classList.toggle("has-way", !!line);
+    if (!line) return void ($(".far", el).textContent = far);
+    const walker = Object.assign(new Image(50, 60), { src: `${BASE}walker.webp`, alt: "" });
+    $(".far", el).replaceChildren(put("span", far.split(" from ")[0], walker), ` from ${from}`);
+    const [[x, y], [lon, lat]] = [line[0], line.at(-1)];
+    el.style.setProperty("--turn", `${Math.round((Math.atan2((lon - x) * 0.62, lat - y) + STOPS.cows.look.yaw) * (180 / Math.PI))}deg`);
+  }
+  const [first, second] = $$(".find", cowCard);
   let hunted = {};
   function hunt(u) {
-    const typed = Math.min(4, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
-    const [known, there] = [u >= HUNT.known, u >= HUNT.found];
+    const typed = Math.min(HUNT.word.length, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
+    const [known, picked, there] = [u >= HUNT.known, u >= HUNT.picked, u >= HUNT.found];
     const found = finds();
-    if (hunted.typed === typed && hunted.known === known && hunted.there === there && (!known || hunted.found === found)) return;
-    hunted = { typed, known, there, found };
-    const word = "cows".slice(0, typed);
-    const { far, name } = found;
+    if (hunted.typed === typed && hunted.known === known && hunted.picked === picked && hunted.there === there && (!known || hunted.found === found)) return;
+    hunted = { typed, known, picked, there, found };
+    const word = HUNT.word.slice(0, typed);
+    const { way, far, name, other } = found;
     $(".typed", cowCard).textContent = word || "Search the forest";
     $(".ask", cowCard).classList.toggle("some", !!word);
-    if (known) [$(".find strong", cowCard).textContent, $(".far", cowCard).textContent] = [name, far];
+    if (known) {
+      row(first, name, far, way?.own && way.from);
+      second.classList.toggle("none", !other);
+      if (other) row(second, other.name, onFoot(other.metres), other.from);
+      $(".tally", cowCard).textContent = other ? "2 matches" : "1 match";
+    }
     cowCard.classList.add("is-driven");
-    for (const [name, on] of [["asked", !!word], ["known", known], ["found", there]]) cowCard.classList.toggle(name, on);
+    for (const [name, on] of [["asked", !!word], ["known", known], ["picked", picked && !!way], ["found", there]]) cowCard.classList.toggle(name, on);
   }
   const wantWays = () => want("cow-routes.json", (list) => {
     api?.ways?.(list);
+    ways = list;
+    result = null;
     looked = "";
     wake();
   });
@@ -972,7 +1047,7 @@
     if (stopped) {
       if (now() === STOPS.tag) done = 1;
       hush();
-    } else if (!spent && done === 1 && now().ms && lit === (now().light || null) && sub === (now().sub || null)) arrive(view(step, done));
+    } else if (!spent && done === 1 && now().ms && lit === (now().light || null) && sub === due()) arrive(view(step, done));
     wake();
     if (beat !== journey || !stopped) return;
     /* Woodford's card has both rows now. On a low screen it is then taller than the screen, and not held in view any more: the page goes along, so
@@ -1027,6 +1102,7 @@
     else {
       beat.tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === n)));
       beat.stops.forEach((s, i) => s.classList.toggle("here", i === n));
+      if (beat === journey) trim(beat === beats[step] && !!from);
       if (beat === beats[step] && !bound?.auto) carry(beat.stops[n], beat.el);
     }
     if (beat === beats[step]) slide(was, face(beat), Math.sign(n - last));
@@ -1040,13 +1116,15 @@
     const s = now();
     if (calm.matches || stopped) rode = journey.on;
     lit = s.light || null;
-    sub = s.sub || null;
     [left, leant] = [from, lean];
     spent = late = 0;
     handled = false;
     /* a reader who has stopped the movement, or wants none, is at the first of the veteran trees, and has the train half out from behind London */
     const rested = calm.matches || (!s.sights && rests(beat));
     done = !s.ms || (!s.even && rested) ? 1 : (rested && s.look?.london) || 0;
+    toured = !rested;
+    leaf = "kind";
+    sub = due();
     const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
     flown = !grown || calm.matches || stays ? 1 : 0;
     /* the town pointed at is let go only as the camera leaves: from nature to food it stays, and so does the name */
@@ -1216,6 +1294,11 @@
     if (done < 1 && !waits) {
       const from = beat === journey && view(step, done);
       done = Math.min(1, done + ms / s.ms);
+      if (sub !== due()) {
+        sub = due();
+        words();
+        signs();
+      }
       /* from one thing to see to the next the camera goes as it does from stop to stop */
       if (sight() !== shown || strolling()) [left, flown, leant] = [from, 0, 0];
       stroll();
@@ -1239,6 +1322,7 @@
   function deal() {
     back.append(exhibits);
     const list = $(".veterans", treeCard);
+    $(".tree-figures", natureCard).before(leaves);
     const panel = piece("div", "veterans-on");
     list.replaceWith(panel);
     panel.append(list, nextTree);
@@ -1908,6 +1992,7 @@
     for (const beat of beats) for (const tab of beat.tabs) tab.style.removeProperty("--done");
     const piloting = pilot.contains(at);
     pilot.remove();
+    leaves.remove();
     $(".play")?.remove();
     try { api?.destroy(); } catch (e) { console.error(e); }
     api = null;
@@ -1916,7 +2001,7 @@
     story.classList.add("is-plain");
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
     treeCard.classList.remove("is-still");
-    cowCard.classList.remove("is-driven", "asked", "known", "found");
+    cowCard.classList.remove("is-driven", "asked", "known", "picked", "found");
     herdSaid.textContent = "";
     $(".typed", tagCard).textContent = TAG;
     $(".ask", tagCard).classList.add("some");

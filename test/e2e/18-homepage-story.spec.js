@@ -451,10 +451,10 @@ test.describe("the homepage story", () => {
     for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1]).toBeLessThanOrEqual(1);
   });
 
-  test("a kind of tree tapped on the trees stop shows only that kind, and a second tap puts it away", async ({ page }) => {
+  test("a kind of tree tapped on nature's card shows only that kind, and a second tap puts it away", async ({ page }) => {
     await withForest(page);
-    await scrollToStop(page, "trees");
-    const oaks = stop(page, "trees").getByRole("button", { name: /oaks/ });
+    await scrollToStop(page, "nature");
+    const oaks = stop(page, "nature").getByRole("button", { name: /oaks/ });
     await oaks.click();
     await expect(oaks).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => lastLit(page)).toBe("oak");
@@ -462,13 +462,103 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__forest.lit.at(-1)[1])).toBeGreaterThan(10);
     await oaks.click();
     await expect(oaks).toHaveAttribute("aria-pressed", "false");
-    await expect.poll(() => lastLit(page)).toBe(null);
+    await expect.poll(() => lastLit(page)).toBe("wild");
   });
+
+  /* which of nature's two lists of trees is to be seen, and the tile in it that is marked for what the map has */
+  const leafOf = (page) => stop(page, "nature").evaluate((el) => ({
+    seen: [...el.querySelectorAll("[data-leaf]")].filter((leaf) => getComputedStyle(leaf).opacity === "1").map((leaf) => leaf.dataset.leaf).join(),
+    marked: [...el.querySelectorAll("[data-leaf] .fact")].filter((fact) => parseFloat(getComputedStyle(fact, "::before").borderTopWidth) > 0 && getComputedStyle(fact, "::before").content !== "none").map((fact) => fact.lastElementChild.textContent).join(),
+  }));
+  test("nature's trees are shown on the map by type and then by age, each with its figure marked, and the card keeps its height and holds the camera still", async ({ page }) => {
+    await withMotion(page);
+    await scrollToStop(page, "nature");
+    await pause(page);
+    await page.clock.runFor(1600);
+    expect(await lastLit(page), "all of nature first").toBe("wild");
+    await expect.poll(() => leafOf(page)).toEqual({ seen: "kind", marked: "" });
+    const high = await card(page, "nature").evaluate((el) => el.offsetHeight);
+    const at = await page.evaluate(() => JSON.stringify(window.__forest.look.mix[0][0]));
+    const told = [];
+    for (let i = 0; i < 60 && await stageOn(page) === "nature"; i++) {
+      await page.clock.runFor(250);
+      if (await stageOn(page) !== "nature") break;
+      const lit = await lastLit(page);
+      if (lit === "wild" || told.at(-1)?.[0] === lit) continue;
+      await expect.poll(async () => (await leafOf(page)).seen).toMatch(/^(kind|age)$/);
+      const { seen, marked } = await leafOf(page);
+      told.push([lit, seen, marked]);
+      expect(await card(page, "nature").evaluate((el) => el.offsetHeight)).toBe(high);
+      expect(await page.evaluate(() => JSON.stringify(window.__forest.look.mix[0][0]))).toBe(at);
+    }
+    expect(told).toEqual([
+      ["beech", "kind", "beeches"], ["oak", "kind", "oaks"], ["hornbeam", "kind", "hornbeams"], ["other", "kind", "others"],
+      ["under100", "age", "under 100"], ["from100", "age", "100 to 149"], ["from150", "age", "150 to 199"], ["over200", "age", "200 or more"],
+    ]);
+  });
+
+  test("with reduced motion nature's trees stand still, and the reader goes to them by age with a button", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "nature");
+    expect(await lastLit(page)).toBe("wild");
+    expect(await leafOf(page)).toEqual({ seen: "kind", marked: "" });
+    const byAge = stop(page, "nature").getByRole("button", { name: "By age", exact: true });
+    expect((await byAge.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await byAge.click();
+    await expect(byAge).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => leafOf(page)).toEqual({ seen: "age", marked: "" });
+    await stop(page, "nature").getByRole("button", { name: /200 or more/ }).click();
+    await expect.poll(() => lastLit(page)).toBe("over200");
+    await expect(page.locator("#storyStatus")).toHaveText("Showing 200 or more on the map");
+  });
+
+  test("a kind that the reader picks on nature's card holds the journey there, and by age it goes on from the youngest", async ({ page }) => {
+    await withMotion(page);
+    await scrollToStop(page, "nature");
+    await pause(page);
+    await page.clock.runFor(4500);
+    await stop(page, "nature").getByRole("button", { name: /hornbeams/ }).click();
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(30000);
+    expect(await stageOn(page)).toBe("nature");
+    expect(await lastLit(page)).toBe("hornbeam");
+    await stop(page, "nature").getByRole("button", { name: "By age", exact: true }).click();
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.clock.runFor(300);
+    expect(await lastLit(page)).toBe("under100");
+    await expect(stop(page, "nature").getByRole("button", { name: /hornbeams/ })).toHaveAttribute("aria-pressed", "false");
+    await goesOnFrom(page, "nature");
+  });
+
+  for (const [width, height, high] of [[320, 568, 0], [390, 664, 350], [390, 844, 440]]) {
+    test(`nature's card with its trees by type and by age is whole in view at ${width}x${height}, with room for the forest over it, and nothing on it is smaller than can be read`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      await scrollToStop(page, "nature");
+      const { top, bottom } = await box(page.locator(".stop-turns.here .turns-card"));
+      expect(bottom).toBeLessThanOrEqual(height);
+      if (high) expect(bottom - top).toBeLessThanOrEqual(high);
+      const small = await card(page, "nature").evaluate((el) => [...el.querySelectorAll("*")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11.8).map((e) => e.textContent));
+      expect(small).toEqual([]);
+      await expect(card(page, "nature")).toContainText("Estimated from the girth of");
+      const over = await card(page, "nature").evaluate((el) => [...el.querySelectorAll(".fact")].filter((o) => o.scrollWidth > o.clientWidth + 1 || o.scrollHeight > o.clientHeight + 1).map((o) => o.textContent));
+      expect(over).toEqual([]);
+    });
+  }
 
   test("what is pressed on a card that is still coming up is for its own stop, to which the page goes", async ({ page }) => {
     await page.setViewportSize({ width: 1404, height: 749 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await withForest(page);
+    await scrollNear(page, "nature", 0.6);
+    await expectOn(page, "start");
+    const oaks = stop(page, "nature").getByRole("button", { name: /oaks/ });
+    await oaks.click();
+    await expectOn(page, "nature");
+    await expect(oaks).toHaveAttribute("aria-pressed", "true");
+    expect(await lastLit(page)).toBe("oak");
+    await expect(page.locator("#storyStatus")).toHaveText("Showing oaks on the map");
     for (const [name, before, first] of [["food", "start", "nature"], ["loughton", "train", "woodford"]]) {
       await scrollNear(page, first, 0.6);
       await expectOn(page, before);
@@ -478,14 +568,6 @@ test.describe("the homepage story", () => {
       await expect(tab(page, name)).toHaveAttribute("aria-pressed", "true");
       await expect(stop(page, name).locator("h2")).toBeInViewport({ ratio: 1 });
     }
-    await scrollNear(page, "trees", 0.6);
-    await expectOn(page, "loughton");
-    const oaks = stop(page, "trees").getByRole("button", { name: /oaks/ });
-    await oaks.click();
-    await expectOn(page, "trees");
-    await expect(oaks).toHaveAttribute("aria-pressed", "true");
-    expect(await lastLit(page)).toBe("oak");
-    await expect(page.locator("#storyStatus")).toHaveText("Showing oaks on the map");
     await scrollNear(page, "filters", 0.6);
     await expectOn(page, "walks");
     await stop(page, "filters").getByRole("combobox").selectOption("Loughton");
@@ -504,7 +586,7 @@ test.describe("the homepage story", () => {
     });
     const plain = await look(stop(page, "woodford").locator(".fact").first());
     expect(plain.foot).toBe(false);
-    for (const [name, tile] of [["nature", /ponds and streams/], ["trees", /oaks/], ["filters", /Food/]]) {
+    for (const [name, tile] of [["nature", /ponds and streams/], ["nature", /oaks/], ["filters", /Food/]]) {
       await scrollToStop(page, name);
       const button = stop(page, name).getByRole("button", { name: tile });
       await expect.poll(() => look(button), name).toEqual(plain);
@@ -1029,9 +1111,6 @@ test.describe("the homepage story", () => {
       await scrollToStop(page, name);
       await expect.poll(names, name).toBe(name === "start" ? 1 : near[name] ?? whole);
     }
-    await scrollToStop(page, "trees");
-    await stop(page, "trees").getByRole("button", { name: /oaks/ }).click();
-    await expect.poll(names, "a kind of tree, over the whole forest").toBe(whole);
   });
 
   test("with a mouse the names do not fade on the way from one view of the whole forest to the next", { tag: "@desktop" }, async ({ page }) => {
@@ -1142,22 +1221,21 @@ test.describe("the homepage story", () => {
 
   /* ---------- the veteran trees: three of them, one after another ---------- */
   const TREES = [
-    { name: "Common beech", tag: "4951", kind: "beeches", age: "200 or more", tells: /^The third widest tagged beech on our record: 6\.86\sm round, about \d+\syears old\.$/ },
-    { name: "English oak", tag: "20863", kind: "oaks", age: "200 or more", tells: /^The widest tagged oak on our record: 5\.29\sm round, about \d+\syears old\.$/ },
-    { name: "Hornbeam", tag: "4694", kind: "hornbeams", age: "150 to 199", tells: /^One of the widest tagged hornbeams on our record: 3\.96\sm round, about \d+\syears old\.$/ },
+    { name: "Common beech", tag: "4951", tells: /^The third widest tagged beech on our record: 6\.86\sm round, about \d+\syears old\.$/ },
+    { name: "English oak", tag: "20863", tells: /^The widest tagged oak on our record: 5\.29\sm round, about \d+\syears old\.$/ },
+    { name: "Hornbeam", tag: "4694", tells: /^One of the widest tagged hornbeams on our record: 3\.96\sm round, about \d+\syears old\.$/ },
   ];
-  /* the trees that are to be seen on the card, each by its tag, and the tiles that are marked for the one that is told of */
+  /* the trees that are to be seen on the card, each by its tag */
   const introduced = (page) => stop(page, "trees").evaluate((el) => ({
     seen: [...el.querySelectorAll(".veterans li")].filter((li) => getComputedStyle(li).opacity === "1").map((li) => li.querySelector(".its-tag").textContent.replace("Tag ", "")),
-    marked: [...el.querySelectorAll(".fact")].filter((fact) => parseFloat(getComputedStyle(fact, "::before").borderTopWidth) > 0 && getComputedStyle(fact, "::before").content !== "none").map((fact) => fact.lastElementChild.textContent),
   }));
   const isAt = async (page, i, why) => {
     await page.clock.runFor(400);
-    await expect.poll(() => introduced(page), why).toEqual({ seen: [TREES[i].tag], marked: [TREES[i].kind, TREES[i].age] });
+    await expect.poll(() => introduced(page), why).toEqual({ seen: [TREES[i].tag] });
     expect(await page.evaluate(() => { const [a, b, t] = window.__forest.look.mix; return (t < 0.5 ? a : b)[0].on; })).toBe(i);
   };
 
-  test("the veteran trees are met one after another: the card tells of the one that the map is at, with its kind and age marked, and then the journey goes on to the tagged tree", async ({ page }) => {
+  test("the veteran trees are met one after another: the card tells of the one that the map is at, and then the journey goes on to the tagged tree", async ({ page }) => {
     await withMotion(page);
     await scrollToStop(page, "trees");
     await pause(page);
@@ -1233,14 +1311,14 @@ test.describe("the homepage story", () => {
       const tall = await high();
       const on = async (i, why) => {
         if (still !== "with reduced motion") await page.clock.runFor(1700);
-        await expect.poll(() => introduced(page), why).toEqual({ seen: [TREES[i].tag], marked: [TREES[i].kind, TREES[i].age] });
+        await expect.poll(() => introduced(page), why).toEqual({ seen: [TREES[i].tag] });
         await expect.poll(() => lookedAt(page).then((look) => look?.on), why).toBe(i);
         await expect(nextTree(page)).toHaveAccessibleName(`Next tree, ${i + 1} of 3`);
         expect(await high(), "the card stays as high").toBe(tall);
-        /* its name and its tag are clear of the button */
+        /* its tag, under its picture, its name and the button are clear of each other */
         const [button, ...words] = await stop(page, "trees").evaluate((el, i) => [".next-tree", `.veterans li:nth-child(${i + 1}) strong`, `.veterans li:nth-child(${i + 1}) .its-tag`].map((q) => el.querySelector(q)).map((e) => { const range = document.createRange(); range.selectNodeContents(e); return (e.matches("strong") ? range : e).getBoundingClientRect().toJSON(); }), i);
-        expect(words[1].right, "the tag").toBeLessThanOrEqual(button.left + 9);
-        expect(words[0].right, "the name").toBeLessThanOrEqual(words[1].left);
+        expect(words[0].right, "the name").toBeLessThanOrEqual(button.left + 9);
+        expect(words[1].right, "the tag").toBeLessThanOrEqual(words[0].left);
       };
       await on(0, "the first");
       await nextTree(page).click();
@@ -1253,19 +1331,16 @@ test.describe("the homepage story", () => {
     });
   }
 
-  test("from the veteran tree that a reader has gone to with the movement stopped, Play goes on to the next, and a kind that is picked gives way to them", async ({ page }) => {
+  test("from the veteran tree that a reader has gone to with the movement stopped, Play goes on to the next", async ({ page }) => {
     await withMotion(page);
     await scrollToStop(page, "trees");
     await pause(page);
     await page.clock.runFor(1200);
     await stopTurns(page).click();
-    await stop(page, "trees").getByRole("button", { name: /hornbeams/ }).click();
     await page.clock.runFor(500);
-    expect((await introduced(page)).marked).toEqual([]);
     await nextTree(page).click();
     await page.clock.runFor(1700);
-    await isAt(page, 1, "the kind is put away");
-    await expect(stop(page, "trees").getByRole("button", { name: /hornbeams/ })).toHaveAttribute("aria-pressed", "false");
+    await isAt(page, 1);
     await startTurns(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(100);
@@ -1294,20 +1369,8 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__measured)).toBeLessThanOrEqual(3);
   });
 
-  test("with a kind of tree picked only that is marked, and the trees are met again once it is put away", async ({ page }) => {
-    await withForest(page);
-    await scrollToStop(page, "trees");
-    await expect.poll(() => introduced(page)).toEqual({ seen: ["4951"], marked: ["beeches", "200 or more"] });
-    const oaks = stop(page, "trees").getByRole("button", { name: /oaks/ });
-    await oaks.click();
-    await expect.poll(async () => (await introduced(page)).marked).toEqual([]);
-    await expect(oaks).toHaveAttribute("aria-pressed", "true");
-    await oaks.click();
-    await expect.poll(async () => (await introduced(page)).marked).toEqual(["beeches", "200 or more"]);
-  });
-
   for (const [how, options] of [["without JavaScript", { javaScriptEnabled: false }], ["without the forest", {}], ["on a forest that has stopped working", { fails: true }]]) {
-    test(`${how} all three veteran trees are on the card to be read, and no kind of tree is marked`, async ({ browser, baseURL }) => {
+    test(`${how} all three veteran trees are on the card to be read, and nature's has its trees by type and by age`, async ({ browser, baseURL }) => {
       const { fails, ...rest } = options;
       const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 664 }, ...rest });
       const page = await context.newPage();
@@ -1322,7 +1385,11 @@ test.describe("the homepage story", () => {
         expect(there).toBe("1");
         if (i) expect(top).toBeGreaterThanOrEqual(boxes[i - 1].bottom);
       }
-      expect((await introduced(page)).marked).toEqual([]);
+      const leaves = await stop(page, "nature").locator("[data-leaf]").evaluateAll((all) => all.map((leaf) => ({ top: leaf.getBoundingClientRect().top, bottom: leaf.getBoundingClientRect().bottom, there: getComputedStyle(leaf).opacity, title: leaf.querySelector("h3").getBoundingClientRect().height > 10 })));
+      expect(leaves.map(({ there, title }) => [there, title])).toEqual([["1", true], ["1", true]]);
+      expect(leaves[1].top).toBeGreaterThanOrEqual(leaves[0].bottom);
+      expect((await leafOf(page)).marked).toBe("");
+      await expect(stop(page, "nature").getByRole("button")).toHaveCount(0);
       await context.close();
     });
   }
@@ -1337,7 +1404,6 @@ test.describe("the homepage story", () => {
     expect(at.top - 60).toBeGreaterThan(140);
     const small = await card(page, "trees").evaluate((el) => [...el.querySelectorAll("*")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11.8).map((e) => e.textContent));
     expect(small).toEqual([]);
-    await expect(card(page, "trees")).toContainText("Estimated from the girth of");
     /* a screen reader has all three */
     for (const { name, tag } of TREES) await expect(card(page, "trees").getByRole("listitem").filter({ hasText: `Tag ${tag}` })).toContainText(name);
   });
@@ -1422,7 +1488,7 @@ test.describe("the homepage story", () => {
       await withMotion(page);
       for (const name of ["walks", "loughton"]) {
         await scrollToStop(page, name);
-        await expect.poll(async () => (await box(card(page, name))).bottom).toBeLessThanOrEqual(height);
+        await expect.poll(async () => (await box(card(page, name))).bottom, name).toBeLessThanOrEqual(height);
         expect((await box(card(page, name))).top, name).toBeGreaterThanOrEqual(height * 0.38);
       }
     });
@@ -1613,7 +1679,7 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__measured)).toBe(0);
     expect(await page.evaluate(() => window.__frames), "the clock looks up ten times a second").toBeLessThan(13);
     expect(await page.evaluate(() => [getComputedStyle(document.querySelector(".turn-tabs button"), "::after").transitionProperty, getComputedStyle(document.querySelector(".ring circle + circle")).transitionProperty]), "and the lines go evenly in between").toEqual(["transform", "stroke-dashoffset"]);
-    await page.clock.runFor(5500);
+    await page.clock.runFor(14500);
     await expect(tab(page, "food"), "and the next has its turn").toHaveAttribute("aria-pressed", "true");
   });
 
@@ -2216,10 +2282,35 @@ test.describe("the homepage story", () => {
     await expect(page.locator("#hero-title")).toBeFocused();
   });
 
+  for (const [width, height] of [[390, 664], [390, 844], [1404, 749], [1710, 980]]) {
+    test(`a town's figures stand in cells as tall as what is in them at ${width}x${height}, and its card ends where its words do`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withMotion(page);
+      for (const [name, second] of [["woodford", false], ["loughton", true]]) {
+        await scrollToHalf(page, second);
+        await expect(stop(page, name)).toHaveClass(/\bhere\b/);
+        const over = await stop(page, name).locator(".six .fact").evaluateAll((cells) => cells.map((cell) => {
+          const inside = [...cell.children].map((el) => el.getBoundingClientRect());
+          return Math.round(cell.getBoundingClientRect().height - Math.max(...inside.map((b) => b.bottom)) + Math.min(...inside.map((b) => b.top)));
+        }));
+        expect(Math.max(...over), `${name}: ${over}`).toBeLessThanOrEqual(26);
+        /* what is seen of the card, against the foot of its last words and its head against the tabs */
+        await expect.poll(() => page.evaluate((name) => {
+          const [card, last, tabs] = [document.querySelector("[data-each] > .turns-card"), document.querySelector(`[data-stop="${name}"] .two`), document.querySelector("[data-each] .turn-tabs")].map((el) => el.getBoundingClientRect());
+          const { top, bottom } = getComputedStyle(document.querySelector("[data-each] > .turns-card"), "::before");
+          return { foot: Math.round(card.bottom - parseFloat(bottom) - last.bottom) <= 28, head: Math.round(card.top + parseFloat(top) - tabs.top) };
+        }, name), name).toEqual({ foot: true, head: 0 });
+      }
+    });
+  }
+
   /* the herd that the forest has a way to, as it gives it */
   const wayIs = (page, metres, { own = true, seen = true } = {}) => page.evaluate(([metres, own, seen]) => { window.__forest.way = { from: "Loughton station", metres, own, seen }; }, [metres, own, seen]);
   const cowCard = (page) => stop(page, "cows").locator(".stop-card");
-  const shownIn = (page, words) => cowCard(page).locator(words).evaluate((el) => Number(getComputedStyle(el).opacity));
+  const shownIn = (page, words) => seenOf(cowCard(page).locator(words));
+  /* the one that is gone to, and the other pasture on this land */
+  const found = (page) => cowCard(page).locator(".find:not(.other)");
+  const other = (page) => cowCard(page).locator(".find.other");
   test("the cows are searched for, the way to them comes up, the camera goes along it and they are found, and anew for who comes back", async ({ page }) => {
     await withMotion(page);
     await expect.poll(() => page.evaluate(() => window.__forest.ways?.map(({ from }) => from))).toContain("Loughton station");
@@ -2231,17 +2322,17 @@ test.describe("the homepage story", () => {
       }
       await scrollToBeat(page, "cows", 100);
       await page.clock.runFor(1300);
-      const [typed, far] = [cowCard(page).locator(".typed"), cowCard(page).locator(".far")];
+      const [typed, far] = [cowCard(page).locator(".typed"), found(page).locator(".far")];
       await expect(typed, time).toHaveText("Search the forest");
       expect(await shownIn(page, ".find b")).toBe(0);
       expect(await page.evaluate(() => window.__forest.look.mix.slice(0, 2).some(([look]) => look.hunt))).toBe(true);
       await page.clock.runFor(2500);
-      await expect(typed).toHaveText("cows");
+      await expect(typed).toHaveText("cow");
       await page.clock.runFor(1500);
       await expect(far).toHaveText("1.9km · 23 min from Loughton station");
       await expect(cowCard(page).locator("p.visually-hidden"), "a screen reader has it too").toHaveText("Search for them in the app and it plots a walking route to where they were last reported. They are 1.9km from Loughton station, 23 min on foot.");
       await expect(page.locator("#storyStatus"), "and nothing is announced").not.toContainText("1.9km");
-      await expect.poll(() => shownIn(page, ".far")).toBe(1);
+      await expect.poll(() => shownIn(page, ".find:not(.other) .far")).toBe(1);
       expect(await shownIn(page, ".find b"), "not found yet").toBe(0);
       await page.clock.runFor(9500);
       await expect.poll(() => shownIn(page, ".find b")).toBe(1);
@@ -2259,7 +2350,7 @@ test.describe("the homepage story", () => {
       await scrollToBeat(page, "tag");
       await wayIs(page, metres);
       await scrollToBeat(page, "cows");
-      await expect(cowCard(page).locator(".far")).toHaveText(`${app(metres)} from Loughton station`);
+      await expect(found(page).locator(".far")).toHaveText(`${app(metres)} from Loughton station`);
     }
   });
 
@@ -2269,32 +2360,32 @@ test.describe("the homepage story", () => {
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(1);
     await wayIs(page, 1912, { own: false });
     await scrollToBeat(page, "cows");
-    await expect(cowCard(page).locator(".far")).toHaveText("Last reported near here");
+    await expect(found(page).locator(".far")).toHaveText("Last reported near here");
     await expect(cowCard(page)).not.toContainText("km");
   });
   test("with no answer from the collars it is their pasture that is found, and nothing is said to have been reported", async ({ page }) => {
     await withForest(page);
     await scrollToBeat(page, "cows");
-    await expect(cowCard(page).locator(".far")).toHaveText("Grazing in the forest");
+    await expect(found(page).locator(".far")).toHaveText("Grazing in the forest");
     await scrollToBeat(page, "tag");
     await wayIs(page, 1912, { seen: false });
     await scrollToBeat(page, "cows");
-    await expect(cowCard(page).locator(".find strong")).toHaveText("The longhorns’ pasture");
-    await expect(cowCard(page).locator(".far")).toHaveText("1.9km · 23 min from Loughton station");
+    await expect(found(page).locator("strong")).toHaveText("The longhorns’ pasture");
+    await expect(found(page).locator(".far")).toHaveText("1.9km · 23 min from Loughton station");
   });
 
   test("with reduced motion the cows are found from the start, and a screen reader has a sentence in place of the search", async ({ page }) => {
     await withForest(page);
     await wayIs(page, 1912);
     await scrollToBeat(page, "cows");
-    await expect(cowCard(page).locator(".typed")).toHaveText("cows");
+    await expect(cowCard(page).locator(".typed")).toHaveText("cow");
     await expect.poll(() => shownIn(page, ".find b")).toBe(1);
     await expect(cowCard(page).locator(".hunt")).toHaveAttribute("aria-hidden", "true");
     await expect(cowCard(page)).toContainText("Search for them in the app and it plots a walking route to where they were last reported.");
     await expect(stop(page, "cows").getByRole("link", { name: "See the cows on the map" })).toHaveAttribute("href", "/nearby/cows/");
   });
 
-  for (const [width, height] of [[320, 568], [390, 664], [390, 844], [1404, 749], [1710, 980]]) {
+  for (const [width, height] of [[320, 568], [390, 664], [390, 844], [844, 390], [820, 600], [1404, 749], [1710, 980]]) {
     test(`the cows' card stays as high at ${width}x${height} while they are searched for, with room for all of its words`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withMotion(page);
@@ -2311,10 +2402,42 @@ test.describe("the homepage story", () => {
       expect(new Set(high).size, String(high)).toBe(1);
       const over = await cowCard(page).locator(".hunt").evaluate((el) => [...el.querySelectorAll("*")].filter((o) => o.scrollWidth > o.clientWidth + 1 && getComputedStyle(o).display !== "inline").map((o) => o.className));
       expect(over).toEqual([]);
-      if (width < 900) await expect.poll(() => shownIn(page, ".longhorns")).toBe(0);
+      if (width < 900 || height < 850) await expect.poll(() => shownIn(page, ".longhorns")).toBe(0);
       else expect(await shownIn(page, ".longhorns")).toBe(1);
     });
   }
+
+  test("the cows' card is a search as the app has it: a field with its clear mark, how many it finds, and a row for each pasture on this land with an arrow the way it lies", async ({ page }) => {
+    const LIVE_BOTH = (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [{ position: { coordinates: [0.0757, 51.6398] } }, { position: { coordinates: [0.0641, 51.6931] } }] }) });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.install();
+    await withForest(page, STAND_IN, LIVE_BOTH);
+    await expect.poll(() => page.evaluate(() => window.__forest.ways?.length)).toBe(2);
+    await wayIs(page, 1912);
+    await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(2);
+    await scrollToBeat(page, "cows");
+    await pause(page);
+    await page.clock.runFor(1300);
+    await expect.poll(() => shownIn(page, ".longhorns"), "the photograph is there until something is found").toBe(1);
+    await expect.poll(() => shownIn(page, ".wipe")).toBe(0);
+    expect(await shownIn(page, ".tally")).toBe(0);
+    await page.clock.runFor(3200);
+    await expect(cowCard(page).locator(".tally")).toHaveText("2 matches");
+    await expect.poll(() => shownIn(page, ".tally")).toBe(1);
+    await expect.poll(() => shownIn(page, ".wipe")).toBe(1);
+    await expect(found(page)).toHaveText(/^English longhorns\s*1\.9km · 23 min\s*from Loughton station$/);
+    await expect(other(page), "its herd is there too, as far as the way to it is long").toHaveText(/^English longhorns\s*2km · 24 min\s*from Upshire$/);
+    const turns = await cowCard(page).locator(".find").evaluateAll((all) => all.map((el) => parseFloat(el.style.getPropertyValue("--turn"))));
+    expect(turns[0], "to the east").toBeGreaterThan(60);
+    expect(turns[0]).toBeLessThan(110);
+    expect(turns[1], "to the north-east").toBeGreaterThan(30);
+    expect(turns[1]).toBeLessThan(80);
+    /* it is picked once the way to it is drawn */
+    const edge = (row) => row.evaluate((el) => getComputedStyle(el).borderTopColor);
+    expect(await edge(found(page))).toBe(await edge(other(page)));
+    await page.clock.runFor(3500);
+    await expect.poll(async () => (await edge(found(page))) !== (await edge(other(page)))).toBe(true);
+  });
 
   test("without the forest the cows' card has its photograph and its words, and no search", async ({ page }) => {
     await page.goto("/");
@@ -2491,7 +2614,7 @@ test.describe("the homepage story", () => {
       const cut = { out: true, inside: true, seen: [], sideways: false };
       const rests = async (box) => {
         await page.evaluate(() => document.getAnimations().forEach((a) => { if (a.id === "slide") a.finish(); }));
-        expect(await page.evaluate((box) => [...document.querySelectorAll(`${box}, ${box} .stop, ${box} .stop-card > :not(.sights), ${box} > .walk-way`)].filter((el) => getComputedStyle(el).clipPath !== "none" || el.style.clipPath).length, box), "nothing is cut once they stand").toBe(0);
+        expect(await page.evaluate((box) => [...document.querySelectorAll(`${box}, ${box} .stop, ${box} .stop-card > :not(.sights, .lead), ${box} > .walk-way`)].filter((el) => getComputedStyle(el).clipPath !== "none" || el.style.clipPath).length, box), "nothing is cut once they stand").toBe(0);
       };
       await scrollToBeat(page, "nature");
       await pause(page);
@@ -2575,7 +2698,7 @@ test.describe("the homepage story", () => {
     await startTurns(page).click();
     await expect(stopTurns(page)).toBeVisible();
     await page.mouse.move(1, 1);
-    await page.clock.runFor(8000);
+    await page.clock.runFor(16000);
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     await scrollToBeat(page, "start", 1500);
     await scrollToBeat(page, "nature", 1500);
@@ -2593,7 +2716,7 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "start");
     await page.mouse.move(left + 60, top + 60);
     await scrollToBeat(page, "nature");
-    await page.clock.runFor(7000);
+    await page.clock.runFor(15500);
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     for (let i = 0; i < 6; i++) {
       await page.mouse.move(left + 70 + i * 4, top + 66);
@@ -3584,13 +3707,13 @@ test.describe("the homepage story", () => {
         expect((await box(card(page, name))).bottom, name).toBeLessThanOrEqual(asked.top);
         expect((await forestRoom(page)).bottom, `the forest at ${name}`).toBeLessThanOrEqual(asked.top);
       }
-      await scrollToStop(page, "trees");
-      const before = { card: await box(card(page, "trees")), stop: await box(stop(page, "trees")), forest: await forestRoom(page) };
+      await scrollToStop(page, "cows");
+      const before = { card: await box(card(page, "cows")), stop: await box(stop(page, "cows")), forest: await forestRoom(page) };
       await banner(page).getByRole("button", { name: "Decline" }).click();
-      await expect.poll(async () => (await box(card(page, "trees"))).bottom).toBeGreaterThan(before.card.bottom);
+      await expect.poll(async () => (await box(card(page, "cows"))).bottom).toBeGreaterThan(before.card.bottom);
       await expect.poll(async () => (await forestRoom(page)).bottom).toBeGreaterThan(before.forest.bottom);
-      expect(await box(stop(page, "trees")), "the page itself stays where it is").toEqual(before.stop);
-      expect(await reach(page, "trees")).toBe(true);
+      expect(await box(stop(page, "cows")), "the page itself stays where it is").toEqual(before.stop);
+      expect(await reach(page, "cows")).toBe(true);
     });
   }
 
@@ -3859,7 +3982,8 @@ test.describe("the homepage story", () => {
     for (const [name, what, then] of [
       ["nature", (card) => card.getByRole("button", { name: /ponds and streams/ }), (card) => card.getByRole("link", { name: /ponds and streams/ })],
       ["nature", () => stopTurns(page), title],
-      ["trees", (card) => card.getByRole("button", { name: /oaks/ }), title],
+      ["nature", (card) => card.getByRole("button", { name: /oaks/ }), title],
+      ["nature", (card) => card.getByRole("button", { name: "By age", exact: true }), title],
       ["filters", (card) => card.getByRole("combobox"), title],
     ]) {
       await withForest(page);
@@ -3920,17 +4044,17 @@ test.describe("the homepage story", () => {
   test("a card taller than the screen is read down to its button before the next stage", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     await withForest(page);
-    await scrollToBeat(page, "trees");
+    await scrollToBeat(page, "cows");
     let pressed = 0;
-    while (!(await reach(page, "trees"))) {
-      expect(await stageOn(page)).toBe("trees");
+    while (!(await reach(page, "cows"))) {
+      expect(await stageOn(page)).toBe("cows");
       expect(pressed++).toBeLessThan(6);
       await page.keyboard.press("Space");
       await pageRests(page);
     }
     expect(pressed, "it took more than the one press").toBeGreaterThan(0);
     await page.keyboard.press("Space");
-    await expect.poll(() => stageOn(page)).toBe("tag");
+    await expect.poll(() => stageOn(page)).toBe("walks");
   });
 
   test("Scroll to explore is a link of a finger's height to the first stage, and space goes on from there", async ({ page }) => {
@@ -3999,14 +4123,14 @@ test.describe("the homepage story", () => {
   test("a card too tall for the screen scrolls past whole, its heading first and its button last", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     await withForest(page);
-    const trees = card(page, "trees");
+    const herd = card(page, "cows");
     const seen = { heading: false, button: false };
-    const top = await trees.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    const top = await herd.evaluate((el) => el.getBoundingClientRect().top + scrollY);
     for (let y = top - 340; y < top + 460; y += 40) {
       await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), y);
-      const [at, heading] = [await box(trees), await box(trees.locator("h2"))];
+      const [at, heading] = [await box(herd), await box(herd.locator("h2"))];
       seen.heading ||= heading.top >= 0 && heading.bottom <= 360;
-      seen.button ||= await reach(page, "trees");
+      seen.button ||= await reach(page, "cows");
       expect(Math.abs(at.top - (top - y)), "it moves with the page").toBeLessThan(2);
     }
     expect(seen).toEqual({ heading: true, button: true });
@@ -4169,13 +4293,13 @@ test.describe("the homepage story", () => {
       await page.evaluate(() => { window.__forest.way = { from: "Loughton station", metres: 1912, own: true, seen: true }; });
       await scrollToBeat(page, "cows");
       await page.mouse.move(1, 1);
-      await expect(stop(page, "cows").locator(".far")).toHaveText(/Loughton station/);
+      await expect(found(page).locator(".far")).toHaveText(/Loughton station/);
       await picturesIn(stop(page, "cows"));
       await expect(page).toHaveScreenshot(`homepage-story-cows-found-${colorScheme}.png`, { caret: "hide" });
     });
   }
   // The search on its way: the word is being typed in, and then the way is there and the camera goes along it.
-  for (const [what, name, ms, typed, known] of [["while its search is typed in", "typing", 2500, /^cow?$/, false], ["on the way to the herd", "way", 7000, "cows", true]]) {
+  for (const [what, name, ms, typed, known] of [["while its search is typed in", "typing", 2500, /^co?$/, false], ["on the way to the herd", "way", 7000, "cow", true]]) {
     test(`snapshot: homepage story, the cows card ${what}`, async ({ page }) => {
       await withMotion(page);
       await wayIs(page, 1912);
@@ -4183,7 +4307,7 @@ test.describe("the homepage story", () => {
       await scrollToBeat(page, "cows", ms);
       await expect(cowCard(page)).toHaveClass(/\basked\b/);
       await expect(cowCard(page).locator(".typed")).toHaveText(typed);
-      await expect(cowCard(page).locator(".find strong")).toHaveCSS("opacity", known ? "1" : "0");
+      await expect.poll(() => seenOf(found(page).locator("strong"))).toBe(known ? 1 : 0);
       expect(await shownIn(page, ".find b"), "not found yet").toBe(0);
       await picturesIn(stop(page, "cows"));
       await expect(page).toHaveScreenshot(`homepage-story-cows-${name}.png`, { caret: "hide" });
@@ -4201,9 +4325,9 @@ test.describe("the homepage story", () => {
       if (way) await wayIs(page, 1912, way);
       await scrollToBeat(page, "cows");
       await page.mouse.move(1, 1);
-      await expect(cowCard(page).locator(".find strong")).toHaveText(name);
-      await expect(cowCard(page).locator(".far")).toHaveText(far);
-      await expect(cowCard(page).locator(".far")).toHaveCSS("opacity", "1");
+      await expect(found(page).locator("strong")).toHaveText(name);
+      await expect(found(page).locator(".far")).toHaveText(far);
+      await expect.poll(() => seenOf(found(page).locator(".far"))).toBe(1);
       await picturesIn(stop(page, "cows"));
       await expect(page).toHaveScreenshot(`homepage-story-cows-${file}.png`, { caret: "hide" });
     });
@@ -4343,19 +4467,31 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "trees");
     await nextTree(page).press("Enter");
     await nextTree(page).press("Enter");
-    await expect.poll(() => introduced(page)).toEqual({ seen: ["4694"], marked: ["hornbeams", "150 to 199"] });
+    await expect.poll(() => introduced(page)).toEqual({ seen: ["4694"] });
     await picturesIn(stop(page, "trees"));
     await expect(page).toHaveScreenshot("homepage-story-trees-next.png", { caret: "hide" });
   });
-  test("snapshot: homepage story, the trees card with a kind of tree pressed", async ({ page }) => {
+  test("snapshot: homepage story, nature's card with a kind of tree pressed", async ({ page }) => {
     await withForest(page);
-    await scrollToStop(page, "trees");
-    await stop(page, "trees").getByRole("button", { name: /oaks/ }).click();
+    await scrollToStop(page, "nature");
+    await stop(page, "nature").getByRole("button", { name: /oaks/ }).click();
     await page.mouse.move(1, 1);
     await expect.poll(() => lastLit(page)).toBe("oak");
-    await picturesIn(stop(page, "trees"));
-    await expect(page).toHaveScreenshot("homepage-story-trees-oaks.png", { caret: "hide" });
+    await picturesIn(stop(page, "nature"));
+    await expect(page).toHaveScreenshot("homepage-story-nature-oaks.png", { caret: "hide" });
   });
+  for (const colorScheme of ["light", "dark"]) {
+    test(`snapshot: homepage story, nature's card with its trees by age, ${colorScheme} colour scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await withForest(page);
+      await scrollToStop(page, "nature");
+      await stop(page, "nature").getByRole("button", { name: "By age", exact: true }).click();
+      await page.mouse.move(1, 1);
+      await expect.poll(async () => (await leafOf(page)).seen).toBe("age");
+      await picturesIn(stop(page, "nature"));
+      await expect(page).toHaveScreenshot(`homepage-story-nature-ages-${colorScheme}.png`, { caret: "hide" });
+    });
+  }
   test("snapshot: homepage story, the filters card with a category pressed", async ({ page }) => {
     await withForest(page);
     await scrollToStop(page, "filters");
