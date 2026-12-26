@@ -7780,3 +7780,89 @@ test.describe("The 3D Places map made again after its picture is lost", () => {
     await expect(pill).toBeHidden();
   });
 });
+
+// spec-data-rendering.md, "The panel of an expanded group": the button says where it goes.
+test.describe("A group of pins opened from inside another on a town", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  const rows = (page) => page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)");
+  const way = (page) => page.locator("#nearbyAnchorBar [data-action='reset-nearby-anchor']");
+  const group = (page, names) => page.evaluate((names) => void focusNearbyOnClusterGroup({ items: state.landmarks.filter((place) => names.includes(place.name)), itemType: "landmark" }), names);
+  const INNER = ["Bengal Spice", "Forest tandoori"];
+  // The two of them and two places a little way off.
+  const outerNames = (page) => page.evaluate((inner) => {
+    const at = state.landmarks.find((place) => place.name === inner[0]);
+    const off = (place) => distanceMetres(at.latitude, at.longitude, place.latitude, place.longitude);
+    const others = state.landmarks.filter((place) => !inner.includes(place.name) && off(place) > 60).sort((a, b) => off(a) - off(b));
+    return [...inner, others[0].name, others[1].name];
+  }, INNER);
+  const expectOuter = async (page) => {
+    await expect(rows(page)).toHaveCount(4);
+    await expect(way(page)).toHaveText("Back to Loughton");
+  };
+  const expectInner = async (page) => {
+    await expect(rows(page)).toHaveCount(2);
+    await expect(way(page)).toHaveText("Back");
+  };
+
+  test("the inner one says Back and the outer one Back to Loughton, also after a reload and back and forward @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/restaurants/", { force: false });
+    await expect.poll(() => rows(page).count()).toBeGreaterThan(30);
+    const all = await rows(page).count();
+    await group(page, await outerNames(page));
+    await expectOuter(page);
+    await group(page, INNER);
+    await expectInner(page);
+
+    await way(page).click();
+    await expectOuter(page);
+    await page.goForward();
+    await expectInner(page);
+
+    await page.reload();
+    await expect.poll(() => rows(page).count()).toBeGreaterThan(0);
+    await page.goBack();
+    await expectOuter(page);
+    await page.goForward();
+    await expectInner(page);
+    await way(page).click();
+    await expectOuter(page);
+    await way(page).click();
+    await expect(rows(page)).toHaveCount(all);
+  });
+
+  test("on the 3D town, Back from the inner one stays near the outer group @desktop", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/restaurants/");
+    await settle(page);
+    const whole = await look(page);
+    // As a tap on the group does: the camera comes as near to them as it goes, and only then are they listed.
+    for (let i = 0; i < 6 && (await page.evaluate((names) => placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude])), INNER)); i += 1) {
+      await rest(page, (at) => !at.moving);
+      await settle(page);
+    }
+    await group(page, await outerNames(page));
+    await rest(page, (at) => !at.moving);
+    await settle(page);
+    const outer = await look(page);
+    expect(outer.dist, "the camera had come nearer").toBeLessThan(whole.dist * 0.8);
+    await group(page, INNER);
+    await rest(page, (at) => !at.moving);
+    await settle(page);
+    await expectInner(page);
+
+    // Where the camera goes, frame by frame: it never goes out to the whole town.
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window);
+      w.homes = 0;
+      const { home } = placesMap3d.map;
+      placesMap3d.map.home = (...args) => { w.homes += 1; return home.apply(placesMap3d.map, args); };
+    });
+    await way(page).click();
+    await expectOuter(page);
+    await rest(page, (at) => !at.moving);
+    await settle(page);
+    expect(await page.evaluate(() => /** @type {any} */ (window).homes), "not sent to the whole town").toBe(0);
+    expect((await look(page)).dist).toBeCloseTo(outer.dist, 0);
+    expect(errors).toEqual([]);
+  });
+});
