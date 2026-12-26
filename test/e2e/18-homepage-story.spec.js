@@ -418,6 +418,15 @@ test.describe("the homepage story", () => {
     await page.setViewportSize({ width: 1404, height: 749 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await withForest(page);
+    for (const [name, before, first] of [["food", "start", "nature"], ["loughton", "train", "woodford"]]) {
+      await scrollNear(page, first, 0.6);
+      await expectOn(page, before);
+      await tab(page, name).click();
+      await expectOn(page, name);
+      await pageRests(page);
+      await expect(tab(page, name)).toHaveAttribute("aria-pressed", "true");
+      await expect(stop(page, name).locator("h2")).toBeInViewport({ ratio: 1 });
+    }
     await scrollNear(page, "trees", 0.6);
     await expectOn(page, "loughton");
     const oaks = stop(page, "trees").getByRole("button", { name: /oaks/ });

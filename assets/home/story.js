@@ -957,7 +957,10 @@
         const tab = document.createElement("button");
         tab.type = "button";
         tab.textContent = dataset.stop[0].toUpperCase() + dataset.stop.slice(1);
-        tab.addEventListener("click", () => turnTo(beat, i, true));
+        tab.addEventListener("click", () => {
+          if (live && beat !== beats[step]) goTo(stages.findIndex((stage) => stage.beat === beat && stage.n === i));
+          else turnTo(beat, i, true);
+        });
         return tab;
       });
       beat.turns = [...beat.tabs.keys()];
