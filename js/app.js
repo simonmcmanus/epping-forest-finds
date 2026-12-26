@@ -499,6 +499,10 @@ const state = {
   headingUpAnchorEaseAt: null, // timestamp the heading-up anchor ease last integrated (see resolveHeadingUpAnchorFraction)
   headingUpAnchorEasing: false, // latch: the heading-up anchor ease is mid-glide (see resolveHeadingUpAnchorFraction)
   headingUpAnchorTargetFor: null, // the selectedCompassTarget() headingUpAnchorFractionSmoothed was last resolved for
+  headingUpAcrossFractionSmoothed: null, // the same held anchor across the map, as a fraction of the focus rect's width
+  headingUpAcrossEaseAt: null,
+  headingUpAcrossEasing: false,
+  headingUpAcrossTargetFor: null,
   lastLocationUpdateAt: null,
   rawUserLocation: null, // the unfiltered GPS fix; state.userLocation is the smoothed one (see ingestLocationFix)
   locationFixHistory: [], // recent raw fixes, for telling travel from wander (recordFixAndDetectFastTravel)
@@ -2220,6 +2224,8 @@ function applyBoundsToViewport(bounds, options = {}) {
     const room = Math.max(0, viewportHeight - statusBar);
     padTop = statusBar + Math.min(padding, room * 0.55);
     padBottom = Math.min(padding, room * 0.15);
+  } else if (options.topRoomPx > padTop) {
+    padTop = options.topRoomPx;
   }
   // A bounding box for points that are all genuinely near-coincident in world space -- a mega
   // cluster's members, say, tight enough together that they read as one pile on screen -- has a
@@ -8209,6 +8215,9 @@ const HEADING_UP_SCALE_EASE_URGENT_RATE = 14;
 // existing scale fit already is one.
 const HEADING_UP_ANCHOR_HOLD_RATIO = 0.12; // deadband, as a fraction of the focus rect's height
 const HEADING_UP_ANCHOR_EASE_RATE = 4;
+// The state each of the anchor's two held fractions lives in: down the map, and (selected navigation) across it.
+const HEADING_UP_ANCHOR_DOWN = { value: "headingUpAnchorFractionSmoothed", targetFor: "headingUpAnchorTargetFor", easeAt: "headingUpAnchorEaseAt", easing: "headingUpAnchorEasing" };
+const HEADING_UP_ANCHOR_ACROSS = { value: "headingUpAcrossFractionSmoothed", targetFor: "headingUpAcrossTargetFor", easeAt: "headingUpAcrossEaseAt", easing: "headingUpAcrossEasing" };
 
 // Off the map a selected place is only focused (centred, north-up): no directions are
 // offered there (canGuideToPlaces) and the map does not turn with the compass.
@@ -8729,6 +8738,94 @@ function headingUpFitMarginPx(focusRect) {
   return Math.min(focusRect.width, focusRect.height) * 0.06 + 12 * pixelRatio();
 }
 
+// The selected destination's pin stands this far above its point (its artwork at full size, drawMapPinShape in
+// js/renderer.js), plus a little air.
+const SELECTED_PIN_TOP_ROOM_CSS_PX = 58;
+const SELECTED_PIN_HEIGHT_CSS_PX = 50;
+
+// The room a selected place's fit leaves above its points: the pin's height, below whatever of the status bar and notch
+// reaches into the map (aheadSafeTopPx, js/nearby-ahead.js). A short strip of map gives up no more than a quarter.
+function selectedFitTopRoomPx(focusRect) {
+  const dpr = pixelRatio();
+  const safeTop = typeof aheadSafeTopPx === "function" ? aheadSafeTopPx() : 0;
+  const covered = Math.max(0, safeTop * dpr - focusRect.y);
+  const pin = Math.min(SELECTED_PIN_TOP_ROOM_CSS_PX * dpr, Math.max(0, focusRect.height - covered) / 4);
+  return covered + Math.max(headingUpFitMarginPx(focusRect), pin);
+}
+
+// The walker and the walk to the selected place as offsets from the walker, turned as the map is (world units; negative
+// y is ahead).
+function selectedWalkOffsets() {
+  const origin = navigationOriginPoint();
+  const radians = toRadians(currentNavigationMapRotationDegrees());
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const offsets = [{ x: 0, y: 0 }];
+  for (const point of selectedNavigationTargetPoints()) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+    const dx = point.x - origin.x;
+    const dy = point.y - origin.y;
+    offsets.push({ x: dx * cos - dy * sin, y: dx * sin + dy * cos });
+  }
+  return offsets;
+}
+
+// How far the walk reaches left, right, up and down of the walker on screen at `scale`, tilt included.
+function projectedWalkExtent(offsets, scale, tilt) {
+  const extent = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+  for (const offset of offsets) {
+    // The same arithmetic as headingUpFitTiltCamera describes; floored for a point at or behind the camera.
+    const depth = tilt ? 1 / Math.max(0.05, 1 - offset.y * scale * tilt.k) : 1;
+    const x = offset.x * scale * depth;
+    const y = offset.y * scale * depth * (tilt ? tilt.tiltCos : 1);
+    extent.minX = Math.min(extent.minX, x);
+    extent.maxX = Math.max(extent.maxX, x);
+    extent.minY = Math.min(extent.minY, y);
+    extent.maxY = Math.max(extent.maxY, y);
+  }
+  return extent;
+}
+
+// Where across the map the walker goes while following a walk to a selected place: wherever puts the walker and the whole
+// walk, taken together, in the middle, at the largest scale the walk fits. Pinned to the middle themselves, a walk going
+// mostly to one side used half the width. It follows the heading continuously, so turning never flips it.
+function balancedNavigationAnchorX(focusRect, anchorY) {
+  const centre = focusRect.x + focusRect.width / 2;
+  if (!state.userLocation) return centre;
+  const offsets = selectedWalkOffsets();
+  const frame = headingUpFitFrame({ x: centre, y: anchorY }, focusRect, {
+    projectTilt: true, excludeBehindDuringTilt: false, topRoomPx: selectedFitTopRoomPx(focusRect),
+  });
+  const room = frame.right - frame.left;
+  // The largest scale the walk's height allows, then no wider than the room.
+  let scale = minSelectionFitScale(focusRect, state.userLocation.latitude);
+  for (const offset of offsets) scale = Math.min(scale, headingUpOffsetMaxScale(frame, 0, offset.y));
+  if (!(room > 0) || !(scale > 0) || !Number.isFinite(scale)) return centre;
+  const tilt = headingUpFitTiltCamera();
+  const width = (s) => { const e = projectedWalkExtent(offsets, s, tilt); return e.maxX - e.minX; };
+  if (width(scale) > room) {
+    let lo = 0;
+    for (let i = 0; i < 24; i += 1) {
+      const mid = (lo + scale) / 2;
+      if (width(mid) > room) scale = mid; else lo = mid;
+    }
+    scale = lo;
+  }
+  const extent = projectedWalkExtent(offsets, scale, tilt);
+  return (frame.left + frame.right) / 2 - (extent.minX + extent.maxX) / 2;
+}
+
+// Whether the walk drawn at `scale`, with the walker held at `x` or `y` (give one), would be cut off: at the edges the pin
+// would cross, a little inside the fit's own margin.
+function selectedWalkCutOffAt({ x, y }, scale, focusRect) {
+  if (!state.userLocation || !(scale > 0)) return false;
+  const margin = headingUpFitMarginPx(focusRect);
+  const extent = projectedWalkExtent(selectedWalkOffsets(), scale, headingUpFitTiltCamera());
+  if (x != null) return x + extent.minX < focusRect.x + margin * 0.95 || x + extent.maxX > focusRect.x + focusRect.width - margin * 0.95;
+  const head = selectedFitTopRoomPx(focusRect) - (SELECTED_PIN_TOP_ROOM_CSS_PX - SELECTED_PIN_HEIGHT_CSS_PX) * pixelRatio();
+  return y + extent.minY < focusRect.y + head || y + extent.maxY > focusRect.y + focusRect.height - margin / 2;
+}
+
 // Where to put the user when the points being fitted lie on BOTH sides of "ahead".
 //
 // headingUpAnchorFraction picks the anchor from the target's average bearing alone, which is
@@ -8761,7 +8858,8 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
   const sin = Math.sin(radians);
   let ahead = 0;
   let behind = 0;
-  let side = 0;
+  let left = 0;
+  let right = 0;
   for (const point of points) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
     const dx = point.x - origin.x;
@@ -8770,8 +8868,10 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
     const rotatedY = dx * sin + dy * cos;
     if (rotatedY < 0) ahead = Math.max(ahead, -rotatedY);
     else behind = Math.max(behind, rotatedY);
-    side = Math.max(side, Math.abs(rotatedX));
+    left = Math.max(left, -rotatedX);
+    right = Math.max(right, rotatedX);
   }
+  const across = left + right;
   // No "is there anything on both sides?" guard. There used to be one -- `ahead <= 0 ||
   // behind <= 0` fell back to `anchoredY` -- and it was a cliff, because the two formulas
   // are nowhere near each other at the boundary while the thing deciding between them is a
@@ -8801,8 +8901,9 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
   if (!(span > 0)) return anchoredY;
 
   const margin = headingUpFitMarginPx(focusRect);
-  const top = focusRect.y + margin;
-  const usable = focusRect.height - margin * 2;
+  const topRoom = selectedFitTopRoomPx(focusRect);
+  const top = focusRect.y + topRoom;
+  const usable = focusRect.height - topRoom - margin;
   if (!(usable > 0)) return anchoredY;
 
   // Reaching all the way to the ends of [top, top + usable] is only the right answer when
@@ -8818,19 +8919,18 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
   // little as 11% of the reserved ahead/behind room actually used, across roughly half of all
   // possible compass headings.
   //
-  // usableWidth mirrors `usable` for the horizontal axis -- the same margin, and symmetric
-  // around the rect's centre the same way maxScaleForHeadingUpPoints' own focus.x is (see its
-  // availableX). side's own scale candidate is therefore usableWidth / (2 * side); at that
-  // scale, span would occupy `span * usableWidth / (2 * side)` px of the `usable` vertical
-  // band. fillRatio is that fraction, clamped to the [0, 1] a long/wide route (side big
+  // usableWidth mirrors `usable` for the horizontal axis, and the walk's whole width has it (balancedNavigationAnchorX
+  // puts the walker wherever that needs). The width's own scale candidate is therefore usableWidth / across; at that
+  // scale, span would occupy `span * usableWidth / across` px of the `usable` vertical
+  // band. fillRatio is that fraction, clamped to the [0, 1] a long/wide route (across big
   // relative to span, or span itself the binding axis) already satisfies -- for that case
   // this is a no-op and the split reaches the full extreme exactly as before (the behaviour
   // the doc comment above was measured against). Below 1, blend the split toward the centre
   // by the same fraction: proportionally less reason to favour either end the less of the
   // reserved room the route actually needs.
   const usableWidth = focusRect.width - margin * 2;
-  const fillRatio = side > 0 && usableWidth > 0
-    ? clamp((span * usableWidth) / (2 * side * usable), 0, 1)
+  const fillRatio = across > 0 && usableWidth > 0
+    ? clamp((span * usableWidth) / (across * usable), 0, 1)
     : 1;
   const aheadRatio = 0.5 + (ahead / span - 0.5) * fillRatio;
   const balancedY = top + usable * aheadRatio;
@@ -8846,7 +8946,7 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
   // really does run far behind still keeps the split above.
   const tilt = headingUpFitTiltCamera();
   if (tilt && behind > 0) {
-    const widthScale = side > 0 && usableWidth > 0 ? usableWidth / (2 * side) : Infinity;
+    const widthScale = across > 0 && usableWidth > 0 ? usableWidth / across : Infinity;
     // Room below the walker (r) and above (usable - r) each cap the scale: behind projects to
     // r = s*behind*cos/(1 - s*behind*k), ahead to usable - r = s*ahead*(cos - (usable - r)*k).
     // Solve for the r at which both allow the same scale (bisection: more room behind raises the
@@ -8891,13 +8991,11 @@ function floorTiltedFocusY(y, focusRect) {
 }
 
 function navigationFocusPoint(focusRect = bestVisibleCanvasRect()) {
-  const anchor = headingUpAnchorFraction(selectedNavigationHeadingUpActive());
-  return {
-    x: focusRect.x + focusRect.width / 2,
-    y: selectedNavigationHeadingUpActive()
-      ? floorTiltedFocusY(balancedNavigationAnchorY(focusRect, anchor), focusRect)
-      : focusRect.y + focusRect.height * anchor,
-  };
+  const selected = selectedNavigationHeadingUpActive();
+  const anchor = headingUpAnchorFraction(selected);
+  if (!selected) return { x: focusRect.x + focusRect.width / 2, y: focusRect.y + focusRect.height * anchor };
+  const y = floorTiltedFocusY(balancedNavigationAnchorY(focusRect, anchor), focusRect);
+  return { x: balancedNavigationAnchorX(focusRect, y), y };
 }
 
 // The screen y navigationFocusPoint() would place the user at, damped so it does not track
@@ -8910,11 +9008,28 @@ function navigationFocusPoint(focusRect = bestVisibleCanvasRect()) {
 // used to *place the camera* -- here -- does the lag matter for the reported bug: it shifts
 // the whole map vertically, walker and destination together (up to 12% of the focus rect's height
 // while held, briefly more while easing); scale and horizontal position are unaffected.
-function dampedHeadingUpFocusY(rawFocus, focusRect, force, follow = false) {
+// `scale` is the one the map is to be drawn at: a held height that would cut the walk off at it is let go, and eases.
+function dampedHeadingUpFocusY(rawFocus, focusRect, force, follow = false, scale = 0) {
   if (!selectedNavigationHeadingUpActive() || !(focusRect.height > 0)) return rawFocus.y;
+  const held = state.headingUpAnchorFractionSmoothed;
+  if (Number.isFinite(held) && state.headingUpAnchorTargetFor === selectedCompassTarget()
+    && selectedWalkCutOffAt({ y: focusRect.y + focusRect.height * held }, scale, focusRect)) state.headingUpAnchorEasing = true;
   const targetFraction = (rawFocus.y - focusRect.y) / focusRect.height;
   const resolvedFraction = resolveHeadingUpAnchorFraction(targetFraction, focusRect, selectedCompassTarget(), force, performance.now(), follow);
   return focusRect.y + focusRect.height * resolvedFraction;
+}
+
+// dampedHeadingUpFocusY's counterpart across the map, for the walker's place beside a walk (balancedNavigationAnchorX).
+function dampedHeadingUpFocusX(rawFocus, focusRect, force, follow = false, scale = 0) {
+  if (!selectedNavigationHeadingUpActive() || !(focusRect.width > 0)) return rawFocus.x;
+  const held = state.headingUpAcrossFractionSmoothed;
+  if (Number.isFinite(held) && state.headingUpAcrossTargetFor === selectedCompassTarget()
+    && selectedWalkCutOffAt({ x: focusRect.x + focusRect.width * held }, scale, focusRect)) state.headingUpAcrossEasing = true;
+  const targetFraction = (rawFocus.x - focusRect.x) / focusRect.width;
+  // The hold and ease are in fractions of one length; the rect's width stands for it here.
+  const resolved = resolveHeadingUpAnchorFraction(targetFraction, { height: focusRect.width }, selectedCompassTarget(), force,
+    performance.now(), follow, HEADING_UP_ANCHOR_ACROSS);
+  return focusRect.x + focusRect.width * resolved;
 }
 
 function nearbyHeadingUpFocusY(useFinalBrowseState = false) {
@@ -8969,7 +9084,8 @@ function headingUpCompassSensorActive(now = performance.now()) {
 // with the compass quiet take the fit outright. With reduced motion so do the ahead view and a changed frame (reframed: the map
 // area, or 3D on or off), but not a walk within the same frame, which would step the zoom past the hold band at once. glide: the ahead view, whose finds change under a still camera; it has no hold band and ends
 // exactly on the fit, so a forced fit afterwards finds nothing left to correct. exact: a forced fit that also leaves the settle band.
-function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false, reframed = false, exact = false } = {}) {
+// neverClip: the hold band works one way only (selected navigation), zooming out at once when the scale held would clip.
+function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false, reframed = false, exact = false, neverClip = false } = {}) {
   if (!Number.isFinite(maxScale) || maxScale <= 0) return previousScale;
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
   const nextScale = Number.isFinite(bufferedScale) && bufferedScale > 0 ? bufferedScale : maxScale;
@@ -8992,7 +9108,8 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
     previousScale * (followsPitch || glide ? HEADING_UP_SCALE_TILT_SETTLE_RATIO : HEADING_UP_SCALE_SETTLE_RATIO));
   // The hold band is there to stop live heading noise reading as the map breathing; with the compass quiet there is none.
   const sensorActive = headingUpCompassSensorActive(now);
-  const held = sensorActive && !glide
+  // neverClip (a selected place's walk): a scale over the fit, which would leave a fitted point off the map, is never held.
+  const held = sensorActive && !glide && !(neverClip && previousScale > maxScale)
     && Math.abs(nextScale - previousScale) <= previousScale * HEADING_UP_SCALE_HOLD_RATIO;
 
   // A one-off framing with the compass quiet (not the follow, and no ease under way) is the caller's own placement.
@@ -9074,10 +9191,10 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
 // asks for the next frame only while it runs (resolveHeadingUpTargetScale, resolveHeadingUpAnchorFraction).
 function advanceHeadingUpScaleEase() {
   // The anchor is only damped for a selected place: an ease cut off by leaving it must not keep every draw fitting.
-  if (!selectedNavigationHeadingUpActive()) state.headingUpAnchorEasing = false;
+  if (!selectedNavigationHeadingUpActive()) state.headingUpAnchorEasing = state.headingUpAcrossEasing = false;
   // Nor does a zoom ease outlive heading-up (a town opens north-up): there is nothing left for it to move.
   if (!navigationAnchorActive()) state.headingUpScaleEasing = false;
-  if (!state.headingUpScaleEasing && !state.headingUpAnchorEasing && !(tiltActive() && tiltBetaInMotion())) return;
+  if (!state.headingUpScaleEasing && !state.headingUpAnchorEasing && !state.headingUpAcrossEasing && !(tiltActive() && tiltBetaInMotion())) return;
   // The ahead view drives its own ease (advanceAheadView).
   if (state.aheadView || state.aheadTransition || state.nearbyOriginTransition || state.headingUpEntryFitPending) return;
   if (!navigationAnchorActive() || state.freePan) return;
@@ -9100,60 +9217,61 @@ function advanceHeadingUpScaleEase() {
 // wherever a *different* target's anchor last settled -- it takes effect immediately, same
 // as manualCameraOverrideFor being keyed on selection identity elsewhere in this file. This
 // also covers the very first call, when there is nothing to hold yet.
-function resolveHeadingUpAnchorFraction(targetFraction, focusRect, targetKey, force = false, now = performance.now(), follow = false) {
+function resolveHeadingUpAnchorFraction(targetFraction, focusRect, targetKey, force = false, now = performance.now(), follow = false, axis = HEADING_UP_ANCHOR_DOWN) {
+  const { value, targetFor, easeAt, easing } = axis;
   if (!Number.isFinite(targetFraction)) {
-    return Number.isFinite(state.headingUpAnchorFractionSmoothed) ? state.headingUpAnchorFractionSmoothed : targetFraction;
+    return Number.isFinite(state[value]) ? state[value] : targetFraction;
   }
 
-  if (state.headingUpAnchorTargetFor !== targetKey || !Number.isFinite(state.headingUpAnchorFractionSmoothed)) {
-    state.headingUpAnchorTargetFor = targetKey;
-    state.headingUpAnchorEaseAt = null;
-    state.headingUpAnchorEasing = false;
-    state.headingUpAnchorFractionSmoothed = targetFraction;
+  if (state[targetFor] !== targetKey || !Number.isFinite(state[value])) {
+    state[targetFor] = targetKey;
+    state[easeAt] = null;
+    state[easing] = false;
+    state[value] = targetFraction;
     return targetFraction;
   }
-  const previousFraction = state.headingUpAnchorFractionSmoothed;
+  const previousFraction = state[value];
 
   // HEADING_UP_POSITION_PX_THRESHOLD converted to this rect's own fraction space, so "ignore
   // sub-pixel noise" means the same physical amount of screen regardless of rect height.
   const settleFraction = focusRect.height > 0 ? HEADING_UP_POSITION_PX_THRESHOLD / focusRect.height : 0;
   if (Math.abs(previousFraction - targetFraction) <= settleFraction) {
-    state.headingUpAnchorEaseAt = null;
-    state.headingUpAnchorEasing = false;
+    state[easeAt] = null;
+    state[easing] = false;
     return previousFraction;
   }
 
   // Same exemptions as resolveHeadingUpTargetScale: an app-driven framing (force) or a
   // quiet compass takes the requested anchor immediately, since nothing is fighting it.
   const sensorActive = headingUpCompassSensorActive(now);
-  if (force || prefersReducedMotion() || (!follow && !sensorActive && !state.headingUpAnchorEasing)) {
-    state.headingUpAnchorEaseAt = null;
-    state.headingUpAnchorEasing = false;
-    state.headingUpAnchorFractionSmoothed = targetFraction;
+  if (force || prefersReducedMotion() || (!follow && !sensorActive && !state[easing])) {
+    state[easeAt] = null;
+    state[easing] = false;
+    state[value] = targetFraction;
     return targetFraction;
   }
 
-  if (!state.headingUpAnchorEasing) {
+  if (!state[easing]) {
     if (sensorActive && Math.abs(targetFraction - previousFraction) <= HEADING_UP_ANCHOR_HOLD_RATIO) {
-      state.headingUpAnchorEaseAt = null;
+      state[easeAt] = null;
       return previousFraction;
     }
-    state.headingUpAnchorEasing = true;
+    state[easing] = true;
   }
   requestDraw();
 
-  const lastEaseAt = state.headingUpAnchorEaseAt;
+  const lastEaseAt = state[easeAt];
   const gapMs = Number.isFinite(lastEaseAt) ? (now - lastEaseAt) : null;
   if (gapMs == null || gapMs > HEADING_UP_SCALE_EASE_STALE_MS) {
-    state.headingUpAnchorEaseAt = now;
+    state[easeAt] = now;
     return previousFraction;
   }
   if (!(gapMs > 0)) return previousFraction; // clock has not advanced (duplicate call this tick)
   const dt = Math.min(gapMs, HEADING_UP_SCALE_EASE_MAX_DT * 1000) / 1000;
-  state.headingUpAnchorEaseAt = lastEaseAt + dt * 1000;
+  state[easeAt] = lastEaseAt + dt * 1000;
   const eased = previousFraction + (targetFraction - previousFraction) * (1 - Math.exp(-HEADING_UP_ANCHOR_EASE_RATE * dt));
-  state.headingUpAnchorFractionSmoothed = Number.isFinite(eased) ? eased : previousFraction;
-  return state.headingUpAnchorFractionSmoothed;
+  state[value] = Number.isFinite(eased) ? eased : previousFraction;
+  return state[value];
 }
 
 // The tilt camera as the viewport fit needs it. For a point `m` canvas px from the pivot
@@ -9382,6 +9500,7 @@ function maxHeadingUpNavigationScale(focus, focusRect) {
   const maxScale = maxScaleForHeadingUpPoints(points, focus, focusRect, {
     excludeBehindDuringTilt: false,
     projectTilt: true,
+    topRoomPx: selectedFitTopRoomPx(focusRect),
   });
   if (maxScale == null) return state.viewport.scale;
   // See minSelectionFitScale: without a ceiling here, a target close to the user -- or a
@@ -10027,7 +10146,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   let targetScale = ahead
     ? resolveAheadTargetScale(maxScale, previousScale, { force: outright, animate: Boolean(options.animate) })
     // Easing out to the ring heads for its exact fit: no scale to hold (0), or the target becomes the drawn zoom once near it.
-    : resolveHeadingUpTargetScale(maxScale, (options.landSlide || aheadChange) && maxScale > 0 ? 0 : previousScale, outright, performance.now(), { animate: Boolean(options.animate), follow: Boolean(options.follow || options.gpsFollow), reframed, exact: Boolean(options.exact) });
+    : resolveHeadingUpTargetScale(maxScale, (options.landSlide || aheadChange) && maxScale > 0 ? 0 : previousScale, outright, performance.now(), { animate: Boolean(options.animate), follow: Boolean(options.follow || options.gpsFollow), reframed, exact: Boolean(options.exact), neverClip: selectedNavigationHeadingUpActive() });
   // A browse-origin slide that started from a different zoom carries the zoom change with it, on the
   // slide's own curve, so the map zooms and pans as one move instead of snapping to the final scale and
   // then sliding. Un-animated per-frame calls only: an animated call already hands the whole move to a tween.
@@ -10041,13 +10160,14 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // The scale above is fit against the instantaneous anchor (focus.y) so it always keeps the
   // destination on screen; the camera's own vertical placement is damped separately (see
   // dampedHeadingUpFocusY) so simply rotating on the spot does not bob the user's own marker.
-  const focusY = dampedHeadingUpFocusY(focus, focusRect, Boolean(options.force), Boolean(options.follow || options.gpsFollow));
+  const focusY = dampedHeadingUpFocusY(focus, focusRect, Boolean(options.force), Boolean(options.follow || options.gpsFollow), targetScale);
+  const focusX = dampedHeadingUpFocusX(focus, focusRect, Boolean(options.force), Boolean(options.follow || options.gpsFollow), targetScale);
   if (options.animate) handAheadTransitionToTween(options.durationMs || HEADING_UP_NAV_ANIMATION_MS);
   state.aheadRefitDue = false;
   state.aheadAlignedId = ahead ? ahead.id : null;
   const targetViewport = {
     scale: targetScale,
-    tx: focus.x - userPoint.x * targetScale,
+    tx: focusX - userPoint.x * targetScale,
     ty: focusY - userPoint.y * targetScale,
   };
 
@@ -10253,6 +10373,7 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   // the camera's own placement should not ease from wherever a previous selection last
   // settled (it also seeds state for the compass-follow frames that come after this one).
   const focusY = dampedHeadingUpFocusY(focus, focusRect, true);
+  const focusX = dampedHeadingUpFocusX(focus, focusRect, true);
   const userPoint = state.userLocation.point;
   // The selected place itself is what must stay visible (a path has no single point, so its own points do).
   const keepPlace = selectedCompassTarget() && selectedCompassTarget().point ? selectedCompassTarget().point : null;
@@ -10260,7 +10381,7 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   // camera if moveCamera stretched a big zoom.
   const started = moveCamera({
     scale: targetScale,
-    tx: focus.x - userPoint.x * targetScale,
+    tx: focusX - userPoint.x * targetScale,
     ty: focusY - userPoint.y * targetScale,
   }, entryAnim ? entryAnim.duration : safeDuration, undefined, {
     deliberate: Boolean(options.deliberate), pivotWorldPoint: userPoint,
@@ -10715,7 +10836,7 @@ function updateHeadingUpCanvasRotationTransform() {
 // immediate re-fit back to where it started.
 function shouldAutoRepositionSelection() {
   if (manualCameraOverrideActive()) return false;
-  return Boolean(state.userLocation && selectedCompassTarget() && !els.inspector.classList.contains("minimized"));
+  return Boolean(state.userLocation && selectedCompassTarget());
 }
 
 function manualCameraOverrideActive() {
@@ -10750,11 +10871,12 @@ function clearManualCameraOverride() {
 // selections, so ensureRoutingGraph's re-fit finds nothing near an edge and stays a no-op --
 // one smooth movement instead of two. The remaining tail still gets corrected by that re-fit.
 const ROUTE_UNKNOWN_FIT_SLACK = 1.25;
+// A walk filling less of the visible map than this, both across and down, is framed again as the walker goes.
+const SELECTION_FOLLOW_MIN_FILL = 0.6;
 
 function ensureUserAndSelectionVisible(options = {}) {
   const target = selectedCompassTarget();
   if (!target) return;
-  if (!options.force && els.inspector.classList.contains("minimized")) return;
   // force:true is an app-driven framing (a new selection, the first-load reveal, expanding
   // the inspector) and therefore also the point at which the app takes the camera back.
   // Unforced calls are the GPS follow, which must not fight a camera the user has moved by
@@ -10836,12 +10958,19 @@ function ensureUserAndSelectionVisible(options = {}) {
       const s = worldToScreen(pt);
       const nearLeft = s.x < focusRect.x + edgeMargin;
       const nearRight = s.x > focusRect.x + focusRect.width - edgeMargin;
-      const nearTop = s.y < focusRect.y + edgeMargin;
+      const nearTop = s.y < focusRect.y + Math.max(edgeMargin, pt === target.point ? selectedFitTopRoomPx(focusRect) : 0);
       const nearBottom = s.y > focusRect.y + focusRect.height - edgeMargin;
       return nearLeft || nearRight || nearTop || nearBottom;
     });
 
-    if (!anyNearEdge) return;  // All points safely visible, no animation needed
+    // Nor may the walk be left as a speck: walking up to the place, the map comes back in.
+    const screen = pointsToFit.map((pt) => worldToScreen(pt));
+    const fill = Math.max(
+      (Math.max(...screen.map((s) => s.x)) - Math.min(...screen.map((s) => s.x))) / focusRect.width,
+      (Math.max(...screen.map((s) => s.y)) - Math.min(...screen.map((s) => s.y))) / focusRect.height,
+    );
+
+    if (!anyNearEdge && fill >= SELECTION_FOLLOW_MIN_FILL) return;
   }
 
   // See minSelectionFitScale: the scale at which MIN_SELECTION_VIEW_METRES fills the shorter
@@ -10855,6 +10984,7 @@ function ensureUserAndSelectionVisible(options = {}) {
     deliberate: Boolean(options.deliberate),
     skipIfScaleUnchanged: Boolean(options.skipIfScaleUnchanged),
     durationMs: options.durationMs || 800,
+    topRoomPx: selectedFitTopRoomPx(focusRect),
     minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,
     maxScale: maxScale > 0 ? maxScale : undefined,
     boundsSlack: routeIsFallback ? ROUTE_UNKNOWN_FIT_SLACK : 1,

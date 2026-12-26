@@ -745,6 +745,7 @@ globalThis.__forestFindsTest = {
   maxScaleForHeadingUpPoints,
   maxHeadingUpNavigationScale,
   headingUpFitMarginPx,
+  selectedFitTopRoomPx,
   headingUpFitTiltCamera,
   resolveHeadingUpTargetScale,
   advanceHeadingUpScaleEase,
@@ -8409,7 +8410,7 @@ test("nothing draws a route line until a destination is actually selected", () =
   assert.equal(typeof app.overviewRouteTargets, "undefined", "and so is the target list that fed them");
 });
 
-test("a place's minimized inspector preserves user-controlled map position on GPS updates", () => {
+test("folding a place's panel away does not stop the map following the walk, but a map moved by hand stays put", () => {
   resetData(app);
   app.state.dataLoaded = true;
   app.state.userLocation = makePoint(app, 0.2, 0.2);
@@ -8417,11 +8418,16 @@ test("a place's minimized inspector preserves user-controlled map position on GP
   app.state.viewport = { scale: 1000, tx: 123, ty: 456 };
   app.els.inspector.classList.add("minimized");
 
-  // What each location fix does on a selected place with no compass heading.
+  // The reader has panned or zoomed it, and then what each location fix does with no compass heading.
+  app.state.manualCameraOverrideFor = app.state.selected;
   app.ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
-
   assert.equal(app.state.viewportAnimationTo, null);
   assert.deepEqual(app.state.viewport, { scale: 1000, tx: 123, ty: 456 });
+
+  app.state.manualCameraOverrideFor = null;
+  app.ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
+  assert.notDeepEqual(app.state.viewportAnimationTo, null, "the follow frames the walk again");
+  app.stopViewportAnimation();
 });
 
 test("heading-up viewport alignment defers when camera transition is pending", () => {
@@ -16294,7 +16300,7 @@ function fitSelectedHeadingUpViewport(app) {
   const point = app.state.userLocation.point;
   app.state.viewport = { scale, tx: focus.x - point.x * scale, ty: focus.y - point.y * scale };
   app.resizeCanvas();
-  return { rect, focus, scale, band: focus.y - (rect.y + app.headingUpFitMarginPx(rect)) };
+  return { rect, focus, scale, band: focus.y - (rect.y + app.selectedFitTopRoomPx(rect)) };
 }
 
 // Fraction of the band the fit set out to fill that `worldPoint` actually occupies once the

@@ -179,6 +179,7 @@ const mobileTestMatch = [
   "**/133-walk-sheet-resize.spec.js",
   "**/134-map-reframes-with-panel.spec.js",
   "**/140-add-widget.spec.js",
+  "**/141-route-fills-map.spec.js",
 ];
 
 // The desktop project does not repeat what the phone already runs (this is mainly a phone app). It
