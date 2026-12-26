@@ -337,6 +337,17 @@ test("a round has one pin and one name at the station that it begins and ends at
   assert.ok(names["Loughton pub trail"]);
 });
 
+test("a walk goes over the narrow gap between two towns to a stop that lies in it, and one that leaves the land ends at its edge", async () => {
+  const [W, { laid }, { distLine }] = await Promise.all([forest(), engine("story/walk-lines.js"), engine("util.js")]);
+  const walk = (id) => laid(W, handed().find(({ name }) => name === real.find((o) => o.id === id).title));
+  for (const id of ["royal-hunting-forest", "lodge-and-connaught-water"]) assert.equal(walk(id).pins.at(-1).name, "Connaught Water", id);
+  /* two that go on for kilometres beyond the last town */
+  for (const id of ["essex-way-epping-start", "london-loop-section-19"]) {
+    const [x, y] = walk(id).runs.at(-1).at(-1);
+    assert.ok(W.townOf([x, y]) || Math.min(...W.towns.map((town) => distLine(x, y, town.poly, true))) < 0.2, `${id} hangs in the air at its end`);
+  }
+});
+
 test("only the trees along the walk that is there make way for it", async (t) => {
   const { W, list, strolls, stroll, after, go } = await strolling(t, SCREENS[0]);
   const { dress, makeWay } = await engine("story/story.js");
