@@ -115,7 +115,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .story-3d .story-stops > [data-each] { min-height: 200vh; }
 .story-3d .story-stops > .is-tall { min-height: 0; }
 .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --left-over: calc(var(--story-screen) - var(--card-high, 0px) - var(--consent-space, 0px) - var(--space-4)); --room: min(24vh, var(--left-over)); position: sticky; top: var(--room); margin-top: 0; transition: top var(--motion-slow) var(--ease-out), bottom var(--motion-slow) var(--ease-out), opacity var(--motion-slow); }
-.story-3d .story-stops > .is-tall > :is(.stop-card, .turns-card) { position: relative; top: 0; }
+.story-3d .story-stops > .is-tall > :is(.stop-card, .turns-card) { position: relative; top: 0; transition: opacity var(--motion-slow); }
 /* once the next beat is reached, what has been read makes way for the forest, unless the keyboard is still in it */
 .story-3d .story-stops > .past:not(:has(:focus-visible)) > * { opacity: 0; }
 .story-3d .past:not(:has(:focus-visible)) * { pointer-events: none; }
@@ -260,8 +260,11 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .rail-line li:first-child::before { left: 50%; }
 .rail-line li:last-child::before { right: 50%; }
 .rail-line i { position: absolute; top: 0; left: 50%; width: 17px; height: 17px; border: 3px solid var(--story-rail-ink); border-radius: 50%; background: var(--story-field); transform: translateX(-50%); transition: transform var(--motion-base) var(--ease-out), background-color var(--motion-base); }
-.rail-line .soon { color: var(--ink); font-weight: 700; }
-.rail-line .soon i { background: var(--gold); transform: translateX(-50%) scale(1.3); }
+/* what the map has come to is marked only where there is a map */
+@media screen {
+  .is-live .rail-line .soon { color: var(--ink); font-weight: 700; }
+  .is-live .rail-line .soon i { background: var(--gold); transform: translateX(-50%) scale(1.3); }
+}
 
 /* ---------- what there is to see where the train waits: two rows on the card, each with its painting. Where the forest is up and moves, it shows
    them itself, one after the other, with their words under them as on the label of an exhibit, and the card keeps the rows for screen readers ---------- */
@@ -299,7 +302,8 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .stop-card .ask { display: flex; align-items: center; gap: var(--space-2); min-height: 46px; border: 2px solid var(--line-strong); border-radius: var(--radius-control); padding: 0 var(--space-3); background: var(--story-field); }
 .stop-card .ask.some { border-color: var(--tree); color: var(--ink); }
 .ask svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-.ask.some .typed { font-size: 1.2rem; font-weight: 700; letter-spacing: .12em; }
+.ask.some .typed, .printed { font-size: 1.2rem; font-weight: 700; letter-spacing: .12em; }
+.printed { display: none; }
 .ask i { width: 2px; height: 22px; background: var(--tree); visibility: hidden; }
 .is-driven .ask.some i { visibility: visible; }
 .is-driven.known .ask i { visibility: hidden; }
@@ -376,10 +380,12 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 .walk-ways li::before { box-sizing: border-box; display: grid; flex: none; place-items: center; width: 19px; height: 19px; border: 2px solid var(--walk); border-radius: 50%; background: var(--story-pin); color: var(--walk); font-size: .7rem; font-weight: 800; line-height: 1; content: counter(stop); filter: var(--walk-glow); }
 /* A stop lights up as the line on the map comes to it, and stays lit. The newest is the heavier for a stroke round its letters, which takes no more room */
 .walk-ways li, .walk-ways li::before { transition: color var(--motion-base), background-color var(--motion-base); }
-.walk-ways .been { color: var(--ink); }
-.walk-ways .been::before { background: var(--walk); color: var(--join-ink); filter: none; }
-.walk-ways .newest { -webkit-text-stroke: .045em currentColor; }
-.walk-ways .newest::before { -webkit-text-stroke: 0; animation: stop-reached var(--motion-entrance) var(--ease-spring); }
+@media screen {
+  .is-live .walk-ways .been { color: var(--ink); }
+  .is-live .walk-ways .been::before { background: var(--walk); color: var(--join-ink); filter: none; }
+  .is-live .walk-ways .newest { -webkit-text-stroke: .045em currentColor; }
+  .is-live .walk-ways .newest::before { -webkit-text-stroke: 0; animation: stop-reached var(--motion-entrance) var(--ease-spring); }
+}
 @keyframes stop-reached { 40% { transform: scale(1.35); } }
 .stop-card .walk-ways p { margin: 0; font-size: .86rem; line-height: 1.35; }
 /* one row that is looked along sideways and comes to rest on whole badges, with a round button at each end whose edge is in line
@@ -535,8 +541,6 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story .stop.hero-stop { padding-top: 4.875rem; }
   /* large text goes no further than the name of the forest fits */
   .hero-intro h1 { font-size: min(2.1rem, 13.5vw); }
-  /* the forest has the sentence's room, and a screen reader still reads it */
-  .hero-sub { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cue { bottom: 22px; font-size: .95rem; }
   .hero-stop > .halt { bottom: calc(11px + var(--consent-space, 0px)); }
   .story-3d .turns-card .stop-card { padding-top: var(--space-3); }
@@ -569,10 +573,15 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .stop-card .check { margin-top: var(--space-2); padding-top: var(--space-2); }
   /* as much of the animal as the height of the screen has room for */
   .longhorns img { aspect-ratio: auto; height: max(96px, 26vh - 110px); }
-  .longhorns figcaption { display: none; }
   .ending { width: max(var(--card-wide), min(480px, 52%)); }
   .join .signup-row { flex-direction: column; }
   .join .field { flex: none; }
+}
+
+/* what a small screen has no room for, and a sheet of paper has. The forest has the sentence's room, and a screen reader still reads it */
+@media screen and (max-width: 899px), screen and (max-height: 559px) {
+  .hero-sub { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .longhorns figcaption { display: none; }
 }
 
 /* on a phone held sideways the filters are closer together, so that all of their card is in view */
@@ -639,7 +648,9 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 @media print {
   :root { --panel: transparent; --join-bg: none; --join-ink: var(--ink); --join-soft: var(--ink); --join-fine: var(--muted); --join-gold: var(--tree-deep); }
   body, .story { background: none; }
-  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .turn-tabs, .knob, .swap, .whose, .walk-more, .ask:not(.some), #cookieConsentBanner { display: none !important; }
+  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .turn-tabs, .knob, .swap, .whose, .walk-more, .is-driven .typed, .ask i, .story-purse, #cookieConsentBanner { display: none !important; }
+  /* the whole number, as the whole record is there */
+  .is-driven .printed { display: inline; color: var(--ink); }
   .home-rest::before { content: none; }
   .story-stops { margin-top: 0; }
   .story-stops :is(.stop, .stop-turns, .stop-card, .turns-card, .ending, .join, .walk-ways), .home-rest, .rest-card { position: static !important; display: block !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }

@@ -253,8 +253,9 @@ chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
 (nature, food, history, filter groups) or plain figures (towns, tree types and
 ages), the tag look-up is shown already filled in, and with JavaScript any walk can
 still be picked to see its stops. A failure after the 3D has started removes it and
-returns the page to this state, on the cards as they are laid out by then, and
-nothing on them is held back or faded any more. The keyboard's focus goes to the
+returns the page to this state, on the cards as they are laid out by then.
+Nothing on them is held back or faded any more, and nothing marks where the map
+was: the next station, the stops of a walk, the line under a tab. The keyboard's focus goes to the
 link that takes a button's place, or to the heading of its stop. Without JavaScript, or if `story.js` does not
 load, the walks card has its three tiles as plain names and lengths, and none of
 its buttons. Until `story.js` has run, a card that stops share shows the first of
@@ -289,10 +290,10 @@ seconds. Then the forest wakes up, once, in about a second and a half
 little, its trees ripple and its name comes out, and the trains set off. On a wide
 screen the camera turns meanwhile to where the opening rests. There is none of it
 with reduced motion, or for a reader who has scrolled on: the camera takes them
-from the still's view to their stop. What the card before them tells stays whole
-until they go on: the tagged tree's record is typed in only when they come to it
-again, and Woodford's card keeps its two landmarks. On a phone the map then
-leaves them to the card.
+from the still's view to their stop. What can be seen of a card then stays as it
+is until it has been off the screen, on a card that is still coming up too: the
+tagged tree's record is typed in only when they come to it again, and Woodford's
+card keeps its two landmarks. On a phone the map then leaves them to the card.
 
 **The keyboard.** With the 3D up, Down, Space and Page Down go to the next
 stage, and Up, Shift with Space and Page Up to the one before. The stages are
@@ -331,7 +332,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Woodford | The train waits at the station for 20 seconds, while Churchill's statue and All Saints' Church are shown one after the other |
 | Loughton | The train takes the reader there from Woodford in about 5 seconds and stays |
 | Veteran trees | The camera glides low over the woods between High Beach and Loughton Camp for 14 seconds, at one pace until it comes to rest at the end: single trees from side to side, with no edge of the land and no sky in view |
-| Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds |
+| Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
 | Longhorns | The camera goes slowly round the herd for 9 seconds |
 | Walks | The three walks on the tiles take turns, 10 to 13 seconds each, longer with more stops. Only the walk that is on is drawn |
 
@@ -373,7 +374,9 @@ with the landmarks' paintings from `/data/places-map/`. Where the map shows them
 itself the list is for screen readers only and the card keeps its height, but a
 reader who has stopped the movement before the map shows either has both rows on
 the card, and so has one who comes to it before the forest is there, on a screen
-at least 600px high; the caption on the map is `aria-hidden`. On a phone the painting on
+at least 600px high; the caption on the map is `aria-hidden`. On a lower screen
+the card with both is taller than the screen. It then grows downwards from the
+button that was pressed, which stays where it is. On a phone the painting on
 the card's edge makes way for the caption, and with next to no room the caption
 has the name only. The facts:
 
@@ -430,6 +433,8 @@ back. The card stays as high.
 Every box of figures has the same hairlines, whether its tiles can be pressed or
 not. The one that is pressed has a tint and a line along its foot, and only its
 kind is lit. The tree types and ages pull the camera back over the whole forest.
+What is pressed on a card that is still coming up is for its own stop: the page
+goes there first.
 The walks' tiles alone have a line all the time, which their turns fill. Signs say
 what is where. The longhorns are placed where the cow feed (`/api/cows`) last
 reported them, or on the engine's own pastures.
@@ -469,7 +474,8 @@ panel's sizes are copied from the app, so a change of those there needs one here
 (the story's tests measure them in the app). On the homepage the other towns
 still stand round the one that was chosen, and in the app it stands by itself.
 For any other page the camera only starts on its way down. Coming back from the
-browser's own page cache restores the page as it was. A reader who goes from the
+browser's own page cache restores the page as it was, and where no page comes the cards are
+back after six seconds. A reader who goes from the
 3D forest to `/places/` or `/places/<town>/`, by a link or by a tap on the town,
 leaves the town's slug (empty for `/places/`) in `sessionStorage` as
 `ff-from-forest`, with reduced motion too. It tells the app that this device
@@ -514,8 +520,10 @@ once, nothing takes turns by itself (the tabs, tiles and badges still work), the
 coin does not fly and nothing pulses or slides.
 
 **On paper** every stop is printed whole, one under another and in the light
-colours, wherever the reader is and whatever has played, with neither the forest
-nor the tabs and round buttons.
+colours, wherever the reader is and whatever has played: the tagged tree's whole
+number too, and the words that a phone has no room for, as a sheet of A4 is as
+narrow as one held sideways. There is neither the forest, nor a mark of where it
+was, nor the tabs and round buttons.
 
 **Motion** elsewhere stays subtle. Below the story, the cards fade up about 16px as they scroll into view, the second of a row 90ms
 after the first; `assets/home/home.js` adds the hidden state
