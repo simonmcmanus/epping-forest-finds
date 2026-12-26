@@ -1305,7 +1305,6 @@ function placesMapAheadAllowed() {
     && !(connection && (connection.saveData || (connection.effectiveType && connection.effectiveType !== "4g")))
     && state.dataLoaded && placesMapScreen() === "none" && map3dPreferenceOn() && placesMapSupported();
 }
-async function placesMapFetchAhead() {
 // Where the browser does not say how good the connection is (Safari), this visit's downloads do: the largest one over 50 KB that came over the
 // network, at 400 KB a second or more.
 function placesMapSignalGood() {
@@ -1313,6 +1312,7 @@ function placesMapSignalGood() {
   for (const entry of performance.getEntriesByType("resource")) if (entry.transferSize > 50000 && entry.responseStart && !(largest && largest.transferSize >= entry.transferSize)) largest = entry;
   return Boolean(largest) && largest.transferSize / Math.max(1, largest.responseEnd - largest.responseStart) >= 400;
 }
+async function placesMapFetchAhead() {
   const s = placesMap3d;
   if (!placesMapAheadAllowed()) return;
   s.ahead = true;
@@ -1324,15 +1324,15 @@ function placesMapSignalGood() {
   const low = { priority: "low", signal: stop.signal };
   const wide = placesMapStage().clientWidth >= 800;
   const still = placesMapStillLook(prefersReducedMotion() ? "forest" : "land", wide ? "wide" : "phone").src;
-  // The script and the still picture are found again in the browser's own cache or the service worker's.
   const sure = Boolean(navigator.connection) || placesMapSignalGood();
+  // The script and the still picture are found again in the browser's own cache or the service worker's.
   const plain = (url) => fetch(url, low).then((answer) => answer.blob()).then(() => {}, () => {});
   try {
     if (!window.PlacesMap3d && !s.script && !(await kept(placesMapEngine()))) await (s.coming = plain(placesMapEngine()));
     if (!stop.signal.aborted && !(await kept(still))) await plain(still);
-    for (const slug of placesMapTownsInView().slice(0, PLACES_MAP_AHEAD_TOWNS)) if (!stop.signal.aborted) await placesMapStillAhead(slug, "low");
     // The rest waits for the tap where the signal is not known to be good.
     if (!sure) return;
+    for (const slug of placesMapTownsInView().slice(0, PLACES_MAP_AHEAD_TOWNS)) if (!stop.signal.aborted) await placesMapStillAhead(slug, "low");
     for (const { url, share } of placesMapFirst()) {
       if (stop.signal.aborted || s.asked.has(url) || await kept(url)) continue;
       const file = placesMapFetch(url, low);
@@ -1911,14 +1911,13 @@ function placesMapStillRise(still, was) {
     if (s.still !== still || still.going || s.mode !== "hidden") return;
     still.there = true;
     still.el.classList.add("is-up");
+    // From when it is at rest it goes with the panel.
+    still.up = performance.now() + (prefersReducedMotion() ? 0 : PLACES_MAP_STILL_MS.town);
     if (prefersReducedMotion()) return;
-    still.up = performance.now() + PLACES_MAP_STILL_MS.town;
     const steps = 28;
     const zoom = from ? from.zoom : 0.86;
     picture.animate(Array.from({ length: steps + 1 }, (_, i) => {
       const t = i / steps;
-    // From when it is at rest it goes with the panel.
-    still.up = performance.now() + (prefersReducedMotion() ? 0 : PLACES_MAP_STILL_MS.town);
       const size = zoom + (1 - zoom) * placesMapSpring(t, 0.06);
       const height = PLACES_MAP_STILL_FLAT + (1 - PLACES_MAP_STILL_FLAT) * placesMapSpring(t, 0.2);
       return { transform: placesMapStillLies(still, from, { size, height, way: 1 - placesMapSpring(t, 0.04) }), opacity: Math.min(1, i / 4) };
