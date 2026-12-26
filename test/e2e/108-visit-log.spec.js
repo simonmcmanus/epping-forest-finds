@@ -1,4 +1,4 @@
-// "You've been here": the passive, local-only visit history (spec/spec.md "Visit history"). Standing within 10 metres of a
+// "You've been here": the passive, local-only visit history (spec/spec.md "Visit history"). Standing at or close to a
 // place logs one visit; the place's screen says so in one quiet line; the count rises only for a new stay; Settings → Privacy
 // switches it off and clears it. Nothing is verified and no coins are involved.
 // @ts-check
@@ -69,17 +69,38 @@ test.describe("standing at a place", () => {
     expect((await storedLog(page))[PLACE_KEY].count).toBe(2);
   });
 
-  test("a fix less accurate than 25 m logs nothing until a good one arrives", async ({ page, context }) => {
+  test("opening a place that already has visits shows the stamp without a welcome, and a new visit while it is open welcomes you back", async ({ page, context }) => {
+    await seed(page, { [PLACE_KEY]: { count: 20, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+    await context.setGeolocation(FAR);
     await setup(page, PLACE_HASH);
-    await expect(page.locator(LINE)).toBeVisible();
-    await page.evaluate((k) => localStorage.removeItem(k), LOG_KEY);
-    await moveTo(page, context, 100);
-    await page.evaluate(() => { document.querySelector("[data-live-field='visit-log']").hidden = true; });
-    await moveTo(page, context, 3, 60);
-    await expect(page.locator(LINE)).toBeHidden();
-    expect(await storedLog(page)).toEqual({});
-    await moveTo(page, context, 3, 12);
-    await expect(page.locator(LINE)).toContainText("First visit here");
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    await expect(page.locator(LINE)).toContainText("First visited March 2026");
+    await expect(page.locator(LINE)).toContainText(NOTE);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("20");
+    await expect(page.locator(WELCOME)).toBeEmpty();
+    await expect(page.locator(LINE)).not.toContainText("Welcome back");
+    await expect(page.locator(`${LINE} .is-arriving`)).toHaveCount(0);
+    await expect(page.locator("#inspectorBody [data-visit-announce]")).toBeEmpty();
+    await moveTo(page, context, 3);
+    await expect(page.locator(`${LINE} .is-arriving`)).toHaveCount(1);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("21");
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
+    await expect(page.locator("#inspectorBody [data-visit-announce]")).toHaveText("Welcome back. That is visit 21.");
+    await expect(page.locator(WELCOME)).toHaveAttribute("aria-hidden", "true");
+  });
+
+  test("with reduced motion the stamp and welcome appear at once, with nothing animating", async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await seed(page, { [PLACE_KEY]: { count: 20, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+    await context.setGeolocation(FAR);
+    await setup(page, PLACE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    await moveTo(page, context, 3);
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
+    await expect(page.locator(WELCOME)).toHaveCSS("opacity", "1");
+    await expect(page.locator(`${LINE} .visit-stamp-ring`)).toHaveCSS("animation-name", "none");
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveCSS("animation-name", "none");
+    await expect(page.locator(`${LINE} .visit-stamp-old`)).toBeHidden();
   });
 
   // The select tick is navigator.vibrate(6); it is recorded from before the visit so a call at any time is seen.
@@ -89,43 +110,6 @@ test.describe("standing at a place", () => {
   });
   const selectTicks = (page) => page.evaluate(() => window.__ticks.filter((ms) => ms === 6).length);
   const SEEDED_20 = { [PLACE_KEY]: { count: 20, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } };
-
-  test("under reduced motion a new visit to a place already visited welcomes you back, still and silent", async ({ page, context }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await recordVibrations(page);
-    await seed(page, SEEDED_20);
-    await context.setGeolocation(FAR);
-    await setup(page, PLACE_HASH);
-    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
-    await test.step("opening a place that already has visits shows the stamp without a welcome, and a new visit while it is open welcomes you back", async () => {
-      await expect(page.locator(LINE)).toContainText("First visited March 2026");
-      await expect(page.locator(LINE)).toContainText(NOTE);
-      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("20");
-      await expect(page.locator(WELCOME)).toBeEmpty();
-      await expect(page.locator(LINE)).not.toContainText("Welcome back");
-      await expect(page.locator(`${LINE} .is-arriving`)).toHaveCount(0);
-      await expect(page.locator("#inspectorBody [data-visit-announce]")).toBeEmpty();
-      await moveTo(page, context, 3);
-      await expect(page.locator(`${LINE} .is-arriving`)).toHaveCount(1);
-      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("21");
-      await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
-      await expect(page.locator("#inspectorBody [data-visit-announce]")).toHaveText("Welcome back. That is visit 21.");
-      await expect(page.locator(WELCOME)).toHaveAttribute("aria-hidden", "true");
-    });
-    await test.step("with reduced motion the stamp and welcome appear at once, with nothing animating", async () => {
-      await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
-      await expect(page.locator(WELCOME)).toHaveCSS("opacity", "1");
-      await expect(page.locator(`${LINE} .visit-stamp-ring`)).toHaveCSS("animation-name", "none");
-      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveCSS("animation-name", "none");
-      await expect(page.locator(`${LINE} .visit-stamp-old`)).toBeHidden();
-    });
-    await test.step("no haptic fires under reduced motion, since nothing visibly lands", async () => {
-      await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
-      // With nothing animating no tick is scheduled, so any would have been made by the time the welcome is drawn.
-      await waitForFrames(page, 2);
-      expect(await selectTicks(page)).toBe(0);
-    });
-  });
 
   test("one light haptic fires as the stamp lands after a visit recorded while the place is open", async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -144,6 +128,20 @@ test.describe("standing at a place", () => {
     expect(await selectTicks(page)).toBe(1);
   });
 
+  test("no haptic fires under reduced motion, since nothing visibly lands", async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await recordVibrations(page);
+    await seed(page, SEEDED_20);
+    await context.setGeolocation(FAR);
+    await setup(page, PLACE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    await moveTo(page, context, 3);
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
+    // With nothing animating no tick is scheduled, so any would have been made by the time the welcome is drawn.
+    await waitForFrames(page, 2);
+    expect(await selectTicks(page)).toBe(0);
+  });
+
   test("the thud moves only the stamp row, never the place screen", async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await seed(page, SEEDED_20);
@@ -158,37 +156,26 @@ test.describe("standing at a place", () => {
     await expect(detail).toHaveCSS("transform", "none");
   });
 
-  // Rewrites the stored count, then leaves the place and opens it again, so its screen is drawn from the new log.
-  const reopenWithCount = async (page, count) => {
-    await page.evaluate(([k, p, n]) => localStorage.setItem(k, JSON.stringify({ [p]: { count: n, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } })), [LOG_KEY, PLACE_KEY, count]);
-    await page.click("#nearbyToggle");
-    await expect(page.locator(LINE)).toHaveCount(0);
-    await page.evaluate((hash) => { location.hash = hash; }, PLACE_HASH.split("#")[1]);
-  };
-
-  test("a long count sits inside the stamp", async ({ page, context }) => {
-    await context.setGeolocation(FAR);
-    await seed(page, { [PLACE_KEY]: { count: 100, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
-    await setup(page, PLACE_HASH);
-    for (const count of [100, 1234, 12345, 1234567, 123456789]) {
-      await test.step(`a ${String(count).length}-digit count of ${count} sits inside the stamp`, async () => {
-        if (count !== 100) await reopenWithCount(page, count);
-        const number = page.locator(`${LINE} .visit-stamp-new`);
-        await expect(number).toHaveText(String(count));
-        const [text, stamp] = await Promise.all([
-          number.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }),
-          page.locator(`${LINE} .visit-stamp-ring`).boundingBox(),
-        ]);
-        const odo = await page.locator(`${LINE} .visit-stamp-odo`).boundingBox();
-        expect(text.x).toBeGreaterThanOrEqual(odo.x - 0.5);
-        expect(text.x + text.w).toBeLessThanOrEqual(odo.x + odo.width + 0.5);
-        expect(text.x).toBeGreaterThanOrEqual(stamp.x);
-        expect(text.x + text.w).toBeLessThanOrEqual(stamp.x + stamp.width);
-        expect(text.y).toBeGreaterThanOrEqual(stamp.y);
-        expect(text.y + text.h).toBeLessThanOrEqual(stamp.y + stamp.height);
-      });
-    }
-  });
+  for (const count of [100, 1234, 12345, 1234567, 123456789]) {
+    test(`a ${String(count).length}-digit count of ${count} sits inside the stamp`, async ({ page, context }) => {
+      await context.setGeolocation(FAR);
+      await seed(page, { [PLACE_KEY]: { count, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+      await setup(page, PLACE_HASH);
+      const number = page.locator(`${LINE} .visit-stamp-new`);
+      await expect(number).toHaveText(String(count));
+      const [text, stamp] = await Promise.all([
+        number.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }),
+        page.locator(`${LINE} .visit-stamp-ring`).boundingBox(),
+      ]);
+      const odo = await page.locator(`${LINE} .visit-stamp-odo`).boundingBox();
+      expect(text.x).toBeGreaterThanOrEqual(odo.x - 0.5);
+      expect(text.x + text.w).toBeLessThanOrEqual(odo.x + odo.width + 0.5);
+      expect(text.x).toBeGreaterThanOrEqual(stamp.x);
+      expect(text.x + text.w).toBeLessThanOrEqual(stamp.x + stamp.width);
+      expect(text.y).toBeGreaterThanOrEqual(stamp.y);
+      expect(text.y + text.h).toBeLessThanOrEqual(stamp.y + stamp.height);
+    });
+  }
 
   // "VISITS doesn't quite line up": measured in the ring's own frame (its -8deg turn removed).
   const measureStamp = (page) => page.locator(`${LINE} .visit-stamp-ring`).evaluate((ring) => {
@@ -211,25 +198,49 @@ test.describe("standing at a place", () => {
     return { labelOffset: labelCx - cx, countOffset: num.x + num.width / 2 - cx, gap: digitsTop - label.bottom, corner, radius: ringBox.width / 2 };
   });
 
-  test("the VISITS label clears the ring stroke and shares a centre axis with counts of every length", async ({ page, context }) => {
+  test("the VISITS label's top corners sit clear of the ring stroke", async ({ page, context }) => {
     await context.setGeolocation(FAR);
     await seed(page, { [PLACE_KEY]: { count: 1, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
     await setup(page, PLACE_HASH);
-    await test.step("the VISITS label's top corners sit clear of the ring stroke", async () => {
-      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
+    const m = await measureStamp(page);
+    // The thickest stroke is 3px, so its inner edge is at radius - 3; the label corner must not reach it (the old layout sat at ~22).
+    expect(m.corner).toBeLessThanOrEqual(m.radius - 3);
+  });
+
+  for (const count of [1, 20, 1234, 1234567]) {
+    test(`the VISITS label and the count of ${count} share a centre axis and do not collide`, async ({ page, context }) => {
+      await context.setGeolocation(FAR);
+      await seed(page, { [PLACE_KEY]: { count, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+      await setup(page, PLACE_HASH);
+      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText(String(count));
       const m = await measureStamp(page);
-      // The thickest stroke is 3px, so its inner edge is at radius - 3; the label corner must not reach it (the old layout sat at ~22).
-      expect(m.corner).toBeLessThanOrEqual(m.radius - 3);
+      expect(Math.abs(m.labelOffset - m.countOffset)).toBeLessThanOrEqual(1);
+      expect(m.gap).toBeGreaterThanOrEqual(0); // the label's bottom is at or above the digits' top
     });
-    for (const count of [1, 20, 1234, 1234567]) {
-      await test.step(`the VISITS label and the count of ${count} share a centre axis and do not collide`, async () => {
-        if (count !== 1) await reopenWithCount(page, count);
-        await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText(String(count));
-        const m = await measureStamp(page);
-        expect(Math.abs(m.labelOffset - m.countOffset)).toBeLessThanOrEqual(1);
-        expect(m.gap).toBeGreaterThanOrEqual(0); // the label's bottom is at or above the digits' top
-      });
-    }
+  }
+
+  test("indoors, 20 m from a place on a 35 m fix, its screen is stamped", async ({ page, context }) => {
+    await context.setGeolocation(FAR);
+    await setup(page, PLACE_HASH);
+    await expect(page.locator("#inspectorBody .place-detail--landmark")).toBeVisible();
+    // South of the pin, where this place is much nearer than any neighbour.
+    await moveTo(page, context, -20, 35);
+    await expect(page.locator(LINE)).toContainText("First visit here");
+    expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
+  });
+
+  test("a fix less accurate than 40 m logs nothing until a good one arrives", async ({ page, context }) => {
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(LINE)).toBeVisible();
+    await page.evaluate((k) => localStorage.removeItem(k), LOG_KEY);
+    await moveTo(page, context, 100);
+    await page.evaluate(() => { document.querySelector("[data-live-field='visit-log']").hidden = true; });
+    await moveTo(page, context, 3, 45);
+    await expect(page.locator(LINE)).toBeHidden();
+    expect(await storedLog(page)).toEqual({});
+    await moveTo(page, context, 3, 12);
+    await expect(page.locator(LINE)).toContainText("First visit here");
   });
 
   test("with visit history off, standing at a place logs nothing and its screen says nothing", async ({ page }) => {
