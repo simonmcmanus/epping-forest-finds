@@ -5812,3 +5812,14 @@ test.describe("The 3D map's files and the offline worker", () => {
     await expect.poll(async () => (await kept(page)).includes("/js/places-map-3d.js")).toBe(false);
   });
 });
+
+test.describe("The heading of a town's Nearby page", () => {
+  test("says Places in the town, to a screen reader, before and after the app has the page, and the town's name alone on its own page", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/");
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(page.locator("#inspectorTitle button")).toBeVisible();
+    await expect(heading).toHaveAccessibleName("Places in Loughton");
+    await page.locator('#inspectorBody .town-tabs a', { hasText: "About" }).click();
+    await expect(heading).toHaveAccessibleName("Loughton");
+  });
+});
