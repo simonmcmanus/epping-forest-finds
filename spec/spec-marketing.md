@@ -339,7 +339,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Train | The camera comes to the south end of the land as the train comes in over its edge from London. Once it is there, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) burst out of the train and stand beside the line, clear of the card and the buttons, for about 3 seconds, while the train rolls on slowly. Then they fly back into it, and the camera rides with it to Woodford in one move, naming the next stop, and stands there. All of it takes 13 seconds. It is so by the clock, by scrolling and from either side. London is nowhere else on the homepage: a reader who goes on or back while it is out sees it sink away in 0.35 s, and nothing brings it up at another stop, in the opening or for a tap. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train just in with London beside it |
 | Woodford | The train waits at the station for 14.5 seconds: 2.5 of the station, 6 of Churchill's statue and 6 of All Saints' Church |
 | Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and on the card the figures give way to it. Its line waits at each stop and tree as on the walks card, and the town stays until the map has told it and 2.5 seconds more |
-| Veteran trees | The camera goes low over the woods from one veteran tree to the next, in 12 seconds: a common beech (tag 4951), an English oak (20863) and a hornbeam (4694), about 3 seconds at each (below), and then on to the tagged tree, which stands near by. A reader who has stopped the movement, or wants none, sees the first of them |
+| Veteran trees | The camera goes low over the woods from one veteran tree to the next, in 12 seconds: a common beech (tag 4951), an English oak (20863) and a hornbeam (4694), about 3 seconds at each (below), and then on to the tagged tree, which stands near by. A reader who has stopped the movement, or wants none, sees the first of them, and goes to the others with a button on the panel |
 | Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
 | Longhorns | “cows” is typed into a search, the result comes up, the way there is drawn and followed, and the herd is found, in 14 seconds (below) |
 | Walks | The three walks, one after another, each until the map has told it and 2.5 seconds more, and then the journey goes on. None is told by itself a second time: once its line has come to its second stop, a reader who comes back has the next, or, with none left, the one that was on, and the journey goes on past the others. Each is a stage of the journey, so its buttons and the keys go from walk to walk, also back to one that has been told. The line waits at each stop and tree for as long as its name and what the card says of it take to read, 0.28 seconds a word and never less than 3 (`paced` in `walk-lines.js`), and 1.8 at a stop with nothing told, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
@@ -410,6 +410,13 @@ only thing marked. The tagged tree's stop begins from as near as this one ends (
 goes on and in. The place of each tree is on its panel in the page (`data-at`), so it needs no list.
 A reader who comes back meets them from the first. To a screen reader all three are a list, and nothing
 is announced as they take turns.
+
+Where nothing moves by itself, with reduced motion or while the movement is stopped, a small button at the
+head of the panel says which of the three is on, “1 of 3” (on a screen narrower than 380px it has only its arrow), and
+goes to the next, from the last to the first: the panel, the marks among the tiles, and the camera with the
+tag. It is called “Next tree, 1 of 3”, is 44px to press, takes no room of its own, so that the card stays as high, and the status line then
+says that tree's panel. A kind that was picked is put away by it. With Play the journey goes on
+from the tree that is on.
 
 **A walk on the map.** Its name is on a sign in its colour beside its badge, where it
 sets out. It ends where the land does, but the narrow gap between two towns, where

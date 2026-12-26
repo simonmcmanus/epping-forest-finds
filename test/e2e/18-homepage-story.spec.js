@@ -1206,6 +1206,87 @@ test.describe("the homepage story", () => {
     await isAt(page, 1, "and stays at the one that it was stopped at");
   });
 
+  const nextTree = (page) => stop(page, "trees").getByRole("button", { name: /^Next tree, \d of 3$/ });
+  for (const [width, height] of [[390, 664], [320, 640], [1404, 749]]) for (const still of ["with reduced motion", "with the movement stopped"]) {
+    test(`${still} at ${width}x${height} a button on the panel goes from one veteran tree to the next, on the card and on the map, and the card keeps its height`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const high = async () => { const { top, bottom } = await box(card(page, "trees")); return Math.round(bottom - top); };
+      if (still === "with reduced motion") {
+        await withForest(page);
+        await scrollToStop(page, "trees");
+      } else {
+        await withMotion(page);
+        await scrollToStop(page, "trees");
+        await pause(page);
+        await page.clock.runFor(1200);
+        await expect(nextTree(page), "while they take turns by themselves there is none").toHaveCount(0);
+        const was = await high();
+        await stopTurns(page).click();
+        await page.clock.runFor(400);
+        expect(await high()).toBe(was);
+      }
+      const it = await nextTree(page).boundingBox();
+      expect(Math.min(it.width, it.height)).toBeGreaterThanOrEqual(44);
+      const tall = await high();
+      const on = async (i, why) => {
+        if (still !== "with reduced motion") await page.clock.runFor(1700);
+        await expect.poll(() => introduced(page), why).toEqual({ seen: [TREES[i].tag], marked: [TREES[i].kind, TREES[i].age] });
+        await expect.poll(() => lookedAt(page).then((look) => look?.on), why).toBe(i);
+        await expect(nextTree(page)).toHaveAccessibleName(`Next tree, ${i + 1} of 3`);
+        expect(await high(), "the card stays as high").toBe(tall);
+        /* its name and its tag are clear of the button */
+        const [button, ...words] = await stop(page, "trees").evaluate((el, i) => [".next-tree", `.veterans li:nth-child(${i + 1}) strong`, `.veterans li:nth-child(${i + 1}) .its-tag`].map((q) => el.querySelector(q)).map((e) => { const range = document.createRange(); range.selectNodeContents(e); return (e.matches("strong") ? range : e).getBoundingClientRect().toJSON(); }), i);
+        expect(words[1].right, "the tag").toBeLessThanOrEqual(button.left + 9);
+        expect(words[0].right, "the name").toBeLessThanOrEqual(words[1].left);
+      };
+      await on(0, "the first");
+      await nextTree(page).click();
+      await on(1, "a press");
+      await expect(page.locator("#storyStatus")).toHaveText(/^English oak\. Tag 20863\. The widest tagged oak/);
+      await nextTree(page).press("Enter");
+      await on(2, "a key");
+      await nextTree(page).press("Enter");
+      await on(0, "and from the last to the first");
+    });
+  }
+
+  test("from the veteran tree that a reader has gone to with the movement stopped, Play goes on to the next, and a kind that is picked gives way to them", async ({ page }) => {
+    await withMotion(page);
+    await scrollToStop(page, "trees");
+    await pause(page);
+    await page.clock.runFor(1200);
+    await stopTurns(page).click();
+    await stop(page, "trees").getByRole("button", { name: /hornbeams/ }).click();
+    await page.clock.runFor(500);
+    expect((await introduced(page)).marked).toEqual([]);
+    await nextTree(page).click();
+    await page.clock.runFor(1700);
+    await isAt(page, 1, "the kind is put away");
+    await expect(stop(page, "trees").getByRole("button", { name: /hornbeams/ })).toHaveAttribute("aria-pressed", "false");
+    await startTurns(page).click();
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(100);
+    await expect(nextTree(page)).toHaveCount(0);
+    await page.clock.runFor(4500);
+    await isAt(page, 2, "it goes on from there");
+    await page.clock.runFor(6000);
+    expect(await stageOn(page), "and on to the tagged tree").toBe("tag");
+  });
+
+  test("at another stop the veteran trees' card is measured only when the page has moved", async ({ page }) => {
+    await journeyAt(page, "trees");
+    await scrollToBeat(page, "tag", 200);
+    await page.evaluate(() => {
+      const { getBoundingClientRect } = Element.prototype;
+      window.__measured = 0;
+      Element.prototype.getBoundingClientRect = function () { if (this.matches(".veterans li")) window.__measured++; return getBoundingClientRect.call(this); };
+    });
+    const looks = await page.evaluate(() => window.__forest.looks);
+    await page.clock.runFor(1200);
+    expect(await page.evaluate(() => window.__forest.looks), "the camera is on its way").toBeGreaterThan(looks + 10);
+    expect(await page.evaluate(() => window.__measured)).toBeLessThanOrEqual(3);
+  });
+
   test("with a kind of tree picked only that is marked, and the trees are met again once it is put away", async ({ page }) => {
     await withForest(page);
     await scrollToStop(page, "trees");
@@ -4157,6 +4238,15 @@ test.describe("the homepage story", () => {
     await page.mouse.move(1, 1);
     await picturesIn(stop(page, "trees"));
     await expect(page).toHaveScreenshot("homepage-story-trees-still.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, the trees card with reduced motion at the last of its trees, the keyboard on the button that goes on", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "trees");
+    await nextTree(page).press("Enter");
+    await nextTree(page).press("Enter");
+    await expect.poll(() => introduced(page)).toEqual({ seen: ["4694"], marked: ["hornbeams", "150 to 199"] });
+    await picturesIn(stop(page, "trees"));
+    await expect(page).toHaveScreenshot("homepage-story-trees-next.png", { caret: "hide" });
   });
   test("snapshot: homepage story, the trees card with a kind of tree pressed", async ({ page }) => {
     await withForest(page);

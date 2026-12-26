@@ -16,7 +16,7 @@
   const plain = () => {
     html.classList.remove("js", "story-3d", "story-js");
     history.scrollRestoration = "auto";
-    $$(".turn-tabs, .knob, .pilot, .play").forEach((el) => el.remove());
+    $$(".turn-tabs, .knob, .pilot, .play, .next-tree").forEach((el) => el.remove());
   };
   addEventListener("error", plain);
   const back = $(".story-back");
@@ -716,20 +716,49 @@
   const treeCard = $(".stop-card", stopOf("trees"));
   const veterans = $$(".veterans li", treeCard);
   const VETERANS = veterans.map(({ dataset: { at, tag, kind } }) => ({ at: at.split(",").map(Number), tag, kind }));
+  /* Where nothing moves by itself the reader goes from one to the next with a button on the panel, and from the last to the first */
+  const nextTree = Object.assign(document.createElement("button"), { type: "button", className: "next-tree", title: "Next tree" });
+  nextTree.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 7.5 15 12l-4.5 4.5"/></svg>';
+  nextTree.addEventListener("click", () => {
+    const beat = beats.find(({ card }) => card === treeCard);
+    if (beat !== beats[step]) return goFirst(beat, () => nextTree.click());
+    const n = (telling() + 1) % veterans.length;
+    const from = view(step, done);
+    /* a kind that is shown over the whole forest is put away */
+    if (sub) {
+      sub = null;
+      beat.picked = false;
+      words();
+      signs();
+      signal();
+    }
+    /* the movement goes on from this one, if it is started again */
+    done = STOPS.trees.look.veterans[n][0];
+    [spent, late] = [done * time(STOPS.trees, beat.el), 0];
+    [left, leant, flown] = [from, 0, !grown || calm.matches ? 1 : 0];
+    wake();
+    say([...veterans[n].children].map((el) => el.textContent).join(". "));
+  });
   /* which one that is: from half way there until half way to the next */
   function telling() {
     const { veterans: rests } = STOPS.trees.look;
     return Math.max(0, rests.findLastIndex(([from], i) => !i || done > (rests[i - 1][1] + from) / 2));
   }
   let met = "";
-  function introduce() {
+  /* `moved`: the page may have. Nothing else takes the card out of sight, so only then is it looked for */
+  function introduce(moved) {
     const here = live && now() === STOPS.trees;
     const n = here ? telling() : 0;
+    const still = live && (calm.matches || stopped);
     /* a kind that the reader has picked is all that is marked then */
-    const key = [live, n, here && sub].join();
+    const key = [live, n, here && sub, still].join();
     /* what has been told last stays for as long as any of it is to be seen */
-    if (met === key || (met && live && !here && onScreen(veterans[0]))) return;
+    if (met === key || (met && live && !here && (!moved || onScreen(veterans[0])))) return;
     met = key;
+    treeCard.classList.toggle("is-still", still);
+    const which = `${n + 1} of ${veterans.length}`;
+    $("span", nextTree).textContent = which;
+    nextTree.setAttribute("aria-label", `Next tree, ${which}`);
     veterans.forEach((el, i) => el.classList.toggle("here", i === n));
     const { kind, age } = veterans[n].dataset;
     $$("[data-sub]", treeCard).forEach((el) => el.classList.toggle("its", live && !(here && sub) && [kind, age].includes(el.dataset.sub)));
@@ -1100,11 +1129,12 @@
     const ms = last && Math.min(time - last, 250);
     frame = last = 0;
     if (!inView || story.classList.contains("is-leaving")) return;
-    if (stirred) {
+    const moved = stirred;
+    if (moved) {
       reach();
       clean();
     }
-    const stood = !stirred && stands();
+    const stood = !moved && stands();
     stirred = false;
     const on = live && grown && play(ms);
     const only = stood && stands() && !stirred;
@@ -1115,7 +1145,7 @@
     }
     if (only) return;
     caption();
-    introduce();
+    introduce(moved);
     steer();
   }
   /* ---------- the journey goes on by itself, stop after stop, to the sign-up. There is time to read first: as many words as a card has, at an easy pace ---------- */
@@ -1207,6 +1237,10 @@
   /* with the forest's room made, stops that share a beat are on one card, with a tab for each */
   function deal() {
     back.append(exhibits);
+    const list = $(".veterans", treeCard);
+    const panel = piece("div", "veterans-on");
+    list.replaceWith(panel);
+    panel.append(list, nextTree);
     for (const beat of beats.filter(({ stops }) => stops.length > 1)) {
       beat.tabs = beat.stops.map(({ dataset }, i) => {
         const tab = document.createElement("button");
