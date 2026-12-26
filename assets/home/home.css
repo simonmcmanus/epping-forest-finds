@@ -136,10 +136,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .community-points li + li { border-top: 0; border-left: 1px solid var(--line); }
   .community-icon { grid-row: auto; }
 }
-.offline-note { display: flex; gap: 14px; align-items: center; padding: 16px 20px; border-top: 1px solid var(--line); background: var(--surface-alt); }
-.offline-note img { flex: 0 0 40px; width: 40px; height: 40px; object-fit: contain; }
-.offline-note strong { display: block; margin-bottom: 2px; font-size: 1.02rem; line-height: 1.3; }
-.offline-note p { max-width: 60em; margin: 0; color: var(--muted); font-size: .94rem; line-height: 1.5; }
 .faq-list { margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
 .faq-item { padding: 20px 22px; scroll-margin-top: 24px; }
 .faq-item:target { background: var(--target-bg); }
@@ -165,18 +161,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .tag-feature { display: flex; justify-content: center; }
 .tag-feature picture { display: contents; }
 .tag-feature img { display: block; width: min(280px, 70vw); height: auto; aspect-ratio: 1; border: 6px solid var(--surface); border-radius: 50%; box-shadow: var(--shadow); object-fit: cover; }
-.ledger { margin-bottom: 52px; padding: clamp(24px, 4vw, 36px); border: 1px solid var(--line-strong); border-left: 5px solid var(--tree); border-radius: 14px; background: var(--surface-alt); box-shadow: var(--shadow); }
-.ledger .eyebrow { color: var(--tree-deep); }
-.ledger > p { margin: 0 0 20px; }
-.ledger-latest { max-width: 56rem; margin: 0 0 22px; padding: 22px 0 0; border-top: 1px solid var(--line-strong); }
-.ledger-latest-label { margin: 0 0 5px; color: var(--tree-deep); font-size: .78rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
-.ledger-latest-summary { max-width: none !important; margin: 0 0 18px; color: var(--muted); }
-.ledger-latest-date { display: block; margin-bottom: 18px; color: var(--ink); font-family: var(--heading-font); font-size: clamp(1.28rem, 3vw, 1.65rem); font-weight: 600; line-height: 1.15; }
-.ledger-stories { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-.ledger-story { position: relative; min-width: 0; padding: 17px 0 18px 18px; border-bottom: 1px solid var(--line); }.ledger-story::before { position: absolute; top: 21px; left: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--tree); content: ""; }.ledger-story--access::before { background: var(--bark); }.ledger-story--events::before { background: var(--gold-line); }
-.ledger-story-type { display: block; margin-bottom: 5px; color: var(--tree-deep); font-size: .72rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }.ledger-story--access .ledger-story-type { color: var(--bark-ink); }.ledger-story--events .ledger-story-type { color: var(--gold-ink); }
-.ledger-story h3 { margin: 0 0 7px; font-family: var(--heading-font); font-size: 1.08rem; font-weight: 600; letter-spacing: -.015em; line-height: 1.18; }.ledger-story-meta { display: flex; flex-wrap: wrap; gap: 5px 10px; margin: 0; color: var(--muted); font-size: .83rem; font-weight: 700; line-height: 1.35; }.ledger-story-status { color: var(--tree-deep); }.ledger-story--access .ledger-story-status { color: var(--bark-ink); }.ledger-story--events .ledger-story-status { color: var(--gold-ink); }
-.ledger-actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }.ledger-archive-link { font-size: .92rem; font-weight: 700; text-underline-offset: 3px; }
 .signup { margin-bottom: 52px; padding: clamp(22px, 4vw, 36px); border: 1px solid var(--gold-line); border-left: 5px solid var(--gold); border-radius: 14px; background: var(--signup-bg); box-shadow: var(--shadow); }
 
 .signup-intro { max-width: none; margin: 0 0 20px; }
@@ -185,8 +169,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .card-head h2 { margin: 0; }
 .signup-row { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 36rem; }
 .signup-row .cta-btn { white-space: nowrap; }
-.signup .cta-btn, .ledger .cta-btn { background: var(--btn-bg); color: var(--btn-ink); }
-.signup .cta-btn:hover, .ledger .cta-btn:hover { background: var(--btn-hover); }
+.signup .cta-btn { background: var(--btn-bg); color: var(--btn-ink); }
+.signup .cta-btn:hover { background: var(--btn-hover); }
 .signup-form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .signup-confirmation:not([hidden]) { display: flex; align-items: flex-start; gap: clamp(18px, 3vw, 28px); padding: 12px 0; }
 .inbox-emblem { position: relative; display: grid; place-items: center; flex: 0 0 96px; width: 96px; height: 96px; border: 1px solid var(--gold-line); border-radius: 50%; background: var(--surface); }
@@ -219,7 +203,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .site-foot p { margin: 0 0 8px; }
 
 /* Motion: quiet, quick and skipped entirely for reduced-motion visitors. */
-.cta-btn, .app-shot img, .app-shot figcaption, .tag-feature img, .ledger { transition: transform .25s ease, box-shadow .25s ease, background-color .2s ease; }
+.cta-btn, .app-shot img, .app-shot figcaption, .tag-feature img { transition: transform .25s ease, box-shadow .25s ease, background-color .2s ease; }
 .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
 .reveal.is-in { opacity: 1; transform: none; }
 .app-shot img.reveal:not(.is-in) { transform: translateY(28px); }
@@ -234,7 +218,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 @media (hover: hover) {
   .app-shot:hover img { transform: translateY(-6px); box-shadow: 0 6px 12px -4px rgba(24, 28, 17, .22); }
   .app-shot:hover figcaption { transform: translateY(-1px); }
-  .ledger:hover { transform: translateY(-3px); box-shadow: 0 1px 2px rgba(24, 28, 17, .06), 0 22px 40px -20px rgba(24, 28, 17, .42); }
   .tag-feature img:hover { transform: scale(1.03); }
   .cta-btn:hover { transform: translateY(-1px); }
 }
@@ -242,11 +225,10 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .cta-btn:disabled { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .app-shot:hover img, .app-shot:hover figcaption, .ledger:hover, .tag-feature img:hover, .cta-btn:hover, .cta-btn:active { transform: none; }
+  .app-shot:hover img, .app-shot:hover figcaption, .tag-feature img:hover, .cta-btn:hover, .cta-btn:active { transform: none; }
 }
 
 @media (min-width: 640px) {
-  .ledger-stories { grid-template-columns: repeat(3, minmax(0, 1fr)); }.ledger-story { padding: 18px 18px 20px; border-bottom: 0; }.ledger-story + .ledger-story { border-left: 1px solid var(--line); }.ledger-story::before { top: 21px; left: 18px; }.ledger-story-type { margin-left: 14px; }
   .tag-intro { grid-template-columns: clamp(180px, 24vw, 260px) minmax(0, 1fr); gap: 40px; }
   .tag-feature img { width: 100%; }
   .hero { grid-template-columns: minmax(0, 1.08fr) minmax(300px, .92fr); min-height: 470px; }
@@ -259,7 +241,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .steps li { align-content: start; padding: 24px; }
   .steps li + li { border-top: 0; border-left: 1px solid var(--line); }
   .steps li + li::after { top: 31px; left: -12px; content: "→"; }
-  .offline-note { padding: 16px 24px; }
   .faq-item { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 32px; padding: 24px 28px; }
   .faq-item dd { margin: 0; }
   .inventory-total { padding: 26px 24px; }
@@ -270,8 +251,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 420px) { main, .site-head, .site-foot { padding-right: 18px; padding-left: 18px; }.brand-mark { width: 36px; height: 36px; }.brand span { font-size: 1rem; }.hero-copy { padding: 20px 22px; } }
 
-/* Keep current forest news close to the introduction. */
-.hero + .ledger { margin-top: 28px; margin-bottom: 28px; }
 /* Homepage hero headline is capped smaller than the base h1 so the sign-up button stays above the first-visit cookie banner. */
 .hero:not(.page-hero) h1 { font-family: var(--display-font); font-size: clamp(2.2rem, 7vw, 3.4rem); font-weight: 600; letter-spacing: -.04em; line-height: 1.02; }
 @media (max-width: 480px) { .cta-btn { padding-top: 10px; padding-bottom: 10px; } }
@@ -281,7 +260,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-inventory[data-always-open] .inventory-details summary { display: none; }
 .inventory-group { min-height: 0; }
 .map-inventory [hidden] { display: none; }
-.ledger-story h3 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 /* Community pages: the /contribute explainer and the /reports/tree-report discrepancy report. Built from the
    homepage's own pieces (hero, cards, steps, faq-list) plus a few components of their own. */
@@ -426,9 +404,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .cta-panel-art .cta-badge { display: block; top: 44px; right: 28px; }
 }
 
-.town-links ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.town-links li { margin: 0; }
-.town-links a { display: inline-block; padding: 10px 0; min-height: 24px; }
 
 /* Dark scheme: the homepage only (<html class="home">). The other public pages that share this sheet
    stay light. Screen only, so printing stays on white paper. */

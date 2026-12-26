@@ -15,11 +15,9 @@
   var latestLink = document.getElementById("latestLedgerLink");
   if (!preview || !latestLink || !window.fetch || !window.DOMParser) return;
 
-  function addStory(list, report, section, type, label) {
-    var card = report.querySelector(section + " .card");
-    if (!card) return;
+  function addStory(list, card, section, label) {
     var item = document.createElement("li");
-    item.className = "ledger-story ledger-story--" + type;
+    item.className = "ledger-story";
     var category = document.createElement("span");
     category.className = "ledger-story-type";
     category.textContent = label;
@@ -47,14 +45,6 @@
     list.appendChild(item);
   }
 
-  function homepageSummary(report) {
-    var banner = report.querySelector(".banner");
-    if (!banner) return "";
-    var update = banner.textContent.trim()
-      .replace(/\s*No event updates are included this week beyond the listings below\.\s*/i, " ");
-    return "This week’s Ledger: " + update + " Read the full edition for the complete round-up.";
-  }
-
   fetch("/reports/")
     .then(function (response) {
       if (!response.ok) throw new Error("Ledger index unavailable");
@@ -79,25 +69,20 @@
       var report = latest.report;
       var stories = document.createElement("ul");
       stories.className = "ledger-stories";
-      addStory(stories, report, "#businesses", "find", "Local find");
-      addStory(stories, report, "#road", "access", "Plan your visit");
-      addStory(stories, report, "#event", "events", "Coming up");
+      var sections = [["#businesses", "Local find"], ["#road", "Plan your visit"], ["#event", "Coming up"]];
+      // the first item of each section, then second ones, so that there are three even in a week without an event
+      for (var turn = 0; turn < 3; turn += 1) {
+        sections.forEach(function (section) {
+          var card = report.querySelectorAll(section[0] + " .card")[turn];
+          if (card && stories.children.length < 3) addStory(stories, card, section[0], section[1]);
+        });
+      }
       if (!stories.children.length) throw new Error("No preview stories");
-      preview.replaceChildren();
-      preview.hidden = false; // the markup ships hidden: only a real edition summary is ever shown
-      var label = document.createElement("p");
-      label.className = "ledger-latest-label";
-      label.textContent = "Latest field notes";
-      var date = document.createElement("strong");
+      var date = document.createElement("p");
       date.className = "ledger-latest-date";
       date.textContent = latest.date || "This week";
-      var summary = homepageSummary(report);
-      if (summary) {
-        var introduction = document.createElement("p");
-        introduction.className = "ledger-latest-summary";
-        introduction.textContent = summary;
-        preview.append(label, date, introduction, stories);
-      } else preview.append(label, date, stories);
+      preview.replaceChildren(date, stories);
+      preview.hidden = false; // the markup ships hidden: only a real edition is ever shown
     })
     .catch(function () {
       preview.hidden = true;
@@ -114,11 +99,10 @@
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   var targets = document.querySelectorAll([
-    ".home-rest > section > h2",
+    ".rest-card", ".home-rest > section:not(.rest-card) > h2",
     ".section-intro", ".counts-intro", ".tag-copy > p",
     ".app-shot img", ".app-shot figcaption", ".tag-feature img",
-    ".map-inventory", ".steps li", ".offline-note",
-    ".faq-list", ".ledger"
+    ".map-inventory"
   ].join(","));
 
   function settle(el) {
@@ -157,6 +141,18 @@
     el.classList.add("reveal");
     observer.observe(el);
   });
+})();
+
+// A link to a question opens it.
+(function () {
+  "use strict";
+
+  function openLinked() {
+    var question = /^#faq-[a-z-]+$/.test(location.hash) && document.querySelector(location.hash);
+    if (question) question.open = true;
+  }
+  openLinked();
+  window.addEventListener("hashchange", openLinked);
 })();
 
 (function () {

@@ -70,6 +70,8 @@ function updateHomepage(html, counts, inventory = buildInventory(ROOT)) {
     const groupPattern = new RegExp(`(data-inventory-group="${group.key}"[\\s\\S]*?<h3>[\\s\\S]*?<strong>)[\\d,]+(</strong>)`);
     out = out.replace(groupPattern, `$1${formatCount(group.count)}$2`);
     for (const subfilter of group.subfilters) {
+      // "Find your way" links to every category, and shows those that have something in them.
+      out = out.replace(new RegExp(`(<li data-nearby="${subfilter.key}")(?: hidden)?(?=>)`), `$1${subfilter.count === 0 ? " hidden" : ""}`);
       const label = escapeRegExp(subfilter.label).replace(/&/, "&amp;");
       out = out.replace(
         new RegExp(`(<div data-inventory-key="${subfilter.key}")(?: hidden)?(?=>)`),

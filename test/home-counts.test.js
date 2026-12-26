@@ -80,6 +80,20 @@ test("the grouped homepage inventory matches the app's map inventory", () => {
   assert.match(html, new RegExp(`data-inventory-always[\\s\\S]*?<strong>${formatCount(inventory.alwaysShown.count)}</strong>`));
 });
 
+test("Find your way links to every category, and the count sync hides one that has nothing in it", () => {
+  const { updateHomepage } = require("../scripts/sync-homepage-counts.js");
+  const inventory = require("../scripts/report/map-inventory.js").buildInventory(ROOT);
+  const html = readHomepage();
+  const kinds = inventory.groups.flatMap((group) => group.subfilters);
+  const item = (kind, hidden) => `<li data-nearby="${kind.key}"${hidden ? " hidden" : ""}><a href="/nearby/${kind.key.replace(/_/g, "-")}/">`;
+  for (const kind of kinds) assert.ok(html.includes(item(kind, kind.count === 0)), kind.key);
+  const shops = kinds.find((kind) => kind.key === "shops");
+  const empty = { ...inventory, groups: inventory.groups.map((group) => ({ ...group, subfilters: group.subfilters.map((kind) => (kind.key === "shops" ? { ...kind, count: 0 } : kind)) })) };
+  const without = updateHomepage(html, readCounts(ROOT), empty);
+  assert.ok(without.includes(item(shops, true)));
+  assert.equal(updateHomepage(without, readCounts(ROOT), inventory), html);
+});
+
 /**
  * The test above says when the page is wrong. It took a person reading the
  * failure and editing the copy to make it right again -- which the weekly

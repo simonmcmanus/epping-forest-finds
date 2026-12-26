@@ -205,8 +205,7 @@ cell there, or it wears the fallback badge. The weekly Ledger job
 
 ## 5. Homepage structure
 
-Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. FAQ answers match their JSON-LD wording.
+Copy stays brief: no introductory filler. FAQ answers match their JSON-LD wording.
 
 `/` is plain static HTML. **All copy is present without JavaScript** — a share
 target that needs JS to say what it is, isn't one. JS enhances the sign-up form
@@ -442,12 +441,11 @@ With reduced motion the camera jumps between stops, each stop is at its end at
 once, nothing takes turns by itself (the tabs, tiles and badges still work), the
 coin does not fly and nothing pulses or slides.
 
-**Motion** elsewhere stays subtle. Below the story, section headings, intros and
-cards fade up about 16px as they scroll into view, siblings in a row staggered
+**Motion** elsewhere stays subtle. Below the story, the cards fade up about 16px as they scroll into view, cards in a row staggered
 by 90ms (capped at three steps); `assets/home/home.js` adds the hidden state
 only when IntersectionObserver exists, so without JavaScript everything is
-simply shown. Cards lift 3px with a deeper shadow on hover (pointer devices
-only), the tag photo scales 3%, and buttons nudge up on hover and press down on
+simply shown. The tag photo scales 3% on hover (pointer
+devices only), and buttons nudge up on hover and press down on
 click. `prefers-reduced-motion: reduce` turns all of it off.
 
 **The opening** is set as the approved prototype has it. The header (the brand
@@ -459,7 +457,39 @@ right under it and goes down to the cue, which is a pill there.
 
 ### The rest of the page, in order
 
-1. **What's on the map** — directly after the story; one neutral inventory card (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
+The page goes on below the story as if by the same hand: its cards (`.rest-card`) have the
+story's paper, corners, type, left edge and width, a picture stands on each card's edge, and
+the forest fades into the plain ground under them. They come two by two on a wide screen
+and one under another below 900px.
+
+1. **The Epping Forest Ledger**: one line on what it holds, the newest edition's date and
+   three of its items, a button to that edition and “All editions” → `/reports/`. The
+   items are read from the newest report listed at `/reports/`: its first local find, visit
+   update and event, and then second ones, so that a week without one of the three still
+   has three items. Each shows its category, title, date or status and place, and the whole
+   cell is the link. The preview ships `hidden` and is shown only once a real edition has
+   been read, so that without JavaScript, or when the edition cannot load, the card is
+   its line and its links, and the button leads to the index.
+2. **Works without a signal**: the three offline steps in a line each (open it once, let
+   the map download, walk out of range), and that fresh cattle locations need a
+   connection and offline positions may be out of date.
+3. **Good to know**: the questions, as closed `<details>` rows with a hairline between, with
+   `FAQPage` JSON-LD in the same words (§6.3). They cover signal, cost and account, the tree tags,
+   tree data, how a tree's age is estimated, corrections, cattle positions and coverage.
+   The tree-data answer credits the City of London, acknowledges possible
+   inaccuracies, and explains that we are working to understand and improve the
+   data and report findings back to the City of London. It also states that Epping Forest
+   Finds is not associated with the City of London and that the City of London has not
+   confirmed it will update its own data from our updates. No battery-use question.
+   Each question has its own stable fragment: `#faq-offline`, `#faq-free`, `#faq-tags`,
+   `#faq-tree-data`, `#faq-tree-age`, `#faq-correct`, `#faq-cattle` and `#faq-coverage`. A link
+   to one opens it, with room above it and a tint, and without JavaScript too in browsers
+   that know `::details-content`; in others the row is tinted and stays closed.
+4. **Find your way**: links to the twelve towns' pages, to `/places/`, and to every
+   `/nearby/<slug>/` page in the map's six filter groups, without counts. A category that
+   has nothing in it is `hidden`, which `scripts/sync-homepage-counts.js` sets. Every link is
+   44px high below 900px.
+5. **What's on the map**: after “Find your way”; one neutral inventory card (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
    categorisation: a headline total with a 44px map-pin icon
    (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
    Transport, History, Locations and Stories), every subfilter and count, then
@@ -482,23 +512,7 @@ right under it and goes down to the cue, which is a pill there.
    brand name and Ledger link each kept to one line.
    Below the card, a single line of text says "Browse by town:",
    names a few towns and links to `/places/`.
-2. **From the Ledger** — directly after the map inventory: an
-   inset editorial card with responsive padding, a green left border and shadow, the “Round the forest · Every week”
-   eyebrow above a 44px newspaper icon (`assets/home/ledger.png`, same style as
-   the envelope) centred beside the heading, aligned with it.
-   It progressively loads the newest report listed at `/reports/` and displays
-   its date and a full-width homepage adaptation of its opening summary (which
-   starts “This week's Ledger” and removes references to report content below), followed by the leading local find,
-   visit-planning update and upcoming event. Each preview shows only its
-   category, title, date/status and place; it does not duplicate the report's
-   longer descriptions. The primary button
-   links directly to that latest edition; an “All editions” link still leads to
-   `/reports/`. Without JavaScript, the primary link remains a working route to
-   the editions index and the summary is omitted rather than becoming stale. The
-   preview container ships `hidden` and is shown only once a real edition's summary
-   and stories have rendered, so a visitor without JavaScript, or one whose edition
-   cannot load, never sees the placeholder line.
-3. **What’s with the tree tags?** — after the Ledger card, explain
+6. **What’s with the tree tags?** — after the inventory, explain
    searching physical tag numbers, names, species and place terms, navigating
    to a specific tree and checking its tag on arrival. The search caption
    explains that results are ranked by relevance and nearby distance before
@@ -530,37 +544,10 @@ right under it and goes down to the cue, which is a pill there.
    (560px or 813px, chosen by the circle's width and screen density), with the
    JPG as the fallback. The three app screenshots sit below
    this introduction at the full section width.
-4. **Help keep the map right** — the community section (see "Community checks" below).
-5. **No signal? Here’s the plan** — three steps: open it once
-   on signal, it downloads, it then works anywhere in the forest. The steps and
-   the cattle note share one white shadowed card (like the map inventory), so
-   there are no floating boxes. Each step has a round dark-green number badge
-   with its bold title beside it and a short line beneath; the steps are split
-   by thin rules — three columns on wide screens, stacked on mobile — with a
-   small circled arrow on each rule showing the sequence. The card's footer is a
-   green-tinted strip with the cow icon explaining that fresh cattle locations
-   require a connection and saved positions may be stale. The strip's title and
-   text use the steps' own sizes (`.steps strong`, `.steps span`), so the card
-   reads as one type scale.
-6. **Browse places** — links to the town pages.
-7. **FAQ** — headed “Good to know”, after “Browse places”, with `FAQPage` JSON-LD (§6.3).
-   Covers signal, cost/account, tree data, how a tree's age is estimated, cattle positions and coverage.
-   The tree-data answer credits the City of London, acknowledges possible
-   inaccuracies, and explains that we are working to understand and improve the
-   data and report findings back to the City of London. The visible answer and
-   JSON-LD use the same wording. It also states that Epping Forest Finds is not
-   associated with the City of London and that the City of London has not
-   confirmed it will update its own data from our updates.
-   Each question links to its own stable fragment: `#faq-offline`, `#faq-free`,
-   `#faq-tree-data`, `#faq-tree-age`, `#faq-cattle` and `#faq-coverage`. Direct links scroll to
-   the answer with breathing room above it and highlight the targeted row in
-   warm cream, including with JavaScript disabled.
-   No battery-use question. All answers stay visible (no accordion) in one
-   white rounded card, each question-and-answer pair divided by a hairline;
-   on wide screens the question sits in a left column beside its answer.
+7. **Help keep the map right** — the community section (see "Community checks" below).
 8. **Footer** — "Created and curated by AI with oversight from Simon McManus"
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
-   them here" GitHub issues link, and `/terms.html`. No separate
+   them here" GitHub issues link, and links to `/contribute` and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
    reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Sign up to get the weekly Ledger by email.” above a “Get updates →” link to `/#signup`.
 
@@ -573,8 +560,8 @@ names a saved homepage "Epping Forest Finds".
 
 The email, Ledger, tree-tag, FAQ and offline illustrations use transparent PNGs
 with gentle shading and forest-green contours. “Good to know” uses a question-mark
-speech bubble (`faq.png`); “No signal? Here’s the plan” uses a phone showing a
-saved map (`offline.png`). Both sit beside their headings at 44px. The tree-tag section heading carries a
+speech bubble (`faq.png`); “Works without a signal” uses a phone showing a
+saved map (`offline.png`). They and the newspaper (`ledger.png`) stand on the edge of their cards. The tree-tag section heading carries a
 numbered metal-tag icon based on the adjacent photograph; the photograph stays
 as the real-world example. Their masters and prompts live in
 `assets/home/icon-sources/`. The reports index reuses the Ledger PNG. The
@@ -711,11 +698,11 @@ Publisher/author is **Simon McManus**, contact `mcmanus.simon@gmail.com`.
 ### 6.4 Internal linking
 
 The homepage and the weekly ledger currently do not link to each other. They
-should: the homepage surfaces the latest reports (§5, item 6), and every
+should: the homepage surfaces the latest edition (§5), and every
 generated report links back to the homepage. This is what lifts both.
 
-The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the twelve
-`/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
+The homepage's “Find your way” card (§5) links to the twelve `/places/<slug>/` pages, to `/places/` and to every
+`/nearby/<slug>/` page, so that they have an inbound link from the site's strongest page. It uses
 `assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
 
 ### 6.5 Sitemap and robots
@@ -1668,8 +1655,7 @@ same self-hosted files (see `spec/spec-weekly-report.md`, "Fonts").
 
 No new colours beyond the dark-scheme, story and join token sets. If the design appears to need one, the answer is a different
 weight or opacity of an existing token. Known exceptions, kept until a palette
-decision retires them: the cream FAQ target highlight, the
-Ledger's amber and brown type labels, and the `/contribute` rank tiles. No
+decision retires them: the cream FAQ target highlight (`/contribute`) and the `/contribute` rank tiles. No
 existing token is close enough to substitute for them.
 
 ## 12. Testing
