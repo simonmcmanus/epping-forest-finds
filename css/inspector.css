@@ -5793,12 +5793,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .walk-stop-num.is-just-reached .walk-stop-check, .walk-stop-badge.is-just-reached .walk-stop-check { animation: none; }
 }
 
-/* A phone at a stop: the sheet is taller, leaving a strip of map, and the panel is laid out tightly, so nothing has to be scrolled
-   to. One height for every stop, so the header and title stay put between them; a dragged height still wins, and the sheet stays at
-   rest while a permission card (location, cookies, 3D view) sits over the top of the screen. Where the stop still cannot fit (a small phone, a long fact, a
-   tree's facts, large text) the sheet scrolls rather than clipping. */
+/* A phone at a stop: the sheet rests at the same height as every other screen, so the route to the stop and the walker show on the
+   map above it, and the panel is laid out tightly so that pulled up, nothing has to be scrolled to. Where the stop still cannot fit
+   (a small phone, a long fact, a tree's facts, large text) the sheet scrolls rather than clipping. A short phone keeps 370px, so
+   "I'm here" shows under a two-line stop name without pulling the sheet up. */
 @media (max-width: 760px) {
-  body:not(:has(#consentBanner:not([hidden]))) .inspector.is-walk-stop { height: min(var(--inspector-height, 620px), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom) - var(--safe-top) - var(--space-5) * 2)); }
+  body:not(:has(#consentBanner:not([hidden]))) .inspector.is-walk-stop { height: min(var(--inspector-height, max(50%, 370px)), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))); }
   .inspector.is-walk-stop .walk-stop-panel, .inspector.is-walk-stop .walk-stop-body { gap: var(--space-1); }
   .inspector.is-walk-stop .inspector-body:has(> .walk-stop-panel) { padding-top: 0; padding-bottom: var(--space-1); }
   .inspector.is-walk-stop .walk-stop-head .walk-stop-badge { width: 56px; height: 56px; }
