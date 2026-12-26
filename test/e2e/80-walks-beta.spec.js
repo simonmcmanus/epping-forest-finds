@@ -90,6 +90,24 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
+  test("a walk link whose walks fail after the map is up keeps its address through a redraw", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    let failWalks;
+    const held = new Promise((resolve) => { failWalks = resolve; });
+    await page.route("**/data/walks.json", async (route) => { await held; await route.abort(); });
+    await gotoAndWaitForMap(page, "/walks/save-the-forest");
+    // The Nearby list redraws (as a cattle refresh or a location fix makes it) on the first frame after the download fails.
+    await page.evaluate(() => {
+      const tick = () => { if (walksRegistry.settled) selectOverview(); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    failWalks();
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
+  });
+
   test("without the beta Nearby's Events group wears the event icon, has no Walks chip and loads no walks", async ({ page }) => {
     const requested = [];
     page.on("request", (request) => { if (/data\/walks/.test(request.url())) requested.push(request.url()); });
