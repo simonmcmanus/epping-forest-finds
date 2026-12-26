@@ -107,8 +107,9 @@
     const { top, height } = journey.el.getBoundingClientRect();
     return tall() ? journey.on : Number(top + height / 2 < line());
   }
-  /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them */
-  const sight = () => (live && beats[step] === journey && !journey.on && !riding() && !calm.matches && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
+  /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them, and where it has kept them (`kept`)
+     under the forest there is no room over it for a caption */
+  const sight = () => (live && beats[step] === journey && !journey.on && !riding() && !calm.matches && !(kept && stacked && story.matches(".is-told")) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
   /* its name and what there is to say of it stand under it on the map, as they are in the card's list */
   const exhibits = document.createElement("div");
   exhibits.className = "exhibits";

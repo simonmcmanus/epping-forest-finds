@@ -712,6 +712,8 @@ test.describe("the homepage story", () => {
   }
 
   test("Woodford's card has both landmarks itself until the forest is there to show them, and who is reading them then keeps them until they go on", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.clock.install();
     const come = await withForestHeld(page);
     const rows = () => facts(page).evaluateAll((all) => all.filter((row) => row.getBoundingClientRect().width > 200).length);
     await scrollToBeat(page, "train");
@@ -719,10 +721,14 @@ test.describe("the homepage story", () => {
     await expect.poll(rows).toBe(2);
     await come();
     await expect.poll(() => lookedAt(page)).toMatchObject({ train: ["main", "Woodford"] });
+    await page.clock.runFor(8000);
     expect(await rows(), "under the eyes of the reader").toBe(2);
+    await expect(caption(page), "for which there is no room over that card").toHaveCount(0);
     await scrollToBeat(page, "train");
     await scrollToBeat(page, "woodford");
     await expect.poll(rows, "the map shows them now").toBe(0);
+    await page.clock.runFor(9000);
+    await expect(caption(page)).toHaveText(FACTS.churchill);
   });
 
   for (const [width, height, least = 90] of [[390, 664], [360, 640], [844, 390], [1404, 749], [320, 568, 80]]) {
@@ -1415,6 +1421,7 @@ test.describe("the homepage story", () => {
 
   for (const [width, height] of [[390, 664], [844, 390], [1404, 749]]) {
     test(`Back from a town comes to the stop that the reader left at ${width}x${height}, though the page is loaded anew`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.setViewportSize({ width, height });
       await emptyApp(page);
       await withForest(page);

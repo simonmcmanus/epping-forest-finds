@@ -282,7 +282,8 @@ screen the camera turns meanwhile to where the opening rests. There is none of i
 with reduced motion, or for a reader who has scrolled on: the camera takes them
 from the still's view to their stop. What the card before them tells stays whole
 until they go on: the tagged tree's record is typed in only when they come to it
-again, and Woodford's card keeps its two landmarks.
+again, and Woodford's card keeps its two landmarks. On a phone the map then
+leaves them to the card.
 
 **The keyboard.** With the 3D up, Down, Space and Page Down go to the next
 stage, and Up, Shift with Space and Page Up to the one before. The stages are
