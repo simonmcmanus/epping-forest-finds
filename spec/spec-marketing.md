@@ -583,9 +583,24 @@ where it is not there yet, or storage has no room for it, there is no such key.
 the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
 files, and its still pictures) and `assets/home/forest-3d.js`, a bundle of its
 own made from the same source as the app's 3D map. It runs nothing under `/js/`
-or `/css/`. The 3D files are never asked for with data saving, without WebGL2 or
+or `/css/`, though the source of that bundle takes in one of the app's files (“Real trains”, below). The 3D files are never asked for with data saving, without WebGL2 or
 on software drawing.
 `forest-3d.js` is built, never edited by hand.
+
+**Real trains.** The trains on the homepage's railway are the real Central line ones,
+as on the app's map (`spec/spec-data-rendering.md`, “Live trains”). The browser asks
+Transport for London straight, `https://api.tfl.gov.uk/Line/central/Arrivals`, about
+every 45 seconds, without cookies or the page's address. The code is the app's own file,
+`js/tfl-live-trains.js`, built into `forest-3d.js` (`asks` in
+`places-map/src/story/story.js`), so the page still runs no script of the app's. It asks
+(`trains()` in `story.js`) only once the forest is awake with all of its opening behind
+it, and while the story is on the screen, the page is not hidden and what moves is not
+stopped; never with reduced motion, data saving or a connection that the browser calls
+slower than 4g; and in an automated browser only where a test sets `__ffLiveTrainsOn`.
+Where no answer comes the made-up trains run on, and nothing is said. While the reader is
+on the journey with the train the story has the trains to itself (`cast.js`): the one that
+is followed is always a made-up one, which reaches Woodford and Loughton, and the real
+ones are back once the camera has left them. The privacy page says that the request is made.
 
 **A head start for the app.** Once the 3D is up and the reader has gone past the
 opening, `story.js` fetches the app's own 3D engine for the browser's cache, so

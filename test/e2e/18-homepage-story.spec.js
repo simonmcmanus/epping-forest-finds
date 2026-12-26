@@ -2646,6 +2646,52 @@ test.describe("the homepage story", () => {
     }
   });
 
+  /* ---------- the real trains ---------- */
+  /* a forest that notes when the page has it ask for the real trains, and what it is given */
+  const ASKED = STAND_IN.replace("tag: () => null", `live: (list) => { log.trains = list.length; },
+    asks: (how) => { log.asks = how; log.asked = []; return { start: () => { if (log.asked.at(-1) !== "on") log.asked.push("on"); }, stop: () => { if (log.asked.at(-1) === "on") log.asked.push("off"); } }; }, tag: () => null`);
+  const asked = (page) => page.evaluate(() => (window.__forest.asked || []).join(" "));
+
+  test("the real trains are asked for only while the forest is on the screen and moves", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page, ASKED);
+    await expect.poll(() => asked(page)).toBe("on");
+    await page.evaluate(() => window.__forest.asks.onTrains([{}, {}]));
+    expect(await page.evaluate(() => window.__forest.trains)).toBe(2);
+    await stopMoving(page).click();
+    expect(await asked(page)).toBe("on off");
+    await startMoving(page).click();
+    expect(await asked(page)).toBe("on off on");
+    await scrollPage(page, await page.evaluate(() => document.documentElement.scrollHeight));
+    await expect.poll(() => asked(page)).toBe("on off on off");
+    await scrollToBeat(page, "trees");
+    await expect.poll(() => asked(page)).toBe("on off on off on");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(() => asked(page)).toBe("on off on off on off");
+  });
+
+  test("the real trains are left alone with reduced motion, on a slow connection, and once the forest has given up", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await withForest(page, ASKED);
+    await covered(page);
+    await expect.poll(() => page.evaluate(() => window.__forest.walked), "all of the opening is behind it").toBe(1);
+    expect(await asked(page)).toBe("");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect.poll(() => asked(page)).toBe("on");
+    const good = (effectiveType, saveData = false) => page.evaluate((connection) => {
+      Object.defineProperty(navigator, "connection", { configurable: true, value: connection });
+      return window.__forest.asks.good(connection);
+    }, { effectiveType, saveData });
+    expect(await good("3g")).toBe(false);
+    expect(await good("4g", true)).toBe(false);
+    expect(await good("4g")).toBe(true);
+    await page.evaluate(() => window.__forest.host.onError(new Error("lost")));
+    expect(await asked(page)).toBe("on off");
+    /* an answer that comes after that is for nobody */
+    await page.evaluate(() => window.__forest.asks.onTrains([]));
+    await expect(page.locator(".story")).toHaveClass(/\bis-plain\b/);
+  });
+
   test("snapshot: homepage story, the food card on a page that is opened there, before the forest has come", async ({ page }) => {
     await page.addInitScript(() => { window.__homeForest3dForce = true; });
     await page.route("**/assets/home/forest-3d.js", () => {});

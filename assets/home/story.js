@@ -298,6 +298,8 @@
   }));
   /* The forest has them as soon as both are there, whichever asked for them. It has all of its opening behind it by then (`idled`) */
   let idled = false;
+  /* what asks for the real trains (`trains`) */
+  let feed = null;
   let handed = false;
   function hand() {
     if (!idled || !walks || handed) return;
@@ -886,6 +888,7 @@
   }
   /* What the reader picks holds the journey. The button says what it would do now: in the opening there is no journey yet, only what moves in the forest */
   function signal() {
+    trains();
     if (!pilot) return;
     const [go, stop] = step > 0 ? ["go", "stop"] : ["move", "freeze"];
     mark(pilot.halt, stopped || beats[step]?.picked ? go : stop);
@@ -1361,6 +1364,16 @@
       .catch(() => {}));
   }
 
+  /* ---------- the real Central line trains. The forest asks Transport for London for them as the app's map does (js/tfl-live-trains.js, in its bundle), while
+     it is on the screen with all of its opening behind it, and only where the connection has room to spare. Where nothing comes the made-up ones run on,
+     and nothing is said. The story takes the trains over by itself while its own is followed (places-map/src/story/cast.js) ---------- */
+  function trains() {
+    if (idled && inView && !stopped && !calm.matches) {
+      feed ||= api.asks?.({ onTrains: (list) => api?.live(list), good: spares });
+      feed?.start();
+    } else feed?.stop();
+  }
+
   /* ---------- off into the map: the camera starts its move in and the cards fade, then the page changes ---------- */
   let going = 0;
   /* the town that an address is the page of, "" for the page of all of them, and null for any other */
@@ -1683,6 +1696,7 @@
     const link = tiles.get(at);
     const its = beats.find(({ el }) => el.contains(at));
     live = grown = made = idled = false;
+    trains();
     flown = 1;
     clearTimeout(soon);
     press(false);
@@ -1837,6 +1851,7 @@
     if (api !== forest) return;
     idled = true;
     hand();
+    trains();
   }
 
   /* whether this device draws the forest is asked in the page's head, which has made room for it and asked for its script */
@@ -1856,6 +1871,7 @@
       const was = inView;
       inView = entry.isIntersecting;
       if (inView && !was && live) api.resize();
+      trains();
       if (inView) wake();
       else hush();
       /* a little before it is seen, so that it is there by then */
@@ -1873,6 +1889,8 @@
       new ResizeObserver(() => { settle(); reaim(); refit(); }).observe(back);
     }
     dark.addEventListener?.("change", refit);
+    /* with an own list: Chrome does not tell one that has been read since of the change */
+    matchMedia(calm.media).addEventListener?.("change", trains);
     /* as soon as the page is there to be seen */
     requestAnimationFrame(() => setTimeout(() => start().catch(fail)));
   }

@@ -7,6 +7,7 @@ import { CAR, TAGGED } from '../constants.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
+import { poller } from '../../../js/tfl-live-trains.js';
 import { cast } from './cast.js';
 import { SIGNS, clear, gather, signs, spaced } from './signs.js';
 import { LEANS, apart, overAll, stops } from './stops.js';
@@ -73,6 +74,9 @@ export const storyApi = (tale, touched) => ({
     touched();
   },
   streets: (slugs) => tale.streets(slugs),
+  /* Asks for the real Central line trains, as the app does and with its own file, which is in this bundle: the page runs none of the app's scripts. The
+     page starts it and stops it, and gives what it hears to `live` */
+  asks: (how) => poller(how),
 });
 
 /* One train goes where the page has been scrolled to, and waits where it is told to. Another on its line that is no further ahead of it than this
