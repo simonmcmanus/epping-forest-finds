@@ -126,9 +126,9 @@ function placesTownStillUp(slug, sharp) {
     if (!slug || /[?&]show=[^&]*(walks|waymarked)/.test(window.location.search) || localStorage.getItem("ff-3d-off-v1") === "1") return;
     forest = sessionStorage.getItem("ff-from-forest") !== null;
   } catch { return; }
-  // It is asked for at once, but with no hurry over the stylesheets that the first paint waits for.
+  // It is asked for at once and before other pictures, though not before the stylesheets that the first paint waits for: so it is there with it.
   const begin = () => {
-    const sharp = Object.assign(new Image(), { alt: "", draggable: false, decoding: "sync", src: placesTownStillSrc(slug, window.innerWidth < 800 ? "phone" : "wide") });
+    const sharp = Object.assign(new Image(), { alt: "", draggable: false, decoding: "sync", fetchPriority: "high", src: placesTownStillSrc(slug, window.innerWidth < 800 ? "phone" : "wide") });
     const there = () => !placesTownStillOver && document.getElementById("inspector") && (placesTownStillUp(slug, sharp), true);
     if (placesTownStillOver || there()) return;
     const parsed = new MutationObserver(() => { if (placesTownStillOver || there()) parsed.disconnect(); });
