@@ -298,7 +298,10 @@ REPLACEMENT_BUS = re.compile(
     r"replacement bus(?:es| services?(?: [a-z]{0,3}\d+)?) operates?"
     r"(?: (?:between|via|from) [^.;:!?]*)?\.?"
 )
-NOT_JUST_BUSES = re.compile(r"\b(?:no|not|nor|none|trains?|clos\w*|shut|suspend\w*|whole|entire)\b")
+NOT_JUST_BUSES = re.compile(
+    r"\b(?:no|not|nor|none|trains?|clos\w*|shut|suspend\w*|whole|entire"
+    r"|as|while|because|when|where|stops|unavailable|only|instead)\b"
+)
 
 
 def _plain(text):

@@ -444,7 +444,8 @@ two shapes. One is "no service between X and Y [/ Z]", naming only Tottenham
 Court Road or stations west of it, with at most a date and time before it and an
 engineering, track or signalling cause after it. The other is a plain
 replacement-bus sentence: it says the buses operate (and may say where) and says
-nothing about trains, closure or "no ...". At least one sentence must be of the
+nothing about trains, closure or "no ...", and has no clause word such as "as",
+"because", "stops" or "only". At least one sentence must be of the
 first shape. Everything else is kept: whole-line closures, any stretch reaching
 or crossing east, the eastern branches and Hainault loop, unrecognised stations,
 any extra wording, and every strike. The Weaver line is not filtered.

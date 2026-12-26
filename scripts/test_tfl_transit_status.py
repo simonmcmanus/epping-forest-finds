@@ -449,6 +449,8 @@ class CentralLineStretchTests(unittest.TestCase):
             "Replacement buses operate as trains will not run on the whole line.",
             "No service between White City and West Ruislip. Replacement buses operate as trains will not "
             "run on the whole line.",
+            "No service between White City and West Ruislip. Replacement buses operate from 2200 as the line "
+            "stops at Leytonstone.",
             "Part closure for engineering works.",
         ):
             with self.subTest(text=text):
