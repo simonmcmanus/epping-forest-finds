@@ -2210,7 +2210,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* a panel that opens or closes takes the picture along with it */
   function centre(dt) {
     const m = middle();
-    const f = calm() || !view.free ? 1 : 1 - Math.exp(-S.follow * dt);
+    /* and is not behind a camera that is quicker, as on the way out of the homepage */
+    const f = calm() || !view.free ? 1 : 1 - Math.exp(-Math.max(S.follow, host.follow?.() ?? 0) * dt);
     for (const k of ['x', 'y']) off[k] = Math.abs(m[k] - off[k]) < 0.1 ? m[k] : lerp(off[k], m[k], f);
   }
   function step(real) {
