@@ -5,6 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const T = require("three");
 
 const ROOT = path.join(__dirname, "..");
@@ -1430,16 +1431,32 @@ test("a reader who wants no movement has all of the way to the cows in view, wit
   }
 });
 
+// The app's own route to a place as js/renderer.js strokes it, its halo and then its line, on a canvas with one pixel to each of the screen's.
+function appRoute(theme) {
+  const strokes = [];
+  let dash = [];
+  const ctx = new Proxy({}, { get: (on, key) => ({ setLineDash: (d) => { dash = [...d]; }, stroke: () => strokes.push({ colour: on.strokeStyle, wide: on.lineWidth, dash, cap: on.lineCap }) })[key] || on[key] || (() => {}) });
+  const target = {};
+  const context = vm.createContext({
+    window: { addEventListener() {} }, document: { addEventListener() {} }, console, performance, ICON_PATHS: {}, els: {}, COMMUNITY_MOVED_COPY: {}, ForestFindsTheme: { resolved: () => theme, onChange() {} },
+    state: { routingGraphReady: true }, pixelRatio: () => 1, worldToScreen: (p) => p, canGuideToPlaces: () => true, selectedCompassTarget: () => target,
+  });
+  for (const file of ["js/categories.js", "js/renderer.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
+  Object.assign(context, { selectedRouteIsFallback: () => false, selectedRoutePoints: () => [{ x: 0, y: 0 }, { x: 90, y: 0 }] });
+  context.drawSelectedRoute(ctx);
+  return strokes;
+}
+
 test("the way to the cows has the colours and the dashes of the app's own route", async () => {
   const { ROUTE } = await engine("story/hunt.js");
-  const app = fs.readFileSync(path.join(ROOT, "js/renderer.js"), "utf8");
-  const looks = [...app.matchAll(/routeLine: "rgba?\((\d+), (\d+), (\d+)[^"]*", routeWidth: (\d+), routeHaloExtra: (\d+)/g)].map((m) => m.slice(1).map(Number));
-  assert.deepEqual(looks.map(([r, g, b]) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`), ROUTE);
   const { DASHES } = await engine("story/walks.js");
-  assert.deepEqual(looks.map(([, , , wide]) => wide / 2), DASHES.ink);
-  assert.deepEqual(looks.map(([, , , wide, more]) => (wide + more) / 2), DASHES.edge);
-  const [, on, off] = /const dash = \[(\d+) \* dpr, (\d+) \* dpr\]/.exec(app).map(Number);
-  assert.deepEqual([DASHES.long, DASHES.apart], [on, on + off]);
+  const hex = (colour) => `#${colour.match(/[\d.]+/g).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, "0")).join("")}`;
+  const looks = ["light", "dark"].map(appRoute);
+  for (const strokes of looks) assert.equal(strokes.length, 2);
+  assert.deepEqual(looks.map(([, line]) => hex(line.colour)), ROUTE);
+  assert.deepEqual(looks.map(([, line]) => line.wide / 2), DASHES.ink);
+  assert.deepEqual(looks.map(([halo]) => halo.wide / 2), DASHES.edge);
+  for (const { dash: [on, off], cap } of looks.flat()) assert.deepEqual([on, on + off, cap], [DASHES.long, DASHES.apart, "round"]);
 });
 
 test("collars that are in none of the pastures on this land leave the forest its own cows, and You stands where the way begins", async () => {
@@ -1690,6 +1707,67 @@ test("the tagged oak and the walks' badges are asked for when they are first wan
   assert.equal(await go("walks", "news"), "walk-badges.webp");
   assert.equal(await go("tag", "cows"), "");
   assert.equal(await go("cows", "walks"), "", "what has come is not asked for again");
+});
+
+// Pictures that come only while there is a signal; `asked` has the name of each that is asked for.
+function patchy() {
+  const net = { asked: [], signal: false };
+  globalThis.Image = class { set src(url) { net.asked.push(path.basename(url)); } decode() { return net.signal ? Promise.resolve() : Promise.reject(new Error("no signal")); } };
+  return net;
+}
+
+test("a coin and a beer that did not come are asked for again as the next walk sets out, not in every frame, and never once they have come", async (t) => {
+  const { list, strolls, take, stroll, go, after, drawn } = await strolling(t, SCREENS[0], true);
+  const net = patchy();
+  take();
+  const PUBS = list.findIndex((w) => w.trees?.length && w.stops.some((s) => s[3]?.pub));
+  const walk = async (i) => {
+    stroll(-1);
+    after(0.5);
+    net.asked.length = 0;
+    go(i);
+    stroll(i);
+    after(0.1);
+    await new Promise(setImmediate);
+    after(TOLD * 2);
+    await new Promise(setImmediate);
+    return net.asked.filter((name) => name !== "walk-badges.webp").sort();
+  };
+  const PAY = ["beer.png", "coin-front.webp"];
+  assert.deepEqual(await walk(PUBS), PAY);
+  assert.deepEqual([drawn().coins, drawn().beers], [{}, []], "the walk goes on without them");
+  assert.deepEqual(await walk(PUBS), PAY, "once for each time that a walk sets out");
+  net.signal = true;
+  assert.deepEqual(await walk(PUBS), PAY);
+  assert.ok(Object.keys(drawn().coins).length && drawn().beers.length, "they are there");
+  assert.deepEqual(await walk(PUBS), []);
+  strolls.dispose();
+});
+
+test("a sign whose icon did not come stands without it, and the next signs ask for it again, once for all of them", async (t) => {
+  inPage(t);
+  document.createElement = lettered;
+  const net = patchy();
+  const { signs } = await engine("story/signs.js");
+  const list = [[0, 0, 12], [9, 0, 7]].map(([x, y, n]) => ({ x, y, n, icon: "/assets/map-icons/oak.png" }));
+  const widths = async () => {
+    net.asked.length = 0;
+    const flags = await signs(list, () => new T.Group(), 40, 0);
+    for (let i = 0; i < 60; i++) flags.step(i / 20, 1, 1);
+    const wide = flags.objects().map((o) => o.scale.x);
+    flags.drop();
+    return wide;
+  };
+  const bare = await widths();
+  assert.deepEqual([bare.length, net.asked], [2, ["oak.png"]]);
+  await widths();
+  assert.deepEqual(net.asked, ["oak.png"]);
+  net.signal = true;
+  const whole = await widths();
+  assert.deepEqual(net.asked, ["oak.png"]);
+  assert.ok(whole.every((w, i) => w > bare[i] + 20), "with its icon each is wider");
+  await widths();
+  assert.deepEqual(net.asked, [], "what has come is not asked for again");
 });
 
 test("the followed train goes where the page has been scrolled to, at once for a reader who wants no movement", async () => {

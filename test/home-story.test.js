@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const story = require("../scripts/build-home-story.js");
+const { engine } = require("../scripts/build-places-map.js");
 const { buildInventory } = require("../scripts/report/map-inventory.js");
 const { formatCount, readCounts } = require("../scripts/count-datasets.js");
 
@@ -172,9 +173,9 @@ test("each walk has its question, its badge, its name, length and number of stop
   }
 });
 
-test("each walk has on its panel the colour that the forest draws it in", () => {
-  const drawn = /COLOURS = \[(.*?)\]/.exec(read("places-map/src/story/walk-lines.js"))[1].match(/#\w{6}/g);
-  for (const [id, panel] of told()) assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], drawn[storyWalks().findIndex((w) => w.id === id)], id);
+test("each walk has on its panel the colour that the forest draws it in", async () => {
+  const { COLOURS } = await engine("story/walk-lines.js");
+  for (const [id, panel] of told()) assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], COLOURS[storyWalks().findIndex((w) => w.id === id)], id);
 });
 
 test("a walk's trees are among its stops on the page in the order in which the line comes to them", () => {
