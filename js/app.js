@@ -903,8 +903,11 @@ async function boot() {
   // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
   // Where /places/ will be a phone's whole screen its sheet goes down now, not when the towns or the 3D map have come.
-  if (onTownsPage()) { placesMapOpenSheet(); placesMapStillUp(); }
-  else placesMapStill("none");
+  // Where js/places-map.js did not come, only the 3D map is lost.
+  if (typeof placesMapStill === "function") {
+    if (onTownsPage()) { placesMapOpenSheet(); placesMapStillUp(); }
+    else placesMapStill("none");
+  }
   _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
   // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
   _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
@@ -5610,7 +5613,14 @@ function syncWalkBackButton() {
   if (button.hidden === !show) return;
   const hadFocus = !show && document.activeElement === button;
   button.hidden = !show;
-  if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
+  if (!hadFocus || !els.canvas) return;
+  // Under the 3D picture the map cannot be seen: the focus goes to the panel, by its handle on a phone and by its title beside the map.
+  let to = els.canvas;
+  if (typeof placesMapCovering === "function" && placesMapCovering()) {
+    to = document.getElementById(isBottomSheetLayout() ? "inspectorDragHandle" : "inspectorTitle");
+    if (!to.matches("button, [tabindex]")) to.tabIndex = -1;
+  }
+  to.focus({ preventScroll: true });
 }
 
 // The map the reader has moved goes back to the whole town, as it was framed on arrival.
@@ -5793,9 +5803,18 @@ function updateTownUserArrow() {
   const fix = state.userLocation;
   // Once a place is open the map shows the reader as well as the place, so there is nothing to point towards.
   if (!scope || state.townChoosing || state.selected || !fix || !hasRealLocation() || !(state.canvasVisibleWidth > 0)) return hide();
-  const user = worldToScreen(projectLonLat(fix.longitude, fix.latitude));
+  // A raised 3D town is turned and leans, so it says where they are on it. The 2D map is flat and north-up.
+  const on3d = typeof placesMapReader === "function" ? placesMapReader(fix) : null;
+  const [west, south, east, north] = scope.town.bounds;
+  let user = on3d ? on3d.at : worldToScreen(projectLonLat(fix.longitude, fix.latitude));
   const rect = bestVisibleCanvasRect();
-  if (!rect || !Number.isFinite(user.x) || !Number.isFinite(user.y)) return hide();
+  if (!rect) return hide();
+  if (!user) {
+    // Behind the camera: the way over the ground from the town's middle, turned as the town is.
+    const way = ((bearingDegrees((south + north) / 2, (west + east) / 2, fix.latitude, fix.longitude) + on3d.turn) * Math.PI) / 180;
+    user = { x: rect.x + rect.width / 2 + Math.sin(way) * 1e6, y: rect.y + rect.height / 2 - Math.cos(way) * 1e6 };
+  }
+  if (!Number.isFinite(user.x) || !Number.isFinite(user.y)) return hide();
   if (user.x >= rect.x && user.x <= rect.x + rect.width && user.y >= rect.y && user.y <= rect.y + rect.height) return hide();
   const cx = rect.x + rect.width / 2;
   const cy = rect.y + rect.height / 2;
@@ -5812,9 +5831,8 @@ function updateTownUserArrow() {
   const stage = (els.mapStage || els.canvas).getBoundingClientRect();
   const toCss = stage.width / (state.canvasVisibleWidth || stage.width);
   arrow.style.transform = `translate(${(cx + dx * t) * toCss}px, ${(cy + dy * t) * toCss}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`;
-  // A town's map is flat and north-up, so the screen direction is the compass bearing.
-  const bearing = normalizeDegrees(Math.atan2(dx, -dy) * 180 / Math.PI);
-  const [west, south, east, north] = scope.town.bounds;
+  // The compass bearing is the direction on the screen less the town's turn.
+  const bearing = normalizeDegrees(Math.atan2(dx, -dy) * 180 / Math.PI - (on3d ? on3d.turn : 0));
   const inTown = fix.longitude >= west && fix.longitude <= east && fix.latitude >= south && fix.latitude <= north;
   arrow.setAttribute("aria-label", inTown ? `You are off the map to the ${bearingCardinal(bearing)}` : `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
   arrow.dataset.bearing = String(Math.round(bearing));
