@@ -127,7 +127,8 @@ function placesMapStage() { return document.getElementById("placesMapStage"); }
 
 // Whether the device can draw it. Asked once: it does not change on a page.
 function placesMapSupported() {
-  if (placesMap3d.supported === null) placesMap3d.supported = placesMapCanDraw();
+  // Without js/places-town-still.js there is no 3D map.
+  if (placesMap3d.supported === null) placesMap3d.supported = typeof placesMapCanDraw === "function" && placesMapCanDraw();
   return placesMap3d.supported;
 }
 
@@ -1743,7 +1744,7 @@ const PLACES_MAP_STILL_REACH = 0.13;
 function placesMapStanding() { return Boolean(placesMap3d.still) && !placesMap3d.still.going; }
 // The town that the address is a page of, if that has it raised: not for its walks or trails alone.
 function placesMapStillAddress() {
-  const slug = placesTownStillAddress(window.location.pathname);
+  const slug = typeof placesTownStillAddress === "function" ? placesTownStillAddress(window.location.pathname) : null;
   if (!slug) return null;
   const chosen = typeof filterKeysFromQuery === "function" ? filterKeysFromQuery(window.location.search) : [];
   return chosen.length && chosen.every((key) => PLACES_MAP_FLAT.has(key)) ? null : slug;
@@ -2095,7 +2096,7 @@ const PLACES_MAP_STILLS = {
     },
   },
   // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
-  town: PLACES_TOWN_STILLS,
+  town: typeof PLACES_TOWN_STILLS === "object" ? PLACES_TOWN_STILLS : {},
 };
 // stills:end
 
@@ -2110,7 +2111,7 @@ try {
 if (typeof document !== "undefined" && typeof onTownsPage === "function" && document.getElementById("placesMapStage")) {
   const slug = placesMapStillAddress();
   const wanted = slug && map3dPreferenceOn() && placesMapSupported();
-  const up = placesTownStillTake();
+  const up = typeof placesTownStillTake === "function" ? placesTownStillTake() : null;
   if (wanted) placesMapCardsWait();
   if (up && wanted) placesMapStillTake(up);
   else if (up) { up.el.remove(); placesMapStage().dataset.mode = "hidden"; }
