@@ -721,8 +721,8 @@ test.describe("what a picked place may do on the iPhone lock screen", () => {
   test("after a yes to walks only, Settings has the switch on, and turning it off takes the picked place away", async ({ page }) => {
     await openNearby(page, { answered: WALK_YES });
     // Not asked about Nearby yet on this path: the app opens straight at the tree.
-    await openOnTree(page);
-    await expect.poll(async () => (await calls(page, "setDestination")).length).toBe(1);
+    const key = await openOnTree(page);
+    await expect.poll(async () => (await lastDestination(page))?.path).toBe(`/nearby#tree=${key}`);
     const cleared = (await calls(page, "clearDestination")).length;
     await openSettings(page);
     await expect(row(page)).toContainText("Also shows the way to a place you pick. Location stays on for up to 3 hours");
