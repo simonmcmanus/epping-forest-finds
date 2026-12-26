@@ -388,7 +388,7 @@ function largeMaterial(uniforms) {
   const m = new T.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how;attribute vec3 own;attribute float gone;uniform float stood[${2 * PLOTS}];uniform float close;varying vec4 lies;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nlies=how;${GONE_GLSL}transformed=vec3(0.);').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,own,close);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how;attribute vec3 own;attribute float gone;uniform float stood[${2 * PLOTS}];uniform float close;varying vec4 lies;`).replace('#include <begin_vertex>', `#include <begin_vertex>\nlies=how;${GONE_GLSL}transformed=vec3(0.);`).replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,own,close);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float dusk;varying vec4 lies;float lit;${PAINTED}${list('terraceOf', TERRACE)}
