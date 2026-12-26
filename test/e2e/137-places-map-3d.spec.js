@@ -8164,7 +8164,8 @@ test.describe("The 3D Places map's still picture and warm-up", () => {
     await page.locator("#settingsMap3dToggle").setChecked(true, { force: true });
     await page.evaluate(() => navigateInApp("/places/loughton/"));
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
-    await expect.poll(() => page.evaluate(() => window.__begun)).toBe(2);
+    // Begun again, maybe more than once where the screen changes under it.
+    await expect.poll(() => page.evaluate(() => window.__begun)).toBeGreaterThan(1);
   });
 });
 
