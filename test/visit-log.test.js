@@ -36,15 +36,20 @@ function setup() {
   return { storage, at, count: (place = PUB) => visits.visitCountFor(key(place), storage) };
 }
 
-test("visit history: standing within 10 m of a place logs a visit, and with nothing that close the nearest place within 25 m does", () => {
-  for (const metres of [9, 20, 24]) {
+test("visit history: standing within 10 m of a place logs a visit, and with nothing that close the nearest place within 15 m does", () => {
+  for (const metres of [9, 12, 14.9]) {
     const t = setup();
     assert.deepEqual(t.at(fix(PUB, metres), 1000), ["id:pub"], `${metres} m`);
     assert.equal(t.count(), 1);
   }
-  const far = setup();
-  assert.deepEqual(far.at(fix(PUB, 26), 1000), []);
-  assert.deepEqual(visits.readVisitLog(far.storage), {});
+});
+
+test("visit history: a place more than 15 m away is not a visit, however close to it", () => {
+  for (const metres of [16, 20, 24, 26]) {
+    const far = setup();
+    assert.deepEqual(far.at(fix(PUB, metres), 1000), [], `${metres} m`);
+    assert.deepEqual(visits.readVisitLog(far.storage), {});
+  }
 });
 
 test("visit history: a place counts an indoor fix up to 40 m accuracy; worse, or no accuracy, is ignored", () => {
@@ -52,12 +57,12 @@ test("visit history: a place counts an indoor fix up to 40 m accuracy; worse, or
   t.at(fix(PUB, 1, 41), 1000);
   t.at({ latitude: PUB.latitude, longitude: PUB.longitude }, 2000);
   assert.equal(t.count(), 0);
-  assert.deepEqual(t.at(fix(PUB, 20, 35), 3000), ["id:pub"]);
+  assert.deepEqual(t.at(fix(PUB, 12, 35), 3000), ["id:pub"]);
   assert.equal(t.count(), 1);
 });
 
-// Neighbours along one street: PUB at 0 m, NEXT 30 m north of it.
-const NEXT = { id: "next", latitude: PUB.latitude + 30 * M, longitude: PUB.longitude };
+// Neighbours along one street: PUB at 0 m, NEXT 24 m north of it.
+const NEXT = { id: "next", latitude: PUB.latitude + 24 * M, longitude: PUB.longitude };
 function street(places = [PUB, NEXT]) {
   const storage = fakeStorage();
   const tracker = visits.createVisitTracker(storage);
@@ -66,23 +71,23 @@ function street(places = [PUB, NEXT]) {
 }
 
 test("visit history: between two places only the nearest is stamped", () => {
-  assert.deepEqual(street().at(20), ["id:next"]);
-  assert.deepEqual(street([NEXT, PUB]).at(12), ["id:pub"]);
+  assert.deepEqual(street().at(13), ["id:next"]);
+  assert.deepEqual(street([NEXT, PUB]).at(11), ["id:pub"]);
 });
 
-test("visit history: a place within 10 m stops the wider 25 m reach adding another", () => {
-  assert.deepEqual(street().at(8), ["id:pub"], "NEXT, 22 m away, is left alone");
+test("visit history: a place within 10 m stops the wider 15 m reach adding another", () => {
+  assert.deepEqual(street().at(9.5), ["id:pub"], "NEXT, 14.5 m away, is left alone");
 });
 
 test("visit history: indoor GPS jitter between two neighbours stamps only one of them", () => {
   const s = street();
-  assert.deepEqual(s.at(12, 0), ["id:pub"]);
-  assert.deepEqual(s.at(18, MIN), [], "NEXT is now the nearest");
-  assert.deepEqual(s.at(19, 2 * MIN), []);
-  assert.deepEqual(s.at(13, 3 * MIN), []);
+  assert.deepEqual(s.at(11, 0), ["id:pub"]);
+  assert.deepEqual(s.at(13, MIN), [], "NEXT is now the nearest");
+  assert.deepEqual(s.at(13.5, 2 * MIN), []);
+  assert.deepEqual(s.at(11.5, 3 * MIN), []);
   assert.deepEqual(Object.keys(visits.readVisitLog(s.storage)), ["id:pub"]);
   assert.deepEqual(s.at(75, 4 * MIN), [], "walked away");
-  assert.deepEqual(s.at(48, 5 * MIN), ["id:next"], "NEXT counts once the phone has left the first");
+  assert.deepEqual(s.at(37, 5 * MIN), ["id:next"], "NEXT counts once the phone has left the first");
 });
 
 test("visit history: sitting in a pub counts it, though a plaque just walked past has not been left yet", () => {
@@ -92,14 +97,14 @@ test("visit history: sitting in a pub counts it, though a plaque just walked pas
   const tracker = visits.createVisitTracker(storage);
   const at = (f, now) => tracker.onFix(f, [pub, plaque], { key, kind: "place", now: T0 + now });
   assert.deepEqual(at(fix(plaque, 0, 10), 0), ["id:folklore-62"], "walking past the plaque");
-  // 18 m south of the pub's pin: about 45 m from the plaque, so it is not left, but it no longer explains the fix.
-  assert.deepEqual(at(fix(pub, -18, 35), MIN), ["id:way/816156003"]);
+  // 12 m south of the pub's pin: about 40 m from the plaque, so it is not left, but it no longer explains the fix.
+  assert.deepEqual(at(fix(pub, -12, 35), MIN), ["id:way/816156003"]);
 });
 
 test("visit history: a place within 10 m still counts while the phone is inside another, as before", () => {
   const s = street();
-  s.at(12, 0);
-  assert.deepEqual(s.at(28, MIN), ["id:next"]);
+  s.at(11, 0);
+  assert.deepEqual(s.at(22, MIN), ["id:next"]);
 });
 
 test("visit history: drifting 40 m from a place and back after 30 minutes is not a second visit", () => {
@@ -110,11 +115,11 @@ test("visit history: drifting 40 m from a place and back after 30 minutes is not
   assert.equal(t.count(), 1);
 });
 
-test("visit history: an event is never the nearest place within 25 m", () => {
+test("visit history: an event is never the nearest place within 15 m", () => {
   const storage = fakeStorage();
   const tracker = visits.createVisitTracker(storage);
-  const event = { id: "fair", latitude: PUB.latitude + 14 * M, longitude: PUB.longitude };
-  const recorded = tracker.onFix(fix(PUB, 15, 30), [event, PUB], { key: (p) => (p === event ? "" : key(p)), kind: "place", now: T0 });
+  const event = { id: "fair", latitude: PUB.latitude + 9 * M, longitude: PUB.longitude };
+  const recorded = tracker.onFix(fix(PUB, 12, 30), [event, PUB], { key: (p) => (p === event ? "" : key(p)), kind: "place", now: T0 });
   assert.deepEqual(recorded, ["id:pub"]);
 });
 
@@ -124,7 +129,7 @@ test("visit history: a veteran tree keeps the 10 m, 25 m accuracy and 30 m leave
   const tree = { id: "oak", latitude: PUB.latitude, longitude: PUB.longitude };
   const trees = [tree];
   const treeFix = (metres, accuracy, now) => tracker.onFix(fix(tree, metres, accuracy), trees, { key: () => "tree:oak", now: T0 + now });
-  assert.deepEqual(treeFix(20, 5, 0), [], "no wider reach for trees");
+  assert.deepEqual(treeFix(12, 5, 0), [], "no wider reach for trees");
   assert.deepEqual(treeFix(2, 26, 0), [], "a 26 m fix is too poor for a tree");
   assert.deepEqual(treeFix(2, 5, 0), ["tree:oak"]);
   // A poor fix that only places accept does not count as leaving the tree.
@@ -134,12 +139,12 @@ test("visit history: a veteran tree keeps the 10 m, 25 m accuracy and 30 m leave
   assert.deepEqual(treeFix(2, 5, 90 * MIN), ["tree:oak"], "35 m is still leaving a tree");
 });
 
-test("visit history: a tree the phone is at does not stop a place counting within 25 m", () => {
+test("visit history: a tree the phone is at does not stop a place counting within 15 m", () => {
   const storage = fakeStorage();
   const tracker = visits.createVisitTracker(storage);
-  const tree = { id: "oak", latitude: PUB.latitude + 20 * M, longitude: PUB.longitude };
+  const tree = { id: "oak", latitude: PUB.latitude + 12 * M, longitude: PUB.longitude };
   tracker.onFix(fix(tree, 1), [tree], { key: () => "tree:oak", now: T0 });
-  assert.deepEqual(tracker.onFix(fix(PUB, 20), [PUB], { key, kind: "place", now: T0 }), ["id:pub"]);
+  assert.deepEqual(tracker.onFix(fix(PUB, 12), [PUB], { key, kind: "place", now: T0 }), ["id:pub"]);
 });
 
 test("visit history: one stay is one visit however many fixes arrive", () => {

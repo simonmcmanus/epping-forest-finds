@@ -220,12 +220,14 @@ test.describe("standing at a place", () => {
     });
   }
 
-  test("indoors, 20 m from a place on a 35 m fix, its screen is stamped", async ({ page, context }) => {
+  test("indoors on a 35 m fix, a place 20 m off is not stamped and one 12 m off is", async ({ page, context }) => {
     await context.setGeolocation(FAR);
     await setup(page, PLACE_HASH);
     await expect(page.locator("#inspectorBody .place-detail--landmark")).toBeVisible();
     // South of the pin, where this place is much nearer than any neighbour.
     await moveTo(page, context, -20, 35);
+    expect((await storedLog(page))[PLACE_KEY]).toBeUndefined();
+    await moveTo(page, context, -12, 35);
     await expect(page.locator(LINE)).toContainText("First visit here");
     expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
   });
