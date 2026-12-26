@@ -517,7 +517,7 @@ test("a recorded tree is painted as the kind it is, or the one that looks most l
   const looks = { Quercus: "oak", Betula: "birch", Tilia: "lime", Platanus: "plane", Sorbus: "birch", Crataegus: "hornbeam", Alnus: "hornbeam", Chamaecyparis: "holly", Liquidambar: "plane", Malus: "hornbeam" };
   for (const [genus, kind] of Object.entries(looks)) {
     const of = recordedTrees().filter((q) => q.latin.startsWith(`${genus} `)).map((q) => near(q.p)).filter((q) => q.d < 0.01);
-    if (of.length < 20) continue;
+    assert.ok(of.length >= 20, `${genus}: ${of.length} stand where they are recorded`);
     const right = of.filter((q) => KINDS[plan.trees.kind[q.k]] === kind).length;
     assert.ok(right > of.length * 0.9, `${genus}: ${right} of ${of.length} are painted as ${kind}`);
   }
