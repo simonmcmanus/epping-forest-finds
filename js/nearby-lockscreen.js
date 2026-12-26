@@ -582,11 +582,11 @@ function destinationLockAsk() {
 function destinationLockPayload({ type, name, latitude, longitude, icon, path, at }) {
   const payload = { name, lat: latitude, lon: longitude, icon, path, since: at };
   if (type !== "tree" && type !== "town-tree") {
-    if (type === "landmark") payload.name = nearbyLockPlaceName(name, placeLabelFilterKey(state.selected.item));
+    if (type === "landmark") payload.name = nearbyLockPlaceName(name, placeLabelFilterKey(guideHeldItem()));
     return payload;
   }
   delete payload.icon;
-  const tree = type === "tree" ? state.selected.item : null;
+  const tree = type === "tree" ? guideHeldItem() : null;
   if (!tree || !treeIsTagged(tree)) return payload;
   const coins = typeof communityEnabled === "function" && communityEnabled();
   payload.tree = nearbyLockTreeEntry(tree, { coins, local: coins ? communityReadLocal() : {}, adventure: coins ? nearbyLockAdventureTarget() : "" });

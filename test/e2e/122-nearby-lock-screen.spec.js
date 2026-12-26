@@ -678,6 +678,35 @@ test.describe("a picked place on the iPhone lock screen", () => {
     expect(await calls(page, "stopNearby")).toEqual([]);
   });
 
+  test("Settings opened on the way keeps the place on the lock screen, where Stop and going to Nearby still end it", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    const key = await pickTree(page);
+    await expect.poll(async () => (await lastDestination(page))?.path).toBe(`/nearby#tree=${key}`);
+    const { since } = await lastDestination(page);
+    const cleared = (await calls(page, "clearDestination")).length;
+    const sent = (await calls(page, "setDestination")).length;
+
+    await openSettings(page);
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("tree");
+    await openSettings(page);
+    expect((await calls(page, "clearDestination")).length).toBe(cleared);
+    expect((await calls(page, "setDestination")).length).toBe(sent);
+
+    await page.evaluate(() => window.__lock.open("eppingforestfinds://end-destination"));
+    await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(cleared + 1);
+
+    await pickTree(page);
+    await expect.poll(async () => (await calls(page, "setDestination")).length).toBe(sent + 1);
+    expect((await lastDestination(page)).since).toBeGreaterThan(since);
+    await openSettings(page);
+    await page.getByRole("link", { name: "Explore" }).click();
+    await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
+    await expect.poll(async () => (await calls(page, "clearDestination")).length).toBe(cleared + 2);
+  });
+
   test("someone never asked is asked when they open a place, and yes shows it", async ({ page }) => {
     await openNearby(page);
     const key = await openOnTree(page);
