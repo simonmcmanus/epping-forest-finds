@@ -250,7 +250,7 @@ export function bridgeShape(W, list) {
         if (g < 0.02 || up < 0.02) continue;
         /* just over a train: a deck with a parapet to each side, and a short solid flight of stairs down from each end */
         const h = (BED + (ROOF + 0.12) * big) * up,
-          w = 0.2 * slim * g,
+          w = 0.26 * slim * g,
           run = 2.2 * slim,
           wall = 0.24 * big * up;
         const parapet = (a0, h0, a1, h1, q) => quad([[a0, q, h0 - 0.1 * big], [a1, q, h1 - 0.1 * big], [a1, q, h1 + wall], [a0, q, h0 + wall]], IRON);
@@ -264,7 +264,6 @@ export function bridgeShape(W, list) {
             quad([[a0, -w, h0], [a1, -w, h1], [a1, w, h1], [a0, w, h0]], i % 2 ? '#d4d2c6' : '#a9a79c');
           }
           for (const q of [-w, w]) {
-            quad([[s * span, q, 0], [s * (span + run), q, 0], [s * span, q, h], [s * span, q, h]], SHADED, 1, q > 0 ? 1 : 0.85);
             parapet(...at(0), ...at(1), q);
           }
         }
