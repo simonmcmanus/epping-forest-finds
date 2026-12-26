@@ -140,7 +140,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .turn-tabs button { position: relative; flex: 1; min-height: 44px; border: 0; padding: var(--space-2) var(--space-1); background: none; color: var(--muted); font: 700 .95rem/1.3 "Public Sans", system-ui, sans-serif; cursor: pointer; transition: background-color var(--motion-base); }
 /* the card's own corners, so that the ring of the keyboard's focus follows them */
 /* the picture of its kind, as on the filters card */
-.turn-tabs :is([data-to="nature"], [data-to="food"], [data-to="history"])::before { display: inline-block; width: 24px; height: 24px; margin: calc(-1 * var(--space-1)) var(--space-1) calc(-1 * var(--space-1)) 0; vertical-align: middle; background: var(--kind) 50% / contain no-repeat; content: ""; }
+.turn-tabs :is([data-to="nature"], [data-to="food"], [data-to="history"])::before { display: inline-block; width: var(--kind-high, 24px); height: var(--kind-high, 24px); margin: calc(-1 * var(--space-1)) var(--space-1) calc(-1 * var(--space-1)) 0; vertical-align: middle; background: var(--kind) 50% / contain no-repeat; content: ""; }
 [data-to="nature"], #stop-nature { --kind: url("map-icons/nature.png"); }
 [data-to="food"], #stop-food { --kind: url("map-icons/food.png"); }
 [data-to="history"], #stop-history { --kind: url("map-icons/history.png"); }
@@ -390,7 +390,7 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 .stop-card .walk-way h3 { box-sizing: border-box; min-height: calc(var(--named) - var(--space-2)); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--space-3); margin: 0 0 var(--space-2); color: color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)); font: 700 1.3rem/1.2 var(--heading-font); text-wrap: balance; }
 .stop-card .walk-way h3 span { color: var(--muted); font: 600 .92rem/1.2 "Public Sans", system-ui, sans-serif; }
 .walk-ways ol { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; padding: 0; color: var(--muted); font-size: 1rem; font-weight: 600; line-height: 1.3; list-style: none; counter-reset: stop; }
-.walk-ways li { position: relative; display: flex; align-items: center; gap: var(--space-2); max-width: calc(100% - var(--space-4)); border-radius: var(--radius-pill); transform-origin: 0 50%; counter-increment: stop; }
+.walk-ways li { position: relative; display: flex; align-items: center; gap: var(--space-2); max-width: calc(100% - var(--space-4)); border-radius: var(--radius-pill); padding-right: var(--space-1); transform-origin: 0 50%; counter-increment: stop; }
 .walk-ways li::before { box-sizing: border-box; display: grid; flex: none; place-items: center; width: 24px; height: 24px; border: 2px solid var(--walk); border-radius: 50%; background: var(--story-pin); color: var(--walk); font-size: .84rem; font-weight: 800; line-height: 1; content: counter(stop); filter: var(--walk-glow); }
 .seen .walk-ways .pub::after { flex: none; width: 22px; height: 22px; margin-left: calc(-1 * var(--space-1)); background: url("map-icons/beer.png") 50% / contain no-repeat; content: ""; }
 /* A stop lights up as the line on the map comes to it, and stays lit. The newest is on a ground of the walk's colour and larger, which takes no
@@ -399,7 +399,7 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 @media screen {
   .is-live .walk-ways .been { color: var(--ink); }
   .is-live .walk-ways .been::before { background: var(--walk); color: var(--join-ink); filter: none; }
-  .is-live .walk-ways .newest { z-index: 1; background: var(--walk); color: var(--join-ink); box-shadow: 0 0 0 var(--ring) var(--walk), var(--space-2) 0 0 var(--ring) var(--walk); transform: scale(1.08); animation: stop-reached var(--motion-entrance) var(--ease-out); }
+  .is-live .walk-ways .newest { z-index: 1; background: var(--walk); color: var(--join-ink); box-shadow: 0 0 0 var(--ring) var(--walk), var(--space-1) 0 0 var(--ring) var(--walk); transform: scale(1.06); animation: stop-reached var(--motion-entrance) var(--ease-out); }
   .is-live .walk-ways .newest::before { background: var(--join-ink); color: var(--walk); }
   /* for a screen reader, which reads them with the list, and on paper */
   .walk-ways .tells { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -441,6 +441,14 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
   .walk-ways { --told: 2.9rem; --ring: 2px; }
   .walk-ways ol { row-gap: var(--space-1); }
   .stop-card .walk-ways p { font-size: .88rem; }
+}
+/* on the narrowest and low phones the line about the walk from Loughton has only its words, and the figures over it are closer together, so that the
+   landmarks at Woodford keep their room over the card, and the tabs' pictures are smaller */
+@media (max-width: 359px) {
+  .walk-here .walk-badge { display: none; }
+  .six .fact { padding-block: var(--space-1); }
+  .turn-tabs [data-to]::before { --kind-high: 20px; }
+  .turn-tabs [data-to] { font-size: .88rem; }
 }
 /* on a phone on its side the names and the stops have the room, and the badge of the walk that is on is on the map */
 @media (max-height: 430px) {

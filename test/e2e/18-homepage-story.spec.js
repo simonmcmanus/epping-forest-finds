@@ -1120,11 +1120,15 @@ test.describe("the homepage story", () => {
         for (const [i, name] of all.entries()) {
           await comesTo(page, n, i, all.map((_, k) => k).slice(0, i + 1));
           await expect(walks.locator(".walk-ways > .here .newest .stop-name")).toHaveText(name);
-          await expect.poll(() => size(i)).toBeGreaterThan(1.05);
+          await expect.poll(() => size(i)).toBeGreaterThan(1.03);
           const { tells = "" } = WALKS[n].stops[i][3] || {};
           await expect(told).toHaveText(tells);
           expect(await told.evaluate((el) => el.scrollHeight <= el.clientHeight), "all of the line has room").toBe(true);
           expect(await place()).toEqual(still);
+          expect(await walks.locator(".walk-ways > .here li").evaluateAll((lis, i) => {
+            const [on, next] = [lis[i], lis[i + 1]].map((li) => li?.getBoundingClientRect());
+            return !next || next.top > on.top + 8 || next.left > on.right + 4;
+          }, i), "the next one's number is clear of it").toBe(true);
         }
         await comesTo(page, n, null, all.map((_, i) => i));
         await expect(told, "the last one stays to be read").toHaveText(WALKS[n].stops[all.length - 1][3].tells);
@@ -1170,7 +1174,7 @@ test.describe("the homepage story", () => {
   for (const [width, height] of [[360, 664], [390, 664], [844, 390], [1404, 749]]) {
     test(`at ${width}x${height} Loughton's card names the walk from there on one line, and is held in view whole`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await withForest(page);
+      await withMotion(page);
       await scrollToStop(page, "loughton");
       const line = stop(page, "loughton").getByText(/^Walk from here:/);
       await expect(line).toHaveText("Walk from here: Save the forest, 3.1 km");

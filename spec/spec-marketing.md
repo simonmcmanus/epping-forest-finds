@@ -223,11 +223,11 @@ the story, and the map does the rest by itself.
 | Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
 | Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, Tube, rail and bus counts | `/nearby/transport/` |
-| Woodford, Loughton | Each town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees). Woodford also has two landmarks, each with its painting and a fact (below) | `/places/` and `/places/<town>/` |
+| Woodford, Loughton | Each town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees). Woodford also has two landmarks, each with its painting and a fact (below), and Loughton one line with the walk that sets out there (badge, name, length) | `/places/` and `/places/<town>/` |
 | Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks that rests on, and that pollards are often older | `/nearby/trees/` |
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when by its girth it took root, that a pollard can be far older, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/search`, the app's search, which finds a tree by its tag number |
 | Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
-| Walks (Beta) | How many walks, three of them on tiles (badge, name, length), the name and length of the one that is on as a heading in its colour over its stops, and a badge for each of the others | `#signup` (join the beta) |
+| Walks (Beta) | The name and length of the walk that is on, or “Go for a walk” until one is; how many walks, three of them on tiles (badge, name, length), the stops of the one that is on with a line about the one it has come to, and a badge for each of the others | `#signup` (join the beta) |
 | What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
 
@@ -236,7 +236,9 @@ between the hero and the waiting list is one screen of scrolling, but for the on
 of Woodford and Loughton, which has a screen for each of the two (`data-each`). So
 the whole story is about eleven screens long. Nature, food and history share one
 card, and so do Woodford and Loughton: a row of tabs across the top of the card
-names them, and one of them is on at a time. A card taller than the screen scrolls past
+names them, and one of them is on at a time. The tabs of nature, food and history have
+the picture that their kind has on the filters card, and so have the headings of the
+three where every stop has a card of its own. A card taller than the screen scrolls past
 whole. Without the 3D every stop keeps a card of its own, one under another.
 
 **The pictures on the cards.** Nature, food, history, Woodford and Loughton have a
@@ -340,7 +342,7 @@ not by scrolling, and it plays again when the reader comes back:
 sets out. It ends where the land does, but the narrow gap between two towns, where
 Connaught Water lies, counts as land. The line slows down at each stop: the numbered pin comes up, the stop's
 name springs out of it on a sign, and the same stop lights up in the card's list,
-the newest the heaviest. No name lies over another, under a pin or the badge, or
+where the newest grows on a ground of the walk's colour (below). No name lies over another, under a pin or the badge, or
 outside the clear part of the screen; one there is no room for gives way to the
 newest and rests as its number. At the end all that there is room for are there. A
 round has one pin and one name for the stop that it begins and ends at. With
@@ -414,20 +416,40 @@ moves by itself, so the button is not there. The arrow of “Scroll to explore�
 nods three times and rests.
 
 **The walks card.** The Turpin walk, the forest history and a pub crawl, in that
-order, are on three tiles that take turns. A tile's line is in the colour that
-the map draws its walk in, and so are the numbered stops under the tiles, which
-are the map's pins in words. The three lists lie over one another, so the card
-keeps its height as they turn. The other walks are a row of small badges that
-scrolls sideways, with a round button at each end to the walk before or after,
-past those that the map has nothing of. Picking one draws it alone on the map
-and puts its name, length and stops in place of the lists. One with only a start
-says where it starts, and that only its start is on the map or that it starts
-beyond it. Looking along the row stops the turns, and only the keys and its two
-buttons move it. A walk without a tile has its stops in `walks.json`, which the
-card fetches when one is picked without the 3D. On screens lower than 700px “See
-the other 52”, beside the number of walks, shows the row in the place of the
-stops, under the name of the walk that is on, and “See the stops” puts them
-back. The card stays as high.
+order, are on three tiles that take turns. The card's title is “Go for a walk” until
+the reader is on a walk, with the forest or by picking one, and from then on the name
+of the walk that is on, in the colour that the map draws it in, with its length. To a
+screen reader the heading is “Go for a walk” all the time, the walk's name is a
+heading over its list, and nothing is announced as they take turns. Until then the
+name is seen over the stops too.
+
+Under the tiles are the numbered stops, which are the map's pins in words. The one
+that the line has come to bounces once and stays larger, on a ground of the walk's
+colour, and under the stops there are at most two short lines of text about it. Their
+room is always there, so nothing moves as they change. The last stop stays like that
+until the next walk. Where there is no fact in the walks' data there is no line, and a
+pub has a glass of beer beside its name instead. With reduced motion, or without the
+3D, no stop is the newest and none of the lines is seen, but a screen reader has each
+one with the name of its stop all the time, and they are on paper.
+
+The lines are written by hand from the facts, at most 80 characters each, in
+`scripts/home-walk-lines.json`, beside the fact that each is written from. A legend is
+told as one. When a fact changes its line is gone from the page until it is written
+anew, and `test/home-story.test.js` names it. In `walks.json` a stop is
+`[lon, lat, name]`, with `{ tells }` or `{ pub: true }` after them. A pub is what the
+map has as one, and on a walk of pubs any place for food and drink that it stops at.
+
+The three lists lie over one another, so the card keeps its height as they turn. The
+other walks are a row of small badges that scrolls sideways, with a round button at
+each end to the walk before or after, past those that the map has nothing of. Picking
+one draws it alone on the map and puts its name and length in the title and its stops
+in place of the lists. One with only a start says where it starts, and that only its
+start is on the map or that it starts beyond it. Looking along the row stops the
+turns, and only the keys and its two buttons move it. A walk without a tile has its
+stops in `walks.json`, which the card fetches when one is picked without the 3D. On
+screens lower than 700px “See the other 52”, beside the number of walks, shows the row
+in the place of the stops, and “See the stops” puts them back. The card stays as high.
+The tiles have no lengths there.
 
 **What changes with it.** Tiles that can show their kind become toggle buttons.
 Every box of figures has the same hairlines, whether its tiles can be pressed or
