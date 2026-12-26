@@ -2238,11 +2238,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     staging ||
     stir > 0.02 ||
     (!dive.clear && (dive.on || grip.busy || gliding || eyeNow() !== eye || bound()));
-  /* the panel is over all of it but, at its tallest, a strip along the top */
+  /* The panel is over all of it but, at its tallest, a strip along the top. A phone's sheet comes further up (`foot`) than the
+     clear part the land is framed in goes down */
   const covered = () => {
     const { w, h } = size();
     const i = host.insets() || {};
-    return w - (i.left || 0) - (i.right || 0) < STRIP || h - (i.top || 0) - (i.bottom || 0) < STRIP;
+    return w - (i.left || 0) - (i.right || 0) < STRIP || h - (i.top || 0) - Math.max(i.bottom || 0, host.foot?.() || 0) < STRIP;
   };
   /* With no movement wanted and directions open it rests as well, until the app says something else of the way. It says so itself (`fresh`), and is
      asked now and then for what it does not know of, such as a compass that has gone quiet */

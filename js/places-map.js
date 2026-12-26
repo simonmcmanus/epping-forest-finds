@@ -24,6 +24,8 @@ const PLACES_MAP_BACK_MS = 5000;
 const PLACES_MAP_STEADY_MS = 60000;
 // How long the panel's size has held still when it is measured.
 const PLACES_MAP_SETTLED_MS = 80;
+// The share of the page a phone's sheet has when it rests (css/map-ui.css). Pulled up further it goes over the land.
+const PLACES_MAP_SHEET_RESTS = 0.5;
 // What the 2D map shows better than a few pins can: walks and trails are lines on the ground. (Water is pins there too.)
 const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails"]);
 // The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
@@ -65,7 +67,7 @@ const placesMap3d = {
   // The still picture of the forest, or of one town (`slug`), while it stands in for the 3D one: { el, of, slug, kind, src, going, and
   // where it is }. `up`: until when it is on its way up, on the clock of performance.now().
   still: null,
-  release: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, marks: null,
+  release: 0, size: "", measuredAt: 0, insets: { left: 0, top: 0, right: 0, bottom: 0 }, foot: 0, marks: null,
   // The markers the 2D map last painted: the engine clears its trees from over them.
   painted: [],
   // The raised town has the app's pins of the chosen places on it: since when they have been dropping on to it (0: they were
@@ -1055,10 +1057,20 @@ function placesMapMeasure() {
     right: Math.max(0, stage.width - (free.x + free.width) / dpr),
     bottom: Math.max(0, stage.height - (free.y + free.height) / dpr),
   };
-  const size = [stage.width, stage.height, insets.left, insets.top, insets.right, insets.bottom].map(Math.round).join();
+  let foot = insets.bottom;
+  // A phone's sheet that is pulled up past where it rests slides over the land, which stays as it is with the sheet at rest: there is no
+  // more to see of it in a strip, and it is there at once when the sheet comes down.
+  if (state.inspectorHeightPercent > PLACES_MAP_SHEET_RESTS * 100 && isBottomSheetLayout()) {
+    const under = stage.bottom - els.inspector.getBoundingClientRect().bottom;
+    foot = under + (stage.height * state.inspectorHeightPercent) / 100;
+    insets.top = aheadSafeTopPx();
+    insets.bottom = under + stage.height * PLACES_MAP_SHEET_RESTS;
+  }
+  const size = [stage.width, stage.height, insets.left, insets.top, insets.right, insets.bottom, foot].map(Math.round).join();
   if (size === s.size) return false;
   s.size = size;
   s.insets = insets;
+  s.foot = foot;
   placesMapMeasurePill();
   return true;
 }
@@ -1106,6 +1118,7 @@ function placesMapHost() {
     // The reader looks at a still picture: the map is made without a pause.
     waiting: () => placesMapStanding() && document.visibilityState === "visible",
     insets: () => placesMap3d.insets,
+    foot: () => placesMap3d.foot,
     pin: placesMapPin,
     // On the way into the 2D map there is nothing on the overlay until its pins come.
     onMoved: () => {
@@ -1620,8 +1633,8 @@ function placesMapWakeShare() {
 }
 // Clear of the sheet on a phone.
 function placesMapWakePlace() {
-  const { waking, insets } = placesMap3d;
-  if (waking) waking.pill.style.setProperty("--foot", `${insets.bottom}px`);
+  const { waking, foot } = placesMap3d;
+  if (waking) waking.pill.style.setProperty("--foot", `${foot}px`);
 }
 function placesMapAwake() {
   const s = placesMap3d;
