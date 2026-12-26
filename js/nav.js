@@ -5529,6 +5529,8 @@ function watchInspectorHeadingForStatus() {
   new MutationObserver(() => {
     const next = title.textContent.trim();
     announceInspectorStatus(next, 250, () => {
+      // Under the panel for a bus or a stop (js/transit.js) the screen is out of sight, and the status is the panel's.
+      if (window.Transit?.isOpen()) return true;
       if (next === spoken && loadingStatusShowing()) return true;
       spoken = next;
       return false;

@@ -1442,4 +1442,24 @@ test.describe("Bus stop departures board", () => {
     await expect(page.locator(".departures-empty")).toHaveCount(0);
     await shoot(page, page.locator(".departures-error"), "bus-stop-departures-lost.png");
   });
+
+  test("the keyboard stays on the same bus as the board counts down @desktop", async ({ page }) => {
+    const board = await openStop(page);
+    const row = page.locator('.departure-go[data-bus="LX2"]');
+    await row.focus();
+    board.answer = { ...BOARD, departures: [{ ...BOARD.departures[1], minutesAway: 8 }] };
+    await page.clock.fastForward(65000);
+    await expect(row).toContainText("8 min");
+    await expect(row).toBeFocused();
+  });
+
+  test("closing the bus panel gives the keyboard back to the departure it was opened from @desktop", async ({ page }) => {
+    await openStop(page);
+    const row = page.locator('.departure-go[data-bus="LX2"]');
+    await row.press("Enter");
+    await expect(page.locator(".transit-title")).toBeFocused();
+    await page.clock.fastForward(65000);
+    await page.locator(".transit-close").press("Enter");
+    await expect(row).toBeFocused();
+  });
 });

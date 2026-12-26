@@ -12312,7 +12312,15 @@ function keepDeparturesLive(section, place, type, first) {
   let failed = false;
   const draw = () => {
     const html = departuresBoardHtml(data, type, Date.now(), failed);
-    if (html !== drawn) section.innerHTML = drawn = html;
+    if (html === drawn) return;
+    // The keyboard stays on the same bus, or on the board once that has gone.
+    const held = section.contains?.(document.activeElement) ? document.activeElement.dataset : null;
+    section.innerHTML = drawn = html;
+    if (html.includes("departures-error") && typeof announceInspectorStatus === "function") announceInspectorStatus(DEPARTURES_LOST, 0);
+    if (!held) return;
+    const row = held.bus && section.querySelector(`[data-line="${held.line}"][data-bus="${held.bus}"]`);
+    if (!row) section.tabIndex = -1;
+    (row || section).focus({ preventScroll: true });
   };
   draw();
   // A bus of a route the 3D map follows opens its way, stops and times.
@@ -12320,7 +12328,7 @@ function keepDeparturesLive(section, place, type, first) {
     const button = event.target.closest("button[data-bus]");
     if (!button) return;
     const bus = { kind: "bus", line: button.dataset.line, id: button.dataset.bus };
-    window.Transit?.open(bus);
+    window.Transit?.open(bus, { trigger: button });
     placesMapPick(bus);
   });
   window.Transit?.countdown({

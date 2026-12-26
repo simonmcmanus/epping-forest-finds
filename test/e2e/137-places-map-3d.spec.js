@@ -8204,4 +8204,50 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(panel(page)).toContainText(unavailable);
     await expect(panel(page)).not.toContainText("no longer listed");
   });
+
+  test("the panel takes the keyboard to its heading, says that it has opened, and gives the keyboard back when closed @desktop", async ({ page }) => {
+    await openPanels(page, { answer: buses });
+    await placesList(page);
+    const opener = page.locator("#inspector .inspector-screen a").first();
+    await opener.focus();
+    await openStop(page);
+    await expect(panel(page).locator(".transit-title")).toBeFocused();
+    await expect(page.locator("#inspectorStatus")).toContainText("Colebrook Lane");
+    await panel(page).getByRole("button", { name: "Close" }).press("Enter");
+    await expect(opener).toBeFocused();
+  });
+
+  test("a change in the live times is said aloud @desktop", async ({ page }) => {
+    const tfl = await openPanels(page, { answer: buses, clock: true });
+    await tapped(page);
+    await expect(page.locator("#inspectorStatus")).toContainText("Live times shown");
+    tfl.answer = "fail";
+    await page.clock.fastForward(65000);
+    await page.clock.fastForward(600000);
+    await expect(page.locator("#inspectorStatus")).toContainText(unavailable);
+  });
+
+  test("following a row, and going back, leaves the keyboard on the new heading and not on another row @desktop", async ({ page }) => {
+    await openPanels(page, { answer: buses });
+    await stopsOnLand(page);
+    await tapped(page);
+    await panel(page).locator(".departure-go", { hasText: "Colebrook Lane" }).press("Enter");
+    await expect(panel(page).locator(".transit-title")).toHaveText("Colebrook Lane");
+    await expect(panel(page).locator(".transit-title")).toBeFocused();
+    await panel(page).getByRole("button", { name: "Back" }).press("Enter");
+    await expect(panel(page).locator(".transit-title")).toBeFocused();
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 20");
+  });
+
+  test("new times keep the keyboard on the same bus, though the rows above it have gone @desktop", async ({ page }) => {
+    const due = (vehicle, seconds) => tflArrivals(vehicle, "20", [["150042005010", "Colebrook Lane", seconds]], { destinationName: "Debden" });
+    const tfl = await openPanels(page, { answer: () => [...due("LX1", 60), ...due("LX2", 500), ...due("LX3", 900)], clock: true });
+    await openStop(page);
+    const row = panel(page).locator('.departure-go[data-key="20:LX2"]');
+    await row.focus();
+    tfl.answer = () => [...due("LX2", 400), ...due("LX3", 800)];
+    await page.clock.fastForward(65000);
+    await expect(panel(page).locator(".departure-go")).toHaveCount(2);
+    await expect(row).toBeFocused();
+  });
 });

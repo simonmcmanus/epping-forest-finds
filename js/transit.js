@@ -183,9 +183,9 @@
   };
 
   const time = (row) => `<span class="departure-time${row.due ? " due" : ""}">${escape(row.time)}</span>`;
-  // A row that leads somewhere is a button across the whole of it.
-  const item = (inside, { go = null, passed = false } = {}) =>
-    `<li class="departure-item${go === null ? "" : " has-go"}${passed ? " is-passed" : ""}">${go === null ? inside : `<button class="departure-go" type="button" data-row="${go}">${inside}<span class="town-row-chevron" aria-hidden="true">›</span></button>`}</li>`;
+  // A row that leads somewhere is a button across the whole of it. `key` is which one it is, whatever place it has in the list.
+  const item = (inside, { go = null, passed = false, key = "" } = {}) =>
+    `<li class="departure-item${go === null ? "" : " has-go"}${passed ? " is-passed" : ""}">${go === null ? inside : `<button class="departure-go" type="button" data-row="${go}" data-key="${escape(key)}">${inside}<span class="town-row-chevron" aria-hidden="true">›</span></button>`}</li>`;
 
   const LOADING = "Loading live times…";
   const LOST = "Live times are not available right now.";
@@ -205,9 +205,9 @@
     const gone = kind === "bus" && !view.listed ? `<p class="departures-empty">${NONE.bus}</p>` : "";
     const rows = view.rows.map((row, i) => {
       if (kind === "stop") {
-        return item(`<span class="departure-line">${escape(row.label)}</span><span class="departure-direction">${escape(row.to)}</span>${time(row)}`, { go: i });
+        return item(`<span class="departure-line">${escape(row.label)}</span><span class="departure-direction">${escape(row.to)}</span>${time(row)}`, { go: i, key: `${row.line}:${row.id}` });
       }
-      return item(`<span class="departure-direction">${escape(row.name)}</span>${time(row)}`, { go: kind === "bus" && row.town ? i : null, passed: row.passed });
+      return item(`<span class="departure-direction">${escape(row.name)}</span>${time(row)}`, { go: kind === "bus" && row.town ? i : null, passed: row.passed, key: row.stop });
     }).join("");
     const heading = kind === "bus" ? "Stops" : kind === "stop" ? "Buses due" : "Next stations";
     return `${gone}<h3 class="detail-section-heading departures-heading">${heading}</h3>
@@ -227,25 +227,37 @@
     return view;
   }
 
+  // Said by the screen's one live region (app.html #inspectorStatus), each time it becomes something else.
+  let said = "";
+  function say(text) {
+    const status = root.document.getElementById("inspectorStatus");
+    if (status && (text || status.textContent === said)) status.textContent = text;
+    said = text;
+  }
+
   let shown = null;
   function draw() {
     const what = current();
     if (!what) return;
     shown = viewOf(what);
+    const line = `${shown.title}: ${without(what.kind, shown) || "Live times shown."}`;
+    if (line !== said) say(line);
     const icon = what.kind === "train" ? "underground" : "bus";
     const html = `<div class="inspector-title-section panel-header">
         <span class="inspector-title-emoji" aria-hidden="true">${root.appIconHtml ? root.appIconHtml(icon) : ""}</span>
-        <div class="inspector-title-copy"><h2 class="transit-title">${escape(shown.title)}</h2><p class="type">${escape(shown.sub)}</p></div>
+        <div class="inspector-title-copy"><h2 class="transit-title" tabindex="-1">${escape(shown.title)}</h2><p class="type">${escape(shown.sub)}</p></div>
         <span class="inspector-header-action"><button class="button button-ghost button-small transit-close" type="button">${views.length > 1 ? "Back" : "Close"}</button></span>
       </div>
       <div class="inspector-body"><div class="departures-section transit-board">${bodyHtml(what.kind, shown)}</div></div>`;
     // Only when it says something new: a button under a finger is left where it is.
     if (html === drawnHtml) return;
     drawnHtml = html;
-    const held = panel.contains(root.document.activeElement) ? root.document.activeElement.closest("button") : null;
-    const focus = held && (held.dataset.row !== undefined ? `[data-row="${held.dataset.row}"]` : ".transit-close");
+    // The keyboard stays on the same row, wherever that is now, or goes to the heading once it has left the list.
+    const held = panel.contains(root.document.activeElement) ? root.document.activeElement : null;
+    const key = held?.dataset.key;
+    const same = key ? `[data-key="${key}"]` : held?.classList.contains("transit-close") ? ".transit-close" : "";
     panel.innerHTML = html;
-    if (focus) panel.querySelector(focus)?.focus({ preventScroll: true });
+    if (held) (same && panel.querySelector(same) || panel.querySelector(".transit-title"))?.focus({ preventScroll: true });
   }
 
   function press(event) {
@@ -281,29 +293,57 @@
     draw();
     scroller.scrollTop = 0;
   }
-  // Shows a bus, a stop or a train. `from`: it was reached from the panel, which leads back there.
-  function open(what, { from = false } = {}) {
+  // A new view is read from its heading.
+  const lead = () => panel.querySelector(".transit-title")?.focus({ preventScroll: true });
+
+  // What the panel was opened from: the keyboard goes back to it, or to the screen's heading where there was nothing to go back to.
+  let opener = null;
+  function giveBack() {
+    const document = root.document;
+    let to = opener?.isConnected ? opener : null;
+    // A departures board is drawn again as it counts down: the same bus is found on it.
+    if (!to && opener?.dataset.bus) to = document.querySelector(`[data-line="${opener.dataset.line}"][data-bus="${opener.dataset.bus}"]`);
+    if (!to) {
+      to = document.getElementById("inspectorTitle");
+      to?.setAttribute("tabindex", "-1");
+    }
+    to?.focus({ preventScroll: true });
+  }
+
+  // Shows a bus, a stop or a train. `from`: it was reached from the panel, which leads back there. `trigger`: the button
+  // that asked for it.
+  function open(what, { from = false, trigger = null } = {}) {
     if (!host) return;
     if (same(current(), what)) return;
     const was = isOpen();
+    if (!was) {
+      const active = root.document.activeElement;
+      opener = trigger || (active && active !== root.document.body ? active : null);
+    }
     views = from ? [...views, what] : [what];
     show();
     if (!was) stopTicking = countdown({ draw: () => { if (host.gone()) close(); else draw(); }, alive: isOpen });
     host.changed();
+    lead();
   }
   function back() {
     if (views.length < 2) { close(); return; }
     views.pop();
     show();
+    lead();
     if (current().kind === "bus") host.pick(current());
   }
   function close() {
     if (!isOpen()) return;
     views = [];
     stopTicking();
+    // Only a keyboard that was in the panel is moved: one that has gone elsewhere stays there.
+    const held = panel.contains(root.document.activeElement);
     panel.remove();
     element().classList.remove("is-transit");
+    say("");
     host.changed();
+    if (held) giveBack();
   }
 
   const api = {
