@@ -382,7 +382,8 @@ test("a bus that a new answer no longer lists fades away over a second or two", 
   const { route, stop } = await onward(40);
   const answer = [{ id: "LX1", line: route.line, stop: stop.stop, seconds: 30, way: route.way }];
   fleet.steer(answer);
-  const [{ middle }] = frame();
+  frame();
+  const [{ middle }] = run(2);
   fleet.steer([]);
   const [fading] = run(0.7);
   assert.ok(fading, "it blinked out");
@@ -395,6 +396,42 @@ test("a bus that a new answer no longer lists fades away over a second or two", 
   run(0.7);
   fleet.steer(answer);
   assert.equal(run(2)[0].middle, middle);
+});
+
+test("buses spring up from the road one shortly after the other as they come onto the map, with a bounce, and not again while they are in view", async (t) => {
+  const { fleet } = await drawing(t);
+  const { route, stop } = await onward(40);
+  const frame = (seen) => { fleet.place(1, () => 1, 1, 1, 10, [], () => seen); return fleet.running.map((b) => b.middle); };
+  const film = (seconds, seen) => Array.from({ length: seconds * 50 }, () => { fleet.drive(0.02); return frame(seen); });
+  const answer = [0, 1].map((i) => ({ id: `LX${i}`, line: route.line, stop: stop.stop, seconds: 5 + i * 5, way: route.way }));
+  fleet.steer(answer);
+  assert.deepEqual(film(1, false).at(-1), [0, 0], "not before they are in view");
+  frame(true);
+  const both = film(3, true);
+  const [one, two] = [both.map((all) => all[0]), both.map((all) => all[1])];
+  const full = one.at(-1);
+  for (const bus of [one, two]) {
+    assert.ok(bus[0] < full * 0.1 && bus.at(-1) === full, "from nothing to all of it");
+    assert.ok(Math.max(...bus) > full * 1.15 && Math.min(...bus.slice(bus.indexOf(Math.max(...bus)))) < full * 0.97, "over its size and back under it");
+  }
+  const up = (bus) => bus.findIndex((v) => v > full / 2);
+  assert.ok(up(two) - up(one) >= 4, `one after the other: ${up(one)}, ${up(two)}`);
+  // The next answer, and a camera that moves a little, leave them as they are.
+  fleet.steer(answer);
+  assert.ok([...film(0.5, null), ...film(0.5, true)].flat().every((v) => v === full));
+  film(0.1, false);
+  assert.ok(film(0.02, true).flat().every((v) => v < full * 0.1), "up again once they have been out of view");
+});
+
+test("with reduced motion a bus is there at once, as large as it will be", async (t) => {
+  const { fleet, frame } = await drawing(t);
+  const { route, stop } = await onward(40);
+  globalThis.matchMedia = () => ({ matches: true });
+  t.after(() => delete globalThis.matchMedia);
+  fleet.steer([{ id: "LX1", line: route.line, stop: stop.stop, seconds: 30, way: route.way }]);
+  const [{ middle }] = frame();
+  assert.ok(middle > 0);
+  assert.equal(frame()[0].middle, middle);
 });
 
 test("with reduced motion a bus that TfL drops is gone at once", async (t) => {
