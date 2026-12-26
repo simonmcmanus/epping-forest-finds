@@ -812,6 +812,25 @@ test("the forest is framed again round a panel made small, though the 2D map und
   assert.equal(app.calls.some(([name]) => name === "resize"), true);
 });
 
+test("while a finger moves the map the panel is not measured, unless it has changed its size, and it is again once the finger is up", async () => {
+  const app = harness();
+  await app.show("/places/");
+  assert.equal(app.host().insets().bottom, 400);
+  app.run("placesMap3d.fingers.add(1)");
+  app.context.panel = 60;
+  app.run("placesMap3d.measuredAt = -Infinity");
+  await app.settle();
+  assert.equal(app.host().insets().bottom, 400, "a move of the map lays nothing out");
+  // The browser has said that the panel is another size (the ResizeObserver).
+  app.run("placesMap3d.measuredAt = 0");
+  await app.settle();
+  assert.equal(app.host().insets().bottom, 60);
+  app.context.panel = 300;
+  app.run("placesMap3d.fingers.clear(); placesMap3d.measuredAt = -Infinity");
+  await app.settle();
+  assert.equal(app.host().insets().bottom, 300);
+});
+
 test("a tap on a town opens its page with one haptic tick and the move in, and the town stays the 3D map's", async () => {
   const app = harness();
   await app.show("/places/");
