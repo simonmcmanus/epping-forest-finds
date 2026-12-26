@@ -476,3 +476,22 @@ test("the reader is the same blue in the engine's own colours as in the app's to
   const [light, dark] = css.split(':root[data-theme="dark"] {').map((part) => /--you-blue-rgb: ([\d, ]+);/.exec(part)[1]);
   assert.deepEqual(YOU_BLUE, { day: light, night: dark });
 });
+
+test("once the view has snapped to where it was going, it sets off again from standing still", async () => {
+  const { guide } = await import("../places-map/src/guide.js");
+  const near = scene(2, 0);
+  const far = scene(9, 0);
+  const at = (points, more) => () => ({ points, yaw: 0, ...more });
+  // How the view goes on from `near` to a place a little off it, after `before`.
+  const onward = (before) => {
+    const one = guide();
+    steps(one, 1, at(near));
+    before(one);
+    return steps(one, 3, at(scene(3, 0))).map((v) => [v.far, v.x, v.y].map((n) => n.toFixed(6)));
+  };
+  const rest = onward(() => {});
+  const moving = (one) => steps(one, 20, at(far));
+  assert.deepEqual(onward((one) => { moving(one); steps(one, 1, at(near, { calm: true })); }), rest, "calm");
+  assert.deepEqual(onward((one) => { moving(one); steps(one, 1, at(near)); one.land(); }), rest, "landed");
+  assert.deepEqual(onward((one) => { moving(one); one.forget(); steps(one, 1, at(near)); }), rest, "forgotten");
+});

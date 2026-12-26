@@ -165,8 +165,10 @@ export function guide() {
     fitted = { by, all, best: fit(all, lens, live && !wide) };
     return fitted;
   }
+  const still = () => (speed = { far: 0, x: 0, y: 0 });
   const forget = () => {
     now = goal = stood = null;
+    still();
     round = false;
     walks = pull = 0;
     known = '';
@@ -174,7 +176,10 @@ export function guide() {
   return {
     forget,
     /* it is where it is going at once: the camera is on its way there itself */
-    land: () => void (now = goal && { ...goal }),
+    land: () => {
+      now = goal && { ...goal };
+      still();
+    },
     /* how it stands now: { far, x, y }, the camera's way to the land and where 0, 0 is on the screen. `points`: [x, z, up] of everything
        from there, `at` where that is, `live`: `yaw` is the reader's own heading, `wide`: over the whole forest, and `calm` no movement but that */
     step(dt, { points, at, yaw, live, wide = false, lens, calm }) {
@@ -196,6 +201,7 @@ export function guide() {
       known = size;
       if (!now || calm) {
         now = { ...goal };
+        still();
         return now;
       }
       const rate = RATE[goal.far > now.far * 1.001 || pull ? 1 : 0];
@@ -204,7 +210,7 @@ export function guide() {
       const left = { far: Math.log(now.far / goal.far), x: now.x - goal.x, y: now.y - goal.y };
       if (Math.abs(left.far) < 4e-4 && Math.hypot(left.x, left.y) < 0.15) {
         now = { ...goal };
-        speed = { far: 0, x: 0, y: 0 };
+        still();
         return now;
       }
       for (const k of PARTS) {
