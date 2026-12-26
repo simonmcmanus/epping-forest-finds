@@ -399,7 +399,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       asked = 0;
     },
     /* `dist`: how far off the camera is. True while something of it is on its way */
-    step(dt, there, dist, calm) {
+    step(dt, there, dist, calm, halted = false) {
       const t = calm ? 99 : dt;
       asked += t;
       if (now) now.on = Math.max(0, Math.min(1, now.on + ((now.id === want ? 1 : -1) * t) / GOING));
@@ -422,7 +422,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       u.head.value = drawn * long;
       u.going.value = 1 - smooth(ends, ends + 0.4, age);
       u.unit.value = dist * px * (phone() ? SLIM : 1);
-      if (!calm) u.now.value += dt;
+      if (!calm && !halted) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);
       return stand(t, there, px) || now.id !== want || now.on < 1 || age < ends + TOLD;
     },

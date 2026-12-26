@@ -529,9 +529,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     async streets(slugs) {
       for (const slug of slugs) if (ready() && !up() && !dead) await detail(slug).catch(() => {});
     },
-    /* true while something of its own is on its way. `there`: how much of it there is to be, `dist`: how far off the camera is */
-    step(dt, there, dist) {
-      now += dt;
+    /* true while something of its own is on its way. `there`: how much of it there is to be, `dist`: how far off the camera is, `halted`: nothing goes on by itself */
+    step(dt, there, dist, halted = false) {
+      if (!halted) now += dt;
       awake(dt);
       if (looking && looking.mix.slice(0, 2).some(([o]) => o.tagged) && view.oakTall() !== aimedAt) {
         reframe();
@@ -539,7 +539,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       }
       const tagged = pulse(dt);
       const flagged = flagging(dt, there);
-      const walked = strolls.step(dt, there, dist, calm());
+      const walked = strolls.step(dt, there, dist, calm(), halted);
       trees();
       return tagged || flagged || walked || !!waking;
     },

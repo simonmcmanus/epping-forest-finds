@@ -25,6 +25,8 @@ export const STORY = Object.keys(storyApi({}, () => {}));
    something moves. A phone that cannot keep up steps down one, between moves, and stays there while the page is open */
 /* How long it is off the screen before its canvases and its large pictures go, in ms */
 const SLIM = 15000;
+/* While the homepage has it out of view, or has stopped what moves by itself, it looks this often whether that is over, in ms */
+const LOOKS = 100;
 const FINE = [{ dpr: 2 }, { dpr: 1.5 }, { dpr: 1.25 }, { dpr: 1.25, plain: true }];
 let fine = 0;
 
@@ -114,17 +116,44 @@ export async function create(given) {
   let slimming = 0;
   function slim() {
     clearTimeout(slimming);
-    if (dead || slender || map.visible) return;
+    if (dead || slender || (map.visible && !unseen())) return;
     map.release();
     slender = true;
+    /* or what is left of it would be stretched over the stage until it is drawn again */
+    canvas.style.visibility = over.style.visibility = 'hidden';
     R.setSize(1, 1, false);
     over.width = over.height = 1;
+  }
+  /* The homepage's forest is up all the while, also when the reader has scrolled past it (`host.unseen`): then nothing is drawn and no time goes by */
+  const unseen = () => !!host.unseen?.();
+  let away = false;
+  function leave() {
+    last = 0;
+    if (!away) {
+      away = true;
+      clearTimeout(slimming);
+      slimming = setTimeout(slim, SLIM);
+    }
+    again(LOOKS);
+  }
+  /* whole again in the first frame, whatever has changed meanwhile */
+  function back(t) {
+    away = false;
+    clearTimeout(slimming);
+    if (slender) {
+      measure();
+      map.back();
+    }
+    canvas.style.visibility = over.style.visibility = '';
+    if (draw(t)) next(0);
   }
   function tick(t) {
     frame = 0;
     const follows = chained;
     chained = false;
     if (dead) return;
+    if (unseen()) return leave();
+    if (away) return back(t);
     const gap = map.gap();
     const found = fine < FINE.length - 1 ? quality(t, gap === 0, follows) : '';
     if (found === 'empty') return next(0);
@@ -135,6 +164,7 @@ export async function create(given) {
       measure();
     } else if (gap === null) {
       last = 0;
+      if (host.stopped?.()) again(LOOKS);
       return;
     } else if (last && t - last < gap - 4) return next(gap - (t - last));
     if (draw(t)) next(map.gap() ?? 0);
@@ -160,7 +190,7 @@ export async function create(given) {
   }
   function run() {
     if (dead || !map.visible) return;
-    canvas.style.visibility = over.style.visibility = '';
+    if (!slender) canvas.style.visibility = over.style.visibility = '';
     if (timer) {
       clearTimeout(timer);
       timer = 0;
@@ -179,6 +209,7 @@ export async function create(given) {
   /* drawn at once, in the same frame as whatever changed: a first picture, or the app's own map moving under this one */
   const now = () => {
     if (dead || !map.visible) return;
+    if (away || unseen()) return run();
     canvas.style.visibility = over.style.visibility = '';
     draw(Math.max(last, performance.now()));
     run();

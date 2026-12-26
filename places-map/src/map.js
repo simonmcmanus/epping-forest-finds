@@ -40,6 +40,7 @@ const COW_TALL = 2.35;
    it has been left alone for a while */
 const REST = 33;
 const QUIET = 100;
+const SETTLED = 1500;
 const QUIET_AFTER = 4000;
 /* with no more than this many pixels of it showing, it stands still */
 const STRIP = 40;
@@ -843,7 +844,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const serves = (o, at, scale) => !!o.at && o.scale > scale * 0.9 && within(at, o.at) && o.plans === plans() && o.rim === !!up;
   /* the towns whose streets are known */
   const plans = () => W.towns.filter((t) => t.fine).map((t) => t.i).join();
-  const looking = () => shown === 1 && !dive.on && !!kit;
+  const looking = () => shown === 1 && !dive.on && !!kit && !host.unseen?.();
   function drop(o) {
     if (!o.at) return;
     o.map.value.dispose();
@@ -1559,6 +1560,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let one = null;
   let now = 0;
   let wind = 0;
+  /* the homepage's reader has stopped all that moves by itself: it stands where it is, and goes on from there */
+  let halted = false;
   let finished = null;
   /* 0 hidden, 1 shown, heading for `shown` */
   let fade = 0;
@@ -1751,7 +1754,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (links.position.y !== down) land.stale = true;
     links.position.y = down;
     show(links, there > 0.01 && bridge.stand > 0);
-    if (!calm() && !tale.asleep && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
+    if (!calm() && !tale.asleep && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt, halted);
     const slim = tale.rails(slimOf(ppu));
     fleet.place(() => plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, tale.train(stature.train(ppu, far, framed)));
     rails.narrow(slim, stature.mapped(ppu, far, framed));
@@ -1783,7 +1786,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(h.shade, on);
       if (!on) continue;
       if (calm()) h.life.draw(tale.loose(real));
-      else h.life.step(dt, view.yaw, tale.loose(real));
+      else h.life.step(halted ? 0 : dt, view.yaw, tale.loose(real));
       h.dx = (h.c[0] - h.q[0]) * e;
       h.dy = (h.c[1] - h.q[1]) * e;
       h.scale = scale;
@@ -2259,7 +2262,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function step(real) {
     const dt = real * S.speed;
     now += dt * 1000;
-    wind += dt;
+    halted = !!host.stopped?.();
+    if (!halted) wind += dt;
     stir = 0;
     if (after && !dive.on) onward();
     if (growth) grow(real);
@@ -2303,7 +2307,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     } else opacity(over, 0);
     graze(dt, k);
     aim(cam, view, off);
-    if (whole && tale.step(dt, veil * (dive.on ? 1 - dive.gone : 1) * (up ? 1 - alone : 1), view.dist)) stir = Math.max(stir, 0.03);
+    if (whole && tale.step(dt, veil * (dive.on ? 1 - dive.gone : 1) * (up ? 1 - alone : 1), view.dist, halted)) stir = Math.max(stir, 0.03);
     regrass(dt);
     const { share } = land.sharp;
     const finer = (q) => {
@@ -2390,6 +2394,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || [near, fore].some((o) => o.at && o.come.value < 1)));
     /* with no movement wanted, only until everything is in its place */
     if (calm()) return settling || !rested || !!told || (!dive.clear && kit.label.lively) ? REST : null;
+    /* stopped, no longer than what was on its way takes to get there */
+    if (host.stopped?.() && !settling && rested > SETTLED) return null;
     return dive.clear && !settling && !one && performance.now() - touched > QUIET_AFTER ? QUIET : REST;
   }
   let seenAt = '';
@@ -2862,6 +2868,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     get visible() {
       return shown > 0 || fade > 0;
+    },
+    /* in view again after `release` */
+    back() {
+      attended = '';
+      refine();
+      changed();
     },
     get moving() {
       return (shown > 0 || fade > 0) && moving();
