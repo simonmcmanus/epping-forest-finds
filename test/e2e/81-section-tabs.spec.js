@@ -28,16 +28,24 @@ const PAGES = [
 ];
 
 test.describe("the shared Nearby, Places and Walks tabs", () => {
-  for (const one of PAGES) {
-    test(`${one.name} shows its tabs in order (Nearby, Places, Walks on the forest; About, Nearby, Walks on a town), with the current one marked`, async ({ page }) => {
-      await open(page, one.path);
-      await expect(strip(page).getByRole("link")).toHaveText(one.path === "/places/" || one.path === "/walks" ? ["Nearby", "Places", "Walks"] : ["About", "Nearby", "Walks"]);
-      await expect(strip(page).locator("[aria-current='page']")).toHaveText(one.current);
-      await expect(strip(page).locator(".is-on")).toHaveText(one.current);
-      expect(await strip(page).getByRole("link").evaluateAll((links) => links.map((a) => a.getAttribute("href")))).toEqual(one.hrefs);
-      await expect(page.locator("#inspectorBody .town-tabs")).toHaveCount(1);
-    });
-  }
+  // One app start: each page after the first is reached inside the running app.
+  test("each forest and town page shows its tabs in order, with the current one marked", async ({ page }) => {
+    await open(page, PAGES[0].path);
+    for (const [index, one] of PAGES.entries()) {
+      await test.step(`${one.name} shows its tabs in order (Nearby, Places, Walks on the forest; About, Nearby, Walks on a town), with the current one marked`, async () => {
+        if (index > 0) {
+          await page.evaluate((next) => navigateInApp(next), one.path);
+          await page.waitForFunction((next) => location.pathname === next, one.path);
+          await waitForUiToSettle(page);
+        }
+        await expect(strip(page).getByRole("link")).toHaveText(one.path === "/places/" || one.path === "/walks" ? ["Nearby", "Places", "Walks"] : ["About", "Nearby", "Walks"]);
+        await expect(strip(page).locator("[aria-current='page']")).toHaveText(one.current);
+        await expect(strip(page).locator(".is-on")).toHaveText(one.current);
+        expect(await strip(page).getByRole("link").evaluateAll((links) => links.map((a) => a.getAttribute("href")))).toEqual(one.hrefs);
+        await expect(page.locator("#inspectorBody .town-tabs")).toHaveCount(1);
+      });
+    }
+  });
 
   test("the About tab on a town goes to the town's own page; on the forest page it goes to /places/", async ({ page }) => {
     await open(page, "/places/loughton/nearby/");
@@ -69,11 +77,15 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
     });
 
     const FOREST = { "/places/": "Places", "/nearby": "Nearby", "/walks": "Walks" };
-    for (const [from, fromLabel] of Object.entries(FOREST)) {
-      for (const [, toLabel] of Object.entries(FOREST).filter(([, label]) => label !== fromLabel)) {
-        test(`tapping ${toLabel} on the forest ${fromLabel} page slides only the content: no ghost screen, header and strip stay still`, async ({ page }) => {
-          await page.setViewportSize({ width: 390, height: 844 });
-          await open(page, from);
+    // Each tap starts on the page the last one landed on, so one app start covers all six moves.
+    test("tapping between the forest tabs slides only the content, whichever two tabs: no ghost screen, header and strip stay still", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page, "/places/");
+      let fromLabel = "Places";
+      for (const toLabel of ["Nearby", "Walks", "Places", "Walks", "Nearby", "Places"]) {
+        await test.step(`tapping ${toLabel} on the forest ${fromLabel} page slides only the content: no ghost screen, header and strip stay still`, async () => {
+          await waitForUiToSettle(page);
+          await expect(strip(page).locator("[aria-current='page']")).toHaveText(fromLabel);
           await record(page);
           await strip(page).getByRole("link", { name: toLabel }).click();
           await expect(strip(page).locator("[aria-current='page']")).toHaveText(toLabel);
@@ -85,8 +97,9 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
           expect(rec.targets.filter((t) => t.screen), "the screen itself never slides").toHaveLength(0);
           expect(rec.targets.filter((t) => t.content).length, "the content under the strip slides").toBeGreaterThan(0);
         });
+        fromLabel = toLabel;
       }
-    }
+    });
 
     test("leaving a town for the forest pages is a change of place, so the whole screen still slides", async ({ page }) => {
       // The town's Back arrow lands on the forest's own pages (today /nearby, not /places/), which have a different strip.
@@ -145,21 +158,21 @@ test.describe("the shared Nearby, Places and Walks tabs", () => {
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
   });
 
-  test("the bar is not pinned: it scrolls off the top with the list", async ({ page }) => {
+  test("the tab bar scrolls off with the list and the filter rail stays pinned below the grab area", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/nearby/");
-    const gap = () => page.evaluate(() => document.querySelector("#inspectorBody .town-tab").getBoundingClientRect().bottom - document.querySelector(".inspector-scroll").getBoundingClientRect().top);
-    expect(await gap(), "the bar is in view at rest").toBeGreaterThan(0);
-    await page.evaluate(() => { const s = document.querySelector(".inspector-scroll"); s.scrollTop = s.scrollHeight; });
-    await expect.poll(gap, "the bar has scrolled away").toBeLessThan(0);
+    await test.step("the bar is not pinned: it scrolls off the top with the list", async () => {
+      const gap = () => page.evaluate(() => document.querySelector("#inspectorBody .town-tab").getBoundingClientRect().bottom - document.querySelector(".inspector-scroll").getBoundingClientRect().top);
+      expect(await gap(), "the bar is in view at rest").toBeGreaterThan(0);
+      await page.evaluate(() => { const s = document.querySelector(".inspector-scroll"); s.scrollTop = s.scrollHeight; });
+      await expect.poll(gap, "the bar has scrolled away").toBeLessThan(0);
+    });
+    await test.step("the filter rail stays pinned under the grab area once the bar has scrolled away", async () => {
+      await page.evaluate(() => { const s = document.querySelector(".inspector-scroll"); s.scrollTop = s.scrollHeight; });
+      await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top - document.querySelector(".inspector-scroll").getBoundingClientRect().top)).toBeLessThan(40);
+    });
   });
 
-  test("the filter rail stays pinned under the grab area once the bar has scrolled away", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "/places/loughton/nearby/");
-    await page.evaluate(() => { const s = document.querySelector(".inspector-scroll"); s.scrollTop = s.scrollHeight; });
-    await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top - document.querySelector(".inspector-scroll").getBoundingClientRect().top)).toBeLessThan(40);
-  });
 });
 
 test.describe("tab strip screen states", () => {

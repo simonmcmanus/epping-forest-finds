@@ -35,7 +35,7 @@ test("a place page's 'No walking route' chip never wraps onto a second line befo
     requestAnimationFrame(tick);
   });
   await page.evaluate((hash) => { location.hash = `place=${hash}`; }, key);
-  await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+  await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
   await expect(page.locator('#inspectorBody [data-live-field="distance"]').first()).toContainText("No walking route");
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
   // And it stays on that line once settled.

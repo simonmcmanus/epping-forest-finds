@@ -566,7 +566,7 @@ test.describe("Free-panned map snapshot", () => {
     }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && selectedCompassTarget());
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
     await expect(page.locator('[data-live-field="distance"]').first()).toContainText("No walking route");
     await waitForUiToSettle(page);
     await settle(page);

@@ -81,7 +81,7 @@ async function runInApp(page, { platform }) {
   }, [platform, HERE]);
 }
 
-async function openNearby(page, { shim = true, platform = "ios", community = true, filters = null, local = null, badgeCards = false, cows = null, answered = null } = {}) {
+async function openNearby(page, { shim = true, platform = "ios", community = true, filters = null, local = null, badgeCards = false, cows = null, answered = null, path = "/nearby" } = {}) {
   // The helpers otherwise treat every badge as already celebrated, which would keep the card shut.
   if (badgeCards) await page.addInitScript(() => { window.__ffBadgeMomentOn = true; });
   await skipOnboarding(page);
@@ -96,7 +96,7 @@ async function openNearby(page, { shim = true, platform = "ios", community = tru
     if (filters) localStorage.setItem(filterKey, JSON.stringify({ filters, expandedGroups: [], version: 2 }));
     if (local) localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
   }, [FILTER_KEY, filters, local, answered]);
-  await gotoAndWaitForMap(page, "/nearby");
+  await gotoAndWaitForMap(page, path);
   await page.waitForFunction(() => state.dataLoaded && hasRealLocation() && state.trees.length > 0);
 }
 
@@ -284,6 +284,24 @@ test.describe("nearby trees on the iPhone lock screen", () => {
       await expect(page.locator("#inspectorBody")).toContainText(place.name.replace(/ station$/, ""));
     });
   }
+
+  test("a walk opened by its link is not covered by the question while the walk is still loading", async ({ page }) => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/walks*.json*", async (route) => { await held; await route.fallback(); });
+    await openNearby(page, { path: "/walks/save-the-forest" });
+    // Everything else the question waits for is in place; only the walk itself is still on its way.
+    await page.waitForFunction(() => nearbyLockAvailable());
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toBeHidden();
+    release();
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toBeHidden();
+    // Still unanswered, so it is asked once Nearby is the reader's screen.
+    await page.locator("#nearbyToggle").click();
+    await expect(sheet(page)).toBeVisible();
+  });
 
   test("the question waits while a new badge card is open", async ({ page }) => {
     // Held back until the badge card is up.
