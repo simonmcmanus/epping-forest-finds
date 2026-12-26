@@ -2459,6 +2459,9 @@ function restoreNearbyAnchorFromHistory(direction = null) {
       // route as applied -- the screen was cleared above, the one change left to make.
       state.selectionCluster = null;
       state.clusterExpanded = cluster;
+      // What the way back says and does, also after a reload.
+      state.clusterInner = Boolean(snapshot.cluster.inner);
+      state.clusterTown = snapshot.cluster.town ? loadedTownBySlug(snapshot.cluster.town) || null : null;
       // The stored radii are clamped into the range a radius can take; a pre-radius that is not a number
       // is treated as absent, leaving whatever the app already holds.
       state.walkingDistanceMinutes = clampedWalkingRadius(snapshot.cluster.radius);
@@ -2580,6 +2583,8 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   // Stashed only on the way *into* the exact-membership view, not on every nested drill-down
   // into a sub-cluster -- otherwise leaving a two-level drill-down would only undo the inner
   // tap's own radius change, not the original one from before either tap.
+  // A group opened from inside another goes back to that one, not to the town.
+  state.clusterInner = Boolean(state.clusterExpanded);
   if (!state.clusterExpanded) {
     state.preClusterWalkingDistanceMinutes = state.walkingDistanceMinutes;
     // The town the group was opened from, if any: the way back names it.
@@ -2639,10 +2644,11 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   return true;
 }
 
-// The anchor bar's button. From a group opened on a town it goes back to the list and the town the group was opened from.
+// The anchor bar's button. From a group opened on a town it goes back one step: to the group it was opened from, or to the
+// list and the town the first group was opened from.
 function resetNearbyAnchor() {
   if (state.clusterExpanded && state.clusterTown && canGoBackInApp()) {
-    if (placesMapGroup()) placesMap3d.map.home();
+    if (!state.clusterInner && placesMapGroup()) placesMap3d.map.home();
     navigateBack();
     return;
   }
@@ -2742,7 +2748,7 @@ function updateNearbyAnchorBar() {
     const townFrame = state.clusterExpanded && state.clusterTown ? { town: state.clusterTown } : typeof townFrameScope === "function" ? townFrameScope() : null;
     resetButton.hidden = !townFrame && isFarFromForest();
     const resetLabel = resetButton.querySelector(".nearby-anchor-reset-label");
-    if (resetLabel) resetLabel.textContent = townFrame ? `Back to ${townFrame.town.name}` : hasRealLocation() ? "Use my location" : "Back to High Beach";
+    if (resetLabel) resetLabel.textContent = townFrame ? (state.clusterExpanded && state.clusterInner ? "Back" : `Back to ${townFrame.town.name}`) : hasRealLocation() ? "Use my location" : "Back to High Beach";
   }
   // A group that opens or closes takes the map's own "back" pill with it, or brings it.
   if (typeof syncWalkBackButton === "function") syncWalkBackButton();
