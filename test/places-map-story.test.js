@@ -591,11 +591,11 @@ test("the walk from Loughton sets out from Lopping Hall, whose painting stands c
 
 test("a round has one pin and one name at the station that it begins and ends at", async (t) => {
   const { list, stroll, after, drawn, go } = await strolling(t, SCREENS[0]);
-  go(1);
-  stroll(1);
+  go(2);
+  stroll(2);
   after(TOLD);
   const { marks, names } = drawn();
-  assert.equal(list[1].stops.filter((s) => s[2] === "Loughton station").length, 2);
+  assert.equal(list[2].stops.filter((s) => s[2] === "Loughton station").length, 2);
   assert.equal(marks.length, 1 + 6, "the badge, the station and the five pubs");
   assert.ok(names["Loughton pub trail"]);
 });

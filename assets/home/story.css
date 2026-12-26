@@ -492,12 +492,38 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 @keyframes stop-reached { 45% { transform: scale(1.24); } 75% { transform: scale(.98); } }
 /* where nothing moves the list has what there is to tell of each stop with its name, if the screen has the room, and on Loughton's card the map has the names */
 @media screen and (prefers-reduced-motion: reduce) and (min-height: 700px) {
+  .story-3d.story-js .story:not(.is-plain) [data-stop="walks"] .walk-list ol { gap: var(--space-1); font-size: .92rem; }
+  .story-3d.story-js .story:not(.is-plain) [data-stop="walks"] .walk-list :is(.trees-say, .coin-trees) { margin-top: var(--space-1); font-size: .84rem; }
   .story-3d.story-js .story:not(.is-plain) .walk-list .tells { position: static; width: auto; height: auto; clip-path: none; font-weight: 400; white-space: normal; }
   .story-3d.story-js .story:not(.is-plain) .walk-list ol li:has(.tells) { display: block; padding-left: calc(var(--space-5) + var(--space-3)); }
   .story-3d.story-js .story:not(.is-plain) .walk-list ol li:has(.tells)::before { position: absolute; left: 0; }
 }
-@media screen and (prefers-reduced-motion: reduce) { .story-3d.story-js .story:not(.is-plain) .walk-out ol { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-@media screen { .story-3d.story-js .story:not(.is-plain) .is-both .walk-out :is(ol, .walk-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* with both on Loughton's card there is less of the walk, for the card to have room on a low, wide screen with the cookie banner on it */
+@media screen and (prefers-reduced-motion: reduce) {
+  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-ask strong { font-size: 1.15rem; }
+  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-way { --badge: 40px; }
+  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-named { margin-top: var(--space-2); }
+  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-list { margin-top: 0; }
+  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .trees-say { margin-top: var(--space-1); font-size: .84rem; }
+  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .coin-trees { margin-top: 0; font-size: .8rem; }
+  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out :is(ol, .walk-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media screen {
+  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-ask strong { font-size: 1.15rem; }
+  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-way { --badge: 40px; }
+  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-named { margin-top: var(--space-2); }
+  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-list { margin-top: 0; }
+  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .trees-say { margin-top: var(--space-1); font-size: .84rem; }
+  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .coin-trees { margin-top: 0; font-size: .8rem; }
+  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out :is(ol, .walk-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* and on the lowest screens the walks card has the stops by name, and the trees are on the map */
+@media screen and (prefers-reduced-motion: reduce) and (max-height: 559px) {
+  .story-3d.story-js .story:not(.is-plain) [data-stop="walks"] .walk-list { margin-top: var(--space-2); }
+  .story-3d.story-js .story:not(.is-plain) [data-stop="walks"] .walk-list ol { gap: var(--space-1) var(--space-3); font-size: .84rem; }
+  .story-3d.story-js .story:not(.is-plain) [data-stop="walks"] .walk-list ol li::before { width: 20px; height: 20px; font-size: .75rem; }
+  .story-3d.story-js .story:not(.is-plain) [data-stop="walks"] .walk-list :is(.trees-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+}
 /* On a low screen all of it is a little smaller, so that the map keeps its room, and Loughton's two ways on are beside each other */
 @media (max-height: 699px) {
   .walk-way { --badge: 64px; --mark: 24px; }

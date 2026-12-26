@@ -3254,7 +3254,9 @@ test.describe("the homepage story", () => {
   /* the page has come to a stage: it is the one that is on, its card is in view, and a screen reader is told */
   async function expectStage(page, name) {
     await expect.poll(() => stageOn(page), name).toBe(name);
-    await expect.poll(() => announced(page), name).toBe(await heading(page, name));
+    /* the walks are said with the name of the one that is on */
+    if (name === "walks") await expect.poll(() => announced(page), name).toMatch(/^Go for a walk(: .+)?$/);
+    else await expect.poll(() => announced(page), name).toBe(await heading(page, name));
     if (name !== "start") await expect(stop(page, name).locator("h2").first(), `the heading of ${name}`).toBeInViewport({ ratio: 1 });
     if (TABS[name]) await expect(tab(page, name)).toHaveAttribute("aria-pressed", "true");
   }
@@ -3283,11 +3285,19 @@ test.describe("the homepage story", () => {
         if (!i) continue;
         await page.keyboard.press(on[i % 3]);
         await expectStage(page, name);
+        if (name === "walks") for (const n of [1, 2]) {
+          await page.keyboard.press(on[n]);
+          await onWalk(page, n);
+        }
       }
       for (const [i, name] of [...STOPS].reverse().entries()) {
         if (!i) continue;
         await page.keyboard.press(back[i % 3]);
         await expectStage(page, name);
+        if (name === "walks") for (const n of [1, 0]) {
+          await page.keyboard.press(back[n]);
+          await onWalk(page, n);
+        }
       }
       expect(await page.evaluate(() => [scrollY, document.activeElement.tagName])).toEqual([0, "BODY"]);
     });
