@@ -500,6 +500,9 @@ function setHashFromSelection(value, { force = false } = {}) {
   // The same while a first visit's link still waits to hear whether walks are on at all (scheduleWalkLinkFallback bounds that wait).
   if (!force && !value && !communityFeaturesKnown() && walkIdFromPath(window.location.pathname) && launchRouteStillToApply()) return;
   const { pathname, hash } = urlPartsForRouteValue(value);
+  // Once the walks download has given up, the Walks page stands in for a /walks/<id> link (applyRouteToScreen) under the walk's
+  // own address: its redraws must not write /walks, or the retry has no walk left to open.
+  if (!force && !value && pathname === WALKS_PAGE_PATH && walkIdFromPath(window.location.pathname) && !loadedWalks()) return;
   if (!force && !value && heldTownTreeLink && window.location.hash === heldTownTreeLink && window.location.pathname === pathname) return;
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;

@@ -108,6 +108,24 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
+  test("a walk link whose walks time out on a slow connection keeps its address and opens the walk once they arrive", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    let arrived = false;
+    await page.route("**/data/walks.json", (route) => (arrived ? route.continue() : route.abort()));
+    await gotoAndWaitForMap(page, "/walks/save-the-forest");
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    // Boot is over, so a later redraw that changes the list (a location fix on its way in) is free to write the address.
+    await page.waitForFunction(() => !routerBooting);
+    await page.evaluate(() => { invalidateOverviewListKey(); selectOverview(); });
+    await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
+    arrived = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
+  });
+
   test("without the beta Nearby's Events group wears the event icon, has no Walks chip and loads no walks", async ({ page }) => {
     const requested = [];
     page.on("request", (request) => { if (/data\/walks/.test(request.url())) requested.push(request.url()); });
