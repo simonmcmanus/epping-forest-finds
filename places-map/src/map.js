@@ -3431,6 +3431,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         return next(() => api.enter({ slug, x, y }));
       }
       reset();
+      /* a town that is come to is seen whole, wherever the reader had gone in it before */
+      grip.clear();
+      if (strayed) host.onAway?.((strayed = false) || null);
       close1.load(t).catch(ignore);
       glass(false);
       standHere();
