@@ -48,7 +48,7 @@ test("a two-finger twist rotates the map and turns compass heading off until the
   expect(await bearingUp(page)).toBe(50);
   await pointer(page).click();
   await expect.poll(() => bearingUp(page)).toBe(200);
-  await expect(pointer(page)).toBeHidden();
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a twist rotates the map with no compass, and a plain pinch never does", async ({ page }) => {
@@ -304,5 +304,71 @@ test("two fingers slid up the map do not pan it", async ({ page }) => {
   await touch(page, steps);
   await waitForFrames(page, 4);
   expect(await view(page)).toEqual(before);
-  await expect(pointer(page)).toBeHidden();
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the pointer button is always on Nearby: pressed while following, one tap back after a pan", async ({ page }) => {
+  await openNearby(page, { headingUp: true });
+  await expect(pointer(page)).toBeVisible();
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
+  await fingers(page, { from: 100, to: 180 });
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "false");
+  await pointer(page).click();
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await expect(pointer(page)).toBeVisible();
+});
+
+test("tapping the pointer button while following frames the map again", async ({ page }) => {
+  await openNearby(page);
+  const framed = await camera(page);
+  await page.evaluate(() => { state.viewport.scale *= 2; requestDraw(); });
+  await pointer(page).click();
+  await expect.poll(async () => (await camera(page)).scale / framed.scale).toBeCloseTo(1, 1);
+});
+
+test("following a route, the pointer button stays on the map", async ({ page }) => {
+  await openNearby(page, { headingUp: true });
+  await page.locator(".nearest-item").first().click();
+  await page.waitForFunction(() => selectedCompassTarget() && state.routingGraphReady);
+  await settled(page);
+  await expect(pointer(page)).toBeVisible();
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+for (const [name, open, pill] of [
+  ["a walk", async (page) => {
+    await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    await page.locator(".walk-card[data-walk-id='save-the-forest']").first().click();
+    await expect(page.locator("#inspectorTitle")).toContainText(/save the forest/i);
+  }, "Back to the walk"],
+  ["a town", async (page) => {
+    await page.evaluate(() => navigateInApp("/places/loughton/"));
+    await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
+  }, "Back to Loughton"],
+]) {
+  test(`on ${name}, the pointer button shows your position and the way back pill takes its place`, async ({ page }) => {
+    await openNearby(page);
+    await open(page);
+    await settled(page);
+    const button = page.getByRole("button", { name: "Show my location" });
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+    await button.click();
+    await settled(page);
+    await expect(page.getByRole("button", { name: pill })).toBeVisible();
+    await expect(pointer(page)).toBeHidden();
+    const you = await userOnScreen(page);
+    const box = await page.evaluate(() => bestVisibleCanvasRect());
+    expect(Math.hypot(you.x - (box.x + box.width / 2), you.y - (box.y + box.height / 2))).toBeLessThan(box.width * 0.2);
+  });
+}
+
+test("snapshot: nearby map following you, the pointer button pressed", { tag: "@desktop" }, async ({ page }) => {
+  await openNearby(page);
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+  await expect(page).toHaveScreenshot("nearby-following-pointer.png");
 });

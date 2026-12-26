@@ -3323,8 +3323,7 @@ function beginFreePan() {
       ? normalizeDegrees(Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : state.compassHeading)
       : 0;
     state.headingUpEntryAnim = null;
-    setRecentreMapButtonLabel(recentreShowsRoute());
-    if (els.recentreMapButton) els.recentreMapButton.hidden = false;
+    syncLocationButton();
     _freePanHoldsPins = !selectedCompassTarget();
   }
   // The user has taken the camera: a refit queued behind an earlier move must not fire later and pull it home.
@@ -3340,28 +3339,94 @@ function beginFreePan() {
   if (!secondaryScreenActive() && !selectedCompassTarget()) beginMarkerPause("pan");
 }
 
-// The control reads "Back to route" on a selected place, where the map has left the route to the place, and
-// stays the round "Recentre map" icon on Nearby and behind the panels.
-function setRecentreMapButtonLabel(route) {
+// The pointer button is always on the walking map once there is a position, as in Google Maps: pressed while the map is
+// following the reader (a tap frames them again), not pressed once they have panned, zoomed or turned it away (a tap goes
+// back to their position and compass heading). On a walk or a town at home it shows where they are. Where a labelled
+// "Back to ..." pill is offered (mapHomePill), that is the way back and this button gives it the corner.
+function locationButtonState() {
+  if (mapHomePill()) return null;
+  // Selection before eligibility: a walk or town screen frames places, not the reader.
+  if (state.freePan || (state.userHeading != null && freePanEligible())) return "away";
+  if (!state.userLocation || !hasRealLocation() || state.farFromForest || !els.mapStage?.classList.contains("map-revealed")) return null;
+  if (state.clusterExpanded || secondaryScreenActive() || state.searchScreenOpen || state.townChoosing
+    || communityScreenOpen() || (walksPageShowing() && !walkScreen())) return null;
+  if (freePanEligible()) return "following";
+  return walkScreen() || (townMapShowing() && !state.selected) ? "show" : null;
+}
+
+// "Back to route" only on a selected place whose route the map has left.
+function setRecentreMapButtonLabel(route, name = route ? "Back to route" : "Recentre map") {
   const button = els.recentreMapButton;
-  if (!button) return;
-  // Called every frame of a pan (reconcileFreePan): only touch the page when the state changes.
+  // Called every frame: only touch the page when the state changes.
+  if (button.title !== name) {
+    button.setAttribute("aria-label", name);
+    button.title = name;
+  }
   if (button.classList.contains("is-route") === route) return;
-  const name = route ? "Back to route" : "Recentre map";
-  button.setAttribute("aria-label", name);
-  button.title = name;
   button.classList.toggle("is-route", route);
   const label = button.querySelector(".recentre-map-label");
   if (label) label.hidden = !route;
 }
 
-function hideRecentreMapButton() {
+// Whether the walk to the selected place (the walker, the route and the destination's pin) is drawn under `box`, a
+// rectangle of the map in CSS px.
+function routeDrawnUnder(box) {
+  const target = selectedCompassTarget();
+  const dpr = pixelRatio();
+  const project = (point) => {
+    const at = worldToScreen(point);
+    return { x: at.x / dpr, y: at.y / dpr };
+  };
+  const inside = (p) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom;
+  const route = selectedRoutePoints(target).map(project);
+  const crossed = route.some((from, i) => {
+    const to = route[i + 1] || from;
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 8));
+    for (let step = 0; step <= Math.min(steps, 200); step += 1) {
+      const t = step / Math.min(steps, 200);
+      if (inside({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })) return true;
+    }
+    return false;
+  });
+  if (crossed || inside(project(state.userLocation.point))) return true;
+  // The pin stands above its point, about 40px wide and 50px tall.
+  const tip = project(target.point);
+  return tip.x + 20 > box.left && tip.x - 20 < box.right && tip.y > box.top && tip.y - 50 < box.bottom;
+}
+
+// Following a route, the whole walk fills the map, so the button on a phone layout takes whichever top corner is clear of
+// it, and stays there until that one is needed. Desktop keeps its one corner beside the side panel.
+function keepLocationButtonOffRoute(button) {
+  const following = Boolean(state.selected && !state.freePan && selectedCompassTarget() && canGuideToPlaces());
+  if (!following || button.offsetTop > els.mapStage.clientHeight / 2) {
+    button.classList.remove("is-other-side");
+    return;
+  }
+  const { offsetTop: top, offsetWidth: width, offsetHeight: height, offsetLeft } = button;
+  const otherLeft = els.mapStage.clientWidth - offsetLeft - width;
+  const boxAt = (left) => ({ left: left - 4, right: left + width + 4, top: top - 4, bottom: top + height + 4 });
+  if (routeDrawnUnder(boxAt(offsetLeft)) && !routeDrawnUnder(boxAt(otherLeft))) button.classList.toggle("is-other-side");
+}
+
+// Called whenever the map is moved and every frame (reconcileFreePan).
+function syncLocationButton() {
   const button = els.recentreMapButton;
-  if (!button || button.hidden) return;
+  if (!button) return;
+  const shown = locationButtonState();
+  if (shown) {
+    const route = shown === "away" && state.freePan && recentreShowsRoute();
+    setRecentreMapButtonLabel(route, route ? "Back to route" : shown === "show" ? "Show my location" : "Recentre map");
+    const pressed = String(shown === "following");
+    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+    if (button.hidden) button.hidden = false;
+    keepLocationButtonOffRoute(button);
+    return;
+  }
+  if (button.hidden) return;
   // A keyboard user who just used the button must not lose their place to <body>.
   const hadFocus = document.activeElement === button;
   button.hidden = true;
-  setRecentreMapButtonLabel(false);
+  setRecentreMapButtonLabel(false, "Recentre map");
   if (!hadFocus) return;
   // Behind a Search, Settings or Community panel the canvas is not where the user is working: hand focus to the
   // panel's heading (focusable by script only), so Tab continues into the panel and Escape still closes it.
@@ -3370,6 +3435,22 @@ function hideRecentreMapButton() {
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   } else if (els.canvas) els.canvas.focus({ preventScroll: true });
+}
+
+// A walk or a town's map centred on the reader, at walking zoom or closer; its "Back to ..." pill then leads home.
+function showMyLocation() {
+  stopViewportAnimation();
+  const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  markMapMovedAway();
+  centerViewportOnPointsKeepScale([state.userLocation.point], {
+    focusVisibleArea: true,
+    assumeInspectorOpen: true,
+    scale: Math.max(state.viewport.scale, maxScaleForRadiusVisible(focusRect)),
+    animate: !prefersReducedMotion(),
+    durationMs: ANCHORED_DRAG_RETURN_MS,
+  });
+  syncLocationButton();
+  requestDraw();
 }
 
 function schedulePanSettle() {
@@ -3500,7 +3581,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   state.panReach = null;
   state.panReachRectKey = null;
   state.freePanHeading = null;
-  hideRecentreMapButton();
+  syncLocationButton();
   clearPanSettleTimer();
   const reduced = prefersReducedMotion();
   if (!reduced && headingUpActive() && Number.isFinite(heldHeading) && Number.isFinite(state.compassHeading)
@@ -3534,8 +3615,6 @@ function reconcileFreePan() {
     stopNorthEase();
     setUserHeading(0);
   }
-  if (state.userHeading != null && !state.freePan && els.recentreMapButton && freePanEligible()) els.recentreMapButton.hidden = false;
-  if (state.freePan) setRecentreMapButtonLabel(recentreShowsRoute());
   // A pinch with no free pan behind it (Community far from the forest) is ended by nothing else when its screen
   // changes, and would go on writing the viewport against the new screen's refit.
   if (state.freePanPinch && state.freePanPinch.screen !== freePanScreenKey()) endFreePanPinch({ settle: false });
@@ -3551,23 +3630,26 @@ function reconcileFreePan() {
     // closest a panned map can land to that. The survey reach would zoom out to the nearest match of every filter.
     if (refit) ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true, ringOnly: true, durationMs: ANCHORED_DRAG_RETURN_MS });
   }
+  syncLocationButton();
 }
 
 function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
   if (state.dragging || state.activePointers.size) return;
   const turned = state.userHeading;
-  if (!state.freePan && turned == null) return;
+  if (locationButtonState() === "show") return showMyLocation();
   stopNorthEase();
   state.userHeading = null;
   if (state.freePan) {
     if (turned != null) state.freePanHeading = turned;
     endFreePan({ fade: true });
-  } else hideRecentreMapButton();
+  } else syncLocationButton();
   if (turned != null) leaveUserHeading(turned);
   if (navigationAnchorActive()) {
     if (!easeBackToAheadView()) returnAnchoredMapAfterDrag({ recentre: true });
   }
+  // Nearby with no anchored framing (a survey of one category): its own fit is the way back.
+  else if (!state.selected) ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true, deliberate: true });
   // A selected place whose heading was lost mid-pan has no anchored framing: the plain selection fit is the way back.
   else ensureUserAndSelectionVisible({
     animate: !prefersReducedMotion(),
@@ -3659,7 +3741,7 @@ function faceNorth() {
     _northEase = progress < 1 ? requestAnimationFrame(step) : null;
   };
   step();
-  if (!state.freePan && state.userLocation && els.recentreMapButton) els.recentreMapButton.hidden = false;
+  syncLocationButton();
 }
 
 // The north button shows whenever the map is not north-up, its arrow pointing north.

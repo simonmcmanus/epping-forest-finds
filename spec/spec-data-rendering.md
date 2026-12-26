@@ -2343,3 +2343,12 @@ The first open of a visit to the bare Nearby screen (`/nearby`, or the native en
 - In the native app, a link, trail sign or tapped tree alert that opens a screen finishes the entrance first, so it never plays over the target.
 - `<html data-entrance>` is `full` or `short` while it runs and `done` afterwards.
 - The "Turn on the 3D view" offer is not shown while an entrance runs: it appears just after the entrance ends, however it ended.
+
+### The pointer button (`#recentreMapButton`)
+
+On the walking map with a real fix it is always shown (`locationButtonState`, `js/nav.js`), with `aria-pressed`. Pressed
+(filled with the accent ink): the map is following the reader, and a tap frames them again. Not pressed: the map has been
+panned, zoomed or turned, and a tap returns to their position and compass heading in one move. On a walk or town at home it
+is "Show my location", which centres them; the labelled "Back to ..." pill then takes its place. It is not shown on secondary
+screens, Search, Community, far from the forest or without a fix (a free pan still offers it as before). While following a
+route on a phone layout it moves to the other top corner if the walker, route or pin would be drawn under it.
