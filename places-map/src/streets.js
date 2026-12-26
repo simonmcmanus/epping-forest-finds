@@ -198,6 +198,8 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
       striped(o.box, lying(o.p) + Math.PI / 2, 0.19, 0.022, '#cdbb8c');
     } else if (o.kind === CHURCHYARD) {
       striped(o.box, lying(o.p) + 0.004, 0.052, 0.012, 'rgba(70,96,52,.45)', [0.02, 0.022]);
+      /* the first lines were the path that was clipped to: the ground's ring is drawn again for the second */
+      ring(o.p);
       striped(o.box, lying(o.p), 0.052, 0.009, 'rgba(240,238,226,.9)', [0.016, 0.026]);
     }
     else if (o.kind === PARKING) striped(o.box, lying(o.p) + Math.PI / 2, 0.026, 0.0035, 'rgba(255,255,255,.85)');

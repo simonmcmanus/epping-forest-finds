@@ -703,8 +703,9 @@ others.
 
 Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
 line speaks only after the reader presses something, and once each to say that the page
-moves on by itself, to put the question where the reader is, and to say “You are on the map.” as their
-mark comes, with a press or without; nothing else that goes by itself is announced. A walk that the reader goes to is announced by its name. The
+moves on by itself, to put the question where the reader is, and to tell where they are, with a press or
+without: “You are on the map.” as their mark comes, or how far they are from the forest (“You’re about 12 miles
+from the forest”); nothing else that goes by itself is announced. A walk that the reader goes to is announced by its name. The
 tabs of a shared card are buttons with `aria-pressed` in a named group. The stops that are not on, and the lists of the walks
 that are not, are only out of sight: a screen reader reads all of them, as
 on the plain page, and keyboard focus that moves into one of them turns the card

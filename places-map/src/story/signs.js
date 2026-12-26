@@ -3,11 +3,16 @@ import * as T from 'three';
 import { over } from './walk-lines.js';
 
 const pictures = new Map();
+/* The picture, or null if it does not come. That is not kept, so the next one who wants it asks for it again: ask as something comes up, and never in every frame */
 export const picture = (src) => {
   if (!pictures.has(src)) {
     const img = new Image();
     img.src = src;
-    pictures.set(src, img.decode().then(() => img, () => null));
+    const failed = () => {
+      pictures.delete(src);
+      return null;
+    };
+    pictures.set(src, img.decode().then(() => img, failed));
   }
   return pictures.get(src);
 };

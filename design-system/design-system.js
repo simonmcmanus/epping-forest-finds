@@ -238,6 +238,10 @@
       ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, the Map setup list entering, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
       ["--motion-town-entrance", "a once-per-session arrival: the towns map boundary and swinging crests, a town page header crest and its counting tiles; any input finishes it", "--ease-in-out"],
       ["--motion-waking", "the 3D Places map on its way: the light going over the land once, and its small trees breathing", "linear"],
+      ["--motion-still-up", "the still picture of the 3D Places forest coming up from where the reader was", "--ease-still-up"],
+      ["--motion-still-off", "that picture going off into the screen that is opened", "--ease-still-off"],
+      ["--motion-still-seen", "one still picture fading in over the one before", "linear"],
+      ["--motion-still-town", "a town's still picture springing up", "linear"],
       ["--motion-spin", "one turn of a loading spinner (Nearby locating, loading steps)", "linear"],
       ["--motion-shimmer", "one sweep of a skeleton shimmer (Nearby, Community), and each of the two pulses that nudge the check card", "linear"],
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"],
@@ -253,7 +257,7 @@
     const timing = (ease) => (ease.startsWith("--") ? `var(${ease})` : ease);
     const rows = tokens.map(([name, use, ease]) => `<div class="ds-motion-row"><div><code>${name}</code> ${esc(root.getPropertyValue(name).trim())} · <code>${ease}</code> · ${esc(use)}</div>` +
       `<button class="ds-play" type="button" data-play="${name}" data-ease="${ease}">Play</button><div class="ds-track" data-track="${name}"><span class="ds-ball" style="transition:transform var(${name}) ${timing(ease)}"></span></div></div>`).join("");
-    const figure = demo("motion", { title: "Durations and easing", html: `<div class="ds-motion">${rows}<p class="ds-cap" data-motion-state style="margin:0"></p></div>`, classes: [...tokens.map(([name]) => name), "--ease-out", "--ease-in-out"], source: "css/base.css :root" });
+    const figure = demo("motion", { title: "Durations and easing", html: `<div class="ds-motion">${rows}<p class="ds-cap" data-motion-state style="margin:0"></p></div>`, classes: [...tokens.map(([name]) => name), "--ease-out", "--ease-in-out", "--ease-still-up", "--ease-still-settle", "--ease-still-off", "--ease-still-shift", "--ease-clump-sink"], source: "css/base.css :root" });
     if (!figure) return;
     const transitions = [
       ["Screen slide, forward and Back", "The whole panel: it moves 62% sideways while rising --space-2 and fading in, and the outgoing screen leaves the other way. Back comes in from the left.", "--motion-slow, --ease-in-out", "No slide: the new screen is shown at once."],
@@ -265,6 +269,7 @@
       ["Town page entrance", "The sign settles in, the tab strip drops in, the About count tiles pop into place in turn (a small overshoot), then the story and monarch card rise. The monarch portrait (not the box) replays its load animation once, when it is first scrolled into view. Once per town: never on a refresh, GPS fix or tab change.", "--motion-screen (sign and tabs), --motion-slow with --ease-out (tiles, story, card); the portrait keeps its own timings", "Shown at once, no shine."],
       ["First-load entrance", "Nearby, first open of a visit: the panel rises, the sign swings on its top edge, the title, its line and the first rows rise in turn and the tab bar grows; on the map (kept back up to 3 seconds for the reader's location when one is coming) the view spreads from the reader, the walking ring grows, the reader's dot ripples and pins drop in, nearest first. Later opens in the visit: the panel and pins only. Any tap, scroll or key finishes it.", "--motion-entrance, --motion-stagger, --motion-slow, --motion-screen", "No entrance."],
       ["Town entrances", "Towns map: the forest edge draws itself, then the crests drop in and swing to rest north to south, names following. Town page: the header crest swings and the About counts run up from 0. Once per session; any input finishes them.", "--motion-town-entrance", "The finished state at once."],
+      ["3D Places still picture", "The forest comes up from where the reader was and takes its last step into rest; it goes off into the screen that is opened; a town springs up; it moves with the panel, and the small trees of the wait go into the ground as their towns come up.", "--motion-still-up (--ease-still-up, then --ease-still-settle), --motion-still-off (--ease-still-off), --motion-still-town, --motion-still-seen; --motion-base with --ease-still-shift and --ease-clump-sink", "No movement: the picture is shown or gone at once."],
       ["Press feedback", "A pressed button or tile changes colour or scale.", "--motion-fast, --ease-out", "Kept, as a state change without movement."],
     ];
     demo("motion", { title: "Screen transitions", html: `<table class="ds-motion-table" style="border-collapse:collapse;width:100%;text-align:left"><thead><tr><th>Transition</th><th>What moves</th><th>Token</th><th>Reduced motion</th></tr></thead><tbody>${transitions.map((row) => `<tr>${row.map((cell) => `<td style="vertical-align:top;padding:var(--space-1) var(--space-2) var(--space-1) 0">${esc(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`, source: "js/inspector.js applyScreenTransition, js/section-tabs.js" });

@@ -1004,7 +1004,9 @@ a.nearest-item {
   cursor: pointer;
 }
 .christmas-robin span { display: block; }
-.christmas-robin svg { display: block; overflow: visible; pointer-events: none; }
+/* The drawing has room all round for every pose (Safari cuts off what leaves it), taken back here; flow-root keeps the margin in. */
+.christmas-robin svg { display: block; margin: calc(-1 * var(--space-3)); overflow: visible; pointer-events: none; }
+.christmas-robin .christmas-robin-face { display: flow-root; }
 .christmas-robin-face { transition: transform var(--motion-base) var(--ease-in-out); }
 .christmas-robin.is-turned .christmas-robin-face { transform: scaleX(-1); }
 .christmas-robin-body { transform-origin: 23px 33px; }
@@ -1186,8 +1188,9 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   position: absolute;
   inset: 0;
   overflow: hidden;
-  cursor: pointer;
 }
+/* A tap on the forest's opens the town under it; on a town's it does nothing. */
+.places-map-still.is-forest { cursor: pointer; }
 .places-map-still-picture {
   position: absolute;
   background-size: 100% 100%;

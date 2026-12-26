@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const story = require("../scripts/build-home-story.js");
+const { engine } = require("../scripts/build-places-map.js");
 const { buildInventory } = require("../scripts/report/map-inventory.js");
 const { formatCount, readCounts } = require("../scripts/count-datasets.js");
 
@@ -94,6 +95,30 @@ test("ages are the app's own estimate, and move on only with the year they are r
   assert.equal(story.ageEstimator(2026)({ latinName: "Quercus robur", girthMetres: 0 }), null);
 });
 
+test("a page that is built in a later year agrees with itself about how old the trees are", () => {
+  const { agesIn } = json("assets/home/story/towns.json");
+  const number = (text) => Number(text.replace(/,/g, ""));
+  const under = [];
+  for (const year of [agesIn, agesIn + 1, agesIn + 5]) {
+    const { page: { text: said, veterans }, files } = story.build(ROOT, year);
+    assert.equal(JSON.parse(files["assets/home/story/towns.json"]).agesIn, year);
+    const { cells } = JSON.parse(files["assets/home/story/grid.json"]);
+    const bands = ["under100", "from100", "from150", "over200"];
+    for (const band of bands) assert.equal(cells[band].filter((_, i) => i % 2).reduce((a, b) => a + b, 0), number(said[`tree-${band}`]), `${year}: the signs of ${band} count what the card says`);
+    assert.equal(bands.reduce((all, band) => all + number(said[`tree-${band}`]), 0), number(said["tree-measured"]), `${year}: every measured trunk has an age`);
+    under.push(number(said["tree-under100"]));
+    const age = number(/\d+/.exec(said["tag-age"])[0]);
+    const rooted = Math.round((year - age) / 10) * 10;
+    assert.ok(said["tag-rooted"].includes(`around ${rooted}.`) && said["tag-spoken"].includes(`about ${age} years old. By its girth it took root around ${rooted}, when ${said["tag-reign"].replace(" on the throne", "")}`), `${year}: ${said["tag-spoken"]}`);
+    assert.ok(year - age >= 1837 && year - age <= 1901, "Victoria's reign");
+    for (const { band, tells } of veterans) {
+      const old = Number(/about (\d+)/.exec(tells)[1]);
+      assert.equal(band, old >= 200 ? "over200" : old >= 150 ? "from150" : old >= 100 ? "from100" : "under100", `${year}: ${tells}`);
+    }
+  }
+  assert.ok(under[0] > under[1] && under[1] > under[2], "and the trees do grow older");
+});
+
 // The register as the generator reads it, and the trees that the page introduces from it.
 const register = () => json("data/trees/index.json").chunks.flatMap((chunk) => json(chunk.url).trees);
 const introduced = () => [...stop("trees").matchAll(/<li data-tag="(\d+)" data-at="([\d.]+),([\d.]+)" data-kind="(\w+)" data-age="(\w+)"><strong>([^<]+)<\/strong> <span class="its-tag">([^<]+)<\/span><p>([^<]+)<\/p>/g)].map(([, tag, lon, lat, kind, band, name, label, tells]) => ({ tag, at: [Number(lon), Number(lat)], kind, band, name, label, tells }));
@@ -172,9 +197,9 @@ test("each walk has its question, its badge, its name, length and number of stop
   }
 });
 
-test("each walk has on its panel the colour that the forest draws it in", () => {
-  const drawn = /COLOURS = \[(.*?)\]/.exec(read("places-map/src/story/walk-lines.js"))[1].match(/#\w{6}/g);
-  for (const [id, panel] of told()) assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], drawn[storyWalks().findIndex((w) => w.id === id)], id);
+test("each walk has on its panel the colour that the forest draws it in", async () => {
+  const { COLOURS } = await engine("story/walk-lines.js");
+  for (const [id, panel] of told()) assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], COLOURS[storyWalks().findIndex((w) => w.id === id)], id);
 });
 
 test("a walk's trees are among its stops on the page in the order in which the line comes to them", () => {

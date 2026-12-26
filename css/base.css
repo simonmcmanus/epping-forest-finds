@@ -41,6 +41,13 @@
   /* The land of the 3D Places map while its forest is on the way: the light going over it once, and its trees breathing. */
   --motion-waking: 2.6s;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1); --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
+  /* The still picture of the 3D Places map (js/places-map.js), timed by eye: coming up over the forest, going off it, covering the
+     one before, and a town springing up. */
+  --motion-still-up: 760ms; --motion-still-off: 420ms; --motion-still-seen: 110ms; --motion-still-town: 560ms;
+  --ease-still-up: cubic-bezier(0.22, 0.8, 0.3, 1); --ease-still-off: cubic-bezier(0.5, 0, 0.2, 1);
+  --ease-still-settle: ease-in-out; /* the forest's last step into rest */
+  --ease-still-shift: ease-out; /* the picture moving with the panel */
+  --ease-clump-sink: ease-in; /* the small trees of the wait going into the ground */
   /* System-bar insets. Android WebView older than 140 reports env() as 0 under edge-to-edge, so
      the Capacitor shell's injected --safe-area-inset-* values are taken when they are larger. */
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
