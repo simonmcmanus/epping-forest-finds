@@ -1489,6 +1489,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // The owner's sizes and places for the 3D map's buildings are edited by hand, so an edit shows on the next load with no
+  // new release: asked of the network first, and the saved copy used when that does not answer well or soon.
+  if (requestUrl.pathname.endsWith("/data/places-map/buildings.json")) {
+    event.respondWith(freshBuildings(event.request));
+    return;
+  }
+
   // Determine which cache to use based on request type
   let cacheName;
   if (isAppCodePath(requestUrl.pathname)) {
@@ -1544,6 +1551,27 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+const BUILDINGS_TIMEOUT_MS = 2000;
+async function freshBuildings(request) {
+  const cache = await caches.open(DATA_CACHE_NAME);
+  const stop = new AbortController();
+  const late = setTimeout(() => stop.abort(), BUILDINGS_TIMEOUT_MS);
+  try {
+    const response = await fetch(request.url, { cache: "no-cache", signal: stop.signal });
+    if (usablePlacesFile(response)) {
+      await cache.put(request.url, response.clone()).catch(() => {});
+      return response;
+    }
+    return (await cache.match(request.url)) || response;
+  } catch (error) {
+    const kept = await cache.match(request.url);
+    if (kept) return kept;
+    throw error;
+  } finally {
+    clearTimeout(late);
+  }
+}
 
 // A newer release's page asks for its own ?v= URLs while this older worker still controls it: that release's saved
 // shell holds exactly those files, so no signal is needed. The URL names its release, so releases are never mixed.

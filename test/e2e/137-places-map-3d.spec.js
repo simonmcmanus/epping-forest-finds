@@ -727,6 +727,25 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(link));
   });
 
+  test("a building is drawn moved and resized as data/places-map/buildings.json says, and as usual without that file", async ({ page }) => {
+    const spots = async (own) => {
+      await page.unroute("**/places-map/buildings.json");
+      await page.route("**/places-map/buildings.json", (route) => (own ? route.fulfill({ json: { buildings: [{ id: "lopping-hall", ...own }] } }) : route.abort()));
+      await openReal(page, "/places/loughton/");
+      return page.evaluate(() => {
+        const all = placesMap3d.map.spots();
+        const [hall, church] = ["lopping-hall", "church-loughton"].map((id) => all.find((spot) => spot.id === id));
+        const tall = (spot) => spot.at[1] - spot.top[1];
+        return { place: hall.true, size: tall(hall) / tall(church), right: hall.at[0] - church.at[0] };
+      });
+    };
+    const usual = await spots(null);
+    const own = await spots({ scale: 2, eastMetres: 333.6, northMetres: 0 });
+    expect(own.place[0] - usual.place[0], "three map units east").toBeCloseTo(3, 2);
+    expect(own.right, "and so further to the right on the screen").toBeGreaterThan(usual.right + 5);
+    expect(own.size / usual.size, "twice as large").toBeGreaterThan(1.7);
+  });
+
   test("a town whose streets cannot be fetched opens as it is seen from far off, and its buildings still open their pages", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));

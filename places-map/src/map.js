@@ -7,6 +7,7 @@ import SIZES from 'places-map:pictures';
 import { DEPTH, GW, GH, PAD, YAW, CAR } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
+import { adjust } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
@@ -186,8 +187,10 @@ const ignore = () => {};
 /* what was being painted is no longer what is in view */
 const STALE = new Error('Seen from somewhere else now');
 
-export function start({ host, R, canvas, over, art, size, turn, wake }) {
+export function start({ host, R, canvas, over, art, size, turn, wake, adjusted = new Map() }) {
   const W = buildWorld();
+  /* the owner's own sizes and places for the buildings (buildings.js) */
+  adjust(W, adjusted);
   const g = over.getContext('2d');
   /* asked many times a frame, so the reader's setting is only looked up a few times a second */
   let quiet = false;
@@ -1437,7 +1440,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const big = (0.55 * TOWN_POP * (always() ? 1 : S.townOne)) / Math.hypot(x, y, z);
     /* not the pubs and churches that come up once it stands: the view of a town is the same with them or without (locals.js) */
     return t.marks.filter((m) => !m.local).flatMap((m) => {
-      const by = big * (m.small ?? 1);
+      const by = big * (m.small ?? 1) * m.scale;
       return [-0.4, 0.4].map((k) => [m.p[0] + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, m.p[1] + z * m.H * by]);
     });
   };
@@ -1528,7 +1531,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       v.dist = dist;
       aim(probe, v, mid);
       const foot = pr(p[0], high0(), p[1], probe);
-      const tall = m ? foot[1] - crown(p, high0(), m.H * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
+      const tall = m ? foot[1] - crown(p, high0(), m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
       return { v, tall };
     };
     let ppu = a.w / SPOT[phone() ? 0 : 1];
@@ -1565,7 +1568,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* where it turns round: the reader, or the place while they are not on this land */
   const turnsRound = () => (told?.you ? xy(...told.you) : visit.p);
   /* how high the place stands over its point on the screen, from this far: its pin, or all of its painted building */
-  const tallOf = (far0) => (visit.m ? (visit.m.H * stature.landmark(size().h / (2 * TAN * far0), far, area().w / TOWN_WIDE, visit.m.life, visit.m.small) * TOWN_POP * size().h) / (2 * TAN * far0) : PIN);
+  const tallOf = (far0) => (visit.m ? (visit.m.H * visit.m.scale * stature.landmark(size().h / (2 * TAN * far0), far, area().w / TOWN_WIDE, visit.m.life, visit.m.small) * TOWN_POP * size().h) / (2 * TAN * far0) : PIN);
   /* The end of a way that begins off this land: as much of it as lies near the place */
   const ending = (way) => {
     const i = way.findLastIndex((q) => Math.hypot(q[0] - visit.p[0], q[1] - visit.p[1]) > REACH[0]);
@@ -2438,7 +2441,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(normal, 1, e);
+      m.size = lerp(normal, 1, e) * m.scale;
       /* a pub or church of a raised town makes way for the others with its town in view, and goes to its real place from nearer */
       const home = m.local ? Math.max(e, smooth(1.25, 3, ppu / Math.max(framed, ppuOf(rests)))) : Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       /* over the app's map all of them face us on their real places */

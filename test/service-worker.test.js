@@ -418,6 +418,17 @@ test.describe("installing", () => {
   };
   const askedTowns = (sw) => sw.requested.filter(({ url }) => /places-map\/towns\/t\d/.test(url)).length;
 
+  test("an edit to the 3D map's building places shows on the next load, and the saved file serves with no signal", async () => {
+    const FILE = "/data/places-map/buildings.json";
+    let online = true;
+    const sw = loadServiceWorker({ network: () => { if (!online) throw new TypeError("offline"); return new Response("edited", { headers: { "content-type": "application/json" } }); } });
+    await (await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"))).put(`.${FILE}`, new Response("as it was"));
+    const asked = async () => { const { response } = await sw.request(FILE); await sw.settle(); return body(response); };
+    assert.equal(await asked(), "edited");
+    online = false;
+    assert.equal(await asked(), "edited");
+  });
+
   test("a release asks about the kept 3D Places map files a few at a time", async () => {
     let now = 0;
     let most = 0;
