@@ -2467,6 +2467,9 @@ test.describe("the homepage story", () => {
           await stop(page, name).getByRole("combobox").selectOption("Loughton");
         }
         await expectOn(page, name);
+        /* The button is pressed once the words stand: one that is still coming in is not there to be pressed, and the test's own mouse would scroll
+           the page to look for it */
+        await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.id === "slide").length), "the words stand").toBe(0);
         await stop(page, name).getByRole("link", { name: `Go into ${town}` }).click();
         await expect(page).toHaveURL(new RegExp(`/places/${town.toLowerCase()}/$`));
         await page.goBack();
