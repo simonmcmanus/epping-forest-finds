@@ -9,7 +9,7 @@ const PUB = "carpenters-arms";
 test.use({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
 
 // The browser's location, answered when the test says so.
-async function phone(page, { choice = null, motion = false, path = "/places/loughton/" } = {}) {
+async function phone(page, { choice = null, motion = false, path = "/places/loughton/", whileBooting = false } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.addInitScript(({ choice, motion }) => {
@@ -29,7 +29,8 @@ async function phone(page, { choice = null, motion = false, path = "/places/loug
     } });
   }, { choice, motion });
   await page.goto(path);
-  await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true && routerBooting === false);
+  // Boot waits about 20 s for the first fix: `whileBooting` acts inside that wait, as a reader does.
+  await page.waitForFunction((booting) => typeof state !== "undefined" && state.dataLoaded === true && (booting || routerBooting === false), whileBooting);
 }
 
 async function openPlace(page, slug = PUB) {
@@ -126,4 +127,33 @@ test("each new place picked gets its own route from You", async ({ page }) => {
   });
   expect(line.from).toEqual(line.you);
   expect(Math.hypot(line.to.x - line.target.x, line.to.y - line.target.y)).toBeLessThan(Math.hypot(line.to.x - first.x, line.to.y - first.y));
+});
+
+for (const [from, path] of [["a town", "/places/loughton/"], ["the Nearby list", "/places/loughton/nearby/"]]) {
+  test(`a place picked from ${from} while the first fix is still coming gets its route when it lands`, async ({ page }) => {
+    await phone(page, { choice: "granted", path, whileBooting: true });
+    await openPlace(page);
+    await page.waitForTimeout(3000);
+    expect(await page.evaluate(() => routerBooting), "still waiting for the fix").toBe(true);
+    await page.evaluate((fix) => window.__fix(fix), LOUGHTON);
+    await expectRouteInTheOpen(page, "the route from You");
+  });
+}
+
+test("a first fix does not take back a map the reader has moved while waiting for it", async ({ page }) => {
+  await phone(page, { choice: "granted", whileBooting: true });
+  await openPlace(page);
+  await page.waitForTimeout(2500);
+  await page.mouse.move(250, 80);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i += 1) await page.mouse.move(250 - i * 12, 80 + i * 8);
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+  const where = () => page.evaluate(() => [state.viewport.scale, state.viewport.tx, state.viewport.ty].map(Math.round));
+  const left = await where();
+  expect(await page.evaluate(() => routerBooting), "still waiting for the fix").toBe(true);
+  await page.evaluate((fix) => window.__fix(fix), LOUGHTON);
+  await page.waitForFunction(() => hasRealLocation() && routerBooting === false);
+  await page.waitForTimeout(2000);
+  expect(await where()).toEqual(left);
 });
