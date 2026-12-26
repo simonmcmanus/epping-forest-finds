@@ -2198,13 +2198,14 @@ test.describe("The 3D Places map, moving", () => {
     await openMoving(page, "/places/");
     const frames = async (n) => { for (let i = 0; i < n; i += 1) await page.clock.fastForward(100); };
     const places = () => page.evaluate(() => placesMap3d.map.state.buses);
+    const trains = () => page.evaluate(() => placesMap3d.map.state.carriages);
     // Longer than the two minutes after which the map sleeps, with no word from TfL: are the buses still going after it?
-    const movesAfterAWhile = async () => {
+    const movesAfterAWhile = async (what = places) => {
       await page.clock.fastForward(130000);
       await frames(10);
-      const was = await places();
+      const was = await what();
       await frames(30);
-      return JSON.stringify(await places()) !== JSON.stringify(was);
+      return JSON.stringify(await what()) !== JSON.stringify(was);
     };
     // Live arrivals, due far enough off that they are still on their way at the end.
     await page.evaluate(() => placesMap3d.map.buses(["150042005002", "150042005006", "150042005010", "150042006003"].map((stop, i) => ({ id: `LX${i}`, line: "20", stop, seconds: 300, way: 0 }))));
@@ -2223,8 +2224,23 @@ test.describe("The 3D Places map, moving", () => {
     await frames(10);
     expect(await page.evaluate(() => placesMap3d.map.state.picked)).toMatch(/^20:LX/);
     expect(await movesAfterAWhile(), "with a bus picked").toBe(true);
+    expect(await movesAfterAWhile(trains), "the trains, while a bus is watched").toBe(true);
     await page.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }));
     expect(await movesAfterAWhile(), "with its tab out of view").toBe(false);
+  });
+
+  test("a phone that draws only a few frames a second moves a live bus as fast as a quick one", async ({ page }) => {
+    await openMoving(page, "/places/");
+    await page.evaluate(() => {
+      const stop = placesMap3d.map.busStops("20", ["150042005006"], 0).filter((other) => other.at).at(-1);
+      placesMap3d.map.buses([{ id: "LX1", line: "20", stop: stop.stop, seconds: stop.d / 0.09, way: 0 }]);
+    });
+    const reached = () => page.evaluate(() => placesMap3d.map.busReached("20:LX1"));
+    await page.clock.fastForward(1000);
+    const was = await reached();
+    // Twenty seconds at four frames a second: about 18 km an hour is 0.9 of a map unit in that time.
+    for (let i = 0; i < 80; i += 1) await page.clock.fastForward(250);
+    expect((await reached()) - was).toBeGreaterThan(0.8);
   });
 
   test("a forest that is let go of glides to a stop in every frame the display has", async ({ page }) => {
