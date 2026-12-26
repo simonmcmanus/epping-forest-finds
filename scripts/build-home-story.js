@@ -8,6 +8,8 @@
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
  *   walks.json  each walk's name, length, start, route (to within 3 m), stops and badge, the featured walks first. A stop is
  *               [lon, lat, name] and, where there is more to it, { pub: true } or { tells: "one line about it" }
+ *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
+ *               page can end on the very picture that the app begins with
  * The walks card itself is written into index.html too: the featured walks on tiles, their stops, and a row of the others.
  * So is the walk that Loughton's card names.
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
@@ -360,6 +362,10 @@ function updatePage(html, { text, bars, walks, trees }) {
   return out.replace(/(data-town-line="loughton">)[^<]*(<)/, `$1${escapeHtml(trees.loughtonLine)}$2`);
 }
 
+/** The app's own numbers of the towns' still pictures. Its script does nothing more where there is no page. */
+const buildStills = (root) => vm.runInNewContext(`${fs.readFileSync(path.join(root, "js/places-town-still.js"), "utf8")}
+;JSON.stringify({ fills: PLACES_TOWN_STILL_FILLS, pins: PLACES_TOWN_STILL_PINS, towns: PLACES_TOWN_STILLS })`);
+
 function build(root = ROOT, year = new Date().getFullYear()) {
   const data = collect(root, year);
   const towns = buildTowns(root, data);
@@ -376,6 +382,7 @@ function build(root = ROOT, year = new Date().getFullYear()) {
     [`${DIR}/grid.json`]: `${JSON.stringify(buildGrid(data))}\n`,
     [`${DIR}/towns.json`]: `${JSON.stringify({ agesIn: year, towns })}\n`,
     [`${DIR}/walks.json`]: `${JSON.stringify(walks)}\n`,
+    [`${DIR}/stills.json`]: `${buildStills(root)}\n`,
   };
   return { page, files };
 }

@@ -2196,6 +2196,90 @@ test.describe("the homepage story", () => {
     expect(await handed()).toBe(null);
   });
 
+  /* What of the town by itself is on the screen as the page goes, kept for the page that comes: where it is, in which tone, how much of it is there */
+  const keepLast = (page) => page.evaluate(() => addEventListener("pagehide", () => {
+    const el = document.querySelector(".story .town-alone");
+    const image = el?.querySelector("img");
+    const { x, y, width, height } = image?.getBoundingClientRect() || {};
+    sessionStorage.setItem("the-last", JSON.stringify(el && { box: [x, y, width, height], tone: getComputedStyle(el).backgroundColor, opacity: getComputedStyle(el).opacity, src: image.src }));
+  }));
+  const last = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("the-last")));
+  const PICTURED = /\/still\/town-woodford-/;
+  for (const [width, height, colorScheme, chosen] of [[390, 664, "light"], [390, 844, "dark"], [1404, 749, "light"], [1404, 749, "light", "dark"]]) {
+    test(`the last that is seen on the way into a town is the picture that the app begins with, in the same place, at ${width} by ${height} in the ${colorScheme} colour scheme${chosen ? `, with ${chosen} chosen in the app` : ""}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
+      await page.addInitScript((chosen) => {
+        window.__placesMap3dForce = true;
+        if (chosen) localStorage.setItem("ff-theme", chosen);
+      }, chosen);
+      await page.route("**/js/places-map-3d.js**", () => {});
+      await page.goto("/places/woodford/", { waitUntil: "domcontentloaded" });
+      const there = page.locator(".places-map-still.is-up img");
+      await expect(there).toHaveJSProperty("complete", true);
+      const first = await there.evaluate((image) => {
+        const { x, y, width, height } = image.getBoundingClientRect();
+        return { box: [x, y, width, height], tone: getComputedStyle(image.closest(".places-map-still")).backgroundColor, src: image.dataset.still };
+      });
+      await page.unroute("**/js/places-map-3d.js**");
+      await emptyApp(page);
+      await withForest(page);
+      const come = page.waitForResponse(PICTURED);
+      await scrollToStop(page, "woodford");
+      await (await come).finished();
+      await staysHere(page);
+      await keepLast(page);
+      await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+      await expect(page).toHaveURL(/\/places\/woodford\/$/);
+      const seen = await last(page);
+      const handed = await page.evaluate(() => JSON.parse(sessionStorage.getItem("ff-from-forest-still")));
+      expect(first.src.replace("./", "")).toBe(handed.src);
+      expect({ ...seen, box: null }).toEqual({ box: null, tone: first.tone, opacity: "1", src: handed.data });
+      seen.box.forEach((px, i) => expect(px, `left, top, width, height: ${first.box}`).toBeCloseTo(first.box[i], 1));
+    });
+  }
+
+  test("the page goes into a town as before where its picture does not come, with reduced motion, with the 3D view off in the app, and to all of the towns", async ({ page }) => {
+    await emptyApp(page);
+    for (const [how, address, reducedMotion] of [["without the picture", "/places/woodford/", "no-preference"], ["reduced motion", "/places/woodford/", "reduce"], ["3D view off", "/places/woodford/", "no-preference"], ["all of the towns", "/places/", "no-preference"]]) {
+      await page.emulateMedia({ reducedMotion });
+      if (how === "without the picture") await page.route(PICTURED, (route) => route.abort());
+      else await page.unroute(PICTURED);
+      await withForest(page);
+      await page.evaluate((off) => localStorage.setItem("ff-3d-off-v1", off), how === "3D view off" ? "1" : "0");
+      await scrollToStop(page, "woodford");
+      await atRest(page);
+      await staysHere(page);
+      await keepLast(page);
+      await page.evaluate((address) => document.querySelector(`.story a[href="${address}"]`).click(), address);
+      await expect(page).toHaveURL((url) => url.pathname === address);
+      expect(await last(page), how).toBe(null);
+    }
+  });
+
+  /* no page comes, so this one stays, with the town by itself on the screen */
+  async function townAlone(page) {
+    await withMotion(page);
+    await page.route(/\/places\/woodford\/$/, (route) => route.fulfill({ status: 204, body: "" }));
+    const come = page.waitForResponse(PICTURED);
+    await scrollToStop(page, "woodford");
+    await (await come).finished();
+    await pause(page);
+    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+    await expect(async () => {
+      await page.clock.runFor(100);
+      await expect(page.locator(".town-alone")).toHaveCSS("opacity", "1", { timeout: 200 });
+    }).toPass();
+  }
+  test("a reader who comes back from a town has the homepage whole again, without the town's picture over the forest", async ({ page }) => {
+    await townAlone(page);
+    /* the browser shows a page that it has kept */
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect(page.locator(".town-alone")).toHaveCount(0);
+    await expect(page.locator(".story-stops")).toHaveCSS("opacity", "1");
+    await expect(stop(page, "woodford").getByRole("link", { name: "Go into Woodford" })).toBeInViewport();
+  });
+
   test("a reader who goes to a town from the still picture is not taken for one who comes from the forest", async ({ page }) => {
     await emptyApp(page);
     await page.goto("/");
@@ -2991,6 +3075,14 @@ test.describe("the homepage story", () => {
     await pause(page);
     await scrollToBeat(page, name, ms);
   };
+  for (const colorScheme of ["light", "dark"]) {
+    test(`snapshot: homepage story, the town by itself as the page changes to the app, ${colorScheme} colour scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await townAlone(page);
+      await expect(page.locator(".story-stops")).toHaveCSS("opacity", "0");
+      await expect(page).toHaveScreenshot(`homepage-story-town-alone-${colorScheme}.png`, { caret: "hide" });
+    });
+  }
   test("snapshot: homepage story, the train card on its way with the forest up", async ({ page }) => {
     await atOnce(page, "train", 5000);
     await expect(stop(page, "train").locator(".soon")).toHaveText("Snaresbrook");

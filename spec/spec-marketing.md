@@ -499,7 +499,7 @@ the opening, and only where there is room for them. Where the camera is near
 there are no names, and the map does not answer to pointing.
 
 **Leaving for the map.** An ordinary left click on a link to another page starts
-a short move in: the cards fade and the page changes after 450ms, timed by the
+a short move in: the cards fade and the page changes after 450ms (600 into a town, below), timed by the
 clock so that a stalled forest never holds the reader. Modified or middle
 clicks, links with a `target`, reduced motion and the page without 3D navigate
 at once. On the way to `/places/` or `/places/<town>/` the camera ends, as the
@@ -510,10 +510,21 @@ is then in the same place on both pages. The engine works that view out for both
 of them (`whole`, `places-map/src/map.js`; the look `{ app: slug }`), but the
 panel's sizes are copied from the app, so a change of those there needs one here
 (the story's tests measure them in the app). On the homepage the other towns
-still stand round the one that was chosen, and in the app it stands by itself.
-For any other page the camera only starts on its way down. Coming back from the
-browser's own page cache restores the page as it was, and where no page comes the cards are
-back after six seconds. A reader who goes from the
+still stand round the one that was chosen, and in the app it stands by itself. So
+on the way into a town the last of the homepage is the first of the app: after
+300ms, as the camera comes to its place, the town's still picture on its flat tone
+comes up over the whole forest in 280ms (`--motion-slow`, `.town-alone`), so that the
+rest of the forest falls away from the town, and the page changes after 600ms
+instead of 450. It lies where the app begins with it (`pictureBox()`), by the
+app's own numbers, which `scripts/build-home-story.js` copies from
+`js/places-town-still.js` into `assets/home/story/stills.json`, and in the colours
+chosen in the app's Settings. The header fades with the cards. Where the picture is
+not here after those 300ms, or 3D view is off in the app, the page changes after
+450ms with no picture. That is so for `/places/` too: the app begins there with
+its panel and the flat land, not with the forest's picture. For any other page
+the camera only starts on its way down. Coming back from the browser's own page
+cache restores the page as it was, without the town's picture, and where no page
+comes the cards are back after six seconds. A reader who goes from the
 3D forest to `/places/` or `/places/<town>/`, by a link or by a tap on the town,
 leaves the town's slug (empty for `/places/`) in `sessionStorage` as
 `ff-from-forest`, with reduced motion too. It tells the app that this device

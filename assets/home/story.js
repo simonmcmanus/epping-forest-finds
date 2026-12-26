@@ -34,6 +34,9 @@
   const ICONS = "/assets/home/map-icons/";
   const COWS_URL = "/api/cows?center=0.06371428038973509,51.656022523996725";
   const LEAVE_MS = 450;
+  /* on the way into a town its still picture begins to come up over the forest at `at`, as the camera comes to its place, and takes `ms` until the
+     page may change: a little more than it needs (--motion-slow), so that all of it has been on the screen */
+  const RAISE = { at: 300, ms: 300 };
   /* how long the page that a reader goes to may take to come before they have this one again */
   const STAY_MS = 6000;
   /* how long the page takes from one stage to the next, and the words of a card from one of its tabs to another */
@@ -1197,33 +1200,82 @@
      does not come is left to the app ---------- */
   let sent = false;
   const pictured = new Map();
+  let stills = null;
   const spares = () => {
     const { saveData, effectiveType = "4g" } = navigator.connection || {};
     return !saveData && effectiveType === "4g";
   };
   const get = (address, as, priority = "low") => fetch(address, { priority }).then((answer) => answer[as]());
-  /* the still picture that the app has of a town, for this screen, until its 3D one is made */
-  const pictureOf = (slug) => `${PAINTINGS}still/town-${slug}-${back.clientWidth < 800 ? "phone" : "wide"}-${dark.matches ? "dark" : "light"}.webp`;
-  function pictureAhead(slug, priority) {
+  /* what the reader has chosen in the app's own Settings, which it keeps on this device */
+  const setting = (key) => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  };
+  /* the still picture that the app has of a town, for this screen and in the app's own colours, until its 3D one is made */
+  const pictureOf = (slug) => {
+    const night = { light: false, dark: true }[setting("ff-theme")] ?? dark.matches;
+    return `${PAINTINGS}still/town-${slug}-${innerWidth < 800 ? "phone" : "wide"}-${night ? "dark" : "light"}.webp`;
+  };
+  /* It is fetched once, and kept as the text that the next page can be handed (`tellPicture`). `come` is that text, or null if it does not come */
+  async function pictureAhead(slug, priority) {
     const src = pictureOf(slug);
-    if (pictured.has(src) || !spares()) return;
-    pictured.set(src, null);
-    /* it is kept as the text that the next page can be handed (`tellPicture`) */
-    fetch(src, { priority }).then((answer) => (answer.ok ? answer.blob() : null)).then((blob) => {
-      if (!blob) return;
-      const reader = new FileReader();
-      reader.onload = () => pictured.set(src, reader.result);
-      reader.readAsDataURL(blob);
-    }).catch(() => {});
+    if (!pictured.has(src) && spares()) {
+      const its = { data: null };
+      pictured.set(src, its);
+      want("stills.json", (list) => { stills = list; });
+      its.come = fetch(src, { priority }).then((answer) => (answer.ok ? answer.blob() : null)).then((blob) => blob && new Promise((done) => {
+        const reader = new FileReader();
+        reader.onloadend = () => done(its.data = reader.result);
+        reader.readAsDataURL(blob);
+      })).catch(() => null);
+    }
+    return pictured.get(src)?.come;
   }
   /* The app has the town's picture with it as it opens, where it is here by then and there is room to keep it: it need not even ask the browser's cache */
   function tellPicture(href) {
     const src = pictureOf(townOf(href));
-    const data = pictured.get(src);
+    const data = pictured.get(src)?.data;
     try {
       sessionStorage.removeItem("ff-from-forest-still");
       if (data) sessionStorage.setItem("ff-from-forest-still", JSON.stringify({ src: src.slice(1), data }));
     } catch { /* the app asks for it itself */ }
+  }
+  /* Where the app begins with that picture, in what its panel leaves clear: its own sums (`placesTownStillBox`) with its own
+     numbers (stills.json), so that nothing moves as the page changes. The story's tests measure it in the app */
+  function pictureBox(slug, { right = 0, bottom = 0 }) {
+    const { fills, pins, towns: { [slug]: town } } = stills;
+    const [w, h, x0, , x1, y1, land, ...tones] = town[innerWidth < 800 ? "phone" : "wide"];
+    const { width, height } = back.getBoundingClientRect();
+    const area = { w: Math.max(80, width - right - 16), h: Math.max(80, height - bottom - 16) };
+    const room = Math.min(pins[0], area.h * pins[1]);
+    const rows = town[mouse.matches ? "mouse" : "finger"];
+    const [most, tall] = [area.w * fills[0], area.h * fills[1]];
+    let [wide, deep, over] = [most, 0, 0];
+    for (let i = 0; i < 4; i += 1) {
+      const next = Math.max(1, rows.findIndex(([at], n) => at >= wide / height || n === rows.length - 1));
+      const [[a, ...from], [b, ...to]] = [rows[next - 1], rows[next]];
+      [deep, over] = from.map((v, n) => v + ((to[n] - v) * (wide / height - a)) / (b - a || 1));
+      wide = Math.min(most, tall / (deep + over), (tall - room) / deep);
+    }
+    const k = wide / (x1 - x0);
+    const d = (wide * deep) / (y1 - land);
+    const head = land * d - Math.max(over * wide, room);
+    return { left: 8 + area.w / 2 - ((x0 + x1) / 2) * k, top: 8 + area.h / 2 - (head + y1 * d) / 2, width: w * k, height: h * d, tone: tones[Number(pictureOf(slug).includes("-dark"))] };
+  }
+  /* The town by itself, ready to come up over the forest, or null where there is no picture of it or the app is not going to begin with one */
+  async function townAlone(slug, clear) {
+    const src = await pictureAhead(slug, "high");
+    await wanted["stills.json"];
+    if (!src || !stills?.towns[slug] || setting("ff-3d-off-v1") === "1") return null;
+    const { tone, ...box } = pictureBox(slug, clear);
+    const image = Object.assign(new Image(), { alt: "", src });
+    const frame = document.createElement("div");
+    for (const [side, px] of Object.entries(box)) frame.style[side] = `${px}px`;
+    frame.append(image);
+    const alone = Object.assign(document.createElement("div"), { className: "town-alone" });
+    alone.style.backgroundColor = tone;
+    alone.append(frame);
+    await image.decode();
+    return alone;
   }
   function headStart() {
     if (!spares()) return;
@@ -1257,7 +1309,8 @@
   function lands(href) {
     const slug = townOf(href);
     if (slug === null) return [{ towns: [/^\/places\/([a-z-]+)\//.exec(href)?.[1] || "loughton"], yaw: 0, pitch: 1.15, share: [1.5, 1.5] }, 0, insets];
-    const panel = innerWidth >= 768 ? { right: 404 } : { bottom: slug ? back.clientHeight / 2 + 96 : 172 };
+    /* the app has no scroll bar beside its map */
+    const panel = innerWidth >= 768 ? { right: 404 - (innerWidth - back.clientWidth) } : { bottom: slug ? back.clientHeight / 2 + 96 : 172 };
     return [{ app: slug }, 0, { left: 0, top: 0, right: 0, bottom: 0, ...panel }];
   }
   /* The camera goes gently at first, from wherever it was, and then faster and faster after its goal, so that it is there as the page changes */
@@ -1271,10 +1324,11 @@
     }
     story.classList.add("is-leaving");
     hush();
+    let alone = null;
     try {
       const slug = townOf(href);
-      if (slug) pictureAhead(slug, "high");
       const end = lands(href);
+      if (slug) townAlone(slug, end[2]).then((ready) => { alone = ready; }).catch(() => {});
       insets = end[2];
       went = performance.now();
       /* a town's page has no names of towns */
@@ -1285,14 +1339,23 @@
     /* by the clock, so a forest that has stalled never holds the reader back. Where no page comes, as with a poor signal or a press on the
        browser's own stop, they have the cards again */
     clearTimeout(going);
-    going = setTimeout(() => {
+    const go = () => {
+      /* on a slow device it began late, and what stays on the screen until the next page is there is to be all of it */
+      alone?.getAnimations().forEach((rise) => rise.finish());
       tellPicture(href);
       location.assign(href);
       going = setTimeout(stay, STAY_MS);
-    }, LEAVE_MS);
+    };
+    /* The last that is seen here is the first that is seen there: the town by itself, as the rest of the forest goes. Without its picture, or where
+       that is not here in time, the page changes as the camera comes to its place */
+    going = setTimeout(() => {
+      if (alone) back.append(alone);
+      going = setTimeout(go, alone ? RAISE.ms : LEAVE_MS - RAISE.at);
+    }, RAISE.at);
   }
   function stay() {
     clearTimeout(going);
+    $$(".town-alone", back).forEach((el) => el.remove());
     story.classList.remove("is-leaving");
     looked = "";
     if (live) wake();
@@ -1495,7 +1558,7 @@
      again the next time, and until then its stop has no signs or figures of its own */
   const wanted = {};
   function want(name, use) {
-    wanted[name] ||= json(name).then(use).catch(() => { wanted[name] = null; });
+    return wanted[name] ||= json(name).then(use).catch(() => { wanted[name] = null; });
   }
   const wantGrid = () => want("grid.json", (list) => { grid = list; signs(); });
   const wantTowns = () => want("towns.json", (list) => { towns = list.towns; words(); });
