@@ -6513,3 +6513,42 @@ test.describe("The way to a real cow on a raised town", () => {
     await expectTheWay(page);
   });
 });
+
+test.describe("The 3D Places map by a late clock", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // Every frame carries a time 2 ms before the one that the page's clock had until then, as a frame does that began just before the page drew something.
+  test("comes up and is drawn on where a frame began a little before the last picture was drawn", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      const frame = requestAnimationFrame.bind(window);
+      let [clock, began, real] = [performance.now(), 0, 0];
+      performance.now = () => clock;
+      window.requestAnimationFrame = (f) => frame((t) => { if (t !== real) { real = t; began = clock - 2; clock += 16.7; } f(began); });
+    });
+    await open(page, "/places/", { engine: "real", motion: true });
+    await expect.poll(() => page.evaluate(() => (placesMap3d.map ? [placesMap3d.mode, placesMap3d.map.state.fade, placesMap3d.map.state.moving] : null)), { timeout: 30000, message: String(errors) })
+      .toEqual(["forest", 1, false]);
+    const frames = () => page.evaluate(() => placesMap3d.map.state.frames);
+    const before = await frames();
+    await expect.poll(frames, "its trains and cows go on").toBeGreaterThan(before + 3);
+    // It fades away, also with a picture drawn at once in every frame, as while a panel is moved: a late frame never takes any of that back.
+    const fades = await page.evaluate(() => new Promise((done) => {
+      const { map } = placesMap3d;
+      const seen = [];
+      map.hide();
+      (function on() {
+        // As the frame left it, and then with the picture drawn at once.
+        seen.push(map.state.fade);
+        map.resize();
+        seen.push(map.state.fade);
+        if (seen.length < 20) requestAnimationFrame(on);
+        else done(seen);
+      })();
+    }));
+    expect(fades.at(-1), "it is on its way out").toBeLessThan(0.7);
+    expect(fades).toEqual([...fades].sort((a, b) => b - a));
+    expect(errors).toEqual([]);
+  });
+});
