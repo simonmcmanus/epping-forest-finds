@@ -1794,7 +1794,7 @@
   addEventListener("click", ({ target }) => { if (html.classList.contains("story-3d") && target.closest?.("a[href]")) note(); }, true);
 
   /* ---------- where the reader is, on the map. The answer is the app's own, under its key, so nobody is asked twice, and its rules are kept
-     (js/permission-asks.js, spec.md "Permissions and Consent"): the browser's question comes only after a press on "Show me", or for one who has said yes
+     (`bootMayRequestLocation`, spec.md "Permissions and Consent"): the browser's question comes only after a press on "Show me", or for one who has said yes
      before. The place itself is kept nowhere but here, and goes nowhere ---------- */
   const WHERE_KEY = "ff-location-v1";
   /* how long it may take, how long the line for one who is far off stays, and how rough a place is too rough to be shown, in metres */
