@@ -424,6 +424,9 @@
     },
     "node/3590858249": {
       "properties": {
+        "aliasIds": [
+          "churchill-statue-woodford"
+        ],
         "era": {
           "year": 1959,
           "basis": "The list entry says the statue was unveiled on Woodford Green on 31 October 1959.",
