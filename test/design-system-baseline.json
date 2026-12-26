@@ -11,7 +11,7 @@
   },
   "inspector.css": {
     "colour": 282,
-    "spacing": 91,
+    "spacing": 90,
     "motion": 47
   },
   "loading.css": {
@@ -35,6 +35,11 @@
     "motion": 0
   },
   "tree-photos.css": {
+    "colour": 0,
+    "spacing": 0,
+    "motion": 0
+  },
+  "assets/home/story.css": {
     "colour": 0,
     "spacing": 0,
     "motion": 0
