@@ -1583,7 +1583,8 @@ function placesMapKeepsSheet() {
 function placesMapCloseSheet({ toTown }) {
   const s = placesMap3d;
   if (!s.before) return;
-  s.sheet = toTown ? placesMapSheetNow() : null;
+  // A town, or a screen that only covers Places, gives it back as it was.
+  s.sheet = toTown || placesMapBehind() ? placesMapSheetNow() : null;
   const { before } = s;
   s.before = null;
   els.inspector.classList.remove("places-sheet");
