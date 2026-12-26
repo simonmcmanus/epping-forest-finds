@@ -1532,6 +1532,8 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     state.headingUpScaleFitBeta = null;
     startCompassSmoothing();
   }
+  // The places Siri hears by name follow the reader.
+  if (typeof nativeIndexMoved === "function") nativeIndexMoved(latitude, longitude);
   refreshWalkReachZone();
   const point = state.userLocation.point;
   state.userInMapArea = pointOnMap(point);
@@ -7299,6 +7301,8 @@ function handleForegroundResume() {
   resumeLocationWatch();
   startNativeHeading();
   syncNativeWalkingAids();
+  // Siri's lists are checked again; only what differs from what it last took is sent.
+  if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
 
   recoverStalledCompass();
 

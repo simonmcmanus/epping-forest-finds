@@ -11,8 +11,8 @@ async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, 
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: walks }) }));
   if (choice) await page.addInitScript((value) => localStorage.setItem("ff-location-v1", value), choice);
   await page.addInitScript(({ permission, launchUrl, siri, sendsFix }) => {
-    window.__native = { walksRemoved: 0, walks: null, categories: null, trees: null, spotlight: null, shortcutsOpened: 0, open: null, positionAsks: 0, sendFix: null };
-    const fix = () => ({ timestamp: Date.now(), coords: { latitude: 51.665, longitude: 0.045, accuracy: 8 } });
+    window.__native = { walksRemoved: 0, walks: null, categories: null, trees: null, spotlight: null, places: null, placeSends: 0, shortcutsOpened: 0, open: null, positionAsks: 0, sendFix: null };
+    const fix = () => ({ timestamp: Date.now(), coords: { latitude: 51.665, longitude: 0.045, accuracy: 8, ...window.__native.at } });
     window.__FORCE_NATIVE_SHIM__ = {
       platform: "ios",
       plugins: {
@@ -33,6 +33,7 @@ async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, 
             setWalks: async ({ walks }) => { window.__native.walks = walks; },
             setCategories: async ({ categories }) => { window.__native.categories = categories; },
             setSpotlight: async ({ items }) => { window.__native.spotlight = items; },
+            setPlaces: async (sent) => { if (window.__native.refusePlaces) throw new Error("Not taken"); window.__native.places = sent; window.__native.placeSends += 1; },
             setTrees: async (trees) => { window.__native.trees = trees; },
             removeWalks: async () => {
               window.__native.walksRemoved += 1;
@@ -332,6 +333,8 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
       await openLink(page, path);
       await expect.poll(() => selectedId(page), { message: path }).toBe(expected.id);
       await expect(page, path).not.toHaveURL(/nearest=/);
+      // Guided there, as after tapping it.
+      await expect.poll(() => page.evaluate(() => Boolean(guideDestination())), { message: path }).toBe(true);
     }
   });
 
@@ -415,7 +418,7 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     for (const word of ["oak", "oak tree"]) expect(categories.filter((entry) => entry.synonyms.includes(word)).map((entry) => entry.title)).toEqual(["Oak trees"]);
     expect(categories.filter((entry) => entry.synonyms.includes("beech tree")).map((entry) => entry.title)).toEqual(["Beech trees"]);
     // Siri allows about 1000 phrases, one for each name of each entry in each phrase (ForestAppIntents.swift): a category
-    // or species is in 8 phrases, a walk in 2, and 8 phrases name nothing.
+    // or species is in 8 phrases, a walk in 2, a featured place in 1, and 11 phrases name nothing.
     const species = categories.filter((entry) => entry.id.includes("species="));
     expect(species.find((entry) => entry.title === "Oak trees").synonyms).toEqual(["oak tree", "oak"]);
     expect(Math.max(...species.map((entry) => entry.synonyms.length))).toBeLessThanOrEqual(2);
@@ -428,8 +431,180 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     const others = categories.filter((entry) => !species.includes(entry));
     for (const entry of others) expect(entry.synonyms.length, entry.title).toBeLessThanOrEqual(entry.title.includes("&") ? 2 : 1);
     const walks = await page.evaluate(() => window.__native.walks);
+    await page.waitForFunction(() => window.__native.places);
+    const featured = await page.evaluate(() => window.__native.places.featured.length);
     const names = (list) => list.reduce((total, entry) => total + 1 + entry.synonyms.length, 0);
-    expect(names(categories) * 8 + names(walks) * 2 + 8).toBeLessThan(950);
+    expect(names(categories) * 8 + names(walks) * 2 + featured + 11).toBeLessThanOrEqual(980);
+  });
+
+  // What Siri can head to (PlaceEntity), once everything it is drawn from has loaded.
+  const headingPlaces = async (page) => {
+    await page.waitForFunction(() => window.__native.places, null, { timeout: 30000 });
+    return page.evaluate(() => window.__native.places);
+  };
+  // The kind and distance of each featured place, from the loaded data.
+  const described = (page, ids) => page.evaluate((wanted) => {
+    const pathOf = (place) => placePagePath(place) || `/nearby#${routeParam("place", placeHashKey(place))}`;
+    const all = new Map(state.landmarks.map((place) => [pathOf(place), place]));
+    for (const water of state.waterFeatures) all.set(`/nearby#${routeParam("water", waterHashKey(water))}`, water);
+    return wanted.map((id) => {
+      const item = all.get(id);
+      const kinds = ["pubs", "cafes", "underground", "national_rail", "leisure", "historic", "monuments", "bus", "events"].filter((key) => matchesPlaceFilter(item, key));
+      const metres = hasRealLocation() ? distanceMetres(state.userLocation.latitude, state.userLocation.longitude, item.latitude, item.longitude) : null;
+      return { id, kinds, category: item.category || item.featureType, metres };
+    });
+  }, ids);
+
+  test("Siri can head to any named place or pond, and hears the 75 nearest worth visiting by name", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await located(page);
+    const { places, featured } = await headingPlaces(page);
+    const { items } = await indexed(page);
+    // Every place and pond Spotlight lists, under the same id and name; no streams.
+    const listed = items.filter((item) => item.kind === "place" && !item.subtitle.startsWith("Stream or river"));
+    expect(places).toEqual(listed.map((item) => ({ id: item.path, title: item.title, subtitle: item.subtitle })));
+    expect(featured).toHaveLength(75);
+    expect(new Set(featured).size).toBe(75);
+    const found = await described(page, featured);
+    for (const entry of found) {
+      expect(entry.kinds.some((kind) => !["bus", "events"].includes(kind)) || ["attraction", "museum", "hydrology_area"].includes(entry.category), JSON.stringify(entry)).toBe(true);
+      expect(entry.kinds, entry.id).not.toContain("bus");
+    }
+    const metres = found.map((entry) => entry.metres);
+    expect(metres).toEqual([...metres].sort((a, b) => a - b));
+    // Nothing of a featured kind left out is nearer than the furthest taken.
+    const nearerLeftOut = (await described(page, places.map((place) => place.id).filter((id) => !featured.includes(id))))
+      .filter((entry) => entry.kinds.some((kind) => ["pubs", "cafes", "underground", "national_rail"].includes(kind)) && entry.metres < metres[74] - 1);
+    expect(nearerLeftOut).toEqual([]);
+  });
+
+  test("with no location, pubs and stations are heard by name first", async ({ page }) => {
+    await runAsIPhoneApp(page, { permission: "denied" });
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const { featured } = await headingPlaces(page);
+    expect(featured).toHaveLength(75);
+    for (const entry of await described(page, featured)) {
+      expect(entry.kinds.some((kind) => ["pubs", "underground", "national_rail"].includes(kind)), entry.id).toBe(true);
+    }
+  });
+
+  test("the places Siri hears are sent again only when the set of them changes", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await located(page);
+    const first = await headingPlaces(page);
+    const move = (latitude, longitude) => page.evaluate(async ([lat, lon]) => {
+      applyLocationFix({ timestamp: Date.now(), coords: { latitude: lat, longitude: lon, accuracy: 8 } });
+      // The smoothed position would take a while to get there.
+      state.userLocation = { ...state.userLocation, latitude: lat, longitude: lon };
+      await syncNativeIndex();
+      return window.__native.placeSends;
+    }, [latitude, longitude]);
+    const sends = await page.evaluate(() => window.__native.placeSends);
+    // A few metres: the order shifts, the 75 do not.
+    expect(await move(51.66501, 0.04501)).toBe(sends);
+    expect(await move(51.60, 0.01)).toBe(sends + 1);
+    expect((await headingPlaces(page)).featured).not.toEqual(first.featured);
+    // A later launch with no fix keeps the last ones.
+    const last = (await headingPlaces(page)).featured;
+    const second = await page.context().newPage();
+    await runAsIPhoneApp(second, { fix: false });
+    await gotoAndWaitForMap(second);
+    await ready(second);
+    await second.waitForFunction(() => loadedTowns() && ["places", "trees", "environment"].every((step) => loadStepStatus.get(step) === "done") && state.trees.length);
+    expect(await second.evaluate(async () => { await syncNativeIndex(); return [hasRealLocation(), window.__native.places]; })).toEqual([false, null]);
+  });
+
+  test("the places Siri hears follow the reader about a kilometre on, while fixes keep arriving", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await located(page);
+    const first = await headingPlaces(page);
+    // The phone's own fixes, more often than the index waits before sending.
+    await page.evaluate(() => { window.__native.at = { latitude: 51.60, longitude: 0.01 }; setInterval(window.__native.sendFix, 500); });
+    await expect.poll(() => page.evaluate(() => window.__native.placeSends)).toBe(2);
+    expect((await headingPlaces(page)).featured).not.toEqual(first.featured);
+    // Kept without the order that would say where the reader was.
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("ff-native-featured-v1")));
+    expect(kept).toEqual([...kept].sort());
+  });
+
+  test("coming back to the app sends Siri the places it did not take before", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await page.addInitScript(() => { window.__native.refusePlaces = true; });
+    await located(page);
+    // The trees go last, so the refused send is over.
+    await page.waitForFunction(() => window.__native.trees, null, { timeout: 30000 });
+    await page.evaluate(() => { window.__native.refusePlaces = false; document.dispatchEvent(new Event("visibilitychange")); });
+    expect((await headingPlaces(page)).featured.length).toBeGreaterThan(0);
+  });
+
+  test("more walks leave fewer places heard by name, so Siri's phrases stay within its limit", async ({ page, browser }) => {
+    // A category or species name is in 8 phrases, a walk's in 2, a featured place in 1, and 11 phrases name nothing.
+    const heard = async (target) => {
+      await runAsIPhoneApp(target);
+      await located(target);
+      const { featured } = await headingPlaces(target);
+      const { categories } = await indexed(target);
+      const walks = await target.evaluate(() => window.__native.walks);
+      const names = (list) => list.reduce((total, entry) => total + 1 + entry.synonyms.length, 0);
+      return { featured: featured.length, walkNames: names(walks), phrases: names(categories) * 8 + names(walks) * 2 + featured.length + 11 };
+    };
+    const now = await heard(page);
+    const context = await browser.newContext();
+    const more = await context.newPage();
+    await more.route("**/data/walks.json", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const extra = Array.from({ length: 40 }, (_, i) => ({ ...data.walks[0], id: `extra-${i}`, title: `Extra ${i}` }));
+      await route.fulfill({ response, json: { ...data, walks: [...data.walks, ...extra] } });
+    });
+    const grown = await heard(more);
+    await context.close();
+    expect(grown.walkNames).toBe(now.walkNames + 40);
+    expect(now.featured).toBe(75);
+    expect(now.phrases).toBeLessThanOrEqual(980);
+    // Full to the limit and no further: the places give way.
+    expect(grown.featured).toBeLessThan(now.featured);
+    expect(grown.phrases).toBe(980);
+  });
+
+  test("\"take me to\" a place or pond selects it and guides the reader there, on a cold launch too", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await located(page);
+    const { places, featured } = await headingPlaces(page);
+    const named = (test) => places.find((place) => test(place.id));
+    const sample = [
+      named((id) => id.startsWith("/find/")),
+      named((id) => id.startsWith("/plaques/")),
+      named((id) => id.startsWith("/nearby#place=")),
+      named((id) => id.startsWith("/nearby#water=")),
+      places.find((place) => place.id === featured[0]),
+    ];
+    const guided = (target) => target.evaluate(() => {
+      const destination = guideDestination();
+      return destination && { name: destination.name, routed: Boolean(selectedRoutePoints(selectedCompassTarget())) };
+    });
+    for (const place of sample) {
+      expect(place).toBeTruthy();
+      await openLink(page, "/nearby/search");
+      await expect(page.locator("#mapSearchInput")).toBeVisible();
+      await openLink(page, place.id);
+      await expect(page.locator("#inspectorTitle"), place.id).toContainText(place.title.replace(/^blue plaque:\s*/i, ""));
+      await expect.poll(() => guided(page), { message: place.id }).toMatchObject({ routed: true });
+    }
+    const second = await page.context().newPage();
+    await runAsIPhoneApp(second, { launchUrl: `eppingforestfinds://open${sample[0].id}` });
+    await gotoAndWaitForMap(second);
+    await expect.poll(() => guided(second)).toMatchObject({ routed: true });
+  });
+
+  test("\"take me to\" a place that has since gone opens the app without selecting anything", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await located(page);
+    await openLink(page, "/nearby#place=id%3Ano-such-place");
+    await waitForFrames(page, 30);
+    expect(await selectedId(page)).toBeNull();
+    await expect(page.locator("#inspectorBody")).toBeVisible();
   });
 
   test("\"nearest walk\" opens the walk that starts nearest", async ({ page }) => {
@@ -523,13 +698,13 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
       await gotoAndWaitForMap(page, "/settings");
       const section = page.locator("#settingsSiri");
       await expect(section).toBeVisible();
-      await expect(section).toContainText("Say “Nearest find in Epping Forest Finds”.");
+      await expect(section).toContainText("Say “Take me to the nearest pub in Epping Forest Finds”.");
       await expect(section).not.toContainText("walk");
       // The beta answer changes with Settings open.
       for (const community of [true, false]) {
         await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
         await page.evaluate(() => communityRefreshFeatures());
-        if (community) await expect(section).toContainText("Say “Start the Golden Hill walk in Epping Forest Finds”, or “Nearest find in Epping Forest Finds”.");
+        if (community) await expect(section).toContainText("Say “Take me to the nearest pub in Epping Forest Finds”, or “Start the Golden Hill walk in Epping Forest Finds”.");
         else await expect(section).not.toContainText("Golden Hill");
       }
     });
@@ -566,7 +741,7 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
       await runAsIPhoneApp(page, { walks: false });
       await gotoAndWaitForMap(page, "/settings");
       const section = page.locator("#settingsSiri");
-      await expect(section).toContainText("Say “Nearest find in Epping Forest Finds”.");
+      await expect(section).toContainText("Say “Take me to the nearest pub in Epping Forest Finds”.");
       await expect(section).not.toContainText("walk");
       await section.scrollIntoViewIfNeeded();
       await waitForUiToSettle(page);
