@@ -125,6 +125,16 @@ test.describe("New badge moment", () => {
     expect(await page.evaluate(() => document.activeElement !== document.body && Boolean(document.activeElement.closest("nav.inspector-actions, #inspectorBody")))).toBe(true);
   });
 
+  test("a badge due while the sign-in failed notice is up waits, and shows once the notice is dismissed", async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: "ff_signin_result", value: "failed", url: baseURL }]);
+    await openApp(page, FIRST_BADGE);
+    await expect(page.locator("#signinFailedNotice")).toBeVisible();
+    await page.evaluate(() => badgeMomentCheck());
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await page.locator("#signinFailedDismiss").click();
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+  });
+
   test("it does not show again on reload", async ({ page }) => {
     await openApp(page, { path: TREE_PATH, points: 0 });
     await (await readyToVerify(page)).click();

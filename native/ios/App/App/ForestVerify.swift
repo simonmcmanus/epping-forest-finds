@@ -92,8 +92,10 @@ enum ForestVerify {
         }
     }
 
-    static func earned(_ coins: Int) -> String {
-        coins == 1 ? "1 coin earned" : "\(coins) coins earned"
+    /// With no number where the app could not tell what a verify pays.
+    static func earned(_ coins: Int?) -> String {
+        guard let coins = coins else { return "You earned a coin" }
+        return coins == 1 ? "1 coin earned" : "\(coins) coins earned"
     }
 
     /// The record for this tree and device, so a second try sends the same report.

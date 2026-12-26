@@ -33,20 +33,16 @@ enum Format {
         here && metres <= AroundYou.visitRadius ? "Here" : "\(distance(metres)) · \(walkingTime(metres))"
     }
 
-    /// "10:42", "3:08": a 12-hour clock without am/pm, as designed.
+    /// "10:42", "15:08": the 24-hour clock, as the lock screen cards write it.
     static func clock(_ ms: Double, _ calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: ms / 1000))
-        let hour = (parts.hour ?? 0) % 12
-        return String(format: "%d:%02d", hour == 0 ? 12 : hour, parts.minute ?? 0)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
-    static func ago(_ milliseconds: Double) -> String {
-        let minutes = Int(milliseconds / 60_000)
-        if minutes < 60 { return "\(minutes) minutes ago" }
-        let hours = minutes / 60
-        if hours < 24 { return hours == 1 ? "1 hour ago" : "\(hours) hours ago" }
-        let days = hours / 24
-        return days == 1 ? "1 day ago" : "\(days) days ago"
+    /// "as of 10:42", "as of yesterday, 10:42". A time of day, never "30 minutes ago": iOS may not redraw for hours.
+    static func seen(_ ms: Double, now: Double, _ calendar: Calendar) -> String {
+        let when = day(ms, now: now, calendar)
+        return "as of \(when == "today" ? "" : "\(when), ")\(clock(ms, calendar))"
     }
 
     /// "today", "yesterday", "Tuesday" within the week, else "3 November".

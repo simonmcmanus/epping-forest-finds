@@ -52,6 +52,7 @@ async function runInApp(page, { platform = "ios" } = {}) {
           },
           update: async (options) => log("update", options),
           stop: async () => log("stop", null, (value) => { value.state = { active: false, running: false, checkIns: [] }; }),
+          openSettings: async () => log("openSettings"),
           getState: async () => read().state,
           startNearby: async (options) => log("startNearby", options),
           updateNearby: async (options) => log("updateNearby", options),
@@ -146,7 +147,7 @@ test.describe("a walk on the iPhone lock screen", () => {
     await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
     await startButton(page).click();
     await expect(sheet(page)).toContainText("See your next stop, how far it is and your coins while your phone is locked.");
-    await expect(sheet(page)).toContainText("Your location is used only on your phone, while a walk or a place you picked is on your lock screen. It isn't saved, and is sent only if you verify a tree.");
+    await expect(sheet(page)).toContainText("While your phone is locked, your location is used only on your phone. It isn't saved, and is sent only if you verify a tree.");
     await sheet(page).getByRole("button", { name: "Show on lock screen" }).click();
     await expect(sheet(page)).toBeHidden();
     await expect(page.locator(".walk-stop-panel")).toBeVisible();
@@ -335,6 +336,16 @@ test.describe("a walk on the iPhone lock screen", () => {
     });
   }
 
+  test("tapping a card closes the walk share sheet first", async ({ page }) => {
+    await openWalkPage(page);
+    await page.evaluate(() => openWalkShare());
+    const share = page.locator(".walk-share");
+    await expect(share).toBeVisible();
+    await page.evaluate((id) => window.__walk.open(`eppingforestfinds://walk/${id}?stop=1`), FOREST);
+    await expect(share).toHaveCount(0);
+    await expect(page.locator(".walk-stop-panel")).toBeVisible();
+  });
+
   test("End walk from an old card for another walk shows Nearby and leaves the followed walk alone", async ({ page }) => {
     await openWalkPage(page);
     await chooseNearby(page, "on");
@@ -347,9 +358,11 @@ test.describe("a walk on the iPhone lock screen", () => {
   });
 
   for (const [code, reason] of [["denied", "location is off"], ["precise", "Precise Location is off"], ["disabled", "Live Activities are off"]]) {
-    test(`when ${reason} the row says so and stays off`, async ({ page }) => {
+    test(`when ${reason} the row says so, offers iPhone Settings and stays off`, async ({ page }) => {
       await openWalkPage(page);
       await turnOnRefused(page, code);
+      await row(page).getByRole("button", { name: "Open iPhone Settings" }).click();
+      await expect.poll(async () => (await calls(page, "openSettings")).length).toBe(1);
       await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
       await expect.poll(async () => (await calls(page, "stop")).length).toBe(1);
     });

@@ -35,6 +35,7 @@ const COMMUNITY_ICONS = {
   upload: '<path d="M17.5 18a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.4 9.04 4.5 4.5 0 0 0 7 18"/><path d="M12 12v7m0-7-2.5 2.5M12 12l2.5 2.5"/>',
   sprout: '<path d="M12 21v-9"/><path d="M12 12C12 8 9 6 4 6c0 4 3 6 8 6Z"/><path d="M12 14c0-3 2.5-5 8-5 0 3.5-3 5-8 5Z"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  chevronLeft: '<path d="m15 6-6 6 6 6"/>',
   pinOff: '<path d="M10 20s-5-4.6-5-8.5a5 5 0 0 1 10 0C15 15.4 10 20 10 20Z"/><circle cx="10" cy="11.5" r="1.6"/><circle cx="19" cy="19" r="2" stroke-dasharray="2 2"/>',
   arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
@@ -4064,7 +4065,9 @@ function communityPlaceStatusDetailHtml(target) {
   const title = COMMUNITY_STATUS_TEXT[local.status] || local.status;
   // A report pulled from the server was made elsewhere, so nothing is claimed about this device.
   const saved = local.remote ? "" : " Your report is saved on this device.";
-  return `<p class="community-verified-detail" id="communityPlaceStatusDetail">You reported ${escapeHtml(title.toLowerCase())}.${saved}</p>`;
+  // A confirmation's status text ("Confirmed still right") does not follow "You reported", so it has its own sentence.
+  const said = local.status === "OPEN_CONFIRMED" ? "You confirmed this is still right" : `You reported ${title.toLowerCase()}`;
+  return `<p class="community-verified-detail" id="communityPlaceStatusDetail">${escapeHtml(said)}.${saved}</p>`;
 }
 
 function communityPlaceStatusSlotsHtml(place) {
@@ -5356,6 +5359,15 @@ function communityTitleAvatarFailed(image) {
   if (image.parentNode) image.parentNode.innerHTML = headerUiIconHtml("community");
 }
 
+// The account (hash) that was given a new device id here because the browser's own belonged to someone else. Its
+// note outlives the check that found that out: kept for the life of the page, until the account changes.
+const COMMUNITY_FRESH_START_NOTE = "Someone else's account already uses this browser's earlier reports, so you're starting fresh here.";
+let communityFreshStartAccount = "";
+
+function communityFreshStartNote(account) {
+  return account && account.signedIn && account.account === communityFreshStartAccount ? COMMUNITY_FRESH_START_NOTE : "";
+}
+
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the
 // backup disclosure applies (signed out only). `null` puts it back to its loading state.
 function communityRenderAccount(account, note = "") {
@@ -5367,6 +5379,7 @@ function communityRenderAccount(account, note = "") {
   const noteEl = host.querySelector('[data-account="note"]');
   const recover = host.querySelector('[data-account="recover"]');
   if (!note && Native.auth && !(account && account.signedIn)) note = communityNativeSigninNote();
+  if (!note) note = communityFreshStartNote(account);
   noteEl.innerHTML = note ? `<p class="community-account-note" role="status">${escapeHtml(note)}</p>` : "";
   line.classList.remove("is-loading");
   line.classList.remove("is-identity-failed");
@@ -5628,6 +5641,7 @@ async function communityForgetDeletedAccount(account, answer = {}) {
   const primaryHash = hashes.size ? await communityDeviceHash(primary) : "";
   if (primaryHash && !hashes.has(primaryHash)) gone.delete(primary);
   for (const key of accounts) { delete devices[key]; delete communityAccountDevicesMemory[key]; }
+  if (accounts.has(communityFreshStartAccount)) communityFreshStartAccount = "";
   try { localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices)); } catch {}
   await communityForgetDevices(gone);
   communityForgetPulls();
@@ -5771,6 +5785,7 @@ async function communityRefreshAccountOnce() {
 
     let note = "";
     if (!account.signedIn) communityScopeForeign = false;
+    if (!account.signedIn || account.account !== communityFreshStartAccount) communityFreshStartAccount = "";
     if (account.signedIn && account.account) {
       const devices = communityAccountDevices();
       // A different account takes over this browser: until its own device is linked, the scope in use is the previous account's.
@@ -5791,7 +5806,7 @@ async function communityRefreshAccountOnce() {
           // device id of its own on this browser, with its own local history.
           deviceId = communityRandomId();
           linked = await communityPostLink(deviceId);
-          if (linked.ok) note = "Someone else's account already uses this browser's earlier reports, so you're starting fresh here.";
+          if (linked.ok) communityFreshStartAccount = account.account;
         }
         if (linked.ok) {
           communitySaveAccountDevice(account.account, deviceId);
@@ -5802,6 +5817,8 @@ async function communityRefreshAccountOnce() {
         }
       }
       if (communityAccountDevices()[account.account]) communityScopeForeign = false;
+      // A failed link's own note comes first; this one is back at the next check that has none.
+      if (!note) note = communityFreshStartNote(account);
       if (communityAccountDevicesUnsaved && communityAccountDevices()[account.account]) {
         note = `${note ? `${note} ` : ""}This browser can't save your sign-in here, so history made on it won't be remembered after you close this page. Your account's other devices are not affected.`;
       }

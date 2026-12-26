@@ -27,6 +27,16 @@ struct Input: Codable {
         var notices: [String: Bool?]
     }
     var guide: Guide
+    struct Card: Codable {
+        /// Metres from a checked-in tree, one fix after another.
+        var tree: [Double]
+        struct Access: Codable { var allowed: Bool; var precise: Bool }
+        var access: [String: Access]
+        struct Gone: Codable { var running: Bool; var closedByApp: Bool; var hasCard: Bool }
+        var gone: [String: Gone]
+        var distances: [Double]
+    }
+    var card: Card
 }
 struct Output: Codable {
     struct Heading: Codable { var title: String; var icon: String? }
@@ -42,6 +52,11 @@ struct Output: Codable {
     var picked = ""
     var stale: [String: Double] = [:]
     var checkIns: [String: String] = [:]
+    var atTree: [Bool] = []
+    var trouble: [String: String] = [:]
+    var gone: [String: Bool] = [:]
+    var distances: [String] = []
+    var earned: [String] = []
 }
 
 let input = try JSONDecoder().decode(Input.self, from: FileHandle.standardInput.readDataToEndOfFile())
@@ -81,6 +96,19 @@ if !input.guide.destination.isEmpty {
     let picked = try JSONDecoder().decode(ForestDestination.self, from: Data(input.guide.destination.utf8))
     out.picked = "\(picked.name)|\(picked.tree?.tag ?? "")|\(picked.icon ?? "")|\(picked.path)"
 }
+var atTree = false
+for metres in input.card.tree {
+    atTree = ForestGuide.atCheckedTree(metres: metres, was: atTree)
+    out.atTree.append(atTree)
+}
+for (name, asked) in input.card.access {
+    out.trouble[name] = ForestGuide.locationTrouble(allowed: asked.allowed, precise: asked.precise) ?? ""
+}
+for (name, asked) in input.card.gone {
+    out.gone[name] = ForestGuide.swipedWhileAway(running: asked.running, closedByApp: asked.closedByApp, hasCard: asked.hasCard)
+}
+out.distances = input.card.distances.map { ForestGuide.distance(metres: $0) }
+out.earned = [ForestVerify.earned(1), ForestVerify.earned(2), ForestVerify.earned(nil)]
 for (name, verified) in input.guide.notices {
     out.stale[name] = ForestGuide.staleSeconds(verified: verified)
 }

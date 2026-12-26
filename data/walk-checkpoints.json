@@ -41,18 +41,18 @@
   {
    "walk": "royal-hunting-forest",
    "order": 1,
-   "lat": 51.631532,
-   "lon": 0.018885,
-   "alongM": 1339,
+   "lat": 51.633857,
+   "lon": 0.015925,
+   "alongM": 667,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
-    "name": "English Oak",
+    "name": "English oak",
     "latin": "Quercus robur",
-    "recordNumber": 18752,
+    "recordNumber": 18712,
     "named": null,
-    "treeOffsetM": 3,
-    "girthMetres": 4.35
+    "treeOffsetM": 12,
+    "girthMetres": 2.85
    }
   },
   {
@@ -342,23 +342,6 @@
     "named": null,
     "treeOffsetM": 14,
     "girthMetres": 5.2
-   }
-  },
-  {
-   "walk": "lodge-and-connaught-water",
-   "order": 1,
-   "lat": 51.6322,
-   "lon": 0.018151,
-   "alongM": 2721,
-   "coinStop": true,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "English Oak",
-    "latin": "Quercus robur",
-    "recordNumber": 19861,
-    "named": null,
-    "treeOffsetM": 5,
-    "girthMetres": 4.4
    }
   },
   {

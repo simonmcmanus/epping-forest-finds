@@ -1103,6 +1103,44 @@ test("snapshot: place with community reports expanded to their GitHub link", asy
   await expect(page).toHaveScreenshot("place-community-reports-expanded.png", { fullPage: false });
 });
 
+// Signed in, with a check of this pub made on another device and pulled from the account's log.
+test.describe("A report from another device", () => {
+  const place = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
+  test.use({ permissions: ["geolocation"], geolocation: { latitude: place.lat, longitude: place.lon, accuracy: 5 } });
+
+  test("snapshot: place, your report from another device expanded", async ({ page }) => {
+    const now = new Date("2026-06-13T11:00:00Z");
+    await page.clock.setFixedTime(now);
+    const json = (route, body) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    const me = { signedIn: true, name: "Sam Walker", account: "acct-sam" };
+    await page.addInitScript((account) => localStorage.setItem("ff-community-account-v1", JSON.stringify(account)), me);
+    await page.route("**/api/auth/me", (route) => json(route, me));
+    await page.route("**/api/auth/link", (route) => json(route, { ok: true }));
+    await page.route("https://api.github.com/search/issues**", (route) => json(route, { total_count: 0, items: [] }));
+    await page.route("**/api/community/overlay**", (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.get("list")) return json(route, { generatedAt: 1, reports: [{ id: "otherdevicecheck00000001", kind: "place", status: "OPEN_CONFIRMED", target: `place:id:${place.id}`, ts: now.getTime() - 60_000, outcome: "pending" }] });
+      if (query.get("me")) return json(route, { points: 0 });
+      return json(route, { generatedAt: 1, entries: {} });
+    });
+    await setup(page, `/nearby#place=id:${place.id}`);
+    const chip = page.locator("#inspectorBody .detail-top-row .community-verified-chip");
+    await expect(chip).toContainText("1");
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-expanded", "true");
+    const detail = page.locator("#inspectorBody #communityPlaceStatusDetail");
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText("You confirmed this is still right.");
+    await expect(detail).not.toContainText("on this device");
+    await settle(page);
+    // The line opens below the address card, under the fold on a phone. "nearest" keeps the chip in shot.
+    await detail.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+    await settle(page);
+    await expect(detail).toBeInViewport();
+    await expect(page).toHaveScreenshot("place-report-from-another-device.png", { fullPage: false });
+  });
+});
+
 // A pub's history card with its Sources section at the page bottom; the second has no monarch, so its card shows the generic history icon.
 for (const [name, pickPub, file] of [
   ["its monarch history card", (e) => e.royal.monarch, "place-pub-monarch-history.png"],
