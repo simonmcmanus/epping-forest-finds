@@ -147,18 +147,20 @@ function christmasRobinObstacles(region, panel, skip = null) {
   return found;
 }
 
-// Whether the sheet is too high to stand on but on its way down to where there is room: a window narrowed to the bottom
-// sheet starts it at the side panel's height. Not true of a robin already sent away for want of room.
+// Whether the sheet is on its way down, under a robin that is out, to where there is room to stand on it: a window
+// narrowed to the bottom sheet starts it at the side panel's height. Never true of a robin that is not out, so one with
+// nowhere to perch is not brought out on the way.
 function christmasRobinSheetComingDown(button, panel) {
-  if (panel.offsetTop >= button.offsetHeight || button.classList.contains("is-crowded")) return false;
+  if (!christmasRobin.out) return false;
+  const from = panel.offsetTop;
   const slide = panel.getAnimations?.().find((move) => /** @type {CSSTransition} */ (move).transitionProperty === "height");
   if (!slide) return false;
   // Its keyframes are unresolved calc(), so where it ends is read from the layout there, and it is put straight back.
   const at = slide.currentTime;
   slide.currentTime = Number(slide.effect.getComputedTiming().endTime) - 1;
-  const down = panel.offsetTop >= button.offsetHeight;
+  const to = panel.offsetTop;
   slide.currentTime = at;
-  return down;
+  return to > from && to >= button.offsetHeight;
 }
 
 // Keeps the robin on the panel's edge, as far along from its usual place as it last was, without looking around.
@@ -238,7 +240,7 @@ function christmasRobinPlace() {
     christmasRobin.out = home && !button.classList.contains("is-crowded") && !button.classList.contains("is-blocked");
     return;
   }
-  // Up there for a moment only, it rides the sheet down and is looked at again once there is room (or the slide ends).
+  // It rides the sheet down, over whatever it passes, and is looked at again when the slide ends.
   if (home && christmasRobin.out && christmasRobinSheetComingDown(button, panel)) {
     christmasRobinFollow();
     return;
@@ -396,7 +398,8 @@ function christmasRobinVisit() {
   const robin = christmasRobin;
   const { button, panel } = robin;
   const title = panel.querySelector("#inspectorTitle");
-  const end = title && christmasRobinMayVisit(christmasRobin) ? christmasRobinTitleEnd(title) : null;
+  const end = title && christmasRobinMayVisit(christmasRobin) && !christmasRobinSheetComingDown(button, panel)
+    ? christmasRobinTitleEnd(title) : null;
   const under = end && document.elementFromPoint(end.right - 3, end.y);
   // The bird lands to the right of the last letter, so it needs that much of the panel there.
   const flight = button.querySelector(".christmas-robin-flight").getBoundingClientRect();

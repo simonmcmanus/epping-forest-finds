@@ -118,6 +118,14 @@ const moveStarted = (page, pattern, times = 1) => page.waitForFunction(
   [pattern, times],
 );
 
+// Holds the sheet's slide at its start when the window next changes size.
+const holdSheetSlide = (page) => page.evaluate(() => {
+  window.addEventListener("resize", () => {
+    window.__sheetSlide = document.getElementById("inspector").getAnimations();
+    window.__sheetSlide.forEach((a) => a.pause());
+  }, { once: true });
+});
+
 // Beside the side panel (the desktop layout), not on the bottom sheet.
 const sideLayout = (page) => page.viewportSize().width > 760;
 
@@ -531,12 +539,7 @@ test.describe("with motion", () => {
     // The panel turns into the bottom sheet at the side panel's height and slides down from there, near the top of the
     // screen. It is held at the start of that slide, so the robin certainly looks while there is no room above it.
     await recordMoves(page);
-    await page.evaluate(() => {
-      window.addEventListener("resize", () => {
-        window.__sheetSlide = document.getElementById("inspector").getAnimations();
-        window.__sheetSlide.forEach((a) => a.pause());
-      }, { once: true });
-    });
+    await holdSheetSlide(page);
     await page.setViewportSize({ width: 390, height });
     await page.waitForFunction(() => window.__sheetSlide?.length);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -547,8 +550,73 @@ test.describe("with motion", () => {
     await playPerformance(page);
     await expectAtRest(page);
     await expectPerched(page);
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name === "christmas-robin-leave"))).toEqual([]);
     await page.setViewportSize({ width, height });
     await expectAtRest(page);
+    await expectPerched(page);
+  });
+
+  test("a window narrowed to the bottom sheet leaves a resting robin out until the sheet is down", { tag: "@desktop" }, async ({ page }) => {
+    test.skip(!sideLayout(page), "starts beside the side panel");
+    await openSettled(page);
+    const { height } = page.viewportSize();
+    await recordMoves(page);
+    await holdSheetSlide(page);
+    await page.setViewportSize({ width: 390, height });
+    await page.waitForFunction(() => window.__sheetSlide?.length);
+    // Part way down, with room above the sheet, and something across the screen where he is passing.
+    await page.evaluate(async () => {
+      const panel = document.getElementById("inspector");
+      const bird = document.querySelector(".christmas-robin");
+      for (let time = 0; panel.offsetTop < bird.offsetHeight + 8; time += 5) window.__sheetSlide.forEach((a) => { a.currentTime = time; });
+      const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await frames();
+      const box = bird.getBoundingClientRect();
+      const button = document.createElement("button");
+      button.id = "inTheWay";
+      button.setAttribute("aria-label", "In the way");
+      Object.assign(button.style, { position: "fixed", left: "0", top: `${box.top}px`, width: "100vw", height: `${box.height}px`, zIndex: "50" });
+      document.body.append(button);
+      await frames();
+    });
+    // Nor does a title visit that falls due start from a sheet still on its way.
+    await page.clock.fastForward(9_000);
+    await expect(visiting(page)).toHaveCount(0);
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name.startsWith("christmas-robin")))).toEqual([]);
+    await expect(robin(page)).toBeVisible();
+    await page.evaluate(() => {
+      document.getElementById("inTheWay").remove();
+      window.__sheetSlide.forEach((a) => a.play());
+    });
+    await expectAtRest(page);
+    await expectPerched(page);
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name === "christmas-robin-leave"))).toEqual([]);
+  });
+
+  test("a window narrowed to the bottom sheet does not bring out a hidden robin above the screen", { tag: "@desktop" }, async ({ page }) => {
+    test.skip(!sideLayout(page), "starts beside the side panel");
+    await openSettled(page);
+    const { height } = page.viewportSize();
+    await page.evaluate(() => {
+      const box = document.querySelector(".christmas-robin").getBoundingClientRect();
+      const button = document.createElement("button");
+      button.id = "inTheWay";
+      button.setAttribute("aria-label", "In the way");
+      Object.assign(button.style, { position: "fixed", left: "0", top: `${box.top}px`, width: "100vw", height: `${box.height}px`, zIndex: "50" });
+      document.body.append(button);
+    });
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+    await expectAtRest(page);
+    await recordMoves(page);
+    await holdSheetSlide(page);
+    // What was in his way goes as the window narrows, so only the sheet's height keeps him in.
+    await page.evaluate(() => window.addEventListener("resize", () => document.getElementById("inTheWay").remove(), { once: true }));
+    await page.setViewportSize({ width: 390, height });
+    await page.waitForFunction(() => window.__sheetSlide?.length);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name.startsWith("christmas-robin")))).toEqual([]);
+    await page.evaluate(() => window.__sheetSlide.forEach((a) => a.play()));
     await expectPerched(page);
   });
 
