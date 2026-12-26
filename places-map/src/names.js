@@ -34,8 +34,8 @@ const DARK = {
 
 /* how many more orders to try where every name has to have a place */
 const ORDERS = 8;
-/* what it counts for to leave out the words at the end of a line: as much as a pointer that is far too long */
-const NO_WORDS = 1500;
+/* what it counts for to leave out the words at the end of a line: more than any pointer that goes a long way round, less than two that cross */
+const NO_WORDS = 2500;
 
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
@@ -51,24 +51,23 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
   };
   const through = (a, b, box) => {
-    if (Math.max(a[0], b[0]) < box[0] || Math.min(a[0], b[0]) > box[0] + box[2] || Math.max(a[1], b[1]) < box[1] || Math.min(a[1], b[1]) > box[1] + box[3]) return false;
     for (let u = 0.05; u < 1; u += 0.05) if (inside(lerp(a[0], b[0], u), lerp(a[1], b[1], u), box)) return true;
     return false;
   };
 
-  /* the same to the last pixel: whether any of the line from a to b is in the box, or this near it */
-  const cuts = (a, b, [x, y, w, h], near = 2) => {
-    let [from, to] = [0, 1];
-    for (const [p, d, lo, hi] of [[a[0], b[0] - a[0], x - near, x + w + near], [a[1], b[1] - a[1], y - near, y + h + near]]) {
-      if (Math.abs(d) < 1e-6) {
-        if (p < lo || p > hi) return false;
-        continue;
-      }
-      const [u, v] = [(lo - p) / d, (hi - p) / d];
-      from = Math.max(from, Math.min(u, v));
-      to = Math.min(to, Math.max(u, v));
-    }
-    return from <= to;
+  /* The same to the last pixel: whether any of the line from a to b is in the box, or this near it. It is not when both its ends are off the same
+     side of the box, or all of the box is on one side of the line */
+  const cuts = (a, b, box, near = 2) => {
+    const l = box[0] - near;
+    const r = box[0] + box[2] + near;
+    const t = box[1] - near;
+    const e = box[1] + box[3] + near;
+    if ((a[0] < l && b[0] < l) || (a[0] > r && b[0] > r) || (a[1] < t && b[1] < t) || (a[1] > e && b[1] > e)) return false;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const k = dx * a[1] - dy * a[0];
+    const [p, q, u, v] = [dx * t - dy * l - k, dx * t - dy * r - k, dx * e - dy * l - k, dx * e - dy * r - k];
+    return !(p > 0 && q > 0 && u > 0 && v > 0) && !(p < 0 && q < 0 && u < 0 && v < 0);
   };
 
   /* the station badge sits on the end of the name that faces the map, and the pointer leaves from its circle */
@@ -319,12 +318,12 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         let cost = c.cost + (c.over || 0);
         for (const o of done) {
           if (crosses(c.e, it.at, o.e, o.at)) cost += every ? 3000 : 400;
-          if (through(c.e, it.at, o.box) || through(o.e, o.at, c.box)) cost += every ? 1e6 : 600;
+          if (cuts(c.e, it.at, o.box, 0) || cuts(o.e, o.at, c.box, 0)) cost += every ? 1e6 : 600;
           if (cost >= (pick ? pick.cost : every ? 1e6 : Infinity)) break;
         }
         if (cost >= (pick ? pick.cost : every ? 1e6 : Infinity)) continue;
         if (c.over === undefined) cost += c.over = along(c.e, it.at) + past(c.e, it.at);
-        if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost };
+        if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost, own: c.cost + c.over };
       }
       return pick;
     };
@@ -340,8 +339,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const worth = (done) => {
       let total = (all.length - done.length) * 1e7;
       for (const a of done) {
-        const c = a.could.find((o) => o.box === a.box);
-        total += c ? c.cost + c.over : 1e7;
+        total += a.own ?? 1e7;
         for (const b of done) if (b !== a && crosses(a.e, a.at, b.e, b.at)) total += every ? 1500 : 200;
       }
       return total;
@@ -363,6 +361,14 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const rest = best.done.filter((o) => !few.some((i) => i.t === o.t));
       return keep(lay([...few, ...all.filter((o) => !few.includes(o) && !rest.some((r) => r.t === o.t))], rest));
     };
+    /* one of them, or the words at the end of a line, is held in this place while those in its way look for others */
+    const hold = (held) => {
+      const clear = (o) => !hit(held.box, o.box, 6) && !cuts(o.e, o.at, held.box) && !cuts(held.e, held.at, o.box) && !crosses(held.e, held.at, o.e, o.at);
+      const rest = best.done.filter((o) => o.t !== held.t && clear(o));
+      const few = all.filter((o) => o.t !== held.t && !rest.some((r) => r.t === o.t));
+      const sets = [few, [...few].reverse()].map((list) => lay(list, [held, ...rest]).filter((o) => o.t));
+      return sets.filter(keep).length > 0;
+    };
     const crossed = (a, b) => {
       const [p, q] = [a, b].map((i) => best.done.find((o) => o.t === i.t));
       return !!p && !!q && a !== b && crosses(p.e, p.at, q.e, q.at);
@@ -372,6 +378,22 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       for (const a of all) {
         for (const b of all) if (a !== b && again(a, b)) better = true;
         yield;
+      }
+      if (better) continue;
+      /* The three that are furthest from as good a place as they could have are put in better ones, one after another, and those in the way there look
+         for others */
+      const loss = (o) => o.own - o.could[0].cost + (best.done.some((i) => i.t !== o.t && crosses(o.e, o.at, i.e, i.at)) ? 3000 : 0);
+      for (const { t, own } of [...best.done].sort((a, b) => loss(b) - loss(a)).slice(0, 3)) {
+        const it = all.find((o) => o.t === t);
+        const tried = [];
+        for (const c of it.could) {
+          if (tried.length === 16 || (c.cost >= own && !best.done.some((o) => o.t === t && loss(o) >= 3000))) break;
+          if (tried.some((o) => Math.abs(o.box[0] - c.box[0]) + Math.abs(o.box[1] - c.box[1]) < 24)) continue;
+          tried.push(c);
+          c.over ??= along(c.e, it.at) + past(c.e, it.at);
+          if (hold({ ...it, box: c.box, e: c.e, own: c.cost + c.over })) better = true;
+          yield;
+        }
       }
       if (better) continue;
       /* Where two pointers still cross, a third name may stand in the only place that would undo it: it is taken out with them */
@@ -389,14 +411,12 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
           if (cost >= (best.words.places[i]?.cost ?? NO_WORDS)) break;
           if (over % 12 || down % 12) continue;
           const mid = [b[0] + b[2] / 2, b[1] + b[3] / 2];
-          const held = { box: b, e: mid, at: mid };
-          const rest = best.done.filter((o) => !hit(b, o.box, 4) && !cuts(o.e, o.at, b));
-          const few = all.filter((o) => !rest.some((r) => r.t === o.t));
-          for (const list of [few, [...few].reverse()]) if (keep(lay(list, [held, ...rest]).filter((o) => o !== held))) better = true;
+          if (hold({ box: b, e: mid, at: mid })) better = true;
           yield;
         }
     }
-    const aside = new Map(said.map(({ e }, i) => [e, best.words.places[i]?.aside || null]));
+    /* with a mouse there is no more than one name at a time: they need not go for that */
+    const aside = new Map(said.map(({ e }, i) => [e, best.words.places[i]?.aside || (every ? null : [0, 0])]));
     /* the spot on the ground under the middle of each. One with no clean place gets one just over its town, for when that is
        seen from nearer */
     aim(probe, to);

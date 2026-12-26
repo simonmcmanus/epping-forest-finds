@@ -1,8 +1,10 @@
 "use strict";
 
-// How the 3D Places map frames the reader, the way and the place (places-map/src/guide.js): only sums, so they are checked here without a browser.
+// How the 3D Places map frames the reader, the way and the place (places-map/src/guide.js), and where the towns' names stand round the whole
+// forest (places-map/src/names.js): only sums, so they are checked here without a browser.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { engine } = require("../scripts/build-places-map.js");
 
 const TURN = Math.PI / 180;
 // A phone: the clear part is 374 by 250 pixels with 19 left free at the edges, and the camera leans at 40 degrees.
@@ -143,3 +145,127 @@ test("with no movement wanted, only what is to be seen of the way wakes the map"
   assert.equal(changed(was, null), true);
   assert.equal(changed(null, was), true);
 });
+
+// ---------- the names round the whole forest ----------
+// Screens where nothing can be pointed at, so that every name stays: width and height, what the panel takes at the right or the sheet at its peek
+// at the foot, and the camera as the map frames the forest there: its x and z, how far off it is and how it leans.
+const TOUCH = [
+  [320, 568, 0, 172, -9.57, 12.97, 1036.1, 0.988],
+  [360, 640, 0, 172, -8.95, 15.12, 727, 0.988],
+  [375, 667, 0, 172, -8.95, 15.15, 723.7, 0.988],
+  [390, 664, 0, 172, -9.07, 15.08, 727, 0.988],
+  [390, 844, 0, 172, -10.21, 15.89, 616.9, 0.988],
+  [402, 874, 0, 172, -10.11, 16.29, 588.1, 0.988],
+  [430, 932, 0, 172, -10.12, 16.34, 584.4, 0.988],
+  [600, 960, 0, 172, -6.71, 17.19, 599.2, 0.988],
+  [768, 1024, 404, 0, -10.34, 12.99, 980.6, 0.988],
+  [820, 1180, 404, 0, -10.54, 13.56, 995.3, 0.908],
+  [1024, 768, 404, 0, -7.24, 20.08, 448.4, 0.908],
+  [1280, 800, 404, 0, -7.61, 21.97, 372.7, 0.908],
+  [1440, 900, 404, 0, -7.62, 21.99, 371.8, 0.908],
+  [1920, 1080, 404, 0, -7.62, 22.03, 370.7, 0.908],
+];
+// How wide each word is for its size, in the bold Roboto Slab that the app has.
+const WIDE = { "To London": 5.02, Loughton: 4.53, Epping: 3.37, "Buckhurst Hill": 6.97, Buckhurst: 4.98, Hill: 1.74, "Theydon Bois": 6.53, Theydon: 4.23, Bois: 2.05, Chingford: 4.79, Woodford: 4.76, Wanstead: 4.79, Leytonstone: 5.85, Walthamstow: 6.73, Leyton: 3.28, "Waltham Abbey": 7.72, Waltham: 4.44, Abbey: 3.04, "High Beach": 5.48, High: 2.32, Beach: 2.91 };
+
+// As much of a canvas as the names' sum paints the land on: flat shapes, and which dots they cover.
+function flatCanvas() {
+  const canvas = { width: 0, height: 0 };
+  let [ink, scale, path, line] = [null, 1, [], 1];
+  const cover = (y, from, to) => { if (y >= 0 && y < canvas.height) ink.fill(255, y * canvas.width + Math.max(0, Math.min(canvas.width, from)), y * canvas.width + Math.max(0, Math.min(canvas.width, to))); };
+  const known = {
+    setTransform: (a) => { scale = a; ink ||= new Uint8Array(canvas.width * canvas.height); },
+    beginPath: () => { path = []; },
+    moveTo: (x, y) => path.push([[x * scale, y * scale]]),
+    lineTo: (x, y) => path.at(-1).push([x * scale, y * scale]),
+    closePath: () => path.at(-1).push(path.at(-1)[0]),
+    fill() {
+      for (let y = 0; y < canvas.height; y += 1) {
+        const cuts = path.flatMap((shape) => shape.slice(1).flatMap((b, i) => { const a = shape[i]; return a[1] > y + 0.5 !== b[1] > y + 0.5 ? [a[0] + ((y + 0.5 - a[1]) * (b[0] - a[0])) / (b[1] - a[1])] : []; })).sort((a, b) => a - b);
+        for (let i = 0; i + 1 < cuts.length; i += 2) cover(y, Math.floor(cuts[i]), Math.ceil(cuts[i + 1]));
+      }
+    },
+    stroke() {
+      const half = (line * scale) / 2;
+      for (const shape of path) shape.slice(1).forEach((b, i) => {
+        const a = shape[i];
+        const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])) || 1;
+        for (let k = 0; k <= n; k += 1) {
+          const [x, y] = [0, 1].map((j) => a[j] + ((b[j] - a[j]) * k) / n);
+          for (let row = Math.floor(y - half); row < y + half; row += 1) cover(row, Math.floor(x - half), Math.ceil(x + half));
+        }
+      });
+    },
+    fillRect(x, y, w, h) { for (let row = Math.floor(y * scale); row < (y + h) * scale; row += 1) cover(row, Math.floor(x * scale), Math.ceil((x + w) * scale)); },
+    getImageData: () => { const data = new Uint8Array(ink.length * 4); ink.forEach((dot, i) => { data[i * 4 + 3] = dot; }); return { data }; },
+  };
+  const g = new Proxy({}, { get: (_, name) => known[name] || (() => {}), set: (_, name, value) => { if (name === "lineWidth") line = value; return true; } });
+  return Object.assign(canvas, { getContext: () => g });
+}
+
+let forest = null;
+// Where the names, their pointers and the words "To London" are on a screen, and the land.
+async function named([w, h, right, foot, x, z, dist, pitch]) {
+  globalThis.document ||= { createElement: flatCanvas };
+  forest ||= Promise.all([import("three"), ...["names.js", "world.js", "ends.js"].map(engine)]).then(([T, { names }, { buildWorld }, { mapEnds }]) => { const W = buildWorld(); return { T, names, W, ends: mapEnds(W) }; });
+  const { T, names, W, ends } = await forest;
+  const FOV = 24;
+  const view = { x, z, dist, yaw: -0.3, pitch, free: 1 };
+  const area = { x: 8, y: 8, w: w - right - 16, h: h - foot - 16 };
+  const off = { x: w / 2 - area.x - area.w / 2, y: h / 2 - area.y - area.h / 2 };
+  const [sp, cp, sy, cy] = [Math.sin(pitch), Math.cos(pitch), Math.sin(view.yaw), Math.cos(view.yaw)];
+  const cam = new T.PerspectiveCamera(FOV, w / h, dist * 0.1, Math.max(1400, dist * 1.6));
+  cam.rotation.order = "YXZ";
+  const aim = (camera) => {
+    camera.position.set(x + sy * cp * dist, sp * dist, z + cy * cp * dist);
+    camera.rotation.set(-pitch, view.yaw, 0);
+    camera.setViewOffset(w, h, off.x, off.y, w, h);
+    camera.updateMatrixWorld();
+  };
+  aim(cam);
+  const pr = (px, py, pz, camera = cam) => { const at = new T.Vector3(px, py, pz).project(camera); return [((at.x + 1) / 2) * w, ((1 - at.y) / 2) * h]; };
+  // The spot on the ground under a point of the screen.
+  const ground = (px, py) => {
+    const at = new T.Vector3((px / w) * 2 - 1, 1 - (py / h) * 2, 0.5).unproject(cam);
+    const u = cam.position.y / (cam.position.y - at.y);
+    return [cam.position.x + (at.x - cam.position.x) * u, cam.position.z + (at.z - cam.position.z) * u];
+  };
+  let size = 0;
+  const g = new Proxy({}, { get: (_, name) => (name === "measureText" ? (text) => ({ width: WIDE[text] * size }) : () => {}), set: (_, name, value) => { if (name === "font") size = Number(value.match(/([\d.]+)px/)[1]); return true; } });
+  const label = names({
+    g, W, ends, cam, probe: cam.clone(), aim, pr, ground, to: view, view, off, size: () => ({ w, h }), free: () => area, taken: () => null, perch: () => null, sees: () => true,
+    phone: () => w < 800, always: () => true, calm: () => true, dark: () => false, heightOf: () => 0, trainNear: () => false, pointed: () => null,
+  });
+  await label.prepare(async () => {});
+  label.draw(0, { dpr: 1, labels: 1, moving: false, framed: true, loose: false });
+  return { names: label.placed, words: label.signs, area, land: W.towns.map((t) => t.poly.map((p) => pr(p[0], 0, p[1]))), ends: ends.filter((end) => end.sign).map(({ sign }) => pr(sign.x, sign.z0, sign.y)) };
+}
+
+const over = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
+const inLand = ([x, y], ring) => ring.reduce((is, [a, b], i) => { const [c, d] = ring[(i + 1) % ring.length]; return b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a ? !is : is; }, false);
+const along = ([from, to]) => Array.from({ length: 201 }, (_, i) => [0, 1].map((k) => from[k] + ((to[k] - from[k]) * i) / 200));
+const cross = ([a, b], [c, d]) => {
+  const turn = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return turn(a, b, c) !== turn(a, b, d) && turn(c, d, a) !== turn(c, d, b);
+};
+
+for (const screen of TOUCH) {
+  test(`every town has its name beside the forest on ${screen.slice(0, 2).join(" by ")}, and no pointer runs over another, a name or the words To London`, async () => {
+    const { names, words, area, land, ends } = await named(screen);
+    assert.equal(names.length, 12);
+    const boxes = [...names.map(({ slug, box }) => [slug, box]), ...words.map((box, i) => [`To London ${i + 1}`, box])];
+    boxes.forEach(([name, box], i) => {
+      assert.ok(box[0] >= area.x && box[1] >= area.y && box[0] + box[2] <= area.x + area.w && box[1] + box[3] <= area.y + area.h, `${name} is in the clear part of the screen: ${box}`);
+      for (const [other, its] of boxes.slice(i + 1)) assert.ok(!over(box, its), `${name} is over ${other}`);
+      for (let u = 0; u <= 1; u += 0.05) for (let v = 0; v <= 1; v += 0.25) assert.ok(!land.some((ring) => inLand([box[0] + box[2] * u, box[1] + box[3] * v], ring)), `${name} is over the land`);
+    });
+    names.forEach(({ slug, line }, i) => {
+      for (const other of names.slice(i + 1)) assert.ok(!cross(line, other.line), `the pointers of ${slug} and ${other.slug} cross`);
+      for (const [name, box] of boxes) if (name !== slug) assert.ok(!along(line).some((at) => over([...at, 0, 0], box)), `the pointer of ${slug} runs over ${name}`);
+      assert.ok(Math.hypot(line[0][0] - line[1][0], line[0][1] - line[1][1]) < 210, `the pointer of ${slug} is a long one`);
+    });
+    // The words are there for both lines, close to where each leaves the land. Only the narrowest screen may have no clear place for one of them.
+    assert.ok(words.length === 2 || (words.length === 1 && screen[0] < 360), `the words To London are there ${words.length} times`);
+    for (const [x, y, w, h] of words) assert.ok(ends.some((end) => Math.abs(x + w / 2 - end[0]) <= w && Math.abs(y + h / 2 - end[1]) <= h * 2), `To London at ${x}, ${y} is far from the end of its line`);
+  });
+}
