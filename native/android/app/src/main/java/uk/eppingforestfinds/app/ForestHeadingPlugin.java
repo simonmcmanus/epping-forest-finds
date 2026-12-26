@@ -38,6 +38,8 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
     private Float declination = null;
     private long lastSentAt = 0;
     private float lastSentHeading = Float.NaN;
+    // JS has asked for readings and not stopped them: a pause only borrows the sensor back.
+    private boolean wanted = false;
 
     @Override
     public void load() {
@@ -53,20 +55,22 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
     }
 
     @PluginMethod
-    public void start(PluginCall call) {
+    public synchronized void start(PluginCall call) {
         JSObject result = new JSObject();
         if (rotationSensor == null) {
             result.put("started", false);
             call.resolve(result);
             return;
         }
-        sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
+        wanted = true;
+        listen();
         result.put("started", true);
         call.resolve(result);
     }
 
     @PluginMethod
-    public void stop(PluginCall call) {
+    public synchronized void stop(PluginCall call) {
+        wanted = false;
         if (sensorManager != null) sensorManager.unregisterListener(this);
         call.resolve();
     }
@@ -84,10 +88,24 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
         call.resolve();
     }
 
+    private void listen() {
+        // A still phone would otherwise send nothing until it moves.
+        lastSentHeading = Float.NaN;
+        lastSentAt = 0;
+        sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
+    }
+
     @Override
-    protected void handleOnPause() {
+    protected synchronized void handleOnPause() {
         // Never hold the sensor while the app is in the background.
         if (sensorManager != null) sensorManager.unregisterListener(this);
+    }
+
+    // The page stays visible through some pauses (a permission dialog, the share sheet, split
+    // screen), so the client never asks again: the sensor has to come back by itself.
+    @Override
+    protected synchronized void handleOnResume() {
+        if (wanted) listen();
     }
 
     @Override
