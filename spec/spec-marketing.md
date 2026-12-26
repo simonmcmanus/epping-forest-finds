@@ -218,7 +218,7 @@ the story, and the map does the rest by itself.
 
 | Stop | What the card holds | Button goes to |
 | --- | --- | --- |
-| Hero | Headline (§3.1), sub-line (§3.2), a “Scroll to explore” cue and, with the 3D and movement wanted, a “Play” button, over the whole forest with its towns' names. No button into the map (owner's decision, 25 Dec 2026): the header has “The Ledger” | none |
+| Hero | Headline (§3.1), sub-line (§3.2), a “Scroll to explore” cue and, with the 3D and movement wanted, a “Play” button and a small one that stops what moves in the forest, over the whole forest with its towns' names. No button into the map (owner's decision, 25 Dec 2026): the header has “The Ledger” | none |
 | Nature | Veteran trees, ponds and streams, with a tile for each | `/nearby/nature/` |
 | Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
@@ -347,13 +347,22 @@ with more words has longer: a quarter of a second for each word, and 1.5 seconds
 (`time()` in `story.js`). What the map does in its own time is waited for by 4
 seconds more at most, or by half of its turn for a longer walk. It holds (`holds()`) while it is paused; with reduced motion,
 always; in a hidden tab; while the pointer moves over the card and for 4 seconds
-after; while the keyboard is on the card; once a tile, a walk or a town in the
-filters is picked, until it is put away, “Play” is pressed or the reader goes on;
+after; while the keyboard is at something on the card (a heading that the page has
+put the focus on holds nothing); once a tile, a walk or a town in the
+filters is picked, until it is put away, “Play” is pressed, which puts away what is
+picked in the filters too, or the reader goes on;
 with a dialog open, or the pointer or keyboard on the cookie banner; under a finger;
 on a page that is pinched larger; and wherever the page is not at rest with the
-card whole in view. After a scroll by hand the stop has all of its time again.
-A page that is come back to waits until the reader does something. These steps
-move no focus and are not announced.
+card whole in view, or, where the card is taller than the screen, before its foot
+has been seen. After a scroll by hand the stop has all of its time again.
+A page that is come back to, loaded anew or as the browser has kept it, waits until
+the reader does something. Pause in the first half of a glide that goes by itself
+takes the page back to the card that was being read, and after that it comes to the
+next and stays there. A phone turned or a window resized in the middle of a glide
+turns it to where the stage is now. These steps move no focus and are not announced,
+but the first time that one is taken the status line says: “This page moves on by
+itself. Use the Pause button to stop it.” Tab goes on from the stop that is on, though
+the focus is still at the heading of one before.
 
 **A walk on the map.** Its name is on a sign in its colour beside its badge, where it
 sets out. It ends where the land does, but the narrow gap between two towns, where
@@ -406,19 +415,25 @@ has the name only. The facts:
 **Stops that share a card.** A line under the tab or tile that is on fills as its
 time runs. The tab, the card's words and the signs change in the same frame, and
 the words go out sideways as the next come in, the way that the reader goes, in
-350 ms, while the card stands still (at once with reduced motion). Large letters
+280 ms (`--motion-slow`), while the card stands still and the picture on its edge
+fades where it is (at once with reduced motion). Large letters
 take the tabs to more lines. From a tab that is pressed the journey goes on. A card
 that is scrolled down to begins with its first stop. A page scrolled under a mouse
 that lies still does not hold the journey up, nor does a mouse left lying on the
 card. The clock (`play()` in `story.js`) runs only while something is moving,
-the story is on the screen and the 3D is up.
+the story is on the screen and the 3D is up. Where only the time of a stop runs it
+looks up every 100 ms, and the lines go evenly in between.
 
 **The journey's buttons** are one set for all the stops, each 44px to press, on a
 cream pill that is always in the same place: “Previous stop”, “Pause” or “Play”, and
 “Next stop”. Where the card is under the forest it is at the top right over the
 map, and beside it at the foot right, and no name, pin or sign of the map is put
-behind it (`clear()`). It is there once the 3D is up, from the first stop on: the
-opening has “Play” beside its cue, which sets the journey going. A line round the
+behind it (`clear()`). It is there once the 3D is up. In the opening, where the trains,
+the cows and the trees move too, it is one round button without the line, “Pause
+movement” or “Play movement”: under the header's link where the pill is at the top,
+in its own place where it is at the foot, and, there, beside the cue where the towns'
+names are up without a mouse. What is stopped there stays so at the stops. “Play”
+beside the cue sets the journey going, and the movement with it. A line round the
 middle button fills with the time until the next stop. Previous and next go by
 stage, as the arrow keys do, and the last stop has no next (`aria-disabled`, so that
 the keyboard keeps its place). Pause (WCAG 2.2.2) stops all that moves by itself, at
@@ -560,8 +575,8 @@ others.
 ### Accessibility and motion in the story
 
 Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
-line speaks only after the reader presses something; what goes by itself is not
-announced. A walk that is picked is announced with its length and stops. The
+line speaks only after the reader presses something, and once to say that the page
+moves on by itself; what goes by itself is not announced. A walk that is picked is announced with its length and stops. The
 tabs of a shared card are buttons with `aria-pressed` in a named group. The row
 of walks is a named toolbar with one tab stop: the arrow keys, Home and End go
 along it and Enter picks. The stops that are not on, and the lists of the walks
