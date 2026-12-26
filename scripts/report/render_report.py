@@ -15,8 +15,10 @@ reports/epping-forest-ledger-<report-data date>.html.
 See report-data.schema.md (next to this file) for the input format.
 """
 import json
+import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -189,6 +191,83 @@ def escape(value):
     )
 
 
+# Lines whose planned closures share one card, and the name that card's title uses.
+GROUPED_LINES = {"central": "Central line", "weaver": "Weaver line (London Overground)"}
+
+LINE_PREFIX = re.compile(r"^\s*(?:CENTRAL LINE|WEAVER LINE|LONDON UNDERGROUND):\s*")
+# The sentence tfl_transit_status.describe_dates appends to a body.
+DATES_SENTENCE = re.compile(r"\s*\bDates: (?P<first>\d{1,2} [A-Z][a-z]{2} \d{4})[^:]*\.\s*$")
+# A month, or a numbered weekday: enough for the text to say when by itself. "May" needs a day number
+# beside it so the verb does not count.
+NAMES_A_DATE = re.compile(
+    r"\b(?:January|February|March|April|June|July|August|September|October|November|December"
+    r"|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b"
+    r"|\b\d{1,2}(?:st|nd|rd|th)? May\b|\bMay \d"
+    r"|\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d"
+)
+
+
+def _closure_start(finding):
+    """The first date in the body's "Dates:" sentence; undated closures go last."""
+    match = DATES_SENTENCE.search(finding.get("body", ""))
+    if match:
+        try:
+            return datetime.strptime(match.group("first"), "%d %b %Y")
+        except ValueError:
+            pass
+    return datetime.max
+
+
+def _closure_text(finding):
+    text = LINE_PREFIX.sub("", finding.get("body", ""), count=1).strip()
+    without_dates = DATES_SENTENCE.sub("", text)
+    if NAMES_A_DATE.search(without_dates):
+        text = without_dates
+    return f"Strike: {text}" if finding.get("status_label") == "Strike" else text
+
+
+def _grouped_card(line, items):
+    items = sorted(items, key=_closure_start)
+    points, sources = [], []
+    for item in items:
+        own = [{"lon": item["lon"], "lat": item["lat"]}] if item.get("lon") is not None and item.get("lat") is not None else []
+        for point in own + list(item.get("points") or []):
+            if point not in points:
+                points.append(point)
+        for source in item.get("sources") or []:
+            if source.get("url") not in [s.get("url") for s in sources]:
+                sources.append(source)
+    card = {
+        "category": "road",
+        "title": f"{GROUPED_LINES[line]}: {len(items)} planned closures",
+        "line": line,
+        "closures": [_closure_text(item) for item in items],
+        "sources": sources,
+    }
+    if points:
+        card["points"] = points
+    if any(item.get("status_label") == "Strike" for item in items):
+        card["status_label"] = "Strike"
+    return card
+
+
+def group_line_closures(findings):
+    """One card for each grouped line with two or more road findings, in the place of its first."""
+    groups = {}
+    for f in findings:
+        if f.get("category") == "road" and f.get("line") in GROUPED_LINES:
+            groups.setdefault(f["line"], []).append(f)
+    result, done = [], set()
+    for f in findings:
+        line = f.get("line") if f.get("category") == "road" else None
+        if len(groups.get(line, [])) < 2:
+            result.append(f)
+        elif line not in done:
+            done.add(line)
+            result.append(_grouped_card(line, groups[line]))
+    return result
+
+
 def normalize_findings(report_data):
     """Returns (findings, grazing_finding_or_None) with sequential map
     numbers assigned in the order the page and email display them: events
@@ -208,6 +287,7 @@ def normalize_findings(report_data):
         return ({"opening": 1, "closing": 1, "road": 2, "grazing": 3}.get(category, 9), 0)
 
     raw.sort(key=reading_order)
+    raw = group_line_closures(raw)
 
     grazing_finding = None
     if grazing and grazing.get("moved") and grazing.get("lon") is not None and grazing.get("lat") is not None:
@@ -431,6 +511,9 @@ def render_card(finding):
     status_html = f'<span class="status-label {css_class}">{escape(status)}</span>' if status else ""
     place_html = f'<p class="addr">{escape(finding["place"])}</p>' if finding.get("place") else ""
     body_html = f'<p>{escape(finding.get("body", ""))}</p>' if finding.get("body") else ""
+    if finding.get("closures"):
+        items = "".join(f"<li>{escape(text)}</li>" for text in finding["closures"])
+        body_html = f'<ul class="closures">{items}</ul>'
     sources_html = render_sources_line(finding.get("sources"))
     title = escape(finding.get("title", ""))
     # Links a business mention to its own /find/<slug>/ page wherever the name resolves

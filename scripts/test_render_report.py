@@ -855,5 +855,84 @@ class SharePreviewAndHeadingTests(unittest.TestCase):
         self.assertEqual(re.sub(r"<[^>]+>", "", heading), "Epping Forest Ledger, Wednesday, 3 September 2026")
 
 
+def closure(body, line="central", **extra):
+    label = "Central line" if line == "central" else "Weaver line (London Overground)"
+    finding = {"category": "road", "title": f"{label}: Part Closure", "place": label, "status_label": "Part Closure",
+               "body": body, "line": line,
+               "sources": [{"label": "TfL service status", "url": "https://tfl.gov.uk/tube-dlr-overground/status/"}]}
+    finding.update(extra)
+    return finding
+
+
+def road_cards(html):
+    road = re.search(r'<section id="road">(.*?)</section>', html, re.S).group(1)
+    return road.split('<div class="card ')[1:]
+
+
+def closure_items(card):
+    return [re.sub(r"<[^>]+>", "", item) for item in re.findall(r"<li>(.*?)</li>", card, re.S)]
+
+
+class GroupedClosureTests(unittest.TestCase):
+    LATER = "CENTRAL LINE: Sunday 31 January, no service between A and B. Dates: 31 Jan 2027 to 1 Feb 2027."
+    SOONER = "LONDON UNDERGROUND: Christmas Day, 25 December, no service on any line. Dates: 25 Dec 2026."
+
+    def test_a_lines_closures_share_one_card_listed_by_start_date(self):
+        cards = road_cards(render_findings([closure(self.LATER), closure(self.SOONER)]))
+        self.assertEqual(len(cards), 1)
+        self.assertIn("<h3>Central line: 2 planned closures</h3>", cards[0])
+        self.assertNotIn('class="addr"', cards[0])
+        self.assertNotIn("status-label", cards[0])
+        self.assertEqual(cards[0].count('class="src"'), 1)
+        self.assertEqual(cards[0].count("tube-dlr-overground/status/"), 1)
+        self.assertEqual(closure_items(cards[0]), [
+            "Christmas Day, 25 December, no service on any line.",
+            "Sunday 31 January, no service between A and B.",
+        ])
+
+    def test_dates_stay_when_the_text_names_no_day(self):
+        html = render_findings([
+            closure("Weaver line (London Overground): planned engineering works. Dates: 9 Jan 2027.", "weaver"),
+            closure("WEAVER LINE: Reduced service on Sundays. Dates: 16 Jan 2027.", "weaver"),
+        ])
+        card, = road_cards(html)
+        self.assertIn("Weaver line (London Overground): 2 planned closures", card)
+        self.assertEqual(closure_items(card), [
+            "Weaver line (London Overground): planned engineering works. Dates: 9 Jan 2027.",
+            "Reduced service on Sundays. Dates: 16 Jan 2027.",
+        ])
+
+    def test_a_strike_in_the_group_is_called_out(self):
+        card, = road_cards(render_findings([
+            closure(self.LATER),
+            closure("CENTRAL LINE: Strike action on 4 March. Dates: 4 Mar 2027.", status_label="Strike"),
+        ]))
+        self.assertIn('<span class="status-label warning">Strike</span>', card)
+        self.assertEqual(closure_items(card)[1], "Strike: Strike action on 4 March.")
+
+    def test_the_grouped_card_counts_once_everywhere_and_keeps_every_pin(self):
+        html = render_findings([
+            closure(self.LATER, points=[{"lon": 0.07, "lat": 51.65}]),
+            closure(self.SOONER, points=[{"lon": 0.11, "lat": 51.69}, {"lon": 0.07, "lat": 51.65}]),
+            transit(title="Car park hours"),
+        ])
+        self.assertIn('<div class="n mono warning">2</div>', html)
+        self.assertIn("2 road and access changes", html)
+        self.assertEqual(map_pin_count(html), 2)
+        self.assertEqual(len(re.findall(r'class="find-mini"', html)), 1)
+        self.assertEqual(html.count('<span class="pin-chip warning">1</span>'), 1)
+
+    def test_single_closures_and_bus_stops_keep_their_own_cards(self):
+        cards = road_cards(render_findings([
+            closure(self.LATER),
+            closure("WEAVER LINE: Sunday 24 January. Dates: 24 Jan 2027.", "weaver"),
+            transit("bus", title="Bus stop disruption: A"),
+            transit("bus", title="Bus stop disruption: B"),
+        ]))
+        self.assertEqual(len(cards), 4)
+        self.assertIn("CENTRAL LINE: Sunday 31 January, no service between A and B. Dates:", cards[0])
+        self.assertIn('class="addr"', cards[0])
+
+
 if __name__ == "__main__":
     unittest.main()

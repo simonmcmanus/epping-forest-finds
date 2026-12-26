@@ -84,6 +84,7 @@ const mobileTestMatch = [
   "**/35-community-snapshots.spec.js",
   "**/136-beta-leaderboard.spec.js",
   "**/137-new-screens-accessibility.spec.js",
+  "**/138-report-grouped-closures.spec.js",
   "**/38-screen-snapshots.spec.js",
   "**/76-category-landing-survey.spec.js",
   "**/40-nearby-filter-rail.spec.js",

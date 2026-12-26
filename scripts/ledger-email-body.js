@@ -7,7 +7,7 @@
  *
  * One fixed concise format, always: each card is its headline plus a lead of at most LEAD_SENTENCES whole
  * sentences (about LEAD_MAX_CHARS characters; the first sentence is always kept), linked to its section on the
- * edition page. The result must stay under EMAIL_SIZE_CAP bytes (Gmail clips near 102KB); if an edition has so
+ * edition page; a grouped closures card lists each closure's first sentence (and its "Dates:") instead. The result must stay under EMAIL_SIZE_CAP bytes (Gmail clips near 102KB); if an edition has so
  * many cards that it would not, the leads are dropped and only headlines and links are sent.
  * See spec/spec-weekly-report.md "Ledger email".
  */
@@ -103,6 +103,7 @@ function parseCards(inner) {
       number: first(/<span class="pin-chip [^"]*">(\d+)<\/span>/, body),
       status: first(/<span class="status-label [^"]*">([\s\S]*?)<\/span>/, body),
       addr, paragraphs, src,
+      closures: [...first(/<ul class="closures">([\s\S]*?)<\/ul>/, body).matchAll(/<li>([\s\S]*?)<\/li>/g)].map((li) => li[1]),
     });
   }
   return out;
@@ -141,16 +142,28 @@ function parseEdition(rawHtml) {
   };
 }
 
-/** The first LEAD_SENTENCES whole sentences, within LEAD_MAX_CHARS where possible (the first is always kept). */
-function lead(text) {
-  const t = plain(text);
-  const parts = t.split(/(?<=[.!?])\s+/);
+function sentencesOf(text) {
+  const parts = text.split(/(?<=[.!?])\s+/);
   const sentences = [];
   for (const part of parts) {
     const prev = sentences[sentences.length - 1];
     if (prev !== undefined && ABBREVIATION.test(prev)) sentences[sentences.length - 1] = `${prev} ${part}`;
     else sentences.push(part);
   }
+  return sentences;
+}
+
+/** One closure's first sentence, keeping its "Dates:" sentence when the card still carries one. */
+function closureLead(html) {
+  const text = plain(html);
+  const dates = first(/(Dates: [^:]*)$/, text);
+  const opening = sentencesOf(text)[0];
+  return dates && !opening.includes(dates) ? `${opening} ${dates}` : opening;
+}
+
+/** The first LEAD_SENTENCES whole sentences, within LEAD_MAX_CHARS where possible (the first is always kept). */
+function lead(text) {
+  const sentences = sentencesOf(plain(text));
   let out = "";
   for (const s of sentences.slice(0, LEAD_SENTENCES)) {
     const next = out ? `${out} ${s}` : s;
@@ -173,7 +186,11 @@ function renderCard(card, opts) {
     : "";
   const status = card.status ? ` <span style="font-size:13px;color:${SOFT};">(${esc(plain(card.status))})</span>` : "";
   const text = opts.headlinesOnly ? "" : lead(card.paragraphs.map(plain).join(" "));
-  const body = text ? `<p style="margin:6px 0 0 0;font-size:15px;line-height:1.5;color:${INK};${FONT}">${esc(text)}</p>` : "";
+  const paragraph = text ? `<p style="margin:6px 0 0 0;font-size:15px;line-height:1.5;color:${INK};${FONT}">${esc(text)}</p>` : "";
+  const items = opts.headlinesOnly ? [] : card.closures;
+  const list = items.length ? `<ul style="margin:6px 0 0 0;padding:0 0 0 18px;">${items.map((item) =>
+    `<li style="margin:6px 0 0 0;font-size:15px;line-height:1.5;color:${INK};${FONT}">${esc(closureLead(item))}</li>`).join("")}</ul>` : "";
+  const body = paragraph + list;
   const link = `${opts.pageUrl}#${opts.sectionId}`;
   const more = card.empty ? "" : `<p style="margin:6px 0 0 0;font-size:14px;${FONT}"><a href="${link}" style="color:${FOREST};">Read more</a></p>`;
   const src = "";

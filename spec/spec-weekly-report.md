@@ -425,6 +425,16 @@ points off the map get none. No stop coordinates means no pin. A non-list
 `points` or `affectedStops` value counts as no points. Central and Weaver
 roundels sit on a white disc so they stay distinct from the coloured pin chip
 beside them; the bus icon takes `--status-critical`.
+**One card per line.** When two or more road findings carry `line` `central` or
+`weaver`, the renderer (`group_line_closures`) merges them, before numbering, so
+the stat strip, map pins, side list, meta description and email all count one
+card. It is titled "Central line: N planned closures" (or "Weaver line (London
+Overground): …") with no place line or status label, apart from "Strike" when
+any closure is a strike (that item starts "Strike: "). Each closure is a list
+item in start-date order (undated last): the body without its "CENTRAL LINE:",
+"WEAVER LINE:" or "LONDON UNDERGROUND:" prefix, and without the trailing
+"Dates:" sentence when the text already names a month or a numbered weekday.
+Pins and sources are combined. A single closure and bus cards are unchanged.
 It folds into `"road"` the same way notices do, takes an optional but recommended `TFL_APP_KEY`
 (see `.env.example` — the key doesn't unlock different data; it is
 recommended because unauthenticated calls from the shared GitHub runner IPs
@@ -698,7 +708,8 @@ still fails. Gate, live wait and dedupe apply unchanged.
   have signed up already, and the full Ledger has both. Card chip numbers come from the edition page, so they follow
   reading order and match the map pins. Each card is its headline, its place line and a
   lead of at most two whole sentences (the first sentence is always kept; the second is dropped if the two
-  together pass 300 characters), never the full text. Headlines, section titles and "Read more" links go to
+  together pass 300 characters), never the full text. A grouped closures card instead lists every closure's
+  first sentence, plus its "Dates:" sentence if the card shows one. Headlines, section titles and "Read more" links go to
   the section's anchor (`#road`, `#event`, ...) on the edition page; cards have no anchors of their own.
   The empty "Nothing to report" card has no link. Per-card source links are not repeated; sources and the full
   text are on the edition page. If the file cannot be read or has none of the expected
