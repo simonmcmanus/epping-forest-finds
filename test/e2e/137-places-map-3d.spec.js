@@ -1138,8 +1138,8 @@ test.describe("The 3D Places map in the reader's hands", () => {
     });
     arrive();
     await settled(page, "/places/loughton/");
-    // Long enough for the ground to have been painted more finely, where it was painted before the town was there.
-    await page.waitForTimeout(5000);
+    // Until the finer ground is all there too: it may be painted only after the town has come up.
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.sharp), { timeout: 20000 }).toBe(1);
     await expect.poll(() => page.evaluate(() => window.__up.at(-1)), { timeout: 20000 }).toBe(1);
     const fell = await page.evaluate(() => window.__up.filter((there, i) => i && there < window.__up[i - 1] - 0.01));
     expect(fell).toEqual([]);
@@ -2293,6 +2293,13 @@ test.describe("The 3D Places map's still picture", () => {
   };
   const allOf = (page) => page.waitForFunction(() => placesMap3d.map && placesMap3d.map.has("forest"));
 
+  // What the next tests count, shown to count: without the 3D map the 2D towns map is what is seen.
+  test("without the 3D map the 2D towns map is seen, and is counted", async ({ page }) => {
+    await watch(page);
+    await open(page, "/places/", { engine: "broken", motion: true });
+    await expect.poll(() => towns2d(page)).toBeGreaterThan(0);
+  });
+
   test("on a first visit it is there from the start, a tap on it opens the town, and the 2D towns map never shows", async ({ page }) => {
     const { errors, arrive } = await openWaiting(page, "/places/");
     await expect(picture(page)).toBeVisible();
@@ -3246,7 +3253,7 @@ test.describe("The 3D town turns into the 2D map", () => {
     return sum / 255 / (data.length / 16);
   });
   // What goes this way today, a walk or a cow, brings one pin or none. It is the same way for everything, so here the town's trees are
-  // sent on it, with all of their groups.
+  // sent on it, with all of their groups. No way a reader has shows this: 3D view off takes the picture away with no way down.
   const openFlat = (page) => page.evaluate(() => { PLACES_MAP_FLAT.add("trees"); document.querySelector('#inspectorBody a[data-town-chip="trees"]').click(); });
   const middleOf = (list, share = 0.5) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * share))];
   // How much of the clear part of the map, or of the pins on it, differs between two pictures of it.
@@ -5665,15 +5672,17 @@ test.describe("The 3D Places map, what is out of sight while it turns", () => {
 test.describe("The land under a phone's sheet that is pulled up", () => {
   test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
 
-  // Where the sheet's top is, and the camera that the land is seen with, a few times over the next second.
-  const seen = async (page, times = 1) => {
-    const views = [];
-    for (let i = 0; i < times; i += 1) {
-      if (i) await page.waitForTimeout(120);
-      views.push(await page.evaluate(() => { const { dist, at, yaw, pitch } = placesMap3d.map.state; return [dist, ...at, yaw, pitch].map((n) => Math.round(n * 20) / 20).join(); }));
-    }
-    return views;
-  };
+  // The camera that the land is seen with.
+  const camera = `(() => { const { dist, at, yaw, pitch } = placesMap3d.map.state; return [dist, ...at, yaw, pitch].map((n) => Math.round(n * 20) / 20).join(); })()`;
+  // Every camera of every frame from before `act` until the sheet and the map have come to rest.
+  async function seenThrough(page, act) {
+    await page.evaluate(`window.__views = new Set(); (function see() { if (!window.__views) return; window.__views.add(${camera}); requestAnimationFrame(see); })();`);
+    await act();
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !placesMap3d.map.state.moving);
+    await waitForFrames(page, 10);
+    return page.evaluate(() => { const views = [...window.__views]; window.__views = null; return views; });
+  }
   const top = (page) => page.evaluate(() => document.getElementById("inspector").getBoundingClientRect().top);
   async function pull(page, to) {
     const box = await page.locator("#inspectorDragHandle").boundingBox();
@@ -5689,25 +5698,22 @@ test.describe("The land under a phone's sheet that is pulled up", () => {
       test.skip(!isMobile, "a desktop's panel stands beside the map");
       if (path.startsWith("/find/")) { await openReal(page, "/places/loughton/"); await goTo(page, path); await page.waitForFunction(() => placesMap3d.map.state.visiting && !placesMap3d.map.state.moving); }
       else await openReal(page, path);
-      const [before] = await seen(page);
+      const before = await page.evaluate(camera);
       const rests = await top(page);
-      await pull(page, 20);
+      expect(await seenThrough(page, () => pull(page, 20))).toEqual([before]);
       expect(await top(page)).toBeLessThan(page.viewportSize().height * 0.1);
-      expect(new Set(await seen(page, 9))).toEqual(new Set([before]));
-      await pull(page, rests + 8);
-      expect(new Set(await seen(page, 9))).toEqual(new Set([before]));
+      expect(await seenThrough(page, () => pull(page, rests + 8))).toEqual([before]);
     });
   }
 
   test("a sheet pulled a little way up from where it rests slides over the town, and one pulled down makes room for it", async ({ page, isMobile }) => {
     test.skip(!isMobile, "a desktop's panel stands beside the map");
     await openReal(page, "/places/loughton/");
-    const [before] = await seen(page);
+    const before = await page.evaluate(camera);
     const wide = () => page.evaluate(() => { const [ring] = placesMap3d.map.state.land; const xs = ring.map(([x]) => x); return Math.max(...xs) - Math.min(...xs); });
     const was = await wide();
     const { height } = page.viewportSize();
-    await pull(page, height * 0.22);
-    expect(new Set(await seen(page, 9))).toEqual(new Set([before]));
+    expect(await seenThrough(page, () => pull(page, height * 0.22))).toEqual([before]);
     await pull(page, height * 0.55);
     await expect.poll(wide).toBeGreaterThan(was * 1.05);
   });
