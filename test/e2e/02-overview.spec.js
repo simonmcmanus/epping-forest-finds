@@ -655,19 +655,6 @@ test.describe("Overview / Nearby screen", () => {
       await expect(page.locator("#inspectorTitle")).toContainText("Settings");
     });
 
-    test("pinching resizes the walking radius from the settings screen", async ({ page }) => {
-      await page.click("#settingsToggle");
-      await expect(page).toHaveURL(/\/settings(\?|$)/);
-
-      const before = await page.evaluate(() => state.walkingDistanceMinutes);
-      await firePinch(page, { startHalfGap: 140, endHalfGap: 20 });
-      const grown = await page.evaluate(() => state.walkingDistanceMinutes);
-
-      expect(grown).toBeGreaterThan(before);
-      // The screen it was performed on survives: refreshNearbyRadiusView must not navigate away.
-      await expect(page).toHaveURL(/\/settings(\?|$)/);
-      await expect(page.locator("#inspectorTitle")).toContainText("Settings");
-    });
   });
 
   test.describe("Camera framing", () => {
@@ -804,78 +791,8 @@ test.describe("Overview / Nearby screen", () => {
     });
   });
 
-  test.describe("Pinch to resize the walking radius", () => {
+  test.describe("A tight walking radius", () => {
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
-
-    test("spreading two fingers apart shrinks the radius; pinching together grows it", async ({ page }) => {
-      await setup(page);
-      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-
-      const before = await page.evaluate(() => state.walkingDistanceMinutes);
-      await firePinch(page, { startHalfGap: 20, endHalfGap: 140 });
-      const shrunk = await page.evaluate(() => state.walkingDistanceMinutes);
-      expect(shrunk).toBeLessThan(before);
-
-      // A pinch must never be mistaken for a tap: no stray selection/reset, and every
-      // pointer is fully released.
-      const afterShrink = await page.evaluate(() => ({ selected: state.selected, activePointers: state.activePointers.size }));
-      expect(afterShrink.selected).toBeNull();
-      expect(afterShrink.activePointers).toBe(0);
-      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest Finds");
-
-      await firePinch(page, { startHalfGap: 140, endHalfGap: 20 });
-      const grown = await page.evaluate(() => state.walkingDistanceMinutes);
-      expect(grown).toBeGreaterThan(shrunk);
-    });
-
-    test("pinching well past the floor pins the radius there and shows a visual limit", async ({ page }) => {
-      await setup(page);
-      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-
-      // Inspects state mid-gesture (before the fingers lift) by dispatching the pointer
-      // sequence inline rather than through firePinch, which only returns once the gesture --
-      // and its "settle" reset of state.walkingRadiusAtFloor -- has already finished.
-      const result = await page.evaluate(async () => {
-        const canvas = els.canvas;
-        canvas.setPointerCapture = () => {};
-        canvas.releasePointerCapture = () => {};
-        const rect = canvas.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const fire = (type, id, x, y) => canvas.dispatchEvent(new PointerEvent(type, {
-          pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true, pointerType: "touch",
-        }));
-        fire("pointerdown", 1001, cx - 20, cy);
-        fire("pointerdown", 1002, cx + 20, cy);
-        // 20 -> 600 is a 30x spread, driving the requested radius far below any real item's
-        // distance regardless of the live dataset, so this reliably overshoots the floor.
-        for (let gap = 30; gap <= 600; gap += 10) {
-          fire("pointermove", 1001, cx - gap, cy);
-          fire("pointermove", 1002, cx + gap, cy);
-        }
-        // The pinch applies its latest radius once per animation frame.
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        const mid = {
-          minutes: state.walkingDistanceMinutes,
-          floor: walkingRadiusFloorMinutes(nearbyOrigin()),
-          atFloor: state.walkingRadiusAtFloor,
-          noticeVisible: Boolean(document.querySelector(".walk-radius-floor-notice")),
-        };
-        fire("pointerup", 1001, cx - 600, cy);
-        fire("pointerup", 1002, cx + 600, cy);
-        return { mid, afterAtFloor: state.walkingRadiusAtFloor };
-      });
-
-      expect(result.mid.atFloor).toBe(true);
-      expect(result.mid.noticeVisible).toBe(true);
-      expect(result.mid.minutes).toBeGreaterThanOrEqual(result.mid.floor);
-      // Pinned at the floor, not merely clamped somewhere above it.
-      expect(result.mid.minutes).toBeLessThan(result.mid.floor + 1);
-
-      // The notice is transient -- releasing the gesture clears it again.
-      expect(result.afterAtFloor).toBe(false);
-      await expect(page.locator(".walk-radius-floor-notice")).toHaveCount(0);
-    });
 
     // Stands the user right next to whatever is nearest, so "the closest thing to me" is
     // seconds away rather than minutes -- the case the sub-minute floor exists for.
@@ -892,40 +809,17 @@ test.describe("Overview / Nearby screen", () => {
       return spot;
     }
 
-    test("a find closer than a minute's walk can be zoomed in on past the one-minute limit", async ({ page, context }) => {
-      await setup(page);
-      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-      await standBesideTheNearestFind(page, context);
-
-      const floor = await page.evaluate(() => walkingRadiusFloorMinutes(nearbyOrigin()));
-      expect(floor).toBeLessThan(1);
-
-      const beforeScale = await page.evaluate(() => state.viewport.scale);
-      await firePinch(page, { startHalfGap: 20, endHalfGap: 600, step: 20 });
-
-      const after = await page.evaluate(() => ({
-        minutes: state.walkingDistanceMinutes,
-        scale: state.viewport.scale,
-        listed: document.querySelectorAll("#inspectorBody .nearest-item").length,
-      }));
-      expect(after.minutes).toBeLessThan(1);
-      expect(after.minutes).toBeGreaterThanOrEqual(floor);
-      // The map follows the ring in: zoomed in past where a one-minute radius would have stopped.
-      expect(after.scale).toBeGreaterThan(beforeScale);
-      // And what is that close is still listed -- the ring never closes past its own contents.
-      expect(after.listed).toBeGreaterThan(0);
-    });
-
     test("walking away from the last find in the ring widens it again", async ({ page, context }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       await standBesideTheNearestFind(page, context);
-      await firePinch(page, { startHalfGap: 20, endHalfGap: 600, step: 20 });
+      // The tightest ring the Settings slider allows.
+      await page.evaluate(() => applyWalkingRadiusChange(walkingRadiusFloorMinutes(state.userLocation), { animate: false }));
       const tight = await page.evaluate(() => state.walkingDistanceMinutes);
       expect(tight).toBeLessThan(1);
 
-      // Somewhere in the forest with nothing within a few tens of metres, so the tight ring the
-      // pinch left behind really does empty out on arrival.
+      // Somewhere in the forest with nothing within a few tens of metres, so the tight ring
+      // chosen above really does empty out on arrival.
       const emptySpot = await page.evaluate((origin) => {
         let best = null;
         for (let dLat = -0.01; dLat <= 0.0101; dLat += 0.005) {
@@ -944,7 +838,7 @@ test.describe("Overview / Nearby screen", () => {
       await context.setGeolocation({ latitude: emptySpot.latitude, longitude: emptySpot.longitude, accuracy: 5 });
 
       // The radius grows itself back out to whatever is nearest now, and the list fills again --
-      // no pinching, no "nothing found" dead end.
+      // nothing to do, no "nothing found" dead end.
       await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBeGreaterThan(tight);
       expect(await page.evaluate(() => state.overviewOutsideRadiusFallback)).toBe(false);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();

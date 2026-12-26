@@ -105,9 +105,8 @@ const placesMap3d = {
   flat: "",
   // What the reader has moved the 3D map away from ("forest" or a town), while its way-back pill shows, and where that is.
   away: null, pill: null,
-  // The way to the place that is open, as the 3D map was last told it (placesMapGuide), and since when, and from where, the reader has left
-  // alone a map that they had moved away from it (placesMapWalkedOn).
-  guide: null, nudge: null,
+  // The way to the place that is open, as the 3D map was last told it (placesMapGuide).
+  guide: null,
   // Whether the reader is outside the town that place is in, and where they were when that was last looked at: { slug, is, latitude, longitude }.
   // `whole`: the map that the whole forest is being made on for them.
   outside: null, whole: null,
@@ -1114,7 +1113,7 @@ function placesMapRemove() {
   map.destroy();
   forgetCrowd();
   // The next map is at rest where it begins: there is no way back to offer from it.
-  Object.assign(s, { whole: null, painted: [], away: null, pill: null, nudge: null });
+  Object.assign(s, { whole: null, painted: [], away: null, pill: null });
   syncWalkBackButton();
   placesMapMark("hidden");
 }
@@ -1287,20 +1286,8 @@ function placesMapHomePill() {
 }
 function placesMapStrayed(from) {
   placesMap3d.away = from;
-  placesMap3d.nudge = from && placesMapGuides() && state.userLocation ? newWalkOnNudge() : null;
   syncWalkBackButton();
   placesMapMeasurePill();
-}
-// A reader who has moved the map away from the way to a place, then left the screen alone and walked on, has it back with them, by the 2D
-// map's own rule (recentreIfWalkedOn, js/nav.js). Asked with each fix.
-function placesMapWalkedOn({ latitude, longitude, accuracy }) {
-  const s = placesMap3d;
-  if (!s.nudge || !s.map || !placesMapGuides()) return;
-  const { nudge } = s;
-  const metres = distanceMetres(nudge.latitude, nudge.longitude, latitude, longitude);
-  nudge.fixes = walkedOnSinceNudge(metres, Math.max(Number(nudge.accuracy) || 0, Number(accuracy) || 0)) ? nudge.fixes + 1 : 0;
-  if (nudge.fixes < WALK_ON_FIXES || performance.now() - nudge.at < WALK_ON_QUIET_MS || s.fingers.size || state.inspectorDragging) return;
-  s.map.home();
 }
 function placesMapMeasurePill() {
   const s = placesMap3d;
@@ -1839,8 +1826,6 @@ function wirePlacesMap3d() {
   // A finger may never say that it is up: the app loses them all when it is left, and a first touch means that no other is down.
   document.addEventListener("pointerdown", (event) => { if (event.isPrimary) fingers.clear(); fingers.add(event.pointerId); }, { capture: true, passive: true });
   for (const type of ["blur", "pagehide"]) window.addEventListener(type, () => fingers.clear());
-  // Any use of the screen starts the wait for a reader who walks on again (placesMapWalkedOn).
-  for (const type of ["pointerdown", "pointerup", "pointercancel", "wheel", "keydown"]) document.addEventListener(type, () => { if (placesMap3d.nudge && state.userLocation) placesMap3d.nudge = newWalkOnNudge(); }, { capture: true, passive: true });
   for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (event) => { fingers.delete(event.pointerId); placesMapAheadAgain(); }, { capture: true, passive: true });
   // The panel can change size with no map repaint of its own (a drag, a rotation). The picture follows once it has settled, as
   // the 2D map does; a new screen size is taken at once.

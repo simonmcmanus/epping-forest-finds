@@ -1775,7 +1775,6 @@ test.describe("the places page (/places/)", () => {
       return { body: body.width, button: button.width };
     });
     expect(widths.button, "place buttons run the full width of the panel").toBeGreaterThan(widths.body * 0.8);
-    expect(await page.evaluate(() => walkingRingHiddenOnScreen()), "no walking-radius circle over the map").toBe(true);
   });
 
   test("each place button shows a small snippet of its page's opening line under the name", async ({ page }) => {

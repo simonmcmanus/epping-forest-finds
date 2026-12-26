@@ -4231,7 +4231,7 @@ test.describe("The 3D Places map shows the way to a place", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a drag takes the map: it neither turns nor follows until the pill brings it back, or the reader walks on", async ({ page, context }) => {
+  test("a drag takes the map: it neither turns nor follows until the pill brings it back", async ({ page, context }) => {
     const errors = await openWay(page, { heading: 90 });
     await expect(pill(page)).toBeHidden();
     const { x, y } = onTheMap(page);
@@ -4258,19 +4258,17 @@ test.describe("The 3D Places map shows the way to a place", () => {
     expectInView(there, "back");
     await expect(pill(page)).toBeHidden();
 
-    // Left alone for long enough and walked on from, it comes back by itself; standing still it does not.
+    // Nothing brings it back by itself, as on the 2D map: not time, and not walking on.
     await fingers(page, along([[x, y]], [[x + 80, y + 20]]));
     await still(page, 180, 12);
     await expect(pill(page)).toBeVisible();
     await still(page, 180, 44, 250);
-    await expect(pill(page)).toBeVisible();
     for (const metres of [215, 205, 195]) {
       await context.setGeolocation(off(metres, 270));
       await page.waitForFunction((longitude) => Math.abs(state.rawUserLocation.longitude - longitude) < 1e-6, off(metres, 270).longitude);
       await still(page, 180, 30);
     }
-    await expect(pill(page)).toBeHidden();
-    expectInView(await way(page), "walked on");
+    await expect(pill(page)).toBeVisible();
     expect(errors).toEqual([]);
   });
 

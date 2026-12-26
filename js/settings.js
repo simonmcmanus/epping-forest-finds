@@ -822,7 +822,7 @@ function bindSettingsHandlers() {
     const valueLabel = document.getElementById("settingsWalkMinsValue");
     const floorNote = document.getElementById("settingsWalkMinsFloorNote");
 
-    // applyWalkingRadiusChange (js/nav.js) is the shared path the pinch-to-resize gesture
+    // applyWalkingRadiusChange (js/nav.js) is the shared path the list widen button
     // uses: it re-derives the nearest list and re-fits the camera through
     // ensureOverviewTargetsVisible, so the new radius is framed by whichever fit is
     // actually active (heading-up/3D included). This used to run its own flat, centred

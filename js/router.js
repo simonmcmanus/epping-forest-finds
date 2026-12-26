@@ -1537,7 +1537,7 @@ function applySearchQueryFromQuery() {
 // comment). Clamped to the slider's own bounds (js/nav.js) rather than trusted outright: a
 // shared link is as editable as any URL, and the dynamic per-origin floor corrects a value
 // that's merely too tight for the actual nearest match on the next fix, the same way the
-// Settings slider and the pinch gesture already self-correct (see "radius widens itself back
+// Settings slider already self-correct (see "radius widens itself back
 // out as you walk" in spec.md).
 function applyRadiusFromQuery() {
   // Number(null) is 0, not NaN -- read the raw param first so a missing ?radius= is left alone

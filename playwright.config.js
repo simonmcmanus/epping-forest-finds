@@ -41,6 +41,7 @@ const launchOptions = chromiumExecutablePath
 // One entry per line so concurrent PRs adding a spec do not conflict (#959).
 const mobileTestMatch = [
   "**/0[12345]-*.spec.js",
+  "**/142-map-like-google.spec.js",
   "**/130-open-from-siri.spec.js",
   "**/93-design-system.spec.js",
   "**/94-places-close-by-tile.spec.js",
@@ -50,7 +51,6 @@ const mobileTestMatch = [
   "**/119-walk-focus-late-rebuild.spec.js",
   "**/10-secondary-screen-camera.spec.js",
   "**/105-places-load-reveal.spec.js",
-  "**/107-nearby-radius-gesture.spec.js",
   "**/107-nearby-excluded-row.spec.js",
   "**/108-visit-log.spec.js",
   "**/135-arrival-celebration.spec.js",
@@ -125,7 +125,6 @@ const mobileTestMatch = [
   "**/65-search-missing.spec.js",
   "**/66-reduced-motion-default.spec.js",
   "**/66-map-free-pan.spec.js",
-  "**/129-recentre-after-walking-on.spec.js",
   "**/67-inspector-title-size.spec.js",
   "**/67-nearby-skeleton.spec.js",
   "**/68-settled-map-render.spec.js",
@@ -182,6 +181,7 @@ const mobileTestMatch = [
   "**/137-places-map-3d.spec.js",
   "**/138-homepage-forest.spec.js",
   "**/140-add-widget.spec.js",
+  "**/141-route-fills-map.spec.js",
 ];
 
 // The desktop project does not repeat what the phone already runs (this is mainly a phone app). It
