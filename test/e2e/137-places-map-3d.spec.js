@@ -7605,10 +7605,10 @@ test.describe("3D Places map, the pitches' markings", () => {
   });
 });
 
-test.describe("London is solid and bursts when it is touched", () => {
+test.describe("London is solid and pulses when it is touched", () => {
   test.use({ deviceScaleFactor: 1 });
   const box = (page) => page.evaluate(() => placesMap3d.map.state.london);
-  // What is painted over London's box and as far round it as it bursts, as one string.
+  // What is painted over London's box and as far round it as it pulses, as one string.
   const painted = (page, [x, y, w, h], round = true) => page.evaluate(([x, y, w, h, round]) => {
     const over = [...placesMapStage().querySelectorAll("canvas")].find((c) => !c.classList.contains("places-map-3d-scene") && c.getContext("2d"));
     const k = over.width / over.getBoundingClientRect().width;
@@ -7644,7 +7644,7 @@ test.describe("London is solid and bursts when it is touched", () => {
     });
   }
 
-  test("a mouse on it, or a finger's tap, makes its landmarks leap and come back, and nothing else changes @desktop", async ({ page, isMobile }) => {
+  test("a mouse on it, or a finger's tap, makes its landmarks pulse and come back, and nothing else changes @desktop", async ({ page, isMobile }) => {
     const [x, y, w, h] = await ready(page);
     const rest = await painted(page, [x, y, w, h]);
     const before = await view(page);

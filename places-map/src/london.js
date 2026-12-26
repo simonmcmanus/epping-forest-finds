@@ -1,7 +1,7 @@
 /* London, painted, small and further off than the forest, where the Central line leaves the land for it. It is eight cut-out pictures on one
    sheet, drawn flat on any 2D canvas: `skyline(base, ready).paint(g, x, y, width, …)` puts it with the middle of its foot at (x, y), so that
-   another page can use it too. Pointed at or tapped, it bursts: each picture springs up and out
-   and back. A page can leave it out, and have it stand somewhere else for a while. After the owner's composing guide (assets/towns/landmarks/london-landmarks-composition.md): back to front,
+   another page can use it too. Pointed at or tapped, it pulses: each picture grows a little
+   from its foot, spreads from the middle and springs back. A page can leave it out, and have it stand somewhere else for a while. After the owner's composing guide (assets/towns/landmarks/london-landmarks-composition.md): back to front,
    St Paul's in the middle, the Shard behind, Tower Bridge and low bushes in front, each moving from its foot */
 import { MARK, STANDS } from './opening.js';
 import { clamp, smooth } from './util.js';
@@ -41,12 +41,18 @@ export const WIDTHS = { phone: [104, 90, 76, 64], wide: [160, 136, 112, 90, 76] 
 const FIRST = 0.8;
 const APART = 0.07;
 /* the burst, in ms: each picture leaves this long after the one before it, is held out this long, and has settled this long after it is let
-   go. A new one may begin this long after the last. They are the springs of the monuments (opening.js) */
+   go. A new one may begin this long after the last. It is the spring of the monuments (opening.js), this much quicker */
 const EACH = 30;
-const HELD = 320;
-const SETTLES = 1100;
+const HELD = 150;
+const SETTLES = 350;
+const QUICK = 2;
 const BURSTS = LAYERS.length * EACH + HELD + SETTLES;
 const AGAIN = 750;
+/* how much it grows, how far it goes from the middle (in widths, for each width from it) and how far it turns (in degrees, for each width
+   from the middle), for each step of the spring, which goes to 1.3 at its furthest */
+const GROWS = 0.07;
+const SPREADS = 0.12;
+const LEANS = 5.5;
 /* where it is asked for it comes up from its foot, the back pictures first, and goes down into it again, those last: so long the one and the other take, in ms, and
    this share of that each picture is on its way */
 const COMES = 700;
@@ -106,7 +112,7 @@ export function skyline(base, ready = () => {}, without = false) {
     wanted = !!at;
     seat = at || seat;
   }
-  /* Each picture springs up and out, and back. With no movement wanted there is none of it, nor where it has been asked to stand */
+  /* Each picture pulses outwards, and back. With no movement wanted there is none of it, nor where it has been asked to stand */
   function burst({ now = performance.now(), calm = false } = {}) {
     if (calm || seat || without || (starts.length && now - starts[starts.length - 1] < AGAIN)) return false;
     /* what is left of the one before goes on under it, so nothing jumps */
@@ -120,7 +126,7 @@ export function skyline(base, ready = () => {}, without = false) {
   const out = (i, now) => {
     const far = starts.reduce((sum, at) => {
       const t = now - at - i * EACH;
-      return t > 0 && t < HELD + SETTLES ? sum + MARK.at(t / 1000) - MARK.at((t - HELD) / 1000) : sum;
+      return t > 0 && t < HELD + SETTLES ? sum + MARK.at((t / 1000) * QUICK) - MARK.at(((t - HELD) / 1000) * QUICK) : sum;
     }, 0);
     return far < 0 ? far * 0.45 : far;
   };
@@ -173,17 +179,20 @@ export function skyline(base, ready = () => {}, without = false) {
         let px = x + (cx - 0.5) * width;
         let py = y - foot * width;
         let turn = lean;
-        /* the bushes and the low bridge only stir, the buildings leap */
+        /* the bushes and the low bridge stir less than the buildings */
         const v = out(i, now) * (name.startsWith('bush') || name === 'tower-bridge' ? 0.4 : 1);
-        px += v * (cx - 0.5) * width;
-        py -= v * high * 0.55 * width;
-        turn += v * (cx - 0.5) * 24;
-        size *= 1 + 0.28 * v;
+        px += v * (cx - 0.5) * SPREADS * width;
+        turn += v * (cx - 0.5) * LEANS;
+        /* the low ones would lie there flat as they go */
+        const across = seat ? Math.sqrt(size) : Math.min(1, 0.4 + size * 0.6);
+        const grows = 1 + GROWS * v;
+        /* its foot is cut flat: it goes down by what turning and growing would lift one end of it, so what is in front always covers it */
+        const lift = (by, deg) => by * Math.sin((deg * Math.PI) / 180);
+        if (v) py += Math.abs(lift(across * grows, turn) - lift(across, lean)) * (wide / 2);
         g.save();
         g.translate(px, py);
         g.rotate((turn * Math.PI) / 180);
-        /* the low ones would lie there flat as they go */
-        g.scale((seat ? Math.sqrt(size) : Math.min(1, 0.4 + size * 0.6)) * (1 + 0.28 * Math.max(0, v)), size);
+        g.scale(across * grows, size * grows);
         g.drawImage(sheet, left, 0, w, h, -wide / 2, -tall, wide, tall);
         g.restore();
       });

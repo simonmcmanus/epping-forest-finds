@@ -372,8 +372,17 @@ async function painted(without) {
   london.load();
   const paint = (now) => {
     const at = [];
-    /* where each is, and how much of its height there is */
-    const calls = { translate: (x, y) => at.push([x, y]), scale: (_, high) => at[at.length - 1].push(high) };
+    /* where each is, how much of its height there is, its turn in radians and the two ends of its foot as painted */
+    let now_ = null;
+    const calls = {
+      translate: (x, y) => at.push((now_ = Object.assign([x, y], { turn: 0, wide: 1 }))),
+      rotate: (turn) => (now_.turn = turn),
+      scale: (wide, high) => { now_.wide = wide; now_.push(high); },
+      drawImage: (...args) => {
+        const half = (args[7] / 2) * now_.wide;
+        now_.ends = [-half, half].map((end) => [now_[0] + end * Math.cos(now_.turn), now_[1] + end * Math.sin(now_.turn)]);
+      },
+    };
     const g = new Proxy({}, { get: (_, name) => calls[name] || (() => {}), set: (_, name, value) => { if (name === "globalAlpha") assert.equal(value, 1, "London is never see-through"); return true; } });
     london.paint(g, 200, 200, 100, { dark: true, now });
     return at;
@@ -388,34 +397,39 @@ async function painted(without) {
 }
 const furthest = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
 
-test("pointed at, London's pictures leap up and out one after another, spring past their places and end where they began", async () => {
+test("pointed at, London gives a gentle pulse outwards, one picture after another, and no foot ever leaves the ground", async () => {
   const { london, paint } = await painted();
   const rest = paint(1000);
   assert.equal(london.lively(1000), false, "no frames at rest");
   london.point(200, 160, 2000, false);
   assert.ok(furthest(paint(2000), rest) < 0.01, "it starts where it rests");
-  const first = paint(2060);
-  assert.ok(first[0][1] < rest[0][1] && Math.abs(first[10][1] - rest[10][1]) < 0.01, "the back ones go first");
-  const big = 5; // Big Ben, left of the middle
-  let high = 0, left = 0, under = 0, before = first, step = 0;
-  for (let now = 2060; now <= 4500; now += 10) {
+  const first = paint(2020);
+  assert.ok(first[0][0] < rest[0][0] && furthest([first[10]], [rest[10]]) < 0.01, "the back ones go first");
+  let out = 0, grown = 0, turned = 0, risen = 0, before = first, step = 0;
+  /* pointed at again as soon as a new one may begin, so that two lie on each other */
+  for (let now = 2020; now <= 4000; now += 5) {
+    if (now === 2750) { london.point(0, 0, now, false); london.point(200, 160, now, false); }
     const at = paint(now);
     step = Math.max(step, furthest(at, before));
     before = at;
-    high = Math.max(high, rest[big][1] - at[big][1]);
-    left = Math.max(left, rest[big][0] - at[big][0]);
-    under = Math.max(under, at[big][1] - rest[big][1]);
-    /* pointed at again in the middle of it, and again later: no jump */
-    if (now === 2400 || now === 2900) { london.point(0, 0, now, false); london.point(200, 160, now, false); }
+    at.forEach((p, i) => {
+      out = Math.max(out, Math.abs(p[0] - rest[i][0]));
+      grown = Math.max(grown, p[2] / rest[i][2]);
+      turned = Math.max(turned, (Math.abs(p.turn - rest[i].turn) * 180) / Math.PI);
+      p.ends.forEach(([, y], end) => (risen = Math.max(risen, rest[i].ends[end][1] - y)));
+    });
+    if (now === 2845) assert.ok(london.lively(now), "the second one is under way");
   }
-  assert.ok(high > 30 && left > 15, `up and out: ${high}, ${left}`);
-  assert.ok(under > 3, `and back past its place: ${under}`);
-  assert.ok(step < 8, `never a jump: ${step}`);
-  assert.equal(london.lively(6000), false);
-  assert.ok(furthest(paint(6000), rest) < 0.01, "back where it was");
+  assert.ok(risen < 0.01, `no end of a foot rises above where it rests: ${risen}`);
+  assert.ok(grown > 1.06 && grown < 1.1, `it grows a little: ${grown}`);
+  assert.ok(out > 3 && out < 5.5, `and spreads a little: ${out}`);
+  assert.ok(turned > 1.5 && turned < 3.5, `with a small lean: ${turned}`);
+  assert.ok(step < 2, `never a jump: ${step}`);
+  assert.equal(london.lively(2750 + 850), false, "over in about 0.8 s");
+  assert.ok(furthest(paint(4100), rest) < 0.01, "back where it was");
 });
 
-test("with no movement wanted London does not burst", async () => {
+test("with no movement wanted London does not pulse", async () => {
   const { london, paint } = await painted();
   const rest = paint(1000);
   london.point(200, 160, 2000, true);
