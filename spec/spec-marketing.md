@@ -356,13 +356,33 @@ on a page that is pinched larger; and wherever the page is not at rest with the
 card whole in view, or, where the card is taller than the screen, before its foot
 has been seen, with the words of the tab that is on. After a scroll by hand the stop has all of its time again.
 A page that is come back to, loaded anew or as the browser has kept it, waits until
-the reader does something. Pause in the first half of a glide that goes by itself
+the reader does something, at the stop that the address names (below). Pause in the first half of a glide that goes by itself
 takes the page back to the card that was being read, and no further back however often
 it is pressed on the way, and after that it comes to the next and stays there. A phone turned or a window resized in the middle of a glide
 turns it to where the stage is now. These steps move no focus and are not announced,
 but the first time that one is taken the status line says: “This page moves on by
 itself. Use the Pause button to stop it.” Tab goes on from the stop that is on, though
 the focus is still at the heading of one before.
+
+**The address says where the reader is** (owner, 26 Dec 2026), and nothing else does:
+no storage has it. At a stop it ends in the stop's name: `#nature`, `#food`,
+`#history`, `#train`, `#woodford`, `#loughton`, `#trees`, `#tag`, `#cows`, `#walks`,
+`#filters` and, for the waiting list, `#signup`. In the opening it has no name. Below the
+story it has that of the card there (`#ledger`, `#offline`, `#faq`, `#index`), and a
+question that was linked to keeps its own. It is written in place
+(`history.replaceState`, with the search and the history's state as they are) 0.4
+seconds after the page has come to rest, so Back leaves the page as it always did.
+A load, a refresh, Back from another page, a link and an address that is typed all
+bring the page to that stop at once, before the forest is there: with its tab on, the
+train already at Loughton where that is the stop, and the stop's time beginning anew.
+The browser's own way of putting the scroll back is off meanwhile
+(`history.scrollRestoration`), as it knows nothing of the tabs. Cards that are still
+finding their height do not move the page off its stop. A name that is not on the page is
+ignored. After an address has changed the keyboard's focus goes along as with the keys,
+or the status line gives the heading, and on a page that is opened at a stop the first
+Tab goes on from its heading. Without the 3D, and without JavaScript, the names are the ids of the
+stops' sections, so the same address leads to the stop's card, and the browser looks
+after the scroll itself.
 
 **A walk on the map.** Its name is on a sign in its colour beside its badge, where it
 sets out. It ends where the land does, but the narrow gap between two towns, where

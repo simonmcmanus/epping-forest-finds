@@ -15,6 +15,7 @@
   /* an error while this starts leaves the plain page, with a card for every stop, as where it does not load (index.html) */
   const plain = () => {
     html.classList.remove("js", "story-3d", "story-js");
+    history.scrollRestoration = "auto";
     $$(".turn-tabs, .knob, .swap, .pilot, .play").forEach((el) => el.remove());
   };
   addEventListener("error", plain);
@@ -1137,6 +1138,7 @@
       const foot = bottom <= end + 1;
       if (foot) read = beats[step];
       placed = height + 16 > end ? read === beats[step] : top >= -1 && foot;
+      note();
       wake();
     }, 400);
   }
@@ -1388,6 +1390,7 @@
   let went = 0;
   const hurry = () => 1.9 + (24 * Math.min(performance.now() - went, LEAVE_MS)) / LEAVE_MS;
   function leave(href) {
+    note();
     if (live) tellApp(href);
     if (!live || calm.matches) {
       tellPicture(href);
@@ -1505,6 +1508,7 @@
   }
   /* a phone that is turned, a window or a card that changes: the page is on its way to where the stage is now */
   function reaim() {
+    hold();
     const top = bound && placeOf(stages[bound.i]);
     if (!bound || Math.abs(top - bound.top) <= 1) return;
     bound = { ...bound, top };
@@ -1598,6 +1602,77 @@
     event.preventDefault();
     goTo(1);
   });
+
+  /* ---------- the address says where the reader is, and nothing else does: it has the name of the stop that is on (`#loughton`), none at the opening, and
+     below the story that of the card there. It is written in place, once the page stands, so Back leaves the page as ever. A load, a refresh, Back and a
+     changed address all put the page there at once ---------- */
+  const below = $$(".rest-card[id]", document);
+  /* The stops' names are kept here and not on the page: a browser that went to one itself would run after a card that is held in view */
+  const places = new Map();
+  const meant = () => places.get(location.hash.slice(1)) || document.getElementById(location.hash.slice(1));
+  const stageOf = (el) => stages.findIndex((stage) => stage.el.contains(el));
+  /* what the address has brought the page to, and where that was, for as long as the reader is still there */
+  let landed = null;
+  const there = () => landed && !bound && Math.abs(scrollY - landed.top) <= 2 && (landed.i < 0 || landed.i === stageOn());
+  function note() {
+    if (step < 0 || there()) return;
+    /* the last card on a wide screen never gets to the top of it */
+    const foot = scrollY + innerHeight > html.scrollHeight - 2;
+    const under = below.findLast((el) => foot || el.getBoundingClientRect().top < innerHeight / 4);
+    /* a question that was linked to stays so while the reader is at the questions */
+    const id = under ? (under.contains(meant()) ? meant() : under).id : [...places].find(([, el]) => el === stages[stageOn()].el)?.[0];
+    const name = id ? `#${id}` : "";
+    if (name !== location.hash) history.replaceState(history.state, "", name || location.pathname + location.search);
+  }
+  /* a card taller than the screen has no second screen: both of its towns begin at its head */
+  const headOf = (stage) => placeOf(stage.beat === journey && tall() ? { ...stage, n: 0 } : stage);
+  function land(el) {
+    const i = stageOf(el);
+    if (i < 0) el.scrollIntoView({ behavior: "instant" });
+    else scrollTo({ top: headOf(stages[i]), behavior: "instant" });
+    landed = { el, i, top: scrollY };
+  }
+  /* cards that are still finding their height do not move the page off it */
+  function hold() {
+    if (there()) land(landed.el);
+  }
+  function arrived() {
+    history.scrollRestoration = "manual";
+    for (const { el } of stages.slice(1)) {
+      places.set(el.id || "signup", el);
+      el.removeAttribute("id");
+    }
+    const el = meant();
+    const { beat, n } = stages[stageOf(el)] || {};
+    if (n) turnTo(beat, n);
+    if (el) land(el);
+    addEventListener("load", hold);
+    if ("ResizeObserver" in window) new ResizeObserver(hold).observe($(".home-rest", document));
+  }
+  addEventListener("hashchange", () => {
+    if (!html.classList.contains("story-3d")) return;
+    const el = location.hash ? meant() : steps[0];
+    if (!el) return note();
+    const i = stageOf(el);
+    if (i < 0) return land(el);
+    const { beat, n } = stages[i];
+    /* the train is where the address says, unless the reader is with it already */
+    if (beat === journey && beats[step] !== journey) {
+      turnTo(journey, n, false, null);
+      [rode, pace, side] = [n, 0, n];
+    }
+    const from = beats[step].el;
+    bound = null;
+    land(el);
+    bound = { i, top: scrollY, from };
+    come();
+  });
+  /* the first Tab goes on from there, as it does from any place in a page that is linked to */
+  addEventListener("keydown", ({ key }) => {
+    if (key === "Tab" && document.activeElement === document.body && landed?.i > 0 && there()) focusOn(titleOf(stages[landed.i].el));
+  });
+  /* a link that is pressed right after the page has come to a stop */
+  addEventListener("click", ({ target }) => { if (html.classList.contains("story-3d") && target.closest?.("a[href]")) note(); }, true);
 
   /* ---------- the forest itself ---------- */
   let stage = null;
@@ -1768,6 +1843,7 @@
   if (html.classList.contains("story-3d")) {
     deal();
     settle();
+    arrived();
     reach();
     addEventListener("scroll", () => {
       scrolled = performance.now();

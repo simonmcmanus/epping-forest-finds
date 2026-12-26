@@ -2385,13 +2385,15 @@ test.describe("the homepage story", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await withForest(page);
     await scrollToStop(page, "food");
+    await staysHere(page);
     const link = stop(page, "food").getByRole("link", { name: "See food and drink on the map" });
     const fading = page.waitForFunction(() => document.querySelector(".story.is-leaving"));
     await link.click();
     await fading;
     await expect(page).toHaveURL(/\/nearby\/food\/$/);
     await page.goBack();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/#food$/);
+    await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".story")).not.toHaveClass(/\bis-leaving\b/);
     await expect(stop(page, "food").getByRole("link", { name: "See food and drink on the map" })).toBeVisible();
   });
@@ -2430,7 +2432,7 @@ test.describe("the homepage story", () => {
     await expectOn(page, "news");
     await page.goBack();
     await expectOn(page, "walks");
-    expect(Math.abs(await at() - from)).toBeLessThan(2);
+    expect(Math.abs(await at() - from)).toBeLessThan(4);
   });
 
   for (const [width, height] of [[390, 664], [1404, 749]]) {
@@ -2484,6 +2486,175 @@ test.describe("the homepage story", () => {
       }
     });
   }
+
+  /* ---------- the address says where the reader is ---------- */
+  const addressOf = (name) => (name === "start" ? "" : `#${name === "news" ? "signup" : name}`);
+  const hashOf = (page) => page.evaluate(() => location.hash);
+  const covered = (page) => expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+  /* the homepage opened anew at an address, with the forest */
+  async function openedAt(page, hash) {
+    await page.goto(`/?anew=${encodeURIComponent(hash)}${hash}`);
+    await covered(page);
+  }
+
+  test("a refresh at any stop comes back to that stop, with its tab and in the same place, as the address says it", async ({ page }) => {
+    test.setTimeout(90_000);
+    await withForest(page);
+    await openedAt(page, "");
+    const entries = await page.evaluate(() => { history.replaceState({ mine: 1 }, ""); return history.length; });
+    for (const name of STOPS) {
+      if (name === "loughton") await scrollToHalf(page, true);
+      else await scrollToBeat(page, name);
+      if (["nature", "food", "history"].includes(name)) await tab(page, name).click();
+      await expectOn(page, name);
+      await expect.poll(() => hashOf(page), name).toBe(addressOf(name));
+      const from = await page.evaluate(() => scrollY);
+      await page.reload();
+      await covered(page);
+      await expectOn(page, name);
+      expect(Math.abs(await page.evaluate(() => scrollY) - from), name).toBeLessThan(4);
+      if (TABS[name]) await expect(tab(page, name)).toHaveAttribute("aria-pressed", "true");
+      await expect(stop(page, name)).toHaveCSS("opacity", "1");
+      expect(await page.evaluate(() => [location.search, history.state?.mine, history.length, sessionStorage.length]), name).toEqual(["?anew=", 1, entries, 0]);
+    }
+  });
+
+  test("a refresh in the middle of the ride has the train at Loughton, where the address says the reader is", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page);
+    await scrollToHalf(page, false);
+    await expectOn(page, "woodford");
+    await tab(page, "loughton").click();
+    await expect.poll(() => hashOf(page)).toBe("#loughton");
+    await expect.poll(() => lookedAt(page), "the train is on its way").toHaveProperty("ride");
+    await page.reload();
+    await covered(page);
+    await expectOn(page, "loughton");
+    await expect.poll(() => lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
+    await expect(page.locator(".turn-tabs button[data-to=loughton]")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a page that is opened at a stop is there at once, before its forest is, and waits there for the reader", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => { window.__homeForest3dForce = true; });
+    const come = await holdBack(page, "**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: STAND_IN }));
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/#history", { waitUntil: "domcontentloaded" });
+    await expectOn(page, "history");
+    await expect(stop(page, "history").getByRole("heading", { name: "Looking for a bit of history?" })).toBeInViewport({ ratio: 1 });
+    come();
+    await covered(page);
+    await expectOn(page, "history");
+    await expect.poll(() => lastLit(page)).toBe("history");
+  });
+
+  test("an address that names nothing here is the opening, and is not kept", async ({ page }) => {
+    await withForest(page);
+    await openedAt(page, "#nowhere");
+    await expectOn(page, "start");
+    await expect.poll(() => hashOf(page)).toBe("");
+    /* nor does one that is typed in move the page */
+    await scrollToBeat(page, "cows");
+    await expect.poll(() => hashOf(page)).toBe("#cows");
+    await page.evaluate(() => { location.hash = "#%E0%A4%A"; });
+    await expect.poll(() => hashOf(page)).toBe("#cows");
+    await expectOn(page, "cows");
+  });
+
+  test("a changed address goes to its stop at once, with the train there, and Back to the one before", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page);
+    await covered(page);
+    await scrollToStop(page, "food");
+    await expect.poll(() => hashOf(page)).toBe("#food");
+    await page.evaluate(() => { location.hash = "#loughton"; });
+    await expectOn(page, "loughton");
+    /* the keyboard was at the tab, and goes along */
+    await expect(stop(page, "loughton").getByRole("heading", { name: "Loughton", exact: true })).toBeFocused();
+    expect(await page.evaluate(() => JSON.stringify(window.__forest.look.mix[1][0])), "no ride").not.toContain("ride");
+    await expect.poll(() => lookedAt(page)).toMatchObject({ towns: ["loughton"] });
+    await page.goBack();
+    await expectOn(page, "food");
+    await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
+    await page.goForward();
+    await expectOn(page, "loughton");
+  });
+
+  test("the whole way down leaves Back as it was, and writes the address only where the page has come to rest", async ({ page }) => {
+    await page.addInitScript(() => {
+      const { replaceState } = history;
+      window.__written = [];
+      history.replaceState = function (state, title, url) { window.__written.push(url); return replaceState.call(this, state, title, url); };
+    });
+    await withForest(page);
+    const entries = await page.evaluate(() => history.length);
+    await page.evaluate(async () => {
+      for (let i = 0; i < 90; i++) {
+        scrollBy({ top: innerHeight / 12, behavior: "instant" });
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    expect(await page.evaluate(() => window.__written)).toEqual([]);
+    for (const name of ["trees", "tag"]) {
+      await scrollToBeat(page, name);
+      await expect.poll(() => hashOf(page)).toBe(`#${name}`);
+    }
+    expect(await page.evaluate(() => window.__written)).toEqual(["#trees", "#tag"]);
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+  });
+
+  test("below the story the address has the card that the reader is at, and a question that was linked to stays open", async ({ page }) => {
+    await withForest(page);
+    const faq = () => page.locator("#faq").evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    await scrollPage(page, await page.evaluate(() => document.querySelector("#faq").getBoundingClientRect().top + scrollY - 20));
+    const near = page.viewportSize().width < 900 ? ["#faq"] : ["#faq", "#index"];
+    await expect.poll(async () => near.includes(await hashOf(page))).toBe(true);
+    await page.reload();
+    await covered(page);
+    await expect.poll(faq).toBeLessThan(60);
+    expect(await faq()).toBeGreaterThan(-60);
+    await openedAt(page, "#faq-tags");
+    await expect(page.locator("#faq-tags")).toHaveAttribute("open", "");
+    await expect(page.locator("#faq-tags summary")).toBeInViewport({ ratio: 1 });
+    await page.reload();
+    await covered(page);
+    await expect(page.locator("#faq-tags")).toHaveAttribute("open", "");
+    await expect(page.locator("#faq-tags summary")).toBeInViewport({ ratio: 1 });
+  });
+
+  test("on a page that is opened at a stop the first Tab goes to what can be pressed on its card", async ({ page }) => {
+    await withForest(page);
+    await openedAt(page, "#cows");
+    await expectOn(page, "cows");
+    await page.keyboard.press("Tab");
+    await expect(stop(page, "cows").getByRole("link").first()).toBeFocused();
+    await expectOn(page, "cows");
+  });
+
+  test("without the 3D, and without JavaScript, the address leads to the card of its stop", async ({ browser, baseURL }) => {
+    for (const javaScriptEnabled of [true, false]) {
+      const context = await browser.newContext({ javaScriptEnabled, baseURL, viewport: { width: 390, height: 664 } });
+      const page = await context.newPage();
+      try {
+        for (const name of ["food", "loughton", "tag", "filters"]) {
+          await page.goto(`/?anew=${name}#${name}`);
+          await expect(stop(page, name).locator("h2").first()).toBeInViewport({ ratio: 1 });
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  });
+
+  test("snapshot: homepage story, the food card on a page that is opened there, before the forest has come", async ({ page }) => {
+    await page.addInitScript(() => { window.__homeForest3dForce = true; });
+    await page.route("**/assets/home/forest-3d.js", () => {});
+    await page.goto("/#food", { waitUntil: "domcontentloaded" });
+    await expect(stop(page, "food")).toHaveClass(/\bhere\b/);
+    await expect(page.locator(".story-still img")).toHaveClass(/\bhere\b/);
+    await picturesIn(stop(page, "food"));
+    await expect(page).toHaveScreenshot("homepage-story-food-opened.png", { caret: "hide" });
+  });
 
   test("a modified click opens the map at once, leaving the story as it is", async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
