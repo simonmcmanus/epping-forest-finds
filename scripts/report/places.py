@@ -27,7 +27,7 @@ FOREST_LOCALITIES = [
     {"name": "Chingford Plain", "lat": 51.6396, "lon": 0.0032},
     {"name": "Wanstead Flats", "lat": 51.5624, "lon": 0.0175},
     {"name": "Highams Park", "lat": 51.6083, "lon": -0.0086},
-    {"name": "Connaught Water", "lat": 51.6440, "lon": 0.0174},
+    {"name": "Connaught Water", "lat": 51.637951, "lon": 0.025396},
     {"name": "Ambresbury Banks", "lat": 51.6774, "lon": 0.0224},
     {"name": "Debden", "lat": 51.6444, "lon": 0.0782},
     {"name": "Sewardstone", "lat": 51.6720, "lon": -0.0089},

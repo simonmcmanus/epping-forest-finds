@@ -353,17 +353,36 @@ async function waitForStableBoundingBox(locator, { timeout = 2000, interval = 50
   return previous;
 }
 
+// Runs in the page: no camera tween in flight, and no selection move still to come. A selection's camera move starts
+// after the outgoing pins fade (viewportPending), and its tween is set before its first frame, so the frame handle alone
+// is null just before and just after.
+function viewportAtRest() {
+  return state.viewportAnimationFrame == null
+    && state.viewportAnimationTo == null
+    && !state.selectionTransition.viewportPending;
+}
+
 /**
  * Wait until no viewport slide is in flight. moveCamera() (js/app.js) keeps
  * state.viewportAnimationFrame set for the length of a slide and clears it on landing, so
  * this is the real end of a pan or zoom rather than a guessed-at number of milliseconds.
  */
 async function waitForViewportToSettle(page) {
-  // A selection's camera move starts after the outgoing pins fade (viewportPending), and its tween
-  // is set before its first frame, so the frame handle alone is null just before and just after.
-  await page.waitForFunction(() => state.viewportAnimationFrame == null
-    && state.viewportAnimationTo == null
-    && !state.selectionTransition.viewportPending);
+  await page.waitForFunction(viewportAtRest);
+}
+
+// Runs in the page once per frame: true after three consecutive frames in which everything is at rest at once. Checking
+// one thing after another would miss a move that starts a frame or two after the action, once its check had passed.
+function uiCalmForThreeFrames(cameraAtRest) {
+  const calm = cameraAtRest()
+    && (typeof nearbyOriginTransitionActive !== "function" || !nearbyOriginTransitionActive())
+    // Nearby closing in on the finds ahead (js/nearby-ahead.js) is driven by the draw loop, not by a camera tween.
+    && (state.freePan || (!state.aheadTransition && !(state.aheadView && state.headingUpScaleEasing)))
+    && !document.getAnimations().some((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity && a.playState === "running");
+  window.__uiCalmFrames = calm ? (window.__uiCalmFrames || 0) + 1 : 0;
+  if (window.__uiCalmFrames < 3) return false;
+  window.__uiCalmFrames = 0; // the next wait counts its own frames
+  return true;
 }
 
 /**
@@ -372,15 +391,7 @@ async function waitForViewportToSettle(page) {
  * this ends when the UI has actually stopped moving rather than after a guessed number of ms.
  */
 async function waitForUiToSettle(page) {
-  await waitForViewportToSettle(page);
-  await page.waitForFunction(() => typeof nearbyOriginTransitionActive !== "function" || !nearbyOriginTransitionActive());
-  // Nearby closing in on the finds ahead (js/nearby-ahead.js) is driven by the draw loop, not by a camera tween.
-  await page.waitForFunction(() => state.freePan || (!state.aheadTransition && !(state.aheadView && state.headingUpScaleEasing)));
-  await page.waitForFunction(() => {
-    const running = document.getAnimations().some((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity && a.playState === "running");
-    window.__uiCalmFrames = running ? 0 : (window.__uiCalmFrames || 0) + 1;
-    return window.__uiCalmFrames >= 3;
-  }, null, { polling: "raf" });
+  await page.waitForFunction(`(${uiCalmForThreeFrames})(${viewportAtRest})`, null, { polling: "raf" });
 }
 
 // The loader gives up on walks.json and towns.json after a real 4s (fetchWalks / fetchTowns, js/loader.js), and a slow machine
