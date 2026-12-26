@@ -4405,6 +4405,16 @@ function syncNorthButton() {
   if (off && button.firstElementChild) button.firstElementChild.style.transform = `rotate(${rotation}deg)`;
 }
 
+// The way-back pill's share of the pointer button's job: compass heading (or north-up) comes back with the framing. Its
+// screens are framed next, so the heading is dropped outright rather than eased: the fit solves against the final one.
+function dropUserHeading() {
+  if (state.userHeading == null) return;
+  stopNorthEase();
+  state.userHeading = null;
+  state.renderedNavigationHeading = null;
+  requestDraw();
+}
+
 // The hand-chosen heading has been dropped: turn from it to the compass, or to north with none. (endFreePan already
 // does the compass turn for a panned map.)
 function leaveUserHeading(from) {

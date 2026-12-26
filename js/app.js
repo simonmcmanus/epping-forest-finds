@@ -5551,8 +5551,9 @@ function markMapMovedAway() {
 // selected place with a fix, Community near the forest) have the round Recentre control (#recentreMapButton) instead.
 function mapHomePill() {
   const town = townMapShowing() ? townFrameScope() : null;
-  if (town && state.townCameraMovedFor === town.town.slug) return { name: `Back to ${town.town.name}`, go: backToTown };
-  if (walkMapExplored()) return { name: "Back to the walk", go: walkBackToRoute };
+  // A map still turned by hand is off home too, however it got to this screen.
+  if (town && (state.townCameraMovedFor === town.town.slug || state.userHeading)) return { name: `Back to ${town.town.name}`, go: backToTown };
+  if (walkMapExplored() || (state.userHeading && walkScreen() && !walkScreen().navTarget)) return { name: "Back to the walk", go: walkBackToRoute };
   if (state.homeMovedFor && state.homeMovedFor === state.selected && !state.freePan) {
     return communityScreenOpen()
       ? { name: "Back to High Beach", go: recentreCommunityHome }
@@ -5582,6 +5583,7 @@ function syncWalkBackButton() {
 
 // The map the reader has moved goes back to the whole town, as it was framed on arrival.
 function backToTown() {
+  dropUserHeading();
   state.townCameraMovedFor = null;
   stopViewportAnimation();
   townFocusLive = true;
@@ -5590,6 +5592,7 @@ function backToTown() {
 }
 
 function recentreCommunityHome() {
+  dropUserHeading();
   state.homeMovedFor = null;
   stopViewportAnimation();
   ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true, deliberate: true });
@@ -5597,6 +5600,7 @@ function recentreCommunityHome() {
 }
 
 function recentreSelectedPlaceHome() {
+  dropUserHeading();
   state.homeMovedFor = null;
   stopViewportAnimation();
   ensureUserAndSelectionVisible({ animate: !prefersReducedMotion(), force: true, deliberate: true });
@@ -5609,6 +5613,7 @@ function walkBackToRoute() {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
+  dropUserHeading();
   frameWalk(walk, Number.isInteger(screen.stopIndex) ? screen.stopIndex : null, { animate: !prefersReducedMotion() });
 }
 

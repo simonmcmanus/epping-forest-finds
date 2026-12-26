@@ -62,6 +62,68 @@ test("a twist rotates the map with no compass, and a plain pinch never does", as
   await expect.poll(() => bearingUp(page)).toBe(0);
 });
 
+const camera = (page) => page.evaluate(() => ({ ...state.viewport }));
+const settled = async (page) => {
+  await page.waitForFunction(() => !state.viewportAnimationTo && !state.headingUpEntryAnim, null, { timeout: 15000 });
+  await waitForUiToSettle(page);
+};
+
+test("on a walk, \"Back to the walk\" undoes a twist and frames the route again", async ({ page }) => {
+  await openNearby(page);
+  await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+  await page.waitForFunction(() => loadedWalks());
+  await waitForUiToSettle(page);
+  await page.locator(".walk-card[data-walk-id='save-the-forest']").first().click();
+  await expect(page.locator("#inspectorTitle")).toContainText(/save the forest/i);
+  await settled(page);
+  const framed = await camera(page);
+  await fingers(page, { turn: -102 });
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await page.getByRole("button", { name: "Back to the walk" }).click();
+  await expect.poll(() => bearingUp(page)).toBe(0);
+  await settled(page);
+  await expect(page.getByRole("button", { name: "Back to the walk" })).toBeHidden();
+  const back = await camera(page);
+  expect(back.scale / framed.scale).toBeCloseTo(1, 1);
+  expect(Math.hypot(back.tx - framed.tx, back.ty - framed.ty)).toBeLessThan(8);
+  expect(await page.evaluate(() => state.userHeading)).toBeNull();
+});
+
+test("on a town, the way back pill undoes a twist", async ({ page }) => {
+  await openNearby(page);
+  await page.evaluate(() => navigateInApp("/places/loughton/"));
+  await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
+  await settled(page);
+  await fingers(page, { turn: -102 });
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await page.getByRole("button", { name: "Back to Loughton" }).click();
+  await expect.poll(() => bearingUp(page)).toBe(0);
+  await expect(page.getByRole("button", { name: "Back to Loughton" })).toBeHidden();
+  expect(await page.evaluate(() => state.userHeading)).toBeNull();
+});
+
+test("a map turned on Nearby still offers the way back once a town is opened", async ({ page }) => {
+  await openNearby(page);
+  await fingers(page, { turn: -102 });
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await page.evaluate(() => navigateInApp("/places/loughton/"));
+  await page.getByRole("button", { name: "Back to Loughton" }).click();
+  await expect.poll(() => bearingUp(page)).toBe(0);
+  await expect(page.getByRole("button", { name: "Back to Loughton" })).toBeHidden();
+});
+
+test("on a selected place, the pointer button turns compass heading back on", async ({ page }) => {
+  await openNearby(page, { headingUp: true });
+  await page.locator(".nearest-item").first().click();
+  await page.waitForFunction(() => selectedCompassTarget() && state.routingGraphReady);
+  await settled(page);
+  await fingers(page, { turn: 52 });
+  await expect(pointer(page)).toBeVisible();
+  await pointer(page).click();
+  await expect.poll(() => page.evaluate(() => state.userHeading)).toBeNull();
+  await expect.poll(() => bearingUp(page)).toBe(90);
+});
+
 test("a right-drag rotates the map", { tag: "@desktop" }, async ({ page, isMobile }) => {
   test.skip(isMobile, "mouse gesture");
   const box = await openNearby(page);
