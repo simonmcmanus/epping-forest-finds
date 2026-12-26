@@ -462,3 +462,17 @@ test("making one town's rivers again leaves the rest of each river where it was"
   // And nothing is drawn twice over what was asked for again.
   assert.equal(rivers.filter(({ p }) => p.some(([x]) => x < 10)).length, 1);
 });
+
+test("a part of an answer from OpenStreetMap, sent when its query ran out of time, is not taken for all of it", async () => {
+  const { ask } = require("../scripts/build-places-towns.js");
+  const [fetched, later] = [global.fetch, global.setTimeout];
+  const answers = [{ elements: [1], remark: "runtime error: Query timed out in \"query\" at line 1" }, { elements: [1, 2] }];
+  global.fetch = async () => ({ ok: true, json: async () => answers.shift() || { elements: [], remark: "runtime error: out of memory" } });
+  global.setTimeout = (done) => done();
+  try {
+    assert.deepEqual(await ask("way;out;"), [1, 2]);
+    await assert.rejects(ask("way;out;"), /in full: runtime error: out of memory/);
+  } finally {
+    [global.fetch, global.setTimeout] = [fetched, later];
+  }
+});
