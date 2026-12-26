@@ -3314,13 +3314,14 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
 // One fade per wash: eases its opacity towards the target it is given, over RING_FADE_MS (or at once under reduced motion).
+let _ringFadesAtOnce = false;
 function easedRingOpacity(fade, target, now) {
   const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
   const current = fade.from + (fade.to - fade.from) * t;
-  if (fade.to !== target) {
+  if (fade.to !== target || (_ringFadesAtOnce && fade.duration)) {
     const duration = RING_FADE_MS * Math.abs(target - current);
     const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
-    Object.assign(fade, reduced || !(duration > 0)
+    Object.assign(fade, reduced || _ringFadesAtOnce || !(duration > 0)
       ? { from: target, to: target, startedAt: now, duration: 0 }
       : { from: current, to: target, startedAt: now, duration });
     return fade.duration ? current : target;
@@ -3365,6 +3366,12 @@ function townEdgeDimWanted() {
 function townEdgeOpacity(now = performance.now()) {
   const moving = Boolean(state.dragging || state.freePanPinch);
   return easedRingOpacity(_townEdgeFade, townEdgeDimWanted() && !moving ? 1 : 0, now);
+}
+
+// The map was hidden under the 3D Places map while the screen changed: the washes have no fade left to show on it.
+function settleRingFades() {
+  _ringFadesAtOnce = true;
+  try { walkingRingRadiusOpacity(); walkingRingAheadOpacity(); townEdgeOpacity(); } finally { _ringFadesAtOnce = false; }
 }
 
 function drawTownEdgeDimming(ctx) {
