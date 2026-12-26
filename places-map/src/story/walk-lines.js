@@ -275,13 +275,13 @@ function places([x, y], size, sizes, [l, , r]) {
           { side: Math.abs(lean) / 5, box: [x - far, top, x + end, foot], words: x - size / 2 - BESIDE - w / 2 },
         ];
       }),
-      ...[-1, 1].flatMap((down) => [2, LOOSE].flatMap((off) => [0, -0.5, 0.5, -1, 1].map((aside) => {
+      ...[-1, 1].flatMap((down) => (size > 40 ? [2] : [2, LOOSE]).flatMap((off) => [0, -0.5, 0.5, -1, 1].map((aside) => {
         const mid = clamp(x + aside * (w / 2 + PAD - size / 2), l + w / 2 + PAD, r - w / 2 - PAD);
         const top = down < 0 ? y - size / 2 - off - h : y + size / 2 + off;
         return { side: 1 + Math.abs(aside) / 4 + (off > 2 ? 4 : 0), box: [mid - w / 2 - PAD, top, mid + w / 2 + PAD, top + h], words: mid };
       }))),
     );
-    for (const o of out.slice(-30)) o.lines = i + 1;
+    for (const o of out) o.lines ??= i + 1;
   });
   return out;
 }
