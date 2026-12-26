@@ -1877,6 +1877,7 @@ function setupRailScrollClose() {
     railScroll.lastTop = top;
     const now = performance.now();
     const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
+    if (readerIsScrolling && typeof nearbyCueReaderScrolled === "function") nearbyCueReaderScrolled(top);
     if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !railNavElement()) {
       railScroll.run = 0;
       return;

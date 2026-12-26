@@ -2691,6 +2691,12 @@ function nearbyCueRevealRow() {
   if (scroller && nearbyCue) nearbyCue.restingTop = scroller.scrollTop;
 }
 
+// The reader's own scroll off the resting position ends the hold for good, even if they come back to it. The reveal's
+// own scroll event reports the resting position itself, so it does not count.
+function nearbyCueReaderScrolled(top) {
+  if (nearbyCue && Math.abs(top - nearbyCue.restingTop) > 1) nearbyCue.restingTop = undefined;
+}
+
 // Late data (cattle positions, say) adds rows above a revealed cue and would push it out of view. Called before a
 // refresh in place rebuilds the list: null unless the list is still where the reveal left it. Otherwise `shift(top)` is
 // how far to scroll, after `moved` px of other adjustment, to have the cued row in view again, and `settle()` records where the list came to rest.
