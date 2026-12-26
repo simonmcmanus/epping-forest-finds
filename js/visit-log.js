@@ -23,7 +23,7 @@ const VISIT_LEAVE_METRES = 30;
 /** A fix less accurate than this (metres), or with no accuracy, is ignored. */
 const VISIT_MAX_ACCURACY_METRES = 25;
 /** With no place within VISIT_RADIUS_METRES, the single nearest place this close (metres) is the visit. */
-const VISIT_PLACE_NEAR_METRES = 25;
+const VISIT_PLACE_NEAR_METRES = 15;
 /** The leave distance and accuracy limit for places. */
 const VISIT_PLACE_LEAVE_METRES = 50;
 const VISIT_PLACE_MAX_ACCURACY_METRES = 40;
@@ -223,7 +223,7 @@ function visitCell(lat, lon) {
  * For places, when none is within VISIT_RADIUS_METRES, the nearest within VISIT_PLACE_NEAR_METRES counts instead, but not
  * while another place it has yet to leave is still within VISIT_PLACE_NEAR_METRES of the fix. Jitter between neighbours
  * cannot stamp a second one only while the fix stays within VISIT_PLACE_NEAR_METRES of that counted place; once the fix
- * is further than that, the 10-25 m band counts again, even if jitter caused the wander.
+ * is further than that, the 10-15 m band counts again, even if jitter caused the wander.
  *
  * One stay is one visit. A place with no visit yet counts at once. A place already logged counts again only when the phone
  * has been outside its leave distance since (leave and return) AND VISIT_MIN_GAP_MS has passed since its last visit,
