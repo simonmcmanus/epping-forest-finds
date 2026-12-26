@@ -2582,10 +2582,11 @@ const PINS = `(() => {
     const of = items.find((item) => item.point === worldPt);
     const face = [at[0], at[1] - 25];
     const seen = face[0] > left && face[0] < right && face[1] > top && at[1] < bottom;
+    // The pixel that a point is in: rounded up, one in the last half pixel of the screen would be read beside it, where there is nothing.
     // For a finger: with the pill that leads back not beside it.
     const free = seen && [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].every(([x, y]) => document.elementFromPoint(face[0] + x, face[1] + y)?.matches(".places-map-3d-scene"));
     return { count: items.length, at, place: placesMap3d.map.place(of.longitude, of.latitude), seen, free, face, link: placePagePath(of),
-      painted: seen ? paper.getImageData(Math.round(face[0] * dpr), Math.round(face[1] * dpr), 1, 1).data[3] : null };
+      painted: seen ? paper.getImageData(Math.floor(face[0] * dpr), Math.floor(face[1] * dpr), 1, 1).data[3] : null };
   });
 })()`;
 const pinsOf = (page) => page.evaluate(PINS);
@@ -2675,7 +2676,7 @@ test.describe("The 3D Places map with a category's pins", () => {
           const [left, top, right, bottom] = (${clearPart})();
           const paper = els.overlayCanvas.getContext("2d");
           return { pins: ${PINS}, now: performance.now(), left: (window.__stood || []).map(([lon, lat]) => placesMap3d.map.place(lon, lat)).filter((at) => at && at[0] > left && at[0] < right && at[1] - 25 > top && at[1] < bottom)
-            .map((at) => ({ at, painted: paper.getImageData(Math.round(at[0] * dpr), Math.round((at[1] - 25) * dpr), 1, 1).data[3] })),
+            .map((at) => ({ at, painted: paper.getImageData(Math.floor(at[0] * dpr), Math.floor((at[1] - 25) * dpr), 1, 1).data[3] })),
             next: (window.__stood = placesMap3d.painted.map(({ items, worldPt }) => { const of = items.find((item) => item.point === worldPt); return [of.longitude, of.latitude]; })) };
         })()`);
         expect(pins.length, when).toBeGreaterThan(0);
