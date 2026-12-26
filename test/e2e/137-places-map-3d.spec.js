@@ -3405,8 +3405,10 @@ for (const theme of ["light", "dark"]) {
       const press = () => (isMobile ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
       await press();
       await expect.poll(picked).toMatch(/^20:LX/);
-      const note = page.locator(".bus-note");
-      await expect(note).toHaveText(/estimated from TfL arrival times.*not GPS. It can lag/);
+      const note = page.getByText(/estimated from TfL arrival times.*not GPS. It can lag/);
+      await expect(page.locator(".transit-screen").getByText(/estimated from TfL arrival times.*not GPS. It can lag/)).toBeVisible();
+      // In the panel alone: nothing over the map says it.
+      await expect(note).toHaveCount(1);
       // Off the map, so that the pointer points at nothing. The bus's panel is where the screen was.
       const title = await page.locator(".transit-title").boundingBox();
       await page.mouse.move(title.x + 20, title.y + 10);
@@ -3422,11 +3424,11 @@ for (const theme of ["light", "dark"]) {
       await page.waitForTimeout(400);
       await press();
       await expect.poll(picked).toBeNull();
-      await expect(note).toHaveText("");
+      await expect(page.locator(".map-wait-pill")).toHaveCount(0);
       await expect(page).toHaveURL(/\/places\/$/);
     });
 
-    test(`snapshot: a tapped bus's panel with its destination and stops, ${theme}`, async ({ page, isMobile }) => {
+    test(`snapshot: a tapped bus's panel with its destination, stops and position note, ${theme}`, async ({ page, isMobile }) => {
       await answerBuses(page);
       await openStill(page, "/places/");
       await tapBus(page, isMobile);
@@ -3435,7 +3437,9 @@ for (const theme of ["light", "dark"]) {
       await expect(panel.locator(".type")).toHaveText("To Debden");
       await expect(panel.locator(".departure-item", { hasText: "Colebrook Lane" })).toContainText("3 min");
       expect(await panel.locator(".departure-item").count()).toBeGreaterThan(20);
-      await expect(page.locator(".bus-note")).toContainText("not GPS");
+      await expect(panel.getByText(/Bus position estimated.*not GPS/)).toBeInViewport();
+      await expect(page.getByText(/Bus position estimated/)).toHaveCount(1);
+      await expect(page.locator(".map-wait-pill")).toHaveCount(0);
       const title = await panel.locator(".transit-title").boundingBox();
       await page.mouse.move(title.x + 20, title.y + 10);
       await waitForUiToSettle(page);
@@ -8312,7 +8316,7 @@ test.describe("The panel for a bus or a stop", () => {
     await panel(page).getByRole("button", { name: "Close" }).evaluate((button) => button.click());
     await expect(panel(page)).toHaveCount(0);
     await expect.poll(picked).toBeNull();
-    await expect(page.locator(".bus-note")).toHaveText("");
+    await expect(page.getByText(/Bus position estimated/)).toHaveCount(0);
     await page.waitForTimeout(400);
     await tapBus(page, isMobile);
     // Whichever of the buses on that spot by then: one tap picks it, as none is picked already.
