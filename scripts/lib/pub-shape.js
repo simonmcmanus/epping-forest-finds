@@ -13,7 +13,9 @@ function faces(m, views, atlas) {
   const unit = views.front.box[3] - views.front.box[1];
   const uv = (view, [px, py]) => {
     const { box, at, scale } = views[view];
-    return [(at[0] + (px - box[0]) * scale) / atlas[0], (at[1] + (py - box[1]) * scale) / atlas[1]];
+    // A measurement a pixel outside the painted part is taken as its edge.
+    const within = (v, a, b) => Math.max(a, Math.min(b, v));
+    return [(at[0] + (within(px, box[0], box[2]) - box[0]) * scale) / atlas[0], (at[1] + (within(py, box[1], box[3]) - box[1]) * scale) / atlas[1]];
   };
   const out = [];
   const add = (view, tone, corners) => out.push([tone, ...corners.flatMap(([x, y, z, p]) => [x / unit, y / unit, z / unit, ...uv(view, p)].map(round))]);
@@ -90,7 +92,7 @@ function faces(m, views, atlas) {
     const w = (x1 - x0) / 2;
     const d = w * 0.7;
     const foot = flat ? eave : ridge - 60;
-    const high = F.base - c.top;
+    const high = F.base - Math.max(c.top, views.front.box[1]);
     const v = [F.base - high, F.base - foot];
     const side = (a, b, tone) => add("front", tone, [[a[0], high, a[1], [x0, v[0]]], [b[0], high, b[1], [x1, v[0]]], [b[0], foot, b[1], [x1, v[1]]], [a[0], foot, a[1], [x0, v[1]]]]);
     side([x - w, d], [x + w, d], 1);
