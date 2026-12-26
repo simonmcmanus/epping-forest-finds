@@ -690,6 +690,17 @@
       classes: [".inspector", ".inspector-scroll", ".inspector-screen", ".inspector-body", ".inspector-drag-handle"], source: "app.html #inspector; css/inspector.css",
       note: "On a phone the sheet docks to the bottom of the map with a drag handle (max-width 760px); on desktop it is a card at the right. Here it flows on the page.",
     });
+    const row = (cells, cls = "") => `<li class="departure-item${cls}">${cells}</li>`;
+    const go = (cells) => `<li class="departure-item has-go"><button class="departure-go" type="button">${cells}<span class="town-row-chevron" aria-hidden="true">›</span></button></li>`;
+    const due = (time) => `<span class="departure-time${time === "Due" ? " due" : ""}">${time}</span>`;
+    const name = (text) => `<span class="departure-direction">${text}</span>`;
+    const head = (title, sub) => `<div class="inspector-title-section panel-header"><span class="inspector-title-emoji" aria-hidden="true">${icon("bus")}</span><div class="inspector-title-copy"><h2 class="transit-title">${title}</h2><p class="type">${sub}</p></div><span class="inspector-header-action"><button class="button button-ghost button-small" type="button">Close</button></span></div>`;
+    demo("sheets-modals", {
+      title: "Bus, stop and train panel",
+      html: frame(`<h3 class="detail-section-heading departures-heading">Stops</h3><ul class="departures-list departures-list--stops">${row(`${name("Debden Station")}${due("")}`, " is-passed")}${go(`${name("The Broadway")}${due("Due")}`)}${go(`${name("Loughton Station")}${due("6 min")}`)}</ul><h3 class="detail-section-heading departures-heading">Buses due</h3><ul class="departures-list">${go(`<span class="departure-line">20</span>${name("Debden")}${due("4 min")}`)}</ul>`, { header: head("Bus 20", "To Debden") }),
+      classes: [".transit-screen", ".transit-title", ".departures-list--stops", ".departure-go", ".departure-item.is-passed"], source: "js/transit.js; css/inspector.css",
+      note: "Takes the place of the sheet's screen while open (<code>.inspector.is-transit</code>). A row that leads somewhere is a <code>.departure-go</code> button with a chevron; times count down.",
+    });
     // The age and girth sheet, drawn open in place; in the app it is a modal dialog (top layer) opened by the info button.
     demo("sheets-modals", {
       title: "Age and girth info sheet",

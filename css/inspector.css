@@ -3231,6 +3231,38 @@ dd {
   color: var(--status-error);
 }
 
+.departures-list--stops, .departures-list--stops .departure-item { grid-template-columns: minmax(0, 1fr) auto; }
+.departures-list--stops .departure-item { grid-template-columns: subgrid; }
+.departure-item.is-passed .departure-direction { color: var(--muted); font-weight: 400; }
+
+/* A row that leads somewhere (a bus to its way, a stop to its place on the map) is a button across all of it, with a chevron. */
+.departure-item.has-go { display: block; padding: 0; }
+.departure-go {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap-target);
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.departure-go .departure-direction { flex: 1; min-width: 0; }
+.departure-go .departure-line { min-width: 48px; }
+.departure-go:hover { background: var(--hover-surface); }
+
+/* The panel for a bus, a stop or a train (js/transit.js) stands where the screen was. */
+.transit-screen { display: none; }
+.inspector.is-transit .inspector-screen { display: none; }
+.inspector.is-transit .inspector-tools { display: none; }
+.inspector.is-transit .transit-screen { display: block; }
+.transit-board { margin-top: 0; padding-top: 0; border-top: 0; }
+.transit-board .departures-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: 0.88rem; }
+
 .departures-loading,
 .departures-error,
 .departures-empty {
@@ -5268,7 +5300,7 @@ body.nearby-missing-open { overflow: hidden; }
 /* The title and subtitle block is centred against the artwork. This is intentionally independent
    of whether the artwork is a full sign, a small UI glyph, a walk badge or a profile picture. */
 .panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; }
-.panel-header #inspectorTitle { margin: 0; min-width: 0; font-family: var(--panel-heading-font); font-size: 1.45rem; font-weight: var(--panel-heading-weight); line-height: 1.1; letter-spacing: 0; text-wrap: balance; }
+.panel-header :is(#inspectorTitle, .transit-title) { margin: 0; min-width: 0; font-family: var(--panel-heading-font); font-size: 1.45rem; font-weight: var(--panel-heading-weight); line-height: 1.1; letter-spacing: 0; text-wrap: balance; }
 .panel-header .type {
   margin: var(--space-1) 0 0; min-width: 0; font-size: 0.88rem; line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none;
   max-height: 2.5em; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
@@ -5279,7 +5311,7 @@ body.nearby-missing-open { overflow: hidden; }
    ("Nearest pubs around you") run the full width of the header. The title alone keeps clear of the pill. */
 .panel-header:not(:has(> .town-crumb)) > :is(.inspector-header-action, .community-signout):not([hidden]) { position: absolute; top: var(--space-3); right: var(--space-4); margin: 0; z-index: 1; }
 .panel-header:has(> :is(.inspector-header-action, .community-signout):not([hidden])):not(:has(> .town-crumb)) > .inspector-title-copy { grid-column: 2 / -1; }
-.panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
+.panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) :is(#inspectorTitle, .transit-title) { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* Sign out's 44px box ends above the subtitle's first line, so the two never share a tap area. */
 .panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 0; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }

@@ -12219,6 +12219,8 @@ async function fetchTransportDeparturesData(place, type) {
     .then((res) => res.json())
     .then((data) => {
       if (!data || data.error) return data;
+      // Its times are counted down from here (departuresBoardHtml).
+      data.fetchedAt = Date.now();
       state.transportLookupCache.set(cacheKey, data);
       return data;
     })
@@ -12292,30 +12294,66 @@ async function loadTransportDepartures(place) {
       section.innerHTML = `<p class="departures-error">Departures unavailable.</p>`;
       return;
     }
-
-    if (!data.departures.length) {
-      section.innerHTML = `<p class="empty departures-empty">No departures in the next few minutes.</p>`;
-      return;
-    }
-
-    const stopLabel = data.stopName ? `<p class="departures-stop-name">${escapeHtml(data.stopName)}</p>` : "";
-    const stopDirection = type === "bus" && data.stopDirection
-      ? `<p class="departures-stop-direction">Buses towards ${escapeHtml(data.stopDirection)}</p>`
-      : "";
-    section.innerHTML = `<h3 class="detail-section-heading departures-heading">Next departures</h3>${stopLabel}${stopDirection}
-      <ul class="departures-list">
-        ${data.departures.map((d) => `
-          <li class="departure-item">
-            <span class="departure-line">${escapeHtml(d.line)}</span>
-            <span class="departure-direction">${escapeHtml(d.direction)}</span>
-            <span class="departure-time${d.due ? ' due' : ''}">${d.due ? 'Due' : (escapeHtml(d.minutesAway) + ' min')}</span>
-          </li>`).join("")}
-      </ul>`;
+    keepDeparturesLive(section, place, type, data);
   } catch {
     if (state.selected && state.selected.item === place) {
       section.innerHTML = `<p class="departures-error">Departures unavailable.</p>`;
     }
   }
+}
+
+// The board counts down, and is asked for again each minute, for as long as it is on the screen and the page is in view
+// (js/transit.js). An answer that fails leaves the last one counting down.
+function keepDeparturesLive(section, place, type, first) {
+  let data = first;
+  let drawn = "";
+  const draw = () => {
+    const html = departuresBoardHtml(data, type, Date.now());
+    if (html !== drawn) section.innerHTML = drawn = html;
+  };
+  draw();
+  // A bus of a route the 3D map follows opens its way, stops and times.
+  section.addEventListener?.("click", (event) => {
+    const button = event.target.closest("button[data-bus]");
+    if (!button) return;
+    const bus = { kind: "bus", line: button.dataset.line, id: button.dataset.bus };
+    window.Transit?.open(bus);
+    placesMapPick(bus);
+  });
+  window.Transit?.countdown({
+    draw,
+    loadedAt: data.fetchedAt,
+    alive: () => Boolean(section.isConnected) && state.selected?.item === place,
+    load: async () => {
+      if (!navigator.onLine) return;
+      state.transportLookupCache.delete(transportCacheKey(place, type));
+      const next = await fetchTransportDeparturesData(place, type);
+      if (next && !next.error && next.departures) data = next;
+    },
+  });
+}
+
+function departuresBoardHtml(data, type, now) {
+  const rows = window.Transit ? window.Transit.boardRows(data.departures, data.fetchedAt ?? now, now) : data.departures;
+  if (!rows.length) return `<p class="empty departures-empty">No departures in the next few minutes.</p>`;
+
+  const stopLabel = data.stopName ? `<p class="departures-stop-name">${escapeHtml(data.stopName)}</p>` : "";
+  const stopDirection = type === "bus" && data.stopDirection
+    ? `<p class="departures-stop-direction">Buses towards ${escapeHtml(data.stopDirection)}</p>`
+    : "";
+  return `<h3 class="detail-section-heading departures-heading">Next departures</h3>${stopLabel}${stopDirection}
+    <ul class="departures-list">
+      ${rows.map((d) => {
+        const goes = type === "bus" && d.vehicleId && window.TflLiveBuses?.ROUTES.includes(d.lineId);
+        const cells = `
+          <span class="departure-line">${escapeHtml(d.line)}</span>
+          <span class="departure-direction">${escapeHtml(d.direction)}</span>
+          <span class="departure-time${d.due ? ' due' : ''}">${escapeHtml(d.time ?? (d.due ? "Due" : `${d.minutesAway} min`))}</span>`;
+        return goes
+          ? `<li class="departure-item has-go"><button class="departure-go" type="button" data-line="${escapeHtml(d.lineId)}" data-bus="${escapeHtml(d.vehicleId)}">${cells}<span class="town-row-chevron" aria-hidden="true">\u203a</span></button></li>`
+          : `<li class="departure-item">${cells}</li>`;
+      }).join("")}
+    </ul>`;
 }
 
 function distanceToLineSegment(lat, lon, lat1, lon1, lat2, lon2) {
