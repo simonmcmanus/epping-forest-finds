@@ -17,7 +17,7 @@ import { PICTURE, wide } from './stature.js';
 const HALF = 1.6,
   RAMP = 8.4,
   /* where it is built up beside the road: short, about as long as a bridge needs to be */
-  SHORT = 3.6,
+  SHORT = 4.8,
   ROOF = 1.66,
   TRAIN = 0.87,
   THICK = 0.1,
@@ -91,7 +91,9 @@ export function hump(c, slim, big, up = 1) {
   const span = HALF * c.slant * slim;
   /* a small street's ramps are shorter, and all are short where it is built up: the houses beside the road stay */
   const ramp = (c.built ? SHORT : c.kind >= 4 ? RAMP * 0.5 : RAMP) * slim;
-  const ends = along(c).ends.map((far) => clamp(far, span + 0.6 * ramp, span + ramp));
+  /* a road that ends soon after the line goes straight on, for no corner to show at the top */
+  const least = c.kind >= 4 ? 0.6 * ramp : c.built ? ramp : 0.6 * RAMP * slim;
+  const ends = along(c).ends.map((far) => clamp(far, span + least, span + ramp));
   const short = Math.cos((Math.PI * TRAIN * span) / (2 * Math.min(...ends))) ** 2;
   const high = ((BED + (ROOF + THICK + 0.02) * big) / short) * up;
   const h = (a) => {
