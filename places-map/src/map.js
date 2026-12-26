@@ -172,8 +172,6 @@ const LEAP = 150;
 const LEAP_KICK = 150;
 /* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
 const TOWN_POP = 1.12;
-/* a pub or church that only a raised town has is this much larger from near than a landmark of its kind would be */
-const LOCAL_NEAR = 1.4;
 const TOWN_KICK = 7;
 /* how dark the shadow at the foot of a building is */
 const SHADE = 0.45;
@@ -2399,7 +2397,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       /* Close to in the app it is as large as the houses round it, but for the one that is open or pointed at. The homepage's stops are
          composed with them large */
       const usual = stature.landmark(ppu, far, framed, m.life, m.small);
-      const normal = tale.on ? usual : stature.among(ppu, far, framed, m.W, m.k, m.life, m.small, m.local ? LOCAL_NEAR : 1);
+      const normal = tale.on ? usual : stature.sized(m, ppu, far, framed);
       m.lift = m === one || (visit && visit.m === m) ? usual / normal : 1;
       const goal = tale.star(m, wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       if (up !== m.town) m.out = false;

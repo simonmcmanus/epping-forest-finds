@@ -16,17 +16,23 @@ function share(ppu, far, town, at, by, least, whole = 1) {
 /* `small`: how much of that size one keeps with its town in view (monuments.js) */
 export const landmark = (ppu, far, town, life = 1, small = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town)) * (1 + (small - 1) * smooth(far, town, ppu));
 /* From a town at rest inwards, where a street or a place is what is looked at, a building comes down evenly with the zoom to its real
-   size among the houses, so that it is not in the way. `wide`: how wide it is drawn at size 1, `kind`: what it is, and `big`: how much
-   larger than its kind it stays. It is never narrower than `LEAST` pixels, or its painting is mush. NEAR times nearer than a town it has all come down */
+   size among the houses, so that it is not in the way. `wide`: how wide it is drawn at size 1, and `kind`: what it is. It is never narrower than `LEAST` pixels, or its painting is mush. NEAR times nearer than a town it has all come down */
 const TRUE_WIDE = { church: 0.32, hall: 0.4, station: 0.45, statue: 0.04, obelisk: 0.06 };
 const [NEAR, LEAST] = [8, 44];
-export function among(ppu, far, town, wide, kind, life = 1, small = 1, big = 1) {
+export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
   const usual = landmark(ppu, far, town, life, small);
   if (ppu <= town) return usual;
   const rest = landmark(town, far, town, life, small);
-  const even = rest * Math.pow(Math.min(1, ((TRUE_WIDE[kind] || 0.25) * big) / wide / rest), smooth(0, 1, Math.log(ppu / town) / Math.log(NEAR)));
-  return Math.min(usual, Math.max(even, (LEAST * big) / (wide * ppu)));
+  const even = rest * Math.pow(Math.min(1, (TRUE_WIDE[kind] || 0.25) / wide / rest), smooth(0, 1, Math.log(ppu / town) / Math.log(NEAR)));
+  return Math.min(usual, Math.max(even, LEAST / (wide * ppu)));
 }
+/* How tall a main pub or church is, and how wide one of the usual shape: the King's Oak's, and most churches' */
+export const MAIN = { pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wide: 10.4 * 0.77 } };
+/* the pubs and churches that only a raised town has are this much of that, or the town is cluttered (locals.js) */
+export const EXTRA = 0.7;
+/* How large a building `m` is drawn, against its own size. One of those extras goes as a main one of its kind does, whatever
+   its own shape, so it is as much smaller than that at every distance */
+export const sized = (m, ppu, far, town) => among(ppu, far, town, m.local ? MAIN[m.k].wide : m.W, m.k, m.life, m.small);
 /* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
 /* The railway, down to its real width. With the forest in view it has only so much of the width that it is made with (`rails`, PAINTED) that it
