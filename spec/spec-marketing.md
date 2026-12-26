@@ -192,7 +192,7 @@ card and the Loughton line into `index.html`, and writes
 in a grid, for the signs), `towns.json` (each town's places by filter group, and
 `agesIn`) and `walks.json` (name, length, start and its name, route to within
 3 m, stops and badge). The featured walks (`FEATURED`: Turpin's trail, A royal
-hunting forest and the Loughton pub crawl) lead it and are the tiles of the walks
+hunting forest and the Loughton pub trail) lead it and are the tiles of the walks
 card, and the build fails when one is missing from the data. Each walk's colour in
 the card (`--walk`) is the one the forest draws it in, read from `COLOURS` in
 `places-map/src/story/walk-lines.js`: run the script again when that list changes.
@@ -232,7 +232,7 @@ the story, and the map does the rest by itself.
 | Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks were measured | `/nearby/trees/` |
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when it took root, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/trees/` |
 | Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
-| Walks (Beta) | How many walks, three of them on tiles (badge, name, length), the stops of the one that is on, and a badge for each of the others | `#signup` (join the beta) |
+| Walks (Beta) | How many walks, three of them on tiles (badge, name, length), the name and length of the one that is on as a heading in its colour over its stops, and a badge for each of the others | `#signup` (join the beta) |
 | What are you here for? | A total and a tile for each filter group | `/nearby`, or the chosen group's `/nearby/<group>/` |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
 
@@ -320,7 +320,17 @@ not by scrolling, and it plays again when the reader comes back:
 | Veteran trees | The camera glides low over the woods between High Beach and Loughton Camp for 14 seconds, at one pace until it comes to rest at the end: single trees from side to side, with no edge of the land and no sky in view |
 | Tag 6664 | The number is typed in, the record fills in and the coin is paid, in 4.2 seconds |
 | Longhorns | The camera goes slowly round the herd for 9 seconds |
-| Walks | The three walks on the tiles take turns, 7 seconds each. Only the walk that is on is drawn |
+| Walks | The three walks on the tiles take turns, 10 to 13 seconds each, longer with more stops. Only the walk that is on is drawn |
+
+**A walk on the map.** Its name is on a sign in its colour beside its badge, where it
+sets out. The line slows down at each stop: the numbered pin comes up, the stop's
+name springs out of it on a sign, and the same stop lights up in the card's list,
+the newest the heaviest. No name lies over another, under a pin or the badge, or
+outside the clear part of the screen; one there is no room for gives way to the
+newest and rests as its number. At the end all that there is room for are there. A
+round has one pin and one name for the stop that it begins and ends at. With
+reduced motion all of it is there at once. The signs are not announced: the list
+has the same names.
 
 **The journey from Woodford to Loughton.** The view of Woodford has the station with
 the waiting train, the statue and the church in it. After 5 seconds the camera goes
@@ -328,7 +338,8 @@ near to the statue, and 7 seconds later to the church. Each grows on the map unt
 it fills the room over its caption, a small card with its name and a fact that
 points at its foot, and is itself again as the camera leaves. Then the train leaves
 by itself, with the camera behind it all the way to Loughton station, where both
-stop. The journey does not go back or begin again by itself. A reader who scrolls
+stop. No other train of its line comes to stand beside it while it waits at a
+station. The journey does not go back or begin again by itself. A reader who scrolls
 past the middle of the beat's two screens, or presses Loughton's tab, sends the
 train off at once, and scrolling back up past the middle, or Woodford's tab, brings
 them back with it. In the middle of a ride it turns round where it is. Whoever the
