@@ -988,6 +988,22 @@
       "source": "https://www.openstreetmap.org/node/9968666772",
       "verifiedOn": "2026-12-25",
       "reason": "A stop on the Royal Gunpowder Mills visitor railway (operator Royal Gunpowder Mills, usage=tourism), not a passenger station."
+    },
+    "node/8044474888": {
+      "properties": {
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-253"
+        ],
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived at 17 Monkhams Avenue; no reliable source checked gives the year he moved in (the plaque was put up in 1984).",
+          "verifiedOn": "2026-12-26"
+        }
+      },
+      "source": "https://www.english-heritage.org.uk/visit/blue-plaques/clement-richard-attlee/",
+      "verifiedOn": "2026-12-26",
+      "reason": "English Heritage lists this physical blue plaque at 17 Monkhams Avenue; linked to the curated record."
     }
   },
   "mergedDuplicates": {
@@ -1091,7 +1107,7 @@
       "mergedInto": "manual/obelisk-325m-nw-of-cobbin-pond",
       "source": "https://www.openstreetmap.org/node/5369945819",
       "verifiedOn": "2026-12-26",
-      "reason": "The Warlies Park obelisk, already listed from the hand-added record 4 m away."
+      "reason": "The Warlies Park Obelisk, already listed from the hand-added record 4 m away."
     },
     "way/541373927": {
       "mergedInto": "manual/king-harold-ii-memorial-stone",

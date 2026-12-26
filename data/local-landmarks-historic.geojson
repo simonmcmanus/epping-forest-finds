@@ -2892,7 +2892,7 @@
         "id": "manual/obelisk-325m-nw-of-cobbin-pond",
         "osmType": "manual",
         "osmId": null,
-        "name": "Obelisk 325m NW of Cobbin Pond",
+        "name": "Warlies Park Obelisk",
         "category": "monument",
         "categoryLabel": "Monument",
         "amenity": null,
@@ -4545,6 +4545,48 @@
         "era": {
           "year": null,
           "reason": "Unnamed milestone; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/8044474888",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0322279,
+          51.6089635
+        ]
+      },
+      "properties": {
+        "id": "node/8044474888",
+        "osmType": "node",
+        "osmId": 8044474888,
+        "name": "Clement Attlee",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "blue_plaque",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "aliasIds": [
+          "folklore-253"
+        ],
+        "distanceToForestBoundaryMetres": 606.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived at 17 Monkhams Avenue; no reliable source checked gives the year he moved in (the plaque was put up in 1984).",
           "verifiedOn": "2026-12-26"
         }
       }
