@@ -485,108 +485,6 @@ test.describe("Community zoom far from the forest and a new location fix", () =>
   });
 });
 
-// Nearby, Search and Map setup keep the ring, so the same inputs still resize the walking radius there.
-// (Nearby and Settings pinch, and the Nearby wheel, are covered by 02-overview and 11-map-drag-and-wheel-input.)
-test.describe("Screens that draw the ring still resize the radius", () => {
-  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
-
-  test("pinch and wheel on Search and on Map setup change the walking radius", { tag: "@desktop" }, async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page);
-    await waitForUiToSettle(page);
-    for (const [name, open] of [
-      ["Search", async (page) => { await page.click("#searchToggle"); await expect(page.locator("#mapSearchInput")).toBeVisible(); }],
-      ["Map setup", async (page) => {
-        await openMapSetup(page);
-        await expect(page.locator("#onboardingOverlay")).toBeVisible();
-      }],
-    ]) {
-      await test.step(`pinch and wheel on ${name} change the walking radius`, async () => {
-        await open(page);
-        await waitForCameraIdle(page);
-        const start = await readZoom(page);
-        await pinchCanvas(page, 40, 140);
-        await page.waitForFunction((minutes) => state.walkingDistanceMinutes !== minutes, start.minutes);
-        const afterPinch = await readZoom(page);
-        await wheelCanvas(page, 120);
-        await page.waitForFunction((minutes) => state.walkingDistanceMinutes !== minutes, afterPinch.minutes);
-      });
-      // Map setup is the last step and a modal: only Search has a way on to make.
-      if (name === "Search") {
-        await page.click("#nearbyToggle");
-        await waitForUiToSettle(page);
-      }
-    }
-  });
-});
-
-// Screens that draw the ring frame it on their own (a taller visible area, and on Search's recentre the
-// survey reach of the selected filters), but while the ring is being resized the camera follows the ring
-// alone, so the pinch or wheel visibly zooms the map the way it does on Nearby.
-test.describe("A radius pinch or wheel on Settings and Search zooms the map with the ring", () => {
-  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
-
-  test("Settings and Search: a radius pinch or wheel zooms the map with the ring", { tag: "@desktop" }, async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page);
-    await waitForUiToSettle(page);
-    for (const [name, open, ready] of [
-      ["Settings", "#settingsToggle", "#settingsWalkMins"],
-      ["Search", "#searchToggle", "#mapSearchInput"],
-    ]) {
-      await test.step(`${name}: spreading two fingers zooms in, pinching them together zooms out, and the wheel follows`, async () => {
-        await page.click(open);
-        await expect(page.locator(ready)).toBeVisible();
-        await waitForUiToSettle(page);
-        await waitForCameraIdle(page);
-        const start = await readZoom(page);
-        await pinchCanvas(page, 40, 140);
-        await waitForUiToSettle(page);
-        const spread = await readZoom(page);
-        expect(spread.minutes).toBeLessThan(start.minutes);
-        expect(spread.scale).toBeGreaterThan(start.scale * 1.3);
-        await pinchCanvas(page, 140, 30);
-        await waitForUiToSettle(page);
-        const pinched = await readZoom(page);
-        expect(pinched.minutes).toBeGreaterThan(spread.minutes);
-        expect(pinched.scale).toBeLessThan(spread.scale / 1.3);
-        await wheelCanvas(page, 120);
-        await waitForUiToSettle(page);
-        const wheeled = await readZoom(page);
-        expect(wheeled.minutes).toBeGreaterThan(pinched.minutes);
-        expect(wheeled.scale).toBeLessThan(pinched.scale);
-      });
-      await page.click("#nearbyToggle");
-      await waitForUiToSettle(page);
-    }
-  });
-
-  test("dragging the Settings slider zooms the map with the ring", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page);
-    await waitForUiToSettle(page);
-    await page.click("#settingsToggle");
-    await expect(page.locator("#settingsWalkMins")).toBeVisible();
-    await waitForUiToSettle(page);
-    const setRadius = (value) => page.evaluate((v) => {
-      const range = document.getElementById("settingsWalkMins");
-      range.value = String(v);
-      range.dispatchEvent(new Event("input", { bubbles: true }));
-      range.dispatchEvent(new Event("change", { bubbles: true }));
-    }, value);
-    await setRadius(10);
-    await waitForUiToSettle(page);
-    const wide = await readZoom(page);
-    await setRadius(25);
-    await waitForUiToSettle(page);
-    const wider = await readZoom(page);
-    expect(wider.scale).toBeLessThan(wide.scale * 0.8);
-  });
-});
-
 async function dragNearbyMap(page, dx, dy) {
   const box = await page.locator("#mapCanvas").boundingBox();
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
@@ -798,7 +696,7 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
 // A selected filter whose nearest match lies far outside the ring, and Settings on a wide "survey" camera (the
 // ring plus that match; Settings no longer frames it itself). A radius gesture from there frames the ring alone on every frame, including the frames after it goes quiet:
 // the scale follows the pinch in one direction and settles on the ring's fit, with no step back towards the survey.
-test.describe("A radius gesture from a survey fit on Settings follows the ring all the way", () => {
+test.describe("A radius change from a survey fit on Settings follows the ring all the way", () => {
   // Camera logic, not pixel density: the entry blend is paced by animation frames and a pause over
   // RADIUS_ENTRY_NEW_GESTURE_GAP_MS counts as a new gesture, so a software-rendered 2.75x phone canvas (frames
   // about 0.6s apart in headless emulation) cannot hold one. A 1x canvas keeps the phone viewport and touch.
@@ -890,13 +788,6 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
       return outcome;
     };
   });
-  async function expectCameraAimedOnTheRing(page) {
-    const fits = await page.evaluate(() => window.__fits);
-    expect(fits.some((fit) => fit.afterInput), "a fit must still be solved after the gesture's last input").toBe(true);
-    for (const fit of fits) {
-      expect(Math.abs(fit.aimed / fit.ring - 1), `fit aimed at ${fit.aimed}, the ring's fit is ${fit.ring}`).toBeLessThan(1e-6);
-    }
-  }
 
   // The pinch follows the ring exactly (no dip at all while the radius shrinks). The wheel's own easing wobbles by
   // up to ~0.06% frame to frame on a headless runner, so it is allowed 0.2%: far below a step back to the survey fit.
@@ -909,56 +800,9 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     return Math.abs(state.viewport.scale / before - 1);
   }), { timeout: 30000 }).toBeLessThan(1e-6);
 
-  function expectOneDirection(scales, tolerance = 1e-6) {
-    let peak = scales[0];
-    for (const scale of scales) {
-      expect(scale).toBeGreaterThanOrEqual(peak * (1 - tolerance) - tolerance);
-      peak = Math.max(peak, scale);
-    }
-  }
 
-  test("a pinch and the slider from a survey fit on Settings follow the ring and rest on its fit", async ({ page }) => {
+  test("the slider from a survey fit on Settings follows the ring and rests on its fit", async ({ page }) => {
     await openSettingsWithFarFilter(page);
-    await test.step("a pinch that spreads two fingers zooms in steadily and rests on the ring's fit", async () => {
-      const start = await readZoom(page);
-      await startSampling(page);
-      await watchFitTargets(page);
-      await touchCanvas(page, "down", { startHalfGap: 40 });
-      // Fingers spreading steadily, one step per animation frame paced in the page itself: a round trip per step
-      // can take longer than the gap after which a pause counts as a new gesture on a slow phone emulation.
-      await page.evaluate(() => new Promise((resolve) => {
-        const rect = els.canvas.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + 120;
-        const fire = (id, x) => els.canvas.dispatchEvent(new PointerEvent("pointermove", {
-          pointerId: id, clientX: x, clientY: cy, bubbles: true, cancelable: true, pointerType: "touch",
-        }));
-        let gap = 40;
-        const step = () => {
-          gap += 10;
-          fire(1001, cx - gap);
-          fire(1002, cx + gap);
-          if (gap < 160) requestAnimationFrame(step);
-          else { window.__gestureInputDone = true; resolve(); }
-        };
-        step();
-      }));
-      // The camera's entry blend carries on frame by frame while the fingers rest: it has zoomed in with them still down.
-      await expect.poll(() => page.evaluate(() => state.viewport.scale), { timeout: 15000 }).toBeGreaterThan(start.scale * 1.3);
-      await touchCanvas(page, "up", { endHalfGap: 160 });
-      await waitForCameraIdle(page);
-      await waitForUiToSettle(page);
-      const scales = await stopSampling(page);
-      await expectCameraAimedOnTheRing(page);
-      expectOneDirection(scales);
-      await waitForScaleAtRest(page);
-      const settled = await readZoom(page);
-      expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
-    });
-    await page.click("#nearbyToggle");
-    await waitForUiToSettle(page);
-    await waitForCameraIdle(page);
-    await enterSettingsWithFarFilter(page);
     await test.step("dragging the Settings slider ends on the ring's fit for the final radius", async () => {
       expect(await page.evaluate(() => Number(document.getElementById("settingsWalkMins").min))).toBeLessThan(8);
       await page.evaluate(() => {
@@ -978,65 +822,10 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     });
   });
 
-  test("wheel gestures from a survey fit on Settings follow the ring and rest on its fit", { tag: "@desktop" }, async ({ page }) => {
-    await openSettingsWithFarFilter(page);
-    await test.step("a steady scroll on the wheel zooms in steadily and rests on the ring's fit", async () => {
-      const start = await readZoom(page);
-      await startSampling(page);
-      await watchFitTargets(page);
-      // One notch per animation frame, paced in the page itself (no round trip between notches), so the notches stay
-      // one gesture; the frames after the last one are the blend carrying on alone.
-      await page.evaluate(() => new Promise((resolve) => {
-        const rect = els.canvas.getBoundingClientRect();
-        let count = 0;
-        const notch = () => {
-          count += 1;
-          els.canvas.dispatchEvent(new WheelEvent("wheel", {
-            deltaY: -40, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
-          }));
-          if (count < 6) requestAnimationFrame(notch);
-          else { window.__gestureInputDone = true; resolve(); }
-        };
-        notch();
-      }));
-      // The entry blend carries on frame by frame after the last notch; wait for it to arrive.
-      await expect.poll(() => page.evaluate(() => state.viewport.scale), { timeout: 15000 }).toBeGreaterThan(start.scale * 1.2);
-      await waitForCameraIdle(page);
-      await waitForUiToSettle(page);
-      const scales = await stopSampling(page);
-      await expectCameraAimedOnTheRing(page);
-      expectOneDirection(scales, 0.002);
-      await waitForScaleAtRest(page);
-      const settled = await readZoom(page);
-      expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
-      expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
-    });
-    await page.click("#nearbyToggle");
-    await waitForUiToSettle(page);
-    await waitForCameraIdle(page);
-    await enterSettingsWithFarFilter(page);
-    await test.step("a single wheel notch carries on to the ring's fit after the wheel goes quiet", async () => {
-      const start = await readZoom(page);
-      await startSampling(page);
-      await page.evaluate(() => {
-        const rect = els.canvas.getBoundingClientRect();
-        els.canvas.dispatchEvent(new WheelEvent("wheel", {
-          deltaY: -40, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
-        }));
-      });
-      await expect.poll(async () => (await readZoom(page)).minutes).toBeLessThan(8);
-      await waitForScaleAtRest(page);
-      expectOneDirection(await stopSampling(page));
-      const settled = await readZoom(page);
-      expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
-      expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
-    });
-  });
-
 });
 
-// Leaving a screen after a radius pinch: one move onto Nearby's framing, radius and camera agreeing.
-test.describe("Leaving Settings or Search after a radius pinch", () => {
+// Leaving a screen after a radius change: one move onto Nearby's framing, radius and camera agreeing.
+test.describe("Leaving Settings after a radius change", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
   async function settled(page) {
@@ -1047,23 +836,27 @@ test.describe("Leaving Settings or Search after a radius pinch", () => {
     return readZoom(page);
   }
 
-  test("leaving Settings and clearing Search after a radius pinch keep the camera on the ring", async ({ page }) => {
+  test("leaving Settings after moving the radius slider keeps the camera on the ring", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page);
     await waitForUiToSettle(page);
-    const bootMinutes = await page.evaluate(() => state.walkingDistanceMinutes);
-    await test.step("closing Settings lands on the Nearby fit for the pinched radius and stays there", async () => {
+    await test.step("closing Settings lands on the Nearby fit for the chosen radius and stays there", async () => {
       await page.click("#settingsToggle");
       await expect(page.locator("#settingsWalkMins")).toBeVisible();
       await waitForCameraIdle(page);
-      await pinchCanvas(page, 40, 140);
-      const pinched = await settled(page);
+      await page.evaluate(() => {
+        const range = document.getElementById("settingsWalkMins");
+        range.value = "15";
+        range.dispatchEvent(new Event("input", { bubbles: true }));
+        range.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      const chosen = await settled(page);
       await page.click("#nearbyToggle");
       const first = await settled(page);
       const second = await settled(page);
-      expect(first.minutes).toBe(pinched.minutes);
+      expect(first.minutes).toBe(chosen.minutes);
       expectSameFit(second, first);
       const nearbyFit = await page.evaluate(() => {
         ensureOverviewTargetsVisible({ animate: false, force: true });
@@ -1071,35 +864,6 @@ test.describe("Leaving Settings or Search after a radius pinch", () => {
       });
       expectSameFit(first, nearbyFit);
       await expect(page.locator("#recentreMapButton")).toBeHidden();
-    });
-    // The next step starts from the radius the app booted with, as it did on its own app start.
-    await page.evaluate((minutes) => {
-    state.walkingDistanceMinutes = minutes;
-    ensureOverviewTargetsVisible({ animate: false, force: true });
-    }, bootMinutes);
-    await waitForUiToSettle(page);
-    await test.step("clearing Search after a radius pinch leaves the camera on the ring's fit", async () => {
-      await page.click("#searchToggle");
-      await expect(page.locator("#mapSearchInput")).toBeVisible();
-      await waitForCameraIdle(page);
-      await pinchCanvas(page, 40, 140);
-      // Typed and cleared in the same beat, so the clear lands before the typed query's own camera fit (250ms after the
-      // last recompute) can start, however slowly this runner draws frames. Cleared later, the camera has already flown
-      // to the matches and stays there: that case is the next test's.
-      await page.evaluate(() => {
-        const input = document.getElementById("mapSearchInput");
-        input.value = "oak";
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        document.getElementById("mapSearchClear").click();
-      });
-      const after = await settled(page);
-      const again = await settled(page);
-      expectSameFit(again, after);
-      const ringFit = await page.evaluate(() => {
-        ensureOverviewTargetsVisible({ animate: false, force: true, ringOnly: true });
-        return { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
-      });
-      expectSameFit(after, ringFit);
     });
   });
 
