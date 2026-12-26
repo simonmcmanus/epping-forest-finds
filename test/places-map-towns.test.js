@@ -20,10 +20,10 @@ const toLine = ([x, y], p) => Math.min(...p.slice(1).map((b, k) => {
 }));
 
 test("every town has its file, small enough to fetch as the town is opened", () => {
-  /* as sent, and as unpacked: a London town has some seventeen thousand recorded trees */
+  /* as sent, and as unpacked: a London town has some forty thousand trees */
   for (const slug of slugs) {
-    const [sent, raw] = [require("node:zlib").gzipSync(served(slug)).length, served(slug).length];
-    assert.ok(sent < 260 * 1024 && raw < 320 * 1024, `${slug} is ${Math.round(raw / 1024)} KB, ${Math.round(sent / 1024)} KB as sent`);
+    const [sent, raw] = [require("node:zlib").brotliCompressSync(served(slug)).length, served(slug).length];
+    assert.ok(sent < 292 * 1024 && raw < 450 * 1024, `${slug} is ${Math.round(raw / 1024)} KB, ${Math.round(sent / 1024)} KB as sent`);
   }
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/towns")).sort(), slugs.map((slug) => `${slug}.bin`).sort());
 });
@@ -37,7 +37,16 @@ test("what is packed comes back out as it was", async () => {
   const made = await town("loughton", await sources());
   const back = await read(pack(made));
   assert.equal(back.homes.n, made.homes.length);
-  assert.equal(back.trees.n, made.trees.length);
+  assert.equal(back.trees.n, made.trees.length + made.close.length);
+  assert.equal(back.trees.near, made.trees.length, "those from close to only come after the others");
+  /* the close ones come back square by square: each is where one was made, as it was made, to a metre or two */
+  const spot = (x, y) => `${Math.round(x * 20)},${Math.round(y * 20)}`;
+  const at = new Map();
+  for (let i = back.trees.near; i < back.trees.n; i++) (at.get(spot(back.trees.x[i], back.trees.y[i])) || at.set(spot(back.trees.x[i], back.trees.y[i]), []).get(spot(back.trees.x[i], back.trees.y[i]))).push(i);
+  for (const q of made.close.filter((_, n) => n % 97 === 0)) {
+    const found = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => at.get(spot(q.x + a / 20, q.y + b / 20)) || []));
+    assert.ok(found.some((i) => Math.hypot(back.trees.x[i] - q.x, back.trees.y[i] - q.y) < 0.012 && back.trees.kind[i] === q.kind), "a tree from close to is where and what it was");
+  }
   for (const i of [0, 700, made.homes.length - 1]) {
     const [was, turned] = [made.homes[i], (v) => Math.abs(Math.sin(v))];
     assert.ok(Math.hypot(back.homes.x[i] - was.x, back.homes.y[i] - was.y) < 0.002, "within 20 cm of its place");
@@ -513,6 +522,24 @@ test("every recorded tree on a town's land has a drawn one where it is recorded,
   }
 });
 
+/* the map of trees outside woods (places-map/data/crowns.bin.gz), from lidar: most of the trees of a town's streets and gardens */
+test("every tree that the map of trees shows on a town's land has a drawn one where it stands, from close to", async (t) => {
+  const { layout } = require("../scripts/build-places-map.js");
+  const all = require("../scripts/build-places-crowns.js").crowns();
+  for (const town of (await layout()).towns) {
+    const land = Array.from({ length: town.poly.length / 2 }, (_, k) => [town.poly[k * 2], town.poly[k * 2 + 1]]);
+    const on = all.filter((q) => inRing(q, land));
+    assert.ok(on.length > 500, `${town.slug}: ${on.length} trees of the map`);
+    const near = nearTrees(await read(served(town.slug)));
+    const off = on.map((q) => near(q).d).sort((a, b) => a - b);
+    const within = (metres) => off.filter((d) => d * 111.2 < metres).length / off.length;
+    const said = `${town.slug}: ${(within(5) * 100).toFixed(1)}% of the map's ${on.length} trees have a drawn one within 5 m, ${(within(9) * 100).toFixed(1)}% within 9 m`;
+    t.diagnostic(said);
+    /* one that is recorded within 8 m of where the map has it is drawn where it is recorded; a few stand in a road, a house or water and are left out */
+    assert.ok(within(5) > 0.87 && within(9) > 0.9, said);
+  }
+});
+
 test("a recorded tree is painted as the kind it is, or the one that looks most like it", async () => {
   const { KINDS } = await import("../places-map/src/constants.js");
   const plan = await read(served("walthamstow"));
@@ -528,7 +555,7 @@ test("a recorded tree is painted as the kind it is, or the one that looks most l
 
 test("no recorded tree stands in a street or inside a house as they are drawn from close to", async () => {
   const half = [0.135, 0.067, 0.057, 0.05, 0.037, 0.02];
-  for (const slug of ["walthamstow", "chingford"]) {
+  for (const slug of slugs) {
     const { trees: w, ways, homes: h } = await read(served(slug));
     const roads = ways.filter((v) => v.kind < 6);
     const houses = new Map();

@@ -101,9 +101,12 @@ export function inView(mesh, x, up, z, reach) {
 }
 /* How tall one of a town's own trees is drawn now, in map units, with the wind's and a shove's part in it: the sum that is in the shader
    above, for who asks what is on the screen */
-export function high(mesh, i) {
+export function high(mesh, i, whole = mesh) {
+  /* a town's trees that are there from close to are in parts of their own (detail.js) */
+  const { near, at: parts } = mesh.userData;
+  if (parts && i >= near) [mesh, i] = parts[i - near];
   const { at, gap } = mesh.geometry.attributes;
-  const u = mesh.material.uniforms;
+  const u = whole.material.uniforms;
   const [apart, bulk] = gap.getX(i) < 0 ? u.rowed.value.toArray() : closeTree(u.close.value, u.apart.value, u.bulk.value, gap.getZ(i));
   const own = bulk * (gap.getY(i) > 0 ? 1 : smooth(apart, apart * 1.18, Math.abs(gap.getX(i))));
   const size = u.grow.value * lerp(own, Math.max(own, gap.getY(i) * u.giant.value.x), u.giant.value.y);
