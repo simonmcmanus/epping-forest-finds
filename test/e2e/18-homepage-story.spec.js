@@ -1275,7 +1275,10 @@ test.describe("the homepage story", () => {
 
   test("at another stop the veteran trees' card is measured only when the page has moved", async ({ page }) => {
     await journeyAt(page, "trees");
-    await scrollToBeat(page, "tag", 200);
+    /* so far only that the tagged tree's stop is on, with some of this card still to be seen */
+    await scrollNear(page, "tag", 0.6);
+    await page.clock.runFor(200);
+    expect(await stageOn(page)).toBe("tag");
     await page.evaluate(() => {
       const { getBoundingClientRect } = Element.prototype;
       window.__measured = 0;
@@ -1786,7 +1789,7 @@ test.describe("the homepage story", () => {
     expect((await page.evaluate(() => window.__forest.strolled)).filter((n) => n >= 0).slice(-1)).toEqual([0]);
   });
 
-  test("Pause just after the walks goes back to the walk that was on, and so does Previous to the one before that", async ({ page }) => {
+  for (const [press, comes] of [["Pause", "goes back to the walk that was being read"], ["Previous stop", "is the stop before that walk"]]) test(`${press} just after the walks ${comes}, though the last of them is another`, async ({ page }) => {
     await journeyAt(page, "walks");
     const tellAll = async (n) => {
       await page.evaluate((n) => { window.__forest.host.onStop(n, 0, [0]); window.__forest.host.onStop(n, 1, [0, 1]); window.__forest.host.onStop(n, null, [0, 1, 2]); }, n);
@@ -1808,6 +1811,11 @@ test.describe("the homepage story", () => {
     const at = await page.evaluate(() => scrollY);
     for (let i = 0; i < 400 && await page.evaluate(() => scrollY) === at; i++) await page.clock.runFor(100);
     expect(await page.evaluate(() => scrollY), "it has set out by itself").toBeGreaterThan(at);
+    if (press === "Previous stop") {
+      await previousStop(page).click();
+      await page.clock.runFor(2000);
+      return expect(await stageOn(page)).toBe("cows");
+    }
     await stopTurns(page).click();
     await page.clock.runFor(2000);
     expect(await page.evaluate(() => scrollY)).toBe(at);
