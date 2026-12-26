@@ -127,7 +127,7 @@ async function strolling(t, screen, late = false) {
       return { name: o.name, order: o.renderOrder, x: x + (0.5 - o.center.x) * wide, y: y - (0.5 - o.center.y) * high, wide, high };
     });
     const isMark = ({ name }) => /^(badge|pin \d+)$/.test(name);
-    const marks = boxes.filter(isMark).map(({ name, x, y }) => [x, y, name === "badge" ? 56 : w < 800 ? 30 : 26]).sort((a, b) => b[2] - a[2]);
+    const marks = boxes.filter(isMark).map(({ name, x, y }) => [x, y, name === "badge" ? 56 : w < 800 ? 30 : 26, Number(name.slice(4))]).sort((a, b) => b[2] - a[2]);
     /* a card has six pixels of shadow round it */
     const names = Object.fromEntries(boxes.filter((o) => !isMark(o)).map(({ name, x, y, wide, high }) => [name, [x - wide / 2 + 6, y - high / 2 + 6, x + wide / 2 - 6, y + high / 2 - 6]]));
     return { line, marks, names };
@@ -281,6 +281,7 @@ test("each stop's name comes up at its pin as the line gets there, none over ano
       go(i);
       stroll(i);
       const seen = new Set();
+      const covered = [];
       const known = {};
       let [was, count, gone] = [[], 0, []];
       for (let n = 0; n < TOLD * 20; n++) {
@@ -304,6 +305,10 @@ test("each stop's name comes up at its pin as the line gets there, none over ano
           boxes.forEach(([name, box], k) => {
             assert.ok(box[0] >= clear[0] - 1 && box[1] >= clear[1] - 1 && box[2] <= clear[2] + 1 && box[3] <= clear[3] + 1, `${what}: ${name} is cut off, ${box.map(Math.round)} of ${clear}`);
             for (const [other, b] of boxes.slice(0, k)) assert.ok(!over(box, b), `${what}: ${name} is over ${other}`);
+            /* its own mark is at one end of it, and no other may be on its words */
+            const own = name === title ? marks[0] : null;
+            const on = marks.filter((m) => m !== own && m[3] !== stops.indexOf(name) + 1).filter(([x, y, size]) => Math.hypot(x - Math.max(box[0], Math.min(box[2], x)), y - Math.max(box[1], Math.min(box[3], y))) < size / 2 - 4);
+            if (on.length) covered.push(`${what}: a mark at ${on.map((m) => m.slice(0, 2).map(Math.round))} is on ${name}, ${box.map(Math.round)}`);
           });
         }
         const up = Object.keys(names);
@@ -311,6 +316,7 @@ test("each stop's name comes up at its pin as the line gets there, none over ano
         for (const name of was) if (!up.includes(name)) gone.push(name);
         was = up;
       }
+      assert.deepEqual(covered, []);
       assert.deepEqual([...seen].sort(), [title, ...stops].sort(), "each has been up");
       assert.ok(gone.length <= stops.length - 1, `${title}: names come and go: ${gone}`);
       assert.deepEqual(told.map(([, stop]) => stop), [...list[i].stops.map((s) => stops.indexOf(s[2])), null], "the page is told of each stop, and that it is all told");

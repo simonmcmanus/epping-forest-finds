@@ -205,24 +205,31 @@ export function broken(name, lines, wide) {
   return best;
 }
 const over = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
-const round = ([x, y], r) => [x - r, y - r, x + r, y + r];
-/* The places a name can have by its mark, `size` across: beyond it to the right or the left, and over or under it. `sizes`: how much room its words
+/* a name and a round mark that is so large */
+const under = ([l, t, r, b], [x, y], half) => Math.hypot(x - clamp(x, l, r), y - clamp(y, t, b)) < half;
+/* The places a name can have by its mark, `size` across: beyond it to the right or the left, and over or under it, more to one side or the other. `sizes`: how much room its words
    take over one line, two and three. As { box: [left, top, right, bottom], lines, words: the middle of them, side } */
-const PAD = 11;
+const PAD = 9;
 function places([x, y], size, sizes, [l, , r]) {
   const out = [];
   sizes.forEach(([w, h], i) => {
-    const [end, far] = [size / 2 - 1, size / 2 + 6 + w + PAD];
+    /* the near end is behind the mark, and it may lean a little up or down from there */
+    const [end, far] = [size > 40 ? 14 : 4, size / 2 + 6 + w + PAD];
     out.push(
-      { side: 0, box: [x - end, y - h / 2, x + far, y + h / 2], words: x + size / 2 + 6 + w / 2 },
-      { side: 0, box: [x - far, y - h / 2, x + end, y + h / 2], words: x - size / 2 - 6 - w / 2 },
-      ...[-1, 1].map((down) => {
-        const mid = clamp(x, l + w / 2 + PAD, r - w / 2 - PAD);
-        const top = down < 0 ? y - size / 2 - 2 - h : y + size / 2 + 2;
-        return { side: 1, box: [mid - w / 2 - PAD, top, mid + w / 2 + PAD, top + h], words: mid };
+      ...[0, -1, 1, -2, 2].flatMap((lean) => {
+        const [top, foot] = [y - h / 2 + (lean * h) / 8, y + h / 2 + (lean * h) / 8];
+        return [
+          { side: Math.abs(lean) / 5, box: [x - end, top, x + far, foot], words: x + size / 2 + 6 + w / 2 },
+          { side: Math.abs(lean) / 5, box: [x - far, top, x + end, foot], words: x - size / 2 - 6 - w / 2 },
+        ];
       }),
+      ...[-1, 1].flatMap((down) => [0, -0.5, 0.5, -1, 1].map((aside) => {
+        const mid = clamp(x + aside * (w / 2 + PAD - size / 2), l + w / 2 + PAD, r - w / 2 - PAD);
+        const top = down < 0 ? y - size / 2 - 2 - h : y + size / 2 + 2;
+        return { side: 1 + Math.abs(aside) / 4, box: [mid - w / 2 - PAD, top, mid + w / 2 + PAD, top + h], words: mid };
+      })),
     );
-    for (const o of out.slice(-4)) o.lines = i + 1;
+    for (const o of out.slice(-20)) o.lines = i + 1;
   });
   return out;
 }
@@ -235,10 +242,10 @@ export function signed({ pins, badge, pin, sign, way, room, calls, names, title 
     const [l, t, r, b] = o.box;
     const out = Math.max(0, room[0] - l) + Math.max(0, room[1] - t) + Math.max(0, r - room[2]) + Math.max(0, b - room[3]);
     return (out ? 1e5 + out * 100 : 0) + [0, 6, 25][o.lines - 1] + o.side * 14
-      + pins.reduce((n, p, i) => n + (i !== own && over(o.box, round(p, pin / 2 - 2)) ? 400 : 0), 0)
+      + pins.reduce((n, p, i) => n + (i !== own && under(o.box, p, pin / 2 - 2) ? 3000 : 0), 0)
       + way.reduce((n, p) => n + (over(o.box, [...p, ...p], 2) ? 1.5 : 0), 0);
   };
-  const mine = names.map((sizes, i) => places(pins[i], pin, sizes, room).map((o) => ({ ...o, cost: cost(o, i) + (badge && over(o.box, round(badge, sign / 2 - 6)) ? 300 : 0) })));
+  const mine = names.map((sizes, i) => places(pins[i], pin, sizes, room).map((o) => ({ ...o, cost: cost(o, i) + (badge && under(o.box, badge, sign / 2 - 3) ? 3000 : 0) })));
   const heads = badge ? places(badge, sign, title, room).map((o) => ({ ...o, cost: cost(o, -1) })) : [null];
   let best = null;
   for (const head of heads) {
