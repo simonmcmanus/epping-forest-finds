@@ -18,7 +18,7 @@ import { trains } from './trains.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
-import { guide, headed, middleOf, outline as rounds } from './guide.js';
+import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
 import { clear, sides, turned } from './beside.js';
@@ -2321,6 +2321,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const i = host.insets() || {};
     return w - (i.left || 0) - (i.right || 0) < STRIP || h - (i.top || 0) - (i.bottom || 0) < STRIP;
   };
+  /* With no movement wanted and directions open it rests as well, until the app says something else of the way. It says so itself (`fresh`), and is
+     asked now and then for what it does not know of, such as a compass that has gone quiet */
+  const turnedAway = () => !!visit && shown === 1 && !dive.on && otherWay(told, host.guide?.() || null);
+  let asking = 0;
+  function attendWay() {
+    clearTimeout(asking);
+    asking = setTimeout(() => {
+      if (turnedAway()) wake();
+      else if (told && shown && calm()) attendWay();
+    }, 250);
+  }
   /* ms until the next frame is wanted: null when nothing would change, or none of it can be seen */
   function gap() {
     if (moving() || (!dive.clear && kit?.you.lively && !calm())) return 0;
@@ -2331,7 +2342,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       W.herds.some((h) => h.there !== (h.going ? 0 : 1)) ||
       (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || (!!near.at && near.come.value < 1)));
     /* with no movement wanted, only until everything is in its place */
-    if (calm()) return settling || !rested || !!told || (!dive.clear && kit.label.lively) ? REST : null;
+    if (calm()) {
+      if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway()) return REST;
+      if (told) attendWay();
+      return null;
+    }
     return dive.clear && !settling && !one && performance.now() - touched > QUIET_AFTER ? QUIET : REST;
   }
   let seenAt = '';
@@ -2788,7 +2803,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* something the app knows may have changed: the cows are looked at again */
     fresh() {
       checkHerds();
-      return !!kit?.you.stale;
+      return !!kit?.you.stale || (calm() && turnedAway());
     },
     /* the whole forest, from nothing: the first time (`animate`) its towns spring up out of the flat land. `still`: only how that begins */
     open({ animate = false, still = false } = {}) {
@@ -3234,6 +3249,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       for (const [n, f] of hears) canvas.removeEventListener(n, f);
       finish(false);
       dive.dispose();
+      clearTimeout(asking);
       const gone = new Set(paints);
       for (const t of [land.small, land.full, near.at && near.map.value, ...W.towns.map((o) => o.own?.full)]) if (t) gone.add(t);
       scene.traverse((o) => {

@@ -569,6 +569,11 @@ function placesMapArrowAngle({ latitude, longitude }) {
   if (from && to && Math.hypot(to[0] - from[0], to[1] - from[1]) > 1) return normalizeDegrees((Math.atan2(to[0] - from[0], from[1] - to[1]) * 180) / Math.PI);
   return normalizeDegrees(bearingDegrees(here.latitude, here.longitude, latitude, longitude) + (map.lens.yaw * 180) / Math.PI);
 }
+// Whether they go by that camera, and so are turned with it and not with the compass (startCompassSmoothing, js/app.js).
+function placesMapTurnsArrows() {
+  const { map, mode } = placesMap3d;
+  return Boolean(map) && placesMapTown(mode) && Number.isFinite(map.lens?.yaw);
+}
 // They turn with the camera: as it turns by a degree or more, and once more when it has come to rest.
 function placesMapArrowsTurn(now) {
   const s = placesMap3d;
@@ -618,6 +623,8 @@ function placesMapToBorder({ border }, latitude, longitude) {
     return Math.hypot(x + (a - x) * t, y + (b - y) * t);
   }));
 }
+// The way to it is to be seen from another side: the 3D map looks at it again, should it be at rest.
+function placesMapFresh() { if (placesMap3d.map && placesMapGuides()) placesMap3d.map.fresh(); }
 function placesMapWide() {
   const { mode, map } = placesMap3d;
   return placesMapGuides() && map.has("forest") && placesMapOutside(placesMapSlug(mode));

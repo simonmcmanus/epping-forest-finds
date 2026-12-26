@@ -42,6 +42,14 @@ export function outline(points) {
   return [...side(p), ...side(p.reverse())];
 }
 
+/* Those of these [right, back, up] that lie on the outside among the ones as high as they are: a view that holds them holds the rest, and is
+   as near and as well in the middle (`fit` and `holds` go by nothing but what lies furthest to a side) */
+export function outer(points) {
+  const levels = new Map();
+  for (const q of points) (levels.get(q[2]) || levels.set(q[2], []).get(q[2])).push(q);
+  return [...levels.values()].flatMap(outline);
+}
+
 /* these [x, z, up] as someone sees them who looks along `yaw` and up to so much to its sides: [to the right, towards the reader, up] */
 export function turned(points, yaw, sways = [0]) {
   const out = [];
@@ -146,6 +154,17 @@ export function guide() {
   let walks = 0;
   let pull = 0;
   let known = '';
+  /* what the last fit was worked out from: { by, all, best }. A reader who turns on the spot changes none of it */
+  let fitted = null;
+  function framed(points, yaw, live, wide, lens) {
+    const { f, pitch, near, far, room } = lens;
+    const by = [live, wide, round, live ? faces : yaw, f, near, far, pitch(near), pitch(far), room.w, room.t, room.b];
+    for (const q of points) by.push(q[0], q[1], q[2]);
+    if (fitted && fitted.by.length === by.length && by.every((v, i) => v === fitted.by[i])) return fitted;
+    const all = outer(turned(points, live ? faces : yaw, live ? (round ? ROUND : SWAYS) : [0]));
+    fitted = { by, all, best: fit(all, lens, live && !wide) };
+    return fitted;
+  }
   const forget = () => {
     now = goal = stood = null;
     round = false;
@@ -169,9 +188,8 @@ export function guide() {
         /* a way across the forest is framed anew for every such turn: seen whichever way they turn, the land would be small */
         round = !wide && !(walks > 0);
       }
-      const all = turned(points, live ? faces : yaw, live ? (round ? ROUND : SWAYS) : [0]);
       const size = `${live}${lens.key}`;
-      const best = fit(all, lens, live && !wide);
+      const { all, best } = framed(points, yaw, live, wide, lens);
       const moved = known && known !== size;
       if (moved) pull = PULL;
       if (!goal || known !== size || !holds(all, lens, goal, 1) || goal.far > best.far * (1 + HOLD[live ? 0 : 1]) || Math.abs(goal.y - best.y) > (lens.room.t + lens.room.b) * DRIFT * (live ? 1 : 2)) goal = best;
@@ -213,6 +231,13 @@ export function guide() {
       return { round, walking: walks > 0, faces, goal };
     },
   };
+}
+
+/* Whether what the app says of the way now is to be seen as something else than what it said before: with no movement wanted the map rests until then */
+export function changed(was, now) {
+  if (!was || !now) return !was !== !now;
+  const other = (a, b, least) => (a === null) !== (b === null) || Math.abs(a - b) > least;
+  return was.way !== now.way || !!was.wide !== !!now.wide || String(was.you) !== String(now.you) || other(was.heading, now.heading, 0.05) || other(was.lean, now.lean, 0.002);
 }
 
 /* degrees the reader is turned by, clockwise from north, as the camera's own turn nearest to the one it has */
