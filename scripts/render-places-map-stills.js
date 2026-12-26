@@ -356,7 +356,8 @@ async function main() {
     ].join("\n"));
     const write = (file, rows) => fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(table, (_, a, was, b) => `${a}${rows}${b}`));
     write(APP, `const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
-  town: PLACES_TOWN_STILLS,\n};\n`);
+  // Without that file the app starts all the same, with no picture of a town to show while it loads.
+  town: typeof PLACES_TOWN_STILLS === "undefined" ? {} : PLACES_TOWN_STILLS,\n};\n`);
     write(HEAD, `// width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night.
 // lean: its depth and its tallest building as shares of its width, as a phone sees it.
 // finger, mouse: its width as a share of the screen's height, and its depth and its tallest building as shares of its width, on four screens
