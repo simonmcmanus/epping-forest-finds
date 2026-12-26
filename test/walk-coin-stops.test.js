@@ -48,24 +48,30 @@ function distToRouteM(route, lon, lat) {
 }
 
 const treeStops = (id) => checkpointsFor(id, data).filter((cp) => cp.feature.type === "veteran-tree");
+const coinTrees = [...register.values()].filter((t) => hasRealTag(t) && t.location && t.location.wgs84 && !/dead|lost|fallen|felled/i.test(t.status || "") && !/almost dead/i.test(t.comments || ""));
+const hasTreeBeside = (walk) => coinTrees.some((t) => distToRouteM(walk.route, t.location.wgs84.longitude, t.location.wgs84.latitude) <= COIN_TREE_M);
 
 test("coin stops: every walk with a tagged tree within 15 m of its route offers a tree checkpoint", () => {
-  const trees = [...register.values()].filter((t) => hasRealTag(t) && t.location && t.location.wgs84 && !/dead|lost|fallen|felled/i.test(t.status || "") && !/almost dead/i.test(t.comments || ""));
   let checked = 0;
   for (const walk of routed) {
-    const near = trees.some((t) => distToRouteM(walk.route, t.location.wgs84.longitude, t.location.wgs84.latitude) <= COIN_TREE_M);
-    if (!near) continue;
+    if (!hasTreeBeside(walk)) continue;
     checked++;
     assert.ok(treeStops(walk.id).length >= 1, `${walk.id} has a tagged tree beside its route but no coin stop`);
   }
-  assert.ok(checked >= 17, `${checked} walks have a coin stop to check`);
+  assert.ok(checked >= 16, `${checked} walks have a coin stop to check`);
 });
 
 test("coin stops: the curated walks now offer coins (the 'save-the-forest' walk has two)", () => {
   assert.equal(treeStops("save-the-forest").length, 2);
-  for (const id of ["royal-hunting-forest", "haunted-forest", "boudica-and-the-hillforts", "forest-at-war", "chingford-pub-crawl", "lodge-and-connaught-water"]) {
+  for (const id of ["royal-hunting-forest", "haunted-forest", "boudica-and-the-hillforts", "forest-at-war", "chingford-pub-crawl"]) {
     assert.ok(treeStops(id).length >= 1, `${id} earns a coin`);
   }
+});
+
+test("coin stops: a walk with no tagged tree beside its route offers no coin", () => {
+  const walk = curated.find((w) => w.id === "lodge-and-connaught-water");
+  assert.equal(hasTreeBeside(walk), false);
+  assert.equal(treeStops(walk.id).length, 0);
 });
 
 test("coin stops: a coin stop added for coins is a tagged tree within 25 m of the route (15 m for most), no duplicates, in walking order", () => {

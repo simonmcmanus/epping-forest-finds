@@ -393,7 +393,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
       return [deviceId];
     };
     await page.route(ME_URL, (route) => route.fulfill(json(me)));
-    // Unstubbed, the local server's 401 asks who is signed in again, and that redraw drops the one-time note.
+    // Unstubbed, the local server's 401 would ask who is signed in again in the middle of the steps below.
     await page.route("**/api/community/leaderboard", (route) => route.fulfill(json({ rows: [] })));
     await page.route(LINK_URL, (route) => {
       const { deviceId } = route.request().postDataJSON();
@@ -467,6 +467,59 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
     expect(new Set(posted.filter((r) => r.deviceId === primary).map((r) => r.id)).size).toBe(1);
+  });
+
+  test("the starting-fresh note stays through later sign-in checks until the account changes or signs out", async ({ page, context }) => {
+    const fresh = "you're starting fresh here";
+    const ben = { signedIn: true, name: "Ben", account: "acct-bbbb" };
+    let me = ben;
+    let taken = ""; // the browser's own id, already linked to someone else
+    let linkDown = false;
+    await page.route(ME_URL, (route) => route.fulfill(json(me)));
+    await page.route(LINK_URL, (route) => {
+      const { deviceId } = route.request().postDataJSON();
+      taken ||= deviceId;
+      if (linkDown) return route.fulfill(json({ error: "Linking is down." }, 500));
+      return route.fulfill(deviceId === taken && me.account === ben.account ? json({ error: "This device is already linked to another account." }, 409) : json({ ok: true }));
+    });
+    await page.route(LIST_URL, (route) => route.fulfill(json({ generatedAt: 1, reports: [] })));
+    await page.route("**/api/community/leaderboard", (route) => route.fulfill(json({ rows: [] })));
+    const checkAgain = () => page.evaluate(() => communityOpenContributions());
+    const note = page.locator("#communityAccount .community-account-note");
+
+    await setup(page, "/community");
+    await expect(note).toContainText(fresh);
+    await checkAgain();
+    await expect(note).toContainText(fresh);
+    await context.setOffline(true);
+    await checkAgain();
+    await expect(note).toContainText(fresh);
+    await context.setOffline(false);
+
+    // A later check that has to link again and fails shows its own note; the next good one brings this one back.
+    linkDown = true;
+    await page.evaluate(() => localStorage.removeItem("ff-community-linked-v1"));
+    await checkAgain();
+    await expect(note).toHaveText("Linking is down.");
+    linkDown = false;
+    await checkAgain();
+    await expect(note).toContainText(fresh);
+
+    for (const other of [{ signedIn: true, name: "Cat", account: "acct-cccc" }, { signedIn: false }]) {
+      me = other;
+      await checkAgain();
+      await expect(page.getByText(fresh)).toHaveCount(0);
+      me = ben;
+      await checkAgain();
+      await expect(page.locator("#inspectorType")).toContainText("Signed in as Ben");
+      await expect(page.getByText(fresh)).toHaveCount(0);
+      if (other.signedIn) {
+        // Back to a browser that has not seen Ben, so the note is there again for the sign-out case.
+        await page.evaluate(() => { localStorage.removeItem("ff-community-account-devices-v1"); localStorage.removeItem("ff-community-linked-v1"); });
+        await checkAgain();
+        await expect(note).toContainText(fresh);
+      }
+    }
   });
 
   test("when the browser cannot keep an id, one stable id is used for the whole page and the card says so", async ({ page }) => {
