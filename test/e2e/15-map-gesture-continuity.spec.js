@@ -712,9 +712,9 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(true);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.25);
-    // The wheel does not take the camera over (unlike a finger), so the gesture truly overlaps the tween.
+    // The wheel takes the camera over from the running move, as a finger would: the pins stay through the handover.
     await page.mouse.wheel(0, -200);
-    await expect.poll(() => page.evaluate(() => zoomGestureLive() && state.viewportAnimationTo != null), "the wheel gesture overlaps the running move").toBe(true);
+    await expect.poll(() => page.evaluate(() => zoomGestureLive())).toBe(true);
     await expect.poll(() => page.evaluate(() => !zoomGestureLive() && state.viewportAnimationTo == null && !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForFrames(page, 3);
     const result = await page.evaluate(() => ({ pins: window.__pins, fades: window.__fadeSamples.slice() }));
