@@ -40,16 +40,6 @@ async function prepare(page, theme) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) }));
 }
 
-async function auditScreen(page, theme, screen) {
-  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
-  const { failures, judged, skipped } = await auditPageContrast(page, { theme });
-  assertSkipsBounded(skipped);
-  test.info().annotations.push({ type: "judged", description: String(judged) });
-  expect(judged, "the audit judged real text").toBeGreaterThan(8);
-  const real = failures.filter((line) => !KNOWN.some((k) => k.theme === theme && k.screen === screen && k.match.test(line)));
-  expect(real, `${theme} / ${screen}: text below its minimum contrast`).toEqual([]);
-}
-
 /** @type {Record<string, (page: import("@playwright/test").Page) => Promise<void>>} */
 const SCREENS = {
   "Nearby": async (page) => { await setup(page); await waitForUiToSettle(page); },
@@ -75,6 +65,19 @@ const SCREENS = {
     await expect(page.getByRole("button", { name: "Search everything" })).toBeVisible();
     await waitForUiToSettle(page);
   },
+  "Filters (map setup)": async (page) => {
+    await setup(page);
+    await openMapSetup(page);
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+    await waitForUiToSettle(page);
+  },
+  "Settings, with Appearance and an update ready": async (page) => {
+    await setup(page, "/settings");
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await page.evaluate(() => _markDataUpdateAvailable());
+    await expect(page.locator("#updateBanner")).toHaveClass(/is-visible/);
+    await waitForUiToSettle(page);
+  },
   "Community": async (page) => { await setup(page, "/community"); await waitForUiToSettle(page); },
   "Feedback form": async (page) => {
     await setup(page, "/feedback");
@@ -90,7 +93,13 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       test(`${theme}: ${screen}`, async ({ page }) => {
         await prepare(page, theme);
         await open(page);
-        await auditScreen(page, theme, screen);
+        await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+        const { failures, judged, skipped } = await auditPageContrast(page, { theme });
+        assertSkipsBounded(skipped);
+        test.info().annotations.push({ type: "judged", description: String(judged) });
+        expect(judged, "the audit judged real text").toBeGreaterThan(8);
+        const real = failures.filter((line) => !KNOWN.some((k) => k.theme === theme && k.screen === screen && k.match.test(line)));
+        expect(real, `${theme} / ${screen}: text below its minimum contrast`).toEqual([]);
       });
     }
 
@@ -118,149 +127,124 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       });
     });
 
-    test(`${theme}: Settings, its selected tab and Appearance segment, and its text`, async ({ page }) => {
+    test(`${theme}: selected nav tab and selected Appearance segment are set apart (3:1), and focus is visible`, async ({ page }) => {
       await prepare(page, theme);
       await setup(page, "/settings");
       await expect(page.locator("#settingsWalkMins")).toBeVisible();
       await waitForUiToSettle(page);
-      await test.step(`${theme}: selected nav tab and selected Appearance segment are set apart (3:1), and focus is visible`, async () => {
-        const look = await page.evaluate(() => {
-          const bar = document.querySelector(".inspector-actions");
-          const active = bar.querySelector(".screen-active");
-          const highlight = bar.querySelector(".nav-highlight");
-          const surfaceEl = highlight && getComputedStyle(highlight).opacity !== "0" ? highlight : active;
-          const on = document.querySelector(".settings-segment input:checked + span");
-          const off = document.querySelector(".settings-segment input:not(:checked) + span");
-          const segments = document.querySelector(".settings-segments");
-          return {
-            bar: getComputedStyle(bar).backgroundColor,
-            navSurface: getComputedStyle(surfaceEl).backgroundColor,
-            navInk: getComputedStyle(active).color,
-            segOn: getComputedStyle(on).backgroundColor,
-            segOff: getComputedStyle(off).backgroundColor,
-            segTrack: getComputedStyle(segments).backgroundColor,
-          };
-        });
-        // Light: the selected tab is a soft wash, not a 3:1 fill (follow-up: light selected nav tab contrast); only dark is held to 3:1.
-        const fillRatio = contrastOver(look.navSurface, look.bar);
-        // The dark selected tab is a lifted graphite chip (not a bright tile): visibly raised off the bar, with the 4.5:1 ink below and a heavier label.
-        if (theme === "dark") expect(fillRatio, `selected nav tab fill ${look.navSurface} on bar ${look.bar}`).toBeGreaterThanOrEqual(1.3);
-        const segRatio = contrastOver(look.segOn, look.segOff.startsWith("rgba(0, 0, 0, 0)") ? look.segTrack : look.segOff);
-        // Dark selected tab ink on its fill: 4.5:1 for the label (the icon follows it).
-        if (theme === "dark") expect(contrastOver(look.navInk, look.navSurface), `selected nav ink ${look.navInk} on ${look.navSurface}`).toBeGreaterThanOrEqual(4.5);
-        expect(segRatio, `selected Appearance segment ${look.segOn} against its neighbours`).toBeGreaterThanOrEqual(3);
+      const look = await page.evaluate(() => {
+        const bar = document.querySelector(".inspector-actions");
+        const active = bar.querySelector(".screen-active");
+        const highlight = bar.querySelector(".nav-highlight");
+        const surfaceEl = highlight && getComputedStyle(highlight).opacity !== "0" ? highlight : active;
+        const on = document.querySelector(".settings-segment input:checked + span");
+        const off = document.querySelector(".settings-segment input:not(:checked) + span");
+        const segments = document.querySelector(".settings-segments");
+        return {
+          bar: getComputedStyle(bar).backgroundColor,
+          navSurface: getComputedStyle(surfaceEl).backgroundColor,
+          navInk: getComputedStyle(active).color,
+          segOn: getComputedStyle(on).backgroundColor,
+          segOff: getComputedStyle(off).backgroundColor,
+          segTrack: getComputedStyle(segments).backgroundColor,
+        };
       });
-      await test.step(`${theme}: Settings, with Appearance and an update ready`, async () => {
-        await page.evaluate(() => _markDataUpdateAvailable());
-        await expect(page.locator("#updateBanner")).toHaveClass(/is-visible/);
-        await waitForUiToSettle(page);
-        await auditScreen(page, theme, "Settings, with Appearance and an update ready");
-      });
+      // Light: the selected tab is a soft wash, not a 3:1 fill (follow-up: light selected nav tab contrast); only dark is held to 3:1.
+      const fillRatio = contrastOver(look.navSurface, look.bar);
+      // The dark selected tab is a lifted graphite chip (not a bright tile): visibly raised off the bar, with the 4.5:1 ink below and a heavier label.
+      if (theme === "dark") expect(fillRatio, `selected nav tab fill ${look.navSurface} on bar ${look.bar}`).toBeGreaterThanOrEqual(1.3);
+      const segRatio = contrastOver(look.segOn, look.segOff.startsWith("rgba(0, 0, 0, 0)") ? look.segTrack : look.segOff);
+      // Dark selected tab ink on its fill: 4.5:1 for the label (the icon follows it).
+      if (theme === "dark") expect(contrastOver(look.navInk, look.navSurface), `selected nav ink ${look.navInk} on ${look.navSurface}`).toBeGreaterThanOrEqual(4.5);
+      expect(segRatio, `selected Appearance segment ${look.segOn} against its neighbours`).toBeGreaterThanOrEqual(3);
+
     });
   }
 
-  test("light: an unselected Nearby category chip's outline reads at 3:1 against the rail's band", async ({ page }) => {
-    await prepare(page, "light");
+  test("dark: a turned-on Nearby category chip's tick is legible on its disc (3:1) and the rail count badge reads (4.5:1)", async ({ page }) => {
+    await prepare(page, "dark");
     await setup(page, "/nearby");
-    await expectUnselectedChipOutline(page);
+    await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+    // Tapping a chip from the default view narrows to it; an already-narrowed chip is on, so tap only an off one.
+    const trees = page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]');
+    if ((await trees.getAttribute("aria-pressed")) !== "true") await trees.click();
+    await expect(trees).toHaveAttribute("aria-pressed", "true");
+    await waitForUiToSettle(page);
+    const look = await page.evaluate(() => {
+      const chip = document.querySelector('#inspectorBody .rail-chip[data-rail-sub="trees"]');
+      const badge = document.querySelector("#inspectorBody .rail-ico.is-on .rail-ico-n");
+      return {
+        text: getComputedStyle(chip).color,
+        fill: getComputedStyle(chip).backgroundColor,
+        edge: getComputedStyle(chip).borderTopColor,
+        page: getComputedStyle(document.querySelector("#inspectorBody .filter-rail")).backgroundColor,
+        badgeInk: badge && getComputedStyle(badge).color,
+        badgeFill: badge && getComputedStyle(badge).backgroundColor,
+      };
+    });
+    expect(contrastOver(look.text, look.fill), `selected chip text ${look.text} on fill ${look.fill}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.edge, look.page), `selected chip outline ${look.edge} against the rail ${look.page}`).toBeGreaterThanOrEqual(3);
+    expect(look.badgeInk, "the rail count badge is shown").toBeTruthy();
+    expect(contrastOver(look.badgeInk, look.badgeFill), `rail count ${look.badgeInk} on ${look.badgeFill}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  test("dark: the nav bar, the category chips and the selected tab stay legible on Nearby", async ({ page }) => {
+  for (const theme of ["light", "dark"]) {
+    test(`${theme}: an unselected Nearby category chip's outline reads at 3:1 against the rail's band`, async ({ page }) => {
+      await prepare(page, theme);
+      await setup(page, "/nearby");
+      await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+      await waitForUiToSettle(page);
+      const look = await page.evaluate(() => {
+        const chip = document.querySelector('#inspectorBody .rail-chip[aria-pressed="false"]');
+        return { edge: getComputedStyle(chip).borderTopColor, band: getComputedStyle(document.querySelector("#inspectorBody .rail-peek")).backgroundColor };
+      });
+      expect(contrastOver(look.edge, look.band), `chip outline ${look.edge} on the band ${look.band}`).toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  test("the audit flags a nav highlight that is not under the selected tab (so it cannot vouch for text on the bar)", async ({ page }) => {
     await prepare(page, "dark");
     await setup(page);
     await waitForUiToSettle(page);
-    await test.step("dark: the nav bar card keeps a solid hairline border", async () => {
-      const edge = (selector) => page.locator(selector).first().evaluate((el) => {
-        const s = getComputedStyle(el);
-        return { colour: s.borderTopColor, width: s.borderTopWidth, style: s.borderTopStyle };
-      });
-      const panel = await edge("#inspector");
-      const nav = await edge(".inspector-actions");
-      expect(panel.style).toBe("solid");
-      expect(nav.style).toBe("solid");
-      expect(nav.width, "nav bar hairline width equals the panel's").toBe(panel.width);
+    const before = await auditPageContrast(page, { theme: "dark" });
+    expect(before.failures.filter((l) => l.startsWith("nav highlight")), "aligned highlight").toEqual([]);
+    await page.evaluate(() => {
+      const nav = document.querySelector(".inspector-actions");
+      nav.querySelector(".nav-highlight").style.transition = "none";
+      nav.style.setProperty("--nav-highlight-x", "250px");
     });
-    await test.step("dark: an unselected Nearby category chip's outline reads at 3:1 against the rail's band", async () => {
-      await expectUnselectedChipOutline(page);
-    });
-    {
-    const nature = page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]');
-    await nature.click();
-    await expect(nature).toHaveAttribute("aria-expanded", "false");
-    }
-    await test.step("dark: a turned-on Nearby category chip's tick is legible on its disc (3:1) and the rail count badge reads (4.5:1)", async () => {
-      await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
-      // Tapping a chip from the default view narrows to it; an already-narrowed chip is on, so tap only an off one.
-      const trees = page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]');
-      if ((await trees.getAttribute("aria-pressed")) !== "true") await trees.click();
-      await expect(trees).toHaveAttribute("aria-pressed", "true");
-      await waitForUiToSettle(page);
-      const look = await page.evaluate(() => {
-        const chip = document.querySelector('#inspectorBody .rail-chip[data-rail-sub="trees"]');
-        const badge = document.querySelector("#inspectorBody .rail-ico.is-on .rail-ico-n");
-        return {
-          text: getComputedStyle(chip).color,
-          fill: getComputedStyle(chip).backgroundColor,
-          edge: getComputedStyle(chip).borderTopColor,
-          page: getComputedStyle(document.querySelector("#inspectorBody .filter-rail")).backgroundColor,
-          badgeInk: badge && getComputedStyle(badge).color,
-          badgeFill: badge && getComputedStyle(badge).backgroundColor,
-        };
-      });
-      expect(contrastOver(look.text, look.fill), `selected chip text ${look.text} on fill ${look.fill}`).toBeGreaterThanOrEqual(4.5);
-      expect(contrastOver(look.edge, look.page), `selected chip outline ${look.edge} against the rail ${look.page}`).toBeGreaterThanOrEqual(3);
-      expect(look.badgeInk, "the rail count badge is shown").toBeTruthy();
-      expect(contrastOver(look.badgeInk, look.badgeFill), `rail count ${look.badgeInk} on ${look.badgeFill}`).toBeGreaterThanOrEqual(4.5);
-    });
-    await test.step("dark, reduced motion: a tab selected from the keyboard is legible on the first frame it is selected", async () => {
-      await page.evaluate(() => {
-        window.__navFrames = [];
-        const tab = document.getElementById("searchToggle");
-        const highlight = document.querySelector(".inspector-actions .nav-highlight");
-        const tick = () => {
-          window.__navFrames.push({ active: tab.classList.contains("screen-active"), ink: getComputedStyle(tab).color, fill: getComputedStyle(highlight).backgroundColor });
-          requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      });
-      await page.locator("#nearbyToggle").focus();
-      await page.keyboard.press("Tab"); // onto Search
-      await expect(page.locator("#searchToggle")).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
-      // The recorder keeps running from before the key press; wait for it to hold several frames with
-      // Search selected (waitForUiToSettle's calm-frame counter is never reset, so it can return at once).
-      await page.waitForFunction(() => window.__navFrames.filter((f) => f.active).length >= 5);
-      const frames = (await page.evaluate(() => window.__navFrames)).filter((f) => f.active);
-      expect(frames.length, "frames recorded while Search was the selected tab").toBeGreaterThan(2);
-      const worst = Math.min(...frames.map((f) => contrastOver(f.ink, f.fill)));
-      expect(worst, `selected tab ink vs fill on its worst frame (${JSON.stringify(frames.find((f) => contrastOver(f.ink, f.fill) === worst))})`).toBeGreaterThanOrEqual(4.5);
-    });
-    await test.step("the audit flags a nav highlight that is not under the selected tab (so it cannot vouch for text on the bar)", async () => {
-      await page.locator("#nearbyToggle").click();
-      await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
-      await waitForUiToSettle(page);
-      const before = await auditPageContrast(page, { theme: "dark" });
-      expect(before.failures.filter((l) => l.startsWith("nav highlight")), "aligned highlight").toEqual([]);
-      await page.evaluate(() => {
-        const nav = document.querySelector(".inspector-actions");
-        nav.querySelector(".nav-highlight").style.transition = "none";
-        nav.style.setProperty("--nav-highlight-x", "250px");
-      });
-      const after = await auditPageContrast(page, { theme: "dark" });
-      expect(after.failures.join("\n"), "a shifted highlight is reported").toContain("nav highlight not under the selected tab");
-    });
+    const after = await auditPageContrast(page, { theme: "dark" });
+    expect(after.failures.join("\n"), "a shifted highlight is reported").toContain("nav highlight not under the selected tab");
   });
 
-  async function expectUnselectedChipOutline(page) {
-    await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+  test("dark, reduced motion: a tab selected from the keyboard is legible on the first frame it is selected", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await prepare(page, "dark");
+    await setup(page);
     await waitForUiToSettle(page);
-    const look = await page.evaluate(() => {
-      const chip = document.querySelector('#inspectorBody .rail-chip[aria-pressed="false"]');
-      return { edge: getComputedStyle(chip).borderTopColor, band: getComputedStyle(document.querySelector("#inspectorBody .rail-peek")).backgroundColor };
+    await page.evaluate(() => {
+      window.__navFrames = [];
+      const tab = document.getElementById("searchToggle");
+      const highlight = document.querySelector(".inspector-actions .nav-highlight");
+      const tick = () => {
+        window.__navFrames.push({ active: tab.classList.contains("screen-active"), ink: getComputedStyle(tab).color, fill: getComputedStyle(highlight).backgroundColor });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
     });
-    expect(contrastOver(look.edge, look.band), `chip outline ${look.edge} on the band ${look.band}`).toBeGreaterThanOrEqual(3);
-  }
+    await page.locator("#nearbyToggle").focus();
+    await page.keyboard.press("Tab"); // onto Search
+    await expect(page.locator("#searchToggle")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
+    // The recorder keeps running from before the key press; wait for it to hold several frames with
+    // Search selected (waitForUiToSettle's calm-frame counter is never reset, so it can return at once).
+    await page.waitForFunction(() => window.__navFrames.filter((f) => f.active).length >= 5);
+    const frames = (await page.evaluate(() => window.__navFrames)).filter((f) => f.active);
+    expect(frames.length, "frames recorded while Search was the selected tab").toBeGreaterThan(2);
+    const worst = Math.min(...frames.map((f) => contrastOver(f.ink, f.fill)));
+    expect(worst, `selected tab ink vs fill on its worst frame (${JSON.stringify(frames.find((f) => contrastOver(f.ink, f.fill) === worst))})`).toBeGreaterThanOrEqual(4.5);
+  });
 
   test("dark, reduced motion: a tab held pressed is legible while the highlight is under it", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -285,6 +269,21 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       await page.goto("/nearby");
       await waitForUiToSettle(page);
     }
+  });
+
+  test("dark: the nav bar card keeps a solid hairline border", async ({ page }) => {
+    await prepare(page, "dark");
+    await setup(page);
+    await waitForUiToSettle(page);
+    const edge = (selector) => page.locator(selector).first().evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { colour: s.borderTopColor, width: s.borderTopWidth, style: s.borderTopStyle };
+    });
+    const panel = await edge("#inspector");
+    const nav = await edge(".inspector-actions");
+    expect(panel.style).toBe("solid");
+    expect(nav.style).toBe("solid");
+    expect(nav.width, "nav bar hairline width equals the panel's").toBe(panel.width);
   });
 
   test.describe("dark nav focus", () => {
@@ -369,100 +368,98 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
   /** The colour the element really sits on: its nearest opaque background (the page behind it is the dark panel). */
   const surfaceBehind = (locator) => locator.evaluate((el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0\)|transparent/.test(c)) return c; } return "rgb(28, 32, 37)"; });
 
-  test("dark: the How to identify card, closed and open, and its photo viewer meet contrast", async ({ page }) => {
+  test("dark: the closed card, its Explore link and its photo frames are legible and the photos keep their white print frame", async ({ page }) => {
     const guide = await openBeech(page);
-    await test.step("dark: the closed card, its Explore link and its photo frames are legible and the photos keep their white print frame", async () => {
-      await expectClean(page, ".tree-detail .tree-guide", "How to identify, closed", 4);
-      const look = await guide.evaluate((card) => {
-        const pill = card.querySelector(".tree-guide-toggle");
-        const photo = card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]');
-        return { card: getComputedStyle(card).backgroundColor, ink: getComputedStyle(pill).color, frame: getComputedStyle(photo).borderTopColor, shadow: getComputedStyle(photo).boxShadow };
-      });
-      expect(contrastOver(look.card, "rgb(255, 255, 255)"), `the card ${look.card} is a dark surface, not white`).toBeGreaterThanOrEqual(10);
-      expect(contrastOver(look.ink, look.card), `the Explore link's words ${look.ink} on the card ${look.card} (4.5:1)`).toBeGreaterThanOrEqual(4.5);
-      // The photos keep their white print frame in dark too (d4d73edc): a bright border round the photo, not a dark one.
-      expect(contrastOver(look.frame, "rgb(255, 255, 255)"), `the photo frame ${look.frame} stays the white print frame`).toBeLessThan(1.1);
-      expect(look.shadow, "the photos still cast a shadow").not.toBe("none");
+    await expectClean(page, ".tree-detail .tree-guide", "How to identify, closed", 4);
+    const look = await guide.evaluate((card) => {
+      const pill = card.querySelector(".tree-guide-toggle");
+      const photo = card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]');
+      return { card: getComputedStyle(card).backgroundColor, ink: getComputedStyle(pill).color, frame: getComputedStyle(photo).borderTopColor, shadow: getComputedStyle(photo).boxShadow };
     });
-    await test.step("dark: the open card with its pollard note and link, rows, links and Sources meets contrast, and its keyboard focus is visible (3:1)", async () => {
-      await guide.locator("> summary .tree-guide-toggle").click();
-      await expect(guide).toHaveJSProperty("open", true);
-      await expect(guide.locator(".tree-guide-form-note")).toContainText("Pollard: cut back to head height");
-      const link = guide.getByRole("link", { name: /pollards and coppards/ });
-      await expect(link).toBeVisible();
-      await expect(guide.getByText(/Forest notes adapted from this source/)).toBeVisible();
-      await expect.poll(() => guide.locator(".tree-guide-body img:visible").evaluateAll((imgs) => imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
-      await waitForUiToSettle(page);
-      await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Sources", 12); // the image credit lines are gone, so the card now has 14 judged text items (was 20+); 12 keeps the audit meaningful
-      // The pollards link specifically (the text that was 2:1): its ink on the card.
-      const linkInk = await link.evaluate((a) => getComputedStyle(a).color);
-      expect(contrastOver(linkInk, await surfaceBehind(link)), "the pollards link ink on the card").toBeGreaterThanOrEqual(4.5);
-      // The enlarge glyph on each row thumbnail is a non-text graphic (3:1): its colour against its translucent backing, composited over the card.
-      const enlarge = guide.locator(".tree-guide-row-btn .tree-guide-enlarge:visible");
-      expect(await enlarge.count(), "the open card shows an enlarge glyph on its photo thumbnails").toBeGreaterThan(0);
-      for (const glyph of await enlarge.all()) {
-        const { ink, backing } = await glyph.evaluate((el) => ({ ink: getComputedStyle(el).color, backing: getComputedStyle(el).backgroundColor }));
-        const card = await surfaceBehind(guide);
-        const [br, bg, bb, ba] = parseColour(backing), [cr, cg, cb] = parseColour(card);
-        const disc = `rgb(${br * ba + cr * (1 - ba)}, ${bg * ba + cg * (1 - ba)}, ${bb * ba + cb * (1 - ba)})`;
-        expect(contrastOver(ink, disc), `the enlarge glyph ${ink} on its backing ${backing} over the card ${card} (3:1)`).toBeGreaterThanOrEqual(3);
-      }
-      // Every control a keyboard can reach on the open card shows a ring of at least 3:1 on what it sits on.
-      const targets = {
-        "the Explore pill (the ring is drawn round it, on the card)": [guide.locator("> summary"), ".tree-guide-toggle", guide],
-        "a photo thumbnail": [rowBtn(guide, "bark"), null],
-        "the pollards link": [link, null],
-        "the Sources link": [guide.locator(".sources-block a.sources-row"), null],
-        "Find other trees": [guide.getByRole("link", { name: "Find other beech trees" }), null],
-        "the Woodland Trust link": [guide.locator(".tree-guide-links a").last(), null],
-      };
-      for (const [name, [target, ringSelector, surface]] of Object.entries(targets)) {
-        await target.focus();
-        await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies
-        const ringEl = ringSelector ? target.locator(ringSelector) : target;
-        const ring = await ringEl.evaluate((el) => { const s = getComputedStyle(el); return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), colour: s.outlineColor }; });
-        expect(ring.style, `${name}: a focus outline is drawn`).not.toBe("none");
-        expect(ring.width, `${name}: the ring is at least 2px`).toBeGreaterThanOrEqual(2);
-        expect(contrastOver(ring.colour, await surfaceBehind(surface || ringEl)), `${name}: focus ring ${ring.colour} on its surface`).toBeGreaterThanOrEqual(3);
-      }
-    });
-    // Closed again, so the viewer step opens the card itself.
+    expect(contrastOver(look.card, "rgb(255, 255, 255)"), `the card ${look.card} is a dark surface, not white`).toBeGreaterThanOrEqual(10);
+    expect(contrastOver(look.ink, look.card), `the Explore link's words ${look.ink} on the card ${look.card} (4.5:1)`).toBeGreaterThanOrEqual(4.5);
+    // The photos keep their white print frame in dark too (d4d73edc): a bright border round the photo, not a dark one.
+    expect(contrastOver(look.frame, "rgb(255, 255, 255)"), `the photo frame ${look.frame} stays the white print frame`).toBeLessThan(1.1);
+    expect(look.shadow, "the photos still cast a shadow").not.toBe("none");
+  });
+
+  test("dark: the open card with its pollard note and link, rows, links and Sources meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
+    const guide = await openBeech(page);
     await guide.locator("> summary .tree-guide-toggle").click();
-    await expect(guide).toHaveJSProperty("open", false);
-    await test.step("dark: the photo viewer, with its header, Close and See leaf buttons, meets contrast and has no white band", async () => {
-      await guide.locator("> summary .tree-guide-toggle").click();
-      await expect(guide).toHaveJSProperty("open", true);
-      await rowBtn(guide, "bark").click();
-      const viewer = page.locator(".tree-guide-viewer");
-      await expect(viewer).toBeVisible();
-      await expect(viewer.locator(".tree-guide-viewer-detail")).toBeVisible();
-      await expect.poll(() => viewer.locator("img:visible").evaluateAll((imgs) => imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
-      await waitForUiToSettle(page);
-      await expectClean(page, ".tree-guide-viewer", "photo viewer", 5); // the viewer no longer shows an image credit line, so it judges 6 text items (was 8+)
-      const look = await viewer.evaluate((dialog) => {
-        const css = (sel, prop) => getComputedStyle(dialog.querySelector(sel))[prop];
-        const other = [...dialog.querySelectorAll(".tree-guide-viewer-other")].find((b) => !b.hidden);
-        return { dialog: getComputedStyle(dialog).backgroundColor, head: css(".tree-guide-viewer-head", "backgroundColor"), closeFill: css(".tree-guide-viewer-close", "backgroundColor"), closeInk: css(".tree-guide-viewer-close", "color"), otherEdge: getComputedStyle(other).borderTopColor, otherFill: getComputedStyle(other).backgroundColor, title: css(".tree-guide-viewer-title", "color") };
-      });
-      expect(look.head, "the header band is the viewer's own surface, not a white strip").toBe(look.dialog);
-      expect(contrastOver(look.dialog, "rgb(255, 255, 255)"), `the viewer ${look.dialog} is a dark surface`).toBeGreaterThanOrEqual(10);
-      expect(contrastOver(look.title, look.head), "the title on the header").toBeGreaterThanOrEqual(4.5);
-      expect(contrastOver(look.closeFill, look.dialog), "Close stands out from the viewer (3:1)").toBeGreaterThanOrEqual(3);
-      expect(contrastOver(look.closeInk, look.closeFill), "Close's label on its fill").toBeGreaterThanOrEqual(4.5);
-      expect(contrastOver(look.otherEdge, look.otherFill), "See leaf's outline against the viewer (3:1)").toBeGreaterThanOrEqual(3);
-      // Keyboard focus on Close and on See leaf is visible against the viewer.
-      for (const target of [viewer.getByRole("button", { name: "Close" }), viewer.getByRole("button", { name: "See leaf" })]) {
-        await target.focus();
-        await page.keyboard.press("Shift");
-        const ring = await target.evaluate((el) => { const s = getComputedStyle(el); return { style: s.outlineStyle, colour: s.outlineColor }; });
-        expect(ring.style).not.toBe("none");
-        expect(contrastOver(ring.colour, look.dialog), `viewer focus ring ${ring.colour}`).toBeGreaterThanOrEqual(3);
-      }
-    });
+    await expect(guide).toHaveJSProperty("open", true);
+    await expect(guide.locator(".tree-guide-form-note")).toContainText("Pollard: cut back to head height");
+    const link = guide.getByRole("link", { name: /pollards and coppards/ });
+    await expect(link).toBeVisible();
+    await expect(guide.getByText(/Forest notes adapted from this source/)).toBeVisible();
+    await expect.poll(() => guide.locator(".tree-guide-body img:visible").evaluateAll((imgs) => imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await waitForUiToSettle(page);
+    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Sources", 12); // the image credit lines are gone, so the card now has 14 judged text items (was 20+); 12 keeps the audit meaningful
+    // The pollards link specifically (the text that was 2:1): its ink on the card.
+    const linkInk = await link.evaluate((a) => getComputedStyle(a).color);
+    expect(contrastOver(linkInk, await surfaceBehind(link)), "the pollards link ink on the card").toBeGreaterThanOrEqual(4.5);
+    // The enlarge glyph on each row thumbnail is a non-text graphic (3:1): its colour against its translucent backing, composited over the card.
+    const enlarge = guide.locator(".tree-guide-row-btn .tree-guide-enlarge:visible");
+    expect(await enlarge.count(), "the open card shows an enlarge glyph on its photo thumbnails").toBeGreaterThan(0);
+    for (const glyph of await enlarge.all()) {
+      const { ink, backing } = await glyph.evaluate((el) => ({ ink: getComputedStyle(el).color, backing: getComputedStyle(el).backgroundColor }));
+      const card = await surfaceBehind(guide);
+      const [br, bg, bb, ba] = parseColour(backing), [cr, cg, cb] = parseColour(card);
+      const disc = `rgb(${br * ba + cr * (1 - ba)}, ${bg * ba + cg * (1 - ba)}, ${bb * ba + cb * (1 - ba)})`;
+      expect(contrastOver(ink, disc), `the enlarge glyph ${ink} on its backing ${backing} over the card ${card} (3:1)`).toBeGreaterThanOrEqual(3);
+    }
+    // Every control a keyboard can reach on the open card shows a ring of at least 3:1 on what it sits on.
+    const targets = {
+      "the Explore pill (the ring is drawn round it, on the card)": [guide.locator("> summary"), ".tree-guide-toggle", guide],
+      "a photo thumbnail": [rowBtn(guide, "bark"), null],
+      "the pollards link": [link, null],
+      "the Sources link": [guide.locator(".sources-block a.sources-row"), null],
+      "Find other trees": [guide.getByRole("link", { name: "Find other beech trees" }), null],
+      "the Woodland Trust link": [guide.locator(".tree-guide-links a").last(), null],
+    };
+    for (const [name, [target, ringSelector, surface]] of Object.entries(targets)) {
+      await target.focus();
+      await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies
+      const ringEl = ringSelector ? target.locator(ringSelector) : target;
+      const ring = await ringEl.evaluate((el) => { const s = getComputedStyle(el); return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), colour: s.outlineColor }; });
+      expect(ring.style, `${name}: a focus outline is drawn`).not.toBe("none");
+      expect(ring.width, `${name}: the ring is at least 2px`).toBeGreaterThanOrEqual(2);
+      expect(contrastOver(ring.colour, await surfaceBehind(surface || ringEl)), `${name}: focus ring ${ring.colour} on its surface`).toBeGreaterThanOrEqual(3);
+    }
   });
 
   const rowBtn = (guide, kind) => guide.locator(`.tree-guide-row-btn[data-photo="${kind}"]`);
 
+  test("dark: the photo viewer, with its header, Close and See leaf buttons, meets contrast and has no white band", async ({ page }) => {
+    const guide = await openBeech(page);
+    await guide.locator("> summary .tree-guide-toggle").click();
+    await expect(guide).toHaveJSProperty("open", true);
+    await rowBtn(guide, "bark").click();
+    const viewer = page.locator(".tree-guide-viewer");
+    await expect(viewer).toBeVisible();
+    await expect(viewer.locator(".tree-guide-viewer-detail")).toBeVisible();
+    await expect.poll(() => viewer.locator("img:visible").evaluateAll((imgs) => imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await waitForUiToSettle(page);
+    await expectClean(page, ".tree-guide-viewer", "photo viewer", 5); // the viewer no longer shows an image credit line, so it judges 6 text items (was 8+)
+    const look = await viewer.evaluate((dialog) => {
+      const css = (sel, prop) => getComputedStyle(dialog.querySelector(sel))[prop];
+      const other = [...dialog.querySelectorAll(".tree-guide-viewer-other")].find((b) => !b.hidden);
+      return { dialog: getComputedStyle(dialog).backgroundColor, head: css(".tree-guide-viewer-head", "backgroundColor"), closeFill: css(".tree-guide-viewer-close", "backgroundColor"), closeInk: css(".tree-guide-viewer-close", "color"), otherEdge: getComputedStyle(other).borderTopColor, otherFill: getComputedStyle(other).backgroundColor, title: css(".tree-guide-viewer-title", "color") };
+    });
+    expect(look.head, "the header band is the viewer's own surface, not a white strip").toBe(look.dialog);
+    expect(contrastOver(look.dialog, "rgb(255, 255, 255)"), `the viewer ${look.dialog} is a dark surface`).toBeGreaterThanOrEqual(10);
+    expect(contrastOver(look.title, look.head), "the title on the header").toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.closeFill, look.dialog), "Close stands out from the viewer (3:1)").toBeGreaterThanOrEqual(3);
+    expect(contrastOver(look.closeInk, look.closeFill), "Close's label on its fill").toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.otherEdge, look.otherFill), "See leaf's outline against the viewer (3:1)").toBeGreaterThanOrEqual(3);
+    // Keyboard focus on Close and on See leaf is visible against the viewer.
+    for (const target of [viewer.getByRole("button", { name: "Close" }), viewer.getByRole("button", { name: "See leaf" })]) {
+      await target.focus();
+      await page.keyboard.press("Shift");
+      const ring = await target.evaluate((el) => { const s = getComputedStyle(el); return { style: s.outlineStyle, colour: s.outlineColor }; });
+      expect(ring.style).not.toBe("none");
+      expect(contrastOver(ring.colour, look.dialog), `viewer focus ring ${ring.colour}`).toBeGreaterThanOrEqual(3);
+    }
+  });
 });
 
 // The Nearby loading skeleton's fold chevron is a placeholder dot: in dark it must be a dark surface tint, not a pale dot on the dark panel.
@@ -676,32 +673,33 @@ test.describe("Map pin contrast", () => {
 
   const grounds = (page) => page.evaluate(() => [MAP_PALETTE_DARK.baseFrom, MAP_PALETTE_DARK.baseTo]);
 
-  test("dark: the map pins read on the ground and their glyphs on the head", async ({ page }) => {
+  for (const dpr of [1, 3]) {
+    test(`dark: the dimmed-white pin head reads against both ground stops (3:1) at the real pin size, dpr ${dpr}`, async ({ page }) => {
+      await prepare(page, "dark");
+      await setup(page);
+      for (const ground of await grounds(page)) {
+        const m = await measurePin(page, { dpr, ground, kind: "shape" });
+        test.info().annotations.push({ type: "head", description: `dpr ${dpr} ground ${ground} size ${m.size}: head ${m.head} vs ground ${m.ratio.toFixed(2)}` });
+        expect(m.head, "the head is the dimmed white").toEqual([207, 212, 218]);
+        expect(m.ratio, `head vs ground ${ground}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+  }
+
+  test("dark: the red station glyph, the generic-place dot and the emoji ink read on the head", async ({ page }) => {
     await prepare(page, "dark");
     await setup(page);
-    for (const dpr of [1, 3]) {
-      await test.step(`dark: the dimmed-white pin head reads against both ground stops (3:1) at the real pin size, dpr ${dpr}`, async () => {
-        for (const ground of await grounds(page)) {
-          const m = await measurePin(page, { dpr, ground, kind: "shape" });
-          test.info().annotations.push({ type: "head", description: `dpr ${dpr} ground ${ground} size ${m.size}: head ${m.head} vs ground ${m.ratio.toFixed(2)}` });
-          expect(m.head, "the head is the dimmed white").toEqual([207, 212, 218]);
-          expect(m.ratio, `head vs ground ${ground}`).toBeGreaterThanOrEqual(3);
-        }
-      });
-    }
-    await test.step("dark: the red station glyph, the generic-place dot and the emoji ink read on the head", async () => {
-      const [ground] = await grounds(page);
-      const station = await measurePin(page, { dpr: 3, ground, kind: "station" });
-      const rail = await measurePin(page, { dpr: 3, ground, kind: "rail" });
-      const dot = await measurePin(page, { dpr: 1, ground, kind: "dot" });
-      const ink = await measurePin(page, { dpr: 1, ground, kind: "ink" });
-      test.info().annotations.push({ type: "on-head", description: `underground ${station.ratio.toFixed(2)}, rail ${rail.ratio.toFixed(2)}, dot ${dot.ratio.toFixed(2)}, ink ${ink.ratio.toFixed(2)}` });
-      expect(station.head, "the station glyph sits on the dimmed head").toEqual([207, 212, 218]);
-      expect(station.ratio, "red Underground glyph vs head").toBeGreaterThanOrEqual(3);
-      expect(rail.head, "the National Rail glyph sits on the dimmed head").toEqual([207, 212, 218]);
-      expect(rail.ratio, "red National Rail glyph vs head").toBeGreaterThanOrEqual(3);
-      expect(dot.ratio, "dot vs head").toBeGreaterThanOrEqual(3);
-      expect(ink.ratio, "glyph ink vs head").toBeGreaterThanOrEqual(4.5);
-    });
+    const [ground] = await grounds(page);
+    const station = await measurePin(page, { dpr: 3, ground, kind: "station" });
+    const rail = await measurePin(page, { dpr: 3, ground, kind: "rail" });
+    const dot = await measurePin(page, { dpr: 1, ground, kind: "dot" });
+    const ink = await measurePin(page, { dpr: 1, ground, kind: "ink" });
+    test.info().annotations.push({ type: "on-head", description: `underground ${station.ratio.toFixed(2)}, rail ${rail.ratio.toFixed(2)}, dot ${dot.ratio.toFixed(2)}, ink ${ink.ratio.toFixed(2)}` });
+    expect(station.head, "the station glyph sits on the dimmed head").toEqual([207, 212, 218]);
+    expect(station.ratio, "red Underground glyph vs head").toBeGreaterThanOrEqual(3);
+    expect(rail.head, "the National Rail glyph sits on the dimmed head").toEqual([207, 212, 218]);
+    expect(rail.ratio, "red National Rail glyph vs head").toBeGreaterThanOrEqual(3);
+    expect(dot.ratio, "dot vs head").toBeGreaterThanOrEqual(3);
+    expect(ink.ratio, "glyph ink vs head").toBeGreaterThanOrEqual(4.5);
   });
 });

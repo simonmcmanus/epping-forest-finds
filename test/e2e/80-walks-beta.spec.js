@@ -237,6 +237,27 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
+  test("a reader who goes back to Nearby while a walk link's feature answer is unknown is not pulled to the walk", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
+    let answer;
+    const answered = new Promise((resolve) => { answer = resolve; });
+    await page.route("**/api/features**", async (route) => {
+      await answered;
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) });
+    });
+    await page.goto("/walks/save-the-forest");
+    await page.waitForFunction(() => routerBooting === false, null, { timeout: 30000 });
+    await page.locator("#nearbyToggle").click();
+    await expect(page).toHaveURL(/\/nearby$/);
+    answer();
+    await page.waitForFunction(() => communityFeaturesKnown());
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Save the forest");
+  });
+
   test("a /walks/<id> link on a first visit whose feature answer never arrives lands on Nearby instead of waiting for ever", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
