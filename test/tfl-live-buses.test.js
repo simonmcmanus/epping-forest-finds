@@ -145,15 +145,41 @@ test("a bus a long way from its stop is not parked at the one before: it moves f
   assert.ok(Math.abs(one.d - start - 60 * m.SPEED) < 0.01, `${one.d - start}`);
 });
 
-test("a bus is drawn as far back from the stop it is due at as it has still to go, and never before the start of its way", async () => {
+test("a bus is drawn as far back from the stop it is due at as it has still to go, and not at all from further than its way goes back", async () => {
   const { m, route, a, b, list } = await farStop();
   assert.equal(m.along(list(0)[0]), b.d);
   assert.ok(Math.abs(m.along(list(20)[0]) - (b.d - 20 * m.SPEED)) < 1e-9);
   const long = m.along(list(900)[0]);
   assert.ok(long < a.d, "further back than the stop before");
   assert.ok(Math.abs(long - (b.d - 900 * m.SPEED)) < 1e-9);
-  assert.equal(m.along(list(1e6)[0]), 0);
+  assert.deepEqual(list(1e6), []);
   assert.deepEqual(m.busTargets([{ id: "x", line: "999", stop: b.stop, seconds: 1 }, { id: "y", line: route.line, stop: "nowhere", seconds: 1 }]), []);
+});
+
+test("a bus too far from its stop for its route to show it is not drawn, rather than parked at the start of the route", async () => {
+  const { m, route, b } = await ride();
+  assert.ok(b.d < 1500 * m.SPEED, "a route that is short before this stop");
+  const fleet = new Map();
+  m.steer(fleet, m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds: 1500, way: route.way }]));
+  assert.equal(fleet.size, 0, `drawn at ${[...fleet.values()].map((bus) => bus.d)}`);
+});
+
+test("a bus a minute from its stop is drawn on its way there, and appears once it is near enough to be", async () => {
+  const { m, route, stop } = await (async () => {
+    const { ROUTES, SPEED } = await map();
+    for (const route of ROUTES) {
+      const stop = route.stops.find((s) => s.d > 60 * SPEED + 1);
+      if (stop) return { m: await map(), route, stop };
+    }
+    throw new Error("no route is long enough");
+  })();
+  const list = (seconds) => m.busTargets([{ id: "LX1", line: route.line, stop: stop.stop, seconds, way: route.way }]);
+  const fleet = new Map();
+  m.steer(fleet, list(stop.d / m.SPEED + 30));
+  assert.equal(fleet.size, 0);
+  m.steer(fleet, list(60));
+  const [one] = fleet.values();
+  assert.ok(Math.abs(one.d - (stop.d - 60 * m.SPEED)) < 1e-9 && one.d > 0, `${one.d}`);
 });
 
 test("between answers a bus creeps on smoothly, waits when it is ahead of itself, and fades once TfL drops it", async () => {
@@ -354,13 +380,13 @@ async function drawing(t) {
   return { m, fleet, frame, run, heard, lines };
 }
 
-// A stop with a clear stretch of drawn road after it.
+// A stop with a clear stretch of drawn road after it, and as much of its way before it.
 async function onward(seconds) {
   const m = await map();
   for (const route of m.ROUTES)
     for (const stop of route.stops) {
       const [p, q] = [m.where(route, stop.d), m.where(route, stop.d + seconds * m.SPEED)];
-      if (p && q && stop.d + seconds * m.SPEED < route.stops.at(-1).d && Math.hypot(q[0] - p[0], q[1] - p[1]) > 1.5) return { route, stop, p, q };
+      if (p && q && stop.d >= seconds * m.SPEED && stop.d + seconds * m.SPEED < route.stops.at(-1).d && Math.hypot(q[0] - p[0], q[1] - p[1]) > 1.5) return { route, stop, p, q };
     }
   throw new Error("no stretch of any route is long enough");
 }
