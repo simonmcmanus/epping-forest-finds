@@ -472,7 +472,12 @@ comes from below at Loughton. The line under Woodford's tab fills over the whole
 wait, and the one under Loughton's as the train rides. Pause holds the train:
 with the landmark that is on, or on its way. While it is paused a tab goes to its town
 at once. Another train that is ahead of it on its track turns back. A card
-taller than the screen has no second screen, and goes by the clock and the tabs.
+taller than the screen has no second screen, and goes by the clock, the tabs, the
+buttons and the keys. Each of its towns begins at the head of the card (`placeOf()`), however the
+reader comes to it: with a button or a key, by itself, from below or by the address.
+
+Once the walk has taken the place of Loughton's figures, the ring of a keyboard's focus that is
+at the town's heading is on what the walk asks, as on the walks card.
 
 The names and facts are in the card's own markup as a list, so that they are
 there without JavaScript, without the 3D and with reduced motion, as two rows

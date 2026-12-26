@@ -531,6 +531,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .town-faces { display: grid; }
   .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .town-faces > * { grid-area: 1 / 1; min-width: 0; margin: 0; transition: opacity var(--motion-slow) var(--ease-in-out); }
   .story-3d.story-js .story:not(.is-plain) :is(.is-out:not(.is-both) .town-faces > :first-child, .stop:not(.is-out, .is-both) .walk-out) { opacity: 0; }
+  /* the town's heading has gone out with its figures: what the walk asks has its place, and the ring of the keyboard's focus */
+  .story-3d.story-js .story:not(.is-plain) .is-out:not(.is-both) .town-faces > :has(h2:focus-visible) + .walk-out .walk-ask strong { border-radius: var(--space-1); outline: 3px solid var(--ink); outline-offset: 2px; }
   .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .walk-here { display: flex; }
   .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .walk-out .walk-ways { height: 100%; }
 }
