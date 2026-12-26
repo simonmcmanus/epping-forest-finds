@@ -1,0 +1,182 @@
+/* Signs over the land: a small card with an icon and how many places are there. */
+import * as T from 'three';
+import { over } from './walk-lines.js';
+
+const pictures = new Map();
+export const picture = (src) => {
+  if (!pictures.has(src)) {
+    const img = new Image();
+    img.src = src;
+    pictures.set(src, img.decode().then(() => img, () => null));
+  }
+  return pictures.get(src);
+};
+const gone = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+/* one takes in another, and stands in the middle of all that it counts */
+function join(a, b) {
+  a.x += ((b.x - a.x) * b.n) / (a.n + b.n);
+  a.y += ((b.y - a.y) * b.n) / (a.n + b.n);
+  a.n += b.n;
+  for (const k in b.by) a.by[k] = (a.by[k] || 0) + b.by[k];
+}
+const toNearest = (all, s) => join(all.reduce((a, b) => (gone(b, s) < gone(a, s) ? b : a)), s);
+const busiest = (a, b) => b.n - a.n;
+/* places, [x, y, how many, icon], near each other stand as one, the busiest first. What would be more than `most` signs is counted on those nearest to it */
+export function gather(points, R, most) {
+  const out = [];
+  for (const [x, y, n, icon] of [...points].sort((a, b) => b[2] - a[2])) {
+    const one = { x, y, n, by: { [icon]: n } };
+    const c = out.find((o) => gone(o, one) < R);
+    if (c) join(c, one);
+    else out.push(one);
+  }
+  /* they drift as they grow, so any that now touch are put together */
+  for (let i = 0; i < out.length; i++)
+    for (let j = out.length - 1; j > i; j--) if (gone(out[i], out[j]) <= R * 0.85) join(out[i], ...out.splice(j, 1));
+  out.sort(busiest);
+  while (out.length > most) toNearest(out, out.pop());
+  return out;
+}
+
+/* one that writes them all: each of its own would take longer than all the rest of laying the signs out */
+const digits = new Intl.NumberFormat('en-GB');
+const short = (n) => (n > 9999 ? `${Math.round(n / 1000)}k` : digits.format(n));
+/* How tall a sign's picture is, in its own pixels, and on the screen: [phone, wider]. Its card is in that from here to there over the end of its pointer, which is so wide to each side, and is
+   as wide as its icon and its writing, no character of which is wider than this */
+const TALL = 108;
+export const SIGNS = [40, 46];
+const CARD = [89, 21];
+const POINTER = 14;
+const [ICON, LETTER] = [92, 25];
+/* what is left between two of them on the screen */
+const GAP = 2;
+/* the card of a sign for so many, and its pointer, on the screen: `s` pixels to one of its own, and the end of its pointer at (x, y) */
+const shape = (n, s, x, y) => {
+  const half = ((ICON + LETTER * short(n).length) / 2) * s;
+  return [[x - half, y - CARD[0] * s, x + half, y - CARD[1] * s], [x - POINTER * s, y - CARD[1] * s, x + POINTER * s, y]];
+};
+/* one of the two lies over what the other says */
+const covers = ([a, p], [b, q], gap) => over(a, b, gap) || over(a, q, gap) || over(p, b, gap);
+/* do they all lie clear of one another in this view? `on`: where a place is on the screen */
+export const clear = (list, on, tall) => {
+  const all = list.map((o) => shape(o.n, tall / TALL, ...on(o.x, o.y)));
+  return all.every((a, i) => all.slice(0, i).every((b) => !covers(a, b, 0)));
+};
+/* The same signs, of one or more kinds as `gather` has them, where none lies over what another says once they are read. The busiest of the first kind choose first. One that would lie over
+   another steps aside, no further than it is tall, and one with no room so near is counted on the nearest of its kind. `under`: the place on the land that a point of the screen shows, or
+   null, and `room`: the clear part of the screen */
+export function spaced(kinds, { on, under, room }, tall) {
+  const s = tall / TALL;
+  const at = (o, x, y) => ({ ...o, x, y, shape: shape(o.n, s, x, y) });
+  /* over the land's top there is only the edge of the screen */
+  const inside = ([[l, t, r], [, , , b]]) => t >= GAP && l >= room[0] && r <= room[2] && b <= room[3];
+  function aside(o, put) {
+    const own = at(o, ...on(o.x, o.y));
+    const [[l, t, r, b]] = own.shape;
+    const near = put.filter(({ shape: [q] }) => over(q, [l, t, r, b], tall * 1.3));
+    /* the places right beside each of those, over it and under it, and right under the edge of the screen */
+    const [xs, ys] = [[own.x], [own.y, GAP + own.y - t]];
+    for (const { x, y, shape: [q] } of near)
+      for (const k of [-1, 1]) {
+        xs.push(x + k * ((q[2] - q[0] + r - l) / 2 + GAP + 0.01));
+        for (const d of [b - t, own.y - t]) ys.push(y + k * (d + GAP + 0.01));
+      }
+    const free = (v) => near.every((o) => !covers(v.shape, o.shape, GAP));
+    if (t >= GAP && free(own)) return { ...own, land: [o.x, o.y] };
+    const spots = xs.flatMap((x) => ys.map((y) => [Math.hypot(x - own.x, y - own.y), x, y])).filter(([far]) => far <= tall);
+    for (const [, x, y] of spots.sort((a, b) => a[0] - b[0])) {
+      const v = at(o, x, y);
+      const land = inside(v.shape) && free(v) && under(x, y);
+      if (land) return { ...v, land };
+    }
+    return null;
+  }
+  for (;;) {
+    const put = [];
+    const out = [];
+    for (const kind of kinds)
+      for (const o of kind.sort(busiest)) {
+        const v = aside(o, put);
+        if (v) put.push(v);
+        else out.push([kind, o]);
+      }
+    /* the last of its kind has nothing to be counted on, and is left out */
+    let fewer = false;
+    for (const [kind, o] of out)
+      if (kind.length > 1) {
+        toNearest(kind, ...kind.splice(kind.indexOf(o), 1));
+        fewer = true;
+      }
+    if (!fewer) return put.map(({ land: [x, y], n, by }) => ({ x, y, n, icon: Object.keys(by).sort((a, b) => by[b] - by[a])[0] }));
+  }
+}
+
+const FONT = '700 40px "Roboto Slab", serif';
+/* the card and its writing, by day and by night */
+export const LOOK = [['#fffdf7', '#1b3a2a'], ['#22312b', '#f1f4e8']];
+function card(img, text, night) {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  g.font = FONT;
+  const w = Math.ceil(g.measureText(text).width) + (img ? ICON : 44);
+  Object.assign(c, { width: w + 16, height: TALL });
+  g.shadowColor = 'rgba(20,30,15,.45)';
+  g.shadowBlur = 8;
+  g.shadowOffsetY = 3;
+  g.fillStyle = LOOK[night][0];
+  g.beginPath();
+  g.roundRect(8, 6, w, 68, 22);
+  g.moveTo(8 + w / 2 - 14, 72);
+  g.lineTo(8 + w / 2, 94);
+  g.lineTo(8 + w / 2 + 14, 72);
+  g.fill();
+  g.shadowColor = 'transparent';
+  if (img) g.drawImage(img, 18, 12, 56, 56);
+  g.fillStyle = LOOK[night][1];
+  g.font = FONT;
+  g.textBaseline = 'middle';
+  g.fillText(text, 8 + (img ? 72 : 22), 42);
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return { t, w: c.width, h: c.height };
+}
+/* Cards that keep their size on the screen; `tall` is how high each stands, `parent` what it stands on. They come up one after another, and each is painted
+   as it does, or all of them would be in one frame */
+export async function signs(list, parent, tall, night) {
+  await document.fonts?.load(FONT).catch(() => {});
+  const images = await Promise.all(list.map((s) => (s.icon ? picture(s.icon) : null)));
+  const made = list.map((s, i) => ({ s, i, late: i * 0.028, o: null }));
+  function paint(it) {
+    const { s, i } = it;
+    const { t, w, h } = card(images[i], short(s.n), night);
+    const o = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false }));
+    o.center.set(0.5, 0.12);
+    o.renderOrder = 30 + (list.length - i);
+    o.position.set(s.x, tall, s.y);
+    parent(s).add(o);
+    return Object.assign(it, { o, w, h });
+  }
+  return {
+    /* `px`: what one of the card's own pixels takes. True while they are still coming */
+    step(age, on, px) {
+      for (const it of made) {
+        const q = Math.min(1, Math.max(0, (age - it.late) / 0.42)) - 1;
+        const k = on * (1 + 2.7 * q * q * q + 1.7 * q * q) * px;
+        if (!it.o && !(k > 0)) continue;
+        const { o, w, h } = it.o ? it : paint(it);
+        o.visible = k > 0;
+        o.scale.set(w * k, h * k, 1);
+      }
+      return age < made.length * 0.028 + 0.5;
+    },
+    objects: () => made.flatMap(({ o }) => o || []),
+    drop() {
+      for (const { o } of made) {
+        if (!o) continue;
+        o.removeFromParent();
+        o.material.map.dispose();
+        o.material.dispose();
+      }
+    },
+  };
+}

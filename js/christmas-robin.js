@@ -171,8 +171,8 @@ function christmasRobinFollow() {
   const { button, panel, shift } = christmasRobin;
   button.style.setProperty("--robin-top", `${panel.offsetTop}px`);
   button.style.setProperty("--robin-right", `${panel.offsetLeft + panel.offsetWidth - shift}px`);
-  // No room above a full-height sheet.
-  button.classList.toggle("is-crowded", panel.offsetTop < button.offsetHeight && !christmasRobinSheetComingDown(button, panel));
+  // Under a full-height sheet's edge, where there is no room over it (the CSS keeps him below the top of the screen).
+  button.classList.toggle("is-over", button.offsetTop + button.offsetHeight > panel.offsetTop);
 }
 
 // Where he stands on the map, in its CSS pixels, as he was last placed: { x, y, w, h }, or null while he is not out.
@@ -418,7 +418,8 @@ function christmasRobinVisit() {
   const title = panel.querySelector("#inspectorTitle");
   const end = title && christmasRobinMayVisit(christmasRobin) && !christmasRobinSheetComingDown(button, panel)
     ? christmasRobinTitleEnd(title) : null;
-  const under = end && document.elementFromPoint(end.right - 3, end.y);
+  // The grip's grab area reaches over the title of a panel down to one line.
+  const under = end && document.elementsFromPoint(end.right - 3, end.y).find((node) => !node.matches(".inspector-drag-handle"));
   // The bird lands to the right of the last letter, so it needs that much of the panel there.
   const flight = button.querySelector(".christmas-robin-flight").getBoundingClientRect();
   const left = end && end.right - CHRISTMAS_ROBIN_PECK_TIP.x - 3;

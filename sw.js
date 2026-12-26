@@ -104,6 +104,7 @@ const APP_SHELL = [
   "./js/tfl-sample-arrivals.js",
   "./js/town-trains.js",
   "./js/places-map.js",
+  "./js/places-map-sway.js",
   "./js/town-entrance.js",
   "./js/walk-confetti.js",
   "./js/walk-recording.js",
@@ -835,12 +836,37 @@ async function missingFromCache(cache, urls) {
   return missing;
 }
 
+const savingData = () => Boolean(self.navigator && self.navigator.connection && self.navigator.connection.saveData);
+
+// The 3D Places map's pictures and town files that this device has are asked about as a release installs: its code reads
+// numbers out of them, and the background sync replaces them only one at a time, after it has started. Unchanged ones cost
+// a conditional request each; with no signal the old ones stay.
+async function refreshPlacesFiles() {
+  if (savingData() || !self.registration || !self.registration.active) return;
+  const cache = await caches.open(DATA_CACHE_NAME);
+  const kept = (await cache.keys()).filter((request) => new URL(request.url).pathname.includes("/data/places-map/"));
+  await Promise.all(kept.map(async (request) => {
+    const response = await fetch(request.url, { headers: conditionalHeaders(await cache.match(request)) });
+    const type = response.headers.get("content-type") || "";
+    if (response.ok && !response.redirected && !/^text\/html/i.test(type)) await cache.put(request.url, response);
+  }).map((asked) => asked.catch(() => {})));
+}
+
+// The 3D map's engine asked for by a page of an older release than this one, with no copy kept: the server has only the
+// newest, which that page cannot run and which would be kept under the old address.
+function olderOptionalCode(url) {
+  const asked = /^v(\d+)$/.exec(url.searchParams.get("v") || "");
+  const own = /v(\d+)$/.exec(APP_CACHE_VERSION);
+  return Boolean(asked && own && Number(asked[1]) < Number(own[1])) && OPTIONAL_CODE.some((file) => url.pathname.endsWith(file.slice(1)));
+}
+
 // The optional files an earlier release on this device had saved and this one has not: this release's address for each,
 // with the old copy, read out of the old cache because that may be deleted before the download is done.
 async function wantedOptionalCode() {
   const cache = await caches.open(APP_CACHE_NAME);
   const earlier = (await caches.keys()).filter((name) => name !== APP_CACHE_NAME && /^forest-finds-app-/.test(name));
   const wanted = [];
+  if (savingData()) return wanted;
   for (const file of OPTIONAL_CODE) {
     const url = withRelease(file);
     if (await cache.match(url)) continue;
@@ -983,7 +1009,7 @@ self.addEventListener("install", (event) => {
   // Then the optional code. The old release is still serving the page, so waiting holds nothing up, and it keeps this
   // worker running until the download is done. One that fails or stalls does not fail the install.
   event.waitUntil(Promise.all([appReady, dataReady]).then(() => Promise.race([
-    wantedOptionalCode().then(keepOptionalCode).catch(() => {}),
+    Promise.all([wantedOptionalCode().then(keepOptionalCode).catch(() => {}), refreshPlacesFiles().catch(() => {})]),
     new Promise((resolve) => setTimeout(resolve, OPTIONAL_CODE_WAIT_MS)),
   ])));
 });
@@ -1441,6 +1467,8 @@ self.addEventListener("fetch", (event) => {
       const cached = (await cache.match(event.request))
         || (cacheName === APP_CACHE_NAME ? await otherReleaseMatch(event.request, requestUrl) : undefined);
       if (cached) return cached;
+      // The page shows the 2D map.
+      if (cacheName === APP_CACHE_NAME && olderOptionalCode(requestUrl)) return Response.error();
       return fetch(event.request).then((response) => {
         // A failed response goes to the page as it is but is never stored as the file's body.
         // An icon is only kept when it really is an image: a 200 HTML error page cached under a .png

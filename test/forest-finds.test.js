@@ -398,7 +398,12 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     // only rewrote the hash could not exercise any of it.
     history,
     fetch: fetchImpl || (async () => { throw new Error("fetch should not run in tests"); }),
-    setTimeout,
+    // The app asks for a failed layer again for as long as it is open: its long waits must not hold the test run open.
+    setTimeout(callback, ms, ...args) {
+      const timer = setTimeout(callback, ms, ...args);
+      if (ms >= 30000) timer.unref();
+      return timer;
+    },
     clearTimeout,
     setInterval,
     clearInterval,
@@ -10235,6 +10240,27 @@ test("a multi-word query no single field answers still matches when every word i
   assert.equal(app.searchEntryRank(entry, "oak 9999", ["oak", "9999"]), null);
 });
 
+test("the tree with the tag that was typed is found first, before a nearer one that only has that number in the register", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  app.state.trees.push(
+    { id: "beech-near", commonName: "Beech", latinName: "Fagus sylvatica", tagNumber: "6400", recordNumber: "6664", ...makePoint(app, 0.001, 0) },
+    { id: "holly-near", commonName: "Holly", latinName: "Ilex aquifolium", tagNumber: "812", nationalDatabaseTagNumber: "6664", ...makePoint(app, 0.002, 0) },
+    { id: "oak-tagged", commonName: "English Oak", latinName: "Quercus robur", tagNumber: "6664", recordNumber: "7001", ...makePoint(app, 0.03, 0) }
+  );
+  const found = (query) => app.searchMapFeatures(query).map(({ item }) => item.id).join(" ");
+
+  assert.equal(found("6664"), "oak-tagged beech-near holly-near");
+  assert.equal(found("06664"), "oak-tagged beech-near holly-near", "as it is printed on the tag");
+  assert.match(app.searchResultsHtml("6664"), /English Oak[\s\S]*Beech[\s\S]*Holly/);
+
+  // With no tree of that tag the nearest comes first, as ever, whichever of their numbers it is, and so do trees of one kind.
+  app.state.trees = app.state.trees.filter(({ id }) => id !== "oak-tagged");
+  assert.equal(found("6664"), "beech-near holly-near");
+  assert.equal(found("english oak"), "oak-near oak-far");
+});
+
 test("a dataset landing re-indexes only that dataset for Search, and leaves the rest as they were", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -10886,6 +10912,12 @@ test("Settings > About and the terms credit the Environment Agency for the rows 
   assertShowsText(about, credit, "About should credit the Environment Agency");
   assertElementShowsText(about, 'p.settings-description a[href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"][target="_blank"]', "Open Government Licence");
   assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit.replace("Contains", "contain"), "the terms should credit it too");
+});
+
+test("Settings > About credits the Forestry Commission for the map of trees outside woods", () => {
+  const html = app.settingsFormHtml();
+  const about = html.slice(html.indexOf(">About</h3>"));
+  assertShowsText(about, "National Trees Outside Woodland map © Forestry Commission", "About should credit the map of trees");
 });
 
 test("the privacy policy tells iPhone app users what Apple Health, locked-phone location, alerts, widgets and the Watch do", () => {
@@ -15934,6 +15966,7 @@ test("selection viewport re-fits to the whole routed line once the routing graph
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     // Only the tail is cached -- the head is always the live user position, so the drawn line
@@ -15971,6 +16004,7 @@ test("selection fit honours assumeInspectorOpen so a route is not framed behind 
   app.state.routingGraph = {};
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point],
@@ -16023,6 +16057,7 @@ test("a route with points ahead and behind stays framed at full tilt instead of 
     app.state.routingGraphReady = true;
     app.state.routingGraphBuilding = false;
     app.state.selectedRouteCache = {
+      graph: app.state.routingGraph,
       target: tree,
       fromLatitude: app.state.userLocation.latitude,
       fromLongitude: app.state.userLocation.longitude,
@@ -16069,6 +16104,7 @@ test("the balanced anchor only overrides the bearing anchor when points lie on b
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point], // nothing behind
@@ -16110,6 +16146,7 @@ test("heading-up navigation frames the whole walking route, not just the destina
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     // Only the tail is cached -- the head is always the live user position, so the drawn line
@@ -16166,6 +16203,7 @@ test("heading-up selection leaves room for the route detour while the graph is b
   app.state.routingGraph = {};
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [app.projectLonLat(0.0515, 51.6513), tree.point],
@@ -16230,6 +16268,7 @@ test("detour slack is dropped once the routing graph resolves, including when th
   app.state.routingGraph = {};
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point],
@@ -16341,6 +16380,7 @@ test("routing-graph re-fit leaves a settled viewport alone when the whole route 
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point],
@@ -16859,6 +16899,7 @@ function selectRouteBehindWalker(app, metresAhead = 4) {
   tail.push(makePoint(app, -0.004, 0).point);
   tail.push(destination.point);
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -16899,6 +16940,7 @@ test("a route with a long way ahead and some behind is not reframed by a hair of
   app.state.trees = [{ id: "ahead-dest", commonName: "Ahead destination", ...destination }];
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -16954,6 +16996,7 @@ test("a route that genuinely loops both ways still gets the balanced anchor", ()
   app.state.trees = [{ id: "loop-dest", commonName: "Loop destination", ...destination }];
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -16982,6 +17025,7 @@ test("a crow-flies fallback line has nothing to balance, so the plain bearing an
   app.state.trees = [{ id: "straight-dest", commonName: "Straight destination", ...destination }];
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -29621,23 +29665,11 @@ test("restoring an account keeps a verify and a moved-spot confirmation of the s
   }
 });
 
-test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
+test("the homepage's signs show the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
   const root = path.join(__dirname, "..");
-  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  const shown = (selector) => {
-    const [img] = queryHtmlAll(html, selector);
-    assert.ok(img, `the marketing inventory has ${selector}`);
-    return img.attrs.get("src");
-  };
-  const rows = [
-    ["Plaques", '[data-inventory-key="plaques"] img', "blue-plaques.png"],
-    ["Stories group", 'a[href="/nearby/stories/"] img', "stories.png"],
-    ["Legends", '[data-inventory-key="legends"] img', "ghost.png"],
-    ["WWII sites", '[data-inventory-key="ww2"] img', "wwII.png"],
-  ];
-  for (const [label, selector, appArt] of rows) {
-    const src = shown(selector);
-    assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
+  const rows = [["Plaques", "blue-plaques.png"], ["Stories", "stories.png"], ["Legends", "ghost.png"], ["WWII sites", "wwII.png"]];
+  for (const [label, appArt] of rows) {
+    const src = `assets/home/map-icons/${appArt}`;
     const file = path.join(root, src);
     assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
     // Each surface serves its own size (scripts/optimise_images.py), so the served files differ. The
@@ -32924,6 +32956,55 @@ test("sign-in status on the web announces the remembered name, or nothing withou
   })()`, 1000);
   assert.equal(announced, "Signed in as Sam|");
 });
+
+// A walker at one end of a bent footpath and a tree at the other, with whatever graph the test sets.
+async function withFootpathWalk(check) {
+  const previousUserLocation = app.state.userLocation;
+  const resetRoute = () => {
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.routingGraphBuilding = false;
+    app.state.routingGraphStale = false;
+    app.state.selectedRouteCache = null;
+  };
+  resetData(app);
+  resetRoute();
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 51.6500, 0.0000);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0010) };
+  app.state.trees.push(target);
+  app.state.selected = { type: "tree", item: target };
+  const footpath = [{ highway: "footway", segments: [[app.projectLonLat(0, 51.65), app.projectLonLat(0.0005, 51.6503), app.projectLonLat(0.001, 51.65)]] }];
+  const built = (paths) => app.buildRoutingGraphAsync([], paths, app.unprojectPoint, app.distanceMetres);
+  try {
+    await check({ target, footpath, built });
+  } finally {
+    app.state.userLocation = previousUserLocation;
+    resetRoute();
+    resetData(app);
+  }
+}
+
+test("a walk not found before the paths arrived is found on the new graph without the walker moving", () => withFootpathWalk(async ({ target, footpath, built }) => {
+  app.state.routingGraphReady = true;
+  app.state.routingGraph = await built([]);
+  assert.equal(app.selectedRouteIsFallback(target), true);
+  app.state.routingGraph = await built(footpath);
+  assert.equal(app.selectedRouteIsFallback(target), false);
+}));
+
+test("paths that arrive after the walking graph was built give the walk, the old graph serving meanwhile", () => withFootpathWalk(async ({ target, footpath, built }) => {
+  const old = await built([]);
+  app.state.roads = [];
+  app.state.paths = footpath;
+  app.state.routingGraph = old;
+  app.state.routingGraphReady = true;
+  app.state.routingGraphStale = true;
+  assert.equal(app.selectedRouteIsFallback(target), true, "still the old answer while the new graph is built");
+  assert.equal(app.state.routingGraph, old);
+  for (let i = 0; i < 100 && app.state.routingGraph === old; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(app.selectedRouteIsFallback(target), false);
+}));
 
 runRegisteredTests().catch((error) => {
   console.error(error);

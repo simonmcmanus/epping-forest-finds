@@ -42,7 +42,7 @@ const { townCategories, townCategoryLinks } = require("./lib/town-categories.js"
 const { sectionTabsMarkup } = require("../js/section-tabs.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup, FOREST_TOP_LEVEL_TITLE,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, fitCrumbPill, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup, FOREST_TOP_LEVEL_TITLE,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -95,11 +95,15 @@ const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h1 id="inspectorTitle">Epping Forest Finds</h1>';
 const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section panel-header">';
-// The header that carries a back chip. A short title can sit beside the chip ("inline"), a long one goes below it ("stacked").
-// The static page has no script to measure the real line, so it always starts "stacked", which never overlaps the chip;
-// js/inspector.js fitTownCrumb measures once the app boots and may switch to "inline".
-function crumbSection() {
-  return APP_INSPECTOR_TITLE_SECTION.replace(">", ` data-crumb="stacked">`);
+// The header that carries a back pill. Without script the pill has a row of its own ("stacked"), which never covers the title. With it the
+// page measures the title as soon as the header is parsed, so before it is painted, by the app's own function (js/towns.js fitCrumbPill), and
+// again once the fonts are there: a short title has the pill beside it from the start, and nothing moves when the app takes over. It watches
+// from the head, behind the stylesheets: a script in the panel itself would have the browser paint the header without what is under it.
+// Until then the pill is not shown (html.crumb-unmeasured, css/inspector.css): the browser may paint before the title has been read.
+const CRUMB_FIT_SCRIPT = `<script>{const root=document.documentElement;root.classList.add("crumb-unmeasured");const fit=()=>(${fitCrumbPill})(document.querySelector(".panel-header")),parsed=new MutationObserver(()=>{if(!document.getElementById("inspectorBody"))return;parsed.disconnect();root.classList.remove("crumb-unmeasured");fit();if(document.fonts)document.fonts.ready.then(fit)});parsed.observe(document.documentElement,{childList:true,subtree:true})}</script>`;
+function withCrumb(html, crumb) {
+  const header = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${APP_INSPECTOR_TITLE_SECTION.replace(">", ` data-crumb="stacked">`)}${crumb}`, "inspector title section");
+  return replaceOnce(header, "</head>", `  ${CRUMB_FIT_SCRIPT}\n</head>`, "</head>");
 }
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 
@@ -840,6 +844,19 @@ function townCategoryEntries(town, category, towns, places, rules) {
     .sort((a, b) => a.metres - b.metres || townPlaceName(a.place).localeCompare(townPlaceName(b.place)));
 }
 
+/**
+ * The header of a town's page and of its Nearby tab as the live app draws it (js/town-sheet.js townSheetIconHtml / townSheetTitleHtml,
+ * js/inspector.js): the town's own icon, its name set like the live name button (a plain span here, with no script to open the picker), the
+ * town's one-line tagline and the back pill to the whole forest. `before` is what the heading says before the name to who does not see it.
+ */
+function townSheetHeader(html, town, rules, before = "") {
+  let page = inspectorHeadingHtml(html, rules, town.name, "", town.name, townSheetLineMarkup(town, escapeHtml));
+  page = replaceOnce(page, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
+  page = replaceOnce(page, `<h1 id="inspectorTitle">${escapeHtml(town.name)}</h1>`, `<h1 id="inspectorTitle">${before ? `<span class="sr-only">${escapeHtml(before)} </span>` : ""}<span class="town-sheet-name">${escapeHtml(town.name)}</span></h1>`, "town sheet name");
+  page = replaceOnce(page, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
+  return withCrumb(page, forestCrumbMarkup());
+}
+
 /** One town category page. `context` is { town, category, links, entries, rules, businessesById }. */
 function renderTownCategoryPage(appHtml, context) {
   const { town, category, links, entries, rules, businessesById = new Map(), nearby = false, totalCount = null } = context;
@@ -884,8 +901,9 @@ function renderTownCategoryPage(appHtml, context) {
   const cappedNote = count > entries.length
     ? `<p class="nearby-category-capped">Showing the nearest ${entries.length} of ${count} places. <a href="/places/${escapeHtml(town.slug)}/">See ${escapeHtml(town.name)} by category</a>, or open the app for the full list.</p>`
     : "";
-  const seoContent = townTabsHtml(town) + rail + cappedNote +
-    `<section class="nearby-category-results" aria-label="${escapeHtml(townCategoryResultsHeading(category))}">${nearestListHtml(cards)}</section>`;
+  // The note is behind the list, where a reader comes to its end: the live list, which is whole, begins right under the rail too.
+  const seoContent = townTabsHtml(town) + rail +
+    `<section class="nearby-category-results" aria-label="${escapeHtml(townCategoryResultsHeading(category))}">${nearestListHtml(cards)}</section>${cappedNote}`;
 
   let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -897,12 +915,16 @@ function renderTownCategoryPage(appHtml, context) {
   // With no card open the booted rail starts folded to its slim bar unless the reader unfolded it, as on bare /nearby.
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
-  if (!nearby) html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon title-sign"), "town category header icon");
-  // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection()}${townCrumbHtml(town, rules)}`, "inspector title section");
+  if (nearby) html = townSheetHeader(html, town, rules, "Places in");
+  else {
+    html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
+    html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon title-sign"), "town category header icon");
+    // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
+    html = withCrumb(html, townCrumbHtml(town, rules));
+  }
   html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
-  return titleAsH1(html);
+  // The Nearby page is a tab of the town page, so the app keeps it as it does the town page itself, not behind placeholders.
+  return titleAsH1(nearby ? markServerRenderedTown(html, town) : html);
 }
 
 /**
@@ -1061,16 +1083,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  // The line under the name is the live town sheet's: the town's one-line tagline (the way out to the towns map is at the foot of the About tab).
-  html = inspectorHeadingHtml(html, rules, heading, "", heading, townSheetLineMarkup(town, escapeHtml));
-  // ...and the town sheet's header as the live app draws it (js/town-sheet.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
-  // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's
-  // class, so the header is the same height before and after boot.
-  html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
-  html = replaceOnce(html, `<h1 id="inspectorTitle">${escapeHtml(heading)}</h1>`, `<h1 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h1>`, "town sheet name");
-  html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
-  // The town page's back pill to the whole forest, in the header's top-right corner as the live app draws it (syncTownCrumb).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection()}${forestCrumbMarkup()}`, "town page forest crumb");
+  html = townSheetHeader(html, town, rules);
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
   return titleAsH1(markServerRenderedTown(html, town));
 }

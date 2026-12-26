@@ -56,6 +56,9 @@ function routingNodeKey(point) {
   return point.x.toFixed(ROUTING_NODE_PRECISION) + "," + point.y.toFixed(ROUTING_NODE_PRECISION);
 }
 
+// The app works its network out so many points at a time and lets the page draw in between: all of it at once holds a phone up for 150 ms.
+const ROUTING_PIECE = 6000;
+
 // Flood-fills `adjacency` to find every node's connected component, via a plain iterative
 // stack (not recursion -- the biggest component here is 160k+ nodes deep) since OSM road/path
 // data is never one single connected graph: small fenced-off fragments, mapped-but-unlinked
@@ -66,9 +69,15 @@ function routingNodeKey(point) {
 // component two orders of magnitude smaller, so "largest" reliably means "the real, walkable
 // network" rather than a coin flip between comparably-sized regions.
 function computeRoutingComponents(adjacency) {
+  return routingComponentsInPieces(adjacency, Infinity).next().value;
+}
+
+// The same as a generator that stops after every `piece` nodes.
+function* routingComponentsInPieces(adjacency, piece) {
   const n = adjacency.length;
   const componentId = new Int32Array(n).fill(-1);
   const componentSizes = [];
+  let looked = 0;
   for (let start = 0; start < n; start += 1) {
     if (componentId[start] !== -1) continue;
     const id = componentSizes.length;
@@ -84,6 +93,8 @@ function computeRoutingComponents(adjacency) {
           stack.push(edge.to);
         }
       }
+      looked += 1;
+      if (looked % piece === 0) yield;
     }
     componentSizes.push(size);
   }
@@ -92,6 +103,15 @@ function computeRoutingComponents(adjacency) {
     if (componentSizes[i] > componentSizes[largestComponentId]) largestComponentId = i;
   }
   return { componentId, componentSizes, largestComponentId };
+}
+
+async function inPieces(work, pause) {
+  let step = work.next();
+  while (!step.done) {
+    await pause();
+    step = work.next();
+  }
+  return step.value;
 }
 
 // Shared graph-accumulation state used by both buildRoutingGraph (synchronous, for tests and
@@ -149,8 +169,10 @@ function createRoutingGraphBuilder(toLatLon, distanceMetresFn) {
       }
     },
     build() {
-      const { componentId, componentSizes, largestComponentId } = computeRoutingComponents(adjacency);
-      return { nodes, adjacency, componentId, componentSizes, largestComponentId };
+      return { nodes, adjacency, ...computeRoutingComponents(adjacency) };
+    },
+    async buildInPieces(pause) {
+      return { nodes, adjacency, ...await inPieces(routingComponentsInPieces(adjacency, ROUTING_PIECE), pause) };
     },
   };
 }
@@ -185,10 +207,11 @@ function buildRoutingGraphAsync(roadFeatures, pathFeatures, toLatLon, distanceMe
       builder.addFeatures(allFeatures.slice(i, i + batchSize));
       if (i + batchSize < allFeatures.length) await yieldToMainThread();
     }
-    const graph = builder.build();
+    await yieldToMainThread();
+    const graph = await builder.buildInPieces(yieldToMainThread);
     await yieldToMainThread();
     // Made here, and not in the tap that asks for the first route.
-    routingEdgeCells(graph, graph.largestComponentId);
+    await inPieces(routingEdgeCellsInPieces(graph, graph.largestComponentId, ROUTING_PIECE), yieldToMainThread);
     return graph;
   }
 
@@ -365,13 +388,17 @@ function dijkstraPath(graph, startNode, endNode, priorityKey) {
 const ROUTING_EDGE_CELL = 0.003;
 const _routingEdgeCells = new WeakMap();
 function routingEdgeCells(graph, componentId) {
-  const { nodes, adjacency } = graph;
   const kept = _routingEdgeCells.get(graph);
-  if (kept && kept.nodes === nodes.length && kept.componentId === componentId) return kept.cells;
+  if (kept && kept.nodes === graph.nodes.length && kept.componentId === componentId) return kept.cells;
+  return routingEdgeCellsInPieces(graph, componentId, Infinity).next().value;
+}
+function* routingEdgeCellsInPieces(graph, componentId, piece) {
+  const { nodes, adjacency } = graph;
   const componentIds = componentId != null ? graph.componentId : null;
   const byPlace = new Map();
   let order = 0;
   for (let a = 0; a < nodes.length; a += 1) {
+    if (a && a % piece === 0) yield;
     if (componentIds && componentIds[a] !== componentId) continue;
     const pa = nodes[a];
     const place = Math.floor(pa.x / ROUTING_EDGE_CELL) * 1e6 + Math.floor(pa.y / ROUTING_EDGE_CELL);

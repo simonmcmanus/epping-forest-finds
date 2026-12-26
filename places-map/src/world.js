@@ -8,7 +8,7 @@ import PANES from '../data/panes.json';
 import { MARKS } from './monuments.js';
 import { banksOf } from './rivers.js';
 import { KINDS } from './constants.js';
-import { box, clamp, distLine, inPoly, xy } from './util.js';
+import { box, clamp, distLine, inPoly, insideOf, xy } from './util.js';
 
 const points = (flat) => {
   const p = [];
@@ -33,8 +33,9 @@ export function buildWorld() {
   for (const t of towns) t.beside = t.poly.map((_, k) => sides.get(side(t, k)).find((i) => i !== t.i) ?? -1);
   const stations = LAYOUT.stations.map(([n, x, y, central, t, dist]) => ({ n, p: [x, y], central: !!central, town: towns[t] || null, dist }));
   LAYOUT.towns.forEach((t, i) => (towns[i].station = stations[t.station]));
+  const holds = towns.map((t) => insideOf(t.poly));
   const townOf = (p) =>
-    towns.find((t) => p[0] >= t.box[0] && p[0] <= t.box[2] && p[1] >= t.box[1] && p[1] <= t.box[3] && inPoly(...p, t.poly));
+    towns.find((t, i) => p[0] >= t.box[0] && p[0] <= t.box[2] && p[1] >= t.box[1] && p[1] <= t.box[3] && holds[i](p[0], p[1]));
 
   const routes = LAYOUT.routes.map((r) => {
     const p = points(r.p);

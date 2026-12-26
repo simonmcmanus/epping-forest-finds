@@ -1114,6 +1114,29 @@ function cacheVersionLabel(keys) {
   };
 }
 
+// The 3D map's files of a first visit are asked for before there is a worker to keep them. When it takes over they are asked
+// for again, and it keeps them; the browser's own cache answers. The function returned does that.
+function placesFilesToKeep() {
+  if (typeof PerformanceObserver !== "function") return () => {};
+  const asked = new Set();
+  const note = (entries) => { for (const { name } of entries) if (/\/(js\/places-map-3d\.js|data\/places-map\/)/.test(name)) asked.add(name); };
+  const observer = new PerformanceObserver((list) => note(list.getEntries()));
+  observer.observe({ type: "resource", buffered: true });
+  return () => {
+    note(observer.takeRecords());
+    observer.disconnect();
+    for (const url of asked) fetch(url).catch(() => {});
+  };
+}
+
+// 3D view turned off: the copy of the engine goes, so that a release does not renew it (keepOptionalCode, sw.js).
+async function forgetKeptPlacesEngine() {
+  if (!("caches" in window)) return;
+  for (const name of await caches.keys()) {
+    if (/^forest-finds-(dev-)?app-/.test(name)) await (await caches.open(name)).delete("./js/places-map-3d.js", { ignoreSearch: true });
+  }
+}
+
 function setupPwa() {
   // Inside the native shell the app and its data are bundled files: a cache-first worker in front
   // of them would be a second, stale copy with an update prompt that has nothing to wait on.
@@ -1127,6 +1150,7 @@ function setupPwa() {
   }
   if (canUseServiceWorker && !isLocalDevelopmentHost()) {
     let _firstChange = !navigator.serviceWorker.controller;
+    const keepPlacesFiles = _firstChange ? placesFilesToKeep() : null;
 
     navigator.serviceWorker.addEventListener("message", (event) => {
       if (event.data?.type === "DATA_UPDATED") _markDataUpdateAvailable();
@@ -1134,7 +1158,7 @@ function setupPwa() {
     });
 
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (_firstChange) { _firstChange = false; return; }
+      if (_firstChange) { _firstChange = false; keepPlacesFiles(); return; }
       if (state.swPendingReload) { location.reload(); return; }
       // Our own quiet activation is expected; consume the marker. A controller that reports a
       // different release is still news (another tab can activate one inside the window).
@@ -1629,6 +1653,43 @@ function shakeInspectorSheet() {
   inspector.addEventListener("animationend", sheetShakeEndHandler);
 }
 
+// The Explore tab with the 3D map: the forest, from every screen. On the forest it stays, with the map back to all of it
+// and the list as a re-tap leaves it.
+function exploreForest() {
+  if (!townsPageMapShowing() || !isOverviewScreenActive()) {
+    navigateInApp("/places/");
+    return;
+  }
+  placesMap3d.map?.home({ whole: true });
+  nearbyRetap();
+}
+
+// To Nearby: the Explore tab without the 3D map, and the panel's own Nearby tab.
+function goToNearby() {
+  // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
+  if (leaveTownForNearby()) return;
+  // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
+  // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
+  // take the full return, which restores the saved filters and clears the view state.
+  // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
+  // tap leaves it, so it takes the full return rather than the refit.
+  // The /walks page is not plain Nearby: the tap takes the full return to the Nearby list.
+  if (els.nearbyToggle.classList.contains("screen-active") && !state.selected && !state.walksPage) {
+    if (!isNearbyCategoryLandingPath()) {
+      nearbyRetap();
+      return;
+    }
+    // A landing re-tap on the open sheet still takes the full return, but without the slide.
+    if (!els.inspector.classList.contains("minimized")) {
+      shakeInspectorSheet();
+      goToInitialView(true, { enterAnimated: false, closeCard: true });
+      return;
+    }
+  }
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
+  goToInitialView(true, { closeCard: true });
+}
+
 // The Nearby button on a town: forget the town and take the full return to /nearby. Returns whether it did.
 function leaveTownForNearby() {
   if (!state.townSlug && !townCategoryRoute(window.location.pathname) && !townWalksRoute(window.location.pathname)) return false;
@@ -1653,28 +1714,8 @@ function setupFilterPanelHandlers() {
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
-      // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
-      if (leaveTownForNearby()) return;
-      // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
-      // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
-      // take the full return, which restores the saved filters and clears the view state.
-      // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
-      // tap leaves it, so it takes the full return rather than the refit.
-      // The /walks page is not plain Nearby: the tap takes the full return to the Nearby list.
-      if (els.nearbyToggle.classList.contains("screen-active") && !state.selected && !state.walksPage) {
-        if (!isNearbyCategoryLandingPath()) {
-          nearbyRetap();
-          return;
-        }
-        // A landing re-tap on the open sheet still takes the full return, but without the slide.
-        if (!els.inspector.classList.contains("minimized")) {
-          shakeInspectorSheet();
-          goToInitialView(true, { enterAnimated: false, closeCard: true });
-          return;
-        }
-      }
-      if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
-      goToInitialView(true, { closeCard: true });
+      if (typeof placesMapExplores === "function" && placesMapExplores()) exploreForest();
+      else goToNearby();
     });
   }
 
@@ -1968,7 +2009,7 @@ function setupSearchAndNavHandlers() {
 
   if (els.nearbyAnchorBar) {
     els.nearbyAnchorBar.addEventListener("click", (event) => {
-      if (event.target.closest("[data-action='reset-nearby-anchor']")) clearNearbyAnchor();
+      if (event.target.closest("[data-action='reset-nearby-anchor']")) resetNearbyAnchor();
     });
   }
 
@@ -2070,7 +2111,7 @@ function setupSearchAndNavHandlers() {
     const nearbyMissingToggle = event.target.closest("[data-action='nearby-missing']");
     if (nearbyMissingToggle) { openNearbyMissingForm(nearbyMissingToggle); return; }
     const resetAnchorBtn = event.target.closest("[data-action='reset-nearby-anchor']");
-    if (resetAnchorBtn) { clearNearbyAnchor(); return; }
+    if (resetAnchorBtn) { resetNearbyAnchor(); return; }
     // Server-rendered Nearby pills are anchors. Only the hydrated button rail is live; leave static
     // anchors to the ordinary internal-link handler below, including modified clicks that should open
     // the link in a new tab.
@@ -2541,6 +2582,8 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   // tap's own radius change, not the original one from before either tap.
   if (!state.clusterExpanded) {
     state.preClusterWalkingDistanceMinutes = state.walkingDistanceMinutes;
+    // The town the group was opened from, if any: the way back names it.
+    state.clusterTown = typeof townFrameScope === "function" ? townFrameScope()?.town || null : null;
   }
   // Expanding a cluster always surfaces the Nearby list with its members, even when the tap
   // landed on the map behind a secondary screen (Filter/Settings/Report/Search) -- unlike a tap
@@ -2594,6 +2637,16 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   refreshNearbyRadiusView({ animate: true, durationMs: NEARBY_ORIGIN_TRANSITION_MS, stagePanThenZoom: true });
   pushNearbyAnchorHistory();
   return true;
+}
+
+// The anchor bar's button. From a group opened on a town it goes back to the list and the town the group was opened from.
+function resetNearbyAnchor() {
+  if (state.clusterExpanded && state.clusterTown && canGoBackInApp()) {
+    if (placesMapGroup()) placesMap3d.map.home();
+    navigateBack();
+    return;
+  }
+  clearNearbyAnchor();
 }
 
 function clearNearbyAnchor() {
@@ -2686,11 +2739,13 @@ function updateNearbyAnchorBar() {
   const resetButton = bar.querySelector('[data-action="reset-nearby-anchor"]');
   if (resetButton) {
     // On a town the way back is to the town (the frame is the town, not the reader), wherever the reader is.
-    const townFrame = typeof townFrameScope === "function" ? townFrameScope() : null;
+    const townFrame = state.clusterExpanded && state.clusterTown ? { town: state.clusterTown } : typeof townFrameScope === "function" ? townFrameScope() : null;
     resetButton.hidden = !townFrame && isFarFromForest();
     const resetLabel = resetButton.querySelector(".nearby-anchor-reset-label");
     if (resetLabel) resetLabel.textContent = townFrame ? `Back to ${townFrame.town.name}` : hasRealLocation() ? "Use my location" : "Back to High Beach";
   }
+  // A group that opens or closes takes the map's own "back" pill with it, or brings it.
+  if (typeof syncWalkBackButton === "function") syncWalkBackButton();
   // Mid-exit the card keeps its old wording; the generic fallback would flash in as it fades out.
   if (bar.classList && bar.classList.contains("is-leaving")) return;
   // Names the spot when the browse point came from a place (its own inspector's walk card or a
@@ -4886,7 +4941,7 @@ function syncInspectorDragHandleValue() {
   handle.setAttribute("aria-valuenow", String(percent));
 }
 // At its peek the sheet's handle is the button that opens it; open, it is the separator that resizes it.
-function syncInspectorDragHandleRole() {
+function syncInspectorDragHandleRole({ valueLater = false } = {}) {
   const handle = els.inspectorDragHandle;
   if (!handle) return;
   const minimized = els.inspector.classList.contains("minimized");
@@ -4901,7 +4956,8 @@ function syncInspectorDragHandleRole() {
   handle.setAttribute("aria-orientation", "horizontal");
   handle.setAttribute("aria-valuemin", String(INSPECTOR_MIN_PERCENT));
   handle.setAttribute("aria-valuemax", "85");
-  syncInspectorDragHandleValue();
+  if (valueLater) requestAnimationFrame(syncInspectorDragHandleValue);
+  else syncInspectorDragHandleValue();
 }
 // The sheet's drawn height as a share of the map area, at its peek too.
 function inspectorHeightNow() {
@@ -5134,7 +5190,7 @@ function setInspectorMinimized(minimized, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   els.inspector.classList.toggle("minimized", minimized);
-  syncInspectorDragHandleRole();
+  syncInspectorDragHandleRole(options);
   forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {
     // Expanding the inspector is the app's one sanctioned re-frame for an existing selection

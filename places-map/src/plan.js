@@ -1,3 +1,4 @@
+import { rnd } from './util.js';
 /* What the bytes of a house and of a tree stand for: the same in a town's own file (detail.js) and in the whole forest's (sketch.js) */
 export const METRE = 1 / 111.2;
 export const gapOf = (v) => 0.04 * Math.exp(v / 64);
@@ -19,18 +20,33 @@ export function homesOf(h, byte) {
     h.road[j] = 1 + (is(j) >> 5);
   }
 }
+/* how large a recorded tree is, by the two bits for that */
+const SIZES = [1, 0.8, 0.62, 0.48];
 export function treesOf(w, [is, gap]) {
   w.gap = new Float32Array(w.n);
   w.kind = new Uint8Array(w.n);
   w.wood = new Uint8Array(w.n);
   /* one of a row along a road (scripts/build-tree-rows.js), which has a size and a distance of its own (rowGap, stature.js) */
   w.row = new Uint8Array(w.n);
+  /* 0 for one that is made up or in a row; else how large a recorded one is from close to (closeTree, stature.js) */
+  w.own = new Float32Array(w.n);
+  /* how many there are from further off: the recorded ones that are only there from close to come after all the others */
+  w.near = w.n;
   for (let j = 0; j < w.n; j++) {
     w.kind[j] = is(j) & 7;
     w.wood[j] = (is(j) >> 3) & 1;
-    w.row[j] = is(j) >> 4;
+    w.row[j] = (is(j) >> 4) & 1;
     /* a garden's or a street's tree waits until it is seen from nearer than one of the forest's: few of them with the whole
        town in view, and more than of those from close to */
-    w.gap[j] = w.wood[j] || w.row[j] ? gapOf(gap(j)) : 0.25 * Math.pow(gapOf(gap(j)) / 0.42, 0.5);
+    const real = (is(j) >> 5) & 1;
+    /* a recorded one with no gap is there from close to only, and in a wood is as much of its crowns as the others */
+    if (real && !gap(j)) {
+      w.near = Math.min(w.near, j);
+      w.gap[j] = 0.05 + 0.17 * rnd(w.x[j], w.y[j]);
+      w.own[j] = SIZES[is(j) >> 6] * (w.wood[j] ? 1.3 : 1);
+    } else {
+      w.gap[j] = w.wood[j] || w.row[j] ? gapOf(gap(j)) : 0.25 * Math.pow(gapOf(gap(j)) / 0.42, 0.5);
+      if (real && !w.wood[j]) w.own[j] = SIZES[is(j) >> 6];
+    }
   }
 }

@@ -7,8 +7,8 @@ const vm = require("node:vm");
 // js/routing.js as the page loads it: plain functions, no modules.
 const context = vm.createContext({ setTimeout });
 vm.runInContext(`${fs.readFileSync(path.join(__dirname, "..", "js", "routing.js"), "utf8")}
-this.routing = { buildRoutingGraph, nearestRoutingEdges };`, context);
-const { buildRoutingGraph, nearestRoutingEdges } = context.routing;
+this.routing = { buildRoutingGraph, buildRoutingGraphAsync, nearestRoutingEdges };`, context);
+const { buildRoutingGraph, buildRoutingGraphAsync, nearestRoutingEdges } = context.routing;
 
 let seed = 11;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -54,5 +54,24 @@ test("a route joins the paths at the edges that a look at every single one of th
         assert.deepEqual([...found], lookedAtOneByOne(graph, point, component, limit));
       }
     }
+  }
+});
+
+test("the app finds its network a piece at a time, so that the page can draw in between, and it is the one that is found in one go", async () => {
+  // One long way, so that all the turns the page gets are in what is worked out from the network once every way is in it.
+  const points = Array.from({ length: 60000 }, (_, i) => ({ x: (i % 300) * 1e-4, y: Math.floor(i / 300) * 1e-4 }));
+  const args = [[{ highway: "residential", segments: [points] }], ways(40), ({ x, y }) => ({ latitude: y, longitude: x }), (a, b, c, d) => Math.hypot(a - c, b - d)];
+  let turns = 0;
+  let building = true;
+  const page = (async () => { for (; building; turns += 1) await new Promise((next) => setTimeout(next, 0)); })();
+  const inPieces = await buildRoutingGraphAsync(...args);
+  building = false;
+  await page;
+  assert.ok(turns >= 16, `the page had ${turns} turns`);
+  const inOneGo = buildRoutingGraph(...args);
+  assert.deepEqual(inPieces, inOneGo);
+  for (const point of [{ x: 0.01, y: 0.013 }, { x: -0.004, y: 0.03 }]) {
+    const [found, all] = [inPieces, inOneGo].map((graph) => nearestRoutingEdges(graph, point, graph.largestComponentId, 40).map(({ a, b }) => `${a}-${b}`));
+    assert.deepEqual([...found], [...all]);
   }
 });

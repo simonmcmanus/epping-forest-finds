@@ -80,23 +80,24 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 72,115 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.
+> A free, offline map of 24,906 veteran trees, forest paths, pubs and grazing cattle, from Epping in the north to Leyton in the south.
+
+On screens under 900px wide, or under 560px high, the forest has its room: it is
+not seen there, and a screen reader still reads it.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
-> Explore 72,115 notable trees in Epping Forest. Find the 24,906 veteran trees by
-> tag number, navigate to them and see estimated ages, on an offline map.
+> Explore 24,906 veteran trees in Epping Forest on a free offline map. Find one by its
+> tag number, navigate to it and see its estimated age.
 
-### 3.4 Pillar headings and bodies
+It says “one”, because some of the trees on the register have no tag number.
 
-**Works where your phone doesn't**
-> Download once, then explore the trees, paths and landmarks without a signal.
+### 3.4 Longhorn and coverage wording
 
-**Get to know the old trees**
-> Look up a tree’s tag number to find its species, record and estimated age.
-
-**Follow the longhorns**
+**Longhorns card** (the longhorns stop, §5)
 > See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
+
+**Coverage line** (for reuse; the homepage does not show it)
 
 **Everything else you need out there**
 > 9,162 paths and bridleways. 1,322 pubs, cafés and shops. 1,597 car parks,
@@ -105,7 +106,7 @@ Epping Forest." so the first line leads.
 
 ### 3.5 Short forms
 
-- Social/sharing line: **Find Epping Forest’s veteran trees by tag number, navigate to them and discover their estimated ages on an offline map.**
+- Social/sharing line (`og:description`): **Explore 24,906 veteran trees in Epping Forest. Find one by its tag number, navigate to it and see its estimated age, on a free map that works with no signal.**
 - Free/access line: **Free. No account needed. No signal needed.**
 
 ### 3.6 Banned phrases
@@ -116,7 +117,7 @@ Each of these contradicts something the project has already published:
 | --- | --- |
 | "No ads", "ad-free", "never any advertising" | `terms.html` §4 explicitly reserves the right to show sponsored or advertising content in future. |
 | "Never get lost", "always know where you are", any safety promise | `terms.html` §11 disclaims accuracy and completeness. Do not imply navigational safety. |
-| "Real-time" cattle or no network requests after download | Cattle move. Positions refresh periodically over the network; offline positions are the last saved ones and may be out of date. Repeat this caveat in the cattle pillar, offline section and FAQ, including its JSON-LD. |
+| "Real-time" cattle or no network requests after download | Cattle move. Positions refresh periodically over the network; offline positions are the last saved ones and may be out of date. Repeat this caveat in the longhorns card, offline section and FAQ, including its JSON-LD. |
 | "Anonymous" applied to mailing-list sign-ups | The mailing list is identifiable personal data. Only the *tracking* data is anonymous (see §9.4). |
 | Any hand-written feature count | Counts drift. They are generated — see §4. |
 
@@ -132,11 +133,12 @@ sound odd said out loud on a footpath, rewrite it.
 
 ## 4. Feature counts are generated, never written
 
-The counts in §3.4 are real values from the current checkout:
+The figures on the homepage, in its `<head>`, and in §2 to §3.5 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
-| 72,115 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
+| 24,906 veteran trees | `recordCount`, `data/trees/index.json`: the opening, the trees stop and both descriptions in `<head>` |
+| 72,115 notable trees | the veteran trees plus the public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js`. Only §2 quotes it: the homepage does not |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
 | 1,322 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
@@ -148,27 +150,20 @@ are now stale by a wide margin, which is precisely the drift a public page
 cannot afford. (Those `spec.md` figures should be corrected separately.)
 
 Implementation: the counts are written into the committed `index.html`.
-`test/home-counts.test.js` holds the grouped inventory to
-`scripts/report/map-inventory.js`, the same classifier that supplies the
-Ledger, and holds the headline tree claim to `scripts/count-datasets.js`. A
-dataset or classification change fails the suite, and the copy is corrected
-in the same change.
+`test/home-counts.test.js` holds the opening and both descriptions in `<head>` to
+`scripts/count-datasets.js`, and `test/home-story.test.js` holds the story's
+figures (below) to `scripts/report/map-inventory.js`, the same classifier that
+supplies the Ledger. A dataset or classification change fails the suite, and
+the copy is corrected in the same change. In the browser,
+`test/e2e/18-homepage.spec.js` checks the story's counts of kinds of places
+against the app's own `placeLabelFilterKey` over the loaded places.
 
 Correcting it is `scripts/sync-homepage-counts.js`'s job, not a hand edit. It
-rewrites the inventory total, group totals and subfilter rows in `index.html`,
-as well as the headline figures in §3.4 and §4 of this document, from the
-current data. `--check` reports drift without changing anything and exits
-non-zero.
-
-The homepage shows counts only. Each group lists its categories as links to the
-matching `/nearby/<slug>/` page with the category's count beside it; empty
-categories are hidden. On a wide screen (min-width 760px) the lists are always
-open and the expand control is hidden; on a phone they start collapsed behind
-a "Show … categories" summary. Without JavaScript they stay collapsed with the
-summary usable. There are no per-place lists or search on the homepage, so no generated per-category data
-files: the figures are checked against the map's own classification
-(`scripts/report/map-inventory.js`, and in the browser against the app's
-`placeLabelFilterKey` over the loaded places).
+rewrites the veteran trees' figure in `index.html` (a figure marked `data-fig` is
+the story's own, and is left to its script), the figures in §2 to §4 of this document,
+hides a category without a place in “Find your way” (§5), and runs the story's
+script, all from the current data. `--check` reports drift without changing
+anything and exits non-zero.
 
 It exists because the test alone left a person in the loop, and the weekly
 ledger run (`spec-weekly-report.md`) changes the food dataset unattended: every
@@ -185,189 +180,499 @@ page a build artifact.
 Run `node scripts/count-datasets.js` to print the current values. Counts are
 rendered with thousands separators.
 
+**The story's figures and files** are generated too. `npm run sync:counts` runs
+`scripts/build-home-story.js` (also runnable alone, `--check` to report drift),
+which writes every figure marked `data-fig` or `data-bar` in the stops, the walks
+card and the Loughton line into `index.html`, and writes
+`assets/home/story/grid.json` (places, veteran trees by type and age, and water
+in a grid, for the signs), `towns.json` (each town's places by filter group, how
+many street and park trees and protected trees it has, and `agesIn`) and `walks.json` (name, length, start and its name, route to within
+3 m, stops and badge). The featured walks (`FEATURED`: Turpin's trail, A royal
+hunting forest and the Loughton pub trail) lead it and are the tiles of the walks
+card, and the build fails when one is missing from the data. Each walk's colour in
+the card (`--walk`) is the one the forest draws it in, read from `COLOURS` in
+`places-map/src/story/walk-lines.js`: run the script again when that list changes.
+`test/home-story.test.js` fails when any of them is stale. Tree ages are the
+app's own estimate (`estimateTreeAgeFromGirth` in `js/app.js`), reckoned for the
+year in `towns.json` `agesIn`: a check keeps that year, and only a write moves it
+on. Each walk's badge is fixed by walk id in `BADGE_CELLS`; a new walk needs a
+cell there, or it wears the fallback badge. The weekly Ledger job
+(`weekly-ledger.yml`) commits the story files with the other count changes.
+
 ## 5. Homepage structure
 
-Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
-FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
-brand icon. These edits preserve the signup consent wording and mailing scope.
+Copy stays brief: no introductory filler. FAQ answers match their JSON-LD wording.
 
-`/` is plain, static, server-rendered HTML. **All copy is present without
-JavaScript** — a share target that needs JS to say what it is, isn't one. JS is
-permitted only to enhance the sign-up form (inline validation, async submit) and
-to add motion that never gates content.
+`/` is plain static HTML. **All copy is present without JavaScript** — a share
+target that needs JS to say what it is, isn't one. JS enhances the sign-up form
+(`assets/home/home.js`) and the story (`assets/home/story.js`, `story.css`); it
+never gates content or a link.
 
-**Motion** stays subtle and professional. The hero copy rises in on load and
-the hero photo fades in (CSS only). Section headings, intros and cards fade up
-about 16px as they scroll into view, siblings in a row staggered by 90ms (capped
-at three steps); `assets/home/home.js` adds the hidden state only when
-IntersectionObserver exists, so without JavaScript everything is simply shown.
-Cards lift 3px with a deeper shadow on hover (pointer devices only), the tag
-photo scales 3%, and buttons nudge up on hover and press down on click.
-`prefers-reduced-motion: reduce` turns all of it off.
+The page is a scroll story followed by the reference sections. Each stop of the
+story is a `<section>` with a card of real figures and real links, over a
+picture of the forest that stays behind the cards. Where the device can draw it,
+the app's 3D forest takes the picture's place, one swipe brings the next beat of
+the story, and the map does the rest by itself.
 
-Sections, in order:
+### The story's stops, in order
 
-1. **Hero** — the line-art longhorn (§7) as background, headline (§3.1),
-   sub-line (§3.2), and the primary CTA element (§8). “Open the map” (to `/nearby`)
-   is the hero's one filled button; the Ledger link beside it is a secondary outline button
-   (`cta-ghost`), so the page has a single primary action. The photo caption uses
-   white text on an opaque dark-green backing for contrast across the image,
-   running flush to the photo's left, right and bottom edges with no inset.
-   The photo uses shared 480, 768, 960, 1280 and 1600px WebP variants with
-   responsive `srcset`/`sizes` and the original JPEG fallback. Its high-priority
-   preload matches the WebP candidates and sizes, downloading only the selected
-   image. Preserve the full-width crop and intrinsic 4:3 dimensions.
-2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one neutral inventory card (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
-   categorisation: a headline total with a 44px map-pin icon
-   (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
-   Transport, History, Locations and Stories), every subfilter and count, then
-   a full-width row for always-shown facilities. Each group heading uses an
-   independent homepage copy of the corresponding app category icon, with a
-   smaller app icon beside every subcategory. Parent icons are deliberately
-   larger so the group hierarchy remains clear. Both icon sizes sit centred
-   in the same 38px column, with aligned category and subcategory labels. In a
-   narrow column a long label wraps onto a second line and its count stays
-   beside the first line, never on a line of its own. The
-   Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
-   `blue-plaques.png`, `stories.png`, `ghost.png` (Legends) and `wwII.png` held in `map-icons/`, so they
-   change together with the app art without marketing loading app assets. The
-   Group headings and subcategory labels are ordinary links to their matching
-   `/nearby/<slug>/` filtered map pages (for example, Pubs & bars links to
-   `/nearby/pubs/`), so the homepage does not provide a separate category
-   search or results UI. The links work without JavaScript. The
-   header brand mark is the transparent oak leaf from the app icon, without
-   the app icon's yellow background, shown at 44px (36px on phones), with the
-   brand name and Ledger link each kept to one line. The hero starts directly
-   with its headline; there is no eyebrow repeating the offline promise.
-   Below the card, a single line of text says "Browse by town:",
-   names a few towns and links to `/places/`. The homepage shows no map: the
-   picture of the town map that used to sit here was removed.
-3. **Three feature cards** — offline, veteran trees and cattle (§3.4). White
-   cards have rounded borders, shadows and 80px centred independent brand
-   icons from `assets/home/`, with centred headings. Use three equal columns
-   on wide screens and stack them on mobile.
-4. **What’s with the tree tags?** — directly after the feature cards, explain
-   searching physical tag numbers, names, species and place terms, navigating
-   to a specific tree and checking its tag on arrival. The search caption
-   explains that results are ranked by relevance and nearby distance before
-   appearing on the map. Note that some tree data may be inaccurate, invite issue
-   reports, and say that these will be passed on to the City of London. Show
-   three app screenshots: searching its number,
-   following its route and viewing its estimated age. Use each screenshot
-   caption for the matching explanation rather than repeating the same three
-   points in a separate list. Captions open with a bold step number, 1 to 3, in
-   the order the screenshots appear. On wide screens, keep the three cards in one
-   row. Load these supporting images lazily. The navigation caption explains
-   that routes try to favour scenic forest paths and alleyways, without
-   guaranteeing them. The screenshots are interim real captures from the app
-   (`app-search`, `app-nearby-route`, `app-tree-age`), captured at
-   iPhone 18 Pro Max screen size (1320x2868 px) and served as WebP at 480, 720 and 960px wide with `srcset`/`sizes`
-   matching the phone's rendered width. Each has a dark twin (`app-search-dark`, `app-nearby-route-dark`, `app-tree-age-dark`); both themes are captured from the current app by `scripts/capture-home-dark-app-shots.js [baseURL] [light|dark]` in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page follows the same preference (§11) and does not read the app's theme. Each is framed as a
-   phone with a 4px dark-green rounded border and no card around it; its white
-   caption card, exactly the phone's width, tucks behind the bottom of the
-   phone, and the three caption cards stretch to a common height on wide
-   screens. Phone and caption move as two objects: on reveal the phone rises
-   further (28px against 10px) and its caption trails by 160ms; on hover the
-   phone lifts 6px while the caption moves 1px. The phone's shadow stays tight
-   (it deepens only slightly on hover) so it never smudges the caption card. Ages are educated guesses from recorded girth and
-   species where data is available, not exact birthdays.
-   The introduction pairs its heading and text with the circular tree-tag photo
-   (27400) on the right on screens at least 640px wide. On smaller screens, centre
-   the photo below the text. Keep its descriptive alt text and lazy loading, with
-   no caption or separate section divider. It is served as a square WebP copy
-   (560px or 813px, chosen by the circle's width and screen density), with the
-   JPG as the fallback. The three app screenshots sit below
-   this introduction at the full section width.
-5. **Sign-up** — the mailing-list form (§9), boxed in warm cream with a gold
-   left border accent using the app icon's gold (`#f3d36b`), matching the
-   Ledger card's accent placement. A 52px envelope icon
-   (`assets/home/mail.png`, shaded cream and gold with dark-green outline, in the style of
-   the homepage map pin), 44px, sits on the heading's line, vertically centred
-   on it, never on a line of its own. The section starts with this heading,
-   without a repeated signup eyebrow. The layout is tight: email field and button share one row on wide
-   screens (stacked on mobile). The introduction doubles as the explicit opt-in
-   statement above the form; the privacy line sits below. Both use the full card
-   content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers news about the app and weekly Epping Forest Ledger updates.
-6. **No signal? Here’s the plan** — three steps: open it once
-   on signal, it downloads, it then works anywhere in the forest. The steps and
-   the cattle note share one white shadowed card (like the map inventory), so
-   there are no floating boxes. Each step has a round dark-green number badge
-   with its bold title beside it and a short line beneath; the steps are split
-   by thin rules — three columns on wide screens, stacked on mobile — with a
-   small circled arrow on each rule showing the sequence. The card's footer is a
-   green-tinted strip with the cow icon explaining that fresh cattle locations
-   require a connection and saved positions may be stale. The strip's title and
-   text use the steps' own sizes (`.steps strong`, `.steps span`), so the card
-   reads as one type scale.
-7. **FAQ** — headed “Good to know”, after the offline section, with `FAQPage` JSON-LD (§6.3).
-   Covers signal, cost/account, tree data, how a tree's age is estimated, cattle positions and coverage.
+| Stop | What the card holds | Button goes to |
+| --- | --- | --- |
+| Hero | Headline (§3.1), sub-line (§3.2), a “Scroll to explore” cue and, with the 3D and movement wanted, a “Play” button and a small one that stops what moves in the forest, over the whole forest with its towns' names. No button into the map (owner's decision, 25 Dec 2026): the header has “The Ledger” | none |
+| Nature | Veteran trees, ponds and streams, with a tile for each | `/nearby/nature/` |
+| Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
+| History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
+| Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, Tube, rail and bus counts | `/nearby/transport/` |
+| Woodford, Loughton | Each town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees). Woodford also has two landmarks, each with its painting and a fact (below), and Loughton one line with the walk that sets out there (badge, name, length) | `/places/` and `/places/<town>/` |
+| Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks that rests on, and that pollards are often older | `/nearby/trees/` |
+| Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when by its girth it took root, that a pollard can be far older, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/search`, the app's search, which finds a tree by its tag number |
+| Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
+| Walks (Beta) | The name and length of the walk that is on, or “Go for a walk” until one is; how many walks, three of them on tiles (badge, name, length), the stops of the one that is on with a line about the one it has come to, and a badge for each of the others | `#signup` (join the beta) |
+| What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
+| Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
+
+**Ten beats.** With the 3D forest the thirteen stops are ten beats, and each beat
+between the hero and the waiting list is one screen of scrolling, but for the one
+of Woodford and Loughton, which has a screen for each of the two (`data-each`). So
+the whole story is about eleven screens long. Nature, food and history share one
+card, and so do Woodford and Loughton: a row of tabs across the top of the card
+names them, and one of them is on at a time. The tabs of nature, food and history have
+the picture that their kind has on the filters card, and so have the headings of the
+three where every stop has a card of its own. A card taller than the screen scrolls past
+whole. Without the 3D every stop keeps a card of its own, one under another.
+
+**The pictures on the cards.** Nature, food, history, Woodford and Loughton have a
+small painted piece of the forest standing on the top edge of their card. The train,
+the veteran trees, the tagged tree, the longhorns and the walks have none, as their
+stop shows the thing itself on the map, and neither has the filters stop.
+
+### The 3D forest
+
+**Without it** (no JavaScript, data saving on, no WebGL2, software drawing, or
+an engine that fails to load or stops working) the same cards sit over a still
+picture of the forest, `/data/places-map/still/forest-{phone,tall,wide}-{light,dark}.webp`,
+chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
+(nature, food, history, filter groups) or plain figures (towns, tree types and
+ages), the tag look-up is shown already filled in, and with JavaScript any walk can
+still be picked to see its stops. A failure after the 3D has started removes it and
+returns the page to this state, on the cards as they are laid out by then.
+Nothing on them is held back or faded any more, and nothing marks where the map
+was: the next station, the stops of a walk, the line under a tab. The keyboard's focus goes to the
+link that takes a button's place, or to the heading of its stop. Without JavaScript, or if `story.js` does not
+load, the walks card has its three tiles as plain names and lengths, and none of
+its buttons. Until `story.js` has run, a card that stops share shows the first of
+them, and the walks card the first of its lists. An error while it starts leaves
+the plain page, with a card for every stop.
+
+**The still before the 3D.** The page opens on the whole forest, standing, on
+every device: the same picture where the 3D is going to come. As it arrives it
+grows up from its foot with a light spring in about half a second (CSS only, not
+with reduced motion). It is the first picture asked for. `story.css` puts it in
+the room that `clear(0)` in `story.js` gives the opening. The flat `land-*`
+pictures in the same folder are the app's, and this page never shows them.
+
+**When it starts.** The page's head checks the device as the app's 3D map does
+(`supported()` in `index.html`: no data saving, WebGL 2, no software drawing),
+makes room for the camera before the first paint, and asks for `forest-3d.js` at
+once, at low priority. `story.js` starts it as soon as the page has been
+painted, without waiting for the page to finish loading, and asks for the
+painted ground, the trees and the cows meanwhile. The forest is shown once all
+that stands in the still is there. The lists of the later stops (`grid.json`,
+`towns.json`, `walks.json`) and the tagged oak's painting come after that, and
+nothing waits for them: a stop has its signs or figures as soon as its list is
+there, and one that does not come is asked for again when it is next wanted. The
+walks reach the forest whenever their list comes. The streets round the next
+stops are made ahead only once the reader has gone past the opening, and while
+the story is more than a quarter of a screen away the forest is not drawn (`unseen()`).
+
+**It takes over unseen, and wakes.** The first 3D frame has the land exactly
+where the still has it (`asStill()` in `story.js`) and fades in over it in 0.3
+seconds. Then the forest wakes up, once, in about a second and a half
+(`places-map/src/story/wave.js`): from the south to the north each town hops a
+little, its trees ripple and its name comes out, and the trains set off. On a wide
+screen the camera turns meanwhile to where the opening rests. There is none of it
+with reduced motion, or for a reader who has scrolled on: the camera takes them
+from the still's view to their stop. What can be seen of a card then stays as it
+is until it has been off the screen, on a card that is still coming up too: the
+tagged tree's record is typed in only when they come to it again, and Woodford's
+card keeps its two landmarks. On a phone the map then leaves them to the card.
+
+**The keyboard.** With the 3D up, Down, Space and Page Down go to the next
+stage, and Up, Shift with Space and Page Up to the one before. The stages are
+the stops in their order. The page glides to where the stage's card waits in 1.1
+seconds, gently at both ends (`glide()` in `story.js`; at once with reduced motion), and where stops share a card its tab is picked as
+well. Any other key, a touch or a turn of the wheel ends the glide where it is. A press on the way goes one further, and a key that is held down goes on a
+stage every 0.7 seconds. From between two stages the card that is on comes into
+view first, and a card taller than the screen is read to its end before the next
+stage. From the sign-up on the keys are the browser's own, and Up from just
+below it comes back to it, or goes up it as in any page where it is taller than
+the screen. The keys are left alone with Ctrl, Alt or Meta, in a field, a
+select, an open dialog or the cookie banner; all of them on a page that is
+pinched larger; Space on a button, a link or a summary; and the arrows in the
+row of the other walks. “Scroll to explore” is a link to the first stage that
+does the same, 44px to press, and without the script a plain link down the page.
+Focus that is in the card that goes moves to the new stage's heading, with a
+ring for the keyboard only, and is what reads it out. Anywhere else, as in the
+sign-up's field, it stays where it is, and the status line gives the heading.
+
+**The camera goes by itself.** A beat is reached when its top has come above a
+line 70% down the screen where the card is under the forest, and 55% down where
+it is beside it. The camera then flies there in about 1.5 seconds, however the
+reader scrolls on or stops. Before that, scrolling towards a beat only leans the
+camera that way, by up to 12% of the way. A card that has been read fades out as
+the next beat is reached, so that no card covers the forest while the camera
+moves; a card still to come is never hidden. A beat is reached in the same way
+before the 3D has started and after it has failed, only without the camera.
+
+**What plays there** starts once the camera is nearly there and goes by the clock,
+not by scrolling, and it plays again when the reader comes back:
+
+| Beat | By itself |
+| --- | --- |
+| Nature, food, history | 6 seconds each, and each lights its kind on the map |
+| Train | Rides from Leytonstone to Woodford in 8 seconds, naming the next stop, and stands there |
+| Woodford | The train waits at the station for 14.5 seconds: 2.5 of the station, 6 of Churchill's statue and 6 of All Saints' Church |
+| Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and the card's line about it lights up |
+| Veteran trees | The camera goes along the walk “Veteran pollard trees” for 9 seconds, low and evenly, on its way to the tagged tree. On a phone it sets out slowly, with the walk's name and that of its first stop whole between the buttons and the card, and they fade out before they come to the buttons or an edge. A reader who has stopped the movement sees it where it sets out. Until the forest has the walks it goes over the woods between High Beach and Loughton Camp |
+| Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
+| Longhorns | The camera goes slowly round the herd for 8 seconds |
+| Walks | The three walks on the tiles, one after another, each until the map has told it and 2.5 seconds more. The line waits at each stop that the card shows a line about until 3.6 seconds after it came there, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
+
+**The journey goes on by itself** (owner, 26 Dec 2026). The opening waits. Once
+the reader has set off, by scrolling, a key, the cue or “Play”, each stop plays and
+the page then glides on to the next stage, through to the sign-up, where it ends:
+never into the page below. A stop stays for as long as the table says, the tagged
+tree until its coin is paid and 3 seconds more, and the filters 10 seconds. A card
+with more words has longer: a quarter of a second for each word, and 1.5 seconds
+(`time()` in `story.js`). What the map does in its own time is waited for by 4
+seconds more at most, or by half of its turn for a longer walk. It holds (`holds()`) while it is paused; with reduced motion,
+always; in a hidden tab; while the pointer moves over the card and for 4 seconds
+after; while the keyboard is at something on the card (a heading that the page has
+put the focus on holds nothing); once a tile, a walk or a town in the
+filters is picked, until it is put away, “Play” is pressed, which puts away what is
+picked in the filters too, or the reader goes on;
+with a dialog open, or the pointer or keyboard on the cookie banner; under a finger;
+on a page that is pinched larger; and wherever the page is not at rest with the
+card whole in view, or, where the card is taller than the screen, before its foot
+has been seen, with the words of the tab that is on. After a scroll by hand the stop has all of its time again.
+A page that is come back to, loaded anew or as the browser has kept it, waits until
+the reader does something. Pause in the first half of a glide that goes by itself
+takes the page back to the card that was being read, and no further back however often
+it is pressed on the way, and after that it comes to the next and stays there. A phone turned or a window resized in the middle of a glide
+turns it to where the stage is now. These steps move no focus and are not announced,
+but the first time that one is taken the status line says: “This page moves on by
+itself. Use the Pause button to stop it.” Tab goes on from the stop that is on, though
+the focus is still at the heading of one before.
+
+**A walk on the map.** Its name is on a sign in its colour beside its badge, where it
+sets out. It ends where the land does, but the narrow gap between two towns, where
+Connaught Water lies, counts as land. The line slows down at each stop: the numbered pin comes up, the stop's
+name springs out of it on a sign, and the same stop lights up in the card's list,
+where the newest grows on a ground of the walk's colour (below). No name lies over another, under a pin or the badge, or
+outside the clear part of the screen; one there is no room for gives way to the
+newest and rests as its number. At the end all that there is room for are there. A
+round has one pin and one name for the stop that it begins and ends at. With
+reduced motion, or once the movement is stopped, all of it is there at once, on the
+map and in the list, and it does not draw itself again when the movement is started.
+The signs are not announced: the list has the same names.
+
+**The journey from Woodford to Loughton.** The view of Woodford has the station
+with the waiting train, the statue and the church in it. After 2.5 seconds the
+camera goes near to the statue, and 6 seconds later to the church. Each grows on
+the map until it fills the room over its caption, a small card with its name and
+a fact that points at its foot, and is itself again as the camera leaves. Then
+the train leaves by itself, with the camera behind it all the way to Loughton
+station, where both stop. No other train of its line comes to stand beside it
+while it waits at a station. A reader who scrolls past the middle of the beat's two screens, or
+presses Loughton's tab, sends the train off at once, and scrolling back up past
+the middle, or Woodford's tab, brings them back with it. In the middle of a ride
+it turns round where it is. Who comes from above finds the train at Woodford, and who
+comes from below at Loughton. The line under Woodford's tab fills over the whole
+wait, and the one under Loughton's as the train rides. Pause holds the train:
+with the landmark that is on, or on its way. While it is paused a tab goes to its town
+at once. Another train that is ahead of it on its track turns back. A card
+taller than the screen has no second screen, and goes by the clock and the tabs.
+
+The names and facts are in the card's own markup as a list, so that they are
+there without JavaScript, without the 3D and with reduced motion, as two rows
+with the landmarks' paintings from `/data/places-map/`. Where the map shows them
+itself the list is for screen readers only and the card keeps its height, but a
+reader who has stopped the movement before the map shows either has both rows on
+the card, and so has one who comes to it before the forest is there, on a screen
+at least 600px high; the caption on the map is `aria-hidden`. On a lower screen
+the card with both is taller than the screen. It then grows downwards, and its
+head stays where it is. On a phone the painting on
+the card's edge makes way for the caption, and with next to no room the caption
+has the name only. The facts:
+
+- **Sir Winston Churchill**, unveiled in 1959 with him there: Historic England, list
+  entry 1430402 (31 October 1959, “among the 5,000 strong crowd was Churchill
+  himself”). MP for Woodford 1945 to 1964: Hansard.
+- **All Saints' Church**, built in 1874: Historic England, list entry 1358005, and the
+  Victoria County History of Essex, volume 6. Churchill was born on 30 November 1874:
+  Hansard.
+
+**Stops that share a card.** A line under the tab or tile that is on fills as its
+time runs. The tab, the card's words and the signs change in the same frame, and
+the words go out sideways as the next come in, the way that the reader goes, in
+280 ms (`--motion-slow`), while the card stands still and the picture on its edge
+fades where it is (at once with reduced motion). Large letters
+take the tabs to more lines. From a tab that is pressed the journey goes on. A card
+that is scrolled down to begins with its first stop. A page scrolled under a mouse
+that lies still does not hold the journey up, nor does a mouse left lying on the
+card. The clock (`play()` in `story.js`) runs only while something is moving,
+the story is on the screen and the 3D is up. Where only the time of a stop runs it
+looks up every 100 ms, and the lines go evenly in between.
+
+**The journey's buttons** are one set for all the stops, each 44px to press, on a
+cream pill that is always in the same place: “Previous stop”, “Pause” or “Play”, and
+“Next stop”. Where the card is under the forest it is at the top right over the
+map, and beside it at the foot right, and no name, pin or sign of the map is put
+behind it (`clear()`). It is there once the 3D is up. In the opening, where the trains,
+the cows and the trees move too, it is one round button without the line, “Pause
+movement” or “Play movement”. Where the cards are under the forest it is beside the cue
+and “Play” at the foot, so that the header and the title are clean, where the three fit
+on one line with 16px at each side, and under the header's link on a narrower screen,
+with larger letters, or where there is no room for the cue. Beside the forest it is in
+its own place at the foot right with a mouse, and beside the cue and “Play” without
+one, where the towns' names are up. On their row it goes up the page with them
+(`.in-row`, `settle()`). What is stopped there stays so at the stops. “Play”
+beside the cue sets the journey going, and the movement with it. A line round the
+middle button fills with the time until the next stop. Previous and next go by
+stage, as the arrow keys do, and the last stop has no next (`aria-disabled`, so that
+the keyboard keeps its place). Pause (WCAG 2.2.2) stops all that moves by itself, at
+every stop: the journey, the train, the camera's own way along a stop and the coin,
+and in the forest the trains, the cows and the trees (`stopped()`). The camera still
+goes where the reader goes. A stop that is come to meanwhile is at its end, with the
+tagged tree's record whole and paid. Play goes on from where it was, and a stop that
+was come to at its end plays from its beginning. Where something that is picked holds
+the journey the button says “Play”. With reduced motion nothing moves by itself, so
+there are only the buttons for the stops before and after. The arrow of “Scroll to
+explore” nods three times and rests.
+
+**The walks card.** The Turpin walk, the forest history and a pub crawl, in that
+order, are on three tiles that are shown one after another. The card's title is “Go for a walk” until
+the reader is on a walk, with the forest or by picking one, and from then on the name
+of the walk that is on, in the colour that the map draws it in, with its length. To a
+screen reader the heading is “Go for a walk” all the time, the walk's name is a
+heading over its list, and nothing is announced as they take turns. Until then the
+name is seen over the stops too.
+
+Under the tiles are the numbered stops, which are the map's pins in words. The one
+that the line has come to bounces once and stays larger, on a ground of the walk's
+colour, and under the stops there are at most two short lines of text about it. Their
+room is always there, so nothing moves as they change. The last stop stays like that
+until the next walk. Where there is no fact in the walks' data there is no line, and a
+pub has a glass of beer beside its name instead. With reduced motion, or without the
+3D, no stop is the newest and none of the lines is seen, but a screen reader has each
+one with the name of its stop all the time, and they are on paper.
+
+The lines are written by hand from the facts, at most 80 characters each, in
+`scripts/home-walk-lines.json`, beside the fact that each is written from. A legend is
+told as one. A fact of 80 characters or fewer needs none: it is shown as its own line,
+also when it has just changed. When a longer fact changes its line is gone from the
+page until it is written anew, and `test/home-story.test.js` names it. In `walks.json` a stop is
+`[lon, lat, name]`, with `{ tells }` or `{ pub: true }` after them. A pub is what the
+map has as one, and on a walk of pubs any place for food and drink that it stops at.
+
+The three lists lie over one another, so the card keeps its height as they turn. The
+other walks are a row of small badges that scrolls sideways, with a round button at
+each end to the walk before or after, past those that the map has nothing of. Picking
+one draws it alone on the map and puts its name and length in the title and its stops
+in place of the lists. One with only a start says where it starts, and that only its
+start is on the map or that it starts beyond it. Looking along the row holds
+the journey, and only the keys and its two buttons move it. A walk without a tile has its
+stops in `walks.json`, which the card fetches when one is picked without the 3D. On
+screens lower than 700px “See the other 52”, beside the number of walks, shows the row
+in the place of the stops, and “See the stops” puts them back. The card stays as high.
+The tiles have no lengths there.
+
+**What changes with it.** Tiles that can show their kind become toggle buttons.
+Every box of figures has the same hairlines, whether its tiles can be pressed or
+not. The one that is pressed has a tint and a line along its foot, and only its
+kind is lit. The tree types and ages pull the camera back over the whole forest.
+What is pressed on a card that is still coming up is for its own stop: the page
+goes there first.
+The walks' tiles alone have a line all the time, which their time fills. Signs say
+what is where. The longhorns are placed where the cow feed (`/api/cows`) last
+reported them, or on the engine's own pastures.
+
+**A town's figures.** The filters stop gives the figures of the town that a mouse
+points at, for as long as it does, or of the one chosen from the list “Figures
+for” over the tiles, by mouse, keyboard or touch. The button goes into a town only
+when it was chosen from the list: a mouse on its way to the button has left the
+town that it pointed at. A press on the town itself goes into it as well. The
+sentence over the list counts what the tiles count. With nothing pressed, or with
+Nature, it goes on to say how many street and park trees the town has besides, or
+“street, park and protected trees” where it has some of those too. The town's own
+page counts all of them as its notable trees, and they are in none of the whole
+forest's figures. A town with neither has the plain sentence. The status line says
+the same words. They are a little smaller than on the other cards, so that at
+390px they never take more than two lines.
+
+**The towns' names.** With a mouse, pointing at a town shows its name wherever
+the whole forest is in view, on a window of any size: in the opening, with
+nature, food and history, with a kind of tree picked, on the filters stop and at
+the sign-up. The name stays from nature to food, and goes as the camera
+leaves. With nothing to point with all twelve names are up, so they are only in
+the opening, and only where there is room for them. Where the camera is near
+there are no names, and the map does not answer to pointing.
+
+**Leaving for the map.** An ordinary left click on a link to another page starts
+a short move in: the cards fade and the page changes after 450ms (600 into a town, below), timed by the
+clock so that a stalled forest never holds the reader. Modified or middle
+clicks, links with a `target`, reduced motion and the page without 3D navigate
+at once. On the way to `/places/` or `/places/<town>/` the camera ends, as the
+page changes, on the view that the app's own 3D map begins with, in what the
+app's panel leaves clear (`lands()`): 404px on the right from 768px wide, and
+below that 172px at the foot, or half the height and 96px for a town. The land
+is then in the same place on both pages. The engine works that view out for both
+of them (`whole`, `places-map/src/map.js`; the look `{ app: slug }`, which sees a town
+from as much lower down as the app has it raised), but the
+panel's sizes are copied from the app, so a change of those there needs one here
+(the story's tests measure them in the app). On the homepage the other towns
+still stand round the one that was chosen, and in the app it stands by itself. So
+on the way into a town the last of the homepage is the first of the app: after
+300ms, as the camera comes to its place, the town's still picture on its flat tone
+comes up over the whole forest in 280ms (`--motion-slow`, `.town-alone`), so that the
+rest of the forest falls away from the town, and the page changes after 600ms
+instead of 450. It lies where the app begins with it (`pictureBox()`), by the
+app's own numbers, which `scripts/build-home-story.js` copies from
+`js/places-town-still.js` into `assets/home/story/stills.json` (asked for again with
+the next town, whichever it is, where it did not come), and in the colours
+chosen in the app's Settings. The header fades with the cards. Where the picture is
+not here after those 300ms, or 3D view is off in the app, the page changes after
+450ms with no picture. That is so for `/places/` too: the app begins there with
+its panel and the flat land, not with the forest's picture. For any other page
+the camera only starts on its way down. Coming back from the browser's own page
+cache restores the page as it was, without the town's picture, and where no page
+comes the cards are back after six seconds. A reader who goes from the
+3D forest to `/places/` or `/places/<town>/`, by a link or by a tap on the town,
+leaves the town's slug (empty for `/places/`) in `sessionStorage` as
+`ff-from-forest`, with reduced motion too. It tells the app that this device
+draws the forest and had it on the screen, so that the app can begin with its
+own 3D map and not with the flat one. Leaving for any other page takes it away.
+Next to it `ff-from-forest-still` has the still picture that the app begins the
+town with, as JSON: `src`, its address in the app (`data/places-map/still/…`), and
+`data`, the file as a `data:` URL. The page has fetched it ahead (`pictureAhead()`);
+where it is not there yet, or storage has no room for it, there is no such key.
+
+**The one exception to “marketing never imports app code”** (owner approved):
+the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
+files, and its still pictures) and `assets/home/forest-3d.js`, a bundle of its
+own made from the same source as the app's 3D map. It runs nothing under `/js/`
+or `/css/`. The 3D files are never asked for with data saving, without WebGL2 or
+on software drawing.
+`forest-3d.js` is built, never edited by hand.
+
+**A head start for the app.** Once the 3D is up and the reader has gone past the
+opening, `story.js` fetches the app's own 3D engine for the browser's cache, so
+that a reader who goes into a town does not wait for it there. It reads the
+release in `/js/app-cache-version.js` and fetches `/js/places-map-3d.js?v=<release>`,
+the address that the app asks for (about 390 KB compressed). It does so once,
+when the page is idle, with low priority, and not with data saving or on a
+connection that the browser calls slower than 4g. If it fails nothing is said,
+and the app fetches the engine itself. The still picture that the app begins a
+town with (40 to 60 KB, for this width and colour scheme) is fetched in the same
+way for the towns that the card on the screen links to, and for one that is pointed
+at, chosen from the list or pressed, each once and with the same limits. Neither script runs on the homepage, and
+`test/home-boundaries.test.js` allows these two in `story.js`, by name, and no
+others.
+
+### Accessibility and motion in the story
+
+Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
+line speaks only after the reader presses something, and once to say that the page
+moves on by itself; what goes by itself is not announced. A walk that is picked is announced with its length and stops. The
+tabs of a shared card are buttons with `aria-pressed` in a named group. The row
+of walks is a named toolbar with one tab stop: the arrow keys, Home and End go
+along it and Enter picks. The stops that are not on, and the lists of the walks
+on the other tiles, are only out of sight: a screen reader reads all of them, as
+on the plain page, and keyboard focus that moves into one of them turns the card
+to it. A card that has been read is shown again while the keyboard is in it.
+With reduced motion the camera jumps between stops, each stop is at its end at
+once, the journey does not go on by itself (the tabs, tiles and badges still work), the
+coin does not fly and nothing pulses or slides.
+
+**On paper** every stop is printed whole, one under another and in the light
+colours, wherever the reader is and whatever has played: the tagged tree's whole
+number too, and the words that a phone has no room for, as a sheet of A4 is as
+narrow as one held sideways. There is neither the forest, nor a mark of where it
+was, nor the tabs and round buttons.
+
+**Motion** elsewhere stays subtle. Below the story, the cards fade up about 16px as they scroll into view, the second of a row 90ms
+after the first; `assets/home/home.js` adds the hidden state
+only when IntersectionObserver exists, so without JavaScript everything is
+simply shown. Buttons nudge up on hover (pointer devices
+only) and press down on click. `prefers-reduced-motion: reduce` turns all of it off.
+
+**The opening** is set as the approved prototype has it. The header (the brand
+mark and name, and “The Ledger” → `/reports/`) lies over the top of the story,
+each link at least 44px high. On wide screens the words are at the left, the
+forest has the rest, and “Scroll to explore” looks like plain bold text at the foot. On
+a phone the headline is all that is seen of the words, and the forest begins
+right under it and goes down to the cue, which is a pill there.
+
+### The rest of the page, in order
+
+The page goes on below the story as if by the same hand: its cards (`.rest-card`) have the
+story's paper, corners, type, left edge and width, a picture stands on each card's edge, and
+the forest fades into the plain ground under them. They come two by two on a wide screen
+and one under another below 900px.
+
+1. **The Epping Forest Ledger**: one line on what it holds, the newest edition's date and
+   three of its items, a button to that edition and “All editions” → `/reports/`. The
+   items are read from the newest report listed at `/reports/`: its first local find, visit
+   update and event, and then second ones, so that a week without one of the three still
+   has three items. Each shows its category, title, date or status and place, and the whole
+   cell is the link. The preview ships `hidden` and is shown only once a real edition has
+   been read, so that without JavaScript, or when the edition cannot load, the card is
+   its line and its links, and the button leads to the index.
+2. **Works without a signal**: the three offline steps in a line each (open it once, let
+   the map download, walk out of range), and that fresh cattle locations need a
+   connection and offline positions may be out of date.
+3. **Good to know**: the questions, as closed `<details>` rows with a hairline between, with
+   `FAQPage` JSON-LD in the same words (§6.3). They cover signal, cost and account, the tree tags,
+   tree data, how a tree's age is estimated, corrections, cattle positions and coverage.
    The tree-data answer credits the City of London, acknowledges possible
    inaccuracies, and explains that we are working to understand and improve the
-   data and report findings back to the City of London. The visible answer and
-   JSON-LD use the same wording. It also states that Epping Forest Finds is not
-   associated with the City of London and that the City of London has not
-   confirmed it will update its own data from our updates.
-   Each question links to its own stable fragment: `#faq-offline`, `#faq-free`,
-   `#faq-tree-data`, `#faq-tree-age`, `#faq-cattle` and `#faq-coverage`. Direct links scroll to
-   the answer with breathing room above it and highlight the targeted row in
-   warm cream, including with JavaScript disabled.
-   No battery-use question. All answers stay visible (no accordion) in one
-   white rounded card, each question-and-answer pair divided by a hairline;
-   on wide screens the question sits in a left column beside its answer.
-8. **From the Ledger** — directly after the map inventory (item 2) and before sign-up, so the map content leads the page: an
-   inset editorial card matching the sign-up card's layout: responsive padding, a green left border and shadow, the “Round the forest · Every week”
-   eyebrow above a 44px newspaper icon (`assets/home/ledger.png`, same style as
-   the envelope) centred beside the heading, aligned like the sign-up card.
-   It progressively loads the newest report listed at `/reports/` and displays
-   its date and a full-width homepage adaptation of its opening summary (which
-   starts “This week's Ledger” and removes references to report content below), followed by the leading local find,
-   visit-planning update and upcoming event. Each preview shows only its
-   category, title, date/status and place; it does not duplicate the report's
-   longer descriptions. The primary button
-   links directly to that latest edition; an “All editions” link still leads to
-   `/reports/`. Without JavaScript, the primary link remains a working route to
-   the editions index and the summary is omitted rather than becoming stale. The
-   preview container ships `hidden` and is shown only once a real edition's summary
-   and stories have rendered, so a visitor without JavaScript, or one whose edition
-   cannot load, never sees the placeholder line.
-9. **Footer** — "Created and curated by AI with oversight from Simon McManus"
+   data and report findings back to the City of London. It also states that Epping Forest
+   Finds is not associated with the City of London and that the City of London has not
+   confirmed it will update its own data from our updates. No battery-use question.
+   Each question has its own stable fragment: `#faq-offline`, `#faq-free`, `#faq-tags`,
+   `#faq-tree-data`, `#faq-tree-age`, `#faq-correct`, `#faq-cattle` and `#faq-coverage`. A link
+   to one opens it, with room above it and a tint, and without JavaScript too in browsers
+   that know `::details-content`; in others the row is tinted and stays closed.
+4. **Find your way**: links to the twelve towns' pages, to `/places/`, and to every
+   `/nearby/<slug>/` page in the map's six filter groups, without counts. A category that
+   has nothing in it is `hidden`, which `scripts/sync-homepage-counts.js` sets. Every link is
+   44px high below 900px.
+5. **Footer** — "Created and curated by AI with oversight from Simon McManus"
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
-   them here" GitHub issues link, and `/terms.html`. No separate
+   them here" GitHub issues link, and links to `/contribute` and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
    reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Sign up to get the weekly Ledger by email.” above a “Get updates →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
-
-The walking-distance pillar uses a shaded folded map (`assets/home/distance.png`)
-and the location pillar uses the emerald-and-gold Nearby beacon
-(`assets/home/logo.png`), stored as independent homepage copies.
 
 The homepage's favicon (`assets/home/favicon.png`, oak on a rounded gold tile)
 and Apple touch icon (`assets/home/apple-touch-icon.png`, oak-on-gold) are copies of the app's icons,
 written by `scripts/generate-app-icon.py`, and `apple-mobile-web-app-title`
 names a saved homepage "Epping Forest Finds".
 
-The email, Ledger, tree-tag, FAQ and offline illustrations use transparent PNGs
+The email, Ledger, FAQ and offline illustrations use transparent PNGs
 with gentle shading and forest-green contours. “Good to know” uses a question-mark
-speech bubble (`faq.png`); “No signal? Here’s the plan” uses a phone showing a
-saved map (`offline.png`). Both sit beside their headings at 44px. The tree-tag section heading carries a
-numbered metal-tag icon based on the adjacent photograph; the photograph stays
-as the real-world example. Their masters and prompts live in
-`assets/home/icon-sources/`. The reports index reuses the Ledger PNG. The
-community section heading uses the map pin (`map-icons/pin.png`), not the
-tree-tag icon of the tree-tags section above it.
+speech bubble (`faq.png`); “Works without a signal” uses a phone showing a
+saved map (`offline.png`). They and the newspaper (`ledger.png`) stand on the edge of their cards. Their masters and prompts live in
+`assets/home/icon-sources/`. The reports index reuses the Ledger PNG.
 
 The `/contribute` explainer's two-people, register, reviewed place, tag number and
-standing-by-a-tree card icons and the homepage community section's three points (check a tree,
-add a missing tree, flag a place) use the same illustrated style. Each is a
+standing-by-a-tree card icons use the same illustrated style. Each is a
 192px transparent PNG rendered by `node scripts/render-home-icons.js` from an
 SVG master in `assets/home/icon-sources/` (then shrunk to its display size by
 `scripts/optimise_images.py`); the tag-number card reuses
-`tree-tag.png`. They sit in the existing tiles (48px on `/contribute`, 40px in
-the community panel) with the `.icon-art` class giving the artwork less padding,
-and carry empty alt text because the card or point heading already names them.
+`tree-tag.png`. They sit in the existing 48px tiles with the `.icon-art` class giving the artwork less padding,
+and carry empty alt text because the card heading already names them.
 The seven rank tiles on `/contribute` (Seedling 0, Sapling 25, Woodward 60, Warden 120,
 Verderer 250, Conservator 500, Master of the Forest 1000 coins) show the level coins
 as the app does, but from the page's own copies, `assets/home/coins/<id>.webp` (176px
@@ -413,8 +718,17 @@ The grid is 2 columns on phones, 4 from 640px and 5 from 1000px. Badge PNGs are
 160px copies in `assets/home/badges/<id>.png`. The closing call-to-action panel is flanked
 by a coin and (from 760px) a badge. No animation is added.
 
+**What the story costs** (compressed, as a host sends it): the first paint needs
+the still picture (about 85 KB), the fonts and the styles. Until the 3D shows it is
+2.7 MB on a phone and 3.0 MB on a wide screen, of which `forest-3d.js` is 380 KB,
+the painted ground 340 or 600 KB and the twenty-six buildings 1.2 MB. The lists of
+the later stops (26 KB) and the tagged oak (240 KB with its tag) come after. Every
+picture below the opening is `loading="lazy"`, and the walk badge sheet is a
+background fetched for its stop.
+
 - Homepage CSS, JavaScript and images live together in `assets/home/`.
-  `index.html` references only that directory for local runtime assets. Brand
+  `index.html` references only that directory for local runtime assets, apart from
+  the still pictures and 3D files of the approved exception above. Brand
   and map icons are independent copies, so the homepage does not import app
   code; when the illustrated icon style changes, review and update these
   copies in the same change, preserving transparent backgrounds and readable
@@ -433,9 +747,9 @@ by a coin and (from 760px) a badge. No animation is added.
   install the *marketing page* as a PWA instead of the app. The manifest stays
   on `app.html` only.
 - It must **not** register the service worker.
-- The hero is a preloaded, compressed local photograph — never a render blocked
-  behind JS. The display copy sits on an adjacent dark panel, so its contrast
-  does not depend on the image.
+- The hero is text over the still forest picture, which is the largest paint and
+  is fetched with high priority. A quiet ground behind the headline keeps its
+  contrast independent of the picture. No photograph or 3D file is needed first.
 
 Rationale: the page competes on mobile local search, where speed is a ranking
 and conversion factor, and it is the one page that must load fast on a bad
@@ -455,7 +769,7 @@ Local and question-shaped:
 - `epping forest paths map`, `epping forest bridleways`
 
 Each target is answered by a real section on the page. No keyword-stuffed copy:
-the FAQ and pillar sections cover these because they are the honest answers.
+the FAQ and story stops cover these because they are the honest answers.
 
 ### 6.2 On-page requirements
 
@@ -480,11 +794,11 @@ Publisher/author is **Simon McManus**, contact `mcmanus.simon@gmail.com`.
 ### 6.4 Internal linking
 
 The homepage and the weekly ledger currently do not link to each other. They
-should: the homepage surfaces the latest reports (§5, item 6), and every
+should: the homepage surfaces the latest edition (§5), and every
 generated report links back to the homepage. This is what lifts both.
 
-The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the twelve
-`/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
+The homepage's “Find your way” card (§5) links to the twelve `/places/<slug>/` pages, to `/places/` and to every
+`/nearby/<slug>/` page, so that they have an inbound link from the site's strongest page. It uses
 `assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
 
 ### 6.5 Sitemap and robots
@@ -1150,9 +1464,9 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
 
 ## 6.8 Town pages (`/places/<slug>/`)
 
-**Walk pages (`/walks/<id>/`): none.** Walks are a beta feature (owner decision: all walks behind the beta flag, none in search). The build writes no walk page (`removeStaleWalkPages` in `scripts/generate-find-pages.js` deletes any an earlier build left), no walk is in the sitemap, no generated public page links to `/walks`, and the walk content is not readable without the beta. `netlify.toml` rewrites `/walks/:id` to the app shell, where the beta guard sends a non-beta visitor to Nearby; robots.txt Disallows `/walks/` and `X-Robots-Tag: noindex` covers `/walks/*`. Tests: `test/walk-pages.test.js`, `test/netlify-toml-walks.test.js`, `test/e2e/80-walks-beta.spec.js`.
+**Walk pages (`/walks/<id>/`): none.** Walks are a beta feature (owner decision: all walks behind the beta flag, none in search). One exception, which the owner asked for on 25 December 2026: the walks stop of the homepage's story (§5) shows every walk, marked “Beta”, with its name, length and stops and its way on the 3D map, and asks the reader to join the beta to walk it. It links to no walk, and what follows still holds everywhere else. The build writes no walk page (`removeStaleWalkPages` in `scripts/generate-find-pages.js` deletes any an earlier build left), no walk is in the sitemap, no generated public page links to `/walks`, and nothing more of a walk (its facts, sources and check-ins) is readable without the beta. `netlify.toml` rewrites `/walks/:id` to the app shell, where the beta guard sends a non-beta visitor to Nearby; robots.txt Disallows `/walks/` and `X-Robots-Tag: noindex` covers `/walks/*`. Tests: `test/walk-pages.test.js`, `test/netlify-toml-walks.test.js`, `test/e2e/80-walks-beta.spec.js`.
 
-**Town Nearby page (`/places/<slug>/nearby/`).** A generated page per town (`generateTownNearbyPages`, `scripts/generate-find-pages.js`), the same renderer family as the category pages: h1 "Places in <Town>", the tab strip with Nearby current, up to 60 places nearest the centre first (no addresses), a unique title and description, a self canonical, CollectionPage JSON-LD, and an entry in the sitemap. The `netlify.toml` rewrite to `/app.html` is only the fallback when no file exists. Section headings on town pages are h2 (h1 then h2). The beta walks list (`/walks`) and the town walks tab (`/places/*/walks/`) stay in robots.txt Disallow and carry `X-Robots-Tag: noindex` (`netlify.toml`); a walk's own URL (`/walks/<id>`) is the same: app shell, Disallowed and noindex.
+**Town Nearby page (`/places/<slug>/nearby/`).** A generated page per town (`generateTownNearbyPages`, `scripts/generate-find-pages.js`), the same renderer family as the category pages: h1 "Places in <Town>", of which only the town's name is seen, in the town's own header (its icon, tagline and the back pill to the whole forest) as the live tab has it, the tab strip with Nearby current, up to 60 places nearest the centre first (no addresses), with a line after the last of them that says how many there are in all, a unique title and description, a self canonical, CollectionPage JSON-LD, and an entry in the sitemap. The `netlify.toml` rewrite to `/app.html` is only the fallback when no file exists. Section headings on town pages are h2 (h1 then h2). The beta walks list (`/walks`) and the town walks tab (`/places/*/walks/`) stay in robots.txt Disallow and carry `X-Robots-Tag: noindex` (`netlify.toml`); a walk's own URL (`/walks/<id>`) is the same: app shell, Disallowed and noindex.
 
 Every v1 town in `data/towns.json` has public address kinds, all of them the **app page itself** (the real
 `app.html`, like `/nearby/<slug>/` and `/find/<slug>/`): the hub `/places/<slug>/`, a category page
@@ -1171,48 +1485,50 @@ shared `js/towns.js` in a browser context), `test/e2e/64-town-category-pages.spe
 static one, breadcrumb, sub-filter chip, empty state) and `test/town-hub-pages.test.js` (the hub is the app page, head tags, in-app links, the sitemap list) and the `snapshot: town-hub-loughton`
 Playwright test in `test/e2e/31-public-snapshots.spec.js` (the booted town hub, Loughton).
 
-## 7. The hero image
+## 7. The longhorn photograph
 
-The supplied photograph of GPS-collared English Longhorns is used as the hero
-image and as a separately cropped social card. The collar is the detail that
-makes the live-cattle feature possible and tells the product's best story
-without a caption.
+The supplied photograph of GPS-collared English Longhorns is shown in the
+longhorns stop and separately cropped as the social card. The collar is the
+detail that makes the live-cattle feature possible and tells the product's best
+story without a caption.
 
 Requirements:
 
-- Beside the hero text, never competing with it: the headline sits on the
-  forest-green panel and meets contrast requirements independently of the
-  photograph.
-- Readable at 320px wide (single column, phone) and at full desktop hero width.
-- Served in a modern format at a sensible size. This page competes on mobile
-  local search, so the hero must not be the reason it loads slowly.
-- Not blocked behind JavaScript — it is part of the page, not an enhancement.
+- Readable at 320px wide and in the card on a wide screen (16:9 crop).
+- Served as responsive WebP (480 to 1600px, `srcset`/`sizes`) with the JPEG
+  fallback, loaded lazily: it is well below the first screen.
+- Part of the static page, not added by JavaScript.
 - A 1200×630 crop of the same image serves as the social card (section 10), so
   the composition needs to survive that aspect ratio with copy beside it.
 - Meaningful `alt` text describing the animal, not the file.
 
-The 1600×1200 hero JPEG and 1200×630 social JPEG live in `assets/home/`. The
-hero is preloaded and neither image is blocked behind JavaScript.
+The 1600×1200 JPEG and 1200×630 social JPEG live in `assets/home/`. The hero's
+own picture is the forest still (§5).
 
 ## 8. The call to action
 
-The CTA is **one swappable element**, not a theme running through the copy.
-Launch must be a configuration change, not a rewrite.
+The map is open to everyone. The hero has no button at all (owner's decision,
+25 Dec 2026): the Ledger is in the header, and the sign-up at the end of the
+story (`#signup`). Every later stop has a button into the map, and the
+story ends with “No need to wait for the map”, “It’s free, and open to everyone
+today.” and “Open the map” → `/nearby`.
 
-The map is open to everyone, so the homepage shows the open state:
+No marketing page describes the app as invite-only, on trial or closed. The
+waiting list is for the beta of what is coming (walks, coins for checking trees),
+not for the map. Whoever joined the mailing list before it was the waiting list waits
+for the beta too, and need not join again (`terms.html` §12).
 
-| CTA | Supporting line |
-| --- | --- |
-| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Sign up below." (“Sign up below” links to `#signup`.) |
-
-No marketing page describes the app as invite-only, waitlisted, on trial or in beta.
-The signup heading is “Be in the know”, the submit button
-is “Sign up for updates”, and the introduction states news about the app and weekly Ledger updates.
-The confirmation heading is “You’re signed up”; its text thanks the visitor and says they will get the weekly Ledger and news about the app, and can unsubscribe from any email.
+**Sign-up copy.** Heading “Be one of the first in”; introduction “Join the beta
+waiting list. We’ll email you when there’s a place, and send you the forest’s
+news every week.”; three points (how many walks, coins for checking trees, the
+weekly Ledger with a “See a sample” link to the latest edition); button “Join the
+waiting list”. The confirmation heading is “You’re on the waiting list”; its text
+says we will email when there is a place in the beta, that they will get the
+weekly Ledger and news about the app, and that they can unsubscribe from any
+email.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
-side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Open the map” button is visible above it on first load. The consent statement retains
-the same mailing scope. The hero headline's cap on desktop is 3.4rem (base h1 is 4rem), set by `.hero:not(.page-hero) h1` in `assets/home/home.css`, so the hero CTA stays above the first-visit banner.
+side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §12) so the hero's headline and the forest stay visible above it on first load.
 
 ## 9. Mailing list
 
@@ -1243,7 +1559,7 @@ which addresses are on the list is an enumeration oracle.
 
 ### 9.3 Consent and compliance
 
-- The dedicated email signup uses an explicit **“Sign up for updates”** button
+- The dedicated email signup uses an explicit **“Join the waiting list”** button
   instead of a checkbox. The nearby consent statement explains the sender and
   mailing scope, and is associated with the button via aria-describedby.
   Only submitting the form sends the affirmative consent flag to the endpoint.
@@ -1278,14 +1594,13 @@ which addresses are on the list is an enumeration oracle.
 - A browser that posts the form itself (JavaScript off, or not yet run) sends
   `application/x-www-form-urlencoded`; the button's `name="consent" value="yes"`
   carries the consent and every check above applies. The answer is a small
-  `noindex` HTML page with the same status code: **“You’re signed up”** and the
-  confirmation text, or “Be in the know” with the same error message, each with a
+  `noindex` HTML page with the same status code: **“You’re on the waiting list”** and the
+  confirmation text, or “Waiting list” with the same error message, each with a
   “Back to the homepage” link (to `/#signup` after an error). The address is not
   repeated. JSON requests are answered with JSON; base64-encoded bodies are decoded.
 - On success with JavaScript, the entire signup introduction and form are hidden and replaced by
-  a dedicated panel: an envelope illustration, the heading **“You’re signed
-  up”**, and a line saying they are subscribed to emails from Epping Forest
-  Finds and can unsubscribe from any email. There are no further steps and no
+  a dedicated panel: an envelope illustration, the heading **“You’re on the
+  waiting list”**, and the confirmation text (§8). There are no further steps and no
   confirm link. The heading receives keyboard focus; the panel scrolls into view
   only if needed. Reloading restores the form.
 - Motion runs once: a 140ms fade and slight lift removes the entry panel, a 420ms
@@ -1297,7 +1612,9 @@ which addresses are on the list is an enumeration oracle.
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly:
-  “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.”
+  “By choosing “Join the waiting list”, you join the Epping Forest Finds beta waiting list and agree to receive emails from us: news about the app, and the weekly Epping Forest Ledger.”
+  It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`,
+  and `terms.html` §12 describes the same list.
   Nothing else is sent to this list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)
@@ -1398,14 +1715,20 @@ The homepage uses the Ledger's editorial palette and typography:
 | `--muted` | `#52514e` | Secondary text, captions |
 | `--line` | `#ded9c6` | Rules, card borders, form fields |
 | `--tree` | `#2e6b44` | Primary CTA, links |
-| `--tree-deep` | `#1d4a2f` | Hero panel |
+| `--tree-deep` | `#1d4a2f` | Emphasised figures, the Beta label |
 | `--bark` | `#9c6b34` | Offline-step accent |
+
+The story's own colours are the `--story-*` tokens (cards, cells, sky, rail,
+plaque) and the `--join-*` tokens (the waiting-list panel) at the top of
+`assets/home/story.css`, each light value with its dark one. In the dark scheme
+the still picture is the night one, and a change of scheme while the page is open
+reaches the still and the 3D forest.
 
 **Dark scheme.** The homepage (`/` only, `<html class="home">`) follows the visitor's
 `prefers-color-scheme` in CSS alone, with no script and no toggle: a dark token set in
 `assets/home/home.css` replaces the page, card, text, line and accent colours, sets
 `color-scheme: dark` for form controls and scrollbars, and restyles the first-visit cookie
-banner to match. Green still marks actions and links, gold the sign-up card and focus on
+banner to match. Green still marks actions and links, gold the waiting-list button and focus on
 dark panels, bark the access notes. Text is at least 4.5:1 and the email field's edge at
 least 3:1. Screen only, so printing stays light. The other public pages that share the
 stylesheet (`/contribute`, the reports) stay light.
@@ -1427,11 +1750,9 @@ still never imports app CSS or JS; the Roboto Slab file is a separate copy of th
 app's. The weekly Ledger reports, their `/reports` index and the community tree report use the
 same self-hosted files (see `spec/spec-weekly-report.md`, "Fonts").
 
-No new colours beyond the dark-scheme token set. If the design appears to need one, the answer is a different
-weight or opacity of an existing token. Known exceptions, kept until a palette
-decision retires them: the cream FAQ target highlight and sign-up card, the
-Ledger's amber and brown type labels, and the `/contribute` rank tiles. No
-existing token is close enough to substitute for them.
+No new colours beyond the dark-scheme, story and join token sets. If the design appears to need one, the answer is a different
+weight or opacity of an existing token. The one known exception, kept until a palette
+decision retires it: the `/contribute` rank tiles.
 
 ## 12. Testing
 
@@ -1442,32 +1763,37 @@ Per the project's completion checklist:
 - **Boundary checks** — `test/home-boundaries.test.js` verifies that marketing
   assets bypass app caches and the app entry point does not import marketing
   assets. Homepage browser tests verify local assets load only from
-  `assets/home/`, with no requests for app code or data, on desktop and mobile.
+  `assets/home/`, with no requests for app code or data, on desktop and mobile
+  (the exceptions are §5's: `/data/places-map/**`, and the two files that the
+  story fetches ahead for the app, which its own spec watches).
   Parallel worktrees select different local ports via `PLAYWRIGHT_BASE_URL`;
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript
   disabled; the sign-up button sends affirmative consent; success replaces the
-  form with a focused "You’re signed up" panel (no inbox guidance) in both
+  form with a focused "You’re on the waiting list" panel (no inbox guidance) in both
   motion modes; sending blocks duplicate
   requests and failures preserve the form for retry;
-  the honeypot rejects silently; the CTA opens the map.
+  the honeypot rejects silently; the map links open the map.
+  `test/e2e/18-homepage-story.spec.js` covers the story: the stops without
+  JavaScript, the still picture, the beats and what plays there, the turns, the
+  tiles, the walks and the links.
+- **Story data** — `test/home-story.test.js` (§4).
 - **Screenshot** — `test/e2e/31-public-snapshots.spec.js` covers the homepage on
   desktop and mobile, while `test/e2e/32-public-nojs-snapshots.spec.js` covers
-  its desktop no-JavaScript render. `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
-  `snapshot: homepage sign-up, "You’re on the waitlist" confirmation` test (the name predates the open launch) in
-  `test/e2e/18-homepage.spec.js`. Baselines live in the flat
+  its desktop no-JavaScript render. The story spec has a `snapshot:` for each stop and for the cards that stops share with the 3D, `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
+  `snapshot:` test in `test/e2e/18-homepage.spec.js`. Baselines live in the flat
   `test/e2e/__screenshots__/` directory and are generated by the Linux CI
   visual-snapshot job.
 - **Sitemap** — `test/sitemap.test.js` updated for the five screen paths'
   disallow.
 - **Focus rings** — keyboard focus draws an opaque 3px ring at least 3:1 against what it sits on: the ink
-  colour on the light page and footer, gold inside the dark green hero and call-to-action panel.
+  colour on the light page and footer, gold inside the dark green waiting-list and call-to-action panels.
 - **Accessibility** — a "Skip to content" link is the first focusable element
   in `<body>`, hidden off-screen until focused and jumping to `<main id="main"
   tabindex="-1">` so keyboard users can bypass the header. Heading order runs
-  h1 → h2 (section headings) → h3 (inventory grid items) with no level
-  skipped. Body text colours (`--muted` on `--paper`, and the hero's light
-  green on `--tree-deep`) meet WCAG AA contrast (~7:1). The sign-up honeypot
+  h1 → h2 (section headings) → h3 (the Ledger's items, the groups of “Find your way”) with no level
+  skipped. Body text colours (`--muted` on `--paper`, and the light
+  green on the waiting-list panel) meet WCAG AA contrast (~7:1). The sign-up honeypot
   field carries `tabindex="-1"` so it is not keyboard-reachable despite being
   visually and semantically hidden.
   The cookie banner the homepage shows on a first visit (`/cookie-consent.js`;
@@ -1491,8 +1817,8 @@ anything that depends on the gate's state must be exercised through
   [spec-native.md](spec-native.md) actually ship.
 
 
-## Community checks: homepage section and explainer
+## Community checks: the homepage and the explainer
 
-- **Homepage section** (`#community`, "Help keep the map right"): sits directly after the tree-tags section (`#find-trees`) and before the offline section. A short lead, three points (check a tree, add a missing tree, flag a place), and a closing paragraph saying the City of London's register stays the record, that enough agreement marks a tree as questioned, that findings are passed to the City of London, and that points are earned. One call to action to `/contribute`. No counts, no claims about timing beyond what the explainer says.
-- **FAQ**: an extra "Can I correct something that's wrong?" item (`#faq-correct`, between the free and cattle items) with matching JSON-LD wording and a link to the explainer.
+- **Homepage**: the question below and the footer's “Help keep the map right”, both linking to `/contribute`.
+- **FAQ**: a "Can I correct something that's wrong?" question (`#faq-correct`) with matching JSON-LD wording and a link to the explainer.
 - **Explainer** `/contribute` (`contribute/index.html`): a static public page, linked from the homepage and from the Community screen's "How it works" link. It covers the short version, checking a tree, adding a missing tree (tag number and an accurate close location are required), checking a place (a person reviews every change), what happens to reports (daily comparison, the City of London export), points and ranks, and privacy. Marketing surface: independent styles, no app imports. Listed in the sitemap. It must be updated whenever the community rules in `spec-community.md` change.

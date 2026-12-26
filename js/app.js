@@ -569,10 +569,12 @@ const state = {
   routingGraph: null,
   routingGraphReady: false,
   routingGraphBuilding: false,
+  routingGraphStale: false,
   selectedRouteCache: null,
   overviewOutsideRadiusFallback: false,
   clusterZoomed: false,
   clusterExpanded: null,
+  clusterTown: null,
   // The expanded group a place was just picked from (map tap or list), kept only while that place stays
   // selected so the camera move starts at once and the group's other members stay hidden (shouldDrawMapIcon is false for every Nearby item while a place is selected).
   // Never written to history: Back restores the group from the entry's own snapshot. Cleared wherever the
@@ -775,6 +777,8 @@ let compassRequestInFlight = false;
 const townRoyalPlays = new Map(); // town slug -> when the play the reader saw began, on the document timeline
 let townRoyalObserver = null;
 let townRoyalFrame = 0; // the frame that will start the observer
+// The towns whose page has made its entrance (townEntranceAttrs), up here for the same reason: a generated page needs none.
+const townEntered = { sign: new Set(), tabs: new Set(), about: new Set(), pulse: new Set() };
 boot();
 
 // Snaps the camera onto the walking-radius circle around state.userLocation, pauses on it, then
@@ -894,12 +898,21 @@ async function boot() {
   const serverTown = document.querySelector("[data-server-rendered-town]");
   _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
   _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
+  _serverTownAbout = serverTown && serverTown.querySelector(".town-about");
   if (_serverRenderedTownPage) armTownRoyal(_serverRenderedTownPage);
+  // What a generated page has of its town has been there since the first paint: it makes no entrance when the app takes over, and its counts stay.
+  const townRoute = townWalksRoute(window.location.pathname) || townCategoryRoute(window.location.pathname);
+  for (const [part, onPage] of [["sign", "#inspectorTitleEmoji .town-sheet-icon"], ["tabs", "#inspectorBody .town-tabs"], ["about", "#inspectorBody .town-about"]]) {
+    if (townRoute && document.querySelector(onPage)) townEntered[part].add(townRoute.townSlug);
+  }
   // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
   // Where /places/ will be a phone's whole screen its sheet goes down now, not when the towns or the 3D map have come.
-  if (onTownsPage()) { placesMapOpenSheet(); placesMapStillUp(); }
-  else placesMapStill("none");
+  // Where js/places-map.js did not come, only the 3D map is lost.
+  if (typeof placesMapStill === "function") {
+    if (onTownsPage()) { placesMapOpenSheet(); placesMapStillUp(); }
+    else placesMapStill("none");
+  }
   _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
   // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
   _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
@@ -2778,6 +2791,14 @@ function bestVisibleCanvasRect({ assumeInspectorOpen = false } = {}) {
   return selected.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0] || full;
 }
 
+// The panel's box where it rests: without the slide that brings it in on an arrival (css/map-ui.css).
+function inspectorRectAtRest() {
+  const rect = els.inspector.getBoundingClientRect();
+  if (!document.documentElement.dataset?.arrival) return rect;
+  const [x = 0, y = 0] = getComputedStyle(els.inspector).translate.split(" ").map((v) => parseFloat(v) || 0);
+  return { left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y, x: rect.x - x, y: rect.y - y, width: rect.width, height: rect.height };
+}
+
 // The box the sheet settles at once it is open and its height transition has finished, read from a
 // hidden, transition-free shallow copy so the live sheet (and any animation running on it) is not touched.
 // The sheet's height is explicit (the default or the reader's dragged height), so the copy needs no content.
@@ -2832,7 +2853,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   // the union of both footprints, not just the sheet's. They don't overlap in normal layout, so
   // this is just the bounding box of whichever of the two is present.
   const rects = [
-    inspectorVisible ? (settledInspector || els.inspector.getBoundingClientRect()) : null,
+    inspectorVisible ? (settledInspector || inspectorRectAtRest()) : null,
     navVisible ? els.inspectorActions.getBoundingClientRect() : null,
   ].filter(Boolean);
 
@@ -3703,7 +3724,12 @@ function navHighlightPosition(current) {
     nav._navHighlightPosition = nextPosition;
   }
   nav._navHighlightTarget = current;
+  // The first time it takes over from the tab's own box, which the page has from its first paint: it is simply there, in the same place.
+  const still = previousPosition ? [] : [highlight, current].filter((el) => el.style);
+  still.forEach((el) => { el.style.transition = "none"; });
   nav.classList.add("nav-has-highlight");
+  if (still.length) void highlight.offsetWidth;
+  still.forEach((el) => { el.style.transition = ""; });
 }
 
 // setNavScreenActive runs many times while the app boots, usually re-asserting the tab that is
@@ -3871,10 +3897,7 @@ function openCommunityOrFeedback() {
   if (communityEnabled()) openCommunity(); else openReportModal();
 }
 
-// Declared inside: boot() calls this mid-script, before top-level constants further down have initialised.
 function applyFeatureGates() {
-  const NAV_COMMUNITY_ICON = '<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/>';
-  const NAV_FEEDBACK_ICON = '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>';
   const tab = els.reportToggle;
   if (!tab) return;
   const on = communityEnabled();
@@ -3905,12 +3928,7 @@ function applyFeatureGates() {
   if (!on && communityFeaturesKnown() && (state.townTab === "walks" || state.walksPage)) applyShowFilterFromQuery();
   // ...and with it, the Walks tab it was waiting for shows the walks (the chip did not exist when the arrival chose its view).
   if (on && walksChanged && (state.townTab === "walks" || state.walksPage) && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true, pinTransition: false });
-  const label = on ? "Community" : "Feedback";
-  tab.setAttribute("href", on ? "/community" : "/feedback");
-  const icon = tab.querySelector("svg");
-  if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
-  const text = tab.querySelector(".nav-label");
-  if (text) text.textContent = label;
+  drawCommunityTab(tab, on); // js/theme.js
   // The walks Siri and Spotlight offer come and go with the beta too.
   if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
   if (typeof syncSettingsSiriPhrases === "function") syncSettingsSiriPhrases();
@@ -4996,7 +5014,6 @@ function townTabsHtml() {
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
 // `pulse` is the Walks page's badge pulse: it plays once per page open (openWalksPage clears it), until its last badge has finished.
-const townEntered = { sign: new Set(), tabs: new Set(), about: new Set(), pulse: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
@@ -5095,6 +5112,8 @@ function armTownRoyal(slug) {
 function syncTownTabsStrip() {
   const strip = els.inspectorBody && els.inspectorBody.querySelector(".town-tabs");
   if (!strip) return;
+  // At a town's address the generated page has the town's own strip, which the app cannot draw before the towns have come.
+  if (!loadedTowns() && (townWalksRoute(window.location.pathname) || townCategoryRoute(window.location.pathname))) return;
   let html = "";
   // The towns can arrive before the script has finished declaring its town state: nothing to redraw yet, the first render draws the strip.
   try { html = townTabsHtml(); } catch { return; }
@@ -5612,7 +5631,14 @@ function syncWalkBackButton() {
   if (button.hidden === !show) return;
   const hadFocus = !show && document.activeElement === button;
   button.hidden = !show;
-  if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
+  if (!hadFocus || !els.canvas) return;
+  // Under the 3D picture the map cannot be seen: the focus goes to the panel, by its handle on a phone and by its title beside the map.
+  let to = els.canvas;
+  if (typeof placesMapCovering === "function" && placesMapCovering()) {
+    to = document.getElementById(isBottomSheetLayout() ? "inspectorDragHandle" : "inspectorTitle");
+    if (!to.matches("button, [tabindex]")) to.tabIndex = -1;
+  }
+  to.focus({ preventScroll: true });
 }
 
 // The map the reader has moved goes back to the whole town, as it was framed on arrival.
@@ -5796,9 +5822,18 @@ function updateTownUserArrow() {
   const fix = state.userLocation;
   // Once a place is open the map shows the reader as well as the place, so there is nothing to point towards.
   if (!scope || state.townChoosing || state.selected || !fix || !hasRealLocation() || !(state.canvasVisibleWidth > 0)) return hide();
-  const user = worldToScreen(projectLonLat(fix.longitude, fix.latitude));
+  // A raised 3D town is turned and leans, so it says where they are on it. The 2D map is flat and north-up.
+  const on3d = typeof placesMapReader === "function" ? placesMapReader(fix) : null;
+  const [west, south, east, north] = scope.town.bounds;
+  let user = on3d ? on3d.at : worldToScreen(projectLonLat(fix.longitude, fix.latitude));
   const rect = bestVisibleCanvasRect();
-  if (!rect || !Number.isFinite(user.x) || !Number.isFinite(user.y)) return hide();
+  if (!rect) return hide();
+  if (!user) {
+    // Behind the camera: the way over the ground from the town's middle, turned as the town is.
+    const way = ((bearingDegrees((south + north) / 2, (west + east) / 2, fix.latitude, fix.longitude) + on3d.turn) * Math.PI) / 180;
+    user = { x: rect.x + rect.width / 2 + Math.sin(way) * 1e6, y: rect.y + rect.height / 2 - Math.cos(way) * 1e6 };
+  }
+  if (!Number.isFinite(user.x) || !Number.isFinite(user.y)) return hide();
   if (user.x >= rect.x && user.x <= rect.x + rect.width && user.y >= rect.y && user.y <= rect.y + rect.height) return hide();
   const cx = rect.x + rect.width / 2;
   const cy = rect.y + rect.height / 2;
@@ -5815,9 +5850,8 @@ function updateTownUserArrow() {
   const stage = (els.mapStage || els.canvas).getBoundingClientRect();
   const toCss = stage.width / (state.canvasVisibleWidth || stage.width);
   arrow.style.transform = `translate(${(cx + dx * t) * toCss}px, ${(cy + dy * t) * toCss}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`;
-  // A town's map is flat and north-up, so the screen direction is the compass bearing.
-  const bearing = normalizeDegrees(Math.atan2(dx, -dy) * 180 / Math.PI);
-  const [west, south, east, north] = scope.town.bounds;
+  // The compass bearing is the direction on the screen less the town's turn.
+  const bearing = normalizeDegrees(Math.atan2(dx, -dy) * 180 / Math.PI - (on3d ? on3d.turn : 0));
   const inTown = fix.longitude >= west && fix.longitude <= east && fix.latitude >= south && fix.latitude <= north;
   arrow.setAttribute("aria-label", inTown ? `You are off the map to the ${bearingCardinal(bearing)}` : `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
   arrow.dataset.bearing = String(Math.round(bearing));
@@ -11532,7 +11566,31 @@ function updateCompassOverlay({ snap = false } = {}) {
   }
 }
 
-function updateOverviewDirectionArrows({ snap = false } = {}) {
+// A raised 3D town turns the arrows in every frame of its camera, and most of them are further down the panel than anyone sees: one
+// of those is turned when it comes into sight, or when the map has come to rest. Until the browser has said, an arrow counts as in sight.
+const _arrowsInSight = new WeakMap();
+let _arrowSightObserver = null;
+function arrowInSight(arrow) {
+  if (typeof IntersectionObserver !== "function") return true;
+  if (!_arrowSightObserver) {
+    _arrowSightObserver = new IntersectionObserver((entries) => {
+      let came = false;
+      for (const { target, isIntersecting } of entries) {
+        came = came || (isIntersecting && _arrowsInSight.get(target) === false);
+        _arrowsInSight.set(target, isIntersecting);
+        if (!target.isConnected) _arrowSightObserver.unobserve(target);
+      }
+      if (came) updateOverviewDirectionArrows({ snap: true });
+    }, { rootMargin: "120px" });
+  }
+  if (!_arrowsInSight.has(arrow)) {
+    _arrowsInSight.set(arrow, true);
+    _arrowSightObserver.observe(arrow);
+  }
+  return _arrowsInSight.get(arrow);
+}
+
+function updateOverviewDirectionArrows({ snap = false, inSight = false } = {}) {
   // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
   if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
@@ -11542,6 +11600,7 @@ function updateOverviewDirectionArrows({ snap = false } = {}) {
 
   const heading = chromeHeading();
   for (const arrow of arrows) {
+    if (inSight && !arrowInSight(arrow)) continue;
     const itemLat = Number(arrow.dataset.itemLat);
     const itemLon = Number(arrow.dataset.itemLon);
     if (!Number.isFinite(itemLat) || !Number.isFinite(itemLon)) continue;
@@ -12559,6 +12618,7 @@ function updateSelectedDetailFields() {
   // Paths and roads still on their way: the figure would be the straight line presented as a route.
   if (distancePill && !arrived && walkRoutePendingNow(item)) {
     if (!distancePill.querySelector(".walk-chip--route-pending")) distancePill.innerHTML = walkRoutePendingHtml();
+    distancePill._liveFigure = null; // the next figure is written, even one shown before
     updateCowTimeAgoField();
     return;
   }

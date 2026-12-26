@@ -16,8 +16,10 @@ export function pacer({ busy, along = () => false, haste = () => false, gone }) 
   const port = new MessageChannel();
   const waiting = [];
   port.port1.onmessage = () => waiting.shift()?.();
+  let closed = false;
   const task = () =>
     new Promise((done) => {
+      if (closed) return done();
       waiting.push(done);
       port.port2.postMessage(0);
     });
@@ -44,6 +46,14 @@ export function pacer({ busy, along = () => false, haste = () => false, gone }) 
     if (gone()) throw GONE;
     from = performance.now();
     until = Math.max(at + WITHIN[0], from + least);
+  };
+  /* A channel with a listener is never let go by itself, and it holds all of the map through `busy` and `gone`. Whoever
+     waits goes on, to find the map gone */
+  turn.close = () => {
+    closed = true;
+    port.port1.close();
+    port.port2.close();
+    for (const done of waiting.splice(0)) done();
   };
   return turn;
 }

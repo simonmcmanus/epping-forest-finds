@@ -10,7 +10,7 @@
 //   node scripts/build-places-towns.js --fetch leyton    asks only for what lies on that town: the rest of the file stays as it is
 //   node scripts/build-places-towns.js --shops           takes where the app's own shops and cafés are from its places again first
 //
-// Streets, paths, streams, parks, woods and the veteran trees are the app's own data. Buildings, pitches, allotments,
+// Streets, paths, streams, parks, woods and the recorded trees (with OpenStreetMap's own, where the borough data ends) are the app's own data. Buildings, pitches, allotments,
 // churchyards, school grounds and car parks are OpenStreetMap's, which the app credits, and so is all of it west of where the
 // app's own maps stop, in Walthamstow and Leyton. Garden, hedge and street trees,
 // and those that fill the woods between the recorded ones, are made up, and so are the houses of the few residential
@@ -21,6 +21,7 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const { engine, layout } = require("./build-places-map.js");
 const { AWAY } = require("./build-tree-rows.js");
+const { crowns, fetchCrowns, landsOf } = require("./build-places-crowns.js");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "data/places-map/towns");
@@ -47,13 +48,20 @@ const KIND = { house: 0, shop: 1, works: 2, hall: 3 };
 // they are is kept in a file of its own, and `--shops` takes it from the app's places again
 const SHOPS = path.join(ROOT, "places-map/data/shops.json");
 const SELLS = new Set(["restaurant", "convenience", "deli", "cafe", "pastry", "bakery", "supermarket", "bar", "butcher", "greengrocer", "confectionery", "chemist", "dry_cleaning"]);
+// OpenStreetMap's own trees on the Essex side: [lon, lat, latin name or ""], in hundred-thousandths of a degree
+const OSM_TREES = path.join(ROOT, "places-map/data/osm-trees.json");
+// OpenStreetMap's rows of trees and its needle-leaved woods, each as [lon, lat, dlon, dlat, ...]
+const OSM_LINES = path.join(ROOT, "places-map/data/osm-tree-lines.json");
 const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
-// How far a tree of a row stands from the middle of the road beside it at least, by the kind of road, and how far from it any other tree does
+// How far a tree of a row stands from the middle of the road beside it at least, by the kind of road
 const CLEAR = [0.22, 0.165, 0.14, 0.12, 0.105, 0.05];
-const AGAINST = 0.42;
 const FRONT = [2.4, 1.5];
+// half a street as it is drawn from close to, and a little: where a recorded tree that stood in it goes to (WIDE, stature.js)
+const KERB = [0.147, 0.08, 0.07, 0.062, 0.05, 0.032];
 // from the nearest all of a row's trees are there: the page asks for this much between them then (rowGap, stature.js), and a little more
 const LINED = 0.188;
+// real trees outside the woods are there from far off only with this much room, which keeps the look of a town from there
+const FAR = 0.5;
 
 // ---- shapes ----
 const rnd = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
@@ -209,10 +217,10 @@ function joined(homes) {
 // spread, and small for the many that fill in between them from nearer. The first of the list are asked first.
 const WIDEST = 1.6;
 const NARROWEST = 0.05;
-function spread(list, widest = WIDEST) {
+function spread(list, widest = WIDEST, least = NARROWEST) {
   const taken = [];
   let left = list;
-  for (let gap = widest; gap > NARROWEST; gap *= 0.88) {
+  for (let gap = widest; gap > least; gap *= 0.88) {
     const grid = new Near(gap);
     for (const q of taken) grid.add(q.x, q.y, q);
     const rest = [];
@@ -264,12 +272,24 @@ async function sources() {
   for (const [kind, flat] of extra.areas) lies(AREAS[kind], pairs(flat));
   for (const [kind, name, flat] of extra.ways || []) add(kind, name, pairs(flat));
   const trees = fs.readdirSync(path.join(ROOT, "data/trees")).filter((f) => /^chunk-/.test(f)).flatMap((f) => read(`trees/${f}`).trees.map((t) => ({ p: xy([t.location.wgs84.longitude, t.location.wgs84.latitude]), latin: t.latinName || "" })))
-    .concat(fs.readdirSync(path.join(ROOT, "data/town-trees")).flatMap((f) => read(`town-trees/${f}`).trees || []).map((t) => ({ p: xy([t.lon, t.lat]), latin: t.species?.latin || "", street: true })));
+    .concat(fs.readdirSync(path.join(ROOT, "data/town-trees")).flatMap((f) => read(`town-trees/${f}`).trees || []).map((t) => ({ p: xy([t.lon, t.lat]), latin: t.species?.latin || "", street: true, tall: parseFloat(t.attributes?.heightM) || 0, age: t.attributes?.ageCategory || "" })));
   const { rows: lined, single } = JSON.parse(fs.readFileSync(ROWS, "utf8"));
   trees.push(...single.at.map((at) => ({ p: xy(at), latin: "", kind: TREES.indexOf(single.kind) })));
   const rows = lined.map((r) => ({ kind: TREES.indexOf(r.kind), p: r.at.map(xy) }));
+  // OpenStreetMap's, but for those that are the same tree as a recorded one: within 6 m of it
+  const known = new Near(0.1);
+  for (const t of trees) if (t.p.every(Number.isFinite)) known.add(...t.p, t.p);
+  for (const r of rows) for (const p of r.p) known.add(...p, p);
+  for (const [lon, lat, latin] of JSON.parse(fs.readFileSync(OSM_TREES, "utf8"))) {
+    const p = xy([lon / 1e5, lat / 1e5]);
+    if (![...known.by(...p, 0.06)].some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 6 * METRE)) trees.push({ p, latin });
+  }
+  // every tree of the map of trees outside woods (scripts/build-places-crowns.js), and OpenStreetMap's rows and conifers
+  const lidar = crowns().map(([x, y, tall, wide]) => ({ p: [x, y], tall, wide }));
+  const osm = JSON.parse(fs.readFileSync(OSM_LINES, "utf8"));
+  const [osmRows, conifers] = [osm.rows, osm.conifers].map((l) => l.map((flat) => pairs(flat).map(xy)));
   const sells = JSON.parse(fs.readFileSync(SHOPS, "utf8")).map(([lon, lat]) => xy([lon / 1e5, lat / 1e5]));
-  shared = { map, ways, areas, trees, rows, sells, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
+  shared = { map, ways, areas, trees, rows, sells, lidar, osmRows, conifers, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
   return shared;
 }
 function takeShops() {
@@ -283,15 +303,24 @@ function pairs(flat) {
   for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; out.push([x / 1e5, y / 1e5]); }
   return out;
 }
-const kindOf = (latin) => {
-  const l = latin.toLowerCase();
-  const has = [["fagus", 0], ["quercus", 1], ["carpinus", 2], ["ilex", 3], ["betula", 4], ["tilia", 5], ["platanus", 6], ["acer", 6], ["aesculus", 5], ["fraxinus", 4], ["prunus", 4]].find(([k]) => l.startsWith(k));
-  return has ? has[1] : null;
+// The painted kind that each genus looks most like. Null for one that is not said or not known
+const LOOKS = {
+  beech: "fagus nothofagus",
+  oak: "quercus castanea juglans",
+  hornbeam: "carpinus corylus ostrya alnus ulmus zelkova celtis amelanchier crataegus sambucus malus pyrus mespilus morus parrotia",
+  holly: "ilex taxus chamaecyparis pinus cedrus thuja cupressus cuprocyparis hesperocyparis juniperus picea abies larix sequoia sequoiadendron metasequoia taxodium cryptomeria calocedrus pseudotsuga platycladus araucaria laurus ligustrum arbutus olea buxus",
+  birch: "betula fraxinus sorbus prunus robinia gleditsia salix populus laburnum eucalyptus ailanthus koelreuteria syringa",
+  lime: "tilia aesculus catalpa paulownia davidia cercidiphyllum cercis",
+  plane: "platanus acer liquidambar liriodendron",
 };
+const GENUS = new Map(Object.entries(LOOKS).flatMap(([kind, all]) => all.split(" ").map((g) => [g, TREES.indexOf(kind)])));
+const kindOf = (latin) => GENUS.get(latin.toLowerCase().split(/\s+/)[0]) ?? null;
+// 0 to 3, the largest first: how large a recorded tree is, by its height in metres, or else by its age
+const sizeOf = ({ tall, age }) => (tall ? (tall < 5 ? 3 : tall < 9 ? 2 : tall < 13 ? 1 : 0) : /^Young/.test(age) ? 3 : /^Early/.test(age) ? 2 : 0);
 
 // ---- one town ----
 async function town(slug) {
-  const { map, ways, areas, trees, rows, buildings, sells } = await sources();
+  const { map, ways, areas, trees, rows, buildings, sells, lidar, osmRows, conifers } = await sources();
   const t = map.towns.find((o) => o.slug === slug);
   const i = map.towns.indexOf(t);
   const poly = [];
@@ -463,57 +492,117 @@ async function town(slug) {
   for (const q of rowed) beside.add(q.x, q.y, q);
   const bare = new Mask(reach);
   for (const a of fields) if (a.kind === AREAS.green && rowed.some((q) => inPoly(q.x, q.y, a.p))) bare.fill(a.p);
-  const { YAW } = await engine("constants.js");
+  const { YAW, AGAINST } = await engine("constants.js");
   const before = (x, y) => map.fronts.some(([a, b]) => { const [u, v] = [x - a, y - b], [X, Y] = [u * Math.cos(YAW) - v * Math.sin(YAW), u * Math.sin(YAW) + v * Math.cos(YAW)]; return Math.abs(X) < FRONT[0] && Y > -0.1 && Y < FRONT[1]; });
   const free = (x, y) => !before(x, y) && land.at(x, y) && !edge.at(x, y) && !taken.at(x, y) && ![...beside.by(x, y, AGAINST)].some((q) => Math.hypot(q.x - x, q.y - y) < AGAINST);
   /* and one that stands by itself on a green leaves the pond beside it in view */
   const pond = new Mask(reach);
   for (const v of map.water) pond.line([...v, v[0]], 0.45);
-  const known = trees.filter((q) => free(...q.p) && !(q.kind !== undefined && pond.at(...q.p))).map((q) => ({ x: q.p[0], y: q.p[1], kind: q.kind ?? kindOf(q.latin) ?? 1, wood: !!wood.at(...q.p), real: true }));
-  const planted = [];
+  /* Every recorded tree on its land is drawn where it is recorded. One that would stand in a street as that is drawn from close to goes out to
+     its kerb, and one inside a house as that is drawn to its nearest side */
+  const walls = new Near(0.5);
+  for (const h of spaced) walls.add(h.x, h.y, h);
+  const offRoad = ([x, y]) => {
+    const s = street(x, y, KERB[0], WAYS.service);
+    if (!s) return null;
+    // the one it is furthest into
+    let worst = null;
+    for (const w of streets.by(x, y, KERB[0])) {
+      const q = nearestOn(x, y, w.a, w.b);
+      const [d, into] = [Math.hypot(x - q[0], y - q[1]), KERB[w.kind] - Math.hypot(x - q[0], y - q[1])];
+      if (into > 0.001 && (!worst || into > worst.into)) worst = { into, d, q, w };
+    }
+    if (!worst) return null;
+    const { d, q, w } = worst, far = KERB[w.kind] + 0.001;
+    const [u, v] = d > 1e-6 ? [(x - q[0]) / d, (y - q[1]) / d] : [(w.a[1] - w.b[1]) / Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), (w.b[0] - w.a[0]) / Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1])];
+    return [q[0] + u * far, q[1] + v * far];
+  };
+  const outOfDoors = ([x, y]) => {
+    for (const h of walls.by(x, y, 0.3)) {
+      const [c, n] = [Math.cos(h.an), Math.sin(h.an)];
+      const u = (x - h.x) * c + (y - h.y) * n, v = (y - h.y) * c - (x - h.x) * n;
+      const [l, w] = [h.long / 2 + 0.008, h.short / 2 + 0.008];
+      if (Math.abs(u) >= l || Math.abs(v) >= w) continue;
+      const [a, b] = l - Math.abs(u) < w - Math.abs(v) ? [(u < 0 ? -1 : 1) * (l + 0.001), v] : [u, (v < 0 ? -1 : 1) * (w + 0.001)];
+      return [h.x + a * c - b * n, h.y + a * n + b * c];
+    }
+    for (const { p } of shapes) {
+      if (!inPoly(x, y, p)) continue;
+      const q = p.map((a, i) => nearestOn(x, y, a, p[(i + 1) % p.length])).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
+      const d = Math.hypot(q[0] - x, q[1] - y) || 1;
+      return [q[0] + ((q[0] - x) / d) * 0.008, q[1] + ((q[1] - y) / d) * 0.008];
+    }
+    return null;
+  };
+  const stoodAt = (p) => {
+    let q = p;
+    for (let i = 0; i < 3; i++) { q = outOfDoors(q) || q; q = offRoad(q) || q; }
+    return q;
+  };
+  const beyond = ([x, y]) => [...beside.by(x, y, 0.06)].some((r) => Math.hypot(r.x - x, r.y - y) < 0.25);
+  const recorded = trees.filter((q) => q.p.every(Number.isFinite) && land.at(...q.p) && !(q.kind !== undefined && pond.at(...q.p)) && !beyond(q.p));
+  /* a recorded tree and a crown of the map within 8 m of it are one tree: where it is recorded, what it is recorded as, and as tall as the crown */
+  const onLand = lidar.filter((c) => land.at(...c.p) && !beyond(c.p));
+  const crownsBy = new Near(0.1);
+  for (const c of onLand) crownsBy.add(...c.p, c);
+  const one = new Set();
+  const nearest = ([x, y], far) => [...crownsBy.by(x, y, far)].reduce((best, c) => { const d = Math.hypot(c.p[0] - x, c.p[1] - y); return !one.has(c) && d < best.d ? { d, c } : best; }, { d: far, c: null }).c;
+  const known = recorded.map((q) => {
+    const crown = nearest(q.p, 8 * METRE);
+    if (crown) one.add(crown);
+    const [x, y] = stoodAt(q.p);
+    return { x, y, at: q.p, kind: q.kind ?? kindOf(q.latin), size: sizeOf(crown ? { tall: crown.tall } : q), tall: crown?.tall || q.tall || 0, wood: !!wood.at(x, y), real: true };
+  });
+  // one of which no kind is said takes that of a neighbour
   const mix = new Near(2);
-  for (const q of known) mix.add(q.x, q.y, q);
+  for (const q of known) if (q.kind !== null) mix.add(q.x, q.y, q);
   const like = (x, y, k) => { const l = [...mix.by(x, y, 1)]; return l.length > 5 ? l[Math.floor(k * l.length)].kind : [0, 1, 1, 2, 2, 4, 5][Math.floor(k * 7)]; };
-  const plant = (x, y, kind) => free(x, y) && !bare.at(x, y) && planted.push({ x, y, kind, wood: !!wood.at(x, y) });
-  // the woods, filled between the recorded trees
+  for (const q of known) if (q.kind === null) q.kind = like(q.x, q.y, rnd(q.x, q.y));
+  const needled = (x, y) => conifers.some((r) => inPoly(x, y, r));
+  /* the other crowns are trees of no known kind where they stand. None is on a road, a railway or water, or in a house: it goes to the kerb
+     or the wall, and where there is no room for it there it is left out */
+  const lost = { road: 0, house: 0, rail: 0, water: 0 };
+  const wet = new Mask(reach);
+  for (const v of map.water) wet.fill(v);
+  for (const v of map.rivers) wet.line(v.p, v.w / 2);
+  for (const w of lines) if (w.kind === WAYS.stream) wet.line(w.p, 0.02);
+  const unnamed = (p, tall) => {
+    const [x, y] = stoodAt(p);
+    const why = before(x, y) || !land.at(x, y) ? "house" : line.at(x, y) ? "rail" : wet.at(x, y) ? "water" : outOfDoors([x, y]) || Math.hypot(x - p[0], y - p[1]) > 12 * METRE ? "house" : offRoad([x, y]) ? "road" : "";
+    if (why) return void lost[why]++;
+    /* a small one is a hawthorn or a cherry to look at, whatever is painted of those */
+    const k = rnd(x, y);
+    const kind = needled(x, y) ? TREES.indexOf("holly") : tall < 6 ? [2, 4, 4, 2, 5][Math.floor(k * 5)] : like(x, y, k);
+    known.push({ x, y, at: p, kind, size: sizeOf({ tall }), tall, wood: !!wood.at(x, y), real: true });
+  };
+  for (const c of onLand) if (!one.has(c)) unnamed(c.p, c.tall);
+  /* OpenStreetMap's rows of trees, a tree every 8 m where neither a record nor a crown has one */
+  const stoodBy = new Near(0.5);
+  for (const q of known) stoodBy.add(q.x, q.y, q);
+  const taken8 = (x, y) => [...stoodBy.by(x, y, 8 * METRE)].some((q) => Math.hypot(q.x - x, q.y - y) < 8 * METRE);
+  for (const p of osmRows)
+    for (let k = 1; k < p.length; k++) {
+      const [a, b] = [p[k - 1], p[k]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let d = 4 * METRE; d < l; d += 8 * METRE) {
+        const x = a[0] + ((b[0] - a[0]) * d) / l, y = a[1] + ((b[1] - a[1]) * d) / l;
+        if (!land.at(x, y) || beyond([x, y]) || taken8(x, y)) continue;
+        const was = known.length;
+        unnamed([x, y], 7);
+        if (known.length > was) stoodBy.add(known[was].x, known[was].y, known[was]);
+      }
+    }
+  const planted = [];
+  const plant = (x, y, kind) => free(x, y) && !bare.at(x, y) && ![...stoodBy.by(x, y, 0.25)].some((q) => Math.hypot(q.x - x, q.y - y) < 0.25) && planted.push({ x, y, kind, wood: !!wood.at(x, y) });
+  // the woods, which the map of trees leaves out, filled between the recorded trees
   const STEP = 0.31;
   for (let y = box[1], n = 0; y < box[3]; y += STEP * 0.86, n++)
     for (let x = box[0] + ((n % 2) * STEP) / 2; x < box[2]; x += STEP) {
       const a = x + (rnd(x, y) - 0.5) * STEP * 0.7, b = y + (rnd(y, x) - 0.5) * STEP * 0.7;
-      if (wood.at(a, b)) plant(a, b, like(a, b, rnd(a, b)));
-      else if (rnd(b, a) < 0.02) plant(a, b, 1);
+      if (wood.at(a, b)) plant(a, b, needled(a, b) ? TREES.indexOf("holly") : like(a, b, rnd(a, b)));
     }
-  // gardens: behind about a third of the houses, on the side away from the street
-  for (const h of spaced) {
-    const k = rnd(h.y, h.x);
-    if (k > 0.4) continue;
-    const d = 0.13 + rnd(h.x * 3, h.y) * 0.16, an = h.from + (rnd(h.x, h.y * 5) - 0.5) * 1.2;
-    plant(h.x + Math.cos(an) * d, h.y + Math.sin(an) * d, [1, 4, 5, 3, 4, 2][Math.floor((k / 0.4) * 6)]);
-  }
-  // along the streams, the railway and here and there a street; and the hedges round parks and fields
-  const along = (p, off, step, share, kind) => {
-    for (let k = 1; k < p.length; k++) {
-      const [a, b] = [p[k - 1], p[k]];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      for (let d = step / 2; d < l; d += step) {
-        const x = a[0] + ((b[0] - a[0]) * d) / l, y = a[1] + ((b[1] - a[1]) * d) / l;
-        for (const side of [-1, 1]) {
-          if (rnd(x * side, y) > share) continue;
-          const o = off * (0.9 + rnd(y, x * side) * 0.6) * side;
-          plant(x - ((b[1] - a[1]) / l) * o, y + ((b[0] - a[0]) / l) * o, kind(x, y));
-        }
-      }
-    }
-  };
-  for (const w of lines) {
-    if (w.kind === WAYS.stream) along(w.p, 0.09, 0.22, 0.42, () => 4);
-    else if (w.kind < 4) along(w.p, 0.17, 0.5, 0.22, (x) => (rnd(x, 2) > 0.5 ? 6 : 5));
-    else if (w.kind === 4) along(w.p, 0.13, 0.6, 0.1, (x) => (rnd(x, 3) > 0.5 ? 4 : 5));
-  }
-  for (const p of rails) along(p, 0.24, 0.26, 0.4, (x) => (rnd(x, 1) > 0.5 ? 1 : 4));
-  for (const a of fields) if ([AREAS.park, AREAS.meadow, AREAS.farmland, AREAS.golf, AREAS.school, AREAS.churchyard].includes(a.kind)) along([...a.p, a.p[0]], 0.04, 0.3, 0.3, (x) => (rnd(x, 4) > 0.4 ? 1 : 2));
   // the nearest that the page ever comes asks for .25 between them, and for twice that outside the woods (treeGap, stature.js)
-  const all = spread([...known.sort((a, b) => rnd(a.x, a.y) - rnd(b.x, b.y)), ...planted], 1.6).filter((q) => q.gap > (q.wood ? 0.25 : 0.5));
+  const all = spread([...known.filter((q) => free(q.x, q.y)).sort((a, b) => a.size - b.size || rnd(a.x, a.y) - rnd(b.x, b.y)), ...planted], 1.6, 0.24).filter((q) => q.gap > (q.wood ? 0.25 : FAR));
 
   // the main roads are to be seen from far off, so a tree that would stand over one then is not there until there is room
   for (const q of all) {
@@ -522,7 +611,10 @@ async function town(slug) {
   }
   all.push(...rowed);
   all.sort((a, b) => b.gap * (b.wood ? 2 : 1) - a.gap * (a.wood ? 2 : 1));
-  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, real: known.length + rowed.length };
+  /* and the real ones that there is no room for from further off, which are there from close to: a block of their own at the end of the file */
+  const there = new Set(all);
+  const close = known.filter((q) => !there.has(q));
+  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, close, lost, real: known.length + rowed.length };
 }
 
 // ---- the file: a header, then two-byte numbers, then one-byte ones ----
@@ -539,9 +631,10 @@ function pack(d) {
   ];
   const turn = (an, whole) => Math.round((((an % whole) + whole) % whole) / whole * 256) & 255;
   const metres = (v, k) => Math.max(1, Math.min(255, Math.round(v / METRE / k)));
+  const is = (q) => q.kind | (q.wood ? 8 : 0) | (q.row ? 16 : 0) | (q.real && !q.row ? 32 | (q.size << 6) : 0);
   const thin = [
     ...d.homes.flatMap((h) => [metres(h.long, 0.5), metres(h.short, 0.5), turn(h.an, Math.PI), gapByte(h.gap), turn(h.from, Math.PI * 2), Math.min(255, Math.round(h.off * 400)), h.kind | (Math.min(7, h.levels || 0) << 2) | ((h.road - 1) << 5)]),
-    ...d.trees.flatMap((q) => [q.kind | (q.wood ? 8 : 0) | (q.row ? 16 : 0), gapByte(q.gap)]),
+    ...d.trees.flatMap((q) => [is(q), gapByte(q.gap)]),
     ...d.shapes.map((o) => o.kind | (Math.min(7, o.levels || 0) << 3)),
     ...d.ways.map((o) => o.kind),
     ...d.areas.map((o) => o.kind),
@@ -552,22 +645,46 @@ function pack(d) {
   head.writeUInt32LE(MAGIC, 0);
   [x0, y0, unit].forEach((v, k) => head.writeFloatLE(v, 4 + k * 4));
   counts.forEach((v, k) => head.writeUInt32LE(v, 16 + k * 4));
-  return Buffer.concat([head, Buffer.from(two.buffer), Buffer.from(thin)]);
+  return Buffer.concat([head, Buffer.from(two.buffer), Buffer.from(thin), packClose(d.close, [x0, y0, x1, y1], is)]);
+}
+
+/* The trees that are there from close to only, three bytes each: how many, the squares across and down, how many in each square, and for
+   each tree where in its square it is, a hundredth of a map unit to a step, and what it is. Kept in step with places-map/src/detail.js */
+const SQUARE = 2.56;
+function packClose(list, [x0, y0, x1, y1], is) {
+  const [across, down] = [Math.ceil((x1 - x0) / SQUARE) + 1, Math.ceil((y1 - y0) / SQUARE) + 1];
+  const squares = Array.from({ length: across * down }, () => []);
+  for (const q of list) {
+    const [a, b] = [Math.round((q.x - x0) * 100), Math.round((q.y - y0) * 100)];
+    squares[(b >> 8) * across + (a >> 8)].push([b & 255, a & 255, is(q)]);
+  }
+  const head = Buffer.alloc(8 + squares.length * 2);
+  head.writeUInt32LE(list.length, 0);
+  head.writeUInt16LE(across, 4);
+  head.writeUInt16LE(down, 6);
+  squares.forEach((l, k) => head.writeUInt16LE(l.length, 8 + k * 2));
+  return Buffer.concat([head, Buffer.from(squares.flatMap((l) => l.sort((p, q) => p[0] - q[0] || p[1] - q[1]).flatMap(([b, a, what]) => [a, b, what])))]);
 }
 
 // ---- asking OpenStreetMap ----
 const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
 async function ask(query) {
+  let last = "";
   for (let round = 0; round < 4; round++) {
     for (const url of SERVERS) {
       try {
         const answer = await fetch(url, { method: "POST", body: new URLSearchParams({ data: query }), headers: { "User-Agent": "places-map-build/1.0" } });
-        if (answer.ok) return (await answer.json()).elements;
+        if (answer.ok) {
+          const { elements, remark } = await answer.json();
+          // What ran out of time or memory is answered with a part of it, and a note that says so.
+          if (!/runtime error/i.test(remark || "")) return elements;
+          last = remark;
+        }
       } catch { /* the next one */ }
       await new Promise((done) => setTimeout(done, 5000));
     }
   }
-  throw new Error("OpenStreetMap did not answer");
+  throw new Error(`OpenStreetMap did not answer${last && ` in full: ${last}`}`);
 }
 const AREA_TAGS = [
   ["natural", { wood: "wood" }],
@@ -637,6 +754,11 @@ async function fetchExtra(only = []) {
     for (const q of queries) for (const o of await ask(q)) found.set(o.id, o);
     console.log(`${slug}: ${found.size} things from OpenStreetMap so far`);
   }
+  if (!only.length) {
+    await fetchTrees();
+    await fetchLines();
+    await fetchCrowns(await landsOf());
+  }
   const fresh = await reduce([...found.values()], asked.map((t) => t.box));
   if (!only.length) return save(fresh);
   // what lies on or beside another town stays exactly as it was
@@ -645,6 +767,25 @@ async function fetchExtra(only = []) {
   const old = JSON.parse(zlib.gunzipSync(fs.readFileSync(EXTRA)));
   const flatOf = (v) => v[v.length - 1];
   save(Object.fromEntries(["buildings", "areas", "ways"].map((k) => [k, [...(old[k] || []).filter((v) => theirs(flatOf(v))), ...fresh[k].filter((v) => !theirs(flatOf(v)))]])));
+}
+/* the single trees of the Essex side, where the borough's records end: one gentle question */
+async function fetchTrees() {
+  const answer = await fetch(SERVERS[2], { method: "POST", body: new URLSearchParams({ data: '[out:json][timeout:60];node["natural"="tree"](51.612,0.0,51.75,0.17);out;' }), headers: { "User-Agent": "places-map-build/1.0" } });
+  if (!answer.ok) throw new Error(`OpenStreetMap did not answer for its trees: ${answer.status}`);
+  const rows = (await answer.json()).elements.map(({ lon, lat, tags = {} }) => [Math.round(lon * 1e5), Math.round(lat * 1e5), tags.species || tags.taxon || tags.genus || ""]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  fs.writeFileSync(OSM_TREES, `${JSON.stringify(rows)}\n`);
+}
+/* its rows of trees and its needle-leaved woods: one gentle question too */
+async function fetchLines() {
+  const b = "51.5505,-0.0616,51.7234,0.1392";
+  const q = `[out:json][timeout:120];(way["natural"="tree_row"](${b});way["natural"="wood"]["leaf_type"="needleleaved"](${b});way["landuse"="forest"]["leaf_type"="needleleaved"](${b}););out geom tags;`;
+  const answer = await fetch(SERVERS[2], { method: "POST", body: new URLSearchParams({ data: q }), headers: { "User-Agent": "places-map-build/1.0" } });
+  if (!answer.ok) throw new Error(`OpenStreetMap did not answer for its rows of trees: ${answer.status}`);
+  saveLines((await answer.json()).elements);
+}
+function saveLines(elements) {
+  const of = (test) => elements.filter((e) => e.type === "way" && e.geometry && test(e.tags || {})).map((e) => cut(e.geometry.map((q) => [q.lon, q.lat])));
+  fs.writeFileSync(OSM_LINES, `${JSON.stringify({ rows: of((t) => t.natural === "tree_row"), conifers: of((t) => t.leaf_type === "needleleaved" && (t.natural === "wood" || t.landuse === "forest")) })}\n`);
 }
 const save = (extra) => fs.writeFileSync(EXTRA, zlib.gzipSync(JSON.stringify(extra), { level: 9 }));
 
@@ -758,7 +899,7 @@ async function forest(slugs) {
   }));
 }
 
-module.exports = { town, pack, reduce, save, sources, ask, area, boxOf, inPoly, simpler, simplerRing, xy, sketch, forest, WAYS, AREAS, KIND, TREES };
+module.exports = { saveLines, town, pack, reduce, save, sources, ask, area, boxOf, inPoly, simpler, simplerRing, xy, sketch, forest, WAYS, AREAS, KIND, TREES };
 
 if (require.main === module) {
   (async () => {
@@ -772,7 +913,7 @@ if (require.main === module) {
       const d = await town(slug);
       const file = pack(d);
       fs.writeFileSync(path.join(OUT, `${slug}.bin`), file);
-      console.log(`${slug}: ${Math.round(file.length / 1024)} KB (${Math.round(zlib.gzipSync(file).length / 1024)} KB gzipped), ${d.homes.length} houses (${d.homes.filter((h) => h.made).length} of them made up), ${d.shapes.length} larger buildings, ${d.ways.length} ways, ${d.areas.length} areas, ${d.trees.length} trees, ${d.trees.filter((q) => q.real).length} of them recorded`);
+      console.log(`${slug}: ${Math.round(file.length / 1024)} KB (${Math.round(zlib.gzipSync(file).length / 1024)} KB gzipped), ${d.homes.length} houses (${d.homes.filter((h) => h.made).length} of them made up), ${d.shapes.length} larger buildings, ${d.ways.length} ways, ${d.areas.length} areas, ${d.trees.length} trees from far off and ${d.close.length} more from close to, ${d.real} of them real, left out ${JSON.stringify(d.lost)}`);
     }
   })().catch((error) => { console.error(error); process.exitCode = 1; });
 }

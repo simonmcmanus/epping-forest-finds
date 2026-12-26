@@ -2,18 +2,21 @@
    scripts/build-places-towns.js). It is fetched when the town is gone into, and comes up out of the ground in place of the
    few houses and large trees that stand for it from far off. streets.js paints its ground. */
 import * as T from 'three';
-import { cutouts, high } from './cutouts.js';
+import { cutouts, high, inView } from './cutouts.js';
 import { BAYS, HOUSES, PAINTED, SHEET, SHOPS, SIDES, STRIP, WINDOW, laid } from './fronts.js';
 import { GONE } from './pace.js';
 import { S } from './settings.js';
 import { KINDS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
-import { houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
+import { closeness, houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
+import { thicken } from './thicket.js';
 import { box, clamp, distLine, inPoly, rnd, smooth } from './util.js';
 
 const MAGIC = 0x31544650;
 const HEAD = 16 + 8 * 4;
+/* how wide the squares are, in map units, that the trees there from close to are drawn by */
+const BLOCK = 5.12;
 
 /* The file as lists of numbers in map units. Anything that is not such a file is null */
 export function unpack(buffer) {
@@ -23,7 +26,13 @@ export function unpack(buffer) {
   const [x0, y0, unit] = [4, 8, 12].map((i) => head.getFloat32(i, true));
   const [homes, trees, shapes, shapePoints, ways, wayPoints, areas, areaPoints] = Array.from({ length: 8 }, (_, i) => head.getUint32(16 + i * 4, true));
   const twos = homes * 2 + trees * 2 + shapes + shapePoints * 2 + ways + wayPoints * 2 + areas + areaPoints * 2;
-  if (buffer.byteLength !== HEAD + twos * 2 + homes * 7 + trees * 2 + shapes + ways + areas) return null;
+  const end = HEAD + twos * 2 + homes * 7 + trees * 2 + shapes + ways + areas;
+  /* after it, the trees that are there from close to only: how many, the squares across and down, how many are in each, three bytes a tree */
+  if (buffer.byteLength < end + 8) return null;
+  const tail = new DataView(buffer, end);
+  const [close, across, down] = [tail.getUint32(0, true), tail.getUint16(4, true), tail.getUint16(6, true)];
+  const first = end + 8 + across * down * 2;
+  if (buffer.byteLength !== first + close * 3) return null;
   const two = new Uint16Array(buffer, HEAD, twos);
   const one = new Uint8Array(buffer, HEAD + twos * 2);
   let i = 0;
@@ -45,14 +54,24 @@ export function unpack(buffer) {
     return list;
   };
   const h = spots(homes);
-  const w = spots(trees);
+  const far = spots(trees);
+  const w = { n: trees + close, x: new Float32Array(trees + close), y: new Float32Array(trees + close) };
+  w.x.set(far.x);
+  w.y.set(far.y);
+  const last = new Uint8Array(buffer, first);
+  for (let square = 0, j = trees, b = 0; square < across * down; square++)
+    for (let c = tail.getUint16(8 + square * 2, true); c > 0; c--, j++, b += 3) {
+      w.x[j] = x0 + (square % across) * 2.56 + last[b] * 0.01;
+      w.y[j] = y0 + Math.floor(square / across) * 2.56 + last[b + 1] * 0.01;
+    }
   const s = lines(shapes, shapePoints);
   const v = lines(ways, wayPoints);
   const a = lines(areas, areaPoints);
   const bytes = (each, from = k) => Array.from({ length: each }, (_, b) => (j) => one[from + j * each + b]);
   homesOf(h, bytes(7));
   k += homes * 7;
-  treesOf(w, bytes(2));
+  const [is, gap] = bytes(2);
+  treesOf(w, [(j) => (j < trees ? is(j) : last[(j - trees) * 3 + 2]), (j) => (j < trees ? gap(j) : 0)]);
   k += trees * 2;
   for (const o of s) [o.kind, o.levels] = [one[k] & 7, one[k++] >> 3];
   for (const o of v) o.kind = one[k++];
@@ -460,8 +479,9 @@ const COMING = [170, 290];
 const ASKED = 130;
 /* and over this long when they arrive later than that, in ms */
 const FADE = 450;
+const RETRY = 10000;
 
-export function details({ art, groups, routes, base, night, dusk, turn, changed }) {
+export function details({ art, groups, routes, base, night, dusk, turn, changed, wet }) {
   const fronts = { fronts: { value: art.texture(SHEET) }, close: { value: 0 } };
   let [sent, since] = [false, 0];
   function comeCloser(px, breeze) {
@@ -488,9 +508,13 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
     return out;
   }));
   const asked = new Map();
-  /* the file, or null when it cannot be had: the town then stays as it is from far off, and is asked for again the next time */
+  /* when a town's file last could not be had */
+  const failed = new Map();
+  /* the file, or null when it cannot be had: the town then stays as it is from far off, and is asked for again the next time that it
+     is wanted, RETRY ms later at the soonest */
   function load(t) {
     if (t.plan) return Promise.resolve(t.plan);
+    if (performance.now() - failed.get(t) < RETRY) return Promise.resolve(null);
     if (!asked.has(t))
       asked.set(
         t,
@@ -498,11 +522,14 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
           const answer = await fetch(`${base}towns/${t.slug}.bin`);
           const buffer = answer.ok ? await answer.arrayBuffer() : new ArrayBuffer(0);
           await turn.along();
-          t.plan = unpack(buffer);
+          const plan = unpack(buffer);
+          await turn.along();
+          t.plan = plan && (await thicken(plan, t.poly, () => turn.along(), wet));
           return t.plan;
         })()
           .catch((error) => {
             if (error === GONE) throw error;
+            failed.set(t, performance.now());
             return null;
           })
           .finally(() => asked.delete(t)),
@@ -539,13 +566,35 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       /* the trees of a row are of one size, and stand upright beside each other */
       const even = w.row[i] ? 0.25 : 1;
       const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
-      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], tall: giants.get(`${x},${y}`) || 0 });
+      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
     }
-    const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts });
+    const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts });
+    const near = w.near ?? w.n;
+    const trees = cut(items.slice(0, near));
     trees.renderOrder = 2;
     /* the wind and a shove go through them as through the trees round its landmarks */
     for (const k of ['time', 'kick', 'amp', 'from', 'dim']) trees.material.uniforms[k] = t.uniforms[0][k];
+    /* Those that are there from close to only are many: they are drawn a few streets at a time, and only those that may be in the view, so
+       that no more are drawn at once than a town had before. `at`: for each, its part and its place in that */
+    const blocks = new Map();
+    for (let i = near; i < w.n; i++) {
+      const k = `${Math.floor(w.x[i] / BLOCK)},${Math.floor(w.y[i] / BLOCK)}`;
+      (blocks.get(k) || blocks.set(k, []).get(k)).push(i);
+    }
+    const at = [];
+    for (const list of blocks.values()) {
+      const part = cut(list.map((i) => items[i]));
+      part.material.dispose();
+      part.material = trees.material;
+      part.renderOrder = 2;
+      part.visible = false;
+      inView(part, (Math.floor(w.x[list[0]] / BLOCK) + 0.5) * BLOCK, 0.5, (Math.floor(w.y[list[0]] / BLOCK) + 0.5) * BLOCK, BLOCK * 0.71 + 1);
+      list.forEach((i, j) => { at[i - near] = [part, j]; });
+      trees.add(part);
+      await turn();
+    }
+    Object.assign(trees.userData, { near, at });
     return trees;
   }
   const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, dusk, ...fronts });
@@ -593,6 +642,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
   }
   return {
     load,
+    again: () => failed.clear(),
     far,
     build,
     /* What of a town stands within `r` of here, each as tall as it is drawn just then (0 while it is not): "You" comes up from behind it. The walls
@@ -664,7 +714,11 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       const u = (fine ? f : wood).trees.material.uniforms;
       u.grow.value = tall * clump;
       u.apart.value = apart;
+      u.close.value = fine ? closeness(ppu) * there : 0;
+      if (fine) for (const part of f.trees.children) part.visible = u.close.value > 0;
       u.bulk.value = treeSize(apart);
+      /* those that are only there from close to are the last of them */
+      if (fine) f.trees.geometry.instanceCount = apart < 0.25 ? t.plan.trees.n : t.plan.trees.first;
       const lined = from(rowGap(like.roads), rowGap(ppu));
       u.rowed.value.set(lined, rowSize(lined));
       u.giant.value.set(giant * like.crowns, huge);
@@ -688,14 +742,17 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
     woods(t) {
       const mesh = [t.fine?.trees, t.far?.trees].find((o) => o?.visible);
       if (!mesh) return [];
-      const { at, gap } = mesh.geometry.attributes;
-      return Array.from({ length: gap.count }, (_, i) => ({ x: at.getX(i), y: at.getZ(i), high: high(mesh, i), first: gap.getY(i) > 0 })).filter((q) => q.high > 0.02);
+      return [mesh, ...mesh.children.filter((o) => o.visible)].flatMap((part) => {
+        const { at, gap } = part.geometry.attributes;
+        return Array.from({ length: gap.count }, (_, i) => ({ x: at.getX(i), y: at.getZ(i), high: high(part, i, mesh), first: gap.getY(i) > 0 })).filter((q) => q.high > 0.02);
+      });
     },
     /* its memory goes back */
     drop(t) {
       if (!t.fine) return;
       for (const o of [t.fine.homes, t.fine.large, t.fine.trees, t.fine.lit]) {
         groups[t.i].remove(o);
+        for (const part of o.children) part.geometry.dispose();
         o.geometry.dispose();
         o.material.dispose();
       }

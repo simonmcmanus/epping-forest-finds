@@ -254,11 +254,6 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               diffuseColor.rgb=mix(diffuseColor.rgb,c,.94*mapped);}`);
     };
     m.customProgramCacheKey = () => `line,${along},${!!o.vertexColors}`;
-    /* What casts its shadow is as narrow and as high as it is drawn, and there is as little of it left where the line fades: a grain of holes, finer
-       than can be seen, that grow until all of it is gone */
-    m.cast = thin(new T.MeshDepthMaterial({ map: o.map || null, alphaTest: o.alphaTest || 0 }), W, 'mid.xy', narrowed, '.02+.97*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))');
-    m.cast.transparent = false;
-    m.cast.customProgramCacheKey = () => `cast,${along},${!!o.vertexColors}`;
     return thin(m, W, 'mid.xy', before);
   };
   const ties = track(rnd, lane);
@@ -384,8 +379,6 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         const q = new T.Mesh(mergeGeometries(list), M[kind]);
         for (const g of list) g.dispose();
         q.receiveShadow = true;
-        q.castShadow = kind !== 'track';
-        q.customDepthMaterial = M[kind].cast;
         if (kind === 'track') q.renderOrder = 1;
         q.visible = false;
         (town ? groups[town.i] : links).add(q);

@@ -132,12 +132,13 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 
 ## Marketing and app surfaces
 
-- `index.html` (marketing homepage, `/`) and `assets/home/**` are a separate surface from the app (`app.html`, `js/**`, `css/**`). Marketing must not import app CSS/JS or reference app icons at runtime; small brand assets are independent copies in `assets/home/`.
+- `index.html` (marketing homepage, `/`) and `assets/home/**` are a separate surface from the app (`app.html`, `js/**`, `css/**`). Marketing must not import app CSS/JS or reference app icons at runtime; small brand assets are independent copies in `assets/home/`. One approved exception, the homepage's 3D forest (`/data/places-map/**` and `assets/home/forest-3d.js`), is set out in `spec/spec-marketing.md` §5.
 - `/`, `/app`, `/reports/`, `/terms.html`, and `/api/subscribe` are the integration contract between the two surfaces.
 - `assets/home/**` is outside the app cache and the app-release workflow's watched paths — marketing-only edits need no app cache/version bump; app changes retain the cache-release rules below.
 
 ## Project Structure
-- `index.html` — the public marketing homepage at `/`. Static content, its own `assets/home/` styles, scripts and images, no app code
+- `index.html` — the public marketing homepage at `/`. Static content, its own `assets/home/` styles, scripts and images, no app code (bar the 3D forest exception above)
+- `assets/home/story.js`, `story.css` — the homepage's scroll story; `forest-3d.js` is its built 3D bundle (never edited by hand); `scripts/build-home-story.js` writes the story's figures and files (`spec/spec-marketing.md` §4, §5)
 - `app.html` — the map application, served at `/app`. Markup only: head tags, DOM skeleton, and the `<script src>` list. No logic, no inline `<script>` body
 - `netlify/edge-functions/alpha-gate.js` — closed alpha gate on `/app` (see `spec/spec-alpha-access.md`)
 - `netlify/edge-functions/native-cors.js` — CORS on `/api/*` for the native app's two WebView origins only (see `spec/spec-native.md`)

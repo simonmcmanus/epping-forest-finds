@@ -217,6 +217,27 @@ function townCrumbMarkup(town, escape) {
   return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" aria-label="Back to ${escape(town.name)}"><span aria-hidden="true">‹ ${escape(town.name)}</span></a></div>`;
 }
 
+/**
+ * Where a panel header (`section`) has its back pill: in the corner beside a title that leaves it room ("inline"), or on a row of its own
+ * above the title ("stacked", the CSS default). Measured, not guessed: the title's real lines against the pill's box. The app asks again
+ * whenever they change (js/inspector.js fitTownCrumb). A generated page carries the text of this function in a script right behind its
+ * header (scripts/generate-find-pages.js), so it lies from its first paint as the app will have it: nothing in here but the page itself.
+ */
+function fitCrumbPill(section) {
+  const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
+  const title = document.getElementById("inspectorTitle");
+  if (!crumb || !title) return;
+  // A walk's back pill always has its own row above the title (it never shares the title's row, so it cannot overlap it).
+  if (crumb.hasAttribute("data-crumb-stacked")) { section.dataset.crumb = "stacked"; return; }
+  section.dataset.crumb = "inline";
+  const chip = crumb.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const gap = 4;
+  const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
+  if (collides) section.dataset.crumb = "stacked";
+}
+
 // The category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and plaques, a rail group rather than a chip).
 const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "cafes", "restaurants", "shops"];
 
@@ -714,6 +735,7 @@ if (typeof module !== "undefined" && module.exports) {
     walksOriginCaption,
     townCrumbMarkup,
     forestCrumbMarkup,
+    fitCrumbPill,
     TOWN_SUBFILTER_CHIP_KEYS,
     townWalksRoute,
     townWalksPathFor,
@@ -722,7 +744,7 @@ if (typeof module !== "undefined" && module.exports) {
     selectTownStatTiles,
     townTabPathFor,
     townTabsMarkup,
-    townAboutMarkup,
+    notableTrees, townAboutMarkup,
     townStatEntries,
     townExploreMarkup,
     townNeighbours,

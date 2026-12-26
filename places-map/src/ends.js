@@ -1,6 +1,5 @@
 /* Where a line leaves the land: at the edge of the map, and of a town that stands raised by itself. A line and its trains fade out on the
    way there, over the last of the land, so that nothing of them stops dead, is cut off or hangs over the edge. */
-import { YAW } from './constants.js';
 import { inPoly, lerp } from './util.js';
 
 /* How far before its end a line is gone, and how far before it it is still whole, in map units: [from far off, from close to] */
@@ -16,11 +15,6 @@ const DRAWN = 0.45;
 const BEYOND = 14;
 /* as many ends as there can be at a time */
 const MOST = 12;
-
-/* The words where a line goes into London: how far their middle is to the right of its end and towards us, as the forest rests, and how far
-   down, beside the land and not on it */
-const SIGNS = { chingford: [-10.5, 10], main: [-0.8, 8] };
-const DOWN = -3;
 
 /* The last place on the way off the land where all of the line's width is on it (`on`), or all of it as a town at rest is seen, or its middle.
    `d` is a place along it just past the edge, `way` which way that is, 1 or -1, and `most` how many tenths of a unit back it is looked for: further
@@ -88,15 +82,10 @@ function stateOf(W) {
   }
   return kept.get(W);
 }
-/* where the lines leave the map, with the words that stand there */
-export const mapEnds = (W) => {
-  const [C, N] = [Math.cos(YAW), Math.sin(YAW)];
-  /* two lines that have become one by then leave it at one place */
-  const places = stateOf(W).map.filter(({ p }, i, all) => !all.slice(0, i).some((e) => Math.hypot(e.p[0] - p[0], e.p[1] - p[1]) < 1));
-  return places.map(({ r, p, way }) => {
-    const [right, near] = (way > 0 && SIGNS[r.n]) || [];
-    return { p, sign: right !== undefined && { x: p[0] + right * C + near * N, y: p[1] - right * N + near * C, z0: DOWN } };
-  });
+/* Where the Central line leaves the map to the south, for London, and a place some way back up it: the way it goes there */
+export const toLondon = (W) => {
+  const e = stateOf(W).map.find((e) => e.way > 0 && e.r.n === 'main');
+  return e ? [e.p, W.where(e.r, e.at[0] - 6)] : null;
 };
 /* Where they fade now: at the ends of the map, and at the cut edges of the town `up` that stands by itself, or did until now, as far as it does
    (`alone`, 0 to 1). `close`: how near that is seen from, 0 to 1. A line is narrower then, so it goes on a little further, and is gone in a

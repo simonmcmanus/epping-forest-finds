@@ -401,6 +401,16 @@
     });
   }
 
+  /** The pill over the still picture while the 3D Places map is on its way (css/map-ui.css .map-wait-pill). */
+  function mapWait() {
+    demo("map-wait", {
+      title: "Part of the way there",
+      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div></div>`,
+      classes: [".map-wait-pill", ".map-wait-bar"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
+      note: "The line is --tree on --surface-tint.",
+    });
+  }
+
   /** The pill over the Nearby map for something within 20 m that is out of view (css/map-ui.css .ahead-hint). */
   function aheadHint() {
     const pill = (name, where, angle, short = "") => `<button type="button" class="ahead-hint is-shown${short}"><span class="ahead-hint-arrow" style="transform: rotate(${angle}deg)" aria-hidden="true">\u2191</span><span class="ahead-hint-text"><span class="ahead-hint-name">${name}</span> <span class="ahead-hint-where">${where}</span></span></button>`;
@@ -1190,6 +1200,7 @@
     radiusGestureLabel();
     christmasRobinDemo();
     aheadHint();
+    mapWait();
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();

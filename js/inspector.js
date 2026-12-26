@@ -1170,6 +1170,14 @@ function staticNearbyIndexFiltersAreDefault() {
 // A town hub or walks page (data-server-rendered-town) keeps its content until the town sheet can render for real: the towns,
 // the places and the walks have each arrived or failed. A real location fix does not end it by itself.
 let _serverRenderedTownPage = null;
+let _serverTownAbout = null;
+
+// A served town page's About stays as it was served until the app has every count of it: fewer would show in between.
+function servedTownAboutStands() {
+  if (!_serverTownAbout?.isConnected || state.townSlug !== _serverRenderedTownPage || typeof loadStepStatus === "undefined") return false;
+  if (townPlacesPending() || loadStepStatus.get("trees") === "loading") return true;
+  return TOWN_TREE_SLUGS.includes(state.townSlug) && townTreeIndexStatus() === "loading";
+}
 // The generated page's walk cards (see boot in js/app.js): they stand in for the walks panel until walks.json arrives.
 let _serverWalkCardsHtml = "";
 function townSheetReadyToRender() {
@@ -1183,6 +1191,8 @@ let _serverRenderedTownsIndex = false;
 function serverRenderedNearbyListStillValid() {
   // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
   if (state.townChoosing || state.walksPage) return false;
+  // A group opened on the map lists its own places.
+  if (state.clusterExpanded) return false;
   // /places/'s towns list holds until the towns map opens (openTownPicker sets townChoosing, above) or a town is chosen
   // from it (chooseTown renders before the address moves on, so the address alone still says /places/).
   if (_serverRenderedTownsIndex) return onTownsPage() && !state.townSlug;
@@ -1481,7 +1491,8 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
 // Once JS is running they become the live filter rail, so the first tap already works in place.
 function swapStaticChipsForRail() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector("nav.nearby-category-nav");
-  if (!nav || typeof filterRailHtml !== "function") return;
+  // A town's own rail says Everything, and the app can only say so once it knows the town (settleTownArrival).
+  if (!nav || state.townArrivalPending || typeof filterRailHtml !== "function") return;
   nav.outerHTML = filterRailHtml();
   railAfterInsert();
 }
@@ -1696,6 +1707,8 @@ function selectOverview(animate = false) {
   // (and re-decoded) on every GPS fix.
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list, .town-about, [data-forest-panel], .nearby-walks")) return;
 
+  if (townAboutOpen && !animate && servedTownAboutStands()) return;
+
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;
   const patchInPlace = railPatchPending && !animate;
@@ -1778,19 +1791,7 @@ function overviewListKeyOf(listHtml) {
 // against the chip's box, again whenever the title text, the width or the fonts change.
 let crumbFitWatching = false;
 function fitTownCrumb() {
-  const section = els.inspectorTitleSection;
-  const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
-  const title = document.getElementById("inspectorTitle");
-  if (!crumb || !title) return;
-  // A walk's back pill always has its own row above the title (it never shares the title's row, so it cannot overlap it).
-  if (crumb.hasAttribute("data-crumb-stacked")) { section.dataset.crumb = "stacked"; return; }
-  section.dataset.crumb = "inline";
-  const chip = crumb.getBoundingClientRect();
-  const range = document.createRange();
-  range.selectNodeContents(title);
-  const gap = 4;
-  const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
-  if (collides) section.dataset.crumb = "stacked";
+  fitCrumbPill(els.inspectorTitleSection);
 }
 function watchTownCrumbFit() {
   const section = els.inspectorTitleSection;
@@ -3405,10 +3406,13 @@ function walkChipPendingHtml() {
 }
 
 // The route is asked for before the paths and roads (or the graph built from them) are in: any figure would be the
-// crow-flies line dressed as a walk. Say what is happening until the graph is ready (ensureRoutingGraph, js/loader.js).
+// crow-flies line dressed as a walk. Say what is happening until the graph is ready (ensureRoutingGraph, js/loader.js),
+// and, where no route is found, until the graph has both of them: "No walking route" is not yet known.
 const WALK_ROUTE_PENDING_TEXT = "Working out the walking route\u2026";
 function walkRoutePendingNow(target) {
-  return Boolean(target && target.point && !state.routingGraphReady && canGuideToPlaces() && hasRealLocation());
+  if (!target || !target.point || !canGuideToPlaces() || !hasRealLocation()) return false;
+  if (!state.routingGraphReady) return true;
+  return Boolean(state.routingGraph) && routingGraphIncomplete() && selectedRouteIsFallback(target);
 }
 function walkRoutePendingHtml() {
   return `<span class="walk-chip walk-chip--pending walk-chip--route-pending" role="status"><span class="walk-chip-spinner" aria-hidden="true"></span><span class="walk-chip-values">${escapeHtml(WALK_ROUTE_PENDING_TEXT)}</span></span>`;

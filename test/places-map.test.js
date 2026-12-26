@@ -95,7 +95,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   }
   const rect = { left: 0, top: 0, width: 400, height: 800 };
   const animations = [];
-  const stage = Object.assign(element(animations), { dataset: {}, marked: new Set(), clientWidth: 400, getBoundingClientRect: () => rect });
+  const stage = Object.assign(element(animations), { dataset: { mode: "hidden" }, marked: new Set(), clientWidth: 400, getBoundingClientRect: () => rect });
   stage.toggleAttribute = (name, on) => { stage.marked[on ? "add" : "delete"](name); };
   const frames = [];
   const scroller = { scrollTop: 0, addEventListener: (type, run) => listeners.push([type, run]) };
@@ -192,6 +192,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     mapMarkersToPaint: () => (vm.runInContext("placesMapBare()", context) ? [] : vm.runInContext("placesMapPins", context)(context.markers)),
     cloneMarkersForReuse: (markers) => markers.map((marker) => ({ ...marker, screenPt: { x: 0, y: 0 } })),
     motionToken: (name, fallback) => fallback,
+    queueMicrotask,
+    updateTownUserArrow: () => {},
+    forgetCrowd: () => {},
     hasRealSelection: () => Boolean(context.state.selected),
     drawOverlay: () => calls.push(["overlay"]),
     under: {},
@@ -375,7 +378,11 @@ test("an opening whose forest cannot be finished gives way to the 2D map", async
   await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
   assert.equal(app.run("placesMapCovering()"), false);
-  assert.equal(app.calls.some(([name]) => name === "destroy"), true);
+  // Only that screen is lost: the map is kept, and a town still comes up in 3D.
+  assert.equal(app.calls.some(([name]) => name === "destroy"), false);
+  await app.show("/places/loughton/");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "town");
 });
 
 test("with reduced motion the forest has no opening, and its still picture has every town standing", async () => {
@@ -720,9 +727,9 @@ test("a tree opened from a raised town keeps it, with its own pin, whether it is
   }
 });
 
-test("a place or a tree opened from the 2D map stays on it, and so does a cow opened from a raised town", async () => {
+test("a place, a tree or a cow opened from the 2D map stays on it", async () => {
   const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
-  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/walks/", "landmark", null], ["/nearby", "tree", null], ["/places/loughton/walks/", "tree", null], ["/places/loughton/", "cow", "drop"]]) {
+  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/walks/", "landmark", null], ["/nearby", "tree", null], ["/places/loughton/walks/", "tree", null], ["/places/loughton/walks/", "cow", null]]) {
     const app = harness();
     await app.show(from);
     await app.land();
@@ -733,6 +740,19 @@ test("a place or a tree opened from the 2D map stays on it, and so does a cow op
     assert.equal(app.calls.some(([name]) => name === "visit"), false);
     if (last) assert.equal(app.calls.filter(([name]) => name === "hide" || name === "drop").at(-1)[0], last);
   }
+});
+
+test("a cow opened from a raised town keeps it, and the camera goes to the one with her serial number", async () => {
+  const app = harness();
+  await app.show("/places/loughton/");
+  await app.land();
+  app.context.cowKey = (cow) => `cow:${cow.serialNo}`;
+  app.run(`SELECTION_ROUTES.push({ type: "cow", toKey: (item) => cowKey(item) })`);
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "cow", item: { serialNo: "7", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  await app.settle();
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:cow:cow:7");
+  assert.equal(app.calls.filter(([name]) => name === "visit").at(-1)[1].cow, "7");
 });
 
 test("the pin of a place off the town's land stays over the town until that has fallen into the 2D map", async () => {
@@ -810,6 +830,25 @@ test("the forest is framed again round a panel made small, though the 2D map und
   await app.settle();
   assert.equal(app.host().insets().bottom, 60);
   assert.equal(app.calls.some(([name]) => name === "resize"), true);
+});
+
+test("while a finger moves the map the panel is not measured, unless it has changed its size, and it is again once the finger is up", async () => {
+  const app = harness();
+  await app.show("/places/");
+  assert.equal(app.host().insets().bottom, 400);
+  app.run("placesMap3d.fingers.add(1)");
+  app.context.panel = 60;
+  app.run("placesMap3d.measuredAt = -Infinity");
+  await app.settle();
+  assert.equal(app.host().insets().bottom, 400, "a move of the map lays nothing out");
+  // The browser has said that the panel is another size (the ResizeObserver).
+  app.run("placesMap3d.measuredAt = 0");
+  await app.settle();
+  assert.equal(app.host().insets().bottom, 60);
+  app.context.panel = 300;
+  app.run("placesMap3d.fingers.clear(); placesMap3d.measuredAt = -Infinity");
+  await app.settle();
+  assert.equal(app.host().insets().bottom, 300);
 });
 
 test("a tap on a town opens its page with one haptic tick and the move in, and the town stays the 3D map's", async () => {
@@ -1271,9 +1310,80 @@ test("a script that does not arrive is asked for once, and once more when the si
   await app.show("/places/");
   assert.equal(asked, 1);
   assert.equal(app.stage.dataset.mode, "hidden");
+  // Nothing stands in for a map that is not coming.
+  assert.equal(app.stage.children.length, 0);
   app.uses("online");
   await app.settle();
   assert.equal(asked, 2);
+});
+
+// A page whose requests for the engine's script are held for the test to answer, on a clock that the test moves.
+function noEngine() {
+  const app = harness();
+  const engine = app.context.PlacesMap3d;
+  app.context.PlacesMap3d = undefined;
+  const asked = [];
+  let now = 1000;
+  app.context.performance = { now: () => now, getEntriesByType: () => [] };
+  app.context.document.head.appendChild = (el) => {
+    if (el.rel === "preload") return;
+    asked.push(el);
+    el.parent = { children: [el] };
+  };
+  const answer = async (how) => {
+    if (how === "engine") app.context.PlacesMap3d = engine;
+    asked.at(-1)[how === "nothing" ? "onerror" : "onload"]();
+    await app.settle();
+  };
+  // Neither a still picture nor the pill: the 2D map alone.
+  const flat = () => assert.deepEqual([app.stage.children.length, app.stage.dataset.mode], [0, "hidden"]);
+  // Long enough for what is going to be gone.
+  const gone = async () => { await app.wait(); await app.settle(); await app.land(); };
+  return { app, asked, answer, flat, gone, later: (ms) => { now += ms; } };
+}
+
+for (const [why, how] of [["did not arrive", "nothing"], ["was a sign-in page", "page"]]) {
+  test(`where the 3D map's script ${why}, every screen is the 2D map at once, and it is asked for again no sooner than 30 seconds later`, async () => {
+    const { app, asked, answer, flat, gone, later } = noEngine();
+    await app.show("/places/");
+    assert.equal(app.stage.dataset.mode, "still");
+    await answer(how);
+    await gone();
+    flat();
+    later(29000);
+    for (const url of ["/places/loughton/", "/places/", "/nearby", "/places/epping/"]) {
+      await app.show(url);
+      await gone();
+      flat();
+    }
+    assert.equal(asked.length, 1);
+    later(2000);
+    await app.show("/places/");
+    assert.equal(asked.length, 2);
+    flat();
+    await answer("engine");
+    await app.show("/places/loughton/");
+    assert.equal(app.moved().at(-1)[0], "enter");
+  });
+}
+
+test("a script of the 3D map that is too slow leaves every screen on the 2D map until it comes, and is used from the next screen on", async () => {
+  const { app, asked, answer, flat, gone, later } = noEngine();
+  await app.show("/places/");
+  await gone();
+  flat();
+  later(60000);
+  for (const url of ["/places/loughton/", "/places/"]) {
+    await app.show(url);
+    await gone();
+    flat();
+  }
+  // The request is still on its way: it is not made a second time.
+  assert.equal(asked.length, 1);
+  await answer("engine");
+  flat();
+  await app.show("/places/loughton/");
+  assert.equal(app.moved().at(-1)[0], "enter");
 });
 
 test("once what Places begins on has been fetched ahead, the app is not woken for it again", async () => {
@@ -1516,4 +1626,98 @@ test("what a tap on a town and on its trees asks for is worked out ahead, a litt
   await app.land();
   app.run("placesMapSync()");
   assert.deepEqual(all(), [...places, "trees of loughton", ...Array.from({ length: 30 }, (_, i) => `tree ${i}`)]);
+});
+
+/* ---------- the bushes at the foot of the painted buildings (places-map/src/bushes.js) ---------- */
+test("every painted building stands in bushes, no two alike, always the same, low and clear of the door", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [{ bushesOf }, { MARKS }] = await Promise.all([engine("bushes.js"), engine("monuments.js")]);
+  const painted = require("../places-map/data/bushes.json");
+  const all = MARKS.filter((m) => painted[m.id]).map((m) => ({ m, list: bushesOf(m) }));
+  assert.deepEqual(all.map(({ list }) => list), all.map(({ m }) => bushesOf(m)), "a building has other bushes the next time");
+  for (const { m, list } of all) {
+    const small = ["statue", "obelisk"].includes(m.k);
+    assert.ok(list.length >= (small || m.k === "station" ? 1 : 3) && list.length <= (small ? 2 : 5), `${m.id}: ${list.length} bushes`);
+    if (!small && m.k !== "station") assert.ok(list.some((b) => b.x < 0) && list.some((b) => b.x > 0) && list.some((b) => b.back), `${m.id}: not on both sides and behind`);
+  }
+  assert.equal(new Set(all.map(({ list }) => JSON.stringify(list))).size, all.length, "two look alike");
+  for (const { m, list } of all) {
+    if (m.k === "station") assert.ok(list.every((b) => b.back), "bushes on the platform side");
+    if (["statue", "obelisk"].includes(m.k)) assert.ok(list.length <= 1 && list.every((b) => b.h <= 0.1), m.id);
+    for (const b of list) {
+      const [, , , , doorFrom, doorTo, shape] = painted[m.id];
+      assert.ok(b.h <= 0.2 && b.h > 0.05, `${m.id}: a bush ${b.h} of its height`);
+      assert.ok(b.y >= 0 && b.y < 0.14, `${m.id}: a bush not at its foot`);
+      assert.ok(Math.abs(b.x) <= 0.55, `${m.id}: a bush away from it`);
+      /* as wide as it is painted, in parts of the building's width */
+      const half = (b.h * [1.074, 1.984, 0.911][b.kind]) / shape / 2;
+      if (!b.back && !["statue", "obelisk"].includes(m.k)) assert.ok(b.x + 0.5 + half <= doorFrom + 0.001 || b.x + 0.5 - half >= doorTo - 0.001, `${m.id}: a bush before the door`);
+      if (b.kind === 2) assert.ok(b.back, `${m.id}: the tall bush stands behind`);
+    }
+  }
+});
+
+test("Loughton station is small beside the trains on its raised town, and at its full size among the others on the whole forest", async () => {
+  const [{ landmark }, { MARKS }, { footing }] = await Promise.all([engine("stature.js"), engine("monuments.js"), engine("beside.js")]);
+  const station = MARKS.find((mark) => mark.id === "station-loughton");
+  const [far, town] = [8, 30];
+  const tall = (ppu, mark) => landmark(ppu, far, town, 1, mark.small) / landmark(ppu, far, town);
+  assert.equal(tall(far, station), 1, "on the whole forest");
+  for (const ppu of [town, town * 2, town * 4]) assert.ok(Math.abs(tall(ppu, station) - 0.6) < 0.001, `at ${ppu}: ${tall(ppu, station)}`);
+  // No other building is made smaller.
+  for (const mark of MARKS) if (mark !== station) assert.equal(tall(town, mark), 1, mark.id);
+  // What stands behind it is told where its foot is, how large it is and which side is away from the line.
+  const rails = { near: [{ n: "main", off: [1, 0] }] };
+  assert.deepEqual(footing({ q: [2, 3], W: 4, H: 2, size: 0.5, pop: 1, along: "main", rails }), { at: [2, 3], half: 1, high: 1, away: [1, 0] });
+});
+
+/* ---------- tilting the phone, a trial (js/places-map-sway.js) ---------- */
+const sway = () => {
+  const context = { Math };
+  require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "places-map-sway.js"), "utf8") + "\n;this.api = { placesMapSwayer, placesMapSwayAxes };", context);
+  return context.api;
+};
+const held = (swayer, seconds, how = "on") => {
+  let out;
+  for (let i = 0; i < seconds * 60; i += 1) out = swayer.step(1 / 60, how);
+  return Array.from(out);
+};
+
+test("a tilt turns the picture smoothly, never past 10 and 7 degrees, and the way the phone is held becomes the middle", () => {
+  const swayer = sway().placesMapSwayer();
+  swayer.read([0, 45]);
+  assert.deepEqual(held(swayer, 1), [0, 0, false]);
+  swayer.read([8, 45]);
+  const first = swayer.step(1 / 60, "on")[0];
+  assert.ok(first > 0 && first < 0.5, `it starts gently: ${first}`);
+  const turned = held(swayer, 0.7)[0];
+  assert.ok(turned > 2 && turned < 4, `${turned}`);
+  assert.deepEqual(held(swayer, 20), [0, 0, false], "held like that, it is the middle");
+  swayer.read([-32, 85]);
+  let [most, lean] = [0, 0];
+  for (let i = 0; i < 90; i += 1) {
+    const [a, b] = swayer.step(1 / 60, "on");
+    [most, lean] = [Math.min(most, a), Math.max(lean, b)];
+  }
+  assert.ok(most >= -10 && most < -7 && lean <= 7 && lean > 5, `${most}, ${lean}`);
+});
+
+test("a tilt smaller than the sensor's noise does nothing, a finger holds the picture, and a move takes it back to 0", () => {
+  const swayer = sway().placesMapSwayer();
+  swayer.read([0, 45]);
+  held(swayer, 1);
+  assert.equal(swayer.read([0.3, 45.3]), false);
+  assert.deepEqual(held(swayer, 1), [0, 0, false]);
+  swayer.read([15, 45]);
+  const [turned] = held(swayer, 0.5);
+  swayer.read([-15, 45]);
+  assert.deepEqual(held(swayer, 1, "hold"), [turned, 0, false]);
+  assert.ok(Math.abs(held(swayer, 0.05)[0] - turned) < 0.2, "no jump as the finger lifts");
+  assert.deepEqual(held(swayer, 0.6, "off"), [0, 0, false]);
+});
+
+test("a tilt is taken as the screen is looked at, whichever way up it is", () => {
+  const { placesMapSwayAxes } = sway();
+  const at = (angle) => Array.from(placesMapSwayAxes(30, 10, angle));
+  assert.deepEqual([at(0), at(90), at(180), at(-90)], [[10, 30], [30, -10], [-10, -30], [-30, 10]]);
 });

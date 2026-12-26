@@ -466,7 +466,7 @@ function townTreeLinkHeld() {
 }
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("click", (event) => {
-    if (!event.target.closest?.("#nearbyToggle, #inspectorBack")) return;
+    if (!event.target.closest?.("#nearbyToggle, #inspectorBack, [data-forest-nearby]")) return;
     // A walk link still waiting to hear whether walks are on is dropped by a reader who goes back to Nearby.
     if (walkIdFromPath(window.location.pathname) && !communityFeaturesKnown()) readerLeftLaunchScreen = true;
     if (!heldTownTreeLink) return;
@@ -1473,7 +1473,9 @@ function applyShowFilterFromQuery({ render = true } = {}) {
         return;
       }
     }
-  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug) {
+  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug
+    // A cow's page opened on a raised town keeps that town, as a place's does (js/places-map.js).
+    && !(window.location.hash.startsWith("#cow=") && typeof placesMapOnTown === "function" && placesMapOnTown())) {
     state.townSlug = null;
     state.townTab = "about";
     state.townArrivalPending = false;

@@ -20,7 +20,11 @@ const toLine = ([x, y], p) => Math.min(...p.slice(1).map((b, k) => {
 }));
 
 test("every town has its file, small enough to fetch as the town is opened", () => {
-  for (const slug of slugs) assert.ok(served(slug).length < 250 * 1024, `${slug} is ${Math.round(served(slug).length / 1024)} KB`);
+  /* as sent, and as unpacked: a London town has some forty thousand trees */
+  for (const slug of slugs) {
+    const [sent, raw] = [require("node:zlib").brotliCompressSync(served(slug)).length, served(slug).length];
+    assert.ok(sent < 292 * 1024 && raw < 450 * 1024, `${slug} is ${Math.round(raw / 1024)} KB, ${Math.round(sent / 1024)} KB as sent`);
+  }
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/towns")).sort(), slugs.map((slug) => `${slug}.bin`).sort());
 });
 
@@ -33,7 +37,16 @@ test("what is packed comes back out as it was", async () => {
   const made = await town("loughton", await sources());
   const back = await read(pack(made));
   assert.equal(back.homes.n, made.homes.length);
-  assert.equal(back.trees.n, made.trees.length);
+  assert.equal(back.trees.n, made.trees.length + made.close.length);
+  assert.equal(back.trees.near, made.trees.length, "those from close to only come after the others");
+  /* the close ones come back square by square: each is where one was made, as it was made, to a metre or two */
+  const spot = (x, y) => `${Math.round(x * 20)},${Math.round(y * 20)}`;
+  const at = new Map();
+  for (let i = back.trees.near; i < back.trees.n; i++) (at.get(spot(back.trees.x[i], back.trees.y[i])) || at.set(spot(back.trees.x[i], back.trees.y[i]), []).get(spot(back.trees.x[i], back.trees.y[i]))).push(i);
+  for (const q of made.close.filter((_, n) => n % 97 === 0)) {
+    const found = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => at.get(spot(q.x + a / 20, q.y + b / 20)) || []));
+    assert.ok(found.some((i) => Math.hypot(back.trees.x[i] - q.x, back.trees.y[i] - q.y) < 0.012 && back.trees.kind[i] === q.kind), "a tree from close to is where and what it was");
+  }
   for (const i of [0, 700, made.homes.length - 1]) {
     const [was, turned] = [made.homes[i], (v) => Math.abs(Math.sin(v))];
     assert.ok(Math.hypot(back.homes.x[i] - was.x, back.homes.y[i] - was.y) < 0.002, "within 20 cm of its place");
@@ -196,7 +209,7 @@ test("houses, trees and streets draw in evenly from the whole forest down to the
   const { houseGap, treeGap, treeSize, least, wide } = await import("../places-map/src/stature.js");
   for (const dpr of [1, 2]) {
     let was = null;
-    for (let ppu = 2.5; ppu < 230; ppu *= 1.01) {
+    for (let ppu = 2.5; ppu < 1500; ppu *= 1.01) {
       const now = [least(houseGap(ppu * dpr, ppu))[0], treeSize(treeGap(ppu * dpr, ppu)), ...[1, 2, 3, 4].map((kind) => wide(kind, ppu))];
       if (was) now.forEach((v, i) => assert.ok(v <= was[i] * 1.0001 && v > was[i] * 0.97, `number ${i} at ${ppu.toFixed(1)}: ${was[i]} to ${v}`));
       was = now;
@@ -274,6 +287,47 @@ test("a footpath is painted as sand and a stream as water", async () => {
   assert.ok(stream[2] > stream[0] + 40, `the stream is blue: ${stream}`);
 });
 
+// What a painting of the ground draws, line by line: its colour, how wide it is in map units and the points it goes through.
+async function painted(area, scale, ppu) {
+  const { engine } = require("../scripts/build-places-map.js");
+  const { ground } = await engine("ground.js");
+  const lines = [];
+  let points = [];
+  const pen = { beginPath: () => { points = []; }, moveTo: (...p) => points.push(p), lineTo: (...p) => points.push(p), stroke: () => lines.push({ colour: pen.strokeStyle, wide: pen.lineWidth, points }), createLinearGradient: () => ({ addColorStop() {} }) };
+  const canvas = () => ({ getContext: () => new Proxy(pen, { get: (own, key) => own[key] ?? (() => {}), set: (own, key, value) => { own[key] = value; return true; } }) });
+  globalThis.document = { createElement: canvas };
+  try {
+    await ground({ towns: [], rivers: [], routes: [], forest: [] }, { area, scale, ppu, brush: { forest: [], strewn: [] }, turn: async () => {}, deepest: 1e9 }, () => {});
+  } finally {
+    delete globalThis.document;
+  }
+  return lines;
+}
+const WATER = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8"));
+const PALE = "#dbe3bd";
+
+test("a pond's pale shore is a few pixels wide from close to with no corners in it, and from far off it is as the land is painted", async () => {
+  for (const pond of [WATER.find((v) => v.r < 0.4), WATER.reduce((a, b) => (b.r > a.r ? b : a))]) {
+    const [x, y] = pond.o[0];
+    const rim = (lines, close) => lines.find((line) => line.colour === PALE && line.points.some(([a, b]) => Math.hypot(a - x, b - y) < (close ? 0.3 : 1e-9)));
+    const far = rim(await painted([-64, -89, 68, 94], 20, 8.5));
+    assert.ok(Math.abs(far.wide - (0.14 + 0.3 * Math.min(1, pond.r / 1.3))) < 1e-9, `from far off ${far.wide}`);
+    assert.deepEqual(far.points, pond.o, "its outline is the map's own there");
+    for (const ppu of [300, 1000]) {
+      const near = rim(await painted([x - 1, y - 1, x + 1, y + 1], ppu * 1.4, ppu), true);
+      /* half of it lies under the water */
+      assert.ok((near.wide * ppu) / 2 > 2 && (near.wide * ppu) / 2 < 8, `${(near.wide * ppu) / 2} pixels at ${ppu}`);
+      const turns = near.points.map((b, i, all) => {
+        const [a, c] = [all.at(i - 1), all[(i + 1) % all.length]];
+        const by = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]);
+        return Math.abs(Math.atan2(Math.sin(by), Math.cos(by)));
+      });
+      const gentle = turns.filter((by) => by < 0.45).length / turns.length;
+      assert.ok(gentle > 0.9 && near.points.length > pond.o.length * 6, `only ${Math.round(gentle * 100)}% of its turns are gentle`);
+    }
+  }
+});
+
 // ---- the rows of trees that people know ----
 const lineOf = (name, file = "local-roads.geojson") => JSON.parse(fs.readFileSync(path.join(ROOT, "data", file), "utf8")).features
   .filter((f) => f.properties.name === name && f.geometry.type === "LineString").map((f) => f.geometry.coordinates.map((q) => xy(...q)));
@@ -312,7 +366,8 @@ test("a double row of oaks lines the road across Theydon Bois' green, evenly spa
   assert.ok(alone.every((i) => KINDS[plan.trees.kind[i]] === "oak"), "oaks too");
   const ponds = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8")).map((v) => v.o);
   assert.ok(alone.every((i) => ponds.every((o) => toLine([plan.trees.x[i], plan.trees.y[i]], [...o, o[0]]) > 0.4)), "none against a pond");
-  const others = Array.from({ length: plan.trees.n }, (_, i) => i).filter((i) => !plan.trees.row[i]);
+  /* from further off; from close to a recorded one is there wherever it stands */
+  const others = Array.from({ length: plan.trees.near }, (_, i) => i).filter((i) => !plan.trees.row[i]);
   assert.ok(others.every((i) => oaks.every((q) => Math.hypot(q.x - plan.trees.x[i], q.y - plan.trees.y[i]) > 0.4)), "and no other tree against them");
 });
 
@@ -346,7 +401,8 @@ test("Waltham Forest Town Hall has no tree in front of it, and one fountain: the
   const plan = await read(served("walthamstow"));
   const hall = xy(-0.01352, 51.5912);
   const seen = (x, y) => [x - hall[0], y - hall[1]].map((_, i, [u, v]) => (i ? u * Math.sin(YAW) + v * Math.cos(YAW) : u * Math.cos(YAW) - v * Math.sin(YAW)));
-  const trees = Array.from({ length: plan.trees.n }, (_, i) => seen(plan.trees.x[i], plan.trees.y[i]));
+  /* from further off: from close to every recorded tree is there, wherever it stands */
+  const trees = Array.from({ length: plan.trees.near }, (_, i) => seen(plan.trees.x[i], plan.trees.y[i]));
   assert.ok(trees.some(([x, y]) => Math.abs(x) < 2.4 && y < -0.1 && y > -2), "there are trees behind it");
   assert.equal(trees.filter(([x, y]) => Math.abs(x) < 2.3 && y > 0 && y < 1.4).length, 0, "and none before it");
   const water = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8"));
@@ -399,5 +455,161 @@ test("the turf of a town is whole up to its outline, so nothing of the earth und
     }
     const whole = Math.abs(outline.reduce((sum, a, i) => { const b = outline[(i + 1) % outline.length]; return sum + (a[0] * b[1] - b[0] * a[1]) / 2; }, 0));
     assert.ok(Math.abs(turf - whole) < 0.1, `${slug}: ${turf.toFixed(2)} of ${whole.toFixed(2)} square units have turf`);
+  }
+});
+
+test("a town whose file could not be had is not asked for again for ten seconds, or until the browser is back online", async () => {
+  const { details } = await import("../places-map/src/detail.js");
+  const [fetched, now, clock] = [global.fetch, performance.now, { at: 1000 }];
+  let asked = 0;
+  global.fetch = async () => { asked += 1; throw new TypeError("no signal"); };
+  performance.now = () => clock.at;
+  try {
+    const towns = details({ art: { texture: () => ({}) }, groups: [], routes: [], base: "", night: { value: 0 }, dusk: { value: 0 }, turn: { along: async () => {} }, changed: () => {} });
+    const town = { slug: "loughton" };
+    for (let i = 0; i < 20; i += 1) { assert.equal(await towns.load(town), null); clock.at += 100; }
+    assert.equal(asked, 1);
+    clock.at += 9000;
+    await towns.load(town);
+    assert.equal(asked, 2);
+    towns.again();
+    await towns.load(town);
+    assert.equal(asked, 3);
+  } finally {
+    global.fetch = fetched;
+    performance.now = now;
+  }
+});
+
+test("a painted building that is out of the view is not drawn, and one in it is", async () => {
+  const T = await import("three");
+  const { inView } = await import("../places-map/src/cutouts.js");
+  const camera = new T.PerspectiveCamera(30, 1, 1, 1000);
+  camera.position.set(0, 100, 100);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const view = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const drawn = (x) => {
+    const building = new T.Mesh(new T.PlaneGeometry(1, 1));
+    building.frustumCulled = false;
+    inView(building, x, 2, 0, 5);
+    return !building.frustumCulled || view.intersectsObject(building);
+  };
+  assert.equal(drawn(0), true);
+  assert.equal(drawn(400), false);
+});
+
+test("while the camera moves the streets are asked for at most every tenth of a second", async () => {
+  const { atMost } = await import("../places-map/src/util.js");
+  const asks = atMost(100);
+  // Sixty frames a second, for one second.
+  assert.equal(Array.from({ length: 60 }, (_, i) => i * (1000 / 60)).filter(asks).length, 10);
+});
+
+test("making one town's rivers again leaves the rest of each river where it was", () => {
+  const { remade } = require("../scripts/build-places-land.js");
+  const line = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => [from + i, 0]);
+  // The river runs from 0 to 30 units east; the town that is made again, and the box that is asked for, reach no further than 10.
+  const old = [{ n: "River Roding", w: 0.09, p: line(0, 30) }];
+  const fresh = [{ n: "River Roding", w: 0.09, p: line(0, 12) }];
+  const rivers = remade(old, fresh, [[-1, -1, 10, 1]]);
+  const covered = new Set(rivers.flatMap(({ p }) => p.map(([x]) => x)));
+  assert.deepEqual(line(0, 30).filter(([x]) => !covered.has(x)), []);
+  // And nothing is drawn twice over what was asked for again.
+  assert.equal(rivers.filter(({ p }) => p.some(([x]) => x < 10)).length, 1);
+});
+
+test("a part of an answer from OpenStreetMap, sent when its query ran out of time, is not taken for all of it", async () => {
+  const { ask } = require("../scripts/build-places-towns.js");
+  const [fetched, later] = [global.fetch, global.setTimeout];
+  const answers = [{ elements: [1], remark: "runtime error: Query timed out in \"query\" at line 1" }, { elements: [1, 2] }];
+  global.fetch = async () => ({ ok: true, json: async () => answers.shift() || { elements: [], remark: "runtime error: out of memory" } });
+  global.setTimeout = (done) => done();
+  try {
+    assert.deepEqual(await ask("way;out;"), [1, 2]);
+    await assert.rejects(ask("way;out;"), /in full: runtime error: out of memory/);
+  } finally {
+    [global.fetch, global.setTimeout] = [fetched, later];
+  }
+});
+
+// ---- the recorded trees, each where it is recorded ----
+const recordedTrees = () => {
+  const data = (dir, pick) => fs.readdirSync(path.join(ROOT, "data", dir)).filter((f) => /^chunk-/.test(f) || dir === "town-trees").flatMap((f) => JSON.parse(fs.readFileSync(path.join(ROOT, "data", dir, f), "utf8")).trees || []).map(pick);
+  return [...data("town-trees", (t) => ({ p: xy(t.lon, t.lat), latin: t.species?.latin || "" })), ...data("trees", (t) => ({ p: xy(t.location.wgs84.longitude, t.location.wgs84.latitude), latin: t.latinName || "" }))].filter((t) => t.p[0] && Number.isFinite(t.p[1]));
+};
+const nearTrees = ({ trees: t }) => {
+  const at = new Map();
+  for (let i = 0; i < t.n; i++) { const k = `${Math.floor(t.x[i] * 4)},${Math.floor(t.y[i] * 4)}`; (at.get(k) || at.set(k, []).get(k)).push(i); }
+  return ([x, y]) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => at.get(`${Math.floor(x * 4) + i},${Math.floor(y * 4) + j}`) || [])).reduce((best, k) => { const d = Math.hypot(t.x[k] - x, t.y[k] - y); return d < best.d ? { d, k } : best; }, { d: 9, k: -1 });
+};
+const inRing = ([x, y], p) => p.reduce((odd, a, i) => { const b = p[(i + 1) % p.length]; return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !odd : odd; }, false);
+
+test("every recorded tree on a town's land has a drawn one where it is recorded, to a few metres, from close to", async (t) => {
+  const { layout } = require("../scripts/build-places-map.js");
+  const all = recordedTrees();
+  for (const town of (await layout()).towns) {
+    const land = Array.from({ length: town.poly.length / 2 }, (_, k) => [town.poly[k * 2], town.poly[k * 2 + 1]]);
+    const on = all.filter((q) => inRing(q.p, land));
+    if (on.length < 50) continue;
+    const plan = await read(served(town.slug));
+    /* those within 28 m of a row that people know are that row's trees, which stand where the row does */
+    const row = nearTrees({ trees: { n: plan.trees.n, x: plan.trees.x.map((v, i) => (plan.trees.row[i] ? v : 1e6)), y: plan.trees.y } });
+    const near = nearTrees(plan);
+    const off = on.filter((q) => row(q.p).d > 0.25).map((q) => near(q.p).d).sort((a, b) => a - b);
+    const at = (share) => off[Math.floor(share * (off.length - 1))] * 111.2;
+    t.diagnostic(`${town.slug}: ${on.length} recorded, median ${at(0.5).toFixed(1)} m, 95% ${at(0.95).toFixed(1)} m, 99% ${at(0.99).toFixed(1)} m`);
+    assert.ok(at(0.5) < 1 && at(0.95) < 6 && at(0.99) < 12, `${town.slug}: half within ${at(0.5).toFixed(1)} m, 95% within ${at(0.95).toFixed(1)} m, 99% within ${at(0.99).toFixed(1)} m`);
+  }
+});
+
+/* the map of trees outside woods (places-map/data/crowns.bin.gz), from lidar: most of the trees of a town's streets and gardens */
+test("every tree that the map of trees shows on a town's land has a drawn one where it stands, from close to", async (t) => {
+  const { layout } = require("../scripts/build-places-map.js");
+  const all = require("../scripts/build-places-crowns.js").crowns();
+  for (const town of (await layout()).towns) {
+    const land = Array.from({ length: town.poly.length / 2 }, (_, k) => [town.poly[k * 2], town.poly[k * 2 + 1]]);
+    const on = all.filter((q) => inRing(q, land));
+    assert.ok(on.length > 500, `${town.slug}: ${on.length} trees of the map`);
+    const near = nearTrees(await read(served(town.slug)));
+    const off = on.map((q) => near(q).d).sort((a, b) => a - b);
+    const within = (metres) => off.filter((d) => d * 111.2 < metres).length / off.length;
+    const said = `${town.slug}: ${(within(5) * 100).toFixed(1)}% of the map's ${on.length} trees have a drawn one within 5 m, ${(within(9) * 100).toFixed(1)}% within 9 m`;
+    t.diagnostic(said);
+    /* one that is recorded within 8 m of where the map has it is drawn where it is recorded; a few stand in a road, a house or water and are left out */
+    assert.ok(within(5) > 0.87 && within(9) > 0.9, said);
+  }
+});
+
+test("a recorded tree is painted as the kind it is, or the one that looks most like it", async () => {
+  const { KINDS } = await import("../places-map/src/constants.js");
+  const plan = await read(served("walthamstow"));
+  const near = nearTrees(plan);
+  const looks = { Quercus: "oak", Betula: "birch", Tilia: "lime", Platanus: "plane", Sorbus: "birch", Crataegus: "hornbeam", Alnus: "hornbeam", Chamaecyparis: "holly", Liquidambar: "plane", Malus: "hornbeam" };
+  for (const [genus, kind] of Object.entries(looks)) {
+    const of = recordedTrees().filter((q) => q.latin.startsWith(`${genus} `)).map((q) => near(q.p)).filter((q) => q.d < 0.01);
+    assert.ok(of.length >= 10, `${genus}: ${of.length} stand where they are recorded`);
+    const right = of.filter((q) => KINDS[plan.trees.kind[q.k]] === kind).length;
+    assert.ok(right > of.length * 0.9, `${genus}: ${right} of ${of.length} are painted as ${kind}`);
+  }
+});
+
+test("no recorded tree stands in a street or inside a house as they are drawn from close to", async () => {
+  const half = [0.135, 0.067, 0.057, 0.05, 0.037, 0.02];
+  for (const slug of slugs) {
+    const { trees: w, ways, homes: h } = await read(served(slug));
+    const roads = ways.filter((v) => v.kind < 6);
+    const houses = new Map();
+    for (let i = 0; i < h.n; i++) { const k = `${Math.floor(h.x[i] * 2)},${Math.floor(h.y[i] * 2)}`; (houses.get(k) || houses.set(k, []).get(k)).push(i); }
+    let [road, house, all] = [0, 0, 0];
+    for (let i = w.near; i < w.n; i += 4) {
+      const p = [w.x[i], w.y[i]];
+      all++;
+      if (roads.some((r) => p[0] > r.box[0] - 0.2 && p[0] < r.box[2] + 0.2 && p[1] > r.box[1] - 0.2 && p[1] < r.box[3] + 0.2 && toLine(p, r.p) < half[r.kind] - 0.012)) road++;
+      const by = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => houses.get(`${Math.floor(p[0] * 2) + a},${Math.floor(p[1] * 2) + b}`) || []));
+      if (by.some((k) => { const [u, v, c, s] = [p[0] - h.x[k], p[1] - h.y[k], Math.cos(h.an[k]), Math.sin(h.an[k])]; return Math.abs(u * c + v * s) < h.long[k] / 2 - 0.012 && Math.abs(v * c - u * s) < h.short[k] / 2 - 0.012; })) house++;
+    }
+    assert.ok(road < all * 0.01, `${slug}: ${road} of ${all} stand in a street`);
+    assert.ok(house < all * 0.02, `${slug}: ${house} of ${all} stand inside a house`);
   }
 });

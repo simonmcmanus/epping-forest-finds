@@ -7,6 +7,11 @@
 import { RED, ORANGE, BLUE, RAIL_BLUE, DEPTH } from './constants.js';
 import { S } from './settings.js';
 import { clamp, cnv, lerp, rnd, smooth, trace } from './util.js';
+import { toLondon } from './ends.js';
+import { HALF, HIGH, WIDTHS } from './london.js';
+
+/* how far London keeps from the land, in pixels: the land is looked at in squares of 4, so it is between this and 8 more */
+const CLEAR = 10;
 
 const LIGHT = {
   pill: '#fffefa',
@@ -17,7 +22,6 @@ const LIGHT = {
   halo: 'rgba(255,255,255,.95)',
   line: '#24402a',
   shadow: 'rgba(25,40,25,.28)',
-  far: '#4b5f66',
 };
 /* the app's own dark label colours (MP in js/renderer.js) */
 const DARK = {
@@ -29,16 +33,17 @@ const DARK = {
   halo: 'rgba(9,12,16,.85)',
   line: '#f7efd2',
   shadow: 'rgba(0,0,0,.5)',
-  far: '#dfe5e8',
 };
 
 /* how many more orders to try where every name has to have a place */
 const ORDERS = 8;
+/* what it costs to leave one out */
+const OUT = 1e7;
 
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
 
-export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed }) {
+export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed, few, called = () => 1 }) {
   const hit = (a, b, p = 3) => a[0] < b[0] + b[2] + p && a[0] + a[2] + p > b[0] && a[1] < b[1] + b[3] + p && a[1] + a[3] + p > b[1];
   const spot = (t, c) => {
     const p = t.station ? t.station.p : t.c;
@@ -53,19 +58,19 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     return false;
   };
 
-  /* the same to the last pixel: whether any of the line from a to b is in the box, or this near it */
-  const cuts = (a, b, [x, y, w, h], near = 2) => {
-    let [from, to] = [0, 1];
-    for (const [p, d, lo, hi] of [[a[0], b[0] - a[0], x - near, x + w + near], [a[1], b[1] - a[1], y - near, y + h + near]]) {
-      if (Math.abs(d) < 1e-6) {
-        if (p < lo || p > hi) return false;
-        continue;
-      }
-      const [u, v] = [(lo - p) / d, (hi - p) / d];
-      from = Math.max(from, Math.min(u, v));
-      to = Math.min(to, Math.max(u, v));
-    }
-    return from <= to;
+  /* The same to the last pixel: whether any of the line from a to b is in the box, or this near it. It is not when both its ends are off the same
+     side of the box, or all of the box is on one side of the line */
+  const cuts = (a, b, box, near = 2) => {
+    const l = box[0] - near;
+    const r = box[0] + box[2] + near;
+    const t = box[1] - near;
+    const e = box[1] + box[3] + near;
+    if ((a[0] < l && b[0] < l) || (a[0] > r && b[0] > r) || (a[1] < t && b[1] < t) || (a[1] > e && b[1] > e)) return false;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const k = dx * a[1] - dy * a[0];
+    const [p, q, u, v] = [dx * t - dy * l - k, dx * t - dy * r - k, dx * e - dy * l - k, dx * e - dy * r - k];
+    return !(p > 0 && q > 0 && u > 0 && v > 0) && !(p < 0 && q < 0 && u < 0 && v < 0);
   };
 
   /* the station badge sits on the end of the name that faces the map, and the pointer leaves from its circle */
@@ -78,26 +83,6 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     return [clamp(at[0], b[0] + r, b[0] + b[2] - r), clamp(at[1], b[1] + r, b[1] + b[3] - r)];
   };
   const tip = (b, at, t) => (t.station ? hub(b, at) : rim(b, at));
-
-  /* the words that say where the lines go, beside the land where they leave it. `aside`: how far each has moved out of a pointer's way */
-  function signs(c, moved = true) {
-    const { w } = size();
-    const area = free();
-    const fs = phone() ? 10.5 : 13;
-    g.font = font(fs, 700);
-    const n = 'To London';
-    const tw = g.measureText(n).width;
-    return ends
-      .filter((e) => e.sign)
-      .flatMap((e) => {
-        const p = pr(e.sign.x, e.sign.z0, e.sign.y, c);
-        if (p[0] < area.x - 20 || p[0] > area.x + area.w + 20) return [];
-        const [over, down] = (moved && e.aside) || [0, 0];
-        const x = clamp(p[0] - tw / 2 + over, area.x + 4, Math.min(w, area.x + area.w) - tw - 4);
-        const y = p[1] + fs * 0.75 + down;
-        return { e, n, fs, x, y, box: [x - 6, y - 12, tw + 12, 24] };
-      });
-  }
 
   /* ---------- choosing a place for every name ---------- */
   /* what is drawn for each town: `base` is the spot on the ground its middle keeps to, and `next` one it is to go to */
@@ -121,7 +106,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     if (!known.has(key)) {
       if (key !== working) {
         working = key;
-        work = places(w, h, area, bird);
+        work = beside(w, h, area, bird);
       }
       const until = performance.now() + ms;
       let step = work.next();
@@ -137,7 +122,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     laid = key;
     from = to.dist;
     const list = known.get(key);
-    for (const e of ends) e.aside = list.aside.get(e);
+    stands = list.london;
     for (const q of tags) {
       const it = list.find((i) => i.t === q.t);
       q.left = !it.box;
@@ -146,7 +131,38 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     }
     return true;
   }
-  function* places(w, h, area, bird) {
+  /* how many dots of a painting on a quarter-size grid lie in a box of the screen, from running totals */
+  function totals(x, mw, mh, Q) {
+    const d = x.getImageData(0, 0, mw, mh).data;
+    const sum = new Int32Array((mw + 1) * (mh + 1));
+    for (let j = 0; j < mh; j++) {
+      let row = 0;
+      for (let i = 0; i < mw; i++) {
+        row += d[(j * mw + i) * 4 + 3] > 60 ? 1 : 0;
+        sum[(j + 1) * (mw + 1) + i + 1] = sum[j * (mw + 1) + i + 1] + row;
+      }
+    }
+    return (b) => {
+      const l = clamp(Math.floor(b[0] / Q), 0, mw);
+      const r = clamp(Math.ceil((b[0] + b[2]) / Q), 0, mw);
+      const t = clamp(Math.floor(b[1] / Q), 0, mh);
+      const e = clamp(Math.ceil((b[1] + b[3]) / Q), 0, mh);
+      return sum[e * (mw + 1) + r] - sum[t * (mw + 1) + r] - sum[e * (mw + 1) + l] + sum[t * (mw + 1) + l];
+    };
+  }
+  /* London's foot on the ground and how wide it is, or nothing where there is no room for it */
+  let stands = null;
+  const [end, back] = toLondon(W) || [];
+  /* London takes its place beside the land first, and the names go round it. Where one of them then has none, or two pointers cross, it is
+     tried smaller, and in the end left out */
+  function* beside(w, h, area, bird) {
+    for (const width of end ? WIDTHS[phone() ? 'phone' : 'wide'] : []) {
+      const list = yield* places(w, h, area, bird, width);
+      if (list.london) return list;
+    }
+    return yield* places(w, h, area, bird);
+  }
+  function* places(w, h, area, bird, width) {
     aim(probe, to);
     /* what the land, the lines and the buildings cover, on a quarter-size grid with running totals */
     const Q = 4;
@@ -164,6 +180,16 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         x.fill();
       }
     }
+    for (const m of W.marks) {
+      const a = pr(m.q[0], 0, m.q[1], probe);
+      const b = pr(m.q[0], m.H, m.q[1], probe);
+      const hh = (a[1] - b[1]) * S.hoverOne;
+      const up = a[1] - pr(m.q[0], S.hoverLift, m.q[1], probe)[1];
+      x.fillRect(a[0] - hh * 0.5, a[1] - hh - up, hh, hh);
+    }
+    /* London may stand where the line to it would run on, past where it has faded: so its own look at the land is without the lines */
+    const bare = width ? totals(x, mw, mh, Q) : null;
+    yield;
     x.lineWidth = 16;
     for (const r of W.routes) {
       x.beginPath();
@@ -173,31 +199,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       });
       x.stroke();
     }
-    for (const m of W.marks) {
-      const a = pr(m.q[0], 0, m.q[1], probe);
-      const b = pr(m.q[0], m.H, m.q[1], probe);
-      const hh = (a[1] - b[1]) * S.hoverOne;
-      const up = a[1] - pr(m.q[0], S.hoverLift, m.q[1], probe)[1];
-      x.fillRect(a[0] - hh * 0.5, a[1] - hh - up, hh, hh);
-    }
     yield;
-    const d = x.getImageData(0, 0, mw, mh).data;
+    const covered = totals(x, mw, mh, Q);
     yield;
-    const sum = new Int32Array((mw + 1) * (mh + 1));
-    for (let j = 0; j < mh; j++) {
-      let row = 0;
-      for (let i = 0; i < mw; i++) {
-        row += d[(j * mw + i) * 4 + 3] > 60 ? 1 : 0;
-        sum[(j + 1) * (mw + 1) + i + 1] = sum[j * (mw + 1) + i + 1] + row;
-      }
-    }
-    const covered = (b) => {
-      const l = clamp(Math.floor(b[0] / Q), 0, mw);
-      const r = clamp(Math.ceil((b[0] + b[2]) / Q), 0, mw);
-      const t = clamp(Math.floor(b[1] / Q), 0, mh);
-      const e = clamp(Math.ceil((b[1] + b[3]) / Q), 0, mh);
-      return sum[e * (mw + 1) + r] - sum[t * (mw + 1) + r] - sum[e * (mw + 1) + l] + sum[t * (mw + 1) + l];
-    };
     const every = always();
     /* there is little room beside the land */
     const narrow = phone() || (every && area.w < 560);
@@ -208,9 +212,23 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     };
 
     const fs = phone() ? 12 : area.w < 560 ? 13 : 15;
-    const said = signs(probe, false);
-    const fixed = said.map((t) => t.box);
-    if (bird) fixed.push([bird.x, bird.y, bird.w, bird.h]);
+    /* straight on from where the line leaves the land, the way it goes as seen: the first place that way that is just clear of the land */
+    let seat = null;
+    if (width) {
+      const e = pr(end[0], 0, end[1], probe);
+      const q = pr(back[0], 0, back[1], probe);
+      const long = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1;
+      const [bw, bh] = [2 * HALF * width, HIGH * width];
+      for (let by = 0; by < h && !seat; by += 2) {
+        const at = [e[0] + ((e[0] - q[0]) / long) * by, e[1] + ((e[1] - q[1]) / long) * by];
+        const b = [at[0] - bw / 2, at[1] - bh / 2, bw, bh];
+        if (bare([b[0] - CLEAR, b[1] - CLEAR, bw + CLEAR * 2, bh + CLEAR * 2])) continue;
+        if (b[0] < area.x || b[0] + bw > area.x + area.w || b[1] < area.y || b[1] + bh > area.y + area.h || (bird && hit(b, [bird.x, bird.y, bird.w, bird.h], 4))) break;
+        seat = { x: at[0], y: at[1] + bh / 2, width, box: b };
+      }
+      if (!seat) return {};
+    }
+    const fixed = [...(bird ? [[bird.x, bird.y, bird.w, bird.h]] : []), ...(seat ? [seat.box] : [])];
     const all = W.towns.map((t) => {
       g.font = font(fs);
       const lines = narrow && t.name.length > 11 ? t.name.split(' ') : [t.name];
@@ -229,14 +247,16 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       return n * (every ? 45 : 14);
     };
 
-    /* a pointer goes round the buildings and the words at the ends of the lines when it can */
-    const overWords = phone() ? 6000 : 420; // on a phone the words have no room to step aside, so a longer pointer is better
+    /* a pointer goes round the buildings, and round the marker for You when it can */
     const stand = W.marks.map((m) => {
       const a = pr(m.q[0], 0, m.q[1], probe);
       const high = a[1] - pr(m.q[0], m.H, m.q[1], probe)[1];
       return [a[0] - high * 0.3, a[1] - high * 0.9, high * 0.6, high * 0.9];
     });
-    const past = (e, a) => (every ? 60 * stand.filter((b) => through(e, a, b)).length + overWords * fixed.filter((b) => through(e, a, b)).length : 0);
+    /* never through London */
+    const past = (e, a) =>
+      (seat && cuts(e, a, seat.box, 1) ? 1e6 : 0) +
+      (every ? 60 * stand.filter((b) => through(e, a, b)).length + 200 * fixed.filter((b) => through(e, a, b)).length : 0);
 
     /* Place the names in several orders, each as near its town as it can get, and keep the best set. Where all of them
        stay, a long pointer over the land counts for more, and there are more orders to choose from */
@@ -252,6 +272,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       ...(every ? Array.from({ length: ORDERS }, (_, n) => (i) => rnd(n + 3, i.t.i * 7 + 1)) : []),
     ];
     const reach = (d) => (every ? d + (d * d) / 70 : d);
+    /* the most a place may cost where a name with none better is left out: a pointer as long as this share of how far the towns are apart */
+    const most = few && reach(few * (Math.max(...all.map((i) => i.at[1])) - Math.min(...all.map((i) => i.at[1])))) + 60;
     const step = phone() ? 6 : 12;
     /* every place each name could have by itself, the best first */
     for (const it of all) {
@@ -272,20 +294,26 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       it.could.sort((a, b) => a.cost - b.cost);
       yield;
     }
+    /* what no place may cost */
+    const dear = every ? most || 1e6 : Infinity;
     /* the best place for one of them, with these already in theirs */
     const pickFor = (it, done) => {
       let pick = null;
       for (const c of it.could) {
         if (pick && c.cost >= pick.cost) break;
         if (done.some((o) => hit(c.box, o.box, 6))) continue;
-        let cost = c.cost + (c.over ??= along(c.e, it.at) + past(c.e, it.at));
+        /* what takes longest to find out comes last, and only while this could still be the best of them */
+        let cost = c.cost + (c.over || 0);
         for (const o of done) {
           if (crosses(c.e, it.at, o.e, o.at)) cost += every ? 3000 : 400;
-          if (through(c.e, it.at, o.box) || through(o.e, o.at, c.box)) cost += every ? 1e6 : 600;
+          if (cuts(c.e, it.at, o.box, 0) || cuts(o.e, o.at, c.box, 0)) cost += every ? 1e6 : 600;
+          if (cost >= (pick ? pick.cost : dear)) break;
         }
-        if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost };
+        if (cost >= (pick ? pick.cost : dear)) continue;
+        if (c.over === undefined) cost += c.over = along(c.e, it.at) + past(c.e, it.at);
+        if (cost < (pick ? pick.cost : dear)) pick = { box: c.box, e: c.e, cost, own: c.cost + c.over };
       }
-      return every && pick?.cost >= 1e6 ? null : pick;
+      return pick;
     };
     const lay = (list, done = []) => {
       for (const it of list) {
@@ -295,12 +323,11 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       }
       return done;
     };
-    /* what a whole set costs. One left out is worse than anything */
+    /* What a whole set costs. One left out is worse than anything, unless only those with a good one are wanted (`few`) */
     const worth = (done) => {
-      let total = (all.length - done.length) * 1e7;
+      let total = (all.length - done.length) * (most || OUT);
       for (const a of done) {
-        const c = a.could.find((o) => o.box === a.box);
-        total += c ? c.cost + c.over : 1e7;
+        total += a.own ?? 1e7;
         for (const b of done) if (b !== a && crosses(a.e, a.at, b.e, b.at)) total += every ? 1500 : 200;
       }
       return total;
@@ -321,6 +348,14 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const rest = best.done.filter((o) => !few.some((i) => i.t === o.t));
       return keep(lay([...few, ...all.filter((o) => !few.includes(o) && !rest.some((r) => r.t === o.t))], rest));
     };
+    /* one of them is held in this place while those in its way look for others */
+    const hold = (held) => {
+      const clear = (o) => !hit(held.box, o.box, 6) && !cuts(o.e, o.at, held.box) && !cuts(held.e, held.at, o.box) && !crosses(held.e, held.at, o.e, o.at);
+      const rest = best.done.filter((o) => o.t !== held.t && clear(o));
+      const few = all.filter((o) => o.t !== held.t && !rest.some((r) => r.t === o.t));
+      const sets = [few, [...few].reverse()].map((list) => lay(list, [held, ...rest]));
+      return sets.filter(keep).length > 0;
+    };
     const crossed = (a, b) => {
       const [p, q] = [a, b].map((i) => best.done.find((o) => o.t === i.t));
       return !!p && !!q && a !== b && crosses(p.e, p.at, q.e, q.at);
@@ -332,6 +367,22 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
         yield;
       }
       if (better) continue;
+      /* The three that are furthest from as good a place as they could have are put in better ones, one after another, and those in the way there look
+         for others */
+      const loss = (o) => o.own - o.could[0].cost + (best.done.some((i) => i.t !== o.t && crosses(o.e, o.at, i.e, i.at)) ? 3000 : 0);
+      for (const { t, own } of [...best.done].sort((a, b) => loss(b) - loss(a)).slice(0, 3)) {
+        const it = all.find((o) => o.t === t);
+        const tried = [];
+        for (const c of it.could) {
+          if (tried.length === 16 || (c.cost >= own && !best.done.some((o) => o.t === t && loss(o) >= 3000))) break;
+          if (tried.some((o) => Math.abs(o.box[0] - c.box[0]) + Math.abs(o.box[1] - c.box[1]) < 24)) continue;
+          tried.push(c);
+          c.over ??= along(c.e, it.at) + past(c.e, it.at);
+          if (hold({ ...it, box: c.box, e: c.e, own: c.cost + c.over })) better = true;
+          yield;
+        }
+      }
+      if (better) continue;
       /* Where two pointers still cross, a third name may stand in the only place that would undo it: it is taken out with them */
       for (const a of all)
         for (const b of all)
@@ -341,34 +392,32 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
             yield;
           }
     }
-    /* Words that a pointer still runs over move aside, as little as they can, clear of the names and of each other */
-    const aside = new Map();
-    const words = said.map((t) => t.box);
-    said.forEach(({ e, box: [x, y, w, h] }, i) => {
-      const clear = (b) => b[0] >= area.x && b[0] + b[2] <= area.x + area.w && !best.done.some((o) => hit(b, o.box, 4) || cuts(o.e, o.at, b)) && !words.some((o, k) => k !== i && hit(b, o, 0));
-      /* to either side, or a little further down */
-      const tries = [];
-      for (let d = -Math.ceil(w * 0.35) * 2; d <= w * 0.7; d += 2) for (let down = 0; down <= 18; down += 3) tries.push([d, down]);
-      tries.sort((a, b) => Math.abs(a[0]) + a[1] * 1.5 - Math.abs(b[0]) - b[1] * 1.5);
-      const go = tries.find(([d, down]) => clear([x + d, y + down, w, h])) || [0, 0];
-      aside.set(e, go);
-      words[i] = [x + go[0], y + go[1], w, h];
-    });
     /* the spot on the ground under the middle of each. One with no clean place gets one just over its town, for when that is
        seen from nearer */
     aim(probe, to);
-    return Object.assign(all.map((it) => {
+    const list = all.map((it) => {
       const { box } = best.done.find((o) => o.t === it.t) || {};
       const [x, y] = box ? [box[0] + it.w / 2, box[1] + it.h / 2] : [it.at[0], it.at[1] - 34];
       return { t: it.t, fs: it.fs, lines: it.lines, w: it.w, h: it.h, box, base: ground(x, y, probe) };
-    }), { aside });
+    });
+    /* with a mouse one name shows at a time, so how long their pointers are and whether two cross is not London's matter */
+    const clean =
+      !!seat &&
+      best.done.length === all.length &&
+      best.done.every(
+        (a, i) =>
+          !cuts(a.e, a.at, seat.box, 1) &&
+          !hit(a.box, seat.box, 0) &&
+          (!every || (Math.hypot(a.e[0] - a.at[0], a.e[1] - a.at[1]) < 205 && !best.done.slice(i + 1).some((b) => crosses(a.e, a.at, b.e, b.at)))),
+      );
+    return Object.assign(list, { london: clean ? { base: ground(seat.x, seat.y, probe), width, dist: to.dist } : null });
   }
 
   /* ---------- where they are now ---------- */
   const GAP = 5;
   /* how far apart two have to be, up or down: over 0 when they touch */
   const press = (a, x, y, w, h) => (Math.abs(a.x + a.w / 2 - x - w / 2) < (a.w + w) / 2 + GAP ? (a.h + h) / 2 + GAP - Math.abs(a.y + a.h / 2 - y - h / 2) : 0);
-  function where(framed, loose) {
+  function where(framed, loose, tilted) {
     const { h } = size();
     const area = free();
     const px = h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
@@ -393,7 +442,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const r = q.t.reach * px;
       q.on = sees(q.t);
       q.near = Math.hypot(c[0] - mx, c[1] - my) - r * 0.5;
-      if (framed ? q.left || moved || Math.abs(q.x - x) + Math.abs(q.y - y) > 4 : view.dist > to.dist * 1.5) q.on = false;
+      if (framed ? q.left || moved || (!tilted && Math.abs(q.x - x) + Math.abs(q.y - y) > 4) : (few && q.left) || view.dist > to.dist * 1.5) q.on = false;
     }
     if (loose) return;
     /* two that meet at the edge of the screen make room for each other, and one that still has none goes */
@@ -447,12 +496,15 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     g.fillRect(x - bw / 2, y - bh / 2, bw, bh);
   }
   /* a station's dot on the track, shown while its town is pointed at, and never through a passing train */
+  const own = new Set(W.towns.map((t) => t.station));
+  const wanted = (s) => !!s.town && pointed() === s.town.slug && !(!calm() && !own.has(s) && trainNear(s.p, 3));
+  /* true while it is coming or going */
   function dot(s) {
-    const on = s.town && pointed() === s.town.slug;
-    const big = W.towns.some((t) => t.station === s);
-    const want = on && !(!calm() && !big && trainNear(s.p, 3)) ? 1 : 0;
+    const want = wanted(s) ? 1 : 0;
     s.a = calm() ? want : lerp(s.a ?? 0, want, part(want ? 0.3 : 0.14));
-    if (s.a < 0.02) return on;
+    if (Math.abs(s.a - want) < 0.02) s.a = want;
+    if (!s.a) return false;
+    const big = own.has(s);
     const [x, y] = pr(s.p[0], (s.town ? heightOf(s.town) : 0) + 0.3, s.p[1]);
     const r = (big ? 1.5 : 1) * (phone() ? 2.1 : 2.8);
     g.globalAlpha = s.a;
@@ -464,7 +516,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     g.strokeStyle = s.central ? RED : ORANGE;
     g.stroke();
     g.globalAlpha = 1;
-    return true;
+    return s.a !== want;
   }
   /* With a mouse a name goes as it is: its colours, its size and its pointer stay as they had come (`top`, of what is there of
      it), and all of it fades by this much. One that is pointed at again on its way out comes back the same way */
@@ -548,11 +600,12 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     if (hot) q.hot = 1;
     else if (always()) q.hot = calm() || q.hot < 0.02 ? 0 : lerp(q.hot, 0, part(0.2));
     if (hot || always()) q.big = calm() ? (hot ? 1.1 : 1) : lerp(q.big, hot ? HOT : 1, part(0.28));
-    if (Math.abs(q.big - 1) < 0.004 && !hot) q.big = 1;
+    if (Math.abs(q.big - (hot ? HOT : 1)) < 0.004) q.big = hot ? HOT : 1;
     const half = (q.w * q.big) / 2 + 4;
     const mx = q.big > 1 ? clamp(q.x + q.w / 2, half, w - half) : q.x + q.w / 2;
     const my = q.y + q.h / 2;
-    const [wide, high] = [(q.w + EDGE * 2) * q.big, (q.h + EDGE * 2) * q.big];
+    const out = q.big * called(t);
+    const [wide, high] = [(q.w + EDGE * 2) * out, (q.h + EDGE * 2) * out];
     const there = smooth(0.35, 0.9, q.top) * going(q);
     for (const green of [false, true]) {
       g.globalAlpha = there * (green ? q.hot : q.hot < 1);
@@ -583,6 +636,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     }
   }
   function flying(now) {
+    if (!leaves.length) return;
     leaves = leaves.filter((l) => now - l.t0 < l.life);
     const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
     const s = Math.max(px * 0.42, phone() ? 3 : 4.5);
@@ -614,7 +668,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
   /* `labels` is how much of them there is, from 0 in a town by itself to 1 over the whole forest. `framed`: that is what
      is being shown, so when it is still every name is given the best place there is. `loose`: on the way into a town or back,
      when they come and go where they are on the ground, whatever the edges of the screen */
-  function draw(now, { dpr, labels, moving, framed, loose }) {
+  function draw(now, { dpr, labels, moving, framed, loose, far = 0, grown = null, tilted = '' }) {
     frames = clamp(((now - before) * 60) / 1000, 0.25, 6);
     before = now;
     const { w, h } = size();
@@ -622,9 +676,13 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const ready = labels > 0 && !moving && framed && arrange(on ? 10 : 3);
     const held = taken();
     const bird = perch();
-    const key = `${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y}`;
+    /* the town that is pointed at, how high it stands by now and whether a train is where its station's dot goes */
+    const town = pointed();
+    const under = town ? `${town},${heightOf(W.towns.find((t) => t.slug === town))},${W.stations.reduce((n, s) => n + wanted(s), 0)}` : '';
+    const key = `${under},${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y},${far},${far && grown},${!!london?.box},${tilted}`;
     const waiting = labels > 0 && framed && (!!on || always()) && !moving && !ready;
-    if (key === drawn && !lively && !leaves.length) {
+    const rocking = !!london?.lively(now);
+    if (key === drawn && !lively && !rocking && !leaves.length) {
       lively = waiting;
       return;
     }
@@ -635,6 +693,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     g.clearRect(0, 0, w, h);
     g.textBaseline = 'middle';
     hits = [];
+    skyline(now, far, grown, framed);
+    lively ||= rocking;
     for (const s of W.stations) if (dot(s)) lively = true;
     if (!labels) {
       for (const q of tags) q.shown = q.top = q.hot = 0;
@@ -649,36 +709,47 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       q.base = q.next;
       q.next = null;
     }
-    where(framed, loose);
+    where(framed, loose, tilted);
     for (const q of tags) {
-      const want = q.on && q.base && !q.next && (always() || on === q.t.slug) ? 1 : 0;
+      const want = q.on && q.base && !q.next && (always() || on === q.t.slug) && called(q.t) ? 1 : 0;
       q.shown = calm() ? want : lerp(q.shown, want, part(want ? 0.3 : 0.14));
       if (Math.abs(q.shown - want) < 0.01) q.shown = want;
-      if (q.shown !== want || q.next || (want && on === q.t.slug) || (q.shown && (q.big !== 1 || q.hot) && always())) lively ||= !calm() || !!q.next;
+      /* a pointed one has grown to its size; where all of them stay, another has shrunk and turned back */
+      const changing = want && on === q.t.slug ? q.big !== HOT : q.shown && (q.big !== 1 || q.hot) && always();
+      if (q.shown !== want || q.next || changing) lively ||= !calm() || !!q.next;
+      if (called(q.t) !== 1) lively = true;
       q.a = q.shown * labels;
       q.top = always() || q.shown <= 0.02 ? q.a : Math.max(q.top, q.a);
       /* the next time it grows out of its place again */
       if (q.shown <= 0.02) Object.assign(q, { hot: 0, big: always() ? 1 : 0.8 });
     }
-    for (const q of tags) if (q.shown > 0.02) pointer(q, P);
+    for (const q of tags) if (q.shown > 0.02 && called(q.t) > 0.8) pointer(q, P);
     g.globalAlpha = labels;
-    for (const t of signs(cam)) {
-      g.font = font(t.fs, 700);
-      g.textAlign = 'left';
-      g.strokeStyle = P.halo;
-      g.lineWidth = 4;
-      g.lineJoin = 'round';
-      g.strokeText(t.n, t.x, t.y);
-      g.fillStyle = P.far;
-      g.fillText(t.n, t.x, t.y);
-    }
     for (const q of tags) if (q.shown > 0.02) label(q, dpr);
     g.globalAlpha = 1;
     flying(now);
   }
 
+  /* under the names, on its spot of the ground: it grows and shrinks with the land. Framed, it is whole on the screen or it is not there */
+  function skyline(now, far, grown, framed) {
+    if (!london) return;
+    london.gone();
+    if (!stands || far <= 0) return;
+    const [x, y] = pr(stands.base[0], 0, stands.base[1]);
+    const width = stands.width * Math.min(2, stands.dist / view.dist);
+    const a = free();
+    if (framed && grown === null && (x - HALF * width < a.x - 1 || x + HALF * width > a.x + a.w + 1 || y - HIGH * width < a.y - 1 || y > a.y + a.h + 1)) return;
+    london.paint(g, x, y, width, { dark: dark(), alpha: far, grown, now });
+  }
+
   return {
     draw,
+    /* where London has its place, for tests: it is drawn there once its picture is here */
+    get london() {
+      if (!stands) return null;
+      const [x, y] = pr(stands.base[0], 0, stands.base[1]);
+      return [x - HALF * stands.width, y - HIGH * stands.width, 2 * HALF * stands.width, HIGH * stands.width];
+    },
     burst,
     /* a name is still coming, going or being given its place */
     get lively() {
@@ -692,14 +763,11 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     async prepare(turn) {
       while (!arrange(4)) await turn();
     },
-    /* where the names and their pointers are and which are showing, and the signs at the ends of the lines, for tests */
+    /* where the names and their pointers are and which are showing, for tests */
     get placed() {
       return tags
         .filter((q) => q.base && q.shown)
         .map((q) => ({ slug: q.t.slug, box: [q.x, q.y, q.w, q.h], line: [tip([q.x, q.y, q.w, q.h], q.at, q.t), q.at], size: q.fs, shown: q.shown }));
-    },
-    get signs() {
-      return signs(cam).map((sign) => sign.box);
     },
     townAt: (x, y) => hits.find((i) => inside(x, y, i.box))?.t || null,
     clear: () => {
