@@ -7,8 +7,8 @@ import { CAR, TAGGED } from '../constants.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
-import { gather, signs } from './signs.js';
-import { apart, stops } from './stops.js';
+import { SIGNS, clear, gather, signs, spaced } from './signs.js';
+import { apart, overAll, stops } from './stops.js';
 import { NEVER } from './walk-lines.js';
 import { HIGH, walks } from './walks.js';
 import { NAME, wave } from './wave.js';
@@ -162,18 +162,14 @@ export function makeWay(mesh, by) {
   if (were || s.open) path.needsUpdate = true;
 }
 
-/* trees are everywhere and ponds are few, so each has signs of its own, and a pond's steps aside for a tree's */
-function wild(W, all, R, phone) {
-  const pond = (p) => p[3].includes('pond');
-  const placed = gather(all.filter((p) => !pond(p)), R * 1.35, phone ? 9 : 16);
-  for (const s of gather(all.filter(pond), R * 1.35, phone ? 8 : 14)) {
-    const free = [[0, 0], [1, 0], [-1, 0], [0, 0.8], [0, -0.8], [1, 0.8], [-1, 0.8]]
-      .map(([x, y]) => ({ ...s, x: s.x + x * R * 0.7, y: s.y + y * R * 0.7 }))
-      .find((v) => W.townOf([v.x, v.y]) && placed.every((o) => Math.abs(o.x - v.x) > R * 0.85 || Math.abs(o.y - v.y) > R * 0.6));
-    if (free) placed.push(free);
-  }
-  return placed;
-}
+/* Places so near each other share a sign, in map units, and there are no more signs of a kind than this: [phone, wider]. Trees are everywhere and ponds are few, so each
+   has signs of its own, and a pond's steps aside for a tree's. There is a little history in many places, so a sign of it stands for more of the land */
+const GATHERED = { wild: [[23, 9], [16, 15]], history: [[21, 18], [17, 30]], other: [[17, 18], [12, 30]] };
+const KINDS = { wild: [(p) => !p[3].includes('pond'), (p) => p[3].includes('pond')] };
+/* so high over the land they stand */
+const UP = 5;
+/* the page leans over to its next stop by less than this much of the way (LEAN, assets/home/story.js), and is on its way there from then on */
+const LEANS = 0.12;
 
 /* how large the train that is followed is, and how long one that waits is on the screen, in pixels: [phone, wider]. The tracks are as wide as
    their trains, or those that go the other way would come through them */
@@ -185,27 +181,36 @@ const GROWS = 0.45;
 export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
-  /* Where a walk will be on the screen once the camera has come to it: `on(x, y)` for a place on the land, and the clear `room` there. The same one
-     for as long as that does not change, and null while the page does not look at it */
-  let eye = null;
-  let rest = null;
-  function settled(id) {
-    const at = looking?.mix.slice(0, 2).findLast(([o]) => o.walk === id);
-    if (!at) return null;
-    const { w, h } = size();
-    const { left = 0, top = 0, right = 0, bottom = 0 } = at[2] || {};
-    const key = JSON.stringify([w, h, at]);
-    if (rest?.key === key) return rest;
-    eye ||= cam.clone();
-    eye.fov = cam.fov;
-    host.within(at[2], () => aim(eye, view.view(...at)));
+  /* Where things will be on the screen once the camera has come to a view, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over it, `under` for
+     the way back, null off the land, and the clear `room` there. The same one for as long as none of that changes, and null with no view */
+  function lens(high) {
+    let eye = null;
+    let rest = null;
     const v = new T.Vector3();
-    const on = (x, y) => {
-      v.set(x, HIGH, y).project(eye);
-      return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+    return (at) => {
+      if (!at) return null;
+      const { w, h } = size();
+      const { left = 0, top = 0, right = 0, bottom = 0 } = at[2] || {};
+      const key = JSON.stringify([w, h, at]);
+      if (rest?.key === key) return rest;
+      eye ||= cam.clone();
+      eye.fov = cam.fov;
+      host.within(at[2], () => aim(eye, view.view(...at)));
+      const on = (x, y) => {
+        v.set(x, high, y).project(eye);
+        return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+      };
+      const under = (x, y) => {
+        const { x: ex, y: ey, z: ez } = eye.position;
+        v.set((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(eye).sub(eye.position);
+        const land = [ex + (v.x * (high - ey)) / v.y, ez + (v.z * (high - ey)) / v.y];
+        return W.townOf(land) ? land : null;
+      };
+      return (rest = { key, on, under, room: [left + 8, top + 8, w - right - 8, h - bottom - 8] });
     };
-    return (rest = { key, on, room: [left + 8, top + 8, w - right - 8, h - bottom - 8] });
   }
+  const walked = lens(HIGH);
+  const settled = (id) => walked(looking?.mix.slice(0, 2).findLast(([o]) => o.walk === id));
   const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (...a) => host.onStop?.(...a) });
   const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, arrived: () => home.arrive });
   const trod = { value: strolls.trod };
@@ -329,43 +334,50 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     return beat.on !== goal;
   }
 
-  /* ---------- signs that say what is where ---------- */
+  /* ---------- signs that say what is where. They stand where none lies over another in the view that they are read in, `read`: that of the stop which the
+     page is at or on its way to, if all of the forest is seen there. The opening has none, and says no more of its view than what share the forest has ---------- */
   let lit = null;
   let flags = [];
+  let list = null;
   let asked = 0;
   let dusk = 0;
-  async function mark() {
-    const mine = ++asked;
+  let read = null;
+  const reading = lens(UP);
+  function readAt() {
+    const [a, b, t] = looking?.mix || [];
+    const all = [a, b].filter((at) => at && overAll(at[0]) && Object.keys(at[0]).join() !== 'share').map(([look, , insets]) => [look, 0, insets]);
+    return t < LEANS ? all[0] : all.at(-1);
+  }
+  const tall = () => SIGNS[phone() ? 0 : 1];
+  function lay() {
+    const [key, points] = lit;
+    const [R, most] = (GATHERED[key] || GATHERED.other)[phone() ? 0 : 1];
+    const inland = points.map(([lon, lat, n, icon]) => [...xy(lon, lat), n, icon]).filter(([x, y]) => W.townOf([x, y]));
+    list = spaced((KINDS[key] || [() => true]).map((is) => gather(inland.filter(is), R, most)), read, tall());
+  }
+  function away() {
+    asked++;
     for (const f of flags) f.going = true;
     changed();
-    const [key, points, only, whole] = lit || [];
-    if (!key || !fleet) return;
-    const inland = points
-      .map(([lon, lat, n, icon]) => [...xy(lon, lat), n, icon])
-      .filter(([x, y]) => {
-        const t = W.townOf([x, y]);
-        return t && (!only || t.slug === only);
-      });
-    const wide = (whole ? 1 : clamp(to.dist / 210, 0.2, 1)) * (only ? (phone() ? 0.6 : 0.95) : 1);
-    /* there is a little history in many places, so its signs stand for more of the land than the others do, and count all of it */
-    const past = key === 'history';
-    const R = (phone() ? (past ? 21 : 17) : past ? 17 : 12) * wide;
-    const list = key === 'wild' ? wild(W, inland, R, phone()) : gather(inland, R, past ? Infinity : phone() ? 18 : 30);
+  }
+  async function raise() {
+    away();
+    const mine = asked;
     dusk = night.value > 0.5 ? 1 : 0;
-    const f = await signs(list, (s) => groups[W.townOf([s.x, s.y])?.i] || scene, only ? 1.2 : 5, dusk);
+    const f = await signs(list, (s) => groups[W.townOf([s.x, s.y])?.i] || scene, UP, dusk);
     if (dead || mine !== asked) return f.drop();
     flags.push({ ...f, age: 0, on: 1 });
     changed();
   }
-  const relight = () => mark().catch(host.onError);
   function flagging(dt, there) {
-    if (lit && flags.length && (night.value > 0.5 ? 1 : 0) !== dusk) {
-      dusk = 1 - dusk;
-      relight();
-    }
+    const seen = (lit && fleet && reading(readAt())) || read;
+    const anew = seen !== read && !(list && clear(list, seen.on, tall()));
+    read = seen;
+    if (anew) lay();
+    if (anew || (list && (night.value > 0.5 ? 1 : 0) !== dusk)) raise().catch(host.onError);
     let busy = false;
-    /* a card 108 px tall in its picture is this tall on the screen */
-    const px = ((phone() ? 40 : 46) / 108 / size().h) * 2 * Math.tan((cam.fov * Math.PI) / 360);
+    /* one of a card's own pixels on the screen */
+    const px = (tall() / 108 / size().h) * 2 * Math.tan((cam.fov * Math.PI) / 360);
     for (const f of flags) {
       f.age += calm() ? 9 : dt;
       if (f.going) f.on = calm() ? 0 : Math.max(0, f.on - dt / 0.22);
@@ -426,7 +438,6 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     ready(kit) {
       fleet = kit.fleet;
       lead = fleet.lead;
-      if (lit) relight();
     },
     /* the page has moved: `o` is { mix, names } or null for the plain map. Gives the station the followed train comes to */
     look(o) {
@@ -513,9 +524,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       wrap('pointermove', (e, own) => (host.still?.() ? listeners.pointerleave(e) : own(e)));
       for (const name of ['wheel', 'contextmenu', 'gesturestart', 'gesturechange', 'gestureend']) wrap(name);
     },
-    light(key, points, only = null, whole = false) {
-      lit = [key, points, only, whole];
-      relight();
+    light(key, points) {
+      lit = key && [key, points];
+      list = read = null;
+      away();
     },
     /* `list`: [{ name, at: [lon, lat], line: [[lon, lat, gap]], badge, stops: [[lon, lat, name]] }]. Each is given `near`, `shown` and
        `colour`, and none is drawn before it is picked: one at a time, or -1 for none */

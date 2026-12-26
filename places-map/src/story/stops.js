@@ -19,6 +19,9 @@ import { badgeOver } from './walk-lines.js';
 import { PIN, SIGN } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
+/* is all of the forest seen in this look? */
+const PLACES = ['rail', 'ride', 'mark', 'towns', 'box', 'app', 'path', 'tagged', 'herd', 'walk'];
+export const overAll = (look) => !PLACES.some((key) => key in look);
 
 /* A herd is seen from near here, so its cows stand about over all of its field that is in view: no further than this from
    the middle of it, across and up the view. Those that are there from far off, where they are large, keep to where there is

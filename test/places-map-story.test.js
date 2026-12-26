@@ -26,9 +26,9 @@ function handed() {
   return [...list, { at: [1, 50], line: [[1, 50], [1.001, 50.001]] }];
 }
 
-// Safari on an iPhone, a taller phone, a small desktop, a laptop's window and a phone on its side, with what the page's words leave clear of each, and the map's own camera over the land: how it is
+// Safari on an iPhone, a taller phone, a small desktop, a laptop's window, a phone on its side and a large window, with what the page's words leave clear of each, and the map's own camera over the land: how it is
 // aimed and how it fits points into that clear part (`aim`, `pr` and `fit` in map.js).
-const SCREENS = [[390, 664, { left: 0, right: 0, top: 8, bottom: 392 }], [390, 844, { left: 0, right: 0, top: 8, bottom: 380 }], [1280, 720, { left: 540, right: 10, top: 16, bottom: 10 }], [1404, 749, { left: 476, right: 10, top: 16, bottom: 10 }], [844, 390, { left: 350, right: 10, top: 10, bottom: 10 }]];
+const SCREENS = [[390, 664, { left: 0, right: 0, top: 8, bottom: 392 }], [390, 844, { left: 0, right: 0, top: 8, bottom: 380 }], [1280, 720, { left: 540, right: 10, top: 16, bottom: 10 }], [1404, 749, { left: 476, right: 10, top: 16, bottom: 10 }], [844, 390, { left: 350, right: 10, top: 10, bottom: 10 }], [1710, 980, { left: 629, right: 10, top: 16, bottom: 10 }]];
 function lens([w, h, insets]) {
   const cam = new T.PerspectiveCamera(24, w / h, 1, 1400);
   const clear = [insets.left + 8, insets.top + 8, w - insets.right - 8, h - insets.bottom - 8];
@@ -51,7 +51,7 @@ function lens([w, h, insets]) {
       const seen = points.map((p) => pr(...p));
       const ends = [0, 1].map((k) => [Math.min(...seen.map((p) => p[k])), Math.max(...seen.map((p) => p[k]))]);
       const per = (2 * v.dist * Math.tan((cam.fov * Math.PI) / 360)) / h;
-      const [dx, dy] = ends.map(([from, to], k) => ((from + to) / 2 - mid[k]) * per);
+      const [dx, dy] = ends.map(([from, to], k) => ((from + to) / 2 - mid[k] - (k ? 0 : (clear[2] - clear[0]) * (share[2] || 0))) * per);
       v.x += dx * Math.cos(yaw) + (dy / Math.sin(pitch)) * Math.sin(yaw);
       v.z += (dy / Math.sin(pitch)) * Math.cos(yaw) - dx * Math.sin(yaw);
       v.dist *= 0.1 + 0.9 * Math.max(...ends.map(([from, to], k) => (to - from) / ((clear[k + 2] - clear[k]) * share[k])));
@@ -67,6 +67,17 @@ function inPage(t) {
   globalThis.Image = class { decode() { return Promise.resolve(); } };
   t.after(() => { delete globalThis.document; delete globalThis.Image; });
 }
+// Paper on which letters are as wide as they are in bold Roboto Slab.
+function lettered() {
+  const canvas = paper();
+  const context = canvas.getContext("2d");
+  let font = 10;
+  canvas.getContext = () => new Proxy({}, {
+    get: (_, name) => (name === "measureText" ? (text) => ({ width: text.length * font * 0.58 }) : context[name]),
+    set: (_, name, value) => { if (name === "font") font = Number(/(\S+)px/.exec(value)[1]); return true; },
+  });
+  return canvas;
+}
 // The walks over the land on one of these screens, as the page shows them there. `go(i)` has the camera at a walk, `stroll(i)` picks it,
 // `after(seconds)` lets time go by, and `drawn()` is what there is to see: the points of its line, its marks as places on the screen, the
 // badge first, each with how large it is there, and `names`, the box of each name that is up. `told` is what the page has been told of its stops,
@@ -79,17 +90,7 @@ async function strolling(t, screen, late = false) {
   const { cam, clear, aim, pr, fit } = lens(screen);
   const scene = new T.Scene();
   const [size, phone] = [() => ({ w, h }), () => w < 800];
-  /* letters are as wide as they are in bold Roboto Slab */
-  document.createElement = () => {
-    const canvas = paper();
-    const context = canvas.getContext("2d");
-    let font = 10;
-    canvas.getContext = () => new Proxy({}, {
-      get: (_, name) => (name === "measureText" ? (text) => ({ width: text.length * font * 0.58 }) : context[name]),
-      set: (_, name, value) => { if (name === "font") font = Number(/(\S+)px/.exec(value)[1]); return true; },
-    });
-    return canvas;
-  };
+  document.createElement = lettered;
   const told = [];
   const there = lens(screen);
   const rest = {};
@@ -261,18 +262,25 @@ function wood(spots) {
   const attributes = { at: { count: spots.length, getX: (i) => spots[i][0], getZ: (i) => spots[i][1] } };
   return { userData: {}, geometry: { attributes, setAttribute: (name, value) => { attributes[name] = value; } }, material: { uniforms: {}, vertexShader: "" } };
 }
-// The story as the map tells it over this land, on a screen this wide, for a reader who wants no movement.
+// The story as the map tells it over this land, on one of these screens, for a reader who wants no movement.
 let told;
-async function telling(t, W, w, calm = true) {
+async function telling(t, W, screen, calm = true) {
   inPage(t);
+  document.createElement = lettered;
   const { story } = await (told ||= engine("story/story.js"));
+  const [w, h, insets] = screen;
+  const seen = lens(screen);
   const groups = W.towns.map(() => new T.Group());
   const scene = new T.Scene().add(...groups);
+  /* the landmarks are in the picture too, with room over them for a mouse, and so are the signs at the ends of the lines: with those it is seen from this much further off */
+  const everything = [...W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])), ...W.marks.map((m) => [m.stand[0], w < 800 ? m.H * 1.35 : 5.88 + m.H * 2.19, m.stand[1]])];
+  seen.whole = (...a) => { const v = seen.fit(...a); return { ...v, dist: v.dist * 1.048 }; };
   const tale = story({
-    W, groups, scene, host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, cam: new T.PerspectiveCamera(24, w / 800, 1, 1400), to: { dist: 400 },
-    size: () => ({ w, h: 800 }), phone: () => w < 800, calm: () => calm, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false,
+    W, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; } }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => ({ w, h }), phone: () => w < 800,
+    calm: () => calm, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false, tilt: () => 0.99, fit: seen.whole,
+    aim: (eye, v) => { seen.aim(v); if (eye !== seen.cam) eye.copy(seen.cam); }, everything: () => everything,
   });
-  return { tale, scene };
+  return { tale, scene, seen, everything };
 }
 
 for (const [who, calm] of [["wants no movement", true], ["has stopped it", false]]) test(`for a reader who ${who} all the trees along a walk have made way for it in its first frame`, async (t) => {
@@ -284,7 +292,7 @@ for (const [who, calm] of [["wants no movement", true], ["has stopped it", false
     const [trees, far, fine] = [1, 2, 3].map(() => wood(walk.filter((p) => land.townOf(p) === town)));
     return { ...town, trees, far: { trees: far }, fine: { trees: fine } };
   });
-  const { tale } = await telling(t, { ...land, towns }, 390, calm);
+  const { tale } = await telling(t, { ...land, towns }, SCREENS[0], calm);
   tale.walks(list);
   tale.stroll(0);
   assert.equal(tale.step(0.016, 1, 100, !calm), false, "nothing is still on its way, so there may be no other frame");
@@ -411,32 +419,112 @@ test("each walk has a colour that its number can be read in, none like the green
   for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) assert.ok(Math.abs(((lead[a] - lead[b] + 540) % 360) - 180) > 50, `${lead}`);
 });
 
-// The pieces of history as the page hands them over: how many there are in each cell of its grid (`pointsFor`, assets/home/story.js).
-function pastOnThePage() {
-  const { bounds, cols, cellLon, cellLat, groups, cells } = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/grid.json"), "utf8"));
-  const found = {};
-  for (const [name, list] of Object.entries(cells))
-    for (let i = 0, at = 0; groups[name] === "history" && i < list.length; i += 2) {
+// What the page hands over for a kind of place, or for a group of them (`pointsFor`, assets/home/story.js): how many there are in each cell of its grid, at a spot in it that looks scattered.
+const { bounds, cols, cellLon, cellLat, groups: GROUPS, cells: CELLS } = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/grid.json"), "utf8"));
+function onThePage(key) {
+  const several = { eat: ["pubs", "restaurants", "cafes"], wild: ["trees", "ponds_streams"] }[key];
+  if (several) return several.flatMap(onThePage);
+  const [found, icons] = [{}, {}];
+  for (const [name, list] of Object.entries(CELLS))
+    for (let i = 0, at = 0; (name === key || GROUPS[name] === key) && i < list.length; i += 2) {
       at += list[i];
       found[at] = (found[at] || 0) + list[i + 1];
+      if (!icons[at] || list[i + 1] > icons[at][1]) icons[at] = [`${name}.png`, list[i + 1]];
     }
-  return Object.entries(found).map(([at, n]) => [bounds.west + ((at % cols) + 0.5) * cellLon, bounds.south + (Math.floor(at / cols) + 0.5) * cellLat, n, "castle.png"]);
+  return Object.entries(found).map(([at, n]) => {
+    const v = Math.abs(Math.sin(at * 12.9898) * 43758.5) % 1;
+    return [bounds.west + ((at % cols) + 0.2 + v * 0.6) * cellLon, bounds.south + (Math.floor(at / cols) + 0.2 + ((v * 7) % 1) * 0.6) * cellLat, n, icons[at][0]];
+  });
 }
+// What the page lights at nature, food and history, and for each tile of the filters, with what the card leaves clear there on each of these screens, and how all of the forest is seen.
+const WIDE = [{ left: 476, right: 10, top: 16, bottom: 10 }, { left: 629, right: 10, top: 16, bottom: 10 }];
+const LIT = [
+  [["wild", "eat", "history"], [[390, 664, { left: 0, right: 0, top: 46, bottom: 295 }], [390, 844, { left: 0, right: 0, top: 46, bottom: 295 }], [1404, 749, WIDE[0]], [1710, 980, WIDE[1]]]],
+  [["nature", "food", "transport", "history", "locations", "stories"], [[390, 664, { left: 0, right: 0, top: 8, bottom: 395 }], [390, 844, { left: 0, right: 0, top: 8, bottom: 395 }], [1404, 749, WIDE[0]], [1710, 980, WIDE[1]]]],
+];
+const FAR = (w) => (w < 800 ? {} : { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] });
 
-test("the signs of history over the whole forest are few enough to read, and count every piece of it on the land", async (t) => {
+test("no sign lies over the icon or the number of another at nature, food, history or the filters, and together they count every place on the land", async (t) => {
   const W = await forest();
   const { xy } = await engine("util.js");
-  const points = pastOnThePage();
-  const all = points.filter(([lon, lat]) => W.townOf(xy(lon, lat))).reduce((sum, [, , n]) => sum + n, 0);
-  for (const [w, least, most] of [[390, 11, 16], [1280, 17, 23]]) {
-    const { tale, scene } = await telling(t, W, w);
+  for (const [keys, screens] of LIT) for (const screen of screens) {
+    const [w, h, insets] = screen;
+    const { tale, scene, seen, everything } = await telling(t, W, screen);
     tale.ready({ fleet: [] });
-    tale.light("history", points);
-    await new Promise(setImmediate);
-    const said = [];
-    scene.traverse((o) => o.isSprite && said.push(Number(o.material.map.image.said.replace(/,/g, ""))));
-    assert.ok(said.length >= least && said.length <= most, `${said.length} signs at ${w}px: ${said}`);
-    assert.equal(said.reduce((sum, n) => sum + n, 0), all, `at ${w}px some of it is on no sign`);
+    const here = [FAR(w), 0, insets];
+    /* the page is still at the train, near to the ground, as it asks for them, and goes on to the stop from there */
+    const train = [{ rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, 0, insets];
+    for (const key of keys) {
+      const what = `${key} at ${w}x${h}`;
+      const points = onThePage(key);
+      tale.look({ mix: [train, train, 0], names: 0 });
+      tale.light(key, points);
+      tale.step(1, 1, 400);
+      for (const look of [[train, here, 0.12], [here, train, 0.05]]) {
+        tale.look({ mix: look, names: 0 });
+        for (let i = 0; i < 2; i++) { tale.step(1, 1, 400); await new Promise(setImmediate); }
+      }
+      seen.aim(seen.whole(everything, here[0].yaw ?? -0.3, here[0].pitch ?? 0.99, here[0].share ?? [0.98, 0.97]));
+      const signs = [];
+      scene.updateMatrixWorld();
+      scene.traverse((o) => {
+        if (!o.isSprite || !o.visible) return;
+        const [x, y] = seen.pr(o.position.x, o.position.y, o.position.z);
+        const { width, height, said } = o.material.map.image;
+        const s = (o.scale.y / ((2 * Math.tan((12 * Math.PI) / 180)) / h)) / height;
+        const [l, top] = [x - o.center.x * width * s, y - (1 - o.center.y) * height * s];
+        const part = (a, b, c, d) => [l + a * s, top + b * s, l + c * s, top + d * s];
+        /* its card, its pointer, and what it says: the icon and the number (`card`, signs.js) */
+        signs.push({ said, card: part(8, 6, width - 8, 74), pointer: part(width / 2 - 14, 74, width / 2 + 14, 94), says: part(18, 12, width - 20, 68) });
+      });
+      const over = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+      for (const a of signs) {
+        assert.ok(a.card[0] >= 0 && a.card[1] >= 0 && a.card[2] <= w && a.card[3] <= h - insets.bottom, `${what}: ${a.said} is cut off, ${a.card.map(Math.round)}`);
+        for (const b of signs) if (a !== b) assert.ok(!over(a.card, b.says) && !over(a.pointer, b.says), `${what}: ${a.said} lies over ${b.said}`);
+      }
+      const land = points.filter(([lon, lat]) => W.townOf(xy(lon, lat))).reduce((sum, [, , n]) => sum + n, 0);
+      const thousands = signs.filter(({ said }) => said.endsWith("k")).length;
+      const count = signs.reduce((sum, { said }) => sum + (said.endsWith("k") ? parseInt(said, 10) * 1000 : Number(said.replace(/,/g, ""))), 0);
+      assert.ok(Math.abs(count - land) <= 500 * thousands, `${what}: they count ${count} of ${land}`);
+      assert.ok(signs.length >= 6 && signs.length <= (w < 800 ? 18 : 30), `${what}: ${signs.length} signs`);
+      if (process.env.SHOW) console.log(what, "| dist", Math.round(seen.cam.position.length()), "|", signs.length, "signs:", signs.map(({ said }) => said).join(" "));
+    }
+  }
+});
+
+test("a sign with no room near it is counted on the nearest of its kind, and the only one of a kind is left out rather than laid over another", async () => {
+  const { gather, spaced } = await engine("story/signs.js");
+  const lie = (...kinds) => spaced(kinds.map((points) => gather(points, 5, 9)), { on: (x) => [x, 60], under: () => null, room: [0, 0, 500, 100] }, 40).map(({ x, n, icon }) => [Math.round(x), n, icon]);
+  const trees = [[100, 0, 50, "tree"], [300, 0, 40, "tree"]];
+  assert.deepEqual(lie([...trees, [310, 0, 10, "tree"]]), [[100, 50, "tree"], [302, 50, "tree"]]);
+  assert.deepEqual(lie(trees, [[100, 0, 1, "pond"]]), [[100, 50, "tree"], [300, 40, "tree"]]);
+  assert.deepEqual(lie(trees, [[100, 0, 1, "pond"], [200, 0, 2, "pond"]]).at(-1), [167, 3, "pond"]);
+});
+
+test("the signs of a stop come up once, and stay while the camera is on its way there from the opening and as the page leans over to the next stop", async (t) => {
+  const W = await forest();
+  const [phone, , desktop] = LIT[0][1];
+  /* the opening: on a phone just as the still picture has the forest, and on a desktop beside its wider words */
+  for (const [screen, opening, from] of [[phone, [{ share: [0.51, 0.72, 0] }, 0, { left: 0, right: 0, top: 240, bottom: 70 }], 0], [desktop, [FAR(1404), 0, { left: 640, right: 10, top: 16, bottom: 10 }], 0.12]]) {
+    const { tale, scene } = await telling(t, W, screen, false);
+    tale.ready({ fleet: [] });
+    const here = [FAR(screen[0]), 0, screen[2]];
+    const next = [{ rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, 0, screen[2]];
+    const up = () => { const found = []; scene.traverse((o) => { if (o.isSprite) found.push(o); }); return found; };
+    const go = async (...mix) => { if (mix.length) tale.look({ mix, names: 0 }); tale.step(0.05, 1, 400); await new Promise(setImmediate); };
+    await go(opening, here, 0.05);
+    tale.light("wild", onThePage("wild"));
+    /* the forest may be drawn once more before the page has said where it goes */
+    await go();
+    await go(opening, here, from);
+    const signs = up();
+    assert.ok(signs.length > 10, `${signs.length} signs at ${screen[0]}px`);
+    const stay = (what) => assert.ok(up().length === signs.length && up().every((o, i) => o === signs[i]), `at ${screen[0]}px other signs have come up ${what}`);
+    for (let far = from; far <= 1; far += 0.05) { await go(opening, here, far); stay(`${Math.round(far * 100)}% of the way there`); }
+    for (const lean of [0, 0.06, 0.119]) { await go(here, next, lean); stay("as the page leans over"); }
+    tale.light(null, []);
+    for (let i = 0; i < 10; i++) await go();
+    assert.equal(up().length, 0, "and they go together");
   }
 });
 

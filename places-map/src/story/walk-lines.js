@@ -215,7 +215,8 @@ export function broken(name, lines, wide) {
   }
   return best;
 }
-const over = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
+/* two boxes, [left, top, right, bottom], that are nearer to each other than this */
+export const over = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
 /* a name and a round mark that is so large */
 const under = ([l, t, r, b], [x, y], half) => Math.hypot(x - clamp(x, l, r), y - clamp(y, t, b)) < half;
 /* The places a name can have by its mark, `size` across: beyond it to the right or the left, and over or under it, more to one side or the other. `sizes`: how much room its words

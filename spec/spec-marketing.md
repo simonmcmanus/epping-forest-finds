@@ -328,8 +328,9 @@ the newest the heaviest. No name lies over another, under a pin or the badge, or
 outside the clear part of the screen; one there is no room for gives way to the
 newest and rests as its number. At the end all that there is room for are there. A
 round has one pin and one name for the stop that it begins and ends at. With
-reduced motion all of it is there at once. The signs are not announced: the list
-has the same names.
+reduced motion, or once the movement is stopped, all of it is there at once, on the
+map and in the list, and it does not draw itself again when the movement is started.
+The signs are not announced: the list has the same names.
 
 **The journey from Woodford to Loughton.** The view of Woodford has the station
 with the waiting train, the statue and the church in it. After 5 seconds the
