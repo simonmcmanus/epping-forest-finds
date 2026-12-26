@@ -315,9 +315,9 @@ struct HeadToPlaceIntent: AppIntent {
 ///
 /// Siri allows about 1000 phrases, counting each parameterised phrase once per app name and per name (title and synonyms)
 /// of each value, so there is one app name, and js/native-index.js gives a category one synonym (two for the three "&" titles)
-/// and a tree species two, and features at most 75 places under one name each (NATIVE_FEATURED_PLACES). At most 34 categories
-/// x 2 names + 3 "&" extras + 7 species x 3 names = 92 names x 8 phrases (3 Show, 5 nearest) = 736; 55 walks (30 with a short
-/// form) = 85 names x 2 phrases = 170; 75 places x 1 phrase = 75; and 11 phrases with no value: 992.
+/// and a tree species two. Places are heard under one name each, at most 75 (NATIVE_FEATURED_PLACES), and only as many as
+/// fit under 980 (nativeFeaturedRoom) after 8 phrases for each category and species name (3 Show, 5 nearest), 2 for each walk
+/// name and 11 with no value, so more walks mean fewer places. A phrase added here changes those counts there too.
 @available(iOS 16.0, *)
 struct ForestShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {

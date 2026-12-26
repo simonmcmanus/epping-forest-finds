@@ -12,8 +12,18 @@ const NATIVE_INDEX_TREES_KEY = "ff-native-trees-v1";
 const NATIVE_INDEX_PLACES_KEY = "ff-native-places-v1";
 // The ids of the places last featured by nearness, for a launch with no location yet. Ids only, never the position.
 const NATIVE_INDEX_FEATURED_KEY = "ff-native-featured-v1";
-// The most places Siri hears in one breath ("Take me to <place>"): each is a phrase (ForestAppIntents.swift).
+// The most places Siri hears in one breath ("Take me to <place>"): each is a phrase (ForestAppIntents.swift), and fewer
+// are heard when the categories and walks leave less room (nativeFeaturedRoom).
 const NATIVE_FEATURED_PLACES = 75;
+// What the phrases add up to at most: Siri's 1000, less a margin.
+const NATIVE_PHRASE_BUDGET = 980;
+// The phrases in ForestAppIntents.swift: how many each category or species name and each walk name is said in, and how
+// many name nothing.
+const NATIVE_PHRASES_PER_CATEGORY_NAME = 8;
+const NATIVE_PHRASES_PER_WALK_NAME = 2;
+const NATIVE_PHRASES_WITHOUT_VALUE = 11;
+// How far the reader goes from where the featured places were chosen before they are chosen again.
+const NATIVE_FEATURED_MOVE_METRES = 1000;
 // Set while the categories and Spotlight the shell holds may list walks.
 const NATIVE_INDEX_WALKS_LISTED_KEY = "ff-native-walks-listed-v1";
 const NATIVE_INDEX_DELAY_MS = 2000;
@@ -285,22 +295,45 @@ function nativeFeatureRank(place) {
   return visit ? 2 : null;
 }
 
+// How many places still fit among Siri's phrases beside these categories and walks.
+function nativeFeaturedRoom(categories, walks) {
+  const names = (entries, synonyms) => entries.reduce((total, entry) => total + 1 + synonyms(entry).length, 0);
+  const used = names(categories, (entry) => entry.spoken) * NATIVE_PHRASES_PER_CATEGORY_NAME
+    + names(walks, (walk) => walk.synonyms) * NATIVE_PHRASES_PER_WALK_NAME + NATIVE_PHRASES_WITHOUT_VALUE;
+  return Math.max(0, Math.min(NATIVE_FEATURED_PLACES, NATIVE_PHRASE_BUDGET - used));
+}
+
+// Where the featured places were last chosen from, in memory only. Null until they are chosen with a real location.
+let nativeFeaturedFrom = null;
+
+// Each accepted fix: far enough from there, the index is sent again. The spot moves at once, so that the fixes that
+// follow do not keep putting the send off.
+function nativeIndexMoved(latitude, longitude) {
+  if (!nativeFeaturedFrom || distanceMetres(latitude, longitude, nativeFeaturedFrom.latitude, nativeFeaturedFrom.longitude) < NATIVE_FEATURED_MOVE_METRES) return;
+  nativeFeaturedFrom = { latitude, longitude };
+  scheduleNativeIndex();
+}
+
 // The ids Siri hears by name: the nearest to the reader's last real location, or, with none yet, those featured last time,
 // then pubs and stations first.
-function nativeFeaturedIds(destinations) {
+function nativeFeaturedIds(destinations, room) {
   const byName = (a, b) => a.rank - b.rank || a.title.localeCompare(b.title, "en") || (a.id < b.id ? -1 : 1);
   const candidates = destinations.filter((entry) => entry.rank !== null).sort(byName);
   if (hasRealLocation()) {
-    const { latitude, longitude } = state.userLocation;
+    // The fix itself: the drawn position is still on its way there after a jump.
+    const { latitude, longitude } = state.rawUserLocation || state.userLocation;
+    nativeFeaturedFrom = { latitude, longitude };
     const away = new Map(candidates.map((entry) => [entry, distanceMetres(latitude, longitude, entry.latitude, entry.longitude)]));
-    const ids = candidates.sort((a, b) => away.get(a) - away.get(b)).slice(0, NATIVE_FEATURED_PLACES).map((entry) => entry.id);
-    try { localStorage.setItem(NATIVE_INDEX_FEATURED_KEY, JSON.stringify(ids)); } catch {}
+    const ids = candidates.sort((a, b) => away.get(a) - away.get(b)).slice(0, room).map((entry) => entry.id);
+    // Stored sorted: the order by distance would say where the reader was.
+    try { localStorage.setItem(NATIVE_INDEX_FEATURED_KEY, JSON.stringify([...ids].sort())); } catch {}
     return ids;
   }
   let kept = [];
   try { kept = JSON.parse(localStorage.getItem(NATIVE_INDEX_FEATURED_KEY)) || []; } catch {}
-  const known = new Set(candidates.map((entry) => entry.id));
-  return [...new Set([...kept.filter((id) => known.has(id)), ...candidates.map((entry) => entry.id)])].slice(0, NATIVE_FEATURED_PLACES);
+  const last = new Set(kept);
+  const ids = candidates.map((entry) => entry.id);
+  return [...ids.filter((id) => last.has(id)), ...ids.filter((id) => !last.has(id))].slice(0, room);
 }
 
 function nativeIndexSignature(value) {
@@ -359,7 +392,7 @@ async function syncNativeIndex() {
     const { items, destinations } = nativeSpotlightItems(walks, categories);
     await sendNativeIndex(NATIVE_INDEX_SPOTLIGHT_KEY, items, Native.siri.setSpotlight);
     const places = destinations.map(({ id, title, subtitle }) => ({ id, title, subtitle }));
-    const featured = nativeFeaturedIds(destinations);
+    const featured = nativeFeaturedIds(destinations, nativeFeaturedRoom(categories, walks));
     // Only another set of places, or of featured ones, is sent again: not their order as the reader moves.
     await sendNativeIndex(NATIVE_INDEX_PLACES_KEY, { places, featured }, Native.siri.setPlaces, { places, featured: [...featured].sort() });
   }
