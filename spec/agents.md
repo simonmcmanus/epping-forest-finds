@@ -172,6 +172,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/tfl-live-trains.js` — real Central line trains for the 3D Places map: asks TfL while it is on screen (spec-data-rendering.md "3D Places map"). Loaded before `places-map.js`; does nothing until started. The homepage's bundle has it built in (`places-map/src/story/story.js`, `asks`)
 - `js/town-trains.js` — "Next Central line trains" on a town page, fed by the trains' poller through `js/places-map.js` (spec-data-rendering.md "Next trains on a town page"). Loaded before `places-map.js`; `app.js` wires it to the panel
 - `js/tfl-live-buses.js` — the same for buses on ten TfL routes, with the trains' poller; loaded after `tfl-live-trains.js`
+- `js/transit.js` — the panel for a bus, a stop or a train, and the countdown of departure times; loaded after `tfl-live-buses.js`, wired by `js/places-map.js`
 - `js/tfl-sample-arrivals.js` — made-up trains and buses for those pollers on preview deploys opened with `?sample=live`; does nothing on any other host. Loaded before `places-map.js`
 - `js/town-entrance.js` — the once-per-session town entrances: the towns map boundary and swinging crests, the town header crest swing and the About count-up; any input finishes them. Pure pose maths, unit-tested by `test/town-entrance.test.js`. Loaded before `app.js`
 - `js/walk-screen.js` — the walk screen (`walkScreen`, `walkScreenHtml`, `renderWalkScreen`, `openWalk`): stop and checkpoint actions, checkpoint loading, walk map framing and its click handling. Loaded before `app.js`

@@ -125,6 +125,11 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   const ring = new T.Mesh(new T.RingGeometry(1.5, 2.3, 48).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: soft, polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -12 }));
   ring.visible = false;
   scene.add(ring);
+  /* the stop that was picked in the panel: { at: [x, y], town } */
+  const post = new T.Mesh(ring.geometry, ring.material);
+  post.visible = false;
+  scene.add(post);
+  let marked = null;
   let picked = null;
   /* what the way is drawn for now: it is made again as the bus goes on */
   let drawn = '';
@@ -151,13 +156,16 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   const size = new T.Vector3();
   const up = new T.Vector3(0, 1, 0);
 
-  /* the app says where a picked bus's place comes from while there is one to see (js/places-map.js) */
-  let told = false;
+  /* the app is told which bus is picked while there is one to see, or false (js/places-map.js) */
+  let told = '';
   function tell() {
-    const there = fleet.has(picked);
-    if (there === told) return;
-    told = there;
-    document.dispatchEvent(new CustomEvent('places-bus-pick', { detail: there }));
+    const bus = fleet.get(picked);
+    const key = bus ? picked : '';
+    if (key === told) return;
+    told = key;
+    if (!bus) marked = null;
+    const { line, way } = bus?.route || {};
+    document.dispatchEvent(new CustomEvent('places-bus-pick', { detail: bus ? { line, way, id: key.slice(line.length + 1) } : false }));
   }
 
   /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
@@ -171,6 +179,11 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     chosen(fleet.get(picked));
     ways.forEach((pair, i) => pair.forEach((mesh) => (mesh.visible = !!pair[0].userData.laid && whole(i))));
     ring.visible = false;
+    post.visible = !!marked && whole(towns.get(marked.town).i);
+    if (post.visible) {
+      post.position.set(marked.at[0], heightOf(towns.get(marked.town)) + BED * 0.5, marked.at[1]);
+      post.scale.setScalar(big);
+    }
     let n = 0;
     shown.length = 0;
     for (const [key, bus] of fleet) {
@@ -234,6 +247,17 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     pick(key) {
       picked = picking(picked, key);
       tell();
+    },
+    /* picks the bus `key` as a tap would, never letting it go. False where there is no such bus */
+    take(key) {
+      if (!fleet.has(key)) return false;
+      picked = key;
+      tell();
+      return true;
+    },
+    /* rings a stop of the picked bus's way, until the bus is let go */
+    mark(at, town) {
+      marked = { at, town };
     },
     get picked() {
       return picked;

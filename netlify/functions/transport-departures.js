@@ -223,6 +223,10 @@ exports.handler = async (event) => {
         direction: a.towards || a.destinationName || "",
         minutesAway: Math.max(0, Math.round(a.timeToStation / 60)),
         due: a.timeToStation <= 30,
+        // For the countdown on the page, and to open that bus's way (js/transit.js).
+        expected: a.expectedArrival,
+        lineId: a.lineId,
+        vehicleId: a.vehicleId,
       }));
 
     return ok({ departures, stopName, stopDirection });
