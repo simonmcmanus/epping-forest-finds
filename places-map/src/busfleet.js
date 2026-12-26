@@ -151,6 +151,15 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   const size = new T.Vector3();
   const up = new T.Vector3(0, 1, 0);
 
+  /* the app says where a picked bus's place comes from while there is one to see (js/places-map.js) */
+  let told = false;
+  function tell() {
+    const there = fleet.has(picked);
+    if (there === told) return;
+    told = there;
+    document.dispatchEvent(new CustomEvent('places-bus-pick', { detail: there }));
+  }
+
   /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
      line is drawn (both stature.js), `ppu` how many pixels a map unit takes, `stations` the station buildings as they stand
      (`behind`, buses.js) */
@@ -158,7 +167,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     half.value = clamp(1.2 / ppu, 0.03, 0.16);
     for (const m of [under, bold]) m.userData.widen();
     const whole = (i) => grown > 0.99 && stands(W.towns[i]) > 0.99;
-    if (!fleet.has(picked)) picked = null;
+    tell();
     chosen(fleet.get(picked));
     ways.forEach((pair, i) => pair.forEach((mesh) => (mesh.visible = !!pair[0].userData.laid && whole(i))));
     ring.visible = false;
@@ -203,14 +212,23 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   }
 
   return {
-    steer: (list) => steer(fleet, busTargets(list)),
-    drive: (dt) => drive(fleet, dt),
+    /* a picked bus that is overdue at a stop (buses.js) is still picked when it comes back; one TfL drops is not */
+    steer(list) {
+      steer(fleet, busTargets(list));
+      if (!fleet.has(picked)) picked = null;
+      tell();
+    },
+    drive(dt) {
+      drive(fleet, dt);
+      tell();
+    },
     place,
     /* the bus within `reach` pixels of a point of the screen, or null; `screen(x, y, z)` is where a point of the scene is */
     at: (x, y, reach, screen) => busAt(shown.map((b) => ({ key: b.key, at: screen(b.x, b.y + b.middle, b.z) })), x, y, reach),
     /* a tap on the bus `key`, or on none (null) */
     pick(key) {
       picked = picking(picked, key);
+      tell();
     },
     get picked() {
       return picked;

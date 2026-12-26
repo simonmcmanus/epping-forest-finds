@@ -10,8 +10,9 @@ export const SPEED = 0.045;
 const JUMP = 15;
 /* TfL's clock can be a little ahead of the bus, which waits rather than backing up, up to this far */
 const BACK = 3;
-/* one that has been due this long, in seconds, is not about any more */
-const GONE = -120;
+/* one that has been due this long, in seconds, has left its stop: rather than wait there it is not drawn, and the next
+   answer brings it back on its way to the stop after (js/tfl-live-buses.js has the same number) */
+export const OVERDUE = 20;
 
 export const ROUTES = BUSES.order.flatMap((id) =>
   BUSES.routes[id].map((way, i) => ({
@@ -149,7 +150,7 @@ export function steer(fleet, targets) {
 export function drive(fleet, dt) {
   for (const [key, bus] of fleet) {
     bus.seconds -= dt;
-    if (bus.seconds < GONE) {
+    if (bus.seconds < -OVERDUE) {
       fleet.delete(key);
       continue;
     }
