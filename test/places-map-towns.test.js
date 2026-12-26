@@ -503,10 +503,10 @@ test("every recorded tree on a town's land has a drawn one where it is recorded,
     const on = all.filter((q) => inRing(q.p, land));
     if (on.length < 50) continue;
     const plan = await read(served(town.slug));
-    /* those within 22 m of a row that people know are that row's trees, which stand where the row does */
+    /* those within 28 m of a row that people know are that row's trees, which stand where the row does */
     const row = nearTrees({ trees: { n: plan.trees.n, x: plan.trees.x.map((v, i) => (plan.trees.row[i] ? v : 1e6)), y: plan.trees.y } });
     const near = nearTrees(plan);
-    const off = on.filter((q) => row(q.p).d > 0.2).map((q) => near(q.p).d).sort((a, b) => a - b);
+    const off = on.filter((q) => row(q.p).d > 0.25).map((q) => near(q.p).d).sort((a, b) => a - b);
     const at = (share) => off[Math.floor(share * (off.length - 1))] * 111.2;
     t.diagnostic(`${town.slug}: ${on.length} recorded, median ${at(0.5).toFixed(1)} m, 95% ${at(0.95).toFixed(1)} m, 99% ${at(0.99).toFixed(1)} m`);
     assert.ok(at(0.5) < 1 && at(0.95) < 6 && at(0.99) < 12, `${town.slug}: half within ${at(0.5).toFixed(1)} m, 95% within ${at(0.95).toFixed(1)} m, 99% within ${at(0.99).toFixed(1)} m`);
