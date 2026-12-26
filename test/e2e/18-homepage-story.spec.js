@@ -1274,9 +1274,10 @@ test.describe("the homepage story", () => {
   });
 
   test("at another stop the veteran trees' card is measured only when the page has moved", async ({ page }) => {
+    await page.setViewportSize(TALL);
     await journeyAt(page, "trees");
     /* so far only that the tagged tree's stop is on, with some of this card still to be seen */
-    await scrollNear(page, "tag", 0.5);
+    await scrollNear(page, "tag", 0.6);
     await page.clock.runFor(200);
     expect(await stageOn(page)).toBe("tag");
     await page.evaluate(() => {
