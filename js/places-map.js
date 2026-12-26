@@ -2301,7 +2301,7 @@ function placesMapStillUp({ at = false, town = null } = {}) {
   if (was) placesMapAwake();
   else if (s.still) placesMapStillGone();
   const el = document.createElement("div");
-  el.className = "places-map-still";
+  el.className = town ? "places-map-still" : "places-map-still is-forest";
   el.setAttribute("aria-hidden", "true");
   el.append(Object.assign(document.createElement("div"), { className: "places-map-still-picture" }));
   el.addEventListener("click", placesMapStillTap);

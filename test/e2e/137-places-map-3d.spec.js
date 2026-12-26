@@ -8138,6 +8138,16 @@ test.describe("A group of pins opened from inside another on a town", () => {
   });
 });
 
+test.describe("The 3D Places map's still picture and warm-up", () => {
+  test("the pointer is a hand over the forest's still picture, where a tap opens a town, and not over a town's @desktop", async ({ page }) => {
+    await page.route(ENGINE, () => {});
+    await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+    await expect(page.locator(".places-map-still")).toHaveCSS("cursor", "pointer");
+    await open(page, "/places/loughton/", { engine: "real", until: "domcontentloaded" });
+    await expect(page.locator(".places-map-still")).toHaveCSS("cursor", "auto");
+  });
+});
+
 // The panel for a bus, a stop or a train (js/transit.js), over the drawn-nothing engine: the app's side of it is the whole of what
 // is looked at here. The engine tells of a tapped bus with the same event.
 test.describe("The panel for a bus or a stop", () => {
