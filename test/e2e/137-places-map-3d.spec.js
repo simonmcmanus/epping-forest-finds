@@ -1526,6 +1526,55 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect((await look(page)).dist).toBeCloseTo(whole.dist, 0);
   });
 
+  test("a town that the mouse has left sinks back level with the land round it, and never under it @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "a mouse");
+    await openMoving(page, "/places/");
+    const { at, top } = (await spotsOf(page))["church-leyton"];
+    await page.mouse.move(...middle(at, top));
+    await second(page);
+    const high = () => page.evaluate(() => placesMap3d.map.state.towns.find(({ slug }) => slug === "leyton").y);
+    expect(await high()).toBeGreaterThan(3);
+    await page.mouse.move(6, 300);
+    const seen = [];
+    for (let i = 0; i < 60; i += 1) {
+      await page.clock.fastForward(17);
+      seen.push(await high());
+    }
+    expect(Math.min(...seen)).toBeGreaterThan(-0.01);
+    // In half a second or so, and it does not come up again.
+    expect(seen[35]).toBeLessThan(0.05);
+    seen.slice(1).forEach((y, i) => expect(y).toBeLessThanOrEqual(seen[i] + 0.001));
+  });
+
+  test("with a wheel in and out no building slides over the land: it goes down where it stands and springs up on its other place @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "a wheel");
+    await smallWindow(page);
+    await openMoving(page, "/places/");
+    const whole = await spotsOf(page);
+    const buildings = () => page.evaluate(() => placesMap3d.map.spots().map(({ id, on, clearing, true: real, pop }) => ({ id, pop, apart: Math.hypot(clearing[0] - real[0], clearing[1] - real[1]), off: [clearing, real].map((p) => Math.hypot(on[0] - p[0], on[1] - p[1])) })));
+    for (const [turns, by, end] of [[4, -240, 1], [10, 240, 0]]) {
+      await page.mouse.move(...middle(whole["church-chingford"].at, whole["church-woodford"].at));
+      const seen = [await buildings()];
+      for (let i = 0; i < 90; i += 1) {
+        if (i < turns) await page.mouse.wheel(0, by);
+        await page.clock.fastForward(17);
+        seen.push(await buildings());
+      }
+      const far = seen[0].filter(({ apart: long }) => long > 8).map(({ id }) => id);
+      expect(far.length).toBeGreaterThan(5);
+      for (const name of far) {
+        const own = seen.map((all) => all.find(({ id }) => id === name));
+        const there = own.filter(({ pop }) => pop > 0.01);
+        expect(Math.max(...there.map(({ off }) => Math.min(...off))), `${name} on its way`).toBeLessThan(4);
+        const sides = there.map(({ off }) => (off[1] < off[0] ? 1 : 0));
+        expect(sides.filter((side, k) => k && side !== sides[k - 1]), name).toEqual([end]);
+        // Under a sixth of a second with next to nothing of it, and all of it at the end.
+        expect(own.filter(({ pop }) => pop < 0.2).length, name).toBeLessThan(10);
+        expect(own.at(-1).pop, name).toBeCloseTo(1, 1);
+      }
+    }
+  });
+
   // Safari on a Mac tells of a trackpad's pinch in three events of its own, with how far it has gone since it began.
   async function trackpad(page, [x, y], steps) {
     const send = (type, [scale, rotation = 0]) => page.evaluate(([name, at, scale1, rotation1]) => {

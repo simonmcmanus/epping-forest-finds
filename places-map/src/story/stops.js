@@ -9,11 +9,11 @@
    { app: slug }  that town as the app's own map begins with it, or with "" all of the forest as it does
    { veterans: [[from, to]], on, yaw: [from, to], dist: [phone, wider] }  low over the woods from one of the trees that the page introduces to the next, at rest at each of them for
      that part of the way through it. `on`: the one that is told of
-   { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height. With `train` one waits for the reader meanwhile
+   { tagged: true, tall }  the tagged tree, from where it takes that share of the clear height. It has its tag up from when its number has been typed in. With `train` one waits for the reader meanwhile
    { herd: true }  the nearest herd
    { herd: true, hunt: { pitch, share, out, known, picked, all } }  the herds are searched for (hunt.js): from over all of the forest, as the look `out` has it, to all of the way to the
      nearest, fitted. `known`: they have been found, each with its sign, and `picked`: the nearest is the one. `all`: there is no movement, and it stays over all of the forest
-   { walk: i }  that walk on the land, with its badge and pins, fitted, but no nearer than shows what is round it
+   { walk: i }  that walk on the land, with its pins, fitted, but no nearer than shows what is round it
    each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
 import { TAGGED, YAW } from '../constants.js';
@@ -25,8 +25,7 @@ import { toLondon } from '../ends.js';
 import { HALF, HIGH } from '../london.js';
 import { searched } from './hunt.js';
 import { OVER, among, placesOf } from './veterans.js';
-import { badgeOver } from './walk-lines.js';
-import { BEER, CROWD, HALL, PIN, SIGN, YOU } from './walks.js';
+import { BEER, CROWD, HALL, PIN, YOU } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
 /* is all of the forest seen in this look? */
@@ -119,8 +118,10 @@ const COMES_UP = 0.25;
 /* the page leans over to its next stop by less than this much of the way (LEAN, assets/home/story.js), and is on its way there from then on */
 export const LEANS = 0.12;
 
-/* round each pin of a walk there is so much more room to its sides on a phone, in pixels, or its name would have to lie under its neighbours */
+/* Round each pin of a walk there is so much more room to its sides, in pixels, where less than `SNUG` is clear across: its name would lie on its neighbours
+   or on a landmark else */
 const NAMES = 52;
+const SNUG = 500;
 /* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
 const ROUND = 9.45;
 /* All of the way to it from the station stays in the picture with the walk where that is seen from no more than so much further off for it */
@@ -228,7 +229,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return v;
   }
 
-  /* A walk with its pins and its badge, which keep their size on the screen: how much of the land they take is known once it is
+  /* A walk with its pins, which keep their size on the screen: how much of the land they take is known once it is
      known how far off it is seen from */
   function round(o, from, yaw, pitch, share) {
     const { pins, start, hall } = o;
@@ -245,16 +246,14 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     });
     const pin = PIN[phone() ? 1 : 0];
     const [beer, tall] = [BEER[phone() ? 1 : 0], HALL[phone() ? 1 : 0]];
-    const over = badgeOver(o, SIGN, pin);
     let v = { dist: least };
     for (let i = 0; i < 4; i++) {
       const mark = marker(yaw, pitch, v.dist * px);
-      const names = phone() ? NAMES : 0;
+      const names = phone() || w - left - right < SNUG ? NAMES : 0;
       const crowd = pins.some((p) => p.pub) ? CROWD : 0;
       v = fit([
         ...way,
-        ...pins.flatMap(({ at, pub }) => mark(at, pin + names, [0, pub ? -beer / 2 : 0], pin + (pub ? beer : 0) + crowd)),
-        ...(start ? mark(start, SIGN, over) : []),
+        ...pins.flatMap(({ at, pub, mark: own }) => mark(at, pin + names, [0, (pub ? -beer / 2 : 0) + (own ? pin / 2 : 0)], pin + (pub ? beer : 0) + crowd)),
         ...(hall ? painted(yaw, pitch, v.dist * px)(start, tall) : []),
         ...(from ? mark(from.runs[0][0], YOU[0], [0, -YOU[1] / 2], YOU[1]) : []),
       ], yaw, pitch, share);
@@ -359,16 +358,13 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     /* with none of them on the page the woods round the tagged tree are there to be seen */
     if (o.veterans) return meets(o, among(met.length ? met : [at], o.veterans, off(o), k), k, eye);
     if (o.tagged) {
-      const e = smooth(0.05, 0.7, k);
       const H = oakTall();
       /* the ground behind the trunk that is in line with what we want in the middle */
       const back = (H * 0.44) / Math.tan(o.pitch);
       const { top = 0, bottom = 0 } = insets || {};
       const { h } = size();
-      const near = (H * h) / (2 * Math.tan((cam.fov * Math.PI) / 360) * (h - top - bottom) * o.tall) + back * Math.cos(o.pitch);
-      /* where little is clear it ends further off than others begin, and is there from the start */
-      const from = Math.max(o.dist, near);
-      return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist: from * Math.pow(near / from, e) });
+      const dist = (H * h) / (2 * Math.tan((cam.fov * Math.PI) / 360) * (h - top - bottom) * o.tall) + back * Math.cos(o.pitch);
+      return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist });
     }
     if (o.herd) {
       const h = herd();
@@ -461,6 +457,12 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const v = t > 0 ? view(...b, (r) => (second = r), false) : u;
     const { rail, stand, near, ...way } = between(u, v, t);
     Object.assign(to, way);
+    /* From the station that is right beside the tagged tree the camera goes straight over to that: it comes in as it goes there, so that the tree comes to its place on the
+       screen without a way round */
+    if (b[0].tagged && a[0].box && u.dist > v.dist) {
+      const s = (way.dist - v.dist) / (u.dist - v.dist);
+      Object.assign(to, { x: lerp(v.x, u.x, s), z: lerp(v.z, u.z, s) });
+    }
     /* it is still past the edge of the land as the camera comes to it */
     if (b[0].london && t > 0 && second) second.d -= second.way * IN * (1 - t);
     /* a long way between two close views is made higher up. From one walk to another it is as long as it is on the narrow side of a phone */
@@ -481,7 +483,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       /* the place of London, and whether it is there, from when the camera is well on its way to it until it leaves */
       london: (t < LEANS ? u.london : t > COMES_UP && v.london) || null,
       star: (t > 0.85 ? v.star : t < 0.15 && u.star) || null,
-      part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].on ?? 0, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
+      part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].on ?? 0, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.36, 0.44, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
   return { aim, at, herd, herds, last, oakTall, view };
