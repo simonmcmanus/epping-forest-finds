@@ -1498,7 +1498,7 @@ img.inline-icon {
 .visit-stamp-slot { --visit-stamp-ink: color-mix(in srgb, var(--accent) 70%, transparent); --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px;
   --visit-stamp-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .tree-detail > .visit-stamp-slot:not([hidden]) { margin-top: var(--space-3); }
-.visit-stamp-wrap { --visit-delay: 0s; display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
+.visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
 .visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
 .visit-stamp-ring {
   position: absolute; inset: var(--space-1); display: grid; place-items: center;
@@ -1530,14 +1530,12 @@ img.inline-icon {
 .visit-stamp-welcome { display: block; font-size: 0.84rem; color: var(--ink); }
 .visit-stamp-welcome:not(:empty) { margin-top: var(--space-1); }
 @media (prefers-reduced-motion: no-preference) {
-  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--visit-delay) var(--ease-out) both; }
-  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-delay) + var(--visit-t) * 0.28) ease-out both; }
-  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-delay) + var(--visit-t) * 0.62) var(--ease-out) both; }
-  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-delay) + var(--visit-t) * 0.62) var(--ease-out) both; }
-  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-delay) + var(--visit-t) * 0.85) var(--ease-out) both; }
-  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--visit-delay) + var(--motion-slow) * 1.4) ease-out; }
-  /* Waiting for the map pin: the ripple must not sit there before the stamp lands. */
-  .is-following .visit-stamp-ripple { animation-fill-mode: forwards; }
+  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--ease-out) both; }
+  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-t) * 0.28) ease-out forwards; }
+  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-t) * 0.85) var(--ease-out) both; }
+  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--motion-slow) * 1.4) ease-out; }
 }
 @keyframes visit-stamp-slam {
   0% { transform: rotate(-14deg) scale(1.9); opacity: 0; filter: blur(3px); }

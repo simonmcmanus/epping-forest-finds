@@ -1,4 +1,4 @@
-// Walking up to the place whose screen is open: its pin hops with a ripple and a burst of leaves, then the visit stamp lands
+// Walking up to the place whose screen is open: its pin hops with a ripple and a burst of leaves, while the visit stamp starts landing
 // (spec/spec-data-rendering.md, "Arrival celebration").
 // @ts-check
 const { test, expect } = require("@playwright/test");
@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
 });
 
-// Records, frame by frame from before the walk, what the walker could see: the pin lifting off the ground and how long the stamp's ring is held back.
+// Records, frame by frame from before the walk, what the walker could see: the pin lifting off the ground and whether the stamp's ring is held back.
 async function watch(page) {
   await page.evaluate(() => {
     const seen = window.__seen = { maxLift: 0, stampDelay: null };
@@ -41,7 +41,7 @@ async function walkTo(page, context, metres) {
   await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6, spot);
 }
 
-test("walking up to the open place hops its pin, and holds the visit stamp back until it has hopped", async ({ page, context }) => {
+test("walking up to the open place hops its pin, and starts the visit stamp at once", async ({ page, context }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await setup(page, PLACE_HASH);
   await page.waitForFunction(() => state.rawUserLocation);
@@ -52,7 +52,7 @@ test("walking up to the open place hops its pin, and holds the visit stamp back 
   await expect.poll(() => page.evaluate(() => arrivalPulseActive())).toBe(false);
   const seen = await page.evaluate(() => window.__seen);
   expect(seen.maxLift).toBeGreaterThan(5);
-  expect(seen.stampDelay).toBeGreaterThan(0);
+  expect(seen.stampDelay).toBe(0);
 });
 
 test("the pill reads 'Here' for a place on the same fix that stamps the visit, not before", async ({ page, context }) => {

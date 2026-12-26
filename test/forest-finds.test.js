@@ -1144,9 +1144,7 @@ globalThis.__forestFindsTest = {
   arrivalPinLiftFor,
   drawSelectedOverlay,
   arrivalLeaves,
-  arrivalStampDelayMs,
   ARRIVAL_PULSE_MS,
-  ARRIVAL_STAMP_DELAY_MS,
   arrivalAnnouncer,
   Native,
   COMMUNITY_PLACE_NEAR_METRES,
@@ -1291,6 +1289,7 @@ globalThis.__forestFindsTest = {
   communitySectionInnerHtml,
   clusterHasHighValueTree,
   communityPointsText,
+  communityVisitEarnHtml,
   communityRangeNoteText,
   communityTreeHighValue,
   communityTreeConfirmed,
@@ -22776,6 +22775,29 @@ test("a high-value tree's check card says plainly what a check earns, only while
   }
 });
 
+test("the verify line under a tree's visit stamp shows what its check card says a verify pays", () => {
+  const tree = hvTree("950010");
+  const target = "tree:950010";
+  const lineCoins = () => visibleTextOf(app.communityVisitEarnHtml(tree).replace("Verify this to earn ", ""));
+  const cardCoins = () => visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "", app.communityPayoutKind(target)));
+  try {
+    app.communityWriteLocal({});
+    for (const [entries, coins] of [[{}, "+2"], [{ [target]: { s: "verified", n: 1 } }, "+2"], [{ [target]: { s: "questioned", n: 1 } }, "+1"]]) {
+      setCommunityOverlay(5, entries);
+      assert.equal(lineCoins(), coins);
+      assert.equal(lineCoins(), cardCoins());
+    }
+    // The first-location adventure tree's card promises the adventure figure plus the first check.
+    setCommunityOverlay(5, {});
+    app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target }));
+    assert.match(app.communityPointsText("VERIFIED", "near", true, "", "first"), /get 11 coins/);
+    assert.equal(lineCoins(), "+11");
+  } finally {
+    app.localStorage.removeItem("ff-tree-adventure-active-v1");
+    setCommunityOverlay(0, {});
+  }
+});
+
 test("the first-location adventure card carries no high-value sentence, so its +10 is the only points figure", () => {
   try {
     app.communityWriteLocal({});
@@ -31873,23 +31895,6 @@ test("arrival celebration: the drawn pin of a place or tree hops off the ground 
       rig.restore();
     }
   }
-});
-
-test("arrival celebration: the visit stamp waits for the pin only while the celebration is running", () => {
-  const rig = arrivalRig();
-  try {
-    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
-    rig.walker(northOf(40), 0.0236671, 5);
-    rig.select("tree", tree);
-    assert.equal(app.arrivalStampDelayMs(tree), 0);
-    rig.walker(northOf(6), 0.0236671, 5);
-    const delay = app.arrivalStampDelayMs(tree);
-    assert.ok(delay > 0 && delay <= app.ARRIVAL_STAMP_DELAY_MS, `got ${delay}`);
-    assert.equal(app.arrivalStampDelayMs({ id: "other" }), 0, "another place is not held back");
-    app.state.selected = null;
-    app.syncArrival();
-    assert.equal(app.arrivalStampDelayMs(tree), 0);
-  } finally { rig.restore(); }
 });
 
 const OUTBOX_PHOTO_PAYLOAD = { photo: { contentType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AAAA" } };

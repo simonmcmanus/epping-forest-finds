@@ -906,14 +906,6 @@ function refreshVisitLogLine() {
     if (arrival) requestAnimationFrame(() => { if (announce.isConnected) announce.textContent = visitWelcomeText(count); });
   }
   if (!arrival) return false;
-  // On the fix that also arrives, the stamp waits for the map pin's celebration (js/arrival.js). syncArrival is safe to repeat.
-  if (typeof syncArrival === "function") syncArrival();
-  const delay = typeof arrivalStampDelayMs === "function" ? arrivalStampDelayMs(state.selected.item) : 0;
-  const wrap = delay && field.querySelector(".visit-stamp-wrap");
-  if (wrap) {
-    wrap.style.setProperty("--visit-delay", `${delay}ms`);
-    wrap.classList.add("is-following");
-  }
   // The haptic lands with the stamp (58% through the slam animation). With nothing animating (reduced motion) the caller ticks
   // at once: a tick is not motion (js/haptics.js).
   const ring = field.querySelector(".visit-stamp-ring");
@@ -922,7 +914,7 @@ function refreshVisitLogLine() {
   const duration = parseFloat(style.animationDuration) * (/ms$/.test(style.animationDuration) ? 1 : 1000);
   if (!(duration > 0)) return false;
   // The visit is recorded whether or not the screen is still open when the stamp would land, so the tick still plays.
-  setTimeout(() => { if (typeof appHaptic === "function") appHaptic("select"); }, delay + duration * 0.58);
+  setTimeout(() => { if (typeof appHaptic === "function") appHaptic("select"); }, duration * 0.58);
   return true;
 }
 

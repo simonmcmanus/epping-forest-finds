@@ -1787,10 +1787,20 @@ function communityHighValueChanged() {
 function communityCanEarnVerifyCoin(target, local) {
   return Boolean(target) && communityEnabled() && !(local || communityReadLocal())[target];
 }
+// What a verify of this tree pays right now, the figure its check card states (communityPointsText).
+function communityVerifyEarnPoints(target) {
+  const payout = communityPayoutKind(target);
+  const adventure = typeof treeAdventureTargetIsActive === "function" && treeAdventureTargetIsActive(target);
+  return adventure ? communityAdventurePoints(payout) : communityVerifyPoints(payout);
+}
+function communityVisitEarnInnerHtml(points) {
+  return `Verify this to earn ${pointsCurrencyEarnHtml(points, { prefix: false })}`;
+}
 function communityVisitEarnHtml(tree) {
   const target = communityTreeTarget(tree);
   if (!target) return "";
-  return `<span class="visit-stamp-note visit-stamp-earn" data-earn-target="${escapeHtml(target)}"${communityCanEarnVerifyCoin(target) ? "" : " hidden"}>Verify this to earn ${pointsCurrencyEarnHtml(1, { prefix: false })}</span>`;
+  const points = communityVerifyEarnPoints(target);
+  return `<span class="visit-stamp-note visit-stamp-earn" data-earn-target="${escapeHtml(target)}" data-earn-points="${points}"${communityCanEarnVerifyCoin(target) ? "" : " hidden"}>${communityVisitEarnInnerHtml(points)}</span>`;
 }
 
 // "verified", "reported" (any other status: the same split as the clue's positive and problem variants) or "".
@@ -1820,6 +1830,12 @@ function communityRefreshStatusSlots() {
   const slotLocal = communityReadLocal();
   communityLiveAll(".visit-stamp-earn").forEach((line) => {
     line.hidden = !communityCanEarnVerifyCoin(line.dataset.earnTarget, slotLocal);
+    // The amount follows the overlay and the adventure, like the card's.
+    const points = String(communityVerifyEarnPoints(line.dataset.earnTarget));
+    if (line.dataset.earnPoints !== points) {
+      line.dataset.earnPoints = points;
+      line.innerHTML = communityVisitEarnInnerHtml(Number(points));
+    }
   });
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
     const place = { latitude: slot.dataset.communityClueLat, longitude: slot.dataset.communityClueLon };
@@ -1971,6 +1987,11 @@ function communityMaxVerifyPoints(highValue = "") {
   return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed + (highValue === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
 }
 
+// What the first-location adventure's verify pays: its own reward, plus the first-check coin on a tree nobody has checked.
+function communityAdventurePoints(payout = "") {
+  return COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
+}
+
 // Small point counts in words for the card's plain sentences ("one point", "two points"); larger ones stay digits.
 function communityPointsWords(n) {
   const words = { 1: "one", 2: "two", 3: "three" };
@@ -2016,12 +2037,12 @@ function communityPointsText(status, rangeState, adventure = false, highValue = 
   const paysVerify = !status || communityIsVerifyStatus(status);
   if (rangeState !== "near") {
     // Out of range a check earns nothing yet, which reads as a put-down; say what arriving is worth instead.
-    const worth = paysAdventure ? communityPointsPhrase(COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0))
+    const worth = paysAdventure ? communityPointsPhrase(communityAdventurePoints(payout))
       : paysVerify ? communityPointsPhrase(communityVerifyPoints(payout))
       : `up to ${communityPointsPhrase(COMMUNITY_POINTS.correction)}`;
     return `Worth ${worth} when you're within ${COMMUNITY_NEAR_METRES}m`;
   }
-  if (paysAdventure) return `You'll get ${communityPointsPhrase(COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0))} from this adventure`;
+  if (paysAdventure) return `You'll get ${communityPointsPhrase(communityAdventurePoints(payout))} from this adventure`;
   if (paysVerify) return `You'll get ${communityPointsPhrase(communityVerifyPoints(payout))} from this check`;
   return `You'll get up to ${communityPointsPhrase(COMMUNITY_POINTS.correction)} from this check`;
 }
