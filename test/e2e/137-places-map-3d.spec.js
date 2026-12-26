@@ -6230,6 +6230,30 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-forest-pointed${suffix}.png`);
     });
 
+    // Two restaurants of Loughton are at one spot, so no zoom parts their pins: a tap on them lists them, over the town.
+    test(`snapshot: a group of pins that no zoom parts, listed over the 3D town, ${theme}`, async ({ page }) => {
+      const pair = ["Bengal Spice", "Forest tandoori"];
+      await openStill(page, "/places/loughton/nearby/");
+      const face = () => page.evaluate((name) => {
+        const at = placesMap3d.painted.findIndex((marker) => marker.items.some((item) => item.name === name));
+        const box = at < 0 ? null : placesMapPinBoxes()[at];
+        return state.clusterExpanded || !box ? null : [box.x + box.w / 2, box.y + box.h / 2];
+      }, pair[0]);
+      let still = -1;
+      const rested = () => expect.poll(async () => { const was = still; still = await page.evaluate(() => placesMap3d.map.state.frames); return still === was; }, { intervals: [500] }).toBe(true);
+      for (let taps = 0; taps < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); taps += 1) {
+        await page.mouse.click(...(await face()));
+        await rested();
+      }
+      for (const name of pair) await expect(page.locator("#inspectorBody .nearest-name", { hasText: name })).toBeVisible();
+      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(pair.length);
+      await expect(stage(page)).toHaveAttribute("data-mode", "town");
+      await expect(stage(page)).toHaveAttribute("data-pins", "");
+      await rested();
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-town-group${suffix}.png`);
+    });
+
     test.describe("with the reader in the town", () => {
       test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
       test(`snapshot: "You" among a town's pins, ${theme}`, async ({ page }) => {
