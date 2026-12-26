@@ -1955,7 +1955,7 @@ test.describe("The 3D Places map, moving", () => {
     expect(crossed).toBeGreaterThan(0);
   });
 
-  test("a neighbour opened from a raised town rises as that one drops, or fades in when its land is not made yet", async ({ page }) => {
+  test("a neighbour opened from a raised town rises as that one drops, or has its picture there until its land is made, with never the 2D map between", async ({ page }) => {
     await openMoving(page, "/places/loughton/", { made: "town:epping" });
     await page.evaluate(() => chooseTown("epping"));
     const frames = await film(page, raised("epping"));
@@ -1964,12 +1964,17 @@ test.describe("The 3D Places map, moving", () => {
     expect(frames.at(-1).there.loughton).toBe(0);
     await expectTownPage(page, "epping");
     await page.evaluate(() => chooseTown("chingford"));
-    const away = await film(page, gone);
-    expect(away.filter((at) => at.opacity > 0 && at.opacity < 1).length).toBeGreaterThan(2);
-    // It is made in the pauses of a page that is going again.
+    const seen = [];
+    for (let i = 0; i < 90 && !(seen.at(-1)?.mode === "town:chingford" && !seen.at(-1).picture); i += 1) {
+      await page.clock.fastForward(FRAME);
+      seen.push(await page.evaluate(() => ({ covers: placesMapCovering(), mode: placesMap3d.mode, picture: /town-([a-z-]+)-(?:phone|wide)/.exec(document.querySelector(".places-map-still:last-of-type img")?.src || "")?.[1] || null })));
+    }
+    expect(seen.every((at) => at.covers), JSON.stringify(seen)).toBe(true);
+    expect(seen[0]).toMatchObject({ mode: "hidden", picture: "chingford" });
     await page.clock.resume();
     await settled(page, "/places/chingford/");
     await expectTownPage(page, "chingford");
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
     expect(await sameMap(page)).toBe(true);
   });
 
