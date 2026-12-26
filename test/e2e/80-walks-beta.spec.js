@@ -150,6 +150,33 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/nearby$/);
   });
 
+  for (const sheet of ["open", "minimised"]) {
+    test(`tapping Explore on the ${sheet} sheet while a walk link's walks are still downloading keeps the reader on Nearby when they arrive`, async ({ page }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+      // A slow connection: the walks' first 4 s bound is stretched so the download is still under way at the tap, however slow the runner.
+      await page.addInitScript(() => {
+        const later = window.setTimeout.bind(window);
+        window.setTimeout = (run, ms, ...args) => later(run, ms === 4000 ? 60000 : ms, ...args);
+      });
+      let held = null;
+      await page.route("**/data/walks.json", (route) => { held = route; });
+      await gotoAndWaitForMap(page, "/walks/save-the-forest");
+      await expect.poll(() => Boolean(held)).toBe(true);
+      // The list has been drawn as it stands (a location fix redraws it like this), so the tap finds nothing new to draw.
+      await page.evaluate(() => selectOverview());
+      await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
+      if (sheet === "minimised") await page.evaluate(() => setInspectorMinimized(true));
+      await page.locator("#nearbyToggle").click();
+      await held.continue();
+      await page.waitForFunction(() => loadedWalks());
+      await waitForUiToSettle(page);
+      await expect(page.locator("#inspectorBody .walk-detail")).toHaveCount(0);
+      await expect(page).toHaveURL(/\/nearby$/);
+    });
+  }
+
   test("a walk link standing in on the Walks page still opens its walk when the list redraws as the walks arrive", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
