@@ -69,9 +69,14 @@ for (const [how, resize] of /** @type {const} */ ([
   });
 }
 
-/** How far, at worst, the zoom strays from a plain ease over the camera move that `act` starts. */
+/**
+ * How far, at worst, the zoom strays from a plain ease over the camera move that `act` starts. The move is timed by the
+ * clock, so a slow runner draws only a frame or two of it: the clock is stopped and stepped one frame at a time.
+ * `page.clock.install()` comes before the page loads.
+ */
 async function worstEaseGap(page, act) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
   // On every frame of a plain ease the zoom is exactly where the easing puts it; the journey's arc pulls it back from there.
   await page.evaluate(() => {
     const gaps = /** @type {any} */ (window).easeGaps = [];
@@ -84,13 +89,18 @@ async function worstEaseGap(page, act) {
     sample();
   });
   await act();
-  await page.waitForFunction(() => /** @type {any} */ (window).easeGaps.length > 5);
+  const landed = () => page.evaluate(() => /** @type {any} */ (window).easeGaps.length > 0 && !state.viewportAnimationTo);
+  while (!(await landed())) await page.clock.runFor(16);
+  await page.clock.resume();
   await settled(page);
-  return page.evaluate(() => Math.max(.../** @type {any} */ (window).easeGaps));
+  const gaps = await page.evaluate(() => /** @type {any} */ (window).easeGaps);
+  expect(gaps.length, "the camera eased there over many frames").toBeGreaterThan(5);
+  return Math.max(...gaps);
 }
 
 test("growing the sheet on a walk zooms and slides as one plain ease, not the pull-back of a journey", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
+  await page.clock.install();
   await openWalk(page);
   await page.locator("#inspectorDragHandle").focus();
   await page.keyboard.press("End");
@@ -101,6 +111,7 @@ test("growing the sheet on a walk zooms and slides as one plain ease, not the pu
 
 test("resizing the window on a walk refits the route as one plain ease, not the pull-back of a journey", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "a phone-sized walk screen");
+  await page.clock.install();
   await openWalk(page);
   const before = await routeInView(page);
 
