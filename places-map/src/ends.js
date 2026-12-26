@@ -10,6 +10,8 @@ const WHOLE = [4.4, 1.1];
 const HALF = [1.7, 0.5];
 /* where it is looked at for that, across it: there can be a gap between two towns under its middle */
 const ACROSS = [-1, -0.7, -0.4, 0, 0.4, 0.7, 1];
+/* how far past an end a line is still kept out of sight */
+const BEYOND = 14;
 /* as many ends as there can be at a time */
 const MOST = 12;
 
@@ -19,10 +21,11 @@ const SIGNS = { chingford: [-10.5, 10], main: [-0.8, 8] };
 const DOWN = -3;
 
 /* The last place on the way off the land where all of the line's width is on it (`on`), or the middle of it where the edge runs along the line.
-   `d` is a place along it just past the edge, and `way` which way that is, 1 or -1 */
-function last(W, on, r, d, way, half) {
+   `d` is a place along it just past the edge, `way` which way that is, 1 or -1, and `most` how many tenths of a unit back it is looked for: further
+   where the land ends there than where another town goes on */
+function last(W, on, r, d, way, half, most) {
   for (const across of [ACROSS, [0]])
-    for (let k = 0; k < 40; k++) {
+    for (let k = 0; k < most; k++) {
       const at = d - way * k * 0.1;
       const [a, q, b] = [-0.3, 0, 0.3].map((v) => W.where(r, at + v));
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -31,16 +34,25 @@ function last(W, on, r, d, way, half) {
     }
   return d;
 }
+/* A bit of a line at the very edge of its town, too short to be whole anywhere, with the rest of it there again after a stretch past the edge: it
+   has no ends of its own, and is gone with what lies past the end of the rest */
+function scrap(r, i) {
+  const s = r.runs[i];
+  return s.b - s.a < WHOLE[0] && [-1, 1].some((way) => {
+    const v = !r.runs[i + way]?.t && r.runs[i + way * 2];
+    return v && v.t === s.t && v.b - v.a > WHOLE[0] && (way > 0 ? v.a - s.a : s.b - v.b) < BEYOND - WHOLE[0] / 2;
+  });
+}
 /* Every end of these stretches of line, on the land that they lie `on`. A line that begins at its last station does not leave the land there */
 function endsOf(W, on, wanted) {
   const list = [];
   for (const r of W.routes)
     for (const [i, s] of r.runs.entries()) {
-      if (!s.t || !r.trains) continue;
+      if (!s.t || !r.trains || scrap(r, i)) continue;
       for (const way of [-1, 1]) {
         const next = r.runs[i + way];
         if (!next || !wanted(s, next, r.runs[i + way * 2])) continue;
-        const at = HALF.map((half) => last(W, on, r, way > 0 ? s.b : s.a, way, half));
+        const at = HALF.map((half) => last(W, on, r, way > 0 ? s.b : s.a, way, half, next.t ? 40 : 64));
         list.push({ r, way, at, p: W.where(r, at[0]) });
       }
     }
@@ -111,7 +123,7 @@ export function thin(material, W, p, before) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 lies;uniform vec4 leaves[${MOST}];uniform vec2 whose[${MOST}],ebbing;
         float ebb(){float e=1.;for(int i=0;i<${MOST};i++){if(whose[i].y<=0.||abs(whose[i].x-lies.z)>.5)continue;vec4 k=leaves[i];vec2 d=lies.xy-k.xy;
-          float to=-dot(d,k.zw),side=abs(d.x*k.w-d.y*k.z);if(to>-12.)e=min(e,mix(1.,max(smoothstep(ebbing.x,ebbing.y,to),smoothstep(3.,4.,side)),whose[i].y));}return e;}`)
+          float to=-dot(d,k.zw),side=abs(d.x*k.w-d.y*k.z);if(to>-${BEYOND.toFixed(1)})e=min(e,mix(1.,max(smoothstep(ebbing.x,ebbing.y,to),smoothstep(3.,4.,side)),whose[i].y));}return e;}`)
       .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\nfloat rest=ebb();if(rest<.02)discard;diffuseColor.a*=rest;');
   };
   return material;

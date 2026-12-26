@@ -160,14 +160,17 @@ const ROOM = 0.34;
    (t.own, where `box` is the part of the whole it covers). `near` is like that again, of the ground in view from close to.
    `lip`: how much of the land's depth is seen, 1 from far off and little of it from close to, and how near that is, 0 to 1. Then the
    rounded rim is drawn in with it, so that the turf goes on to the wall, and the cut earth is a thin band that melts away at its foot */
-const DRAWN_IN = 'attribute vec2 rim;uniform vec2 lip;';
-const DRAW_IN = '#include <begin_vertex>\ntransformed.xz+=rim*(1.-lip.x);transformed.y*=lip.x;';
+/* `apart`: how far each other town's land is from being level with this one, 0 to 1. `shut` is 1 where the edge is a border with a town beside it */
+const DRAWN_IN = (n) => `attribute vec2 rim,beside;uniform vec2 lip;uniform float apart[${n}];
+float shut(){return beside.x<0.?0.:1.-max(apart[int(beside.x)],beside.y<0.?0.:apart[int(beside.y)]);}
+float drawn(){return max(1.-lip.x,shut());}`;
+const DRAW_IN = '#include <begin_vertex>\ntransformed.xz+=rim*drawn();transformed.y*=lip.x;';
 export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, lip, turn }) {
-  const edge = () => {
+  const edge = (apart) => {
     const m = new T.MeshLambertMaterial({ map: cliff, transparent: true });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { lip, grain: { value: grain } });
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DRAWN_IN}`).replace('#include <begin_vertex>', DRAW_IN);
+      Object.assign(s.uniforms, { lip, apart, grain: { value: grain } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DRAWN_IN(groups.length)}`).replace('#include <begin_vertex>', DRAW_IN);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 lip;uniform sampler2D grain;').replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -189,11 +192,13 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
     return m;
   };
   async function make(t) {
-    const turf = new T.MeshLambertMaterial({ map: blank });
+    /* where the edge goes from drawn in to not, a thin piece of the turf can be turned over: it is seen all the same */
+    const turf = new T.MeshLambertMaterial({ map: blank, side: T.DoubleSide, shadowSide: T.BackSide });
     t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: { value: 0 }, of: '' };
     t.feet = Array.from({ length: FEET }, () => new T.Vector4());
     t.lies = Array.from({ length: FEET }, () => new T.Vector2(1, 0));
     t.close = { value: 0 };
+    t.apart = { value: new Array(groups.length).fill(0) };
     t.own = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 } };
     turf.onBeforeCompile = (s) => {
       s.uniforms.grain = { value: grain };
@@ -214,10 +219,12 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
       s.uniforms.fore = fore.map;
       s.uniforms.foreBox = fore.box;
       s.uniforms.foreShare = fore.share;
-      s.uniforms.lip = lip;
+      Object.assign(s.uniforms, { lip, apart: t.apart });
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\n${DRAWN_IN}`)
-        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv+=rim*vec2(${(1 / GW).toFixed(8)},${(-1 / GH).toFixed(8)})*(1.-lip.x);`)
+        .replace('#include <common>', `#include <common>\n${DRAWN_IN(groups.length)}`)
+        /* the turf is flat up to a border that is shut */
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=mix(objectNormal,vec3(0.,1.,0.),shut());')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv+=rim*vec2(${(1 / GW).toFixed(8)},${(-1 / GH).toFixed(8)})*drawn();`)
         .replace('#include <begin_vertex>', DRAW_IN);
       s.fragmentShader = s.fragmentShader
         .replace(
@@ -227,6 +234,7 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
              it the larger is taken for longer, or its roofs would run into the streets */
           vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
         )
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif(!gl_FrontFacing)normal=-normal;')
         .replace(
           '#include <emissivemap_fragment>',
           'totalEmissiveRadiance+=lamps*vec3(.33,.28,.14);',
@@ -261,7 +269,7 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
           float gn=texture2D(grain,gq/3.1).r*.6+texture2D(grain,gq/1.13).r*.4;diffuseColor.rgb*=.62+gn*.78;`,
         );
     };
-    t.mesh = new T.Mesh(await land(t, turn), [turf, edge()]);
+    t.mesh = new T.Mesh(await land(t, turn), [turf, edge(t.apart)]);
     t.mesh.castShadow = t.mesh.receiveShadow = true;
     t.mesh.userData.town = t;
     t.mesh.visible = false;

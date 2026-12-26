@@ -336,7 +336,7 @@ test("a double row of oaks lines the road across Theydon Bois' green, evenly spa
   const views = [...[8, 20, 45, 90, 210].map((ppu) => [`${ppu} pixels to a unit`, rowGap(ppu)]), ...PAINTED.map((like) => [`painted, ${like.name}`, rowGap(like.roads)])];
   for (const way of [-1, 1]) {
     const row = oaks.filter((q) => side(q) === way).sort((p, q) => on(p) - on(q));
-    assert.ok(row.length >= 8, `${row.length} on one side`);
+    assert.ok(row.length >= 10, `${row.length} on one side`);
     assert.ok(on(row.at(-1)) - on(row[0]) > long * 0.75, "along most of the green");
     for (const [view, apart] of views) {
       const seen = row.filter((q) => q.gap >= apart);
@@ -346,6 +346,13 @@ test("a double row of oaks lines the road across Theydon Bois' green, evenly spa
     }
     assert.equal(row.filter((q) => q.gap >= rowGap(210) * 1.18).length, row.length, "all of them full grown from the nearest");
   }
+  // a green of its own round it, with the trees that OpenStreetMap has there by themselves and no other, and the pond in view
+  const { single } = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/tree-rows.json"), "utf8"));
+  const alone = Array.from({ length: plan.trees.n }, (_, i) => i).filter((i) => !plan.trees.row[i] && single.at.some((at) => Math.hypot(xy(...at)[0] - plan.trees.x[i], xy(...at)[1] - plan.trees.y[i]) < 0.01));
+  assert.ok(alone.length >= 6, `${alone.length} trees stand by themselves on the green`);
+  assert.ok(alone.every((i) => KINDS[plan.trees.kind[i]] === "oak"), "oaks too");
+  const ponds = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8")).map((v) => v.o);
+  assert.ok(alone.every((i) => ponds.every((o) => toLine([plan.trees.x[i], plan.trees.y[i]], [...o, o[0]]) > 0.4)), "none against a pond");
   const others = Array.from({ length: plan.trees.n }, (_, i) => i).filter((i) => !plan.trees.row[i]);
   assert.ok(others.every((i) => oaks.every((q) => Math.hypot(q.x - plan.trees.x[i], q.y - plan.trees.y[i]) > 0.4)), "and no other tree against them");
 });
@@ -366,6 +373,72 @@ test("Woodford Green has its avenue and the rows along its High Road, and Buckhu
   const [from, to] = [xy(0.02248, 51.60805), xy(0.01935, 51.60424)];
   assert.ok(woodford.trees.filter((q) => toLine([q.x, q.y], [from, to]) < 0.3).length >= 30, "the avenue across the green");
   const hill = await beside("buckhurst-hill", ["Epping New Road", "High Road"]);
-  assert.ok(hill.by[0] >= 10, `${hill.by[0]} along Epping New Road`);
-  assert.ok(hill.by[1] >= 3, `${hill.by[1]} along the High Road`);
+  assert.ok(hill.by[0] >= 25, `${hill.by[0]} along Epping New Road`);
+  assert.ok(hill.by[1] >= 45, `${hill.by[1]} along the High Road`);
+  // where the High Road comes down through the forest from Loughton it is lined on both sides
+  const [north, south] = [xy(0.039108, 51.635162), xy(0.037101, 51.632625)];
+  const across = (q) => (q.x - north[0]) * (south[1] - north[1]) - (q.y - north[1]) * (south[0] - north[0]);
+  const there = hill.trees.filter((q) => q.y > north[1] && q.y < south[1] && toLine([q.x, q.y], [north, south]) < 0.5);
+  for (const way of [-1, 1]) assert.ok(there.filter((q) => Math.sign(across(q)) === way).length >= 10, `both sides of the High Road through the forest: ${there.length} in all`);
+});
+
+test("Waltham Forest Town Hall has no tree in front of it, and one fountain: the pond that its painting has is not on the land too", async () => {
+  const { YAW } = await import("../places-map/src/constants.js");
+  const plan = await read(served("walthamstow"));
+  const hall = xy(-0.01352, 51.5912);
+  const seen = (x, y) => [x - hall[0], y - hall[1]].map((_, i, [u, v]) => (i ? u * Math.sin(YAW) + v * Math.cos(YAW) : u * Math.cos(YAW) - v * Math.sin(YAW)));
+  const trees = Array.from({ length: plan.trees.n }, (_, i) => seen(plan.trees.x[i], plan.trees.y[i]));
+  assert.ok(trees.some(([x, y]) => Math.abs(x) < 2.4 && y < -0.1 && y > -2), "there are trees behind it");
+  assert.equal(trees.filter(([x, y]) => Math.abs(x) < 2.3 && y > 0 && y < 1.4).length, 0, "and none before it");
+  const water = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8"));
+  assert.ok(water.every((v) => v.o.every((q) => { const [x, y] = seen(...q); return Math.abs(x) > 1.2 || y < 0 || y > 1.4; })), "no pond before it");
+});
+
+test("towns that share a border have the very same line there, and three that meet leave no hole between them", async () => {
+  const { layout } = require("../scripts/build-places-map.js");
+  const rings = (await layout()).towns.map((t) => ({ slug: t.slug, p: Array.from({ length: t.poly.length / 2 }, (_, k) => [t.poly[k * 2], t.poly[k * 2 + 1]]) }));
+  const holds = ([x, y], p) => p.reduce((odd, a, i) => { const b = p[(i + 1) % p.length]; return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !odd : odd; }, false);
+  const ends = (p, k) => [p[k], p[(k + 1) % p.length]].map(String).sort().join(" ");
+  const at = new Map();
+  for (const { slug, p } of rings) p.forEach((_, k) => at.set(ends(p, k), [...(at.get(ends(p, k)) || []), slug]));
+  const neighbours = new Set([...at.values()].filter((v) => v.length === 2).map((v) => v.sort().join(" and ")));
+  for (const pair of ["leytonstone and walthamstow", "wanstead and woodford", "chingford and high-beach", "buckhurst-hill and loughton", "epping and theydon-bois"]) assert.ok(neighbours.has(pair), `${pair} share a line`);
+  // a stretch that is one town's alone has no land beside it: nothing runs along another town at a small distance, or into it
+  for (const { slug, p } of rings) p.forEach((a, k) => {
+    if (at.get(ends(p, k)).length === 2) return;
+    const b = p[(k + 1) % p.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    for (const side of [-0.05, 0.05]) {
+      const q = [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / l) * side, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / l) * side];
+      const other = rings.find((t) => t.slug !== slug && holds(q, t.p));
+      assert.ok(!other, `${slug} and ${other?.slug} do not fit each other at ${q.map((v) => v.toFixed(2))}`);
+    }
+  });
+  // round each place where three of them meet
+  const points = new Map();
+  for (const { slug, p } of rings) for (const q of p) points.set(`${q}`, { q, of: new Set([...(points.get(`${q}`)?.of || []), slug]) });
+  const three = [...points.values()].filter(({ of }) => of.size > 2);
+  assert.ok(three.length >= 7, `${three.length} places where three towns meet`);
+  for (const { q, of } of three) for (let i = 0; i < 16; i++) for (const far of [0.05, 0.2]) {
+    const spot = [q[0] + Math.cos(i * 0.39 + 0.1) * far, q[1] + Math.sin(i * 0.39 + 0.1) * far];
+    assert.ok(rings.some((t) => holds(spot, t.p)), `land all round where ${[...of].join(", ")} meet`);
+  }
+});
+
+test("the turf of a town is whole up to its outline, so nothing of the earth under it shows through where two towns meet", async () => {
+  const { layout, engine } = require("../scripts/build-places-map.js");
+  const { land } = await engine("land.js");
+  for (const { slug, poly } of (await layout()).towns) {
+    const outline = Array.from({ length: poly.length / 2 }, (_, k) => [poly[k * 2], poly[k * 2 + 1]]);
+    const { position: p, rim } = (await land({ poly: outline, beside: outline.map(() => 0) }, async () => {})).attributes;
+    // the triangles on top, each point where it is while the border is shut
+    let turf = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      if ([i, i + 1, i + 2].some((k) => p.getY(k) < -0.001)) continue;
+      const [a, b, c] = [i, i + 1, i + 2].map((k) => [p.getX(k) + rim.getX(k), p.getZ(k) + rim.getY(k)]);
+      turf += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    }
+    const whole = Math.abs(outline.reduce((sum, a, i) => { const b = outline[(i + 1) % outline.length]; return sum + (a[0] * b[1] - b[0] * a[1]) / 2; }, 0));
+    assert.ok(Math.abs(turf - whole) < 0.1, `${slug}: ${turf.toFixed(2)} of ${whole.toFixed(2)} square units have turf`);
+  }
 });

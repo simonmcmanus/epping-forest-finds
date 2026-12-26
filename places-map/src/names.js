@@ -232,12 +232,13 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     };
 
     /* a pointer goes round the buildings and the words at the ends of the lines when it can */
+    const overWords = phone() ? 6000 : 420; // on a phone the words have no room to step aside, so a longer pointer is better
     const stand = W.marks.map((m) => {
       const a = pr(m.q[0], 0, m.q[1], probe);
       const high = a[1] - pr(m.q[0], m.H, m.q[1], probe)[1];
       return [a[0] - high * 0.3, a[1] - high * 0.9, high * 0.6, high * 0.9];
     });
-    const past = (e, a) => (every ? 60 * stand.filter((b) => through(e, a, b)).length + 420 * fixed.filter((b) => through(e, a, b)).length : 0);
+    const past = (e, a) => (every ? 60 * stand.filter((b) => through(e, a, b)).length + overWords * fixed.filter((b) => through(e, a, b)).length : 0);
 
     /* Place the names in several orders, each as near its town as it can get, and keep the best set. Where all of them
        stay, a long pointer over the land counts for more, and there are more orders to choose from */
