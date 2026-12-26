@@ -89,3 +89,23 @@ test("with reduced motion it is there at once", async () => {
   assert.deepEqual(next, steps(g, 1, () => ({ points: scene(6, 0), yaw: 0, calm: true }))[0]);
   assert.ok(next.far > first.far * 1.5);
 });
+
+test("over the whole forest a full circle with the phone keeps all of a long way in view, no further off than half as far again", async () => {
+  const { guide, holds, turned, headed } = await import("../places-map/src/guide.js");
+  const g = guide();
+  // From Loughton station to Leyton: nine kilometres as the crow flies, with the reader at one end of it.
+  const points = scene(85, 205);
+  const wide = lens({ near: 6.5, far: 1800 });
+  let yaw = 0;
+  const seen = steps(g, 720, (i) => { yaw = headed(i, yaw); return { points, yaw, wide: true, lens: wide }; });
+  seen.forEach((now, i) => assert.ok(holds(turned(points, -i * TURN), wide, now, 8), `turned by ${i}`));
+  const off = seen.map(({ far }) => far);
+  assert.ok(Math.max(...off) < Math.min(...off) * 1.6, `from ${Math.min(...off)} to ${Math.max(...off)}`);
+});
+
+test("over the whole forest the way is in the middle, and not one end of it", async () => {
+  const { guide } = await import("../places-map/src/guide.js");
+  const points = scene(85, 60);
+  const step = (wide) => guide().step(1 / 60, { points, at: [0, 0], yaw: 0, live: true, wide, lens: lens({ near: 6.5, far: 1800 }), calm: false });
+  assert.ok(step(true).far < step(false).far * 0.7);
+});

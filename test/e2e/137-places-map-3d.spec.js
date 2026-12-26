@@ -3719,22 +3719,20 @@ test.describe("The 3D Places map shows the way to a place", () => {
     await expect(pill(page)).toBeHidden();
   });
 
-  test("a reader who is not on this town's land has the place in the middle with the end of the way to it, and it turns with them", async ({ page, context }) => {
-    // In Buckhurst Hill, two kilometres and more to the south.
+  test("a reader who is not on this town's land has the whole forest round it, with themselves, all of the way and the place in view, and it turns with them", async ({ page, context }) => {
+    // In Buckhurst Hill, two kilometres and more to the south. Loughton was opened by its own address: the rest of the forest comes when it is made.
     await context.setGeolocation({ latitude: 51.6262, longitude: 0.0466, accuracy: 5 });
     const errors = await openWay(page, { heading: 0 });
-    const now = await way(page);
-    expect(await page.evaluate(() => placesMap3d.guide.you), "not on this land").toBe(null);
-    const [left, top, right, bottom] = now.box;
-    expect(Math.abs(now.pub[0] - (left + right) / 2)).toBeLessThan(2);
-    expect(now.pub[1] - 48).toBeGreaterThan(top);
-    expect(now.pub[1]).toBeLessThan(bottom);
-    const metres = await page.evaluate(([a, b]) => ((b - a) / placesMap3d.map.state.ppu) * 111, [left, right]);
-    expect(metres, "no more than about twice as far off as the place by itself").toBeLessThan(850);
-    await still(page, 90, 60);
-    const turned = await way(page);
-    expect(Math.abs(turned.yaw + Math.PI / 2)).toBeLessThan(0.02);
-    expect(Math.abs(turned.pub[0] - (left + right) / 2)).toBeLessThan(2);
+    await page.waitForFunction(() => placesMap3d.map.has("forest"), null, { polling: 100 });
+    await still(page, 0, 60);
+    for (const heading of [0, 90]) {
+      await still(page, heading, 60);
+      const now = await way(page);
+      expect(now.routed, "a real route").toBe(true);
+      expectInView(now, `turned to ${heading}`);
+      expect(Math.abs(Math.sin((now.yaw + (heading * Math.PI) / 180) / 2))).toBeLessThan(0.01);
+      expect(await page.evaluate(() => placesMap3d.map.state.towns.every(({ there }) => there === 1)), "every town is there").toBe(true);
+    }
     expect(errors).toEqual([]);
   });
 
@@ -4676,6 +4674,152 @@ test.describe("The 3D Places map, the name of a town that is left", () => {
     await send("touchEnd", []);
     expect(looks.at(-1)).toBeLessThan(0.1);
     looks.slice(1).forEach((look, i) => expect(looks[i] - look, `frame ${i + 1} of the way back`).toBeLessThan(0.4));
+    expect(errors).toEqual([]);
+  });
+});
+
+// A place that is open in 3D while the reader is far from its town.
+test.describe("The 3D Places map shows the way to a place that is far away", () => {
+  const LIBRARY = "/plaques/leyton-library/";
+  // Loughton station, the next town, and the fields to the east that are on the app's map but on no town's land.
+  const LOUGHTON = { latitude: 51.6417, longitude: 0.0555, accuracy: 5 };
+  const LEYTONSTONE = { latitude: 51.5683, longitude: 0.0083, accuracy: 5 };
+  const FIELDS = { latitude: 51.617, longitude: 0.117, accuracy: 5 };
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: LOUGHTON });
+
+  const far = (page) => page.evaluate(`(() => {
+    const { map } = placesMap3d;
+    const dpr = pixelRatio();
+    const { up, towns, dist, away, moving, you, names } = map.state;
+    const points = placesMapGuides() ? placesMapRoute(selectedRoutePoints(selectedCompassTarget())).flat() : [];
+    return {
+      up, dist, away, moving, you: you && you.foot, names: names.length, there: towns.filter(({ there }) => there === 1).length, all: towns.length,
+      pin: state.selected ? map.place(state.selected.item.longitude, state.selected.item.latitude) : null,
+      line: points.map(placesMapToScreen).map(({ x, y }) => [x / dpr, y / dpr]), box: (${clearPart})(),
+      // How much of the clear part's width the land takes.
+      land: (() => { const xs = map.state.land.flat().map(([x]) => x); return Math.max(...xs) - Math.min(...xs); })(),
+    };
+  })()`);
+  const go = async (page, ms = 3000) => { for (let i = 0; i < ms / 50; i += 1) await page.clock.fastForward(50); };
+  function expectInView({ you, pin, line, box: [left, top, right, bottom] }, what) {
+    const inside = ([x, y], tall) => x > left - 1 && x < right + 1 && y < bottom + 1 && y - tall > top - 1;
+    expect({ you: Boolean(you) && inside(you, 50), pin: inside(pin, 48), line: line.length > 1 && line.every((point) => inside(point, 0)) }, `${what}: ${JSON.stringify({ you, pin, box: [left, top, right, bottom] })}`).toEqual({ you: true, pin: true, line: true });
+  }
+  // Places first, and from there into Leyton. What the route needs comes once another screen than Places is open.
+  async function openLeyton(page) {
+    const errors = await openMoving(page, "/places/");
+    await goTo(page, "/places/leyton/");
+    await expect.poll(async () => {
+      await go(page, 500);
+      return page.evaluate(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && Boolean(state.buildingsLoaded); });
+    }, { timeout: 30000 }).toBe(true);
+    await go(page);
+    return errors;
+  }
+  async function openLibrary(page) {
+    const errors = await openLeyton(page);
+    const town = await far(page);
+    expect(town.up).toBe("leyton");
+    await goTo(page, LIBRARY);
+    await go(page);
+    return { errors, town };
+  }
+
+  test("from Loughton, from the next town and from off the land, the reader, all of the way and the place are in the clear part of the map, with every town there @desktop", async ({ page, context }) => {
+    const { errors } = await openLibrary(page);
+    const seen = [];
+    for (const [at, name] of [[LOUGHTON, "Loughton"], [LEYTONSTONE, "Leytonstone"], [FIELDS, "the fields"]]) {
+      await context.setGeolocation(at);
+      await page.waitForFunction(({ latitude }) => Math.abs(state.rawUserLocation.latitude - latitude) < 1e-6, at);
+      await go(page, 4000);
+      const now = await far(page);
+      expectInView(now, name);
+      expect({ up: now.up, there: now.there, away: now.away, names: now.names }, name).toEqual({ up: null, there: now.all, away: false, names: 0 });
+      seen.push(now);
+    }
+    expect(seen[1].dist, "nearer for a reader who is nearer").toBeLessThan(seen[0].dist / 2);
+    expect(seen[2].land, "the land is no speck").toBeGreaterThan((seen[2].box[2] - seen[2].box[0]) * 0.4);
+    await expect(pill(page)).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("the camera draws out in one movement as the other towns come up, never over the 2D map, and Back is the same back to the town as it was", async ({ page }) => {
+    const errors = await openLeyton(page);
+    const frames = async () => {
+      const seen = [];
+      for (let i = 0; i < 40; i += 1) {
+        await page.clock.fastForward(33);
+        seen.push(await page.evaluate(() => { const { dist, fade, clear, p } = placesMap3d.map.state; return { dist, covering: placesMap3d.map.covering, fade, clear, p }; }));
+      }
+      return seen;
+    };
+    const town = await far(page);
+    await goTo(page, LIBRARY);
+    const out = await frames();
+    await go(page);
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/\/places\/leyton\/$/);
+    const back = await frames();
+    await go(page);
+    for (const { covering, fade, p } of [...out, ...back]) expect({ covering, fade, p }).toEqual({ covering: true, fade: 1, p: 0 });
+    out.slice(1).forEach(({ dist }, i) => expect(dist, `frame ${i + 1} of the way there`).toBeGreaterThan(out[i].dist * 0.99));
+    back.slice(1).forEach(({ dist }, i) => expect(dist, `frame ${i + 1} of the way back`).toBeLessThan(back[i].dist * 1.01));
+    const now = await far(page);
+    expect(now.up).toBe("leyton");
+    expect(now.there).toBe(1);
+    expect(Math.abs(now.dist - town.dist)).toBeLessThan(0.5);
+    expect(errors).toEqual([]);
+  });
+
+  test("a hand can go down to the houses round the place, and the way-back pill brings all of the way back", async ({ page }) => {
+    const { errors } = await openLibrary(page);
+    const before = await far(page);
+    const { x, y } = await page.evaluate(() => { const { left, top } = placesMapStage().getBoundingClientRect(); const [px, py] = placesMap3d.map.place(state.selected.item.longitude, state.selected.item.latitude); return { x: left + px, y: top + py }; });
+    // As a trackpad's pinch comes: with a finger's worth each frame.
+    for (let i = 0; i < 24; i += 1) {
+      await page.evaluate(([clientX, clientY]) => document.querySelector("#placesMapStage canvas").dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, deltaY: -30, ctrlKey: true })), [x, y]);
+      await page.clock.fastForward(33);
+    }
+    await go(page, 1500);
+    const near = await far(page);
+    expect(near.dist).toBeLessThan(before.dist / 15);
+    await expect(pill(page)).toBeVisible();
+    await expect(pill(page)).toContainText("Back to route");
+    await pill(page).click();
+    await go(page);
+    const now = await far(page);
+    expectInView(now, "back");
+    expect(Math.abs(now.dist / before.dist - 1)).toBeLessThan(0.05);
+    expect(errors).toEqual([]);
+  });
+
+  test("a reader at the border of the town does not send the map back and forth: it changes once they are well past it", async ({ page }) => {
+    const { errors } = await openLibrary(page);
+    // Points on one line over the border between Leyton and Leytonstone, so many metres past it: more is further into Leytonstone.
+    const at = await page.evaluate(() => {
+      const [leyton, other] = ["leyton", "leytonstone"].map(loadedTownBySlug);
+      const spots = [];
+      for (let k = 0; k < 4000; k += 1) spots.push(-0.012 + k * 1e-5);
+      const latitude = 51.5662;
+      const crossing = spots.find((lon) => !pointInTown(leyton, lon, latitude) && pointInTown(other, lon, latitude) && pointInTown(leyton, lon - 2e-5, latitude));
+      return { latitude, crossing };
+    });
+    expect(at.crossing, "the border is there").toBeTruthy();
+    const walk = async (metres) => {
+      const longitude = at.crossing + metres / (111320 * Math.cos((at.latitude * Math.PI) / 180));
+      await page.evaluate((coords) => {
+        applyLocationFix({ coords: { accuracy: 5, speed: null, ...coords } }, { preserveSelection: true });
+        requestDraw();
+      }, { latitude: at.latitude, longitude });
+      await go(page, 2000);
+      return (await far(page)).there;
+    };
+    const { all } = await far(page);
+    expect(await walk(300)).toBe(all);
+    expect([await walk(20), await walk(-20), await walk(20)], "to and fro over it").toEqual([all, all, all]);
+    expect(await walk(-300), "in the town").toBe(1);
+    expect([await walk(20), await walk(-20)], "to and fro over it").toEqual([1, 1]);
+    expect(await walk(300), "out of it").toBe(all);
     expect(errors).toEqual([]);
   });
 });
