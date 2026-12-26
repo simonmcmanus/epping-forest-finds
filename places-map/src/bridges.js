@@ -86,7 +86,7 @@ export function hump(c, slim, big, up = 1) {
   const span = HALF * c.slant * slim;
   /* a small street's ramps are shorter, and so are those where it is built up: the road does not allow more there */
   const ramp = (c.kind >= 4 ? RAMP * 0.5 : c.built ? RAMP * 0.6 : RAMP) * slim;
-  const ends = along(c).ends.map((far) => clamp(far, span + 0.6 * ramp, span + ramp));
+  const ends = along(c).ends.map((far) => clamp(far, span + (c.kind < 4 ? 0.6 * RAMP * slim : 0.6 * ramp), span + ramp));
   const short = Math.cos((Math.PI * TRAIN * span) / (2 * Math.min(...ends))) ** 2;
   const high = ((BED + (ROOF + THICK + 0.02) * big) / short) * up;
   const h = (a) => {
