@@ -11406,16 +11406,9 @@ function setUpWheelNearby(app) {
   app.cancelRadiusChase();
 }
 
-test("scrolling the wheel resizes the walking radius rather than the map", () => {
+test("on Nearby the wheel is for zooming the map, not for resizing the walking radius", () => {
   setUpWheelNearby(app);
-  assert.equal(app.zoomInputResizesNearbyRadius(), true, "the Nearby screen is a screen that draws the ring");
-
-  app.updateNearbyRadiusWheel(wheelEvent(-100)); // one notch "zoom in"
-  const zoomedIn = app.state.walkingDistanceMinutes;
-  assert.ok(zoomedIn < 5, "scrolling in should shrink the ring");
-
-  app.updateNearbyRadiusWheel(wheelEvent(100)); // one notch back out
-  assert.ok(app.state.walkingDistanceMinutes > zoomedIn, "scrolling out should grow it again");
+  assert.equal(app.zoomInputResizesNearbyRadius(), false);
 });
 
 test("a wheel gesture keeps its own running value, so small trackpad deltas still add up", () => {
@@ -12531,10 +12524,10 @@ test("the outgoing selection markers and the exiting filter pins follow their ow
   });
 });
 
-test("a wheel with no location fix still resizes the Nearby ring", () => {
+test("a wheel with no location fix zooms the map too", () => {
   setUpWheelNearby(app);
   app.state.userLocation = null;
-  assert.equal(app.zoomInputResizesNearbyRadius(), true, "the ring sits on the Nearby centre, so the radius still resizes");
+  assert.equal(app.zoomInputResizesNearbyRadius(), false);
 });
 
 test("a wheel over a real selection is left to zoom the map", () => {

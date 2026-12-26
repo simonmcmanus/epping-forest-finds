@@ -4402,7 +4402,7 @@ function syncNorthButton() {
     ? currentNavigationMapRotationDegrees() : navigationMapRotationDegrees();
   const off = Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5;
   if (button.hidden === off) button.hidden = !off;
-  if (off) button.firstElementChild.style.transform = `rotate(${rotation}deg)`;
+  if (off && button.firstElementChild) button.firstElementChild.style.transform = `rotate(${rotation}deg)`;
 }
 
 // The hand-chosen heading has been dropped: turn from it to the compass, or to north with none. (endFreePan already
