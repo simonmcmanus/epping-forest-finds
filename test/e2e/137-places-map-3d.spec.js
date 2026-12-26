@@ -4900,6 +4900,37 @@ test.describe("The 3D Places map shows the way to a place that is far away", () 
     await go(page);
     return errors;
   }
+  test("a town that the reader walks into over its border has its streets, as one that is opened does", async ({ page, context }) => {
+    const errors = await openMoving(page, "/places/");
+    await expect.poll(async () => {
+      await go(page, 500);
+      return page.evaluate(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady; });
+    }, { timeout: 30000 }).toBe(true);
+    // On to a place in a town while that is still rising, from far off: the others come up round it before it has landed.
+    await goTo(page, "/places/leyton/");
+    await go(page, 200);
+    await goTo(page, LIBRARY);
+    await go(page, 5000);
+    expect((await far(page)).up).toBeNull();
+    // Three hundred metres into Leyton over its border with Leytonstone, as in the test of that border below.
+    const at = await page.evaluate(() => {
+      const [leyton, other] = ["leyton", "leytonstone"].map(loadedTownBySlug);
+      const latitude = 51.5662;
+      let lon = -0.012;
+      while (lon < 0.028 && !(!pointInTown(leyton, lon, latitude) && pointInTown(other, lon, latitude) && pointInTown(leyton, lon - 2e-5, latitude))) lon += 1e-5;
+      return { latitude, longitude: lon - 300 / (111320 * Math.cos((latitude * Math.PI) / 180)), accuracy: 5 };
+    });
+    await context.setGeolocation(at);
+    await page.evaluate((coords) => {
+      applyLocationFix({ coords: { speed: null, ...coords } }, { preserveSelection: true });
+      requestDraw();
+    }, at);
+    await go(page, 5000);
+    expect((await far(page)).up).toBe("leyton");
+    await expect.poll(async () => { await go(page, 300); return page.evaluate(() => placesMap3d.map.state.streets.map(({ slug }) => slug)); }).toContain("leyton");
+    expect(errors).toEqual([]);
+  });
+
   async function openLibrary(page) {
     const errors = await openLeyton(page);
     const town = await far(page);
@@ -5365,7 +5396,7 @@ test.describe("Round a raised town, and beside its railway", () => {
     expect(await page.evaluate(() => placesMap3d.map.state.seams)).toBeGreaterThan(15);
   });
 
-  test("no shadow lies on the fields away from the platforms that cast it", async ({ page }) => {
+  test("no shadow lies on the fields beside the platforms", async ({ page }) => {
     await openReal(page, "/places/theydon-bois/", { drawn: true });
     // Beside the platforms of Theydon Bois station, east of the line: where they would stand if they were as wide apart as they are from far off, and a little further out.
     const between = ([a, b], n) => Array.from({ length: n }, (_, i) => a.map((v, k) => v + ((b[k] - v) * i) / (n - 1)));

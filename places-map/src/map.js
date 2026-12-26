@@ -1241,6 +1241,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     fly(VISIT);
     if (flight) Object.assign(flight, { low: true, high: [high, high0()] });
     if (!wide) land.wanted ||= all;
+    /* and when it has come to rest it is seen to as after any other move */
+    landing();
   }
   /* where it turns round: the reader, or the place while they are not on this land */
   const turnsRound = () => (told?.you ? xy(...told.you) : visit.p);
