@@ -4905,13 +4905,38 @@ function townScopeEntries(context, latitude, longitude) {
   const everything = context.filterKeys.length >= everythingFilterKeys().length;
   const others = context.def === TOWN_PLACES_DEF && !everything && !townPlacesPending()
     ? context.filterKeys.filter((key) => key === "trees" || key === "cows" || key === "waymarked_trails" || key === "ponds_streams")
-      .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity))
-      .filter((entry) => entryInTown(entry, context.town))
+      .flatMap((key) => (key === "trees" ? townScopeTrees(context.town, latitude, longitude)
+        : nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity).filter((entry) => entryInTown(entry, context.town))))
     : [];
   // The town's public and protected trees come with its Trees chip, fetched for the whole town.
   if (others.some((entry) => entry.type === "tree") || (context.def === TOWN_PLACES_DEF && !everything && context.filterKeys.includes("trees"))) requestTownTreesForTown(context.town);
   const title = (entry) => (entry.type === "town-tree" ? townTreeName(entry.item) : placeTitle(entry.item));
   return places.concat(others).sort((a, b) => a.metres - b.metres || title(a).localeCompare(title(b)));
+}
+
+// The veteran trees of a town, looked for once among the thousands of the forest: in pieces ahead of its Trees chip (placesMapReady,
+// js/places-map.js), or at once when the chip comes first.
+let _townVeterans = { trees: null, byTown: new Map() };
+function* townVeteranWork(town) {
+  if (_townVeterans.trees !== state.trees) _townVeterans = { trees: state.trees, byTown: new Map() };
+  const { trees, byTown } = _townVeterans;
+  if (byTown.has(town)) return;
+  const inside = [];
+  for (let i = 0; i < trees.length; i += 1) {
+    if (pointInTown(town, Number(trees[i].longitude), Number(trees[i].latitude))) inside.push(trees[i]);
+    if (i % 200 === 199) yield;
+  }
+  byTown.set(town, inside);
+}
+function townVeterans(town) {
+  for (const _ of townVeteranWork(town));
+  return _townVeterans.byTown.get(town);
+}
+// The trees of a town's Trees chip.
+function townScopeTrees(town, latitude, longitude) {
+  const veteran = townVeterans(town).map((tree) => ({ kind: "tree", type: "tree", item: tree, metres: distanceMetres(latitude, longitude, tree.latitude, tree.longitude) }));
+  if (!state.townTrees.length) return veteran;
+  return veteran.concat(townTreeEntriesWithin(latitude, longitude, Infinity).filter((entry) => entryInTown(entry, town)));
 }
 
 const _townTreeMembership = new WeakMap();

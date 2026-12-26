@@ -4256,8 +4256,10 @@ const CROWD_MERGE_ROUNDS = 8;
 // lands; pins that drop on to the town begin to this long before that.
 const CROWD_CHANGE_MS = 180;
 const CROWD_LAND_MS = 260;
-// What the working out may take of one frame.
+// What the working out may take of one frame: more of it while the town stands still and has none of its pins yet, which is all that the reader
+// waits for then.
 const CROWD_PIECE_MS = 4;
+const CROWD_AWAITED_MS = 16;
 
 function crowdedLookup(lookup) { return Boolean(lookup) && !lookup.ahead; }
 
@@ -4541,7 +4543,8 @@ function crowdMarkers(lookup) {
   } else if (isOf(crowd.set) && crowd.set.key === view.key) crowd.job = null;
   else if (!isOf(crowd.job) || crowd.job.more || (crowd.job.key !== view.key && !(busy && near(crowd.job.scale)))) begin(false);
   const { job } = crowd;
-  if (job && !job.set) job.set = crowdWorked(job.work, prefersReducedMotion() ? Infinity : performance.now() + CROWD_PIECE_MS) || null;
+  const piece = crowd.set || ahead || busy ? CROWD_PIECE_MS : CROWD_AWAITED_MS;
+  if (job && !job.set) job.set = crowdWorked(job.work, prefersReducedMotion() ? Infinity : performance.now() + piece) || null;
   if (job && job.set) {
     if (job.more) {
       crowd.set = moreCrowd(crowd.set, job.set);

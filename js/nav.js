@@ -2127,6 +2127,8 @@ function openTownChip(href, chip) {
   townChipToOpen = chip;
   navigateInApp(href);
   // Turned on along the way: the address is written once the move is over, as a move does not write one.
+  // The raised town goes for its pins at once, not after another frame of what was there (js/places-map.js).
+  if (typeof placesMapSchedule === "function") placesMapSchedule();
   if (!townChipToOpen) { syncLiveQueryStringForScreen(); syncHashFromSelection(); return; }
   townChipToOpen = null;
   setOverviewFilters([chip], { persist: false });
