@@ -152,3 +152,36 @@ test("with Walthamstow at rest its town hall is seen whole, from its clock tower
     }
   }
 });
+
+test("a building that grows under the pointer moves evenly from where it stands, and never goes over to the other side of a line", async () => {
+  const all = await map();
+  const MOST = 2.1875;
+  const wrong = [];
+  for (const [screen, view] of Object.entries(SCREENS)) {
+    const [far, town, rails] = view;
+    for (const near of [far, far * 1.3, town]) {
+      for (const mark of all.W.marks) {
+        for (let turn = 0; turn < 12; turn += 1) {
+          const { at, foot, half: full, slim, big, q: was } = await stood(mark, view, 0, REST + (turn * Math.PI) / 6);
+          const half = (full * all.stature.landmark(near, far, town, mark.life)) / all.stature.landmark(far, far, town, mark.life);
+          const lines = mark.rails.over(at) ? mark.rails.far : mark.rails.near;
+          const go = (by) => all.beside.grown(lines, at, foot, half, by, MOST, slim, big).q;
+          const rest = go(1);
+          const sides = lines.map((line) => all.beside.away(line, ...rest) >= 0);
+          let last = rest;
+          let jump = 0;
+          let over = false;
+          for (let i = 1; i <= 60; i += 1) {
+            const q = go(1 + ((MOST - 1) * i) / 60);
+            jump = Math.max(jump, Math.hypot(q[0] - last[0], q[1] - last[1]));
+            over ||= lines.some((line, n) => all.beside.away(line, ...q) >= 0 !== sides[n]);
+            last = q;
+          }
+          const moved = Math.hypot(last[0] - rest[0], last[1] - rest[1]);
+          if (over || jump > moved / 60 + 1e-6 || moved > 1.6 * half * (MOST - 1) + 1e-6) wrong.push(`${mark.id} ${screen} ${near} turn ${turn}: ${[over, jump, moved]}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} wrong`);
+});

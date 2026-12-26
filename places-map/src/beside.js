@@ -3,7 +3,7 @@
    One that stands `along` its line (monuments.js) also has its foot along the rails, as a real front would, and turns with the
    land instead of facing the camera. */
 import { CAR } from './constants.js';
-import { smooth } from './util.js';
+import { lerp, smooth } from './util.js';
 
 /* A flat painting must not be seen from its edge: it is never turned further than this from facing the camera. Where the line runs
    straight away from us it comes round to face us again within so much of a turn, and goes over to its other side */
@@ -17,6 +17,8 @@ const HIDES = 0.8;
 const REACH = [14, 5];
 /* a foot is looked at in so many places */
 const STEPS = 8;
+/* a building that grows may move this many times as far as half its width grows */
+const GIVE = 1.6;
 
 /* the lines round a place, each as so many short pieces. `side`: which side of it the place is on, `off` straight away from it on that
    side, and `heading` which way it runs there */
@@ -113,6 +115,24 @@ export function clear(all, [x, y], foot, half, slim, big) {
     y += off[1] * short;
   }
   return [x, y];
+}
+/* A building that grows from `half` wide to `most` times that, `by` times it now, goes in a straight line from where it stands at
+   rest (`rest`) to where the largest stands clear. So it never jumps, and never changes sides. Where that would take it further than
+   its own growth asks, or over to the other side of a line, it is planned for less, or stays and reaches over the line */
+export function grown(all, at, foot, half, by, most, slim, big) {
+  const rest = clear(all, at, foot, half, slim, big);
+  if (by <= 1) return { rest, q: by < 1 ? clear(all, at, foot, half * by, slim, big) : rest };
+  let far = rest;
+  for (let k = 4; k > 0; k--) {
+    const size = 1 + ((most - 1) * k) / 4;
+    const q = clear(all, rest, foot, half * size, slim, big);
+    if (Math.hypot(q[0] - rest[0], q[1] - rest[1]) > GIVE * half * (size - 1)) continue;
+    if (all.some((l) => away(l, ...rest) >= 0 !== away(l, ...q) >= 0)) continue;
+    far = q;
+    break;
+  }
+  const t = Math.min(1, (by - 1) / (most - 1));
+  return { rest, q: [lerp(rest[0], far[0], t), lerp(rest[1], far[1], t)] };
 }
 /* What a building takes of the land as it stands now, in map units, for what is to stand behind it: the middle of its foot,
    half its width, its height, and straight away from the line it lies along */
