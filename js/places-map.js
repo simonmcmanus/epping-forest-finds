@@ -2201,7 +2201,7 @@ const PLACES_MAP_STILLS = {
     },
   },
   // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
-  town: typeof PLACES_TOWN_STILLS === "undefined" ? {} : PLACES_TOWN_STILLS,
+  town: PLACES_TOWN_STILLS,
 };
 // stills:end
 
