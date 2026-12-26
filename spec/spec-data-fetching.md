@@ -282,6 +282,11 @@ The file is optional: a failed, offline, non-OK or malformed response yields no 
 
 ### OSM Landmarks
 
+**Which places the importers keep.** Both `scripts/regenerate_local_landmarks.py` and `scripts/regenerate-local-landmarks.js` (and `scripts/filter_landmarks_by_forest_boundary.py`) keep a place within walking distance of the forest land. A historic place is also kept, at any distance, when it is inside a town border in `data/towns.json`. Historic means category `historic`, `memorial`, `monument`, `archaeological_site`, `ruins`, `castle`, `boundary_stone`, `roman_road`, `plaque`, `milestone` or `tomb`, or a structure with a `heritage` tag whose category comes from its `historic` tag. An unlisted `historic=yes` building, and a business or facility that is also historic (a pub, say), keep the distance rule. The rule is `scripts/historic_places.py`, mirrored in `scripts/historic-places.js`.
+
+A fountain (`amenity=fountain`) takes its `historic` value as category if it has one, else `drinking_water` if it gives drinking water, else `historic` labelled "Fountain"; splash pads are left out. A `tourism=artwork` with a historic category (a monument, say) takes the historic category. The weekly change check (`scripts/osm_business_diff.py`) watches no historic places, so the town rule does not apply to it.
+
+
 Source: GeoJSON FeatureCollections (7 category files merged).
 
 Filter: Only `Point` geometry features.

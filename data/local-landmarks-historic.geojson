@@ -4042,6 +4042,893 @@
           "verifiedOn": "2026-12-25"
         }
       }
+    },
+    {
+      "type": "Feature",
+      "id": "node/1517560222",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0123692,
+          51.5905635
+        ]
+      },
+      "properties": {
+        "id": "node/1517560222",
+        "osmType": "node",
+        "osmId": 1517560222,
+        "name": "War Memorial, Waltham Forest Town Hall",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1113.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1922,
+          "basis": "The list entry says the memorial was unveiled in July 1922.",
+          "source": "https://britishlistedbuildings.co.uk/101418595-war-memorial-waltham-forest-town-hall-hoe-street-ward",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/2141412491",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0256754,
+          51.5797639
+        ]
+      },
+      "properties": {
+        "id": "node/2141412491",
+        "osmType": "node",
+        "osmId": 2141412491,
+        "name": "War Memorial, Queens Road Cemetery, Walthamstow",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1227.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The list entry says it was erected after the First World War to a 1918 design and gives no year of erection.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/5534357262",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0207186,
+          51.5979644
+        ]
+      },
+      "properties": {
+        "id": "node/5534357262",
+        "osmType": "node",
+        "osmId": 5534357262,
+        "name": "The Woodford War Memorial",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.redbridgefirstworldwar.org.uk/memorials/woodford-war-memorial",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 515.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1920,
+          "basis": "The memorial record says it was unveiled on 11 December 1920.",
+          "source": "https://www.redbridgefirstworldwar.org.uk/memorials/woodford-war-memorial",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/5357156859",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.001369,
+          51.6888857
+        ]
+      },
+      "properties": {
+        "id": "node/5357156859",
+        "osmType": "node",
+        "osmId": 5357156859,
+        "name": "Meridian Line",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1128.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Sources checked give no date for it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/5586251914",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0069048,
+          51.6875507
+        ]
+      },
+      "properties": {
+        "id": "node/5586251914",
+        "osmType": "node",
+        "osmId": 5586251914,
+        "name": "Waltham Abbey - Olympics 2012 Monument",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "artwork",
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1491.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Its inscription commemorates the 2012 Olympic Games; no source gives the year it was put up.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/6053743117",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0047457,
+          51.6879691
+        ]
+      },
+      "properties": {
+        "id": "node/6053743117",
+        "osmType": "node",
+        "osmId": 6053743117,
+        "name": "Historical Fountain spring",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1376.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1878,
+          "basis": "The inscription, as recorded in OpenStreetMap, reads 'Built 1878'.",
+          "source": "https://www.openstreetmap.org/node/6053743117",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/7156770377",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0180654,
+          51.6035849
+        ]
+      },
+      "properties": {
+        "id": "node/7156770377",
+        "osmType": "node",
+        "osmId": 7156770377,
+        "name": null,
+        "category": "historic",
+        "categoryLabel": "Fountain",
+        "amenity": "fountain",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 31.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed fountain; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/857275948",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0034307,
+          51.5562733
+        ]
+      },
+      "properties": {
+        "id": "node/857275948",
+        "osmType": "node",
+        "osmId": 857275948,
+        "name": null,
+        "category": "historic",
+        "categoryLabel": "Fountain",
+        "amenity": "fountain",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 293.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed fountain; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/3618395049",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0213477,
+          51.5933088
+        ]
+      },
+      "properties": {
+        "id": "node/3618395049",
+        "osmType": "node",
+        "osmId": 3618395049,
+        "name": null,
+        "category": "historic",
+        "categoryLabel": "Fountain",
+        "amenity": "fountain",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1075.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed fountain; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/5328331860",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0095601,
+          51.5599581
+        ]
+      },
+      "properties": {
+        "id": "node/5328331860",
+        "osmType": "node",
+        "osmId": 5328331860,
+        "name": null,
+        "category": "historic",
+        "categoryLabel": "Fountain",
+        "amenity": "fountain",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1157.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed fountain; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/5397231116",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0053894,
+          51.5510024
+        ]
+      },
+      "properties": {
+        "id": "node/5397231116",
+        "osmType": "node",
+        "osmId": 5397231116,
+        "name": null,
+        "category": "historic",
+        "categoryLabel": "Fountain",
+        "amenity": "fountain",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1136.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed fountain; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/5397231117",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0049418,
+          51.5511353
+        ]
+      },
+      "properties": {
+        "id": "node/5397231117",
+        "osmType": "node",
+        "osmId": 5397231117,
+        "name": null,
+        "category": "historic",
+        "categoryLabel": "Fountain",
+        "amenity": "fountain",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1103.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed fountain; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/7476506216",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0157689,
+          51.5532425
+        ]
+      },
+      "properties": {
+        "id": "node/7476506216",
+        "osmType": "node",
+        "osmId": 7476506216,
+        "name": "Up the Manor",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1642.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1946,
+          "basis": "The inscription says the playing fields were dedicated to the Second World War dead on 16 June 1946.",
+          "source": "https://openplaques.org/plaques/53802",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/7508322036",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0175904,
+          51.5744435
+        ]
+      },
+      "properties": {
+        "id": "node/7508322036",
+        "osmType": "node",
+        "osmId": 7508322036,
+        "name": "The High Stone",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "stone",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 20.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Sources checked give no date for it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/7608055579",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0155985,
+          51.5533448
+        ]
+      },
+      "properties": {
+        "id": "node/7608055579",
+        "osmType": "node",
+        "osmId": 7608055579,
+        "name": "Eton Manor. 4th June 1940. Queen's Own Oxfordshire Hussars",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1628.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The inscription quotes a speech of 4 June 1940; no source gives the year the memorial was put up.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/8554107033",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0168493,
+          51.6144959
+        ]
+      },
+      "properties": {
+        "id": "node/8554107033",
+        "osmType": "node",
+        "osmId": 8554107033,
+        "name": null,
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 953.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed war memorial; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/9590887537",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0290302,
+          51.569023
+        ]
+      },
+      "properties": {
+        "id": "node/9590887537",
+        "osmType": "node",
+        "osmId": 9590887537,
+        "name": null,
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1445.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed war memorial; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/9018070875",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0120297,
+          51.5590102
+        ]
+      },
+      "properties": {
+        "id": "node/9018070875",
+        "osmType": "node",
+        "osmId": 9018070875,
+        "name": null,
+        "category": "milestone",
+        "categoryLabel": "Milestone",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "milestone",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1310.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed milestone; no source identifies or dates it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/8044474888",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0322279,
+          51.6089635
+        ]
+      },
+      "properties": {
+        "id": "node/8044474888",
+        "osmType": "node",
+        "osmId": 8044474888,
+        "name": "Clement Attlee",
+        "category": "plaque",
+        "categoryLabel": "Blue plaque",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "blue_plaque",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 606.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The plaque records that Attlee lived here; no source checked gives the year he moved in.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/6907992764",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.009979,
+          51.7208766
+        ]
+      },
+      "properties": {
+        "id": "node/6907992764",
+        "osmType": "node",
+        "osmId": 6907992764,
+        "name": "Coal tax post",
+        "category": "boundary_stone",
+        "categoryLabel": "Boundary Stone",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "boundary_stone",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 514.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "node/6907992765",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0081211,
+          51.7215516
+        ]
+      },
+      "properties": {
+        "id": "node/6907992765",
+        "osmType": "node",
+        "osmId": 6907992765,
+        "name": "Coal tax post",
+        "category": "boundary_stone",
+        "categoryLabel": "Boundary Stone",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "boundary_stone",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 660.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/283434102",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0014129,
+          51.6868286
+        ]
+      },
+      "properties": {
+        "id": "way/283434102",
+        "osmType": "way",
+        "osmId": 283434102,
+        "name": "Greenwich Meridian Line",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "artwork",
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1189.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Sources checked give no date for it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/584399848",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0030211,
+          51.6882494
+        ]
+      },
+      "properties": {
+        "id": "way/584399848",
+        "osmType": "way",
+        "osmId": 584399848,
+        "name": "Abbey Cloister",
+        "category": "ruins",
+        "categoryLabel": "Ruins",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "ruins",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1253.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Sources checked give no date for it.",
+          "verifiedOn": "2026-12-26"
+        }
+      }
     }
   ]
 }

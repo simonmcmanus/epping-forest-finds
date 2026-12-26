@@ -1026,6 +1026,90 @@
       "source": "https://www.openstreetmap.org/way/97417749",
       "verifiedOn": "2026-12-20",
       "reason": "Same pub, The 3 Colts and The Three Colts (54 Princes Road, Buckhurst Hill), mapped twice; merged into the hand-added record, which carries the address and the usual spelling of the name."
+    },
+    "node/8279478586": {
+      "mergedInto": "folklore-225",
+      "source": "https://www.openstreetmap.org/node/8279478586",
+      "verifiedOn": "2026-12-26",
+      "reason": "Laurie Cunningham blue plaque at Kitchen Court, already listed from the curated record."
+    },
+    "node/8279505782": {
+      "mergedInto": "folklore-226",
+      "source": "https://www.openstreetmap.org/node/8279505782",
+      "verifiedOn": "2026-12-26",
+      "reason": "Laurie Cunningham statue plaque, already listed from the curated record."
+    },
+    "node/9590878748": {
+      "mergedInto": "folklore-246",
+      "source": "https://www.openstreetmap.org/node/9590878748",
+      "verifiedOn": "2026-12-26",
+      "reason": "Damon Albarn plaque, already listed from the curated record."
+    },
+    "node/11135889690": {
+      "mergedInto": "folklore-198",
+      "source": "https://www.openstreetmap.org/node/11135889690",
+      "verifiedOn": "2026-12-26",
+      "reason": "A. S. Jasper plaque, already listed from the curated record."
+    },
+    "node/11773388959": {
+      "mergedInto": "folklore-177",
+      "source": "https://www.openstreetmap.org/node/11773388959",
+      "verifiedOn": "2026-12-26",
+      "reason": "Walthamstow Old Town Hall plaque, already listed from the curated record."
+    },
+    "node/11887623697": {
+      "mergedInto": "folklore-232",
+      "source": "https://www.openstreetmap.org/node/11887623697",
+      "verifiedOn": "2026-12-26",
+      "reason": "Clapton Orient footballers memorial, already listed from the curated record."
+    },
+    "node/12095002085": {
+      "mergedInto": "folklore-241",
+      "source": "https://www.openstreetmap.org/node/12095002085",
+      "verifiedOn": "2026-12-26",
+      "reason": "Fetter Lane Chapel plaque, already listed from the curated record."
+    },
+    "node/12682377159": {
+      "mergedInto": "folklore-228",
+      "source": "https://www.openstreetmap.org/node/12682377159",
+      "verifiedOn": "2026-12-26",
+      "reason": "Stanislaw Gerula plaque, already listed from the curated record."
+    },
+    "node/12682377160": {
+      "mergedInto": "folklore-222",
+      "source": "https://www.openstreetmap.org/node/12682377160",
+      "verifiedOn": "2026-12-26",
+      "reason": "Leyton Orient Football Club plaque, already listed from the curated record."
+    },
+    "node/12770833147": {
+      "mergedInto": "folklore-191",
+      "source": "https://www.openstreetmap.org/node/12770833147",
+      "verifiedOn": "2026-12-26",
+      "reason": "Pete Curran plaque, already listed from the curated record."
+    },
+    "node/5369945819": {
+      "mergedInto": "manual/obelisk-325m-nw-of-cobbin-pond",
+      "source": "https://www.openstreetmap.org/node/5369945819",
+      "verifiedOn": "2026-12-26",
+      "reason": "The Warlies Park obelisk, already listed from the hand-added record 4 m away."
+    },
+    "way/541373927": {
+      "mergedInto": "manual/king-harold-ii-memorial-stone",
+      "source": "https://www.openstreetmap.org/way/541373927",
+      "verifiedOn": "2026-12-26",
+      "reason": "The King Harold II memorial stone, already listed from the hand-added record."
+    },
+    "way/869523536": {
+      "mergedInto": "node/279150459",
+      "source": "https://www.openstreetmap.org/way/869523536",
+      "verifiedOn": "2026-12-26",
+      "reason": "Outline of Leytonstone War Memorial and its gardens; the memorial is already listed from the node."
+    },
+    "way/198709756": {
+      "mergedInto": "manual/the-ancient-house",
+      "source": "https://www.openstreetmap.org/way/198709756",
+      "verifiedOn": "2026-12-26",
+      "reason": "The Ancient House, already listed from the hand-added record."
     }
   }
 }

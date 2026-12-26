@@ -28,6 +28,32 @@ def expected_distance(point):
     return round(best, 1)
 
 
+IMPORTERS = [('python3', 'regenerate_local_landmarks.py'), ('node', 'regenerate-local-landmarks.js')]
+
+
+def write_area(data):
+    """A small forest triangle at 0.05 and one town square well over walking distance to its east."""
+    data.mkdir()
+    (data / 'local-landmarks.overpassql').write_text('unused cached query')
+    (data / 'epping-forest-land.geojson').write_text(json.dumps({'features': [{
+        'geometry': {'type': 'Polygon', 'coordinates': [[[0.05, 51.65], [0.051, 51.65], [0.051, 51.651], [0.05, 51.65]]]}
+    }]}))
+    (data / 'towns.json').write_text(json.dumps({'towns': [{
+        'slug': 'testtown', 'bounds': [0.19, 51.69, 0.21, 51.71],
+        'border': [[0.19, 51.69], [0.21, 51.69], [0.21, 51.71], [0.19, 51.71], [0.19, 51.69]],
+    }]}))
+
+
+def regenerate(root, executable, script, elements):
+    write_area(root / 'data')
+    (root / 'data' / 'local-landmarks.overpass.json').write_text(json.dumps({'elements': elements}))
+    run = subprocess.run([executable, str(ROOT / 'scripts' / script), '--use-cache'], cwd=root, capture_output=True, text=True, timeout=15)
+    if run.returncode != 0:
+        raise AssertionError(run.stderr)
+    features = json.loads((root / 'data' / 'local-landmarks.geojson').read_text())['features']
+    return {f['properties']['name']: f['properties'] for f in features}
+
+
 class LandmarkRegenerationTests(unittest.TestCase):
     def test_both_importers_preserve_plaque_tags_and_reapply_verified_corrections(self):
         for executable, script in [('python3', 'regenerate_local_landmarks.py'), ('node', 'regenerate-local-landmarks.js')]:
@@ -39,6 +65,7 @@ class LandmarkRegenerationTests(unittest.TestCase):
                 (data / 'epping-forest-land.geojson').write_text(json.dumps({'features': [{
                     'geometry': {'type': 'Polygon', 'coordinates': [[[0.05, 51.65], [0.051, 51.65], [0.051, 51.651], [0.05, 51.65]]]}
                 }]}))
+                (data / 'towns.json').write_text(json.dumps({'towns': []}))
                 (data / 'landmark-corrections.json').write_text(json.dumps({'corrections': {
                     'node/1': {'properties': {'memorial': 'blue_plaque', 'aliasIds': ['folklore-1']}, 'source': 'https://example.org/survey', 'verifiedOn': '2026-10-31',
                                 'coordinates': [0.0505, 51.6505], 'coordinatesReason': 'OSM point is on the wrong building'}
@@ -71,6 +98,50 @@ class LandmarkRegenerationTests(unittest.TestCase):
                     self.assertEqual(places['node/1']['historic'], 'memorial')
                     self.assertNotIn('node/5', places, 'a merged duplicate must not return on refresh')
                     (data / 'local-landmarks.geojson').write_text('{}')
+
+    def test_historic_places_inside_a_town_are_kept_however_far_from_the_forest(self):
+        in_town, outside = (0.2, 51.7), (0.4, 51.7)
+        kept = {
+            'memorial': {'historic': 'memorial'},
+            'obelisk': {'historic': 'monument'},
+            'coal post': {'historic': 'boundary_stone'},
+            'listed building': {'historic': 'building', 'heritage': '2'},
+            'heritage only': {'heritage': '2'},
+            'sculpture': {'historic': 'monument', 'tourism': 'artwork'},
+            'fountain': {'amenity': 'fountain'},
+            'memorial fountain': {'amenity': 'fountain', 'historic': 'memorial'},
+        }
+        dropped = {
+            'ordinary building': {'historic': 'yes'},
+            'historic pub': {'amenity': 'pub', 'historic': 'building', 'heritage': '2'},
+            'bench': {'amenity': 'bench'},
+            'tap': {'amenity': 'fountain', 'drinking_water': 'yes'},
+            'splash pad': {'amenity': 'fountain', 'fountain': 'splash_pad'},
+        }
+        for executable, script in IMPORTERS:
+            with self.subTest(importer=script), tempfile.TemporaryDirectory() as directory:
+                elements = [{'type': 'node', 'id': i, 'lon': in_town[0], 'lat': in_town[1], 'tags': {**tags, 'name': name}}
+                            for i, (name, tags) in enumerate({**kept, **dropped}.items(), 1)]
+                elements.append({'type': 'node', 'id': 100, 'lon': outside[0], 'lat': outside[1], 'tags': {'historic': 'memorial', 'name': 'out of town'}})
+                elements.append({'type': 'node', 'id': 101, 'lon': 0.05, 'lat': 51.65, 'tags': {'amenity': 'fountain', 'drinking_water': 'yes', 'name': 'forest tap'}})
+                places = regenerate(Path(directory), executable, script, elements)
+                self.assertEqual(sorted(places), sorted([*kept, 'forest tap']))
+                self.assertEqual((places['fountain']['category'], places['fountain']['categoryLabel']), ('historic', 'Fountain'))
+                self.assertEqual(places['memorial fountain']['category'], 'memorial')
+                self.assertEqual(places['sculpture']['category'], 'monument')
+                self.assertEqual(places['forest tap']['category'], 'drinking_water')
+
+    def test_the_forest_distance_filter_keeps_historic_places_inside_a_town(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_area(root / 'data')
+            features = [{'geometry': {'type': 'Point', 'coordinates': [0.2, 51.7]}, 'properties': {'name': name, 'category': category, 'historic': historic}}
+                        for name, category, historic in [('memorial', 'memorial', 'memorial'), ('pub', 'pub', None)]]
+            (root / 'data' / 'local-landmarks.geojson').write_text(json.dumps({'features': features}))
+            run = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'filter_landmarks_by_forest_boundary.py')], cwd=root, capture_output=True, text=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            kept = json.loads((root / 'data' / 'local-landmarks.geojson').read_text())['features']
+            self.assertEqual([f['properties']['name'] for f in kept], ['memorial'])
 
     def test_malformed_or_implausible_coordinate_overrides_keep_the_osm_point(self):
         osm = [0.057, 51.65]

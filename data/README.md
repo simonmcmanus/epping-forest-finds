@@ -37,7 +37,7 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
 - `local-landmarks.geojson`
   - Source: OpenStreetMap via Overpass API.
   - Query: `local-landmarks.overpassql`
-  - Contents: pubs, bars, cafés/tea huts, transport links (train/bus/taxi), access infrastructure (gates, entrances, parking, toilets, cycle parking, benches), and historic/tourism landmarks around the Epping Forest tree dataset extent.
+  - Contents: pubs, bars, cafés/tea huts, transport links (train/bus/taxi), access infrastructure (gates, entrances, parking, toilets, cycle parking, benches), and historic/tourism landmarks around the Epping Forest tree dataset extent, within a short walk of the forest land. Historic places inside a town border (`towns.json`) are kept at any distance (see "Which places the importers keep" in `spec/spec-data-fetching.md`).
   - Licence: OpenStreetMap data is available under the Open Data Commons Open Database License (ODbL). Attribute OpenStreetMap contributors when using this layer.
 
 - `towns.json`

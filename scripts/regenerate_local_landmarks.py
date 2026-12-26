@@ -6,6 +6,7 @@ import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 import math
+from historic_places import in_a_town, is_historic, landmark_category, load_towns
 from landmark_corrections import load_corrections, load_merged_duplicates, corrected_properties, corrected_coordinates
 
 ROOT = Path.cwd()
@@ -245,6 +246,7 @@ projected_boundary_segments = project_segments(boundary_segments, ref_lat_rad)
 
 corrections = load_corrections(DATA)
 merged_duplicates = load_merged_duplicates(DATA)
+towns = load_towns(DATA)
 features = []
 for element in parsed.get("elements", []):
     if f"{element.get('type')}/{element.get('id')}" in merged_duplicates:
@@ -274,6 +276,10 @@ for element in parsed.get("elements", []):
         or ("historic" if tags.get("heritage") else None)
         or "place"
     )
+    chosen = landmark_category(category, tags)
+    if chosen is None:
+        continue
+    category, label = chosen
     address = ", ".join(
         part for part in [
             " ".join(p for p in [tags.get("addr:housenumber"), tags.get("addr:street")] if p),
@@ -290,7 +296,8 @@ for element in parsed.get("elements", []):
         ref_lat_rad,
         distance_limit_m,
     )
-    if not is_within_limit:
+    town_exempt = is_historic({"category": category, "historic": tags.get("historic"), "heritage": tags.get("heritage")}) and in_a_town(towns, lon, lat)
+    if not is_within_limit and not town_exempt:
         continue
 
     features.append({
@@ -303,7 +310,7 @@ for element in parsed.get("elements", []):
             "osmId": element.get("id"),
             "name": tags.get("name"),
             "category": category,
-            "categoryLabel": category_label(category),
+            "categoryLabel": label or category_label(category),
             "amenity": tags.get("amenity"),
             "shop": tags.get("shop"),
             "highway": tags.get("highway"),

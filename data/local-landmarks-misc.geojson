@@ -7564,6 +7564,39 @@
         "distanceToForestBoundaryMetres": 754.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "way/497238947",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.1162615,
+          51.6541626
+        ]
+      },
+      "properties": {
+        "id": "way/497238947",
+        "osmType": "way",
+        "osmId": 497238947,
+        "name": "Piggotts Farmhouse",
+        "category": "building",
+        "categoryLabel": "Building",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 2075.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

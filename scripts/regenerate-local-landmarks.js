@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const https = require("https");
 const { loadCorrections, loadMergedDuplicates, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
+const { landmarkCategory, isHistoric, loadTowns, inATown } = require("./historic-places");
 
 const ROOT = process.cwd();
 const DATA_DIR = path.join(ROOT, "data");
@@ -161,16 +162,14 @@ function nearestBoundaryDistanceMetres(lon, lat, segments, refLatRad) {
   return best;
 }
 
-function toFeature(element, boundarySegments, refLatRad) {
+function toFeature(element, boundarySegments, refLatRad, towns) {
   const tags = element.tags || {};
   const longitude = typeof element.lon === "number" ? element.lon : element.center && element.center.lon;
   const latitude = typeof element.lat === "number" ? element.lat : element.center && element.center.lat;
   if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
 
   const boundaryDistanceMetres = nearestBoundaryDistanceMetres(longitude, latitude, boundarySegments, refLatRad);
-  if (boundaryDistanceMetres > MAX_DISTANCE_FROM_BOUNDARY_METRES) return null;
-
-  const category = tags.amenity
+  const tagCategory = tags.amenity
     || tags.barrier
     || (tags.entrance ? "entrance" : null)
     || tags.railway
@@ -179,6 +178,11 @@ function toFeature(element, boundarySegments, refLatRad) {
     || tags.historic
     || (tags.heritage ? "historic" : null)
     || "place";
+  const chosen = landmarkCategory(tagCategory, tags);
+  if (!chosen) return null;
+  const { category, label } = chosen;
+  if (boundaryDistanceMetres > MAX_DISTANCE_FROM_BOUNDARY_METRES
+    && !(isHistoric({ category, historic: tags.historic, heritage: tags.heritage }) && inATown(towns, longitude, latitude))) return null;
   const address = [
     [tags["addr:housenumber"], tags["addr:street"]].filter(Boolean).join(" "),
     [tags["addr:city"], tags["addr:postcode"]].filter(Boolean).join(" "),
@@ -199,7 +203,7 @@ function toFeature(element, boundarySegments, refLatRad) {
       osmId: element.id,
       name: tags.name || null,
       category,
-      categoryLabel: categoryLabel(category),
+      categoryLabel: label || categoryLabel(category),
       amenity: tags.amenity || null,
       tourism: tags.tourism || null,
       historic: tags.historic || null,
@@ -233,8 +237,9 @@ async function main() {
 
   const corrections = loadCorrections(DATA_DIR);
   const mergedDuplicates = loadMergedDuplicates(DATA_DIR);
+  const towns = loadTowns(DATA_DIR);
   const features = (parsed.elements || []).filter((element) => !Object.hasOwn(mergedDuplicates, `${element.type}/${element.id}`)).map((element) => {
-    const feature = toFeature(element, boundarySegments, refLatRad);
+    const feature = toFeature(element, boundarySegments, refLatRad, towns);
     if (feature) {
       feature.properties = correctedProperties(feature.properties, element.tags || {}, corrections);
       const osmCoordinates = feature.geometry.coordinates;

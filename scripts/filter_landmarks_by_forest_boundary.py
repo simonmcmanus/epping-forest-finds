@@ -1,6 +1,7 @@
 import json
 import math
 from pathlib import Path
+from historic_places import in_a_town, is_historic, load_towns
 
 ROOT = Path.cwd()
 landmarks_path = ROOT / "data" / "local-landmarks.geojson"
@@ -116,6 +117,7 @@ def nearest_distance_m(lon, lat):
     return best
 
 
+towns = load_towns(ROOT / "data")
 original_features = landmarks.get("features", [])
 filtered_features = []
 for feature in original_features:
@@ -128,6 +130,9 @@ for feature in original_features:
         continue
     distance_m = nearest_distance_m(lon, lat)
     if distance_m > THRESHOLD_M:
+        # Historic places in a town stay; the grid cannot measure that far, so their recorded distance stands.
+        if is_historic(feature.get("properties") or {}) and in_a_town(towns, lon, lat):
+            filtered_features.append(feature)
         continue
 
     properties = dict(feature.get("properties") or {})
