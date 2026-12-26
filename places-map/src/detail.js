@@ -8,7 +8,7 @@ import { GONE } from './pace.js';
 import { S } from './settings.js';
 import { KINDS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
-import { houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
+import { closeness, houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
 import { box, clamp, distLine, inPoly, rnd, smooth } from './util.js';
 
@@ -545,11 +545,12 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       /* the trees of a row are of one size, and stand upright beside each other */
       const even = w.row[i] ? 0.25 : 1;
       const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
-      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], tall: giants.get(`${x},${y}`) || 0 });
+      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
     }
     const trees = cutouts(art.texture('trees'), items, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts });
     trees.renderOrder = 2;
+    trees.userData.near = w.near ?? w.n;
     /* the wind and a shove go through them as through the trees round its landmarks */
     for (const k of ['time', 'kick', 'amp', 'from', 'dim']) trees.material.uniforms[k] = t.uniforms[0][k];
     return trees;
@@ -671,6 +672,8 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       const u = (fine ? f : wood).trees.material.uniforms;
       u.grow.value = tall * clump;
       u.apart.value = apart;
+      u.close.value = fine ? closeness(ppu) * there : 0;
+      if (fine) f.trees.geometry.instanceCount = u.close.value > 0 ? f.trees.geometry.attributes.gap.count : f.trees.userData.near;
       u.bulk.value = treeSize(apart);
       const lined = from(rowGap(like.roads), rowGap(ppu));
       u.rowed.value.set(lined, rowSize(lined));

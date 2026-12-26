@@ -4681,10 +4681,11 @@ test.describe("The 3D Places map, rows of trees", () => {
     }, ends);
     const ppu = () => page.evaluate(() => placesMap3d.map.state.ppu);
     // `apart`: how much of the way to the next tree a crown may take at most.
-    const expectRows = async (least, apart) => {
+    const expectRows = async (least, apart, alone = true) => {
       const { long, onRoad, against, sides } = await rows();
       expect(onRoad).toBe(0);
-      expect(against).toBe(0);
+      // From close to, the recorded trees of the green are there too.
+      if (alone) expect(against).toBe(0);
       for (const side of sides) {
         expect(side.length).toBeGreaterThanOrEqual(least);
         const steps = side.slice(1).map((q, i) => q.along - side[i].along);
@@ -4708,7 +4709,7 @@ test.describe("The 3D Places map, rows of trees", () => {
     }
     expect(await ppu()).toBeGreaterThan(from * 3);
     // From near all of them are there, smaller, with a gap between each and the next.
-    const near = await expectRows(8, 1);
+    const near = await expectRows(8, 1, false);
     expect(near.trees).toBeGreaterThan(whole.trees);
     expect(near.tall).toBeLessThan(whole.tall * 0.75);
   });
@@ -6826,5 +6827,36 @@ test.describe("London on the 3D Places map", () => {
     expect(x >= 0 && y >= 0 && x + w <= width && y + h <= height).toBe(true);
     await page.evaluate(() => chooseTown("loughton"));
     await expect.poll(() => london(page)).toBeNull();
+  });
+});
+
+test.describe("The 3D Places map's recorded trees", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("on raised Walthamstow from close to, the pin of each single tree has a drawn tree at its foot @desktop", async ({ page, isMobile }) => {
+    await openMoving(page, "/places/walthamstow/nearby/?show=trees");
+    await rest(page, (at) => at.mode === "town:walthamstow" && !at.moving);
+    // Nearer and nearer to the middle of it, until a few trees stand by themselves.
+    const { width, height } = page.viewportSize();
+    let lone = 0;
+    for (let turns = 0; turns < 14 && lone < 3; turns += 1) {
+      await page.mouse.move(width / 2, height * 0.3);
+      await page.mouse.wheel(0, -400);
+      await rest(page, (at) => !at.moving);
+      lone = (await pinsOf(page)).filter((pin) => pin.count === 1).length;
+    }
+    // where each single tree with a pin is, and the drawn tree nearest to it: how far off, in metres, and how tall it is drawn
+    const feet = await page.evaluate(() => {
+      const drawn = placesMap3d.map.woods("walthamstow");
+      return placesMap3d.painted.filter((pin) => pin.items.length === 1).map(({ items }) => {
+        const { longitude, latitude } = items[0].item ?? items[0];
+        const [x, y] = [(longitude - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - latitude) * 1000];
+        const near = drawn.map((tree) => ({ off: Math.hypot(tree.from[0] - x, tree.from[1] - y) * 111.2, tall: tree.tall })).sort((a, b) => a.off - b.off)[0];
+        return { off: Math.round(near.off), tall: near.tall };
+      });
+    });
+    expect(feet.length).toBeGreaterThanOrEqual(3);
+    expect(feet.filter((foot) => foot.off > 8), JSON.stringify(feet.map((foot) => foot.off))).toEqual([]);
+    expect(Math.min(...feet.map((foot) => foot.tall)), "each to be seen").toBeGreaterThan(8);
   });
 });

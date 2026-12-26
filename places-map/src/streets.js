@@ -2,7 +2,7 @@
    the page a map unit takes in the view it is for: from far off streets are drawn wider than they are, so that their pattern
    can be read. The same hand paints it from its own file and from the little that the whole forest has of it (sketch.js). */
 import { box, cnv, grown, rnd, trace } from './util.js';
-import { PICTURE, drawn, houseGap, rowGap, rows, treeGap, treeSize, wide } from './stature.js';
+import { PICTURE, closeTree, closeness, drawn, houseGap, rowGap, rows, treeGap, treeSize, wide } from './stature.js';
 import { SLOPE } from './constants.js';
 import { rivers } from './rivers.js';
 
@@ -363,11 +363,11 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   g.beginPath();
   for (let i = 0; i < w.n; i++) {
     if (i % 400 === 399) await some();
-    const gap = w.row[i] ? lined : apart;
+    const [gap, size] = w.row[i] ? [lined, treeSize(lined)] : closeTree(spaced ? 0 : closeness(ppu), apart, treeSize(apart), w.own?.[i]);
     if (w.gap[i] < gap || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
     /* none for a tree that a herd has had cleared away */
-    if (t.keeps && !t.keeps(w.x[i], w.y[i], treeSize(gap))) continue;
-    const r = treeSize(gap) * 0.27;
+    if (t.keeps && !t.keeps(w.x[i], w.y[i], size)) continue;
+    const r = size * 0.27;
     const [x, y] = [w.x[i] + r * 0.42, w.y[i]];
     g.moveTo(x + r, y);
     g.ellipse(x, y, r, r * 0.5, 0.1, 0, 7);
