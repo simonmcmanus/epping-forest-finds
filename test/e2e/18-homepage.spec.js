@@ -357,9 +357,9 @@ test.describe("the marketing homepage", () => {
       else expect(seen.pageLuminance).toBeGreaterThan(0.7);
       expect(seen.low).toEqual([]);
       if (scheme === "dark") expect(seen.fieldEdge).toBeGreaterThanOrEqual(3);
-      // any walk can be picked, and its name is then a heading in its own colour
-      const colours = await page.locator('.walk-tiles [style*="--walk:"], .walk-more [style*="--walk:"]').evaluateAll((all) => [...new Set(all.map((el) => el.style.getPropertyValue("--walk")))]);
-      expect(colours.length).toBeGreaterThan(5);
+      // a walk's name, and the panel that tells of its stop, are in its own colour: each of them, on the panel that can be seen
+      const colours = await page.locator('.walk-way[style*="--walk:"]').evaluateAll((all) => [...new Set(all.map((el) => el.style.getPropertyValue("--walk")))]);
+      expect(colours).toHaveLength(4);
       for (const colour of colours) {
         await page.locator(".walk-way").first().evaluate((el, colour) => el.style.setProperty("--walk", colour), colour);
         expect((await readContrast(page)).low, colour).toEqual([]);

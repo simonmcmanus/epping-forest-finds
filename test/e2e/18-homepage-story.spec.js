@@ -132,7 +132,16 @@ const nextStop = (page) => pilot(page).getByRole("button", { name: "Next stop", 
 const previousStop = (page) => pilot(page).getByRole("button", { name: "Previous stop", exact: true });
 /* The journey is held at this stop, however slow the machine is to press something there. With reduced motion it never goes on */
 async function staysHere(page) {
-  if (await page.evaluate(() => !matchMedia("(prefers-reduced-motion: reduce)").matches)) await stopTurns(page).click();
+  if (await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+  await stopTurns(page).click();
+  /* A card that still slides in is scrolled to by a click on it, which takes the page on to the next stop: so it has come to rest first */
+  let was = "";
+  await expect.poll(async () => {
+    const at = await page.evaluate(() => [...document.querySelectorAll(".stop.here .stop-card")].map((el) => Math.round(el.getBoundingClientRect().top)).join());
+    const still = at === was;
+    was = at;
+    return still;
+  }).toBe(true);
 }
 const TALL = { width: 390, height: 844 };
 
