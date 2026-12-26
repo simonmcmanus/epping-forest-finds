@@ -692,7 +692,8 @@ function navigateInApp(href, direction = "forward") {
   // Following a link is arriving somewhere new: the panel starts at its top, even when the new view is patched into the one
   // that was open (a town's About into its Pubs page keeps the Nearby rail and would otherwise stay part-way down).
   // Back/forward go through the popstate path instead, which restores where the reader was.
-  resetInspectorScrollPosition();
+  // A page that is a frame away (openOnRaisedTown) does it when it comes, not to the list that is there until then.
+  if (!(typeof placesMapTurns === "function" && placesMapTurns())) resetInspectorScrollPosition();
 }
 
 // Applies the route named in the URL at load time. Unlike applyRouteFromUrl this leaves an
@@ -1115,38 +1116,63 @@ function showRoutedSelection(route, item) {
   // selection from an anchored Nearby view makes the 3D/heading-up camera jump to the GPS fix
   // before the selection's own camera animation can take over.
   state.selectionCluster = null;
-  startCameraOriginTransition();
+  startCameraOriginTransition({ type: route.type, item });
   state.nearbyAnchor = null;
   state.selected = { type: route.type, item };
-  route.show(item);
-  // The direction arrow for the new selection: it spins while a first fix is still out.
-  updateCompassOverlay();
+  const panel = () => {
+    route.show(item);
+    // The direction arrow for the new selection: it spins while a first fix is still out.
+    updateCompassOverlay();
+  };
+  const camera = () => {
+    if (state.userLocation) {
+      // The same choice zoomToSelection makes: while heading-up navigation is on, the camera frames the
+      // place the way the heading-up follow will keep it. The flat fit used here before landed about
+      // twice as far in, so the next compass or GPS update pulled the camera back out after the move.
+      if (selectedNavigationHeadingUpActive()) {
+        animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS, { assumeInspectorOpen: true, deliberate: true });
+      } else {
+        ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, deliberate: true });
+      }
+    } else if (item.point) {
+      // A deep-linked selection can arrive before a location fix exists. The inspector has already
+      // been opened above, so the first fit must use the map area that remains visible beside/above
+      // that panel; fitting against the full canvas leaves the destination underneath it until a
+      // later resize or camera correction happens.
+      fitToPoints([item.point], false, { animate: true, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
+    }
+  };
+  // On a raised town of the 3D Places map its camera goes first (js/places-map.js).
+  if (openOnRaisedTown(panel, camera)) return;
+  panel();
   // Deep-linked selections behave like a map-tap selection: the inspector opens expanded
   // immediately on both mobile and desktop (spec.md "Inspector modes"). Force it open (not
   // just skip minimizing) so arriving at a new linked location while the inspector was
   // already minimized doesn't stay collapsed.
   springInspectorBack({ reframe: false });
   startCompassNavigation();
-  if (state.userLocation) {
-    // The same choice zoomToSelection makes: while heading-up navigation is on, the camera frames the
-    // place the way the heading-up follow will keep it. The flat fit used here before landed about
-    // twice as far in, so the next compass or GPS update pulled the camera back out after the move.
-    if (selectedNavigationHeadingUpActive()) {
-      animateToHeadingUpNavigationViewport(HEADING_UP_NAV_ANIMATION_MS, { assumeInspectorOpen: true, deliberate: true });
-    } else {
-      ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, deliberate: true });
-    }
-  } else if (item.point) {
-    // A deep-linked selection can arrive before a location fix exists. The inspector has already
-    // been opened above, so the first fit must use the map area that remains visible beside/above
-    // that panel; fitting against the full canvas leaves the destination underneath it until a
-    // later resize or camera correction happens.
-    fitToPoints([item.point], false, { animate: true, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
-  }
+  camera();
   // Hold the selection's map state until this camera move lands, as zoomToSelection does. Without it
   // the renderer hid the Nearby pins and ring for the whole move, so a #tree= link blanked the map.
   holdSelectionMapUntilCameraSettles();
   requestDraw();
+}
+
+// What the reader has just picked, where it stands on the raised town of the 3D Places map: that map's camera starts for it at once, and
+// the panel and the 2D map underneath follow a frame later, with the way it came (`panel` slides in by that). False anywhere else.
+function openOnRaisedTown(panel, camera) {
+  if (typeof placesMapGoes !== "function") return false;
+  const direction = routeNavDirection;
+  const applying = routeApplyDepth;
+  const asRouted = (run) => () => {
+    const outer = [routeNavDirection, routeApplyDepth];
+    [routeNavDirection, routeApplyDepth] = [direction, applying];
+    try { run(); } finally { [routeNavDirection, routeApplyDepth] = outer; }
+  };
+  if (!placesMapGoes(asRouted(panel), asRouted(() => { camera(); requestDraw(); }), refreshSelectedDetailForNearbyData)) return false;
+  // In the tap itself: a phone may have to ask for its compass.
+  startCompassNavigation();
+  return true;
 }
 
 // --- Router ---------------------------------------------------------------------------

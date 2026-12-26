@@ -96,6 +96,8 @@ const placesMap3d = {
   lifts: false,
   // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
   aside: "",
+  // What the page of a place still takes once the camera is on its way to it (placesMapGoes): { item, pieces, drawn }.
+  rest: null,
   // Pointers down anywhere on the page.
   fingers: new Set(),
   // The still pictures of towns that have been fetched ahead, by their address.
@@ -192,10 +194,12 @@ function placesMapAsOpen(run) {
 // A place's page, or a tree's, keeps the raised town it was opened from, if it is on that town's land. What the 3D map shows now says
 // where it was opened from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
 const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree"]);
-function placesMapPlace() {
+// The longest that a page waits for the frame before it (placesMapGoes).
+const PLACES_MAP_PIECE_MS = 120;
+function placesMapPlace(picked = state.selected) {
   const { mode } = placesMap3d;
-  if (!placesMapTown(mode) || !PLACES_MAP_VISITS.has(state.selected?.type) || secondaryScreenActive()) return null;
-  const { type, item } = state.selected;
+  if (!placesMapTown(mode) || !PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive()) return null;
+  const { type, item } = picked;
   const town = loadedTownBySlug(placesMapSlug(mode));
   if (!town || !item || !item.point || !pointInTown(town, item.longitude, item.latitude)) return null;
   const { toKey } = SELECTION_ROUTES.find((route) => route.type === type);
@@ -211,6 +215,51 @@ function placesMapFlat() { return !tiltActive() && !navigationMapRotationDegrees
 function placesMapDetail() {
   if (secondaryScreenActive()) return false;
   return state.selected ? true : Boolean(state.townSlug || townCategoryRoute(window.location.pathname)) && !state.townChoosing;
+}
+
+// A place opened on the raised town: its camera is on its way with the next frame. What its page takes comes after that, a piece between one
+// frame and the next: the panel, then the 2D map's own camera under the 3D one, then what lies further down the page (js/inspector.js). False
+// anywhere else, where all of it is done at once.
+function placesMapGoes(...pieces) {
+  const s = placesMap3d;
+  s.rest = null;
+  if (!s.map || document.visibilityState === "hidden" || !placesMapPlace()) return false;
+  const rest = s.rest = { item: state.selected.item, pieces, drawn: false };
+  // The camera clears the sheet as it is going to stand.
+  springInspectorBack({ reframe: false });
+  holdSelectionMapUntilCameraSettles();
+  placesMapSync();
+  placesMapNext(rest);
+  return true;
+}
+function placesMapNext(rest) {
+  let due = 0;
+  const go = () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(due);
+    if (placesMap3d.rest !== rest) return;
+    placesMapPiece(rest);
+    if (rest.pieces.length) placesMapNext(rest);
+  };
+  // Behind a frame, or without one if none is drawn.
+  const frame = requestAnimationFrame(() => { clearTimeout(due); due = setTimeout(go, 0); });
+  due = setTimeout(go, PLACES_MAP_PIECE_MS);
+}
+function placesMapPiece(rest) {
+  const s = placesMap3d;
+  const piece = rest.pieces.shift();
+  rest.drawn = true;
+  rest.busy = true;
+  // Something else may have been opened since.
+  try { if (state.selected && state.selected.item === rest.item) piece(); else rest.pieces = []; } finally { rest.busy = false; }
+  if (!rest.pieces.length && s.rest === rest) s.rest = null;
+}
+// Whether the page that is coming is not on the panel yet.
+function placesMapTurns() { const { rest } = placesMap3d; return Boolean(rest) && !rest.drawn; }
+// What is left of it is done before another screen is drawn over it.
+function placesMapSettle() {
+  const { rest } = placesMap3d;
+  while (rest && !rest.busy && placesMap3d.rest === rest) placesMapPiece(rest);
 }
 
 function placesMapSchedule() {

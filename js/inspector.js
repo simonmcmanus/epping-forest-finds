@@ -172,26 +172,20 @@ function handleMapClick(event) {
   // rather than lingering for whenever Nearby is next shown.
   springInspectorBack({ reframe: false });
   // Before state.selected changes below -- see startCameraOriginTransition (js/app.js).
-  startCameraOriginTransition();
+  startCameraOriginTransition(hit);
   state.nearbyAnchor = null;
   if (hit.type === "tree") {
     state.selected = { type: "tree", item: hit.item };
     syncHashFromSelection();
-    showTreeDetails(hit.item, distanceFromUser(hit.item), "Tree record");
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked(() => showTreeDetails(hit.item, distanceFromUser(hit.item), "Tree record"));
   } else if (hit.type === "addedtree") {
     state.selected = { type: "addedtree", item: hit.item };
     syncHashFromSelection();
-    showAddedTreeDetails(hit.item);
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked(() => showAddedTreeDetails(hit.item));
   } else if (hit.type === "town-tree") {
     state.selected = { type: "town-tree", item: hit.item };
     syncHashFromSelection();
-    showTownTreeDetails(hit.item, distanceFromUser(hit.item));
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked(() => showTownTreeDetails(hit.item, distanceFromUser(hit.item)));
   } else if (hit.type === "cow") {
     state.selected = { type: "cow", item: hit.item };
     syncHashFromSelection();
@@ -201,9 +195,7 @@ function handleMapClick(event) {
   } else if (hit.type === "landmark") {
     state.selected = { type: "landmark", item: hit.item };
     syncHashFromSelection();
-    showLandmarkDetails(hit.item, distanceFromUser(hit.item));
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked(() => showLandmarkDetails(hit.item, distanceFromUser(hit.item)));
   } else if (hit.type === "water") {
     state.selected = { type: "water", item: hit.item };
     syncHashFromSelection();
@@ -734,7 +726,7 @@ function showTreeDetails(tree, distance, label) {
   const verified = communityVerifiedSlotsHtml(tree);
   const topRow = `<div class="detail-top-row">${distancePill}<span class="detail-top-actions">${verified.pointer}${verified.chip}${mapsLink}${shareLocationHtml()}</span></div>`;
   const namedTreeHtml = namedTreeDetailsHtml(tree);
-  const nearbySectionHtml = nearbySectionsHtml({ latitude: tree.latitude, longitude: tree.longitude, name: tree.commonName || null, subfilterKey: "trees" });
+  const nearbySectionHtml = nearbySectionsSoonHtml({ latitude: tree.latitude, longitude: tree.longitude, name: tree.commonName || null, subfilterKey: "trees" });
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
   const namedTreeSources = namedTreeSourcesHtml(tree);
   // Read the tree first; community checks follow the record and stay in the same host as
@@ -852,7 +844,7 @@ function showLandmarkDetails(place, distance) {
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
   // Every location with coordinates gets the same Nearest and Related sections (nearbySectionsHtml),
   // keyed to whichever category the place belongs to for its Related links.
-  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), pagePath: placePagePath(place) });
+  const relatedLinksHtml = nearbySectionsSoonHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), pagePath: placePagePath(place) });
   // The check form belongs to the same top-of-detail stack as the community status, so a
   // submission can visibly transition into that status instead of leaving a second summary at
   // the bottom of the location details.
@@ -3037,6 +3029,7 @@ function townBackLabel() {
 
 // Cancels any in-flight slide and clones the outgoing screen as the ghost for the next transition. Called before the DOM changes.
 function captureScreenSnapshot() {
+  if (typeof placesMapSettle === "function") placesMapSettle();
   if (_transitionAnimation) {
     _transitionAnimation.cancel();
     endScreenSlide();
@@ -3214,9 +3207,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "tree", item: tree };
     syncHashFromSelection();
-    showTreeDetails(tree, metres, "Nearest tree");
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked(() => showTreeDetails(tree, metres, "Nearest tree"));
     trackSelectionClick("tree", tree, "overview");
     requestDraw();
     return;
@@ -3228,9 +3219,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "town-tree", item: tree };
     syncHashFromSelection();
-    showTownTreeDetails(tree, distanceFromUser(tree));
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked(() => showTownTreeDetails(tree, distanceFromUser(tree)));
     requestDraw();
     return;
   }
@@ -3242,9 +3231,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "landmark", item: place };
     syncHashFromSelection();
-    showLandmarkDetails(place, metres);
-    startCompassNavigation();
-    zoomToSelection();
+    showPicked(() => showLandmarkDetails(place, metres));
     trackSelectionClick("landmark", place, "overview");
     requestDraw();
     return;
@@ -3332,6 +3319,22 @@ function holdSelectionMapUntilCameraSettles() {
   requestAnimationFrame(settleMapTransition);
 }
 
+function frameSelection() {
+  if (typeof animateToHeadingUpNavigationViewport === "function" && selectedNavigationHeadingUpActive()) {
+    animateToHeadingUpNavigationViewport(500, { deliberate: true, assumeInspectorOpen: true });
+  } else {
+    ensureUserAndSelectionVisible({ animate: true, force: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: true });
+  }
+}
+
+// Draws the page of what has just been picked from the map or a list, and moves the camera to it.
+function showPicked(show) {
+  if (typeof openOnRaisedTown === "function" && openOnRaisedTown(() => { show(); updateCompassOverlay(); }, frameSelection)) return;
+  show();
+  startCompassNavigation();
+  zoomToSelection();
+}
+
 function zoomToSelection() {
   holdSelectionMapUntilCameraSettles();
   const startCamera = () => {
@@ -3342,11 +3345,7 @@ function zoomToSelection() {
       state.cameraOriginTransition.startedAt = performance.now();
       state.cameraOriginTransition.held = true;
     }
-    if (typeof animateToHeadingUpNavigationViewport === "function" && selectedNavigationHeadingUpActive()) {
-      animateToHeadingUpNavigationViewport(500, { deliberate: true, assumeInspectorOpen: true });
-    } else {
-      ensureUserAndSelectionVisible({ animate: true, force: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: true });
-    }
+    frameSelection();
   };
   const doZoom = () => {
     const delay = typeof selectionOutgoingRevealDurationMs === "function"
@@ -3550,7 +3549,7 @@ function countNearbyEntries(filterKeys, latitude, longitude) {
       for (const { item, metres } of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity)) if (metres <= limit) within.add(item);
     } else {
       places ||= state.landmarks.filter(near);
-      for (const place of places) if (matchesPlaceFilter(place, key)) within.add(place);
+      for (const place of places) if (!within.has(place) && matchesPlaceFilter(place, key)) within.add(place);
     }
   }
   return { within: within.size };
@@ -3603,6 +3602,12 @@ function nearbyPlacesSectionHtml(latitude, longitude, pagePath) {
     })
     .join("");
   return `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${cards}</ul>`;
+}
+
+// The same for a page with a slot for them (data-live-nearby): while the camera of the raised town is on its way to the place they
+// are left for the piece of work after the panel's own (openOnRaisedTown, js/router.js), which fills the slot.
+function nearbySectionsSoonHtml(options) {
+  return typeof placesMap3d === "object" && placesMap3d.rest ? "" : nearbySectionsHtml(options);
 }
 
 function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = null, pagePath = null }) {

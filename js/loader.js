@@ -1126,6 +1126,9 @@ function loadBuildingsIfNeeded() {
       // A route that crossed a house now reads differently, so the walk chip is refreshed with the line.
       if (typeof updateSelectedDetailFields === "function") updateSelectedDetailFields();
       requestDraw();
+      // Where each of them is, before the first route asks (js/renderer.js).
+      const { buildingFeatures } = state;
+      if (typeof requestIdleCallback === "function" && typeof buildingBoxes === "function") requestIdleCallback(() => buildingBoxes(buildingFeatures), { timeout: 5000 });
     })
     .catch(() => {
       state.buildingsLoading = false;

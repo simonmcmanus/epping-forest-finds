@@ -1936,6 +1936,7 @@ function hideFarFromForestNotice() {
 
 function getMinDistanceToForest(userLat, userLon, forestLayer) {
   let minDistance = Infinity;
+  const so = { metres: Infinity, flat: Infinity };
   
   for (const feature of forestLayer.data.features) {
     const geometry = feature.geometry;
@@ -1949,8 +1950,7 @@ function getMinDistanceToForest(userLat, userLon, forestLayer) {
       // Check exterior ring
       if (polygon.length > 0) {
         const ring = polygon[0];
-        const distance = getMinDistanceToRing(userLat, userLon, ring);
-        minDistance = Math.min(minDistance, distance);
+        minDistance = getMinDistanceToRing(userLat, userLon, ring, so);
       }
     }
   }
@@ -1958,27 +1958,30 @@ function getMinDistanceToForest(userLat, userLon, forestLayer) {
   return minDistance;
 }
 
-function getMinDistanceToRing(userLat, userLon, ring) {
-  let minDistance = Infinity;
-  
-  // Check distance to each segment of the ring
-  for (let i = 0; i < ring.length - 1; i++) {
-    const [lon1, lat1] = ring[i];
-    const [lon2, lat2] = ring[i + 1];
-    
-    const distance = distanceToLineSegment(userLat, userLon, lat1, lon1, lat2, lon2);
-    minDistance = Math.min(minDistance, distance);
+// On a sheet as flat as the ground near the reader, a distance comes out within a few per cent of the real one: only the parts of the outline that
+// come this much nearer to being the nearest are measured in full. Every other one of its thousands costs next to nothing.
+const RING_SURELY_FURTHER = 1.1;
+// `so`: the nearest of the rings before this one, in metres and squared on that sheet.
+function getMinDistanceToRing(userLat, userLon, ring, so = { metres: Infinity, flat: Infinity }) {
+  const squash = Math.cos(userLat * Math.PI / 180);
+  const far = RING_SURELY_FURTHER * RING_SURELY_FURTHER;
+  const last = ring.length - 1;
+  // From the last point to the first, too, which closes the ring.
+  for (let i = 0; i <= last; i += 1) {
+    const from = ring[i], to = ring[i === last ? 0 : i + 1];
+    const lon1 = from[0], lat1 = from[1];
+    const dx = to[0] - lon1, dy = to[1] - lat1;
+    const long = dx * dx + dy * dy;
+    // The point that distanceToLineSegment takes.
+    const t = long ? Math.max(0, Math.min(1, ((userLon - lon1) * dx + (userLat - lat1) * dy) / long)) : 0;
+    const wide = (lon1 + t * dx - userLon) * squash;
+    const high = lat1 + t * dy - userLat;
+    const flat = wide * wide + high * high;
+    if (flat > so.flat * far) continue;
+    so.flat = Math.min(so.flat, flat);
+    so.metres = Math.min(so.metres, distanceToLineSegment(userLat, userLon, lat1, lon1, to[1], to[0]));
   }
-  
-  // Also check distance to first and last point to close the ring
-  if (ring.length > 0) {
-    const [lon1, lat1] = ring[0];
-    const [lon2, lat2] = ring[ring.length - 1];
-    const distance = distanceToLineSegment(userLat, userLon, lat1, lon1, lat2, lon2);
-    minDistance = Math.min(minDistance, distance);
-  }
-  
-  return minDistance;
+  return so.metres;
 }
 
 function visibleCanvasRect() {
@@ -8402,7 +8405,8 @@ function cameraOriginPoint(useFinalBrowseState = false) {
 // through its own body. Call this before state.selected changes (and before any other state
 // that feeds selectedNavigationHeadingUpActive()/nearbyOrigin() does), mirroring how
 // startNearbyOriginTransition is called before state.nearbyAnchor changes.
-function startCameraOriginTransition() {
+// `picked`: what is about to be selected, where that is known already.
+function startCameraOriginTransition(picked = null) {
   // Keep a render-only snapshot of the set that is leaving. Hit testing still switches to the
   // destination lookup immediately, but the old pins can now fade out in order instead of
   // disappearing as one opaque slab and leaving a blank map under the camera move.
@@ -8415,9 +8419,10 @@ function startCameraOriginTransition() {
   // A pick from an expanded group leaves outgoingIconLookup null (the !state.selectionCluster guard below), so
   // there is no outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
   // pick sets the record just before state.selected changes, so the validated reader cannot see it yet.
-  // Nor do the pins of the raised 3D town leave on the 2D map: they go with it (js/places-map.js).
+  // Nor do the pins of the raised 3D town leave on the 2D map: they go with it (js/places-map.js). A place on that town leaves it raised,
+  // over the 2D map and all of its pins.
   state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHidden
-    && !state.selectionCluster && !(typeof placesMapPinned === "function" && placesMapPinned())
+    && !state.selectionCluster && !(typeof placesMapPinned === "function" && (placesMapPinned() || placesMapPlace(picked)))
     && typeof activeIconLookup === "function"
     ? activeIconLookup()
     : null;
@@ -11414,6 +11419,8 @@ function paintArrivalLine() {
 
 // `snap` writes the final angle, skipping the tilted arrow's smoothing.
 function updateCompassOverlay({ snap = false } = {}) {
+  // The title is still that of the page before: the arrow comes with the new one (placesMapGoes, js/places-map.js).
+  if (typeof placesMapTurns === "function" && placesMapTurns()) return;
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;

@@ -3502,19 +3502,22 @@ function buildingBoxes(buildings) {
   const kept = _buildingBoxes.get(buildings);
   if (kept && kept.length === buildings.length * 4) return kept;
   const boxes = new Float64Array(buildings.length * 4);
-  const read = (part, box) => {
-    if (Array.isArray(part[0])) { for (const one of part) read(one, box); return; }
-    const [lon, lat] = part;
-    if (lon < box[0]) box[0] = lon;
-    if (lon > box[1]) box[1] = lon;
-    if (lat < box[2]) box[2] = lat;
-    if (lat > box[3]) box[3] = lat;
-  };
-  buildings.forEach(({ geometry }, i) => {
-    const box = [Infinity, -Infinity, Infinity, -Infinity];
-    if (geometry && Array.isArray(geometry.coordinates)) read(geometry.coordinates, box);
-    boxes.set(box, i * 4);
-  });
+  for (let i = 0; i < buildings.length; i += 1) {
+    let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+    for (const [outline] of polygonRingsFromGeometry(buildings[i].geometry)) {
+      for (const at of outline || []) {
+        const lon = at[0], lat = at[1];
+        if (lon < west) west = lon;
+        if (lon > east) east = lon;
+        if (lat < south) south = lat;
+        if (lat > north) north = lat;
+      }
+    }
+    boxes[i * 4] = west;
+    boxes[i * 4 + 1] = east;
+    boxes[i * 4 + 2] = south;
+    boxes[i * 4 + 3] = north;
+  }
   _buildingBoxes.set(buildings, boxes);
   return boxes;
 }
