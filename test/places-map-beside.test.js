@@ -19,22 +19,22 @@ const DISTANCES = [["the forest", 0], ["the way to a town", 0.5], ["a town", 1],
 let loaded = null;
 async function map() {
   loaded ||= (async () => {
-    const [beside, stature, { buildWorld }, { smooth }] = await Promise.all(["beside.js", "stature.js", "world.js", "util.js"].map(engine));
+    const [beside, stature, { buildWorld }, spots] = await Promise.all(["beside.js", "stature.js", "world.js", "spots.js"].map(engine));
     const W = buildWorld();
     for (const mark of W.marks) {
       const { width, height } = webpSize(fs.readFileSync(path.join(__dirname, `../data/places-map/${mark.id}.webp`)));
       Object.assign(mark, { W: (mark.H * width) / height, rails: beside.sides(W, mark.p, mark.stand) });
     }
-    return { W, beside, stature, smooth };
+    return { W, beside, stature, spots };
   })();
   return loaded;
 }
 
 // Where a building stands from this far off and which way its foot lies, as the map has it, and what its line and trains are there.
-async function stood(mark, [far, town, rails], step, yaw = REST) {
-  const { beside, stature, smooth } = await map();
+async function stood(mark, [far, town, rails], step, yaw = REST, side = undefined) {
+  const { beside, stature, spots } = await map();
   const near = step <= 1 ? far * (town / far) ** step : town * step;
-  const home = step >= 1 ? 1 : smooth(1.15, 1.9, near / far);
+  const home = side ?? (step >= 1 ? 1 : spots.turn(undefined, near / far, spots.TURNS));
   const at = [0, 1].map((i) => mark.stand[i] + (mark.p[i] - mark.stand[i]) * home);
   const own = mark.along && mark.rails.near.find((line) => line.n === mark.along);
   const turn = own ? beside.turned(own.heading, yaw) : 0;
@@ -79,6 +79,22 @@ test("no train runs into a painted building, in any town and from any distance",
     }
   }
   assert.ok(near > 100, "there are buildings beside the railway to look at");
+});
+
+test("no train runs into a building on either of its places as it goes from one to the other", async () => {
+  const all = await map();
+  for (const [screen, view] of Object.entries(SCREENS)) {
+    // From where the way out has it back in its clearing to where the way in has it on its real place.
+    for (const times of all.spots.TURNS) {
+      const step = Math.log(times) / Math.log(view[1] / view[0]);
+      for (const mark of all.W.marks) {
+        for (const side of [0, 1]) {
+          const { q, foot, half, slim, big } = await stood(mark, view, step, REST, side);
+          assert.ok(gap(all, q, foot, half) - 0.6 * slim - 0.57 * big > 0.5 * big, `${mark.id} on a ${screen}, ${times} times nearer, ${side ? "on its real place" : "in its clearing"}`);
+        }
+      }
+    }
+  }
 });
 
 test("a building that is clear of the railway stands where it did, and the others move no further than they have to", async () => {
