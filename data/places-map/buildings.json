@@ -1,6 +1,7 @@
 {
   "howTo": [
     "Change the numbers, commit, and reload the preview. No rebuild is needed.",
+    "The still picture shown while the map loads keeps the old look until someone runs npm run picture:places-map. You do not need to.",
     "scale: how large the building is drawn. 1 is as it is, 1.2 is a fifth larger, 0.8 a fifth smaller.",
     "eastMetres and northMetres: how far it is moved, in metres. Negative numbers move it west or south.",
     "At the map's starting view, down the screen is south-south-west (a little west of south) and right is east-south-east.",

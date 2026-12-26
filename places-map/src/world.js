@@ -2,6 +2,7 @@
 import LAYOUT from 'places-map:layout';
 import FOREST from 'places-map:forest';
 import { sketches } from './sketch.js';
+import { without } from './plan.js';
 import WATER from '../data/water.json';
 import RIVERS from '../data/rivers.json';
 import PANES from '../data/panes.json';
@@ -23,7 +24,10 @@ export function buildWorld() {
     const poly = points(t.poly);
     /* `reach`: how far its land goes from its middle */
     let sketch;
-    return { slug: t.slug, name: t.name, i, get sketch() { return (sketch ||= plans[i]()); }, poly, box: box(poly), c: t.c, reach: Math.max(...poly.map((p) => Math.hypot(p[0] - t.c[0], p[1] - t.c[1]))) };
+    return { slug: t.slug, name: t.name, i, get sketch() {
+      /* `before`: a landmark has been moved, and the trees before it go (buildings.js) */
+      return (sketch ||= this.before ? without(plans[i](), this.before) : plans[i]());
+    }, poly, box: box(poly), c: t.c, reach: Math.max(...poly.map((p) => Math.hypot(p[0] - t.c[0], p[1] - t.c[1]))) };
   });
   /* The town on the other side of each stretch of an outline, from one point to the next (`beside`), or -1 where the land ends. Two that share a
      border have the same points along it (borders.js) */
