@@ -345,7 +345,7 @@ never into the page below. A stop stays for as long as the table says, the tagge
 tree until its coin is paid and 3 seconds more, and the filters 10 seconds. A card
 with more words has longer: a quarter of a second for each word, and 1.5 seconds
 (`time()` in `story.js`). What the map does in its own time is waited for by 4
-seconds more at most. It holds (`holds()`) while it is paused; with reduced motion,
+seconds more at most, or by half of its turn for a longer walk. It holds (`holds()`) while it is paused; with reduced motion,
 always; in a hidden tab; while the pointer moves over the card and for 4 seconds
 after; while the keyboard is on the card; once a tile, a walk or a town in the
 filters is picked, until it is put away, “Play” is pressed or the reader goes on;

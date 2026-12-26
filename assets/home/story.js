@@ -1048,7 +1048,8 @@
   }
   /* what the map does in its own time has been done, or has been waited for long enough */
   function seenAll(s) {
-    if (late > 4000) return true;
+    /* a phone that draws slowly takes longer over a walk, and more so over a long one */
+    if (late > Math.max(4000, beats[step] === walkBeat ? s.ms / 2 : 0)) return true;
     if (beats[step] === walkBeat || strolling()) return whole || walks?.[drawn]?.shown === false;
     return done === 1 && (s === STOPS.tag ? $(".check", tagCard).matches(".won") : s !== STOPS.loughton || !handed);
   }
