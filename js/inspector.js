@@ -719,7 +719,7 @@ function showTreeDetails(tree, distance, label) {
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
   const treeVisitEntry = visitLogEnabled() ? readVisitLog()[treeVisitKey(tree)] : null;
-  const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt) : "";
+  const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt, { extraHtml: visitEarnLineHtml({ type: "tree", item: tree }) }) : "";
   const visitLogHtml = `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${treeVisitStamp ? treeVisitEntry.count : 0}"${treeVisitStamp ? "" : " hidden"}>${treeVisitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
   transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treePhotosHtml === "function" ? treePhotosHtml(tree) : ""}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, redrawOfShownTree ? null : routeScreenDirection());
@@ -859,19 +859,24 @@ function showLandmarkDetails(place, distance) {
   }
 }
 
+// The coin line under the visit stamp (js/community.js): a tree only, as verifying a place earns nothing.
+function visitEarnLineHtml(selected) {
+  return selected && selected.type === "tree" && typeof communityVisitEarnHtml === "function" ? communityVisitEarnHtml(selected.item) : "";
+}
+
 // The passport stamp on a place's screen (js/visit-log.js, "Visit stamp" in /design-system/). Hidden with no visits or with tracking
 // off. Opening a place only shows it; a visit recorded while the place is open plays the arrival (the count rolls up, a
-// "Welcome back" line stays) and gives one light haptic at the landing.
+// "Welcome back" line stays). Returns true when that arrival gives the light haptic itself, as the stamp lands.
 function refreshVisitLogLine() {
   const field = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="visit-log"]');
   const visitKey = field ? visitKeyForSelected(state.selected) : "";
-  if (!visitKey) return;
+  if (!visitKey) return false;
   const entry = visitLogEnabled() ? readVisitLog()[visitKey] : null;
   const count = entry ? entry.count : 0;
   const shown = field.hidden ? 0 : Number(field.dataset.visitCount) || 0;
-  if (count === shown) return;
+  if (count === shown) return false;
   const arrival = count > shown;
-  field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival });
+  field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival, extraHtml: visitEarnLineHtml(state.selected) });
   field.dataset.visitCount = String(count);
   field.hidden = !count;
   // One announcement, from a live region that is never replaced: its text is set after the frame it was in, so screen readers see a change.
@@ -880,7 +885,7 @@ function refreshVisitLogLine() {
     announce.textContent = "";
     if (arrival) requestAnimationFrame(() => { if (announce.isConnected) announce.textContent = visitWelcomeText(count); });
   }
-  if (!arrival) return;
+  if (!arrival) return false;
   // On the fix that also arrives, the stamp waits for the map pin's celebration (js/arrival.js). syncArrival is safe to repeat.
   if (typeof syncArrival === "function") syncArrival();
   const delay = typeof arrivalStampDelayMs === "function" ? arrivalStampDelayMs(state.selected.item) : 0;
@@ -889,13 +894,16 @@ function refreshVisitLogLine() {
     wrap.style.setProperty("--visit-delay", `${delay}ms`);
     wrap.classList.add("is-following");
   }
-  // The haptic lands with the stamp (58% through the slam animation). Nothing visibly lands under reduced motion, so no haptic then.
+  // The haptic lands with the stamp (58% through the slam animation). With nothing animating (reduced motion) the caller ticks
+  // at once: a tick is not motion (js/haptics.js).
   const ring = field.querySelector(".visit-stamp-ring");
   const style = ring && getComputedStyle(ring);
-  if (!style || style.animationName === "none") return;
+  if (!style || style.animationName === "none") return false;
   const duration = parseFloat(style.animationDuration) * (/ms$/.test(style.animationDuration) ? 1 : 1000);
-  if (!(duration > 0)) return;
-  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, delay + duration * 0.58);
+  if (!(duration > 0)) return false;
+  // The visit is recorded whether or not the screen is still open when the stamp would land, so the tick still plays.
+  setTimeout(() => { if (typeof appHaptic === "function") appHaptic("select"); }, delay + duration * 0.58);
+  return true;
 }
 
 function ledgerMentionHtml(place) {

@@ -1781,6 +1781,18 @@ function communityHighValueChanged() {
   if (typeof requestDraw === "function") requestDraw();
 }
 
+// Under a tree's visit stamp: one line while verifying it can still earn this walker a coin, which is while Community is on
+// and this device has no report on the tree (the check card promises points on the same terms). A place earns nothing
+// for verifying, so it never gets one. Kept in step by communityRefreshStatusSlots.
+function communityCanEarnVerifyCoin(target, local) {
+  return Boolean(target) && communityEnabled() && !(local || communityReadLocal())[target];
+}
+function communityVisitEarnHtml(tree) {
+  const target = communityTreeTarget(tree);
+  if (!target) return "";
+  return `<span class="visit-stamp-note visit-stamp-earn" data-earn-target="${escapeHtml(target)}"${communityCanEarnVerifyCoin(target) ? "" : " hidden"}>Verify this to earn a ${POINTS_CURRENCY.singular}.</span>`;
+}
+
 // "verified", "reported" (any other status: the same split as the clue's positive and problem variants) or "".
 function communityNearestRowState(target, localReports) {
   if (!target || !communityEnabled()) return "";
@@ -1806,6 +1818,9 @@ function communityRefreshStatusSlots() {
   // Whatever just changed (the overlay, a report, the gate, the account), the high-value answers are redone.
   communityHighValueChanged();
   const slotLocal = communityReadLocal();
+  communityLiveAll(".visit-stamp-earn").forEach((line) => {
+    line.hidden = !communityCanEarnVerifyCoin(line.dataset.earnTarget, slotLocal);
+  });
   communityLiveAll(".nearest-community-slot").forEach((slot) => {
     const place = { latitude: slot.dataset.communityClueLat, longitude: slot.dataset.communityClueLon };
     const here = slot.dataset.communityClueReported === "1";
