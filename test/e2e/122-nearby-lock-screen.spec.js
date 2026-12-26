@@ -680,12 +680,12 @@ test.describe("a picked place on the iPhone lock screen", () => {
 
   test("someone never asked is asked when they open a place, and yes shows it", async ({ page }) => {
     await openNearby(page);
-    await openOnTree(page);
+    const key = await openOnTree(page);
     await expect(destinationSheet(page)).toContainText("See how far it is to the place you picked, and what is near you, while your phone is locked. After you leave the place it shows what is near you; turn this off in Settings.");
     await expect(destinationSheet(page)).toContainText("Location stays on for up to 3 hours. The card sends it only when you verify a tree.");
     expect(await calls(page, "setDestination")).toEqual([]);
     await destinationSheet(page).getByRole("button", { name: "Show on lock screen" }).click();
-    await expect.poll(async () => (await calls(page, "setDestination")).length).toBe(1);
+    await expect.poll(async () => (await lastDestination(page))?.path).toBe(`/nearby#tree=${key}`);
     expect((await calls(page, "startNearby")).length).toBe(1);
   });
 
