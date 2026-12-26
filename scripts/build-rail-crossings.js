@@ -121,8 +121,9 @@ async function crossings(folder) {
   }
   // one bridge for one road: of the places that claim the same one, the nearest to it
   const kept = [];
-  for (const c of [...found].sort((a, b) => a.d - b.d)) {
-    if (c.how === "over" && kept.some((o) => o.how === "over" && o.kind === c.kind && o.name === c.name && away(o.q, c.q) < 1.6)) continue;
+  for (const c of [...found].sort((a, b) => a.kind - b.kind || a.d - b.d)) {
+    // a lane of the same name beside it is the same bridge too
+    if (c.how === "over" && kept.some((o) => o.how === "over" && (o.kind === c.kind || (c.name && c.kind >= 4)) && o.name === c.name && away(o.q, c.q) < 1.6)) continue;
     kept.push(c);
   }
   return found.filter((c) => kept.includes(c)).map((c) => (c.how === "over" ? { ...c, way: roadThrough(waysOf(c.town), c), grass: grassBy(waysOf(c.town), c, routes), built: housesBy(waysOf(c.town).houses, roadThrough(waysOf(c.town), c), c) > BUILT ? 1 : 0 } : c));

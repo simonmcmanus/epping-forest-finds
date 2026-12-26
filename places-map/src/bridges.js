@@ -16,10 +16,12 @@ import { PICTURE, wide } from './stature.js';
    its hump is only as high as lets a train through */
 const HALF = 1.6,
   RAMP = 8.4,
+  /* where it is built up beside the road: short, about as long as a bridge needs to be */
+  SHORT = 3.6,
   ROOF = 1.66,
   TRAIN = 0.87,
   THICK = 0.1,
-  /* how far out a bank reaches for its height */
+  /* how far out a bank reaches for its height, and never more than half the road's width */
   SPREAD = 0.4;
 const BRICK = '#9d6248',
   SHADED = '#7d4d3a',
@@ -80,13 +82,16 @@ export function along(c) {
   return made;
 }
 
+/* half the road's width as it is painted (streets.js): its width and its edge */
+const halfRoad = (kind, ppu) => (wide(Math.min(kind, 5), Math.max(PICTURE, ppu)) + Math.max(0.018, 1.1 / Math.max(PICTURE, ppu))) / 2;
+
 /* A road's hump, with the line as wide as `slim` and a train as large as `big`: a raised cosine to each side, so that there is
    no corner in it anywhere. `h(a)` is the road on it and `low(a)` its underside over the line */
 export function hump(c, slim, big, up = 1) {
   const span = HALF * c.slant * slim;
-  /* a small street's ramps are shorter, and so are those where it is built up: the road does not allow more there */
-  const ramp = (c.kind >= 4 ? RAMP * 0.5 : c.built ? RAMP * 0.6 : RAMP) * slim;
-  const ends = along(c).ends.map((far) => clamp(far, span + (c.kind < 4 ? 0.6 * RAMP * slim : 0.6 * ramp), span + ramp));
+  /* a small street's ramps are shorter, and all are short where it is built up: the houses beside the road stay */
+  const ramp = (c.built ? SHORT : c.kind >= 4 ? RAMP * 0.5 : RAMP) * slim;
+  const ends = along(c).ends.map((far) => clamp(far, span + 0.6 * ramp, span + ramp));
   const short = Math.cos((Math.PI * TRAIN * span) / (2 * Math.min(...ends))) ** 2;
   const high = ((BED + (ROOF + THICK + 0.02) * big) / short) * up;
   const h = (a) => {
@@ -99,21 +104,21 @@ export function hump(c, slim, big, up = 1) {
   return { span, ends, high, thick, h, low };
 }
 
-/* What of a town stands on or just before a road's bridge, for `without` (plan.js): houses and trees there are left out */
+/* What of a town stands on a road's deck, for `without` (plan.js): only a house or a tree whose own ground, `size` across,
+   reaches well onto the deck is left out. One that just touches its edge stands at the kerb, and stays */
 export function decksOn(poly) {
   return CROSSINGS.filter((c) => c.how === 'over' && inPoly(c.x, c.y, poly)).map((c) => {
     const { near } = along(c),
-      { ends, h } = hump(c, 0.45, 0.45);
+      { h } = hump(c, 0.45, 0.45),
+      /* the road from close to, where each house stands by itself */
+      half = halfRoad(c.kind, 60);
     return {
       foot: [c.x, c.y],
-      at: (x, y) => {
+      at: (x, y, size = 0.06) => {
+        if (Math.abs(x - c.x) > 16 || Math.abs(y - c.y) > 16) return false;
         const { a, d } = near(x, y);
-        if (a <= -ends[0] || a >= ends[1]) return false;
-        /* the road, its bank, and half a house; a little more on the south side, from where it is looked at. Beside the low
-           foot of a ramp a house stays */
-        const high = h(a);
-        const south = y > along(c).at(a)[1] ? 0.2 * high : 0;
-        return d < 0.18 + (high > 0.2 ? 0.08 + SPREAD * high + south : 0);
+        /* where the deck has hardly left the ground it is the road as it was */
+        return d < half + size / 2 - 0.03 && h(a) > 0.2;
       },
     };
   });
@@ -206,8 +211,7 @@ export function bridgeShape(W, list) {
         }
       };
       const span = HALF * c.slant * slim;
-      /* as the road is painted (streets.js): its width and its edge */
-      const half = (wide(Math.min(c.kind, 5), Math.max(PICTURE, ppu)) + Math.max(0.018, 1.1 / Math.max(PICTURE, ppu))) / 2;
+      const half = halfRoad(c.kind, ppu);
       const up = raised(c, slim, mapped);
       if (c.how === 'level') {
         road(-span, span, half, () => 0.1);
@@ -242,44 +246,39 @@ export function bridgeShape(W, list) {
         /* a thin painted footbridge: its deck, its stairs, a rail to each side */
         const g = 1 - smooth(0.25, 0.42, slim);
         if (g < 0.02 || up < 0.02) continue;
-        /* just over a train, on two pairs of stout legs, with a landing at each end and stairs along beside the track */
+        /* just over a train: a deck with a parapet to each side, and a short solid flight of stairs down from each end */
         const h = (BED + (ROOF + 0.12) * big) * up,
           w = 0.2 * slim * g,
-          land = span + 0.45 * slim,
-          run = w + 1.8 * slim,
-          leg = 0.09 * slim;
-        const rails = (from, to) => {
-          const [[a0, q0, h0], [a1, q1, h1]] = [from, to];
-          quad([[a0, q0, h0 - 0.09 * big], [a1, q1, h1 - 0.09 * big], [a1, q1, h1], [a0, q0, h0]], IRON);
-          quad([[a0, q0, h0 + 0.22 * big], [a1, q1, h1 + 0.22 * big], [a1, q1, h1 + 0.28 * big], [a0, q0, h0 + 0.28 * big]], IRON);
-          for (const [a, q, y] of [from, to]) quad([[a - 0.03 * slim, q, y], [a + 0.03 * slim, q, y], [a + 0.03 * slim, q, y + 0.26 * big], [a - 0.03 * slim, q, y + 0.26 * big]], IRON);
-        };
+          run = 2.2 * slim,
+          wall = 0.24 * big * up;
+        const parapet = (a0, h0, a1, h1, q) => quad([[a0, q, h0 - 0.1 * big], [a1, q, h1 - 0.1 * big], [a1, q, h1 + wall], [a0, q, h0 + wall]], IRON);
         quad([[-span, -w, 0.1], [span, -w, 0.1], [span, w * 1.6, 0.1], [-span, w * 1.6, 0.1]], '#000000', 0.14);
-        quad([[-land, -w, h], [land, -w, h], [land, w, h], [-land, w, h]], '#a9aca2');
-        rails([-land, -w, h], [land, -w, h]);
-        rails([-span, w, h], [span, w, h]);
+        quad([[-span, -w, h], [span, -w, h], [span, w, h], [-span, w, h]], '#d4d2c6');
+        for (const q of [-w, w]) parapet(-span, h, span, h, q);
         for (const s of [-1, 1]) {
-          const [inner, outer] = [s * span, s * land];
-          quad([[inner, w, h], [outer, w, h], [outer, run, 0], [inner, run, 0]], '#c3c5bb');
-          rails([inner, w, h], [inner, run, 0]);
-          rails([outer, -w, h], [outer, w, h]);
-          rails([outer, w, h], [outer, run, 0]);
-          for (const a of [inner, outer])
-            for (const q of [-w, w]) {
-              quad([[a - leg, q, 0], [a + leg, q, 0], [a + leg, q, h], [a - leg, q, h]], IRON);
-              quad([[a, q - leg, 0], [a, q + leg, 0], [a, q + leg, h], [a, q - leg, h]], IRON, 1, 0.8);
-            }
+          const at = (k) => [s * (span + run * k), h * (1 - k)];
+          for (let i = 0; i < 6; i++) {
+            const [[a0, h0], [a1, h1]] = [at(i / 6), at((i + 1) / 6)];
+            quad([[a0, -w, h0], [a1, -w, h1], [a1, w, h1], [a0, w, h0]], i % 2 ? '#d4d2c6' : '#a9a79c');
+          }
+          for (const q of [-w, w]) {
+            quad([[s * span, q, 0], [s * (span + run), q, 0], [s * span, q, h], [s * span, q, h]], SHADED, 1, q > 0 ? 1 : 0.85);
+            parapet(...at(0), ...at(1), q);
+          }
         }
       } else {
         const { ends, high, thick, h: rise, low } = hump(c, slim, big, up),
-          wall = 0.13 * big * up,
+          small = c.kind >= 4,
+          wall = (small ? 0.08 : 0.13) * big * up,
+          /* a bank's reach at a point of the ramp */
+          reach = (a) => Math.min(rise(a) * SPREAD, half),
           t = 0.14 * slim;
         const h = (a) => rise(a) + 0.004;
         const ramp = (from, to, n) => Array.from({ length: n }, (_, i) => from + ((to - from) * i) / n);
         const steps = [...ramp(-ends[0], -span, 22), ...ramp(-span, span, 16), ...ramp(span, ends[1], 22), ends[1]];
         /* a bank, in the land's own painting of the grass where it lies, a little darker towards its foot */
         const bank = (a0, a1, s, o) => {
-          const out = (a, share) => [a, o + s * rise(a) * SPREAD * share, rise(a) * (1 - share) * (1 - 0.3 * share) - thick * (1 - share) + 0.006];
+          const out = (a, share) => [a, o + s * reach(a) * share, rise(a) * (1 - share) * (1 - 0.3 * share) - thick * (1 - share) + 0.006];
           for (const [k0, k1] of [[0, 0.5], [0.5, 1]]) {
             const p = [out(a0, k0), out(a1, k0), out(a1, k1), out(a0, k1)].map(([a, q, y]) => [a, q, Math.max(0.006, y)]);
             for (const i of [0, 1, 2, 0, 2, 3]) {
@@ -314,13 +313,14 @@ export function bridgeShape(W, list) {
           };
           for (const s of [-1, 1]) {
             const [q, o] = [s * half, s * (half + t)];
-            const foot = (a) => (over ? low(a) : Math.max(0, h(a) - thick));
+            /* where it is built up, an upright brick wall to the ground; in the open, a bank */
+            const foot = (a) => (over ? low(a) : c.built ? 0 : Math.max(0, h(a) - thick));
             const lit = s > 0 ? 1 : 0.8;
             quad([[a0, o, foot(a0)], [a1, o, foot(a1)], [a1, o, h(a1) + rail(a1)], [a0, o, h(a0) + rail(a0)]], BRICK, 1, lit);
             quad([[a0, q, h(a0)], [a1, q, h(a1)], [a1, q, h(a1) + rail(a1)], [a0, q, h(a0) + rail(a0)]], BRICK, 1, lit * 0.9);
-            quad([[a0, q, h(a0) + rail(a0)], [a1, q, h(a1) + rail(a1)], [a1, o, h(a1) + rail(a1)], [a0, o, h(a0) + rail(a0)]], STONE);
+            quad([[a0, q, h(a0) + rail(a0)], [a1, q, h(a1) + rail(a1)], [a1, o, h(a1) + rail(a1)], [a0, o, h(a0) + rail(a0)]], small ? BRICK : STONE);
             if (over) quad([[a0, o, low(a0)], [a1, o, low(a1)], [a1, o, low(a1) + 0.05 * big * up], [a0, o, low(a0) + 0.05 * big * up]], STONE, 1, lit);
-            else bank(a0, a1, s, o);
+            else if (!c.built) bank(a0, a1, s, o);
           }
         }
         if (high >= 0.02)
@@ -328,10 +328,10 @@ export function bridgeShape(W, list) {
             const a = e * span;
             quad([[a, -half - t, 0], [a, half + t, 0], [a, half + t, low(a)], [a, -half - t, low(a)]], SHADED);
             /* the wing walls that hold the ends of the banks */
-            for (const s of [-1, 1]) {
+            for (const s of c.built ? [] : [-1, 1]) {
               const o = s * (half + t),
                 under = Math.max(0, rise(a) - thick);
-              quad([[a, o, 0], [a, o + s * under * SPREAD, 0], [a, o + s * under * SPREAD * 0.5, under * 0.42], [a, o, under]], BRICK, 1, 0.85);
+              quad([[a, o, 0], [a, o + s * reach(a), 0], [a, o + s * reach(a) * 0.5, under * 0.42], [a, o, under]], BRICK, 1, 0.85);
             }
           }
       }

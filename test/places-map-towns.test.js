@@ -785,7 +785,7 @@ test("the road at Theydon Bois station goes over the railway on a bridge, and ev
   assert.deepEqual(road.map(([, how]) => how), ["over"]);
   const count = {};
   for (const [, how] of rows) count[how] = (count[how] || 0) + 1;
-  assert.deepEqual(count, { over: 34, under: 46, foot: 13, level: 5, tunnel: 28, unsaid: 30 });
+  assert.deepEqual(count, { over: 29, under: 46, foot: 13, level: 5, tunnel: 28, unsaid: 30 });
 });
 
 // the road's hump over the railway (bridges.js): what a reader sees of it
@@ -819,14 +819,26 @@ test("a train passes under a road's deck, roof and all", async () => {
     }
 });
 
-test("no house or tree of a town stands on a road's bridge", async () => {
+test("no house or tree of a town stands on a road's bridge, and those beside it stay", async () => {
   const bridges = await overRail();
   const { without } = await require("../scripts/build-places-map.js").engine("plan.js");
   const c = bridges.roads.find((r) => r.town === "theydon-bois" && r.name === "Abridge Road");
-  const [on, beside] = [bridges.along(c).at(1, 0.3), bridges.along(c).at(2, 3)];
+  const [on, beside] = [bridges.along(c).at(1, 0), bridges.along(c).at(1, 0.3)];
   const list = { x: Float32Array.of(on[0], beside[0]), y: Float32Array.of(on[1], beside[1]), n: 2 };
   const plan = { homes: list, trees: { ...list }, shapes: [] };
   const left = without(plan, bridges.decksOn([[c.x - 9, c.y - 9], [c.x + 9, c.y - 9], [c.x + 9, c.y + 9], [c.x - 9, c.y + 9]]));
   assert.deepEqual([left.homes.n, left.trees.n], [1, 1]);
-  assert.ok(Math.abs(left.homes.x[0] - beside[0]) < 1e-3, "the one away from the road stands yet");
+  assert.ok(Math.abs(left.homes.x[0] - beside[0]) < 1e-3, "the one beside the road stands yet");
+});
+
+test("a town's bridges cost it less than one house in a hundred, and Walthamstow fewer than 60", async () => {
+  const bridges = await overRail();
+  const { without } = await require("../scripts/build-places-map.js").engine("plan.js");
+  for (const slug of slugs) {
+    const plan = await read(served(slug));
+    /* every bridge near the town, its own and a neighbour's */
+    const left = without(plan, bridges.decksOn([[-1e4, -1e4], [1e4, -1e4], [1e4, 1e4], [-1e4, 1e4]]));
+    const lost = plan.homes.n - left.homes.n;
+    assert.ok(lost < plan.homes.n / 100 && (slug !== "walthamstow" || lost < 60), `${slug} loses ${lost} of ${plan.homes.n} houses`);
+  }
 });
