@@ -125,12 +125,16 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, o
     g.restore();
   }
   await turn();
-  /* a worn, lighter lip round each town */
+  /* a worn, lighter lip along the edge of the land, and all round a town that is by itself. Two towns side by side have none between them */
   for (const t of towns) {
     g.save();
     g.beginPath();
     trace(g, t.poly);
     g.clip();
+    if (!only && !rim) {
+      g.beginPath();
+      t.beside.forEach((i, k) => i < 0 && (g.moveTo(...t.poly[k]), g.lineTo(...t.poly[(k + 1) % t.poly.length])));
+    }
     if (rim)
       for (const [wd, a] of TURF) {
         g.globalAlpha = a;

@@ -4,7 +4,7 @@
 // places-map/data/tree-rows.json. scripts/build-places-towns.js plants them before all other trees of the 3D Places map.
 //
 //   node scripts/build-tree-rows.js --fetch           asks for the pictures of the heights again, one every 5 seconds, and finds the rows
-//   node scripts/build-tree-rows.js --from <folder>   finds them in pictures that were kept (th.png, wg.png, bh.png)
+//   node scripts/build-tree-rows.js --from <folder>   finds them in pictures that were kept (th.png, wg.png, bh.png, and green.json from OpenStreetMap)
 //
 // How high every tree in England is comes from the Environment Agency's Vegetation Object Model (Open Government Licence v3), a
 // picture of it with one pixel to a metre. GUIDES says where to look: a line drawn by hand along each row, in metres of the National
@@ -27,8 +27,8 @@ const HEIGHTS = [[0, 0xffffff], [1, 0xfdff7d], [5, 0x30c922], [10, 0x1d9142], [6
 // of its own on the map: it is drawn as a lime, as everywhere else there. The three rows across the green have none recorded, and are taken to be the same.
 // At Buckhurst Hill hardly any are recorded: they are drawn as limes too, as the map draws the trees along any main road that it knows no more of
 const GUIDES = [
-  { in: "th", kind: "oak", at: [[250, 885], [345, 860], [476, 818]] },
-  { in: "th", kind: "oak", at: [[262, 896], [360, 868], [492, 826]], half: true },
+  { in: "th", kind: "oak", apart: 19, at: [[250, 885], [345, 860], [476, 818]] },
+  { in: "th", kind: "oak", apart: 19, at: [[262, 896], [360, 868], [492, 826]], half: true },
   // the avenue across Woodford Green, two rows, and the third beside it. The first is moved four metres aside, so that there is a way between them
   { in: "wg", kind: "lime", at: [[242, 1246], [139, 1462], [36, 1678]], aside: 4 },
   { in: "wg", kind: "lime", at: [[256, 1252], [153, 1467], [50, 1682]] },
@@ -36,28 +36,43 @@ const GUIDES = [
   // the High Road beside that green, west and east of it, and Broadmead Road
   { in: "wg", kind: "lime", at: [[127, 1181], [86, 1292]] },
   { in: "wg", kind: "lime", at: [[137, 1236], [110, 1308], [95, 1335], [55, 1398], [22, 1458]] },
-  { in: "wg", kind: "lime", at: [[148, 1210], [206, 1237]] },
+  { in: "wg", kind: "lime", at: [[137, 1212], [206, 1237], [229, 1248]] },
   // the High Road north of it, towards Buckhurst Hill
   { in: "wg", kind: "lime", at: [[229, 1010], [272, 910], [302, 833], [323, 777], [342, 728]] },
   { in: "wg", kind: "lime", at: [[351, 703], [367, 657], [387, 603], [403, 545], [414, 495]] },
+  { in: "wg", kind: "lime", at: [[353, 630], [385, 527], [396, 470]] },
   { in: "wg", kind: "lime", at: [[498, 165], [512, 125], [526, 78]] },
-  // Buckhurst Hill: the High Road from Church Road down to Monkhams, its west side and then its east side
-  { in: "bh", kind: "lime", apart: 17, at: [[351, 893], [340, 927], [328, 955]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[310, 1008], [289, 1063]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[227, 1195], [213, 1238]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[137, 1417], [128, 1463]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[388, 828], [367, 900], [346, 972], [340, 1015]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[316, 1042], [309, 1060]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[270, 1135], [252, 1180]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[163, 1410], [152, 1445], [142, 1475], [135, 1498]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[125, 1540], [92, 1593]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[60, 1633], [17, 1697]] },
+  { in: "wg", kind: "lime", at: [[553, 3], [532, 79], [500, 184]] },
+  // Buckhurst Hill: the High Road, from the edge of Loughton through the forest down to Church Road, west side and then east side
+  { in: "bh", kind: "lime", apart: 17, at: [[720, 66], [697, 115], [656, 207], [614, 298], [574, 386]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[742, 72], [717, 125], [676, 217], [634, 308], [592, 399], [553, 486], [520, 562]] },
+  // past the forest land north of Church Road
+  { in: "bh", kind: "lime", apart: 17, at: [[520, 508], [494, 570], [478, 600], [446, 666]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[388, 790], [366, 843]] },
+  // and on down past the greens north and south of Queens Road to Monkhams
+  { in: "bh", kind: "lime", apart: 17, at: [[406, 800], [379, 876], [366, 912]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[338, 978], [323, 1037], [302, 1083], [280, 1129]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[229, 1247], [212, 1297]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[172, 1336], [148, 1392]] },
   // and Epping New Road, west and east
-  { in: "bh", kind: "lime", apart: 17, at: [[190, 385], [170, 492]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[259, 6], [241, 110], [222, 215]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[204, 310], [190, 385], [170, 492]] },
   { in: "bh", kind: "lime", apart: 17, at: [[165, 507], [152, 580], [143, 650]] },
-  { in: "bh", kind: "lime", apart: 17, at: [[210, 378], [188, 470]] },
+  { in: "bh", kind: "lime", apart: 17, at: [[260, 143], [246, 212], [227, 311], [210, 378], [188, 470]] },
   { in: "bh", kind: "lime", apart: 17, at: [[168, 590], [163, 640], [152, 690]] },
 ];
+// The green at Theydon Bois also has trees that stand by themselves: OpenStreetMap has them one by one. `west, south, east, north` of the green;
+// those of the avenue, nearer than so many metres to its trees, are the rows' own. What kind they are it does not say: they are taken to be
+// oaks, as those of the avenue are
+const GREEN = { box: [0.088, 51.664, 0.106, 51.676], kind: "oak", clear: 45 };
+const greenAsk = `[out:json][timeout:40];(node["natural"="tree"](${[1, 0, 3, 2].map((i) => GREEN.box[i])});way["landuse"="village_green"](${[1, 0, 3, 2].map((i) => GREEN.box[i])}););out body geom;`;
+const within = ([x, y], p) => p.reduce((c, [a, b], i) => { const [d, e] = p[(i + 1) % p.length]; return b > y !== e > y && x < ((d - a) * (y - b)) / (e - b) + a ? !c : c; }, false);
+function byThemselves(elements, rows) {
+  const green = elements.filter((e) => e.tags?.landuse === "village_green").map((e) => e.geometry.map((g) => grid([g.lon, g.lat])));
+  const lined = rows.flatMap((r) => r.at.slice(1).map((b, k) => [grid(r.at[k]), grid(b)]));
+  const off = ([x, y], [a, b]) => { const [u, v] = [b[0] - a[0], b[1] - a[1]]; const t = Math.max(0, Math.min(1, ((x - a[0]) * u + (y - a[1]) * v) / (u * u + v * v))); return Math.hypot(x - a[0] - t * u, y - a[1] - t * v); };
+  return elements.filter((e) => e.tags?.natural === "tree").filter((e) => { const q = grid([e.lon, e.lat]); return green.some((p) => within(q, p)) && lined.every((l) => off(q, l) > GREEN.clear); }).map((e) => [e.lon, e.lat].map((v) => Number(v.toFixed(6))));
+}
 // how far to either side of the line a crown may be, how high it is at least, how long a hole may be before the row is broken there, and how
 // far apart its trees are drawn at least, all in metres
 const BAND = 7;
@@ -207,6 +222,12 @@ function rowsOf(high, guide) {
   });
 }
 
+async function onGreen(from) {
+  if (from) return JSON.parse(fs.readFileSync(path.join(from, "green.json"), "utf8")).elements;
+  const answer = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: greenAsk }), headers: { "User-Agent": "places-map-build/1.0" } });
+  if (!answer.ok) throw new Error(`OpenStreetMap answered ${answer.status}`);
+  return (await answer.json()).elements;
+}
 async function pictures(from) {
   const out = {};
   for (const [name, box] of Object.entries(PICTURES)) {
@@ -226,10 +247,13 @@ if (require.main === module) {
   (async () => {
     const args = process.argv.slice(2), from = args[args.indexOf("--from") + 1];
     if (!args.includes("--fetch") && !args.includes("--from")) throw new Error("--fetch, or --from with a folder of pictures");
-    const found = Object.fromEntries(Object.entries(await pictures(args.includes("--from") ? from : null)).map(([k, v]) => [k, heights(v)]));
+    const kept = args.includes("--from") ? from : null;
+    const found = Object.fromEntries(Object.entries(await pictures(kept)).map(([k, v]) => [k, heights(v)]));
     const rows = GUIDES.flatMap((g) => rowsOf(found[g.in], g).filter((p) => p.length > 2).map((p) => ({ kind: g.kind, at: p.map(([x, y]) => lonlat([PICTURES[g.in][0] + x, PICTURES[g.in][3] - y]).map((v) => Number(v.toFixed(6)))) })));
-    const text = JSON.stringify({ from: "Contains Environment Agency information © Environment Agency and database right: Vegetation Object Model 2022, Open Government Licence v3. Made by scripts/build-tree-rows.js", rows });
+    const single = { kind: GREEN.kind, at: byThemselves(await onGreen(kept), rows) };
+    const text = JSON.stringify({ from: "Contains Environment Agency information © Environment Agency and database right: Vegetation Object Model 2022, Open Government Licence v3. The trees by themselves: © OpenStreetMap contributors, ODbL. Made by scripts/build-tree-rows.js", rows, single });
     fs.writeFileSync(OUT, `${text.replace(/\{"kind"/g, '\n{"kind"')}\n`);
+    console.log(`${single.at.length} trees by themselves`);
     for (const r of rows) console.log(`${r.at.length} trees (${r.kind}), ${Math.round(Math.hypot(...grid(r.at[0]).map((v, i) => v - grid(r.at.at(-1))[i])))} m`);
   })().catch((error) => { console.error(error.message); process.exitCode = 1; });
 }

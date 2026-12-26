@@ -13,6 +13,7 @@ import { brushes, cliffPaint, ground } from './ground.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
 import { fades, leaving, mapEnds } from './ends.js';
 import { railway } from './rails.js';
+import { seams } from './seams.js';
 import { trains } from './trains.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
@@ -417,7 +418,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       await turn(true);
       R.initTexture(t);
     }
-    kit = { lamp, beyond, blocks, rails, fleet, you, label };
+    const between = seams(W, size);
+    scene.add(between.mesh);
+    kit = { lamp, beyond, between, blocks, rails, fleet, you, label };
     nightWas = -1;
   }
   const base = () => (kitting ||= basics());
@@ -1844,6 +1847,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       turf.color.setScalar(c);
       side.color.setScalar(c);
     });
+    /* a border is shut while the land on both its sides is level (scenery.js, seams.js) */
+    const heights = groups.map((o) => o.position.y);
+    W.towns.forEach((t, i) => t.apart && heights.forEach((y, k) => (t.apart.value[k] = smooth(0.02, 0.6, Math.abs(y - heights[i])))));
+    kit?.between.lie(heights);
     alone = calm() ? (up ? 1 : 0) : clamp(alone + ((up ? 1 : -1) * dt) / CHANGE, 0, 1);
     staging ||= alone > 0 && alone < 1;
     /* the trains elsewhere are out of sight now */

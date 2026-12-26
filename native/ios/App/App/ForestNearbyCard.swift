@@ -72,6 +72,81 @@ struct ForestNearbyList: Codable {
     var empty: Empty?
 }
 
+/// A place picked in the app, as js/nearby-lockscreen.js hands it over (spec/spec-native.md "A picked place on the lock
+/// screen"). Never the person's position.
+struct ForestDestination: Codable {
+    var name: String
+    var lat: Double
+    var lon: Double
+    /// The picture's name in the widget data; nil for a tree.
+    var icon: String?
+    /// The website path the app opens for it.
+    var path: String
+    /// When it was picked, in milliseconds since 1970: the same place picked again is a new one.
+    var since: Double
+    /// A tagged register tree, which the card can verify.
+    var tree: ForestNearbyList.Tree?
+}
+
+enum ForestGuide {
+    static let lifetimeMs = 3.0 * 60 * 60 * 1000
+    static let arriveMetres = 10.0
+    /// Once arrived, this far off before it is a walk again, so GPS wobble does not flip the card.
+    static let leaveMetres = 15.0
+
+    /// How long after it is sent iOS may call a card stale. The app re-sends one within a minute or so; a card saying a
+    /// verification is under way or failed (`verified` false) must not stand much past the minute that message lasts.
+    static func staleSeconds(verified: Bool?) -> Double {
+        verified == false ? 70 : 120
+    }
+
+    static func arrived(metres: Double, was: Bool) -> Bool {
+        metres <= (was ? leaveMetres : arriveMetres)
+    }
+
+    /// As the widgets write it (EFFWidgets/Core/Format.swift): the app's walking pace of 5 km/h.
+    static func walkingTime(metres: Double) -> String {
+        let minutes = metres / (5000.0 / 60)
+        return minutes < 1 ? "< 1 min" : "\(Int(minutes.rounded())) min"
+    }
+
+    struct Words: Equatable {
+        var headline: String
+        var detail: String
+        /// The header's button: "Stop", or "Done" once there.
+        var pill: String
+        /// The card asks for the tree to be verified.
+        var verify: Bool
+    }
+
+    /// `pays` is what a verify of the tree pays now; nil or 0 for a place or a tree that pays nothing.
+    static func words(name: String, tag: String?, pays: Int?, arrived: Bool) -> Words {
+        let full = tag.map { "\(name), tag \($0)" } ?? name
+        guard arrived else { return Words(headline: full, detail: "", pill: "Stop", verify: false) }
+        guard let tag = tag, (pays ?? 0) > 0 else { return Words(headline: "You've arrived", detail: full, pill: "Done", verify: false) }
+        return Words(headline: "You're at the \(name == "Veteran tree" ? "veteran tree" : name)", detail: "Look for tag \(tag)",
+                     pill: "Done", verify: true)
+    }
+
+    /// What a check-in says while a picked place's card covers the walk's: the stop reached, never the place.
+    static func checkInWords(story: String?, stop: Int, of total: Int, finished: Bool) -> String {
+        story ?? (finished ? "All stops reached" : "Stop \(stop) of \(total)")
+    }
+
+    /// The "also near" row: the first of `all` (nearest first) that is not where the card is already pointing, by name
+    /// (`skip`) or by standing within `reach` metres of it.
+    static func alsoNear<Find>(_ all: [Find], lat: Double, lon: Double, reach: Double, skip: (Find) -> Bool,
+                               position: (Find) -> (lat: Double, lon: Double)) -> Find? {
+        all.first { find in
+            let at = position(find)
+            // Flat ground is near enough over a few metres.
+            let north = (at.lat - lat) * 111_320
+            let east = (at.lon - lon) * 111_320 * cos(lat * .pi / 180)
+            return !skip(find) && (north * north + east * east).squareRoot() > reach
+        }
+    }
+}
+
 enum ForestNearbyCard {
     /// Every town's border, from the data/towns.json the app ships for its own pages (public/), in the app's order; nil if
     /// it cannot be read. Read here, so the heading holds wherever the reader goes without the app sending a list.

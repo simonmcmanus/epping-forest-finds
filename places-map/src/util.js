@@ -83,6 +83,15 @@ export const trace = (g, p) => {
   p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
   g.closePath();
 };
+/* a closed outline a little larger all round */
+export const grown = (p, by) => {
+  const way = Math.sign(p.reduce((s, [x, y], i) => s + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0));
+  return p.map(([x, y], i) => {
+    const [a, b] = [p[(i + p.length - 1) % p.length], p[(i + 1) % p.length]];
+    const l = way * Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [x + ((b[1] - a[1]) / l) * by, y - ((b[0] - a[0]) / l) * by];
+  });
+};
 /* blur without filters (Safari has none on canvas): shrink, then stretch back smoothly */
 export function soft(src, f) {
   let c = src;
