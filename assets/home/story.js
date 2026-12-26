@@ -1503,12 +1503,13 @@
   const HELD_PACE = 700;
   let setOut = 0;
   /* where the page is when the card of a stage waits in view. One with little room waits higher up than its beat begins, and one that is
-     taller than the screen has its head in view first. Stops with a screen each (data-each) are one below the other */
+     taller than the screen has its head in view first. Stops with a screen each (data-each) are one below the other, but a card taller than the screen has
+     no second one: both of its towns begin at its head */
   function placeOf({ beat: { el, card, stops }, n }) {
     if (el === steps[0]) return 0;
     const air = stacked || beats.at(-1).el === el ? 0 : parseFloat(getComputedStyle(el).paddingTop);
     const room = back.clientHeight - card.offsetHeight - asked - 16;
-    const on = "each" in el.dataset ? (n * el.offsetHeight) / stops.length : 0;
+    const on = "each" in el.dataset && !el.matches(".is-tall") ? (n * el.offsetHeight) / stops.length : 0;
     return Math.min(Math.ceil(el.getBoundingClientRect().top + scrollY + on + Math.max(0, air - Math.max(room, 8))), html.scrollHeight - innerHeight);
   }
   const scrollOn = (to) => scrollTo({ top: to, behavior: calm.matches ? "instant" : "smooth" });
@@ -1668,12 +1669,10 @@
     const name = id ? `#${id}` : "";
     if (name !== location.hash) history.replaceState(history.state, "", name || location.pathname + location.search);
   }
-  /* a card taller than the screen has no second screen: both of its towns begin at its head */
-  const headOf = (stage) => placeOf(stage.beat === journey && tall() ? { ...stage, n: 0 } : stage);
   function land(el) {
     const i = stageOf(el);
     if (i < 0) el.scrollIntoView({ behavior: "instant" });
-    else scrollTo({ top: headOf(stages[i]), behavior: "instant" });
+    else scrollTo({ top: placeOf(stages[i]), behavior: "instant" });
     landed = { el, i, top: scrollY };
   }
   /* cards that are still finding their height do not move the page off it */

@@ -2001,6 +2001,60 @@ test.describe("the homepage story", () => {
     await goesOnFrom(page, "food");
   });
 
+  /* how far down the screen the card of the two towns begins, and where a page that is opened at Loughton has it */
+  const townsAt = (page) => page.evaluate(() => Math.round(document.querySelector("[data-each] > *").getBoundingClientRect().top));
+  for (const [how, size, letters] of [["at 667x375", { width: 667, height: 375 }], ["with letters twice as large at 390x664", { width: 390, height: 664 }, true]]) {
+    test(`${how}, where the towns' card is taller than the screen, going on to Loughton and back up to it comes to the head of the card, as a refresh does`, async ({ page }) => {
+      await page.setViewportSize(size);
+      if (letters) await page.addInitScript(() => addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }));
+      await withForest(page);
+      await scrollToStop(page, "loughton");
+      await expect(page.locator("[data-each]")).toHaveClass(/\bis-tall\b/);
+      await page.evaluate(() => { location.hash = "#loughton"; });
+      await waitForFrames(page, 10);
+      const head = await townsAt(page);
+      const isThere = async (why) => {
+        await expect(stop(page, "loughton"), why).toHaveClass(/\bhere\b/);
+        await expect.poll(() => townsAt(page), why).toBe(head);
+      };
+      await expect(tab(page, "loughton")).toBeInViewport({ ratio: 1 });
+      await scrollToBeat(page, "train");
+      await nextStop(page).click();
+      await expect(stop(page, "woodford")).toHaveClass(/\bhere\b/);
+      expect(await townsAt(page), "Woodford begins there too").toBe(head);
+      await nextStop(page).click();
+      await isThere("Next");
+      await nextStop(page).click();
+      await expect.poll(() => stageOn(page)).toBe("trees");
+      await previousStop(page).click();
+      await isThere("Previous from the trees");
+      await previousStop(page).click();
+      await expect(stop(page, "woodford")).toHaveClass(/\bhere\b/);
+      /* Page Down reads the card to its foot, and then goes on */
+      for (let i = 0; i < 12 && await stageOn(page) === "woodford"; i++) {
+        await page.keyboard.press("PageDown");
+        await waitForFrames(page, 10);
+      }
+      await isThere("the keys");
+      await page.keyboard.press("ArrowUp");
+      await expect(stop(page, "woodford")).toHaveClass(/\bhere\b/);
+      expect(await townsAt(page), "and up from its head is Woodford").toBe(head);
+    });
+  }
+
+  test("the journey that goes on by itself to Loughton comes to the head of a card taller than the screen", async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await journeyAt(page, "woodford");
+    const all = (await page.evaluate(() => document.querySelector("[data-each] > *").getBoundingClientRect().bottom)) - 375 + 4;
+    expect(all, "there is more to read").toBeGreaterThan(4);
+    await scrollPage(page, await page.evaluate((by) => scrollY + by, all));
+    await page.clock.runFor(600);
+    await goesOnFrom(page, "woodford");
+    expect(await stageOn(page)).toBe("loughton");
+    expect(await townsAt(page)).toBeGreaterThanOrEqual(0);
+    expect(await townsAt(page)).toBeLessThan(40);
+  });
+
   test("that the page goes on by itself is said once", async ({ page }) => {
     await journeyAt(page, "nature");
     await goesOnFrom(page, "nature");
