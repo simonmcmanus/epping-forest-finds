@@ -39,7 +39,7 @@
   }
 
   function poller({ onBuses, ...world }) {
-    return trains().poller({ ...world, onTrains: onBuses, url: URL_BUSES, read: estimate, every: EVERY_MS, flag: "__ffLiveBusesOn", good });
+    return trains().poller({ ...world, onTrains: onBuses, url: URL_BUSES, read: estimate, every: EVERY_MS, flag: "__ffLiveBusesOn", good, holds: true });
   }
 
   const api = { ROUTES, estimate, poller };

@@ -79,6 +79,8 @@
     every = EVERY_MS,
     flag = "__ffLiveTrainsOn",
     good = () => true,
+    // A failed request changes nothing on the map while the last answer is still fresh.
+    holds = false,
     asked = () => false,
     // What TfL answered, as it came, for js/town-trains.js: undefined as a first answer is awaited, null when there is none.
     onArrivals = () => {},
@@ -97,6 +99,9 @@
     let live = false;
     // The last answer and when it was asked for: stopping and starting again does not ask any sooner than `every` after that.
     let last = null;
+    // The last request that was answered.
+    let answered = null;
+    const held = (arrivals) => holds && !arrivals && answered && now() - answered.at < STALE_S * 1000;
 
     // Whether it may be asked for without anybody wanting it: what moves on the map goes by this.
     const freely = () => !(navigator.connection && navigator.connection.saveData) && good(navigator.connection);
@@ -125,7 +130,8 @@
       clearTimeout(late);
       if (round !== mine) return;
       last = { at, arrivals };
-      tell(read(arrivals, now()));
+      if (arrivals) answered = last;
+      if (!held(arrivals)) tell(read(arrivals, now()));
       onArrivals(arrivals);
       timer = setTimeout(ask, every);
     }
@@ -138,7 +144,7 @@
         const left = last ? last.at + every - now() : 0;
         if (left > 0) {
           round = new AbortController();
-          tell(read(last.arrivals, now()));
+          tell(read(held(last.arrivals) ? answered.arrivals : last.arrivals, now()));
           onArrivals(last.arrivals);
           timer = setTimeout(ask, left);
         } else {

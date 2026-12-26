@@ -46,6 +46,10 @@ const COW_TALL = 2.35;
 const REST = 33;
 /* how long after everything has come to rest it still paints while the movement is stopped, in ms */
 const SETTLED = 1500;
+/* ms between frames while only the live buses move: the rest of the map is asleep */
+const DRIVEN = 500;
+/* the longest step a train takes at once, in s */
+const STEP = 0.12;
 /* With no sign of the reader for this long (ms) the scenery falls asleep: its trains, cows, wind and waves slow to a stop, over DOZE
    seconds, and nothing is drawn. Not while a bus is picked and the page is in view: that one is being watched */
 const AWAKE = 120000;
@@ -2065,7 +2069,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     return out;
   }
   /* the railway and the trains */
-  function running(dt, living) {
+  function running(dt, living, lapse) {
     const { rails, fleet, buses } = kit;
     /* a town's own share of this is in `stands` on the way out of the app's map */
     const there = dive.on ? 1 - dive.gone : 1;
@@ -2076,8 +2080,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     show(links, there > 0.01 && bridge.stand > 0);
     /* a stopped train still comes to where the page wants it */
     if (!calm() && !tale.asleep && !(growth && growth.t < OPENING.trains[0])) {
-      fleet.drive(halted ? dt : living, halted);
-      buses.drive(living);
+      /* The trains and buses go by the clock, however few frames a second are drawn: the trains in short steps, so that none
+         runs past a station, and the buses, which are real, whether or not the scenery sleeps */
+      const late = dt ? (lapse * S.speed) / dt : 0;
+      for (let left = (halted ? dt : living) * late; left > 0; left -= STEP) fleet.drive(Math.min(STEP, left), halted);
+      buses.drive(halted ? 0 : lapse);
     }
     const slim = tale.rails(slimOf(ppu));
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
@@ -2635,7 +2642,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const f = calm() || !view.free ? 1 : 1 - Math.exp(-Math.max(S.follow, host.follow?.() ?? 0) * dt);
     for (const k of ['x', 'y']) off[k] = Math.abs(m[k] - off[k]) < 0.1 ? m[k] : lerp(off[k], m[k], f);
   }
-  function step(real) {
+  /* `real`: how far the camera and what springs go on. `lapse`: how long it is since the last frame, which the trains and buses go by */
+  function step(real, lapse = real) {
     const dt = real * S.speed;
     now += dt * 1000;
     halted = !!host.stopped?.();
@@ -2683,7 +2691,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     regrow(dt);
     for (const u of windy) u.value = calm() ? 0 : wind;
     if (whole) {
-      running(dt, living);
+      running(dt, living, lapse);
     } else opacity(over, 0);
     graze(dt, living, k);
     aim(cam, swayedView(dt), off);
@@ -2795,7 +2803,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (calm() || (!life && asleep())) {
       if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway() || night.value !== (host.dark() ? 1 : 0)) return REST;
       if (told || !life) attendWay();
-      return null;
+      /* the real buses go on while the rest sleeps, drawn now and then */
+      return !calm() && !host.stopped?.() && document.visibilityState === 'visible' && kit?.buses.running.length ? DRIVEN : null;
     }
     /* stopped, no longer than what was on its way takes to get there */
     if (host.stopped?.() && !settling && rested > SETTLED) return null;
@@ -3637,6 +3646,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     buses(list) {
       realBuses = list;
       kit?.buses.steer(list);
+      /* or one that comes while the map is asleep with no bus on it would not be drawn */
+      changed();
     },
     /* off the screen, over the app's own next move. `link` is the page being opened: its building shrinks towards its pin */
     hide({ link } = {}) {
