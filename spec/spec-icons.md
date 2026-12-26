@@ -465,9 +465,10 @@ After adding or regenerating any image, run
 or one that replaces art with a kept original. The 3D Places map's WebP pictures
 (`data/places-map/`) have budgets of their own there (`places3d`,
 `places3dClose` for the large ones in `data/places-map/close/` and
+`places3dLocal` and `places3dLocalClose` for a raised town's pubs and churches,
 `places3dStill` and `places3dStillTown` for the still pictures in `data/places-map/still/`, in
 `scripts/image-budgets.json`: height, bytes each and bytes together). The small ones that are icons (`placePaintings`) are under "Painted places". The still
-ones are drawn by `npm run picture:places-map`; the others are prepared by hand, and `npm run build:places-map` follows any change to them. The app screenshots and the
+ones are drawn by `npm run picture:places-map`, the pubs' and churches' by `scripts/build-local-pictures.js`; the others are prepared by hand, and `npm run build:places-map` follows any change to them. The app screenshots and the
 homepage hero are prepared separately and are out of scope. Town badges are
 sized by width (the number in the name), so their rules allow a longest side of
 up to 1.75x that width.
@@ -644,7 +645,7 @@ drawn at 220% of the box, out of flow and centred on it.
 
 ## Painted places
 
-A place that is one of the painted landmarks of the 3D Places map (`places-map/src/monuments.js`, see "3D Places map" in `spec-data-rendering.md`) has that painting as its icon, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 26 of them. It is so wherever the app shows the place itself:
+A place that is one of the painted landmarks, pubs or churches of the 3D Places map (`places-map/src/monuments.js`, `places-map/data/locals.json`, see "3D Places map" in `spec-data-rendering.md`) has that painting as its icon, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 115 of them: 26 landmarks, and 89 pubs and churches, some of which are not on the map. It is so wherever the app shows the place itself:
 
 - **Its tile**, in every list and card and in Search: the whole building in the box the icon has, standing on the box's lower edge. The rows in a list page's static copy (`/nearby/...`, `/places/<town>/...`, the plaque hub) have it too.
 - **Its own page**: the same picture in the 84px box beside the title, with a long building centred in it. The page's static copy (`/find/<slug>/`) has it too.
@@ -652,9 +653,9 @@ A place that is one of the painted landmarks of the 3D Places map (`places-map/s
 
 The kind's icon stays for everything that is not one place: filters, chips, the rail, category pages and the pins of groups, whose face shows what kinds are in them. The iPhone's widgets, lock screen and Watch and the search entries of the phone use the kind's icon as well.
 
-`placePainting(place)` (`js/categories.js`) is the one place that is decided, from the table `PLACE_PAINTINGS` in the same file; `placeIconSlug(place)` still gives the kind. The table goes from the address a landmark opens on the 3D map to its picture. `npm run icons:places` writes it from the landmarks themselves, and `test/place-paintings.test.js` fails when a landmark was added or opens another page and that has not been done. It needs nothing of the 3D engine.
+`placePainting(place)` (`js/categories.js`) is the one place that is decided, from the table `PLACE_PAINTINGS` in the same file; `placeIconSlug(place)` still gives the kind. The table goes from the address a landmark opens on the 3D map to its picture. `npm run icons:places` writes it from the landmarks, pubs and churches themselves, and `test/place-paintings.test.js` fails when a landmark was added or opens another page and that has not been done. It needs nothing of the 3D engine.
 
-The pictures are `data/icons/places/<id>.webp`, small enough to be sharp in a tile, a header and a pin on a 3x screen; their size, each and together, is held by `placePaintings` in `scripts/image-budgets.json` (`test/image-budget.test.js`). `npm run icons:places -- --paint` makes them from `data/places-map/close/`. They are not in the install list: each is asked for when it comes on the screen and kept from then on, like the 3D map's own pictures, and the iPhone app has them in its bundle. Until one has come its kind's icon stands in the same box or pin, so nothing moves, and if it does not come that icon stays; a list asks for it again after a minute.
+The pictures are `data/icons/places/<id>.webp`, small enough to be sharp in a tile, a header and a pin on a 3x screen; their size, each and together, is held by `placePaintings` in `scripts/image-budgets.json` (`test/image-budget.test.js`). `npm run icons:places -- --paint` makes them from `data/places-map/close/` and `close/local/`; `scripts/build-local-pictures.js` makes those of the pubs and churches with no town from their source paintings. They are not in the install list: each is asked for when it comes on the screen and kept from then on, like the 3D map's own pictures, and the iPhone app has them in its bundle. Until one has come its kind's icon stands in the same box or pin, so nothing moves, and if it does not come that icon stays; a list asks for it again after a minute.
 
 ## Town tree species pictures
 
