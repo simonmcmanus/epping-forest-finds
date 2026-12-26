@@ -12,7 +12,7 @@ const LIGHT = [1.32, 1.3, 1.2];
 const NEAR = 0.6;
 /* From far off it goes on over the trees that stand at it, drawn this much nearer to the eye, in map units: not by a railway, where a train
    would have it across its roof */
-const OVER = 1.3;
+const OVER = 1.7;
 const BY_RAIL = 2.4;
 const fixed = (list) => list.map((v) => v.toFixed(3));
 
