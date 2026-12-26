@@ -445,9 +445,12 @@
   const END_WALK_LINK = /^eppingforestfinds:\/\/end-walk\/([A-Za-z0-9_-]+)$/;
   // "Stop" / "Done" on a picked place's card.
   const END_DESTINATION_LINK = "eppingforestfinds://end-destination";
+  // "Stop" on the nearby card.
+  const END_NEARBY_LINK = "eppingforestfinds://end-nearby";
 
   function walkLink(raw) {
     if (String(raw) === END_DESTINATION_LINK) return { endDestination: true };
+    if (String(raw) === END_NEARBY_LINK) return { endNearby: true };
     const end = END_WALK_LINK.exec(String(raw));
     if (end) return { walkId: end[1], endWalk: true };
     let url;
@@ -489,6 +492,7 @@
       shareNearby: async (options) => Activity.shareNearby(options),
       setDestination: async (options) => Activity.setDestination(options),
       clearDestination: async () => Activity.clearDestination(),
+      openSettings: async () => Activity.openSettings(),
       onCheckIn: (handler) => listen(Activity, "checkIn", handler),
       onOpen(handler) {
         if (!App) return;

@@ -40,7 +40,7 @@ struct WalkView: View {
     /// The walk's title and progress. The system draws the time beside the title.
     @ViewBuilder private var header: some View {
         if case .nearby = model.screen {
-            heading("Near you")
+            heading("Nearby")
         } else if case .destination = model.screen {
             heading("Heading to")
         } else if model.screen != .noWalk, let title = model.walk.snapshot?.title {

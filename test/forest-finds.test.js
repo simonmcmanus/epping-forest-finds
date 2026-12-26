@@ -22239,6 +22239,46 @@ test("each tree on the lock screen carries the coins a verify of it pays", () =>
   setCommunityOverlay(0, {});
 });
 
+test("in dense forest the lock screen's trees are spread out, so the list reaches as far as a locked walk goes", () => {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  // 30 trees to a 10 m step, for a kilometre north: far more than 300 within the first couple of hundred metres.
+  app.state.trees = Array.from({ length: 3000 }, (_, n) => ({ id: n + 1, tagNumber: 1000 + n, commonName: "Oak",
+    ...makePoint(app, 51.6612 + Math.floor(n / 30) * 0.00009, 0.0431 + (n % 30) * 0.000002) }));
+  const list = app.nearbyLockList({ here, treesOn: true, placeFilters: [], walksMember: false, coins: false, withinMetres: 500, verified: new Set() });
+  const furthest = Math.max(...Array.from(list.trees, (tree) => app.distanceMetres(here.latitude, here.longitude, tree.lat, tree.lon)));
+  assert.ok(list.trees.length <= 300);
+  assert.ok(furthest > 900, `reaches the far end of the forest, not ${Math.round(furthest)} m`);
+});
+
+test("in dense forest every tree you are standing beside is on the lock screen's list", () => {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  // Eight trees within 10 m, all in the walker's own patch of ground, then far more than 300 beyond them.
+  const beside = Array.from({ length: 8 }, (_, n) => ({ id: n + 1, tagNumber: 100 + n, commonName: "Oak",
+    ...makePoint(app, 51.6612 + (n + 1) * 0.00001, 0.0431) }));
+  app.state.trees = beside.concat(Array.from({ length: 3000 }, (_, n) => ({ id: n + 101, tagNumber: 1000 + n, commonName: "Oak",
+    ...makePoint(app, 51.6614 + Math.floor(n / 30) * 0.00009, 0.0431 + (n % 30) * 0.000002) })));
+  const list = app.nearbyLockList({ here, treesOn: true, placeFilters: [], walksMember: false, coins: false, withinMetres: 500, verified: new Set() });
+  const tags = new Set(Array.from(list.trees, (tree) => tree.tag));
+  const within = app.state.trees.filter((tree) => app.distanceMetres(here.latitude, here.longitude, tree.latitude, tree.longitude) <= 10);
+  assert.equal(within.length, 8);
+  assert.deepEqual(within.map((tree) => String(tree.tagNumber)).filter((tag) => !tags.has(tag)), []);
+  assert.equal(list.trees.length <= 300, true);
+});
+
+test("until the community's checks have loaded, the lock screen marks what a verify pays as a guess", () => {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  app.state.trees = [{ id: 1, tagNumber: 1001, commonName: "Oak", ...makePoint(app, 51.6613, 0.0431) }];
+  const inputs = { here, treesOn: true, placeFilters: [], walksMember: false, coins: true, withinMetres: 500, verified: new Set() };
+  setCommunityOverlay(0, {});
+  assert.equal(app.nearbyLockList(inputs).trees[0].unsure, true);
+  setCommunityOverlay(5, {});
+  assert.equal(app.nearbyLockList(inputs).trees[0].unsure, undefined);
+  setCommunityOverlay(0, {});
+});
+
 // The nearby card's inputs around one spot, with a place loaded so the app's place data counts as in.
 function nearbyCardInputs(filters, over = {}) {
   resetData(app);
@@ -28268,6 +28308,17 @@ test("a place's community report count shows a hostile count from the server as 
     assertNoLiveErrorHandler(detail, "the report detail");
   } finally {
     app.communityPlaceIssueCache.delete(target);
+  }
+});
+
+test("expanding your own place confirmation reads as a sentence", () => {
+  const target = "place:own-confirmation";
+  app.communityWriteLocal({ [target]: { id: "own-confirmation", status: "OPEN_CONFIRMED", ts: Date.now(), kind: "place" } });
+  try {
+    const text = visibleTextOf(app.communityPlaceStatusDetailHtml(target));
+    assert.equal(text.trim(), "You confirmed this is still right. Your report is saved on this device.");
+  } finally {
+    app.communityWriteLocal({});
   }
 });
 
