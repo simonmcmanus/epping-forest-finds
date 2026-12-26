@@ -268,6 +268,29 @@ test.describe("the native app shell", () => {
     expect(result.acceptedAt, "an invalid sample must not refresh compass freshness").toBe(result.goodAcceptedAt);
   });
 
+  test("a native compass that stays unreliable asks for a figure-8, and the ask goes once it recovers", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page);
+    await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
+    await gotoAndWaitForMap(page);
+    const banner = page.locator("#compassCalibrationBanner");
+    const emit = (accuracy) => page.evaluate((accuracy) => window.__emitHeading({ trueHeading: 90, magneticHeading: 90, accuracy }), accuracy);
+
+    await emit(-1);
+    await expect(banner, "one bad reading is not yet worth asking about").toBeHidden();
+    await expect(async () => {
+      await emit(-1);
+      await expect(banner).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 10_000 });
+    await expect(banner).toContainText("Move your phone in a figure-8");
+
+    await emit(10);
+    await expect(banner).toBeHidden();
+    await emit(-1);
+    await expect(banner, "a new bad spell is timed from its own start").toBeHidden();
+  });
+
   test("an imprecise native magnetic fallback can still calibrate when true north is unavailable", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);

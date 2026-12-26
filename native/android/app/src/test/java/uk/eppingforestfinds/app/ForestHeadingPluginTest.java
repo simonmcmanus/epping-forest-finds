@@ -147,4 +147,52 @@ public class ForestHeadingPluginTest {
         holdStill();
         assertEquals(2, plugin.readings.size());
     }
+
+    /** The phone reports the same attitude while its sensor says it cannot be trusted. */
+    private void holdStillUnreliable() {
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        sendUnreliable();
+    }
+
+    private void sendUnreliable() {
+        sensors.sendSensorEventToListeners(SensorEventBuilder.newBuilder()
+                .setSensor(rotation)
+                .setValues(new float[] {0f, 0f, 0f, 1f, -1f})
+                .build());
+    }
+
+    private double accuracyOfReading(int index) {
+        return plugin.readings.get(index).optDouble("accuracy");
+    }
+
+    @Test
+    public void aStillPhoneSendsItsHeadingOnceTheSensorImproves() {
+        plugin.start(call("start"));
+        holdStillUnreliable();
+        holdStill();
+
+        assertEquals(2, plugin.readings.size());
+        assertTrue(accuracyOfReading(1) > 0);
+    }
+
+    @Test
+    public void aStillUnreliablePhoneKeepsReportingThatItIsUnreliable() {
+        plugin.start(call("start"));
+        holdStill();
+        holdStillUnreliable();
+        holdStillUnreliable();
+        holdStillUnreliable();
+
+        assertEquals(4, plugin.readings.size());
+        assertTrue(accuracyOfReading(3) < 0);
+    }
+
+    @Test
+    public void unreliableReadingsAreStillThrottled() {
+        plugin.start(call("start"));
+        holdStillUnreliable();
+        sendUnreliable();
+
+        assertEquals(1, plugin.readings.size());
+    }
 }

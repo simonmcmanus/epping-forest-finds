@@ -6,6 +6,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.os.SystemClock;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -124,17 +125,21 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
         float magnetic = normalise((float) Math.toDegrees(orientation[0]));
         float heading = declination == null ? magnetic : normalise(magnetic + declination);
 
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime(); // monotonic: a clock change cannot stall the throttle
         if (now - lastSentAt < MIN_INTERVAL_MS) return;
-        if (!Float.isNaN(lastSentHeading) && Math.abs(shortestDelta(lastSentHeading, heading)) < MIN_CHANGE_DEG) return;
+        double accuracy = accuracyDegrees(event);
+        // Unreliable readings are not held back by the change filter, and are not remembered by it: JS counts
+        // how long they last, and a still phone must send its heading again once the sensor improves.
+        if (accuracy >= 0 && !Float.isNaN(lastSentHeading)
+                && Math.abs(shortestDelta(lastSentHeading, heading)) < MIN_CHANGE_DEG) return;
         lastSentAt = now;
-        lastSentHeading = heading;
+        lastSentHeading = accuracy < 0 ? Float.NaN : heading;
 
         JSObject data = new JSObject();
         data.put("trueHeading", declination == null ? -1 : heading);
         data.put("magneticHeading", magnetic);
-        data.put("accuracy", accuracyDegrees(event));
-        data.put("timestamp", now);
+        data.put("accuracy", accuracy);
+        data.put("timestamp", System.currentTimeMillis());
         notifyListeners("heading", data);
     }
 
