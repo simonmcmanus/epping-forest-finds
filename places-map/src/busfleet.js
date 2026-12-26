@@ -204,7 +204,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       const reach = ([u, v]) => ((Math.abs(dx * u + dy * v) * L + Math.abs(dy * u - dx * v) * WIDE) * large) / 2;
       for (const station of stations) road = behind(road, station, [reach(station.off), reach([-station.off[1], station.off[0]])]);
       const up = bridge(road[0], road[1]);
-      spot.set(road[0], heightOf(town) + BED * 0.5 + (up || 0), road[1]);
+      spot.set(road[0], heightOf(town) + BED * (up ? 1.1 : 0.5) + (up || 0), road[1]);
       spin.setFromAxisAngle(up, Math.atan2(dx, dy));
       at.compose(spot, spin, size.setScalar(up === null ? 0 : shrunk));
       if (key === picked) {
