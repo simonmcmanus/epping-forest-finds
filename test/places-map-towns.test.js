@@ -748,15 +748,32 @@ test("a pub takes the place of one building: the large one its foot is on, or el
   const { plotsOf } = await import("../places-map/src/plots.js");
   const square = (x, y, half) => [[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half]];
   // two pubs: one among a street of houses, one on a large building with a house beside it, and another large building near by
+  const { REAL } = await import("../places-map/src/plots.js");
   const plots = plotsOf([{ stand: [0, 0], p: [0, 0], plot: 0 }, { stand: [5, 0], p: [5, 0], plot: 1 }]);
   const plan = {
     homes: { n: 5, x: [0.05, -0.2, 0.25, 5.15, 2], y: [0, 0, 0.1, 0, 0] },
     shapes: [{ p: square(5, 0, 0.08) }, { p: square(0.6, 0, 0.2) }],
   };
   const { homes, large } = plots.made(plan);
-  assert.deepEqual([...homes], [1, 0, 0, 0, 0], "only the nearest house, and none where a large building goes");
-  assert.deepEqual([...large], [[plan.shapes[0].p, 2]], "only the large building that the foot is on");
-  assert.equal(plots.at(0.05, 0), 1, "a tree at its foot");
+  assert.deepEqual([...homes], [1 + 2 * REAL, 0, 0, 0, 0], "only the nearest house, and none where a large building goes");
+  assert.deepEqual([...large], [[plan.shapes[0].p, 3 + 4 * REAL]], "only the large building that the foot is on");
+  assert.equal(plots.at(0.05, 0), 1 + 2 * REAL, "a tree at its foot");
   assert.equal(plots.at(0.3, 0), 0, "one a few houses' width off stays");
   assert.deepEqual([...plots.made({ homes: { n: 1, x: [0.5], y: [0] }, shapes: [] }).homes], [0], "a house further off stays");
+});
+
+test("a pub clears only the spot that it is at, two never take the same building, and one drawn off its spot clears where it is drawn", async () => {
+  const { plotsOf, cleared, REAL } = await import("../places-map/src/plots.js");
+  // two pubs that would both take the first house, each away from its real place with the town in view
+  const one = { stand: [0, 0], p: [3, 0], plot: 0 };
+  const plots = plotsOf([one, { stand: [0.02, 0], p: [6, 0], plot: 1 }]);
+  const plan = { homes: { n: 4, x: [0.03, 0.2, 3.05, 1.5], y: [0, 0, 0, 0] }, shapes: [] };
+  const gone = (stood) => [...plots.made(plan).homes].map((mark) => cleared(mark, stood));
+  assert.deepEqual(gone([1, 0, 0, 0]), [true, false, false, false], "with the town in view, only the one there");
+  assert.deepEqual(gone([0, 1, 0, 0]), [false, false, true, false], "from near, only the one at its real place");
+  assert.deepEqual(gone([0, 0, 1, 0]), [false, true, false, false], "the second takes the next nearest");
+  assert.equal(plots.moved(one, 0, [0.05, 0]), false, "a nudge is still its spot");
+  assert.equal(plots.moved(one, 0, [1.5, 0]), true);
+  assert.deepEqual(gone([1, 0, 0, 0]), [false, false, false, true], "pushed off by a railway, it clears where it is drawn");
+  assert.equal(plots.at(3, 0), 2 * REAL, "a tree at its real place goes from near only");
 });
