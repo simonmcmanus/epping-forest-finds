@@ -3056,7 +3056,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (grip.pinched(e.clientX - left, e.clientY - top, e.scale, ((e.rotation || 0) * Math.PI) / 180, is)) api.home({ whole: true });
     };
   const tale = story({
-    W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive, aim, london: londons,
+    W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive, aim, london: londons, art,
     everything: () => edges(),
     /* What the app's own map begins with, for the way into it (a town raised, as it is there) */
     whole: (slug) => whole(slug && townBy(slug)),

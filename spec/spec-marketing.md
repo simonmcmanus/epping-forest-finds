@@ -187,19 +187,25 @@ of the walks and the Loughton line into `index.html`, and writes
 `assets/home/story/grid.json` (places, veteran trees by type and age, and water
 in a grid, for the signs), `towns.json` (each town's places by filter group, how
 many street and park trees and protected trees it has, and `agesIn`) and `walks.json` (name, length, start and its name, route to within
-3 m, stops and badge) of the five walks that the page has a use for (`STORY_WALKS`):
+3 m, stops and badge) of the four walks that the page has a use for (`STORY_WALKS`):
 Turpin's trail, A royal hunting forest and the Loughton pub trail (`FEATURED`), which take
-turns on the walks card in that order, “Save the forest” of Loughton's card, and
-“Veteran pollard trees”, along which only the camera goes. The build fails when one is
-missing from the data. The number of walks on the page is that of all of them. Each walk's colour
+turns on the walks card in that order, and “Save the forest” of Loughton's card. The build
+fails when one is missing from the data. The number of walks on the page is that of all of them. Each walk's colour
 on its panel (`--walk`) is the one the forest draws it in, read from `COLOURS` in
 `places-map/src/story/walk-lines.js`: run the script again when that list changes.
 `test/home-story.test.js` fails when any of them is stale. Tree ages are the
 app's own estimate (`estimateTreeAgeFromGirth` in `js/app.js`), reckoned for the
 year in `towns.json` `agesIn`: a check keeps that year, and only a write moves it
 on. Each walk's badge is fixed by walk id in `BADGE_CELLS`, its place in the row of them in
-`walk-badges.webp` (192px each, drawn from `data/icons/walk-badges/`, 84 KB). The weekly Ledger job
+`walk-badges.webp` (192px each, drawn from `data/icons/walk-badges/`, 74 KB). The weekly Ledger job
 (`weekly-ledger.yml`) commits the story files with the other count changes.
+
+The three veteran trees that the page introduces are in the script by their tags only (`MEET`), each
+with what is said of its girth. Its species, place, girth, age and age group are the register's
+(`data/trees`), and are written into the card between `story:veterans:start` and `:end`. The build
+fails, by the tag, when one is not in the register any more, is not alive or has no girth, when a tag is
+there twice, and when what is said is not true any more. It is held against the living trees of its kind
+that have a tag and a girth, and says so (“tagged”, “on our record”): wider ones with no tag do not count.
 
 ## 5. Homepage structure
 
@@ -226,7 +232,7 @@ the story, and the map does the rest by itself.
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
 | Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from, Tube, rail and bus counts | `/nearby/transport/` |
 | Woodford, Loughton | Each town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees). Woodford also has two landmarks, each with its painting and a fact (below), and Loughton the walk that sets out there (Beta), on a panel like those of the walks card: “How about a walk? Let's explore the history of the forest.” | `/places/` and `/places/<town>/` |
-| Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks that rests on, and that pollards are often older | `/nearby/trees/` |
+| Veteran trees | One panel with a real tree: its species, its tag, what is said of its girth, how far round it is and about how old. Then the register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks that rests on, and that pollards are often older (on a phone lower than 700px, or held sideways, only for a screen reader where the forest is up: the next card says it too). Without the forest there are three such panels, one under another. No coin is promised for these trees: the app pays one only on a walk | `/nearby/trees/` |
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when by its girth it took root, that a pollard can be far older, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/search`, the app's search, which finds a tree by its tag number |
 | Longhorns | “Want to find the cows?”, the collared-longhorn photograph (§7), with the 3D a search for them (below), and the §3.4 wording. A visually hidden sentence says what the search does | `/nearby/cows/` |
 | Walks (Beta) | One walk at a time on its panel (below): its question, its badge, name, length, number of stops and what it earns, its way as a line, and the stop or the tree that the map has come to. Without the forest: “Go for a walk”, how many walks there are, and the three with their stops by name | `#signup` (join the beta) |
@@ -333,7 +339,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Train | The camera comes to the south end of the land as the train comes in over its edge from London. Once it is there, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) burst out of the train and stand beside the line, clear of the card and the buttons, for about 3 seconds, while the train rolls on slowly. Then they fly back into it, and the camera rides with it to Woodford in one move, naming the next stop, and stands there. All of it takes 13 seconds. It is so by the clock, by scrolling and from either side. London is nowhere else on the homepage: a reader who goes on or back while it is out sees it sink away in 0.35 s, and nothing brings it up at another stop, in the opening or for a tap. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train just in with London beside it |
 | Woodford | The train waits at the station for 14.5 seconds: 2.5 of the station, 6 of Churchill's statue and 6 of All Saints' Church |
 | Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and on the card the figures give way to it. Its line waits at each stop and tree as on the walks card, and the town stays until the map has told it and 2.5 seconds more |
-| Veteran trees | The camera goes along the walk “Veteran pollard trees” for 9 seconds, low and evenly, on its way to the tagged tree. On a phone it sets out slowly, with the walk's name and that of its first stop whole between the buttons and the card, and they fade out before they come to the buttons or an edge. A reader who has stopped the movement sees it where it sets out. Until the forest has the walks it goes over the woods between High Beach and Loughton Camp |
+| Veteran trees | The camera goes low over the woods from one veteran tree to the next, in 12 seconds: a common beech (tag 4951), an English oak (20863) and a hornbeam (4694), about 3 seconds at each (below), and then on to the tagged tree, which stands near by. A reader who has stopped the movement, or wants none, sees the first of them |
 | Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
 | Longhorns | “cows” is typed into a search, the result comes up, the way there is drawn and followed, and the herd is found, in 14 seconds (below) |
 | Walks | The three walks, one after another, each until the map has told it and 2.5 seconds more, and then the journey goes on. None is told by itself a second time: once its line has come to its second stop, a reader who comes back has the next, or, with none left, the one that was on, and the journey goes on past the others. Each is a stage of the journey, so its buttons and the keys go from walk to walk, also back to one that has been told. The line waits at each stop and tree for as long as its name and what the card says of it take to read, 0.28 seconds a word and never less than 3 (`paced` in `walk-lines.js`), and 1.8 at a stop with nothing told, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
@@ -387,6 +393,23 @@ or the status line gives the heading, and on a page that is opened at a stop the
 Tab goes on from its heading. Without the 3D, and without JavaScript, the names are the ids of the
 stops' sections, so the same address leads to the stop's card, and the browser looks
 after the scroll itself.
+
+**Meeting the veteran trees.** Three real, living trees of the register, one of each of the
+common kinds, stand in the forest where the register has them, each with the picture of its own kind and a
+little taller than the trees round it (`places-map/src/story/veterans.js`). They are there from when the
+forest is. The trees that would stand in front of one shrink away as the camera comes, as before the
+tagged tree. The camera is at rest at each, with all of the tree in the clear part of the screen, and goes
+gently from one to the next, a little higher on a long way (`veterans` in `STOPS`, `story.js`, says from
+when to when it rests). Until the town's own trees have come, when all the trees are drawn larger, it is as much
+further off, so a tree is whole and as tall on the screen from the first. The one that it is at has a tin tag with its number at its foot, in the manner of
+the tagged tree's, that comes and goes softly. The colours of the map do not change. The card's panel
+tells of that tree from half way there until half way to the next, and its kind and its age group have a
+frame and heavier words among the tiles. All three panels lie over one another, so the card keeps its
+height. A kind or an age that the reader presses is shown over the whole forest as before, and is then the
+only thing marked. The tagged tree's stop begins from as near as this one ends (`dist`), so the camera only
+goes on and in. The place of each tree is on its panel in the page (`data-at`), so it needs no list.
+A reader who comes back meets them from the first. To a screen reader all three are a list, and nothing
+is announced as they take turns.
 
 **A walk on the map.** Its name is on a sign in its colour beside its badge, where it
 sets out. It ends where the land does, but the narrow gap between two towns, where
