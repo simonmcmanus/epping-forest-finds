@@ -1,10 +1,12 @@
 /* Cut-out paintings that always face us, sharing the scene's depth so they sit in front of and behind each other.
    Pictures are held the right way up (flipY off, so they can be decoded off the main thread) and turned over here.
    `sprouts`: trees that come up in a ripple, from this place on the map and for so many seconds now (opening.js).
+   `stood`: which of a town's pubs and churches stand (plots.js). A tree on the plot of one that does is not drawn.
    `panes` makes it a building: at night it is a little lighter and warmer than the trees, and some light is on in its
    windows (data/panes.json). `about` makes them bushes about a building: each is `off` from the building's foot, along the
    view and up it, in the building's own size, and `off.z` nearer to us or further without moving on the screen. `heading` is how far its foot is turned from facing us, as a cosine and a sine (beside.js). */
 import * as T from 'three';
+import { PLOTS } from './plots.js';
 import { STANDS } from './opening.js';
 import { closeTree } from './stature.js';
 import { OPENING } from './settings.js';
@@ -38,6 +40,7 @@ export function cutouts(tex, items, o = {}) {
   geo.setAttribute('more', new T.InstancedBufferAttribute(more, 3));
   if (o.about) geo.setAttribute('off', new T.InstancedBufferAttribute(Float32Array.from(items.flatMap((t) => t.off)), 3));
   if (o.grazed) geo.setAttribute('gap', new T.InstancedBufferAttribute(Float32Array.from(items.flatMap((t) => [t.gap, t.tall, t.own || 0])), 3));
+  if (o.stood) geo.setAttribute('gone', new T.InstancedBufferAttribute(Float32Array.from(items, (t) => t.gone || 0), 1));
   geo.instanceCount = n;
   const mat = new T.ShaderMaterial({
     uniforms: {
@@ -61,6 +64,7 @@ export function cutouts(tex, items, o = {}) {
          in front of a herd (`grazed`, from meadows.js) */
       ...(o.grazed ? { apart: { value: 1 }, close: { value: 0 }, bulk: { value: 1 }, rowed: { value: new T.Vector2(1, 1) }, giant: { value: new T.Vector2() }, grazed: o.grazed.map, grazedBox: o.grazed.box, grazedNear: o.grazed.near } : {}),
       night: o.night || { value: 0 },
+      ...(o.stood ? { stood: o.stood } : {}),
       ...(o.sprouts ? { sprouts: o.sprouts } : {}),
       ...(o.panes ? { panes: { value: panesOf(o.panes) }, heading: { value: new T.Vector2(1, 0) } } : {}),
       ...(o.about || {}),
@@ -73,9 +77,9 @@ export function cutouts(tex, items, o = {}) {
     blendDst: T.ZeroFactor,
     blendSrcAlpha: T.OneFactor,
     blendDstAlpha: T.OneFactor,
-    vertexShader: `${o.panes || o.about ? 'uniform vec2 heading;' : ''}${o.about ? 'attribute vec3 off;' : ''}attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute vec3 gap;uniform float close;uniform vec2 giant;uniform vec2 rowed;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;${o.sprouts ? `uniform vec3 sprouts;float sprung(float t){return ${STANDS.glsl};}` : ''}
+    vertexShader: `${o.panes || o.about ? 'uniform vec2 heading;' : ''}${o.about ? 'attribute vec3 off;' : ''}${o.stood ? `attribute float gone;uniform float stood[${PLOTS}];` : ''}attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute vec3 gap;uniform float close;uniform vec2 giant;uniform vec2 rowed;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;${o.sprouts ? `uniform vec3 sprouts;float sprung(float t){return ${STANDS.glsl};}` : ''}
       void main(){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-      ${o.panes || o.about ? 'r=r*heading.x+vec3(r.z,0.,-r.x)*heading.y;' : ''}u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? ';vec2 as=gap.x<0.?rowed:vec2(apart,bulk);if(gap.z>0.)as=mix(as,vec2(.03,.24*gap.z),close);float own=as.y*max(smoothstep(as.x,as.x*1.18,abs(gap.x)),step(.001,gap.y));gr*=mix(own,max(own,gap.y*giant.x),giant.y);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};${o.sprouts ? `gr*=sprung(sprouts.z-distance(at.xz,sprouts.xy)*${OPENING.ripple}-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.1);` : ''}float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;${o.grazed ? 'kb*=1.+.4*giant.y;' : ''}float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
+      ${o.panes || o.about ? 'r=r*heading.x+vec3(r.z,0.,-r.x)*heading.y;' : ''}u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? ';vec2 as=gap.x<0.?rowed:vec2(apart,bulk);if(gap.z>0.)as=mix(as,vec2(.03,.24*gap.z),close);float own=as.y*max(smoothstep(as.x,as.x*1.18,abs(gap.x)),step(.001,gap.y));gr*=mix(own,max(own,gap.y*giant.x),giant.y);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};${o.sprouts ? `gr*=sprung(sprouts.z-distance(at.xz,sprouts.xy)*${OPENING.ripple}-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.1);` : ''}${o.stood ? 'if(gone>.5&&stood[int(gone-.5)]>.5)gr=0.;' : ''}float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;${o.grazed ? 'kb*=1.+.4*giant.y;' : ''}float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
       vec3 a=${o.grazed ? 'vec3(at.x,mix(-.018,at.y,smoothstep(.13,.25,apart))*gr,at.z)' : 'at.xyz'}+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
       vec3 p=a+r*(${o.about ? 'off.x+' : ''}position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*(${o.about ? 'off.y+' : ''}position.y*at.w)*gr*pop*(1.+give+kb);${o.about ? 'p+=normalize(cameraPosition-p)*off.z*gr*pop;' : ''}vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform sampler2D map;uniform float dim,night;${o.grazed ? 'uniform vec2 giant;' : ''}varying vec2 vUv;varying float tone,hh;
@@ -108,6 +112,8 @@ export function high(mesh, i, whole = mesh) {
   const { at, gap } = mesh.geometry.attributes;
   const u = whole.material.uniforms;
   const [apart, bulk] = gap.getX(i) < 0 ? u.rowed.value.toArray() : closeTree(u.close.value, u.apart.value, u.bulk.value, gap.getZ(i));
+  const is = mesh.geometry.attributes.gone?.getX(i);
+  if (is && whole.material.uniforms.stood.value[is - 1] > 0) return 0;
   const own = bulk * (gap.getY(i) > 0 ? 1 : smooth(apart, apart * 1.18, Math.abs(gap.getX(i))));
   const size = u.grow.value * lerp(own, Math.max(own, gap.getY(i) * u.giant.value.x), u.giant.value.y);
   const since = u.kick.value - Math.hypot(at.getX(i) - u.from.value.x, at.getZ(i) - u.from.value.y) * u.rip.value.x;

@@ -792,6 +792,22 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(everywhere).toEqual([]);
   });
 
+  test("painted pubs and churches of a raised town stand clear of its houses and trees", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    const own = locals("loughton").map((place) => place.id).sort();
+    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.built("loughton").length)).toBeGreaterThan(1000);
+    // What stands on each one's plot: on the ground it is painted on, or just in front of it.
+    const crowded = () => page.evaluate((ids) => {
+      const built = placesMap3d.map.built("loughton");
+      return placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).filter(({ at, top }) => {
+        const high = at[1] - top[1];
+        return built.some(([x, y]) => Math.abs(x - at[0]) < 0.35 * high && y - at[1] > -0.15 * high && y - at[1] < 0.2 * high);
+      }).map((spot) => spot.id);
+    }, own);
+    await expect.poll(crowded).toEqual([]);
+  });
+
   test("a painted pub stands in for its own pin on its town, and keeps its pin where its picture cannot be fetched", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));

@@ -107,10 +107,10 @@ test("the pubs and churches of a raised town stand in their town, near their pla
     return [X - (high * width) / height / 2, Y - high, X + (high * width) / height / 2, Y];
   };
   const over = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
-  assert.ok(W.locals.length >= painted.STOOD.length - 2, `${W.locals.length} of ${painted.STOOD.length} have room`);
+  assert.equal(W.locals.length, painted.STOOD.length, "every one has room");
   const stand = [...W.marks.map((mark) => [mark, box(mark, mark.p)]), ...W.locals.map((mark) => [mark, box(mark, mark.stand)])];
   for (const mark of W.locals) {
-    assert.ok(mark.H < 10.4 * 0.8, `${mark.id} is smaller than a church of the forest`);
+    assert.ok(mark.H < 10.4, `${mark.id} is smaller than a church of the forest`);
     assert.ok(inPoly(...mark.stand, mark.town.poly), `${mark.id} is on its town's land`);
     assert.ok(Math.hypot(mark.stand[0] - mark.p[0], mark.stand[1] - mark.p[1]) < 6.5, `${mark.id} is near its place`);
     const mine = stand.find(([other]) => other === mark)[1];

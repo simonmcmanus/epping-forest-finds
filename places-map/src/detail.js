@@ -5,6 +5,7 @@ import * as T from 'three';
 import { cutouts, high, inView } from './cutouts.js';
 import { BAYS, HOUSES, PAINTED, SHEET, SHOPS, SIDES, STRIP, WINDOW, laid } from './fronts.js';
 import { GONE } from './pace.js';
+import { PLOTS, plotsOf } from './plots.js';
 import { S } from './settings.js';
 import { TREE_CELLS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
@@ -127,7 +128,7 @@ function homesMaterial(uniforms) {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 spot,how,look;uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
+        attribute vec4 spot,how,look;attribute float gone;uniform float stood[${PLOTS}];uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
         varying vec3 tint;varying vec3 face;varying float roofed;varying vec3 front,kindly;
         ${STRIP}
         ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}${list('overOf', OVER)}${list('largeOf', LARGE)}
@@ -150,6 +151,8 @@ function homesMaterial(uniforms) {
         float turnBy=how.z-how.x,room=(abs(cos(turnBy))*L+abs(sin(turnBy))*D)*.5;
         on+=vec2(cos(how.z),sin(how.z))*max(0.,edge[int(look.w)-1]+room-how.w);
         stretched=vec3(spot.x+on.x,(up-(over>1.05&&position.y<1.5?ridge*.16:0.))*there,spot.y+on.y);
+        /* none on a plot whose pub or church stands: all its corners in one place */
+        if(gone>.5&&stood[int(gone-.5)]>.5)stretched=vec3(spot.x,0.,spot.y);
         vec3 wayOut=roofed>.75?normalize(vec3(0.,D*.5,normal.z*ridge)):normal;
         vec3 objectNormal=vec3(turned*wayOut.xz,wayOut.y).xzy;
         /* from far off a row is its roofs, all of a kind, and its pale walls are held back until it is come nearer to */
@@ -254,12 +257,16 @@ function streetBy(near, a, b, n) {
    kind and own chance. What it is: 1 a flat roof, 2 tiles, 3 a parapet or a box, and from 4 on a wall with that strip of
    painted fronts (fronts.js), with eight for each of its storeys. A wall's places are in fronts and in heights of the strip,
    and all others in map units. `own`: the colour of a wall from close to */
-export async function larger(shapes, ways, turn) {
-  const [at, way, tint, how, own] = [[], [], [], [], []];
+export async function larger(shapes, ways, turn, plots) {
+  const [at, way, tint, how, own, gone] = [[], [], [], [], [], []];
   const streets = ways.filter((w) => w.kind > 0 && w.kind < 5);
   const c = new T.Color();
   const pick = (all, k) => c.set(all[Math.floor(k * all.length) % all.length]).toArray();
   for (const o of shapes) {
+    const first = at.length;
+    const is = plots?.under(o.p) || 0;
+    /* which plot each of its corners is on */
+    const marked = () => { for (let i = first; i < at.length; i += 3) gone.push(is); };
     const p = o.p.map(([x, y]) => new T.Vector2(x, y));
     if (T.ShapeUtils.area(p) < 0) p.reverse();
     const k = rnd(o.p[0][0], o.p[0][1]);
@@ -319,6 +326,7 @@ export async function larger(shapes, ways, turn) {
         side(a, b, high, slopes[i], slopes[j], up, [n[0] * 0.53, 0.85, n[1] * 0.53], roof, 2);
       });
       lid(slopes, up, roof, 2);
+      marked();
       await turn();
       continue;
     }
@@ -326,6 +334,7 @@ export async function larger(shapes, ways, turn) {
     const rim = [0.0085, 0.005, 0.0028].reduce((r, w) => r || drawnIn(p, w, 0.3), null);
     if (!rim) {
       lid(p, high, roof, 1);
+      marked();
       await turn();
       continue;
     }
@@ -358,6 +367,7 @@ export async function larger(shapes, ways, turn) {
         for (const i of [0, 2, 1, 0, 3, 2]) put(r[i], low + h, [0, 1, 0], box, 0, 0, 3);
       }
     }
+    marked();
     await turn();
   }
   const g = new T.BufferGeometry();
@@ -366,13 +376,14 @@ export async function larger(shapes, ways, turn) {
   g.setAttribute('color', new T.Float32BufferAttribute(tint, 3));
   g.setAttribute('how', new T.Float32BufferAttribute(how, 4));
   g.setAttribute('own', new T.Float32BufferAttribute(own, 3));
+  g.setAttribute('gone', new T.Float32BufferAttribute(gone, 1));
   return g;
 }
 function largeMaterial(uniforms) {
   const m = new T.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 how;attribute vec3 own;uniform float close;varying vec4 lies;').replace('#include <begin_vertex>', '#include <begin_vertex>\nlies=how;').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,own,close);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how;attribute vec3 own;attribute float gone;uniform float stood[${PLOTS}];uniform float close;varying vec4 lies;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nlies=how;if(gone>.5&&stood[int(gone-.5)]>.5)transformed=vec3(0.);').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,own,close);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float dusk;varying vec4 lies;float lit;${PAINTED}${list('terraceOf', TERRACE)}
@@ -480,7 +491,7 @@ const ASKED = 130;
 const FADE = 450;
 const RETRY = 10000;
 
-export function details({ art, groups, routes, base, night, dusk, turn, changed, wet }) {
+export function details({ art, groups, locals = [], routes, base, night, dusk, turn, changed, wet }) {
   const fronts = { fronts: { value: art.texture(SHEET) }, close: { value: 0 } };
   let [sent, since] = [false, 0];
   function comeCloser(px, breeze) {
@@ -506,6 +517,9 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
     }
     return out;
   }));
+  /* the plots of its pubs and churches, and which of them stand */
+  const plots = (t) => (t.plots ||= plotsOf(locals.filter((m) => m.town === t)));
+  const stood = (t) => (t.stood ||= { value: new Array(PLOTS).fill(0) });
   const asked = new Map();
   /* when a town's file last could not be had */
   const failed = new Map();
@@ -545,7 +559,10 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
     const spot = new Float32Array(h.n * 4);
     const how = new Float32Array(h.n * 4);
     const look = new Float32Array(h.n * 4);
+    const gone = new Float32Array(h.n);
+    const on = plots(t);
     for (let i = 0; i < h.n; i++) {
+      gone[i] = on.at(h.x[i], h.y[i], 0.15);
       spot.set([h.x[i], h.y[i], h.long[i], h.short[i]], i * 4);
       how.set([h.an[i], h.gap[i], h.from[i], h.off[i]], i * 4);
       /* the last: its street's kind, and after the point a quarter of how far off the railway is */
@@ -555,6 +572,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
     g.setAttribute('spot', new T.InstancedBufferAttribute(spot, 4));
     g.setAttribute('how', new T.InstancedBufferAttribute(how, 4));
     g.setAttribute('look', new T.InstancedBufferAttribute(look, 4));
+    g.setAttribute('gone', new T.InstancedBufferAttribute(gone, 1));
     return new T.Mesh(g, homesMaterial(sharing(t)));
   }
   async function wooded(w, t, turn) {
@@ -566,11 +584,13 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
       const [x, y] = [w.x[i], w.y[i]];
       /* the trees of a row are of one size, and stand upright beside each other */
       const even = w.row[i] ? 0.25 : 1;
+      /* a crown reaches some way out from its trunk */
+      const gone = plots(t).at(x, y, 0.3);
       const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
-      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, tall: giants.get(`${x},${y}`) || 0 });
+      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, gone, tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
     }
-    const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts });
+    const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts, stood: stood(t) });
     const near = w.near ?? w.n;
     const trees = cut(items.slice(0, near));
     trees.renderOrder = 2;
@@ -598,7 +618,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
     Object.assign(trees.userData, { near, at });
     return trees;
   }
-  const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, dusk, ...fronts });
+  const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, stood: stood(t), dusk, ...fronts });
   function add(t, parts) {
     const sphere = new T.Sphere(new T.Vector3(t.c[0], 1, t.c[1]), t.reach + 4);
     for (const o of parts) {
@@ -623,7 +643,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
     const { homes: h, trees: w, shapes, ways } = t.plan;
     const homes = await houses(h, t, turn);
     await turn();
-    const large = new T.Mesh(await larger(shapes, ways, turn), largeMaterial({ dusk, ...fronts }));
+    const large = new T.Mesh(await larger(shapes, ways, turn, plots(t)), largeMaterial({ stood: stood(t), dusk, ...fronts }));
     await turn();
     const trees = await wooded(w, t, turn);
     await turn();
@@ -656,17 +676,20 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
       const near = (a, b) => Math.abs(a - x) < r && Math.abs(b - z) < r;
       const lift = () => groups[t.i].position.y;
       const seen = (part) => t.fine === fine && fine[part].visible;
+      const { gone } = fine.homes.geometry.attributes;
+      const cleared = (is) => is > 0 && t.stood.value[is - 1] > 0;
       for (let i = 0; i < h.n; i++) {
         if (!near(h.x[i], h.y[i])) continue;
         const tall = (h.levels[i] || STOREYS[h.kind[i]]) * STOREY;
-        out.push({ x: h.x[i], z: h.y[i], stiff: true, lift, h: () => (seen('homes') && h.gap[i] >= t.shared.gap.value ? (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * fine.homes.scale.y : 0), w: () => Math.max(h.long[i], t.shared.row.value.x) * 1.25 });
+        out.push({ x: h.x[i], z: h.y[i], stiff: true, lift, h: () => (seen('homes') && !cleared(gone.getX(i)) && h.gap[i] >= t.shared.gap.value ? (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * fine.homes.scale.y : 0), w: () => Math.max(h.long[i], t.shared.row.value.x) * 1.25 });
       }
       for (let i = 0; i < w.n; i++) {
         if (near(w.x[i], w.y[i])) out.push({ x: w.x[i], z: w.y[i], lift, h: () => (seen('trees') ? high(fine.trees, i) : 0), w: () => high(fine.trees, i) * 0.75 });
       }
       for (const o of shapes) {
         const tall = (o.levels || STOREYS[o.kind]) * STOREY;
-        const post = { stiff: true, lift, h: () => (seen('large') ? tall * fine.large.scale.y : 0), w: () => 0.16 };
+        const is = plots(t).under(o.p);
+        const post = { stiff: true, lift, h: () => (seen('large') && !cleared(is) ? tall * fine.large.scale.y : 0), w: () => 0.16 };
         o.p.forEach((a, i) => {
           const b = o.p[(i + 1) % o.p.length];
           const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1);
@@ -738,6 +761,18 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
       f.large.scale.y = Math.max(0.001, Math.max(tall, roofs) * (1.1 + Math.min(1.1, 7 / near)));
       f.lit.material.uniforms.come.value = smooth(0.5, 1, there);
       f.lit.material.uniforms.size.value = Math.max(5, Math.min(90, ppu * 0.42)) * dpr;
+    },
+    /* where each house, large building's corner and tree of it that is drawn now stands on the land, for tests */
+    standing(t) {
+      const { plan, fine } = t;
+      if (!fine) return [];
+      const { homes: h, shapes } = plan;
+      const out = this.woods(t).map((q) => [q.x, q.y]);
+      const { gone } = fine.homes.geometry.attributes;
+      const stands = (is) => !(is > 0 && t.stood.value[is - 1] > 0);
+      if (fine.homes.visible) for (let i = 0; i < h.n; i++) if (h.gap[i] >= t.shared.gap.value && stands(gone.getX(i))) out.push([h.x[i], h.y[i]]);
+      if (fine.large.visible) for (const o of shapes) if (stands(plots(t).under(o.p))) for (const q of o.p) out.push(q);
+      return out;
     },
     /* the trees of its woods that are on the screen now, how tall each is drawn, and whether it is one of those that are there from far off */
     woods(t) {
