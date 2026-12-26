@@ -30,7 +30,7 @@ struct AroundYouView: View {
             .widgetURL(link(model.url))
         } else {
             VStack(spacing: Space.s1) {
-                Text("Around you").font(Fonts.heading(16))
+                Text("Nearby").font(Fonts.heading(16))
                 Text("Open Epping Forest Finds").font(Fonts.small)
             }
             .widgetURL(link(AroundYou.url("/nearby")))
@@ -198,8 +198,8 @@ struct SmallView: View {
                 Spacer(minLength: 0)
                 if let stamp = small.stamp {
                     VisitStamp(stamp: stamp, diameter: 48)
-                } else if let coins = small.coins {
-                    CoinChip(coins: coins)
+                } else if small.coin {
+                    CoinChip()
                 }
             }
             Spacer(minLength: Space.s1)
