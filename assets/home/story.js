@@ -25,11 +25,17 @@
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const mouse = matchMedia("(hover: hover) and (pointer: fine)");
   const fmt = (n) => n.toLocaleString("en-GB");
+  const onScreen = (el) => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return bottom > 0 && top < innerHeight;
+  };
 
   const BASE = "/assets/home/story/";
   const ICONS = "/assets/home/map-icons/";
   const COWS_URL = "/api/cows?center=0.06371428038973509,51.656022523996725";
   const LEAVE_MS = 450;
+  /* how long the page that a reader goes to may take to come before they have this one again */
+  const STAY_MS = 6000;
   /* how long the camera is on its way to a stop, and how much of that way it leans over while the page is still being
      scrolled there */
   const FLY_MS = 1200;
@@ -109,7 +115,7 @@
   }
   /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them, and where it has kept them (`kept`)
      under the forest there is no room over it for a caption */
-  const sight = () => (live && beats[step] === journey && !journey.on && !riding() && !calm.matches && !(kept && stacked && story.matches(".is-told")) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
+  const sight = () => (live && beats[step] === journey && !journey.on && !riding() && !calm.matches && !(kept && stacked) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
   /* its name and what there is to say of it stand under it on the map, as they are in the card's list */
   const exhibits = document.createElement("div");
   exhibits.className = "exhibits";
@@ -148,7 +154,7 @@
        have stopped the movement. It changes only while the reader is above its foot: a card that grows over them would move the page under their eyes.
        On a screen lower than 600px the card with both is taller than the screen, so the page would get shorter, and Back from a town would miss its stop */
     const at = beats.indexOf(journey);
-    if (step > at || kept === journey) return;
+    if (step > at || kept) return;
     if (!live) story.classList.toggle("is-told", step >= at - 1 && back.clientHeight >= 600);
     else if (!stopped || id) story.classList.remove("is-told");
     else if (!journey.on) story.classList.add("is-told");
@@ -191,8 +197,8 @@
   const HELD_MS = 4000;
   /* the reader has stopped all that moves by itself, at every stop */
   let stopped = false;
-  /* the beat that the reader had before them as the forest came. What its card tells stays whole until they go on */
-  let kept = null;
+  /* the two rows of Woodford's card were on the screen as the forest came, and have not been off it since (`clean`) */
+  let kept = false;
   let lit = null;
   let sub = null;
   let over = null;
@@ -523,7 +529,7 @@
     }
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
-    if (live && now() === STOPS.tag && beats[step] !== kept) lookup(done);
+    if (live && now() === STOPS.tag && blank) lookup(done);
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
     if (zoomed && !was) api.point(null);
@@ -667,6 +673,10 @@
 
   /* ---------- the tagged tree: its number is typed in, then its record fills in, and the coin is paid ---------- */
   const tagCard = $(".stop-card", stopOf("tag"));
+  /* what is printed, however much of the number is typed in by then */
+  const printed = put("span", TAG);
+  printed.className = "printed";
+  $(".typed", tagCard).after(printed);
   const filled = (u) => (u < 0.42 ? 0 : u < 0.54 ? 1 : u < 0.68 ? 2 : u < 0.8 ? 3 : 4);
   let filledAt = "";
   function lookup(u) {
@@ -679,6 +689,15 @@
     $(".typed", tagCard).textContent = text || "Tag number";
     $(".ask", tagCard).classList.toggle("some", !!text);
     ["known", "reigned", "checked"].forEach((c, i) => tagCard.classList.toggle(c, at > i));
+  }
+  /* What a reader saw as the forest came, or as they went on, stays as it was until it has been off the screen. Then the map has what is on Woodford's
+     two rows, and the record is emptied: it is `blank`, and typed in the next time that its stop is on */
+  let blank = false;
+  function clean() {
+    kept &&= onScreen($(".sights"));
+    if (!live || now() === STOPS.tag || onScreen($(".lookup", tagCard))) return;
+    blank = true;
+    lookup(calm.matches || stopped ? 1 : 0);
   }
 
   /* ---------- the coin for checking a tree: the tag spins round, becomes a coin, and lands in the card ---------- */
@@ -779,7 +798,7 @@
     const beat = beats[step];
     stopped = !stopped;
     beat.picked = false;
-    if (beat !== journey) kept = null;
+    if (now() === STOPS.tag) blank = true;
     signal();
     /* what is shown at Woodford stays, and goes on from there, and so does the camera where it goes along by itself. The record of the tagged tree is
        filled in and paid at once, so that nobody is left with half of it. What has come to its end plays again */
@@ -790,6 +809,13 @@
     } else if (beat.tabs.length) done = 0;
     else if (now().ms && done === 1 && !sub) arrive(view(step, done));
     wake();
+    if (beat !== journey || !stopped) return;
+    /* Woodford's card has both rows now. On a low screen it is then taller than the screen, and not held in view any more: the page goes along, so
+       that what has been pressed stays under the finger */
+    const { top } = beat.knob.getBoundingClientRect();
+    caption();
+    settle();
+    if (tall()) scrollBy({ top: beat.knob.getBoundingClientRect().top - top, behavior: "instant" });
   }
   /* gives stop or walk `n` of a beat its turn. One that the reader has picked keeps it until they go to another beat, but the train leaves all the same */
   function turnTo(beat, n, picked = false, from = beat === beats[step] && view(step, done)) {
@@ -842,7 +868,12 @@
     }
     const from = view(Math.max(0, step), done);
     const first = step < 0;
-    kept = null;
+    /* nobody is left with half of the tagged tree's record, which can still be seen on the way back up */
+    if (live && now() === STOPS.tag && blank) {
+      won = true;
+      lookup(1);
+      blank = false;
+    }
     beats.forEach((beat, i) => {
       beat.el.classList.toggle("here", i === at);
       beat.el.classList.toggle("past", i < at);
@@ -875,7 +906,10 @@
     const ms = last && Math.min(time - last, 250);
     frame = last = 0;
     if (!inView || story.classList.contains("is-leaving")) return;
-    if (stirred) reach();
+    if (stirred) {
+      reach();
+      clean();
+    }
     const stood = !stirred && stands();
     stirred = false;
     if (live && grown && play(ms)) {
@@ -1030,8 +1064,19 @@
     } catch (error) {
       console.error(error);
     }
-    /* by the clock, so a forest that has stalled never holds the reader back */
-    going = setTimeout(() => location.assign(href), LEAVE_MS);
+    /* by the clock, so a forest that has stalled never holds the reader back. Where no page comes, as with a poor signal or a press on the
+       browser's own stop, they have the cards again */
+    clearTimeout(going);
+    going = setTimeout(() => {
+      location.assign(href);
+      going = setTimeout(stay, STAY_MS);
+    }, LEAVE_MS);
+  }
+  function stay() {
+    clearTimeout(going);
+    story.classList.remove("is-leaving");
+    looked = "";
+    if (live) wake();
   }
   story.addEventListener("click", (event) => {
     const link = event.target.closest("a[href]");
@@ -1043,13 +1088,7 @@
     leave(url.pathname + url.search + url.hash);
   });
   /* back again, from the browser's own store: as it was */
-  addEventListener("pageshow", (event) => {
-    if (!event.persisted) return;
-    clearTimeout(going);
-    story.classList.remove("is-leaving");
-    looked = "";
-    if (live) wake();
-  });
+  addEventListener("pageshow", (event) => { if (event.persisted) stay(); });
 
   /* ---------- the keyboard: with the forest up, down, space and page down go on to the next stage, and up, shift with space and page up to the
      one before. The stages are the stops in their order ---------- */
@@ -1171,7 +1210,7 @@
     press(false);
     win(false);
     for (const beat of beats) {
-      fill(beat, 1);
+      for (const tab of beat.tabs) tab.style.removeProperty("--done");
       beat.knob?.remove();
     }
     try { api?.destroy(); } catch (e) { console.error(e); }
@@ -1298,10 +1337,11 @@
     /* a reader who has scrolled on already is taken to where they are, with no wave going over the forest first */
     const opened = forest.open({ wakes: !step && !calm.matches });
     live = true;
-    kept = beats[step];
+    kept = story.matches(".is-told") && onScreen($(".sights"));
     story.classList.add("is-live");
-    if (now() !== STOPS.tag) lookup(calm.matches ? 1 : 0);
-    for (const beat of beats) fill(beat, calm.matches || beat.picked ? 1 : 0);
+    clean();
+    /* the line of a card that is still coming up stays whole too, until its own time begins */
+    for (const beat of beats) if (beat === beats[step] || !onScreen(beat.card)) fill(beat, calm.matches || beat.picked ? 1 : 0);
     press(true);
     await opened;
     if (api !== forest) return;
