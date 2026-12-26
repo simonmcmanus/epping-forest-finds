@@ -79,6 +79,38 @@ function placesTownStillBox(slug, stage, area) {
   return { kind, x: area.x + area.w / 2 - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - (head + y1 * d) / 2, w: w * k, h: h * d, area, land: [x0 * k, land * d, x1 * k, y1 * d] };
 }
 
+// An arrival from the homepage's 3D forest (css/map-ui.css): the page is not painted until the town's picture can be, so that the browser keeps
+// the homepage on the screen, and then the panel slides in, once. The wait ends by itself, so nothing that fails leaves the page hidden.
+const PLACES_ARRIVAL_MS = 600;
+let placesArrival = null;
+function placesArrivalWait() {
+  const root = document.documentElement;
+  placesArrival = { timer: setTimeout(placesArrivalShow, PLACES_ARRIVAL_MS), side: "", decoded: false, placed: false };
+  root.dataset.arrival = "wait";
+  root.addEventListener("animationend", (event) => { if (event.animationName.startsWith("places-arrive")) delete root.dataset.arrival; });
+}
+function placesArrivalShow() {
+  if (!placesArrival) return;
+  clearTimeout(placesArrival.timer);
+  const { side } = placesArrival;
+  placesArrival = null;
+  // With no panel to be seen yet there is nothing to slide.
+  if (side) document.documentElement.dataset.arrival = side;
+  else delete document.documentElement.dataset.arrival;
+}
+function placesArrivalReady(what) {
+  if (!placesArrival) return;
+  placesArrival[what] = true;
+  if (placesArrival.decoded && placesArrival.placed) placesArrivalShow();
+}
+// The picture that the homepage left for this page, as data, or null.
+function placesTownStillLeft(src) {
+  try {
+    const left = JSON.parse(sessionStorage.getItem("ff-from-forest-still"));
+    return left && left.src === src.replace(/^\.\//, "") && String(left.data).startsWith("data:image/") ? left.data : null;
+  } catch { return null; }
+}
+
 // The picture that is up before the app: { el, sharp, src, slug, and where it is }, until js/places-map.js has it (placesTownStillTake).
 let placesTownStill = null;
 let placesTownStillOver = false;
@@ -106,7 +138,7 @@ function placesTownStillUp(slug, sharp) {
   const picture = Object.assign(document.createElement("div"), { className: "places-map-still-picture" });
   for (const [side, value] of [["left", box.x], ["top", box.y], ["width", box.w], ["height", box.h]]) picture.style[side] = `${value}px`;
   const src = placesTownStillSrc(slug, box.kind);
-  if (sharp.getAttribute("src") !== src) sharp.src = src;
+  if (sharp.dataset.still !== src) Object.assign(sharp, { src }).dataset.still = src;
   picture.append(sharp);
   const still = Object.assign(document.createElement("div"), { className: "places-map-still is-up" });
   still.setAttribute("aria-hidden", "true");
@@ -115,6 +147,13 @@ function placesTownStillUp(slug, sharp) {
   el.prepend(still);
   el.dataset.mode = "still";
   placesTownStill = { el: still, sharp, src, slug, ...box };
+  if (!placesArrival) return;
+  // The panel is measured where it rests, before anything slides: it and its bar come from its side, or from below.
+  const bar = document.querySelector(".inspector-actions");
+  const edge = beside ? window.innerWidth - Math.min(panel.left, bar ? bar.getBoundingClientRect().left : panel.left) : window.innerHeight - panel.top;
+  document.documentElement.style.setProperty("--arrival-distance", `${Math.ceil(edge)}px`);
+  placesArrival.side = beside ? "side" : "below";
+  placesArrivalReady("placed");
 }
 
 (function () {
@@ -128,7 +167,13 @@ function placesTownStillUp(slug, sharp) {
   } catch { return; }
   // It is asked for at once and before other pictures, though not before the stylesheets that the first paint waits for: so it is there with it.
   const begin = () => {
-    const sharp = Object.assign(new Image(), { alt: "", draggable: false, decoding: "sync", fetchPriority: "high", src: placesTownStillSrc(slug, window.innerWidth < 800 ? "phone" : "wide") });
+    const src = placesTownStillSrc(slug, window.innerWidth < 800 ? "phone" : "wide");
+    const sharp = Object.assign(new Image(), { alt: "", draggable: false, decoding: "sync", fetchPriority: "high", src: (forest && placesTownStillLeft(src)) || src });
+    sharp.dataset.still = src;
+    if (placesArrival) {
+      const decoded = () => placesArrivalReady("decoded");
+      sharp.decode().then(decoded, decoded);
+    }
     const there = () => !placesTownStillOver && document.getElementById("inspector") && (placesTownStillUp(slug, sharp), true);
     if (placesTownStillOver || there()) return;
     const parsed = new MutationObserver(() => { if (placesTownStillOver || there()) parsed.disconnect(); });
@@ -136,6 +181,9 @@ function placesTownStillUp(slug, sharp) {
   };
   // The homepage had its own 3D forest up, so there is nothing to find out about the device. Otherwise that takes a moment, which the first
   // paint does not wait for.
-  if (forest && !(navigator.connection && navigator.connection.saveData)) begin();
+  if (forest && !(navigator.connection && navigator.connection.saveData)) {
+    placesArrivalWait();
+    begin();
+  }
   else requestAnimationFrame(() => setTimeout(() => { if (!placesTownStillOver && placesMapCanDraw()) begin(); }));
 })();

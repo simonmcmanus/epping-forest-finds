@@ -2161,6 +2161,7 @@ const PLACES_MAP_STILLS = {
 try {
   if (sessionStorage.getItem("ff-from-forest") !== null) {
     sessionStorage.removeItem("ff-from-forest");
+    sessionStorage.removeItem("ff-from-forest-still");
     if (!(navigator.connection && navigator.connection.saveData)) placesMap3d.supported = true;
   }
 } catch { /* no storage: it is found out */ }
