@@ -1831,7 +1831,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let growth = null;
   /* all of the land from straight above with north at the top, as much of the screen as it has at rest */
   const lying = () => W.towns.flatMap((t) => rim[t.i].map(([x, z]) => [x, FLAT, z]));
-  const above = () => fit(lying(), 0, Math.PI / 2, share());
+  /* never from nearer than the forest rests at, which may keep room for London */
+  const above = () => {
+    const v = fit(lying(), 0, Math.PI / 2, share());
+    return { ...v, dist: Math.max(v.dist, to.dist) };
+  };
   function begin(still) {
     births(W);
     growth = { t: 0, rate: 1, still };
