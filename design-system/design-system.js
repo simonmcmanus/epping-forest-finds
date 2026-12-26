@@ -891,9 +891,9 @@
     });
     demo("monarch", {
       title: "Place era badge",
-      html: frame(`<div class="tree-history place-era"><p>From 1933, in George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div>`),
-      classes: [".tree-history", ".place-era", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
-      note: "On a place card whose connection to a year is sourced, in the tree history card's badge. Before 1066 the badge gives way to the history scroll at the same size.",
+      html: frame(`<div class="tree-measurement-story place-era"><div class="tree-measurements"><dl><div class="row"><dt>From</dt><dd>1933</dd></div></dl></div><div class="tree-history"><p>In George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div></div>`),
+      classes: [".tree-measurement-story", ".place-era", ".tree-history", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
+      note: "On a place card whose connection to a year is sourced: the tree story card with one From row. Before 1066 the badge gives way to the history scroll at the same size.",
     });
   }
 

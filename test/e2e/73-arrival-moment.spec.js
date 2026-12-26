@@ -5,7 +5,7 @@
 // (spec/spec-data-rendering.md, "Tree Details" and "Selection & Highlight").
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw, waitForFrames } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw, waitForFrames, expectPictureClearOfText } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -281,7 +281,7 @@ async function expectHistoryIconLoaded(page, name) {
   await expect.poll(() => icon.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 }
 
-// One card holds age and girth side by side, then the history sentence, with the portrait at the card's right, centred against the sentence.
+// One card holds age and girth side by side, then the history sentence close under them, with the portrait at the card's right.
 async function expectHistoryStoryLayout(page) {
   const story = page.locator("#inspectorBody .tree-measurement-story");
   // the card and badge arrive with a short entrance (the badge rises into place): measure the place they rest in, not a frame of the move
@@ -313,16 +313,28 @@ async function expectHistoryStoryLayout(page) {
   // The portrait sits at the card's right edge, beside the sentence rather than over it.
   expect(iconBox.x).toBeGreaterThanOrEqual(right(textBox) - 1);
   expect(right(iconBox)).toBeLessThanOrEqual(right(storyBox) + 1);
-  // A portrait's head may rise into the gap above the history row, but never reaches the age and girth values or the card's content above.
-  // (The badge is lifted by 31% of its own height, so a one-line sentence puts its top that far above the row.)
+  // The badge is lifted by 31% of its own height, so its head can rise that far above the history row.
   expect(iconBox.y).toBeGreaterThanOrEqual(historyBox.y - monarchSize * 0.31 - 1);
-  expect(iconBox.y).toBeGreaterThanOrEqual(Math.max(bottom(ageBox), bottom(girthBox)) - 4);
-  // The two groups read apart without a rule: the sentence starts a clear gap below the measurements.
-  expect(textBox.y - Math.max(bottom(ageBox), bottom(girthBox))).toBeGreaterThanOrEqual(8);
-  for (const value of await story.locator(".tree-measurements dd").all()) {
-    const valueBox = await value.boundingBox();
-    const overlaps = iconBox.x < right(valueBox) && right(iconBox) > valueBox.x && iconBox.y < bottom(valueBox) && bottom(iconBox) > valueBox.y;
-    expect(overlaps).toBe(false);
+  // The sentence reads as its own group without a rule, but sits close under the measurements: no dead space.
+  const gap = textBox.y - Math.max(bottom(ageBox), bottom(girthBox));
+  expect(gap).toBeGreaterThanOrEqual(8);
+  expect(gap).toBeLessThanOrEqual(16);
+  // The head may rise into empty space beside the values, but never covers any of their words (2px allows for line-height and clear corners).
+  const textRects = await story.locator(".tree-measurements dl").evaluate((list) => [...list.querySelectorAll("dt, dd")].flatMap((cell) => {
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    const rects = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      rects.push(...[...range.getClientRects()].map(({ x, y, width, height }) => ({ x, y, width, height })));
+    }
+    return rects;
+  }));
+  expect(textRects.length).toBeGreaterThan(0);
+  for (const rect of textRects) {
+    const overlaps = iconBox.x + 2 < right(rect) && right(iconBox) - 2 > rect.x && iconBox.y + 2 < bottom(rect) && bottom(iconBox) - 2 > rect.y;
+    expect(overlaps, "the portrait covers a measurement's words").toBe(false);
   }
   expect(bottom(iconBox)).toBeLessThanOrEqual(bottom(storyBox) + 1);
   expect(right(storyBox) - right(iconBox)).toBeLessThanOrEqual(24);
@@ -409,6 +421,13 @@ test.describe("a tree old enough for a line of history", () => {
     await expect(page.locator("#inspectorBody .tree-history")).toBeVisible();
     await settleHistorySnapshot(page, "monarch-charles-ii");
     await expect(page).toHaveScreenshot("tree-detail-history-line-dark.png", { fullPage: false });
+  });
+
+  test("a tree older than 1066 has the history scroll close under its figures, clear of the words", async ({ page }) => {
+    await openTreeStartedAround(page, 1000);
+    await expectHistoryIconLoaded(page, "history");
+    await expectHistoryStoryLayout(page);
+    await expectPictureClearOfText(page.locator("#inspectorBody .tree-measurement-story"));
   });
 
   // One snapshot per era: a spread of reigns, each with its own portrait, plus the event-only scroll.
