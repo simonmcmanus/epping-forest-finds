@@ -1192,7 +1192,7 @@ function drawRaisedTownPins() {
   } else {
     placesMapAsOpen(() => {
       if (placesMapGuides()) { drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute, { inView: true }); placesMapBehindYou(ctx); }
-      if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+      if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapPinAt);
     });
   }
   drawLandingPins(ctx);

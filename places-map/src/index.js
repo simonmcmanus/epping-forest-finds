@@ -276,6 +276,8 @@ export async function create(host) {
     /* where a [lon, lat] is on the screen now, [x, y] in the page's pixels, on the land as high as it stands. The app draws its
        pins there, after each `host.onMoved()` */
     place: (lon, lat) => map.place(lon, lat),
+    /* where the top of a real cow is on the screen: by serial number, or with none the one whose page is open (`visit` with `cow`) */
+    cow: (serial) => map.cow(serial),
     /* where "You" is on it: { foot, bubble }, for what the app draws over that */
     you: () => map.you(),
     /* the same for thousands of places at once: where they are on the land, and that on the screen; and how the town is seen now */

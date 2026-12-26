@@ -727,9 +727,9 @@ test("a tree opened from a raised town keeps it, with its own pin, whether it is
   }
 });
 
-test("a place or a tree opened from the 2D map stays on it, and so does a cow opened from a raised town", async () => {
+test("a place, a tree or a cow opened from the 2D map stays on it", async () => {
   const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
-  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/walks/", "landmark", null], ["/nearby", "tree", null], ["/places/loughton/walks/", "tree", null], ["/places/loughton/", "cow", "drop"]]) {
+  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/walks/", "landmark", null], ["/nearby", "tree", null], ["/places/loughton/walks/", "tree", null], ["/places/loughton/walks/", "cow", null]]) {
     const app = harness();
     await app.show(from);
     await app.land();
@@ -740,6 +740,19 @@ test("a place or a tree opened from the 2D map stays on it, and so does a cow op
     assert.equal(app.calls.some(([name]) => name === "visit"), false);
     if (last) assert.equal(app.calls.filter(([name]) => name === "hide" || name === "drop").at(-1)[0], last);
   }
+});
+
+test("a cow opened from a raised town keeps it, and the camera goes to the one with her serial number", async () => {
+  const app = harness();
+  await app.show("/places/loughton/");
+  await app.land();
+  app.context.cowKey = (cow) => `cow:${cow.serialNo}`;
+  app.run(`SELECTION_ROUTES.push({ type: "cow", toKey: (item) => cowKey(item) })`);
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "cow", item: { serialNo: "7", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  await app.settle();
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:cow:cow:7");
+  assert.equal(app.calls.filter(([name]) => name === "visit").at(-1)[1].cow, "7");
 });
 
 test("the pin of a place off the town's land stays over the town until that has fallen into the 2D map", async () => {

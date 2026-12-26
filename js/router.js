@@ -1468,7 +1468,9 @@ function applyShowFilterFromQuery({ render = true } = {}) {
         return;
       }
     }
-  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug) {
+  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug
+    // A cow's page opened on a raised town keeps that town, as a place's does (js/places-map.js).
+    && !(window.location.hash.startsWith("#cow=") && typeof placesMapOnTown === "function" && placesMapOnTown())) {
     state.townSlug = null;
     state.townTab = "about";
     state.townArrivalPending = false;

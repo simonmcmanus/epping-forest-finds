@@ -202,9 +202,10 @@ function placesMapAsOpen(run) {
   s.behind = under;
   try { run(); } finally { state.selected = selected; }
 }
-// A place's page, or a tree's, keeps the raised town it was opened from, if it is on that town's land. What the 3D map shows now says
+// A place's page, or a tree's or a real cow's, keeps the raised town it was opened from, if it is on that town's land. What the 3D map shows now says
 // where it was opened from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
-const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree"]);
+// A cow that the town draws keeps it too: her pasture may reach over a border, and the collar with it.
+const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree", "cow"]);
 // The longest that a page waits for the frame before it (placesMapGoes).
 const PLACES_MAP_PIECE_MS = 120;
 function placesMapPlace(picked = state.selected) {
@@ -212,7 +213,8 @@ function placesMapPlace(picked = state.selected) {
   if (!placesMapTown(mode) || !PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive()) return null;
   const { type, item } = picked;
   const town = loadedTownBySlug(placesMapSlug(mode));
-  if (!town || !item || !item.point || !pointInTown(town, item.longitude, item.latitude)) return null;
+  if (!town || !item || !item.point) return null;
+  if (!(type === "cow" && placesMap3d.map?.cow?.(placesMapCow(picked))) && !pointInTown(town, item.longitude, item.latitude)) return null;
   const { toKey } = SELECTION_ROUTES.find((route) => route.type === type);
   return `place:${town.slug}:${type === "landmark" ? "" : `${type}:`}${toKey(item)}`;
 }
@@ -224,6 +226,8 @@ function placesMapStays(picked) {
 const placesMapSlug = (screen) => screen.split(":")[1] || null;
 // The 3D map is one raised town, by itself or with the camera down at a place in it.
 const placesMapTown = (mode) => mode.startsWith("town:") || mode.startsWith("place:");
+// Whether a town is raised now, by itself or at a place in it.
+function placesMapOnTown() { return placesMapTown(placesMap3d.mode); }
 const placesMapRaised = (mode) => mode === "forest" || placesMapTown(mode);
 // The 3D map meets the 2D one looking straight down with north at the top.
 function placesMapFlat() { return !tiltActive() && !navigationMapRotationDegrees(); }
@@ -401,7 +405,8 @@ function placesMapSync({ rising = false } = {}) {
   if (screen.startsWith("place:")) {
     const { item } = state.selected;
     placesMapShow(screen);
-    placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, links: placesMapLinks(item) }));
+    const cow = placesMapCow();
+    placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, ...(cow ? { cow, links: [] } : { links: placesMapLinks(item) }) }));
     return;
   }
   // A town by itself takes the place of its still picture, unseen, once that has come to rest.
@@ -596,7 +601,7 @@ function placesMapPinTown(standing) {
   // The place that is open has its pin there, in the app's look for the one that is selected. Not one with a building of its own.
   const at = s.mode.startsWith("place:");
   if (at) {
-    s.held = !s.map.monuments(placesMapSlug(s.mode)).some((mark) => placesMapLinks(state.selected.item).includes(mark.link));
+    s.held = Boolean(placesMapCow()) || !s.map.monuments(placesMapSlug(s.mode)).some((mark) => placesMapLinks(state.selected.item).includes(mark.link));
     s.spot = s.held ? state.selected.item.point : null;
     s.place = state.selected;
   } else if (s.mode !== "falling") {
@@ -941,8 +946,23 @@ function placesMapOnHeld(x, y) {
   const s = placesMap3d;
   if (!s.held || !s.mode.startsWith("place:") || !state.selected || !state.selected.item) return false;
   const { longitude, latitude } = state.selected.item;
-  const at = s.map.place(longitude, latitude);
+  const at = placesMapCowTop() || s.map.place(longitude, latitude);
   return Boolean(at) && Math.abs(x - at[0]) < PLACES_MAP_HELD_PX / 2 && y < at[1] + 4 && y > at[1] - PLACES_MAP_HELD_PX;
+}
+
+// The serial number that the 3D map knows the open cow by (`cows` below), or null.
+function placesMapCow(picked = state.selected) { return picked && picked.type === "cow" ? cowKey(picked.item).replace("cow:", "") : null; }
+// Where the open cow's pin points while she is on the 3D town: the top of her as she is drawn, a little way from her collar, so
+// that it does not hide her. In CSS pixels. Null for anything else.
+function placesMapCowTop() {
+  const { map, mode } = placesMap3d;
+  return mode.startsWith("place:") && placesMapCow() ? map.cow() : null;
+}
+// Where the pin of what is open goes (js/renderer.js).
+function placesMapPinAt(point) {
+  const top = state.selected && point === state.selected.item.point && placesMapCowTop();
+  const dpr = pixelRatio();
+  return top ? { x: top[0] * dpr, y: top[1] * dpr } : placesMapToScreen(point);
 }
 
 // Fades it off over the 2D map, which carries on with the app's own camera move underneath.

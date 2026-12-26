@@ -32,10 +32,10 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     async open({ animate }) { fake.calls.push("open:" + animate); town = null; show(true); return true; },
     async enter(where) { fake.calls.push("enter:" + where.slug); town = where.slug; show(true); return true; },
     async drop({ link }) { fake.calls.push("drop:" + (link || "")); town = null; show(false); return true; },
-    async visit({ links }) { fake.calls.push("visit:" + links[0]); show(true); return true; },
+    async visit({ links, cow }) { fake.calls.push("visit:" + (cow || links[0])); show(true); return true; },
     async leave() { fake.calls.push("leave"); town = null; show(true); return true; },
     async hide() { fake.calls.push("hide"); town = null; show(false); return true; },
-    place: () => [180, 160], nearer: () => false, hop() {},
+    place: () => [180, 160], cow: () => null, nearer: () => false, hop() {},
     flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), ahead: null,
     lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false, spread: (at, out) => out.fill(160) },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
@@ -247,10 +247,10 @@ test.describe("The 3D Places map", () => {
     await expectTownPage(page, "loughton");
     await waitForUiToSettle(page);
     const { link, serial } = await page.evaluate(() => ({ link: placePagePath(placesOf("loughton")[0]), serial: state.cows[0].serialNo }));
-    // A place on the town's land keeps the town; what needs the 2D map falls into it.
+    // A place or a real cow on the town's land keeps the town.
     for (const [tapped, url, to] of [
       [{ kind: "place", link }, new RegExp(link), ["place", `visit:${link}`]],
-      [{ kind: "cow", serial }, new RegExp(`#cow=${serial}`), ["hidden", "drop:"]],
+      [{ kind: "cow", serial }, new RegExp(`#cow=${serial}`), ["place", `visit:${serial}`]],
       [{ kind: "trees" }, /\/places\/loughton\/nearby\/\?show=trees/, ["town", "enter:loughton"]],
     ]) {
       await page.evaluate((what) => { window.__fake3d.tapped = what; }, tapped);
@@ -6233,3 +6233,118 @@ for (const theme of ["light", "dark"]) {
     });
   });
 }
+
+// A cow from a real collar, tapped on a raised town: her page is there with the town kept (spec-data-rendering.md, "A place in the town").
+test.describe("A real cow on a raised town", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  const press = (page, isMobile, [x, y]) => (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  // The top of a cow on the screen, the camera, her pin's ink over her, and the page.
+  const cow = (page, serial) => page.evaluate((wanted) => {
+    const at = placesMap3d.map.cow(wanted);
+    const dpr = pixelRatio();
+    const { data, width } = els.overlayCanvas.getContext("2d").getImageData(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
+    const inked = (x, y) => data[(Math.round(y * dpr) * width + Math.round(x * dpr)) * 4 + 3] > 200;
+    const { at: eye, dist, yaw, pitch } = placesMap3d.map.state;
+    return { at, pin: Boolean(at) && inked(at[0], at[1] - 25), eye: [...eye, dist, yaw, pitch].map((value) => Number(value.toFixed(2))), width: placesMapStage().clientWidth };
+  }, serial);
+  const tapCow = async (page, isMobile, serial) => {
+    const { at } = await cow(page, serial);
+    await press(page, isMobile, [at[0], at[1] + 6]);
+  };
+  const feed = (page, collars, pasture = null) => page.evaluate(([list, ring]) => {
+    const pastures = ring ? [{ geometry: { type: "Polygon", coordinates: [ring] } }] : state.cowPastures;
+    applyCowData(list.map((c) => ({ ...c, type: "cattle", point: projectLonLat(c.longitude, c.latitude) })), pastures, Date.now(), { persist: false });
+    requestDraw();
+  }, [collars, pasture]);
+  const collars = (page) => page.evaluate(() => state.cows.map(({ serialNo, latitude, longitude }) => ({ serialNo, latitude, longitude })));
+  const wait = async (page, seconds) => { for (let i = 0; i < seconds * 4; i += 1) await page.clock.fastForward(250); };
+
+  test("a real cow tapped on the 3D town has her page there, with the camera and her own pin on her, and Back is the town as it was @desktop", async ({ page, isMobile }) => {
+    const errors = await openMoving(page, "/places/high-beach/");
+    const town = await look(page);
+    const before = await cow(page, "E2E-001");
+    await tapCow(page, isMobile, "E2E-001");
+    const down = await film(page, atPlace("high-beach"));
+    for (const at of down) expect([["town", "place"].includes(at.stage), at.opacity, at.covering], at.stage).toEqual([true, 1, true]);
+    await expect(page).toHaveURL(/\/nearby#cow=E2E-001$/);
+    await expect(page.locator("#inspectorType")).toHaveText("Grazing cow");
+    await rest(page, (at) => !at.moving);
+    const there = await cow(page, "E2E-001");
+    expect(there.pin, "her pin stands over her").toBe(true);
+    expect(there.at[1], "and she is drawn larger than from the whole town").toBeGreaterThan(0);
+    expect(Math.abs(there.at[0] - (isMobile ? there.width / 2 : there.at[0]))).toBeLessThan(40);
+    expect(there.eye, "the camera has come to her").not.toEqual(before.eye);
+    // She grazes where she is, by her pin, and the camera is still.
+    await wait(page, 20);
+    const later = await cow(page, "E2E-001");
+    expect(Math.hypot(later.at[0] - there.at[0], later.at[1] - there.at[1])).toBeLessThan(3);
+    expect(later.eye).toEqual(there.eye);
+    // A tap on her again changes nothing.
+    await tapCow(page, isMobile, "E2E-001");
+    await wait(page, 1);
+    await expect(page).toHaveURL(/#cow=E2E-001$/);
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    await back(page);
+    await film(page, raised("high-beach"));
+    await expectTownPage(page, "high-beach");
+    expect((await look(page)).dist).toBeCloseTo(town.dist, 1);
+    expect(errors).toEqual([]);
+  });
+
+  test("while her page is open the feed may move her, or lose her, and the town stays", async ({ page, isMobile }) => {
+    const errors = await openMoving(page, "/places/high-beach/");
+    await tapCow(page, isMobile, "E2E-001");
+    await film(page, atPlace("high-beach"));
+    await rest(page, (at) => !at.moving);
+    const there = await cow(page, "E2E-001");
+    const [one, two] = await collars(page);
+    // A few metres on: she stays by her pin.
+    await feed(page, [{ ...one, latitude: one.latitude + 0.0001 }, two]);
+    await wait(page, 3);
+    const near = await cow(page, "E2E-001");
+    expect(Math.hypot(near.at[0] - there.at[0], near.at[1] - there.at[1])).toBeLessThan(3);
+    // Moved to another pasture: the camera goes to her.
+    const ring = [[0.031, 51.653], [0.039, 51.653], [0.039, 51.66], [0.031, 51.66], [0.031, 51.653]];
+    const away = [{ ...one, latitude: 51.6565, longitude: 0.035 }, { ...two, latitude: 51.6567, longitude: 0.0355 }];
+    await feed(page, away, ring);
+    await expect.poll(async () => { await wait(page, 1); return (await cow(page, "E2E-001")).eye.join() !== there.eye.join(); }).toBe(true);
+    await rest(page, (at) => !at.moving);
+    const moved = await cow(page, "E2E-001");
+    expect(moved.pin, "her pin has gone with her").toBe(true);
+    await feed(page, [away[1]], ring);
+    await wait(page, 3);
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    await expect(page.locator("#inspectorType")).toHaveText("Grazing cow");
+    expect((await cow(page, "E2E-001")).eye).toEqual(moved.eye);
+    expect(errors).toEqual([]);
+  });
+
+  test("a cow who is outside every town, or whose page is opened from the 2D map, is on the 2D map @desktop", async ({ page }) => {
+    await open(page, "/places/high-beach/");
+    await expectTownPage(page, "high-beach");
+    const [one, two] = await collars(page);
+    // A little way off her pasture, outside every town.
+    const out = await page.evaluate(() => { for (let west = 0.01; ; west += 0.002) if (!loadedTowns().some((town) => pointInTown(town, 0.045 - west, 51.665))) return { latitude: 51.665, longitude: 0.045 - west }; });
+    await feed(page, [{ ...one, ...out }, two]);
+    // Until the town no longer draws her.
+    await page.waitForFunction((serial) => !placesMap3d.map.cow(serial), one.serialNo);
+    await goTo(page, `/nearby#cow=${one.serialNo}`);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await goTo(page, "/places/high-beach/walks/");
+    await goTo(page, `/nearby#cow=${two.serialNo}`);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+  });
+
+  for (const theme of ["light", "dark"]) {
+    test(`snapshot: a real cow opened on the 3D town, ${theme}`, async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+      await openReal(page, "/places/high-beach/", { drawn: true });
+      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      await goTo(page, "/nearby#cow=E2E-002");
+      await page.waitForFunction(() => { const { visiting, detailed, moving, near } = placesMap3d.map.state; return visiting && !moving && detailed && near > 0; });
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-cow${theme === "dark" ? "-dark" : ""}.png`);
+    });
+  }
+});

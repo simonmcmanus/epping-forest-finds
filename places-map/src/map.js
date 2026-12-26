@@ -77,6 +77,10 @@ const CROWDED = 2.8;
 const CROWD_TIME = 0.75;
 /* how far such a pin stands up from its place, in pixels of the page */
 const PIN = 48;
+/* a cow whose page is open stays where she stands until her herd puts her further off than this, in map units: 170 m */
+const MOVED = 1.5;
+/* and she is drawn this much larger than the others, to be seen under it */
+const CHOSEN = 2;
 /* A raised town has this much more room above its land than its margin, with pins on it or not, so that it need not move when they come: a group with
    its number on it stands up 52 pixels from its place. No more than this share of the height that no panel covers */
 const PINS = [43, 0.17];
@@ -298,12 +302,36 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       W.herds.push(...placed);
       if (!fade) for (const h of placed) h.there = 1;
       clearFor(placed);
+      followCow();
       changed();
     } finally {
       herding = false;
       if (herdsMissed) checkHerds();
       herdsMissed = false;
     }
+  }
+  /* the cow of a real collar with this serial number, as drawn on this town */
+  function cowOf(serial, town) {
+    for (const h of W.herds) {
+      const c = !h.going && h.town === town && h.life.cows.find((o) => o.serial === serial);
+      if (c) return { c, h };
+    }
+    return null;
+  }
+  /* the herds have been laid out again. The cow whose page is open stays where she stands, if her new place is near that; the
+     camera goes to her if it is not */
+  function followCow() {
+    const found = visit?.cow != null && cowOf(visit.cow, visit.town);
+    if (!found) return;
+    const [x, y] = found.c.q;
+    if (visit.stands && Math.hypot(x - visit.p[0], y - visit.p[1]) < MOVED) return;
+    visit.stands = true;
+    visit.p = [x, y];
+    visit.view = spotted();
+    if (visit.free) return;
+    Object.assign(to, visit.view);
+    fly(VISIT);
+    if (flight) flight.low = true;
   }
   /* once a second at most, however often the app paints */
   function checkHerds() {
@@ -1774,15 +1802,26 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const n = h.life.cows.length;
       for (let i = 0; i < n; i++) {
         const c = h.life.cows[i];
-        const mine = one?.cow === c;
+        const open = !!visit && visit.cow === c.serial && visit.town === h.town;
+        const mine = one?.cow === c && !open;
+        /* the cow whose page is open grazes where she stands, by her pin, and goes back to her own ways when it is left */
+        if (!h.going) c.hold = toward(c.hold || 0, open ? 1 : 0, dt);
+        if (open && !h.going) {
+          c.at = visit.p;
+          c.to = null;
+          c.do = 'graze';
+          c.left = 2;
+        }
+        if (c.hold) for (const k of [0, 1]) c.q[k] = lerp(c.q[k], c.at[k], smooth(0, 1, c.hold));
         if (mine) {
           c.do = 'look';
           c.left = 0.7;
           c.to = null;
           c.frame = 8;
         }
-        c.big = calm() ? (mine ? 1.7 : 1) : lerp(c.big || 1, mine ? 1.7 : 1, 1 - Math.exp(-14 * dt));
-        c.there = Math.max(e, h.life.there(c, real));
+        const big = open ? CHOSEN : mine ? 1.7 : 1;
+        c.big = calm() ? big : lerp(c.big || 1, big, 1 - Math.exp(-14 * dt));
+        c.there = c.hold ? 1 : Math.max(e, h.life.there(c, real));
         const H = h.H * c.k * c.big * scale * c.there;
         at.setXYZW(i, c.q[0] + h.dx, -0.013 * H, c.q[1] + h.dy, H);
         more.setXYZ(i, (H * 4) / 3, c.tone, c.face);
@@ -2353,7 +2392,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* In the forest the building in front wins. Over the app's map each has a finger-sized area, which can overlap
      another's, so there the nearest wins */
   const nearest = [...W.marks].sort((a, b) => b.v.Y - a.v.Y);
-  function markAt(x, y) {
+  /* `room`: with the room that a finger is given round a small one */
+  function markAt(x, y, room = true) {
     const on = dive.on;
     let best = null;
     let near = 1e9;
@@ -2365,7 +2405,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const b = crown(m.q, heightOf(m.town), H);
       const raw = (a[1] - b[1]) * 1.02;
       /* never less than a finger needs once a tap is for the building */
-      const least = on || up || close() ? (phone() ? 44 : 32) : 0;
+      const least = room && (on || up || close()) ? (phone() ? 44 : 32) : 0;
       const hh = Math.max(raw, least);
       const ww = Math.max((hh * m.W) / m.H, least * 0.9);
       if (!onto(m, x, y, a, ww, hh)) continue;
@@ -2390,7 +2430,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         if (c.serial === null || c.serial === undefined || c.there < 0.5) continue;
         const q = [c.q[0] + h.dx, c.q[1] + h.dy];
         const a = pr(q[0], yy, q[1]);
-        const hh = Math.max((dive.on || up) && phone() ? 28 : 14, a[1] - crown(q, yy, h.H * c.k * h.scale)[1]);
+        const hh = Math.max((dive.on || up) && phone() ? 28 : 14, a[1] - crown(q, yy, h.H * c.k * (c.big || 1) * h.scale)[1]);
         const d = Math.hypot(x - a[0], (y - a[1] + hh / 2) * 1.2);
         if (Math.abs(x - a[0]) < (hh * 1.25) / 2 + 3 && y < a[1] + 4 && y > a[1] - hh - 4 && d < near) {
           near = d;
@@ -2462,9 +2502,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* what a tap on the town that stands by itself is on: a building or a real cow, its trees or the woodland under them,
      or just its land */
   function under(x, y) {
-    const m = markAt(x, y);
-    if (m) return { kind: 'place', link: m.link, m };
     const c = cowAt(x, y);
+    /* a real cow beside a small building is not lost in the room that it is given */
+    const m = markAt(x, y, !c);
+    if (m) return { kind: 'place', link: m.link, m };
     if (c) return { kind: 'cow', serial: c.cow.serial };
     if (treeAt(x, y, up)) return { kind: 'trees' };
     const p = onLand(up, x, y);
@@ -2525,6 +2566,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         const [px, pz] = floor(x, y, view, [0, 0]);
         return { act: () => host.onOpen({ kind: 'ground', at: lonLat(px, pz), slug }) };
       }
+      /* the cow whose page is open: it is there already */
+      if (visit && what.kind === 'cow' && what.serial === visit.cow) return { now: true, act: () => {} };
       /* its church can have no page but this one: that gives a hop */
       if (what.kind === 'land' || what.link === `/places/${slug}/`) {
         const hop = () => {
@@ -2544,7 +2587,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (m && m === visit.m) return { now: true, act: () => void (!calm() && (m.speed += S.markKick)) };
       if (close() && m && m.link !== `/places/${m.t}/`) return { now: true, act: () => host.onOpen({ kind: 'place', link: m.link, slug: m.t }) };
       const c = close() ? cowAt(x, y) : null;
-      if (c) return { now: true, act: () => host.onOpen({ kind: 'cow', serial: c.cow.serial, slug: c.herd.town.slug }) };
+      if (c) return { now: true, act: () => void (c.cow.serial !== visit.cow && host.onOpen({ kind: 'cow', serial: c.cow.serial, slug: c.herd.town.slug })) };
       const p = floor(x, y, view, [0, 0]);
       const t = W.townOf(p);
       return t ? { act: () => host.onOpen({ kind: 'ground', at: lonLat(...p), slug: t.slug }) } : null;
@@ -2931,16 +2974,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* Down to one place in the raised town, in one move from wherever the reader has got to, or along the ground from the last one. `links`:
        its addresses, by which a landmark of the town is known. `enter` goes back to where the reader was before the first of them. When the way
        there comes from outside the town (`host.guide().wide`) the other towns come up round it on the way */
-    visit({ lon, lat, links = [] }) {
+    visit({ lon, lat, links = [], cow = null }) {
       if ((!up && !visit) || !shown) return Promise.resolve(false);
-      if (dive.on) return next(() => api.visit({ lon, lat, links }));
+      if (dive.on) return next(() => api.visit({ lon, lat, links, cow }));
       const town = up || visit.town;
       const m = town.marks.find((o) => links.includes(o.link)) || null;
       const wanders = to.dist !== rests.dist || PARTS.some((k) => to[k] !== rests[k]);
       const from = visit;
+      /* a cow is where she is drawn, a little way from her collar */
+      const beast = cow === null ? null : cowOf(cow, town);
       reset();
       grip.clear();
-      visit = { p: m ? m.p : xy(lon, lat), m, town, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
+      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), cow, stands: !!beast, m, town, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
       /* one whose way there is not as the last one's was: out of the town or into it */
       const way = host.guide?.();
       if (way && !!way.wide === !!up) {
@@ -2956,6 +3001,19 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (flight) flight.low = true;
       readied(m);
       return landing();
+    },
+    /* where the top of a real cow is on the screen: the one with this serial number on the raised town, or the one whose page is
+       open, who is where she was last seen if the feed has lost her. Null for none, and for one that is not drawn */
+    cow(serial) {
+      const town = visit?.town || up;
+      const own = serial ?? visit?.cow;
+      if (own === null || own === undefined || !town) return null;
+      const found = cowOf(own, town);
+      if (!found && !(visit?.cow === own && visit.stands)) return null;
+      const h = found?.h;
+      const q = found ? [found.c.q[0] + h.dx, found.c.q[1] + h.dy] : visit.p;
+      const top = found ? crown(q, heightOf(town), h.H * found.c.k * (found.c.big || 1) * h.scale) : pr(q[0], heightOf(town), q[1]);
+      return V.z > 1 ? null : [top[0], top[1]];
     },
     /* nearer to these [lon, lat] of the raised town, until they fill a good part of what no panel covers, or to the thickest of a crowd
        of them. False when it is as near as it goes already */
