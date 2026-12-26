@@ -12,6 +12,8 @@ const VETERANS = [{ at: [0.043424, 51.669063], tag: "4951", kind: "beech" }, { a
 const RESTS = [[0, 0.25], [0.34, 0.59], [0.77, 1]];
 const MET = { veterans: RESTS, on: 2, yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] };
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
+/* the search for the cows once the nearest has been picked */
+const SEARCH = { herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } };
 // The forest alone on a page. `drawn: false`: all of its work but the last step, which takes nearly all of a frame in software.
 // `quick`: a clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up.
 // `late`: every frame carries a time 2 ms before the one that the page's clock had until then, as a frame does that began just before the page drew something.
@@ -43,7 +45,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     const failed = new Promise((done) => { fail = () => done(null); });
     const api = (w.api = await w.HomeForest3d.create({
       stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, london, calm: () => false, busy: () => false, waiting: () => true,
-      veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
+      herdSign: (metres) => ({ text: `${metres} m`, icon: "/assets/home/cow.png" }), veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
     }));
     w.go = (look, k = 0) => api.look({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 });
     w.go({});
@@ -297,18 +299,72 @@ test.describe("the homepage's 3D forest", () => {
   test("the way to the cows begins where You stands, and nothing of it is left once the reader has gone on", async ({ page }) => {
     test.setTimeout(90_000);
     await forest(page);
-    const hunt = { ...HERD, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
-    const way = () => page.evaluate(() => /** @type {any} */ (window).api.way());
-    expect(await way()).toBe(null);
-    await go(page, hunt);
+    const herds = () => page.evaluate(() => /** @type {any} */ (window).api.herds());
+    expect(await herds()).toEqual([]);
+    await go(page, SEARCH);
     await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
-    // With no collars it is the pasture that is found.
-    expect(await way()).toEqual({ from: "Loughton station", metres: expect.any(Number), own: true, seen: false });
+    // With no collars it is the pastures that are found, the nearest first.
+    const found = await herds();
+    expect(found.map(({ from, seen }) => [from, seen])).toEqual([["Loughton station", false], ["Loughton station", false]]);
+    expect(found[0].metres).toBeLessThan(found[1].metres);
     await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 30_000 }).toBe(true);
     await go(page, { yaw: 0.25, pitch: 0.62 });
     await expect.poll(async () => (await state(page, "you"))[0], { timeout: 30_000 }).toBe(null);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
+
+  test("You stands at the station while the way from there to a walk is drawn, and at none for a walk that sets out from a station itself", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page);
+    const you = async () => (await state(page, "you"))[0];
+    await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.walks(await (await fetch("/assets/home/story/walks.json")).json()); });
+    const look = { yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] };
+    await page.evaluate(() => /** @type {any} */ (window).api.stroll(0, { reads: true }));
+    await go(page, { ...look, walk: 0 });
+    await expect.poll(async () => !!(await you()), { timeout: 30_000 }).toBe(true);
+    // The Royal hunting forest sets out from Chingford station itself.
+    await page.evaluate(() => /** @type {any} */ (window).api.stroll(1, { reads: true }));
+    await go(page, { ...look, walk: 1 });
+    await expect.poll(you, { timeout: 30_000 }).toBe(null);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
+  // On a phone, one of the smallest, and beside the card on a laptop.
+  for (const [size, insets] of [[[390, 664], { left: 0, right: 0, top: 98, bottom: 408 }], [[320, 568], { left: 0, right: 0, top: 98, bottom: 409 }], [[1404, 749], { left: 476, right: 10, top: 16, bottom: 66 }]]) {
+    test(`at ${size.join("x")} each herd has its sign once the search has found them, clear of the others, of You and of what lies over the map, and only the nearest keeps it as the camera comes in`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await forest(page, { size, insets });
+      await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
+      const signs = async () => (await state(page, "signs"))[0];
+      const at = (known, picked, k) => page.evaluate(([look, k]) => void window.go(look, k), [{ ...SEARCH, hunt: { ...SEARCH.hunt, known, picked } }, k]);
+      await at(false, false, 0);
+      await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 30_000 }).toBe(true);
+      expect(await signs(), "none before the search has found any").toEqual([]);
+      await at(true, false, 0.1);
+      await expect.poll(async () => (await signs()).length, { timeout: 30_000 }).toBe(2);
+      const far = await page.evaluate(() => /** @type {any} */ (window).api.herds().map(({ metres }) => `${metres} m`));
+      // The cows graze on, but the signs hold still once they are up and the camera has come to rest.
+      let was = "";
+      await expect.poll(async () => { const now = JSON.stringify((await signs()).map(({ box }) => box.map(Math.round))); const held = now === was; was = now; return held; }, { intervals: [900], timeout: 30_000 }).toBe(true);
+      const found = await signs();
+      expect(found.map(({ text }) => text)).toEqual(far);
+      const boxes = found.map(({ box }) => box);
+      const [left, top, wide, high] = (await state(page, "you"))[0].bubble;
+      const you = [left, top, left + wide, top + high];
+      const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      expect(over(boxes[0], boxes[1]), `one lies over the other: ${JSON.stringify(boxes)}`).toBe(false);
+      for (const box of boxes) {
+        expect(over(box, you), `${box} lies over You at ${you}`).toBe(false);
+        expect(box[0]).toBeGreaterThanOrEqual(insets.left);
+        expect(box[2]).toBeLessThanOrEqual(size[0] - insets.right);
+        expect(box[1], "under the journey's buttons").toBeGreaterThanOrEqual(insets.left ? 0 : 52);
+        expect(box[3]).toBeLessThanOrEqual(size[1] - insets.bottom);
+      }
+      await at(true, true, 1);
+      await expect.poll(async () => (await signs()).map(({ text }) => text), { timeout: 45_000 }).toEqual([far[0]]);
+      expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+    });
+  }
 
   test("a reader who is on the land has the one You there is, wherever the camera is, but while it stands at the station for the way to the cows", async ({ page }) => {
     test.setTimeout(120_000);
@@ -331,8 +387,7 @@ test.describe("the homepage's 3D forest", () => {
     let [at, held] = [null, 0];
     await expect.poll(async () => { const now = await stands(); held = now && String(now) === String(at) ? held + 1 : 0; at = now; return held; }, { intervals: [700], timeout: 30_000 }).toBe(2);
     await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
-    const hunt = { ...HERD, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
-    await go(page, hunt);
+    await go(page, SEARCH);
     await expect.poll(stands, { timeout: 30_000 }).not.toEqual(at);
     await go(page, {});
     await expect.poll(async () => { const now = await stands(); return !!now && Math.hypot(now[0] - at[0], now[1] - at[1]) < 3; }, { timeout: 45_000 }).toBe(true);
@@ -437,6 +492,33 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await expect.poll(async () => (await state(page, "london"))[0], { timeout: 30_000 }).not.toBeNull();
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-train-london-${colorScheme}.png`, { caret: "hide" });
+  });
+}
+
+// And for the same reader, all of the forest with a sign on each herd and the way to the nearest.
+for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
+  test(`snapshot: homepage story, the herds with their signs over all of the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      w.__homeForest3dForce = true;
+      localStorage.setItem("ff-location-v1", "declined");
+      let own;
+      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+    });
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    await page.evaluate(() => scrollTo({ top: document.querySelector('.stop[data-stop="cows"]').getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
+    await expect(page.locator('.stop[data-stop="cows"]')).toHaveClass(/\bhere\b/);
+    // Each says what its row in the search does.
+    const rows = page.locator('.stop[data-stop="cows"] .far span');
+    await expect(rows).toHaveCount(2, { timeout: 30_000 });
+    await expect(rows.first()).toHaveText(/^[\d.]+km · \d+ min$/);
+    await expect.poll(async () => (await state(page, "signs"))[0].map(({ text }) => text), { timeout: 45_000 }).toEqual(await rows.allTextContents());
+    await atRest(page);
+    await expect(page).toHaveScreenshot(`homepage-story-herds-signs-${colorScheme}.png`, { caret: "hide" });
   });
 }
 
