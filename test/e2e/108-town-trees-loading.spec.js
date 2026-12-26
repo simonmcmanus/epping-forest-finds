@@ -46,6 +46,8 @@ async function open(page, urlPath) {
 }
 
 const title = (page) => page.locator("#inspectorTitle");
+// The app's own shell for the town's address: a generated page has the whole count in it already, and rightly keeps it while the index loads.
+const serveAppShell = (page) => page.route("**/places/chingford/", async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) }));
 
 test("a town tree link on a hanging connection still shows the map, and opens the tree when it arrives", async ({ page }) => {
   let release;
@@ -234,6 +236,7 @@ test("snapshot: a tree link still loading, with the Trees filter off", async ({ 
 test("snapshot: town About while the public and protected tree counts load", async ({ page }) => {
   const gate = held();
   await page.route(/\/data\/town-trees\//, async (route) => { await gate.released; await route.abort(); });
+  await serveAppShell(page);
   try {
     await open(page, "/places/chingford/");
     await expect(note(page)).toHaveText("Loading public and protected tree counts…");
@@ -264,6 +267,7 @@ test("a town's About tab never calls the veteran count its notable trees total w
     await gate.released;
     return failing ? route.abort() : route.fulfill({ json: INDEX });
   });
+  await serveAppShell(page);
   await open(page, "/places/chingford/");
   const tile = page.locator('.town-stat[data-town-chip="trees"]');
   await expect(tile).toContainText("veteran trees");
