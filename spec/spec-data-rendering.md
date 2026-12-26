@@ -2373,7 +2373,8 @@ panned, zoomed or turned, and a tap returns to their position and compass headin
 is "Show my location", which centres them; the labelled "Back to ..." pill then takes its place. It is not shown on secondary
 screens, Search, Community, far from the forest or without a fix (a free pan still offers it as before). While following a
 route on a phone layout it moves to the other top corner if the walker, route or pin would be drawn under it (on the 3D town,
-where its camera draws them).
+where its camera draws them; there the side is chosen only once the reader has faced one way for 0.6 seconds, not while the map
+turns).
 
 With 3D navigation switched on the same button is also the way into and out of 3D, as a labelled pill that says what a tap
 does, with no `aria-pressed`:
@@ -2381,9 +2382,10 @@ does, with no `aria-pressed`:
 | State | Words (accessible name) | Tap |
 | --- | --- | --- |
 | Following, flat, 3D can be had | "3D" ("Navigate in 3D") | Turns navigation on |
-| 3D being made ready | "3D" with a spinner, `aria-busy` | Nothing |
+| 3D being made ready | "3D" with a spinner, `aria-busy` ("Loading 3D, tap to cancel") | Cancels: the map stays flat |
 | Navigating in 3D, following | "Flat" ("Back to the flat map") | Turns navigation off; the flat map is following |
 | Navigating in 3D, 3D map moved by hand | "Back to route" | Follows again, in 3D |
+| Navigating, but it cannot be shown (out of range) | "Stop 3D" ("Stop 3D navigation") | Turns navigation off |
 
 A moved flat map has the button as without navigation: one tap follows again. While navigating, the way-back pill does not
 also show.
@@ -2401,11 +2403,17 @@ by default. It is offered to beta members (`communityEnabled()`) and on deploy p
   3D view off ends it. Within a walk it stays on from stop to stop. Settings and Search opened over it leave it as it was.
 - **Getting there.** From the flat map, that map stays up and usable while the engine and the town are made ready, then the 3D
   map comes in one move down, with no still picture. Choosing something else meanwhile cancels it. If it cannot be had the map
-  stays flat and a notice says so once ("The 3D map didn't load, so the map is staying flat. Tap 3D to try again."), with
-  Dismiss.
+  stays flat and a notice says so once ("The 3D map didn't load, so the map is staying flat. Tap 3D to try again.", without the
+  last sentence where it cannot be made at all), with Dismiss. A failure behind Settings, Search or a walk's list of stops is
+  said on return to the way. The notice goes with the page it was about. On a phone it sits under the pointer and north
+  buttons. Navigation turned on before the towns are in waits for them.
 - **Out of range.** A walker more than 700 m from every town's land, or a destination off a town's land, is shown flat. The
-  flag stays on, and 3D comes back within 550 m.
-- **Leaving 3D.** The flat camera is framed and following, turned to the compass where there is one, before it is seen.
+  flag stays on, and 3D comes back within 550 m. The button turns it off meanwhile.
+- **Leaving 3D.** The flat camera is framed and following, turned to the compass where there is one, and framed for the panel as it is (open or minimised), before it is
+  seen.
   With reduced motion every change is a cut.
 - **Walks.** The open stop has its numbered pin and the route to it on the 3D town. A tap on the 3D town does nothing, so it
-  cannot leave the walk. A reached stop stays in 3D; the list of stops and checkpoints are flat.
+  cannot leave the walk. A reached stop stays in 3D: it goes on following the walker and the phone, with the stop ahead and no
+  route. A next stop in a town that is not ready yet keeps the old view until it is. The list of stops and checkpoints are flat.
+- **Screen readers.** The polite status `#aheadHintStatus` says, once each, "Loading the 3D map" (after 0.7 seconds of
+  waiting), "3D map showing" and "Flat map".
