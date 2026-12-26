@@ -297,3 +297,16 @@ test("a building is moved and resized as its line says, and a broken file or lin
     assert.deepEqual([same.scale, same.p, same.stand], [1, usual.p, usual.stand]);
   }
 });
+
+test("the far-off trees before a moved landmark go, and no other town's", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const trees = (file) => {
+    const W = buildWorld();
+    adjust(W, parse(file));
+    return Object.fromEntries(W.towns.map((town) => [town.slug, town.sketch.trees.n]));
+  };
+  const usual = trees(null);
+  const moved = trees({ buildings: [{ id: "lopping-hall", scale: 3 }] });
+  assert.ok(moved.loughton < usual.loughton);
+  assert.deepEqual({ ...moved, loughton: usual.loughton }, usual);
+});

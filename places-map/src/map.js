@@ -1439,7 +1439,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* with a mouse there is room for a building to rise and grow when it is pointed at */
   const edges = (still = always()) => [
     ...W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]])),
-    ...W.marks.map((m) => [m.stand[0], still ? m.H * S.hoverPop : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
+    ...W.marks.map((m) => [m.stand[0], still ? m.H * m.scale * S.hoverPop : S.hoverLift + m.H * m.scale * S.hoverOne, m.stand[1]]),
   ];
   /* the painted buildings of a town where they stand raised: the corners of each, at their full size */
   const buildings = (t, yaw) => {
@@ -1449,8 +1449,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const big = (0.55 * TOWN_POP * (always() ? 1 : S.townOne)) / Math.hypot(x, y, z);
     /* not the pubs and churches that come up once it stands: the view of a town is the same with them or without (locals.js) */
     return t.marks.filter((m) => !m.local).flatMap((m) => {
-      const by = big * (m.small ?? 1) * m.scale;
-      return [-0.4, 0.4].map((k) => [m.p[0] + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, m.p[1] + z * m.H * by]);
+      const by = big * (m.small ?? 1);
+      /* as they are without the owner's adjustments (buildings.js), or its still picture would no longer lie under the town */
+      const [px, py] = m.unmoved || m.p;
+      return [-0.4, 0.4].map((k) => [px + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, py + z * m.H * by]);
     });
   };
   /* one town where it stands raised, down to the foot of its land, with its buildings */

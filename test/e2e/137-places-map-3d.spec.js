@@ -750,6 +750,17 @@ test.describe("The 3D Places map, real engine", () => {
     expect(own.size / usual.size, "twice as large").toBeGreaterThan(1.7);
   });
 
+  test("the live town still lies under its still picture when the owner has moved and enlarged its buildings", async ({ page }) => {
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: ["lopping-hall", "church-loughton", "station-loughton"].map((id) => ({ id, scale: 3, eastMetres: 1500, northMetres: 1500 })) } }));
+    await openReal(page, "/places/loughton/");
+    const off = await page.evaluate(() => {
+      const [left, , right, bottom, land] = placesMap3d.map.lies([]).town;
+      const still = placesMapStillTownBox("loughton");
+      return Math.max(...[[left, still.x + still.land[0]], [land, still.y + still.land[1]], [right, still.x + still.land[2]], [bottom, still.y + still.land[3]]].map(([a, b]) => Math.abs(a - b)));
+    });
+    expect(off).toBeLessThan(1);
+  });
+
   test("a town whose streets cannot be fetched opens as it is seen from far off, and its buildings still open their pages", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
