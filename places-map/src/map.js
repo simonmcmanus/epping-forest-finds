@@ -25,7 +25,8 @@ import { clear, sides, turned } from './beside.js';
 import { details } from './detail.js';
 import * as stature from './stature.js';
 import { shore } from './shore.js';
-import { clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
+import { atMost, clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
+import { inView } from './cutouts.js';
 
 /* the fade on and off where there is no move to carry the change, in seconds */
 const FADE = 0.3;
@@ -2021,10 +2022,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
       /* out of the view it is not drawn. How large it is only shows on the graphics card, so three.js is told */
-      m.mesh.frustumCulled = !dive.on;
-      m.mesh.geometry.boundingSphere ||= new T.Sphere();
-      m.mesh.geometry.boundingSphere.center.set(m.q[0], (m.H * m.size * m.pop) / 2, m.q[1]);
-      m.mesh.geometry.boundingSphere.radius = (m.H * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5;
+      inView(m.mesh, m.q[0], (m.H * m.size * m.pop) / 2, m.q[1], (m.H * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5);
+      /* over the app's map they are placed by its camera */
+      if (dive.on) m.mesh.frustumCulled = false;
       m.mesh.position.y = Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e);
       const u = m.mesh.material.uniforms;
       u.pop.value = Math.max(0, m.pop) * m.size;
@@ -2112,8 +2112,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* where the camera was in the last frame, and whether it had moved by then */
   let eye = '';
   let gliding = false;
-  /* when the streets of the town in the middle were last asked for */
-  let soughtAt = -1e9;
+  /* the streets of the town in the middle are asked for no more often than this */
+  const seeks = atMost(100);
   const eyeNow = () => `${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y}`;
   function follow(dt) {
     const f = calm() ? 1 : 1 - Math.exp(-S.follow * dt);
@@ -2238,8 +2238,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     scene.fog.near = view.dist + Math.max(view.dist, room) * 0.12;
     scene.fog.far = view.dist + Math.max(view.dist, room) * 0.75;
     stray();
-    if ((grip.busy || gliding) && Math.abs(now - soughtAt) >= 100) {
-      soughtAt = now;
+    if ((grip.busy || gliding) && seeks(now)) {
       for (const t of nearby().slice(0, 1)) close1.load(t).catch(ignore);
     }
     if (listed && listed !== hover && !up && !visit && !opening && !grip.busy && live() && settledIn()) point(townBy(listed));

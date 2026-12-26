@@ -87,6 +87,14 @@ export function cutouts(tex, items, o = {}) {
   m.frustumCulled = false;
   return m;
 }
+/* A painting that stands at [x, z] is drawn only while some of it may be in the view: how large it is shows only on the graphics
+   card, so three.js is told the ball that it is in, `reach` round a point `up` from the land */
+export function inView(mesh, x, up, z, reach) {
+  mesh.frustumCulled = true;
+  const ball = (mesh.geometry.boundingSphere ||= new T.Sphere());
+  ball.center.set(x, up, z);
+  ball.radius = reach;
+}
 /* How tall one of a town's own trees is drawn now, in map units, with the wind's and a shove's part in it: the sum that is in the shader
    above, for who asks what is on the screen */
 export function high(mesh, i) {

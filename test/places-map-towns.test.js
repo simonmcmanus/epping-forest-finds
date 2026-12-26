@@ -424,3 +424,28 @@ test("a town whose file could not be had is not asked for again for ten seconds,
     performance.now = now;
   }
 });
+
+test("a painted building that is out of the view is not drawn, and one in it is", async () => {
+  const T = await import("three");
+  const { inView } = await import("../places-map/src/cutouts.js");
+  const camera = new T.PerspectiveCamera(30, 1, 1, 1000);
+  camera.position.set(0, 100, 100);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const view = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const drawn = (x) => {
+    const building = new T.Mesh(new T.PlaneGeometry(1, 1));
+    building.frustumCulled = false;
+    inView(building, x, 2, 0, 5);
+    return !building.frustumCulled || view.intersectsObject(building);
+  };
+  assert.equal(drawn(0), true);
+  assert.equal(drawn(400), false);
+});
+
+test("while the camera moves the streets are asked for at most every tenth of a second", async () => {
+  const { atMost } = await import("../places-map/src/util.js");
+  const asks = atMost(100);
+  // Sixty frames a second, for one second.
+  assert.equal(Array.from({ length: 60 }, (_, i) => i * (1000 / 60)).filter(asks).length, 10);
+});
