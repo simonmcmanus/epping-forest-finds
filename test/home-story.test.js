@@ -230,6 +230,29 @@ test("where each walk sets out is named", () => {
   for (const walk of json("assets/home/story/walks.json")) assert.equal(walk.from, source.get(walk.id), walk.id);
 });
 
+test("each walk has the walking way to its start from its station, along real paths and as long as the page says, but one that sets out from a station", () => {
+  const app = new Function(`${["normalize.js", "inspector.js"].map((file, i) => {
+    const js = read(`js/${file}`);
+    const start = js.indexOf(["function formatDistance(", "function walkTimeStr("][i]);
+    return js.slice(start, js.indexOf("\n}", start) + 2);
+  }).join("\n")}\nreturn (m) => [walkTimeStr(m).replace("~", ""), formatDistance(m)];`)();
+  const long = (line) => line.slice(1).reduce((sum, [lon, lat], i) => sum + Math.hypot((lon - line[i][0]) * 69000, (lat - line[i][1]) * 111195), 0);
+  const said = Object.fromEntries([...page().matchAll(/data-way="([\w-]+)"[\s\S]*?<\/ol>/g)].map(([html, id]) => [id, /<p class="walk-from">(.*?)<\/p>/.exec(html)?.[1]]));
+  for (const { id, from, at, way } of json("assets/home/story/walks.json")) {
+    if (/ station$/.test(from)) {
+      assert.deepEqual([way, said[id]], [undefined, undefined], `${id} sets out from ${from}`);
+      continue;
+    }
+    assert.equal(way?.from, "Loughton station", id);
+    assert.ok(long([way.line.at(-1), at]) < 30, `${id}: the way ends where the walk sets out`);
+    assert.ok(long([way.line[0], [0.0555, 51.6413]]) < 30, `${id}: and begins at the station`);
+    assert.ok(Math.abs(long(way.line) - way.metres) < way.metres * 0.02, `${id}: ${way.metres} m, and its line is ${long(way.line)}`);
+    assert.ok(way.metres > long([way.line[0], at]), `${id}: no straight line`);
+    const [takes, far] = app(way.metres);
+    assert.equal(text(said[id]).trim().replace(" ,", ","), `${takes} walk from Loughton station, ${far}`);
+  }
+});
+
 test("a featured walk that leaves the data stops the build, by name", (t) => {
   const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "story-"));
   t.after(() => fs.rmSync(root, { recursive: true }));

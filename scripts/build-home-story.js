@@ -78,6 +78,9 @@ const COW_ROUTES = [
   { from: "Loughton station", at: [0.0555, 51.6413], to: [0.0757, 51.6398] },
   { from: "Upshire", at: [0.0468, 51.6905], to: [0.0641, 51.6931] },
 ];
+/* The station that each walk is walked to from, by the walk's id. One with none here sets out from a station itself (test/home-story.test.js) */
+const LOUGHTON = { from: "Loughton station", at: [0.0555, 51.6413] };
+const WALK_WAYS = { "turpins-trail": LOUGHTON, "save-the-forest": LOUGHTON };
 /* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
 const BADGE_CELLS = Object.fromEntries(["save-the-forest", "royal-hunting-forest", "turpins-trail", "haunted-forest", "loughton-pub-trail"].map((id, cell) => [id, cell]));
 
@@ -258,6 +261,15 @@ function coinTrees(root) {
 
 const allWalks = (root) => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => read(root, file).walks);
 
+/** The app's own walking route from the station to where a walk sets out, and how many metres that is. */
+function wayToWalk(id, { lon, lat }, network) {
+  const { from, at } = WALK_WAYS[id];
+  const { route, routeGaps } = routeWalk({ stops: [{ lon: at[0], lat: at[1] }, { lon, lat }] }, network);
+  if (!route || routeGaps) throw new Error(`There is no walking route from ${from} to the walk "${id}"`);
+  const metres = route.slice(1).reduce((sum, [x, y], i) => sum + network.distanceMetresFn(route[i][1], route[i][0], y, x), 0);
+  return { from, metres: Math.round(metres), line: simplify(route) };
+}
+
 function buildWalks(root) {
   const { walkRoutePieces } = require("../js/walks.js");
   const all = allWalks(root);
@@ -266,6 +278,7 @@ function buildWalks(root) {
     if (!walk) throw new Error(`The homepage tells of the walk "${id}", which is not in the walks data`);
     return walk;
   });
+  const network = loadNetwork(root);
   const five = (n) => Number(n.toFixed(5));
   const isPub = pubFinder(root);
   const treesOf = coinTrees(root);
@@ -289,6 +302,7 @@ function buildWalks(root) {
       // One stop is only the start, which `at` has already.
       ...(walk.stops?.length > 1 ? { stops: walk.stops.map((s) => [five(s.lon), five(s.lat), s.name, ...more(walk, s)]) } : {}),
       ...(trees.length ? { trees } : {}),
+      ...(WALK_WAYS[walk.id] ? { way: wayToWalk(walk.id, walk.start, network) } : {}),
     };
   });
 }
@@ -360,6 +374,25 @@ function walkColours() {
   return found[1].match(/#\w{6}/g);
 }
 
+/** A distance and the time that it takes on foot, in the app's own words: formatDistance in js/normalize.js and walkTimeStr in js/inspector.js. */
+function onFoot(metres) {
+  const source = (file, name) => {
+    const js = fs.readFileSync(path.join(ROOT, "js", file), "utf8");
+    const start = js.indexOf(`function ${name}(`);
+    if (start < 0) throw new Error(`js/${file} has no ${name}`);
+    return js.slice(start, js.indexOf("\n}", start) + 2);
+  };
+  const [far, takes] = vm.runInNewContext(`${source("normalize.js", "formatDistance")}\n${source("inspector.js", "walkTimeStr")}\n;[formatDistance(${metres}), walkTimeStr(${metres})]`);
+  return { far, takes: takes.replace("~", "") };
+}
+
+/** How the walk's start is reached from the station. The page's box says it too, while the map draws that way. */
+const wayThere = ({ way }) => {
+  if (!way) return [];
+  const { far, takes } = onFoot(way.metres);
+  return [`      <p class="walk-from"><strong>${takes} walk from ${escapeHtml(way.from)}</strong>, <span>${far}</span></p>`];
+};
+
 /** A walk's badge, by its cell in the sheet of them. */
 const badge = (w) => `<i class="walk-badge" style="--col:${w.badge}"></i>`;
 
@@ -430,6 +463,7 @@ function wayOf(walks, w) {
     `    <p class="walk-ask"><strong>${escapeHtml(ask)}</strong> <span>${escapeHtml(answer)}</span></p>`,
     `    <div class="walk-named">${badge(w)}<div><h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}</h3><p><span class="long">${lengthOf(w)}${isRound(w) ? " round" : ""}, ${stops.length} stops</span>${pays(w)} <span class="beta">Beta</span></p></div></div>`,
     '    <div class="walk-list">',
+    ...wayThere(w),
     `      <ol aria-labelledby="way-${escapeHtml(w.id)}">${stops.map(stopItem).join(" ")}</ol>`,
     ...treeList(w),
     "    </div>",
