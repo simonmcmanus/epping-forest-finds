@@ -2380,6 +2380,8 @@ test.describe("The 3D Places map's still picture", () => {
 
   test("a few seconds after another screen has opened, what Places begins on is fetched ahead, and not again when it is opened", async ({ page }) => {
     const asked = [];
+    // The connection is a good one, whatever the browser makes of the answers of a busy machine.
+    await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { effectiveType: "4g", saveData: false, addEventListener() {} } }));
     page.on("request", (request) => { const hit = /\/data\/places-map\/((?:ground|still)\/[\w-]+|trees|cows)\.webp/.exec(request.url()); if (hit) asked.push(hit[1]); });
     await page.clock.install();
     await watch(page);
@@ -3679,9 +3681,10 @@ test.describe("The 3D Places map shows the way to a place", () => {
   };
   async function openWay(page, { heading, path = "/places/loughton/pubs/" } = {}) {
     const errors = await openMoving(page, path);
-    // On a busy machine some of what the route needs is still to come, and it waits for the clock.
+    // On a busy machine some of what the route needs is still to come. The network of paths is put together in some eighty pieces, and each of
+    // them waits for the clock to go on.
     await expect.poll(async () => {
-      await page.clock.fastForward(100);
+      for (let i = 0; i < 20; i += 1) await page.clock.fastForward(5);
       return page.evaluate(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && Boolean(state.buildingsLoaded); });
     }, { timeout: 30000 }).toBe(true);
     if (heading !== undefined) await face(page, heading);
@@ -5219,6 +5222,8 @@ test.describe("A town's page from its first paint", () => {
     await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton");
     await page.evaluate(() => window.__fake3d.finish());
     await expect(page.locator(".places-map-still")).toHaveCount(0);
+    // The picture is gone a frame before the note of that frame is written.
+    await expect.poll(async () => (await frames(page)).at(-1).live).toBe(true);
     const seen = await frames(page);
     const first = seen.findIndex((at) => at.town);
     const last = seen.findIndex((at) => at.live);
