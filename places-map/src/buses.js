@@ -32,14 +32,15 @@ export const ROUTES = BUSES.order.flatMap((id) =>
 );
 
 /* [{ id, line, stop, seconds, way }] as [{ key, route, at, seconds }]: the stop it is coming to, as a distance along its
-   way. Routes and stops that the map does not have are left out */
+   way. Routes and stops that the map does not have are left out, and so is a bus further from its stop in time than its
+   way goes back from it: there is nowhere yet to draw it */
 export function busTargets(list) {
   const out = [];
   for (const { id, line, stop, seconds, way } of list) {
     const route = routeFor(line, [stop], way);
     if (!route) continue;
-    const i = route.stops.findIndex((s) => s.stop === stop);
-    out.push({ key: `${line}:${id}`, route, at: route.stops[i].d, seconds });
+    const at = route.stops.find((s) => s.stop === stop).d;
+    if (seconds * SPEED <= at) out.push({ key: `${line}:${id}`, route, at, seconds });
   }
   return out;
 }
@@ -50,12 +51,13 @@ const routeFor = (line, stops, way) => {
   return has.find((r) => r.way === way) || has[0] || null;
 };
 
-/* Every stop of that way, in order, as the panel lists them (js/transit.js): [{ stop, name, town, at, geo }], `town`, `at`
+/* Every stop of that way, in order, as the panel lists them (js/transit.js): [{ stop, name, town, at, geo, d }], `d` how
+   far along the way it is, `town`, `at`
    and `geo` (its [longitude, latitude], for the app's pin) null where the stop is off the land */
 export function stopsOf(line, stops, way) {
   return (routeFor(line, stops, way)?.stops || []).map(({ stop, d }) => {
     const spot = where(routeFor(line, stops, way), d);
-    return { stop, name: BUSES.names[stop] || '', town: spot ? spot[4] : null, at: spot ? [spot[0], spot[1]] : null, geo: spot ? lonLat(spot[0], spot[1]) : null };
+    return { stop, d, name: BUSES.names[stop] || '', town: spot ? spot[4] : null, at: spot ? [spot[0], spot[1]] : null, geo: spot ? lonLat(spot[0], spot[1]) : null };
   });
 }
 

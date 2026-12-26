@@ -33,6 +33,22 @@ test("a bus's times count down between answers, and a stop it has left has no ti
   assert.deepEqual(later(100), ["", "", "5 min", ""]);
 });
 
+test("a picked bus lists only the stops it has still to reach, with the one it is due at", () => {
+  const route = ROUTE.map((stop, i) => ({ ...stop, d: i * 10 }));
+  const view = (arrivals, reached) => transit().busView(arrivals, { line: "20", id: "LX1" }, route, NOW, reached);
+  const names = (shown) => shown.rows.map((r) => r.name);
+  const due = [arrival("C", 100), arrival("D", 200)];
+  assert.deepEqual(names(view(due, 15)), ["Third Road", "Debden"]);
+  assert.equal(view(due, 15).sub, "To Debden");
+  // Overdue, it has been drawn on past the stop TfL still has it due at.
+  assert.deepEqual(names(view([arrival("B", -10), arrival("C", 100)], 10.5)), ["Second Road", "Third Road", "Debden"]);
+  // One that TfL no longer lists, fading where it is.
+  assert.deepEqual(names(view([], 25)), ["Debden"]);
+  assert.deepEqual(names(view([], 31)), []);
+  // Not on the map: there is no telling where it is, and the list is whole.
+  assert.deepEqual(names(view(due, undefined)), ["First Road", "Second Road", "Third Road", "Debden"]);
+});
+
 test("a bus stop lists the buses due there, soonest first", () => {
   const view = transit().stopView([
     arrival("B", 300, { vehicleId: "LX2", lineName: "397", lineId: "397", destinationName: "Debden" }),
