@@ -1,15 +1,17 @@
 /* Where the pubs and churches that only a raised town has (monuments.js) stand on it. Worked out when the bundle is built (layout.js),
    after everything else, so that nothing else moves for them. Each is as near its real place as it can be at the size it has there with
-   its town in view, clear of the other buildings, the railway, the water and the edge of the town's land. From near, where all are
+   its town in view, clear of the other buildings, the railway, the water and the edge of the town's land. Each is EXTRA of a main one
+   of its kind (stature.js). From near, where all are
    small, it is on its real place (map.js). */
 import { STOOD } from './monuments.js';
 import { free, lines } from './beside.js';
 import PAINTED from 'places-map:pictures';
+import { EXTRA, MAIN } from './stature.js';
 import { YAW } from './constants.js';
 import { distLine, inPoly, xy } from './util.js';
 
-/* how tall one is with all of the forest in view, a little under the churches of note (10.4) that are seen from there */
-const TALL = { pub: 7.6, church: 10 };
+/* how much of the lowest main one of its kind in its town one may be at most: some are lower than a main one usually is */
+const UNDER = 0.9;
 /* how much of that it is drawn with its town in view (`landmark`, stature.js, and TOWN_POP, map.js) */
 const RAISED = 0.34 * 1.12;
 /* how much of one may be behind or before another: little, or they are lost among each other */
@@ -47,7 +49,8 @@ export function spread(W) {
       const real = xy(m.x, m.y);
       const [w, h] = PAINTED[m.pic];
       /* a long low one is lower, or it would take the room of two */
-      const full = TALL[m.k] / Math.sqrt(Math.max(1, w / h));
+      const mains = W.marks.filter((o) => o.t === m.t && o.k === m.k).map((o) => o.H);
+      const full = Math.min(EXTRA * MAIN[m.k].high, UNDER * Math.min(...mains)) / Math.sqrt(Math.max(1, w / h));
       const rails = lines(W, real);
       let best = null;
       for (const [far, room, size] of TRIES.flatMap((q) => SMALLER.map((size) => [...q, size]))) {
