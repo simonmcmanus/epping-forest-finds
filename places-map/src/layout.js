@@ -2,6 +2,7 @@
    answer in the bundle, so a phone only has to read it. world.js turns it back into the map. */
 import { shapes } from './shapes.js';
 import { plan } from './planting.js';
+import { spread } from './locals.js';
 import { KINDS } from './constants.js';
 
 const cut = (v, n = 3) => Math.round(v * 10 ** n) / 10 ** n;
@@ -41,6 +42,8 @@ export function layout() {
     ]),
     /* where each building stands, its height, and its foot as the planting saw it: half its width, and its height */
     marks: Object.fromEntries(W.marks.map((m) => [m.id, [m.q[0], m.q[1], m.H, m.v.X, m.v.Y, m.v.w, m.v.up].map((v) => cut(v))])),
+    /* the pubs and churches of a raised town: where each stands on it and how tall it is, or null with no room for it */
+    locals: Object.fromEntries(Object.entries(spread(W)).map(([id, v]) => [id, v && v.map((n) => cut(n))])),
     greens: W.greens.map((v) => v.rings.map(line)),
     forest: W.forest.map(line),
     /* x, y, height, kind, what it is (1 flipped, 2 in real woodland, 4 beside a line, 8 a bush), tone, for each town */

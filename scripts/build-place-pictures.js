@@ -36,7 +36,11 @@ const FACES = {
   "walthamstow-town-hall": [24, 0, 76, 100],
 };
 
-const landmarks = async () => (await engine("monuments.js")).MARKS;
+// The painted buildings that show in every view of the map, and the pubs and churches that only a raised town has (or only their icons).
+const landmarks = async () => {
+  const { MARKS, LOCALS } = await engine("monuments.js");
+  return [...MARKS, ...LOCALS];
+};
 // Every landmark that has a page of its own in the app. One that opens its town is no place.
 const table = (marks) => marks
   .filter(({ link }) => link.startsWith("/find/") || link.startsWith("/nearby#place="))
@@ -60,8 +64,12 @@ async function paint(wanted) {
     fs.mkdirSync(OUT, { recursive: true });
     for (const [, [id]] of table(await landmarks())) {
       if (wanted.length && !wanted.includes(id)) continue;
-      const source = `data:image/webp;base64,${fs.readFileSync(path.join(FROM, `${id}.webp`)).toString("base64")}`;
-      const made = await page.evaluate(smaller, { source, side: maxSide, most: maxFileBytes });
+      // A pub or church that stands on no town has no picture for the map: its icon is painted with the others of its kind (build-local-pictures.js).
+      const from = [path.join(FROM, `${id}.webp`), path.join(FROM, "local", `${id}.webp`)].find((file) => fs.existsSync(file));
+      if (!from) continue;
+      const source = `data:image/webp;base64,${fs.readFileSync(from).toString("base64")}`;
+      // The pubs' and churches' paintings are nearly, but not quite, solid all over, which weighs as much as the colours.
+      const made = await page.evaluate(smaller, { source, side: maxSide, most: maxFileBytes, clean: from.includes("local") });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
       total += made.size;
       console.log(`${id}.webp: ${made.width}x${made.height}, ${made.size} bytes at quality ${made.quality.toFixed(2)}`);
@@ -73,7 +81,7 @@ async function paint(wanted) {
 }
 
 // Runs in the browser: the building cut out of its picture, `side` pixels at its longest, a little sharpened, as fine as fits.
-async function smaller({ source, side, most }) {
+async function smaller({ source, side, most, clean = false }) {
   const image = new Image();
   image.src = source;
   await image.decode();
@@ -111,10 +119,11 @@ async function smaller({ source, side, most }) {
     if (soft.data[i + 3] < 255 || around.some((j) => soft.data[j + 3] < 255)) continue;
     for (let c = 0; c < 3; c++) sharp.data[i + c] = soft.data[i + c] + 0.22 * (4 * soft.data[i + c] - around.reduce((sum, j) => sum + soft.data[j + c], 0));
   }
+  if (clean) for (let i = 3; i < sharp.data.length; i += 4) if (sharp.data[i] >= 240) sharp.data[i] = 255; else if (sharp.data[i] <= 16) sharp.data[i] = 0;
   pen(small).putImageData(sharp, 0, 0);
   let quality = 0.74;
   let file;
-  do { quality -= 0.02; file = await new Promise((done) => small.toBlob(done, "image/webp", quality)); } while (file.size > most && quality > 0.3);
+  do { quality -= 0.02; file = await new Promise((done) => small.toBlob(done, "image/webp", quality)); } while (file.size > most && quality > (clean ? 0.16 : 0.3));
   const read = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(file); });
   return { width, height, quality, size: file.size, file: read };
 }
@@ -127,4 +136,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exit(1); });
-module.exports = { withTable };
+module.exports = { withTable, smaller };

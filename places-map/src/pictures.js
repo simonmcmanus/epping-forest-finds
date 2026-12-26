@@ -45,6 +45,8 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
     p.asked ||= (async () => {
       const image = await fetched(`${base}${id}.webp`);
       await turn(true);
+      /* given back while it was on its way (`drop`) */
+      if (held.get(id) !== p) return image.close?.();
       p.texture.image = image;
       p.texture.needsUpdate = true;
       R.initTexture(p.texture);
@@ -92,6 +94,14 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
       if (!p?.large) return;
       p.large = null;
       swap(p, `${base}${id}.webp`, () => !p.large).catch(() => {});
+    },
+    /* one that is not going to be shown for now: all of it goes, and it is asked for again when it is wanted */
+    drop(id) {
+      const p = held.get(id);
+      if (!p) return;
+      p.large = null;
+      p.texture.dispose();
+      held.delete(id);
     },
     texture: (id) => get(id).texture,
     ready: (id) => !!held.get(id)?.ready,

@@ -677,6 +677,13 @@ function placesMapPinTown(standing) {
   }
   placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
 }
+// The picture of a pub or church has come on to the raised town (places-map/src/map.js): its pin goes.
+function placesMapMonuments() {
+  const s = placesMap3d;
+  if (!s.map || !(s.mode.startsWith("town:") || s.mode.startsWith("place:")) || placesMapPinsBehind()) return;
+  placesMapPinTown(true);
+  requestDraw();
+}
 // Which places are chosen, as the address and the chips say.
 function placesMapChoice() { return `${window.location.pathname}|${state.overviewFilters.join()}`; }
 // The app has gone on to another choice or another screen, and the 3D map has not followed yet: its pins stay as they are.
@@ -1256,6 +1263,7 @@ function placesMapHost() {
     cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cowKey(cow).replace("cow:", "") })),
     pastures: () => state.cowPastures,
     onTown: (slug, at) => placesMapOpenTown(slug, at),
+    onMonuments: placesMapMonuments,
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,
     guide: placesMapGuide,

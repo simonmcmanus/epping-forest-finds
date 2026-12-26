@@ -732,6 +732,55 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
   });
 
+  // The painted pubs and churches that only a raised town has (places-map/data/locals.json): those of a town, and what was asked for of them.
+  const locals = (slug) => JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/locals.json"), "utf8")).filter((place) => place.t === slug);
+  const paintings = (page) => {
+    const asked = [];
+    page.on("request", (request) => { const file = /\/data\/places-map\/(?:close\/)?local\/([a-z0-9-]+)\.webp/.exec(request.url()); if (file) asked.push(file[1]); });
+    return asked;
+  };
+  // Those of the town that stand there now, grown to their size.
+  const stood = (page, slug) => page.evaluate((ids) => placesMap3d.map.spots().filter((spot) => ids.includes(spot.id) && spot.seen && spot.pop > 0.95).map((spot) => spot.id).sort(), locals(slug).map((place) => place.id));
+
+  test("a raised town has its painted pubs, fetched only once it stands, and the whole forest has none of them", async ({ page }) => {
+    const asked = paintings(page);
+    await openReal(page, "/places/");
+    await page.waitForFunction(() => placesMap3d.map.has("forest"));
+    const everywhere = () => page.evaluate(() => placesMap3d.map.spots().filter((spot) => spot.id.startsWith("pub-") && spot.id !== "pub-kings-oak").map((spot) => spot.id));
+    expect(await everywhere()).toEqual([]);
+    expect(asked, "nothing of them is fetched for the forest").toEqual([]);
+    await chooseReal(page, "loughton");
+    const own = locals("loughton").map((place) => place.id).sort();
+    expect(own.length).toBeGreaterThan(8);
+    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    expect([...new Set(asked)].sort(), "only the raised town's").toEqual(own);
+    // A tap on one opens its page.
+    const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-gunmakers-arms"));
+    await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+    await expect(page).toHaveURL(new RegExp(link));
+    await goTo(page, "/places/");
+    await settled(page, "/places/");
+    await expect.poll(everywhere).toEqual([]);
+  });
+
+  test("a painted pub stands in for its own pin on its town, and keeps its pin where its picture cannot be fetched", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const pinned = (link) => page.evaluate((wanted) => Boolean(placesMap3d.marks && placesMap3d.marks.has(wanted)), link);
+    await openReal(page, "/places/loughton/nearby/");
+    await expect.poll(() => pinned("/find/gunmakers-arms/")).toBe(true);
+    await page.route("**/places-map/**/local/*.webp*", (route) => route.abort());
+    await page.reload();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
+    await settled(page, "/places/loughton/nearby/");
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.spots().filter((spot) => spot.seen).map((spot) => spot.id))).toContain("lopping-hall");
+    await waitForUiToSettle(page);
+    expect(await stood(page, "loughton"), "no hole where one would be, and nothing of it drawn").toEqual([]);
+    expect(await pinned("/find/gunmakers-arms/")).toBe(false);
+    expect(await pinned("/nearby#place=id:manual/lopping-hall")).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test("a church with no page of its own stays on the town's page when it is tapped", async ({ page }) => {
     await openReal(page, "/places/woodford/");
     const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "st-marys-woodford" || spot.link === "/places/woodford/"));
@@ -3111,6 +3160,10 @@ for (const theme of ["light", "dark"]) {
     async function openStill(page, path) {
       await openReal(page, path, { drawn: true });
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      const town = /^\/places\/([a-z-]+)\//.exec(path)?.[1];
+      // Its painted pubs and churches come once it stands: all of them are there before the picture is taken.
+      if (town) await expect.poll(() => page.evaluate((slug) => { const ids = placesMap3d.map.monuments(slug).map((mark) => mark.id); return placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).every((spot) => spot.pop > 0.99); }, town)).toBe(true);
+      if (town) await expect.poll(() => page.evaluate((slug) => placesMap3d.map.monuments(slug).length, town)).toBeGreaterThan(2);
       await drawnOut(page);
     }
     // No new frame for half a second.
@@ -3229,6 +3282,14 @@ for (const theme of ["light", "dark"]) {
     test(`snapshot: a town raised by itself in 3D, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/loughton/");
       await expect(page).toHaveScreenshot(`places-3d-town${suffix}.png`);
+    });
+
+    // The town with the most of them: twelve painted pubs and churches, and its two buildings of the whole forest.
+    test(`snapshot: a town raised with its painted pubs and churches, ${theme}`, async ({ page }) => {
+      await openStill(page, "/places/chingford/");
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("chingford").length)).toBe(14);
+      await drawnOut(page);
+      await expect(page).toHaveScreenshot(`places-3d-town-pubs${suffix}.png`);
     });
 
     test(`snapshot: a town's pubs on the 3D town, ${theme}`, async ({ page }) => {

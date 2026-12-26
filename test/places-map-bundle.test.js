@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const webpSize = require("../scripts/lib/webp-size.js");
 
 const ROOT = path.join(__dirname, "..");
 const { bundle, engine, layout, OUTPUT, HOME_OUTPUT } = require("../scripts/build-places-map.js");
@@ -31,7 +32,8 @@ test("only the homepage's copy of the map can tell the story, so the app carries
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground"].includes(file) && !/^(still|towns|waking)/.test(file)).sort());
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)/.test(file)).sort());
+  // The painted pubs and churches of a raised town are not among them: nothing fetches or keeps them ahead of the town that has them.
   // The trees over the still picture while it is on its way, which the app itself shows.
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/waking")).sort(), ["dark.webp", "light.webp"]);
 });
@@ -62,6 +64,57 @@ test("the app has a still picture of every town raised by itself, for a phone an
     assert.ok(left > w * 0.05 && right < w * 0.95 && top > h * 0.05 && bottom < h * 0.95 && land >= top && land < bottom, `${slug} ${kind} lies inside its picture`);
     // The tone round it is that country's: a picture that ran off the screen it was drawn on would have a darker one.
     assert.ok(bright(day) > 200 && bright(night) > 45 && bright(night) < 100, `${slug} ${kind}: ${day} and ${night}`);
+  }
+});
+
+test("each pub and church of a raised town has its two pictures, none is left over, and none is loaded ahead", async () => {
+  const context = vm.createContext({ console });
+  vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
+  const { LOCALS } = await engine("monuments.js");
+  const own = LOCALS.filter((place) => place.t).map((place) => `${place.id}.webp`).sort();
+  for (const size of ["local", "close/local"]) assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map", size)).sort(), own, size);
+  assert.deepEqual([...context.api.PICTURES].filter((file) => file.includes("local/")), []);
+  // Nor does the service worker hold them in any list that it downloads of itself.
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "sw.js"), "utf8"), /places-map\/(close\/)?local\//);
+});
+
+test("every pub and church of a town is a place of the app's, one building to an address, and the whole forest has none of them", async () => {
+  const { LOCALS, MARKS } = await engine("monuments.js");
+  const pages = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "data/business-slugs.json"), "utf8")).entries.map(({ slug }) => `/find/${slug}/`));
+  assert.deepEqual(LOCALS.filter(({ link }) => !pages.has(link)).map(({ id }) => id), []);
+  const all = [...MARKS, ...LOCALS];
+  assert.equal(new Set(all.map(({ id }) => id)).size, all.length);
+  assert.equal(new Set(all.map(({ link }) => link)).size, all.length);
+  for (const second of LOCALS.filter((place) => place.twin)) assert.ok(!second.t && LOCALS.some((place) => place.id === second.twin && place.t), second.id);
+  const { towns } = await layout();
+  assert.equal(towns.length, 12);
+  const { buildWorld } = await engine("world.js");
+  const W = buildWorld();
+  assert.deepEqual(W.marks.map(({ id }) => id), MARKS.map(({ id }) => id), "the forest goes by the same buildings as before");
+});
+
+test("the pubs and churches of a raised town stand in their town, near their places, clear of each other and of the other buildings", async () => {
+  const [{ buildWorld }, { inPoly }] = [await engine("world.js"), await engine("util.js")];
+  const W = buildWorld();
+  const painted = await engine("monuments.js");
+  const size = (mark) => webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${mark.pic}.webp`)));
+  const [co, si] = [Math.cos(-0.3), Math.sin(-0.3)];
+  // What each takes of the picture with its town in view: 0.38 of its full height (stature.js).
+  const box = (mark, at) => {
+    const high = mark.H * 0.38 * (mark.small ?? 1);
+    const { width, height } = size(mark);
+    const [X, Y] = [at[0] * co - at[1] * si, at[0] * si + at[1] * co];
+    return [X - (high * width) / height / 2, Y - high, X + (high * width) / height / 2, Y];
+  };
+  const over = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
+  assert.ok(W.locals.length >= painted.STOOD.length - 2, `${W.locals.length} of ${painted.STOOD.length} have room`);
+  const stand = [...W.marks.map((mark) => [mark, box(mark, mark.p)]), ...W.locals.map((mark) => [mark, box(mark, mark.stand)])];
+  for (const mark of W.locals) {
+    assert.ok(mark.H < 10.4 * 0.8, `${mark.id} is smaller than a church of the forest`);
+    assert.ok(inPoly(...mark.stand, mark.town.poly), `${mark.id} is on its town's land`);
+    assert.ok(Math.hypot(mark.stand[0] - mark.p[0], mark.stand[1] - mark.p[1]) < 6.5, `${mark.id} is near its place`);
+    const mine = stand.find(([other]) => other === mark)[1];
+    for (const [other, its] of stand) if (other !== mark && other.town === mark.town) assert.ok(over(mine, its) < 0.2, `${mark.id} and ${other.id}: ${over(mine, its).toFixed(2)}`);
   }
 });
 

@@ -10,7 +10,7 @@ import { buildWorld } from './world.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
-import { country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
+import { country, HAZE, lands, lights, nowhere, pasture, standing, building } from './scenery.js';
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
@@ -232,6 +232,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* `stand` is how much of a town's land is there, 0 once it has sunk away, `out` how far what stands on it has sprung up
      (past 1 and back), and `wait` the ms until they start to change */
   const anim = W.towns.map(() => ({ y: 0, v: 0, dim: 0, glow: 0, top: null, stand: 1, out: 1, speed: 0, rising: false, wait: 0 }));
+  /* every building there is now: those of the whole forest, and the pubs and churches of a raised town (`furnish`) */
+  let every = W.marks;
   /* a town that is still being made has yet to come up, and so has what is between them */
   const awaited = (t) => !all && !t?.made;
   const heightOf = (t) => groups[t.i].position.y;
@@ -393,7 +395,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (!raised.has(t)) {
       const work = async () => {
         await rooted(t);
-        await art.load(t.marks.map((m) => m.id));
+        await art.load(t.marks.filter((m) => !m.local).map((m) => m.pic));
         await turn();
         for (const o of groups[t.i].children) await shader(o);
         t.ready = true;
@@ -1008,9 +1010,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   async function enlarge() {
     const k = grainOf();
     const { w, h } = size();
-    const seen = W.marks
-      .filter((m) => m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.id][1] * 1.1)
-      .map((m) => ({ id: m.id, at: pr(m.q[0], heightOf(m.town) + (m.H * m.size) / 2, m.q[1]), r: (m.H * m.size * k) / size().dpr }))
+    const seen = every
+      .filter((m) => m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
+      .map((m) => ({ id: m.pic, at: pr(m.q[0], heightOf(m.town) + (m.H * m.size) / 2, m.q[1]), r: (m.H * m.size * k) / size().dpr }))
       .filter(({ at, r }) => at[0] > -r && at[0] < w + r && at[1] > -r && at[1] < h + r)
       .sort((a, b) => Math.hypot(a.at[0] - w / 2, a.at[1] - h / 2) - Math.hypot(b.at[0] - w / 2, b.at[1] - h / 2))
       .slice(0, LARGE)
@@ -1283,7 +1285,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const a = 0.55;
     const [x, y, z] = [-Math.sin(yaw) * Math.sin(TOWN_TILT) * a, Math.cos(TOWN_TILT) * a + 1 - a, -Math.cos(yaw) * Math.sin(TOWN_TILT) * a];
     const big = (0.55 * TOWN_POP * (always() ? 1 : S.townOne)) / Math.hypot(x, y, z);
-    return t.marks.flatMap((m) => {
+    /* not the pubs and churches that come up once it stands: the view of a town is the same with them or without (locals.js) */
+    return t.marks.filter((m) => !m.local).flatMap((m) => {
       const by = big * (m.small ?? 1);
       return [-0.4, 0.4].map((k) => [m.p[0] + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, m.p[1] + z * m.H * by]);
     });
@@ -2122,6 +2125,59 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* the trains elsewhere are out of sight now */
     if (up && !staging) kit.fleet.keepTo(up);
   }
+  /* ---------- the pubs and churches that only a raised town has (monuments.js) ---------- */
+  /* They are made, and their pictures asked for, once their town stands by itself, and are given back once it does not: none of them is
+     ever part of the whole forest, or costs it anything */
+  function furnish(t) {
+    t.furnished = true;
+    const locals = W.locals.filter((m) => m.town === t);
+    for (const m of locals) {
+      building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms });
+      m.rails = sides(W, m.p, m.stand);
+      Object.assign(m, { order: t.marks.length, pop: 0, over: undefined, out: false });
+      t.marks.push(m);
+      t.uniforms.push(m.mesh.material.uniforms);
+      /* one that does not come is left out, and keeps its pin */
+      art.load([m.pic]).then(() => {
+        changed();
+        host.onMonuments?.();
+      }, ignore);
+    }
+    if (locals.some((m) => m.bushes)) art.load(['bushes']).then(changed, changed);
+    t.shod.value = t.marks.length;
+    relisted();
+  }
+  function unfurnish(t) {
+    t.furnished = false;
+    for (const m of t.marks.filter((o) => o.local)) {
+      groups[t.i].remove(m.mesh);
+      for (const o of [m.mesh, ...m.mesh.children]) {
+        o.geometry.dispose();
+        o.material.dispose();
+      }
+      t.uniforms.splice(t.uniforms.indexOf(m.mesh.material.uniforms), 1);
+      t.feet?.[m.order].set(0, 0, 0, 0);
+      art.drop(m.pic);
+      large = large.filter((id) => id !== m.pic);
+      m.mesh = m.bushes = null;
+    }
+    t.marks = t.marks.filter((m) => !m.local);
+    t.shod.value = t.marks.length;
+    relisted();
+  }
+  /* every building there is now */
+  function relisted() {
+    every = [...W.marks, ...W.towns.flatMap((t) => t.marks?.filter((m) => m.local) || [])];
+    nearest = [...every].sort((a, b) => b.v.Y - a.v.Y);
+  }
+  function furnishing() {
+    /* the homepage's story has none of them */
+    if (up && !up.furnished && up.rooted && !staging && !dive.on && !growth && !tale.on) furnish(up);
+    for (const t of W.towns) {
+      if (!t.furnished || t === up || visit?.town === t || (dive.on && dive.slug === t.slug)) continue;
+      if (t.marks.every((m) => !m.local || m.pop <= 0.003)) unfurnish(t);
+    }
+  }
   /* the size a monument keeps over the app's map */
   const kept = (m, k) => (MONUMENT[phone() ? 0 : 1] * Math.sqrt(m.H / 10.4)) / (m.H * k);
   /* Where a building has its foot, and which way that lies: near its real place or on it (`home`), and clear of the railway for how
@@ -2142,7 +2198,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* how big a building is to be */
   function wanted(m, small) {
-    if (!art.ready(m.id) || (m.bushes && !art.settled('bushes'))) return 0;
+    /* one that only its raised town has is nowhere else, but for the place that is gone to */
+    if (m.local && up !== m.town && visit?.m !== m && dive.mark !== m) return 0;
+    if (!art.ready(m.pic) || (m.bushes && !art.settled('bushes'))) return 0;
     const mine = up === m.town;
     if (dive.out !== null) return anim[m.town.i].rising || anim[m.town.i].out === 1 ? (mine ? TOWN_POP : 1) : 0;
     if (dive.clear || (dive.on && !(dive.back && dive.bare))) {
@@ -2157,14 +2215,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* one of them in the opening, with a few leaves off the trees it comes up through. One whose picture is late waits for that */
   function hop(m) {
-    if (!art.ready(m.id) || (m.bushes && !art.settled('bushes'))) m.born = Math.max(m.born, growth.t);
+    if (!art.ready(m.pic) || (m.bushes && !art.settled('bushes'))) m.born = Math.max(m.born, growth.t);
     const age = growth.t - m.born;
     if (age > 0 && !m.pop) kit.label.burst(m, now, OPENING.leaves, heightOf(m.town));
     m.pop = MARK.at(age);
     m.speed = MARK.speed(age);
   }
   function growing(dt, k) {
-    for (const m of W.marks) {
+    for (const m of every) {
       if (!m.mesh) continue;
       /* over the app's map there are only this town's, and those still going from the page before */
       const own = dive.on && m.t === dive.slug;
@@ -2214,7 +2272,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
       m.size = lerp(stature.landmark(ppu, far, framed, m.life, m.small), 1, e);
-      const home = Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
+      /* a pub or church of a raised town makes way for the others with its town in view, and goes to its real place from nearer */
+      const home = m.local ? Math.max(e, smooth(1.25, 3, ppu / Math.max(framed, ppuOf(rests)))) : Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       /* over the app's map all of them face us on their real places */
       const { q, turn, foot } = stood(m, home, m.size * Math.max(m.pop, 0), view.yaw, ppu, dt);
       m.q[0] = lerp(q[0], m.p[0], e);
@@ -2438,6 +2497,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     sizing(dt);
     settle(dt, k);
     growing(dt, k);
+    furnishing();
     regrow(dt);
     for (const u of windy) u.value = calm() ? 0 : wind;
     if (whole) {
@@ -2593,7 +2653,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
   /* In the forest the building in front wins. Over the app's map each has a finger-sized area, which can overlap
      another's, so there the nearest wins */
-  const nearest = [...W.marks].sort((a, b) => b.v.Y - a.v.Y);
+  let nearest = [...every].sort((a, b) => b.v.Y - a.v.Y);
   /* `room`: with the room that a finger is given round a small one */
   function markAt(x, y, room = true) {
     const on = dive.on;
@@ -2681,8 +2741,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     for (const yy of [heightOf(t), 0]) {
       if (treeAt(x, y, t, yy)) return true;
-      for (const m of W.marks) {
-        if (m.t !== t.slug) continue;
+      for (const m of every) {
+        if (m.t !== t.slug || (m.local && !m.mesh.visible)) continue;
         const a = pr(m.q[0], yy, m.q[1]);
         const hh = a[1] - crown(m.q, yy, m.H * m.size * 1.08)[1];
         if (onto(m, x, y, a, (hh * m.W) / m.H, hh)) return true;
@@ -3017,8 +3077,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* What it is going to see there is on its way before it arrives: the painted fronts, the large picture of the landmark and the ground */
   function readied(m) {
     close1.ask();
-    if (m) art.larger(m.id).then((is) => is && changed(), ignore);
-    large = m ? [m.id, ...large.filter((id) => id !== m.id)] : large;
+    if (m) art.larger(m.pic).then((is) => is && changed(), ignore);
+    large = m ? [m.pic, ...large.filter((id) => id !== m.pic)] : large;
     if (flight) closer().catch(ignore);
   }
   const parts = (name) => {
@@ -3174,7 +3234,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!t || !shown || (slug && t.slug !== slug) || dive.clear) return Promise.resolve(false);
       reset();
       glass(true);
-      const mark = (link && W.marks.find((m) => m.town === t && m.link === link)) || null;
+      const mark = (link && every.find((m) => m.town === t && m.link === link)) || null;
       if (!up && !dive.on) resume = strayed && !visit ? { ...view } : null;
       visit = null;
       if (!dive.on) dive.go({ slug: t.slug, mark });
@@ -3248,7 +3308,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if ((!up && !visit) || !shown) return Promise.resolve(false);
       if (dive.on) return next(() => api.visit({ lon, lat, links, cow }));
       const town = up || visit.town;
-      const m = town.marks.find((o) => links.includes(o.link)) || null;
+      const m = town.marks.find((o) => links.includes(o.link) && (!o.local || art.ready(o.pic))) || null;
       const wanders = to.dist !== rests.dist || PARTS.some((k) => to[k] !== rests[k]);
       const from = visit;
       /* a cow is where she is drawn, a little way from her collar */
@@ -3331,7 +3391,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return dive.melted;
     },
     hop(links) {
-      if (!calm()) for (const m of W.marks) if (m.town === up && links.includes(m.link)) m.speed += S.markKick;
+      if (!calm()) for (const m of every) if (m.town === up && links.includes(m.link)) m.speed += S.markKick;
     },
     /* where the real trains are, as `targetsFor` takes it (live.js); none, and they all pretend */
     live(list) {
@@ -3346,7 +3406,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* off the screen, over the app's own next move. `link` is the page being opened: its building shrinks towards its pin */
     hide({ link } = {}) {
       reset();
-      const mark = dive.clear && link ? W.marks.find((m) => m.t === dive.slug && m.link === link) : null;
+      const mark = dive.clear && link ? every.find((m) => m.t === dive.slug && m.link === link) : null;
       if (mark) dive.focus({ mark });
       shown = 0;
       glass(true);
@@ -3445,9 +3505,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const [foot, top] = [pr(x, heightOf(townBy(slug)), y), crown([x, y], heightOf(townBy(slug)), high)];
       return { at: foot, tall: foot[1] - top[1], high, first, from: [x, y] };
     }),
+    /* the pubs and churches of this raised town that are there to stand in for their pins */
+    locals: (slug) => W.locals.filter((m) => m.t === slug && m.town.furnished && art.ready(m.pic)),
     /* where each building stands on the screen, foot and top */
     markSpots: () =>
-      W.marks.map((m) => ({
+      every.map((m) => ({
         id: m.id,
         t: m.t,
         link: m.link,

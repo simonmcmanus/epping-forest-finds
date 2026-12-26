@@ -5,7 +5,7 @@ import { bushesOf, FOOT, SHAPES } from './bushes.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
-import { MARKS } from './monuments.js';
+import { MARKS, STOOD } from './monuments.js';
 import { S } from './settings.js';
 import { cnv, lerp, noise, rnd, soft, texture, trace } from './util.js';
 
@@ -152,7 +152,7 @@ export async function country(scene, aniso, turn) {
 export const nowhere = new T.DataTexture(new Uint8Array(4), 1, 1);
 nowhere.needsUpdate = true;
 /* most buildings of a town: each has a shadow at its foot */
-const FEET = Math.max(...MARKS.map((m) => MARKS.filter((o) => o.t === m.t).length));
+const FEET = Math.max(...MARKS.map((m) => [...MARKS, ...STOOD].filter((o) => o.t === m.t).length));
 /* the painted roofs are lit at night in places this far apart, in map units */
 const ROOM = 0.34;
 
@@ -199,6 +199,8 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
     t.feet = Array.from({ length: FEET }, () => new T.Vector4());
     t.lies = Array.from({ length: FEET }, () => new T.Vector2(1, 0));
     t.close = { value: 0 };
+    /* how many of the shadows at the foot of buildings there are to draw: a town that stands by itself has more (map.js) */
+    t.shod ||= { value: 0 };
     t.apart = { value: new Array(groups.length).fill(0) };
     t.own = { map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 } };
     turf.onBeforeCompile = (s) => {
@@ -208,6 +210,7 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
       s.uniforms.grazedNear = t.grazed.near;
       s.uniforms.foot = { value: t.feet };
       s.uniforms.lies = { value: t.lies };
+      s.uniforms.shod = t.shod;
       s.uniforms.dusk = dusk;
       s.uniforms.sharp = sharp.map;
       s.uniforms.share = sharp.share;
@@ -231,7 +234,7 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near,fore,grazed;uniform float share,ownShare,nearShare,nearEdge,foreShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,foreBox,grazedBox,foot[${FEET}];uniform vec2 lies[${FEET}];
+          `#include <common>\nuniform sampler2D grain,sharp,own,near,fore,grazed;uniform float share,ownShare,nearShare,nearEdge,foreShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,foreBox,grazedBox,foot[${FEET}];uniform vec2 lies[${FEET}];uniform int shod;
           /* The painting of all the land is made smaller as it is, and only then turned into light, as the live houses and trees are. Of two sizes of
              it the larger is taken for longer, or its roofs would run into the streets */
           vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
@@ -265,7 +268,7 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
           float graze=texture2D(grazed,(vec2(gq.x+${PAD[0].toFixed(1)},${PAD[3].toFixed(1)}-gq.y)-grazedBox.xy)*grazedBox.zw).r*mix(.8,.4,grazedNear);
           diffuseColor.rgb=pow(mix(pow(diffuseColor.rgb,vec3(1./2.2)),vec3(.69,.804,.424),graze),vec3(2.2));
           /* the shadow at the foot of a building, which goes, shrinks and lies with it */
-          for(int i=0;i<${FEET};i++){vec4 m=foot[i];if(m.w<=0.)continue;
+          for(int i=0;i<${FEET};i++){if(i>=shod)break;vec4 m=foot[i];if(m.w<=0.)continue;
             vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);d=vec2(dot(d,lies[i])-m.z*.3,dot(d,vec2(-lies[i].y,lies[i].x))/.5);
             float k=1.-clamp(length(d)/m.z,0.,1.);diffuseColor.rgb*=1.-m.w*k*k*(3.-2.*k);}
           float gn=texture2D(grain,gq/3.1).r*.6+texture2D(grain,gq/1.13).r*.4;diffuseColor.rgb*=.62+gn*.78;`,
@@ -296,17 +299,22 @@ export function standing(t, { W, art, sizes, group, night }) {
   t.uniforms = [t.trees.material.uniforms];
   t.marks = W.marks.filter((m) => m.t === t.slug);
   for (const m of t.marks) {
-    const [w, h] = sizes[m.id];
-    m.W = (m.H * w) / h;
-    m.mesh = cutouts(art.texture(m.id), [{ x: m.q[0], y: m.q[1], h: m.H, w: m.W, z0: -m.H * 0.012, tone: 1.02 }], { night, panes: m.panes || [] });
-    m.mesh.renderOrder = 4;
-    m.mesh.visible = false;
+    building(m, { art, sizes, group, night, wind: t.trees.material.uniforms });
     m.pop = 1;
-    m.speed = 0;
-    group.add(m.mesh);
     t.uniforms.push(m.mesh.material.uniforms);
-    bushed(m, { art, night, wind: t.trees.material.uniforms });
   }
+  (t.shod ||= { value: 0 }).value = t.marks.length;
+}
+/* one painted building, with its bushes, not yet to be seen */
+export function building(m, { art, sizes, group, night, wind }) {
+  const [w, h] = sizes[m.pic];
+  m.W = (m.H * w) / h;
+  m.mesh = cutouts(art.texture(m.pic), [{ x: m.q[0], y: m.q[1], h: m.H, w: m.W, z0: -m.H * 0.012, tone: 1.02 }], { night, panes: m.panes || [] });
+  m.mesh.renderOrder = 4;
+  m.mesh.visible = false;
+  m.speed = 0;
+  group.add(m.mesh);
+  bushed(m, { art, night, wind });
 }
 /* What shares a building's size, bounce, ripple and light with it: its bushes grow and go as it does. The wind is the trees' */
 const WITH = ['dim', 'grow', 'away', 'keep', 'kick', 'amp', 'from', 'rip', 'lean', 'pop', 'give', 'heading'];
