@@ -8173,7 +8173,7 @@ test.describe("The 3D Places map's still picture and warm-up", () => {
 test.describe("The panel for a bus or a stop", () => {
   const STOP = { kind: "stop", stop: "150042005010", name: "Colebrook Lane" };
   // `answer` is what TfL says each time it is asked: arrivals, "fail" or "never".
-  async function openPanels(page, { answer, clock = false, path = "/places/" }) {
+  async function openPanels(page, { answer, clock = false, path = "/places/", motion = false }) {
     const tfl = { answer };
     if (clock) await page.clock.install();
     await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
@@ -8183,7 +8183,7 @@ test.describe("The panel for a bus or a stop", () => {
       if (tfl.answer === "fail") return route.fulfill({ status: 500, headers, body: "" });
       return route.fulfill({ headers, json: tfl.answer() });
     });
-    await open(page, path);
+    await open(page, path, { motion });
     await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
     return tfl;
   }
@@ -8230,6 +8230,24 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(panel(page)).toContainText("This bus is no longer listed.");
     await shot(page, "transit-panel-not-listed.png");
   });
+
+  // The rest of what a stop's and a train's panel can say. A train is opened by a tap on a real one, which is then looked for again.
+  const openTrain = (page) => page.evaluate(() => window.Transit.open({ kind: "train", id: "T1" }));
+  for (const [state, show, answer, words, file] of [
+    ["a bus stop's panel while live times are loading", openStop, "never", "Loading live times…", "transit-panel-stop-loading.png"],
+    ["a bus stop's panel when live times are not available", openStop, "fail", unavailable, "transit-panel-stop-unavailable.png"],
+    ["a train's panel when live times are not available", openTrain, "fail", unavailable, "transit-panel-train-unavailable.png"],
+    ["a train's panel when TfL no longer lists it", openTrain, () => [], "This train is no longer listed.", "transit-panel-train-not-listed.png"],
+  ]) {
+    test(`snapshot: ${state}`, async ({ page }) => {
+      await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
+      // A train can only be tapped, and is only asked about, on a map whose trains move.
+      await openPanels(page, { answer, motion: show === openTrain });
+      await show(page);
+      await expect(panel(page)).toContainText(words);
+      await shot(page, file);
+    });
+  }
 
   for (const [what, show] of [["a bus", tapped], ["a bus stop", openStop]]) {
     test(`the panel for ${what} says live times are not available once TfL has been lost for two minutes @desktop`, async ({ page }) => {
