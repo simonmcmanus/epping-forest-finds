@@ -2655,7 +2655,8 @@ The first open of a visit to the bare Nearby screen (`/nearby`, or the native en
 While a place with directions is open, the route, You and the destination are framed below any notice card
 (`#consentBanner`, `#locationInviteBanner`) and above the panel. When the card goes, the map takes the space in one
 eased move, unless the reader has moved the map. The "Turn on the 3D view" offer is optional: where it would leave
-less than 160 px above the panel, it waits and comes back when the place is closed.
+less than 160 px above the panel, it waits and comes back when the place is closed. A card that comes with a move of
+its own (walking out of range of the forest) is counted by that move: the map moves once.
 
 Without a route (no shared location, or a reader off the map), the place stays close in, about 1.2 km across, between
 the card and the panel, also after the card goes.

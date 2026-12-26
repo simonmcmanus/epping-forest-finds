@@ -897,6 +897,10 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
           const frames = [];
           window.__flipFrames = frames;
           window.__flipStop = false;
+          // Travel is measured on the screen with one ruler for every frame: the far-from-the-forest card takes part of
+          // the visible map as it comes up, which must not read as the place moving.
+          const first = bestVisibleCanvasRect();
+          const ruler = Math.min(first.width, first.height);
           const sample = () => {
             const target = selectedCompassTarget();
             const r = bestVisibleCanvasRect();
@@ -905,8 +909,8 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
             frames.push({
               at: performance.now(),
               far: state.farFromForest,
-              x: s ? (s.x - r.x) / size : null,
-              y: s ? (s.y - r.y) / size : null,
+              x: s ? s.x / ruler : null,
+              y: s ? s.y / ruler : null,
               offset: s ? Math.hypot(s.x - (r.x + r.width / 2), s.y - (r.y + r.height / 2)) / size : null,
               flatOffset: target ? Math.hypot(worldToScreenFlat(target.point).x - (r.x + r.width / 2), worldToScreenFlat(target.point).y - (r.y + r.height / 2)) / size : null,
               heading: Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0,

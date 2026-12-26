@@ -1844,14 +1844,21 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
   }
   const farChanged = far !== state.farFromForest;
   state.farFromForest = far;
-  if (recentre) zoomToSelection();
+  const tellFar = () => {
+    if (!farChanged) return;
+    if (far) showFarFromForestNotice();
+    else hideFarFromForestNotice();
+  };
+  if (recentre) {
+    // The card comes or goes before the move, so that one move frames the place in the room there will be.
+    tellFar();
+    countNoticeCardRoom();
+    zoomToSelection();
+  }
   if (isOverviewScreenActive()) selectOverview();
   updateCompassOverlay();
   requestDraw();
-  if (farChanged) {
-    if (far) showFarFromForestNotice();
-    else hideFarFromForestNotice();
-  }
+  if (!recentre) tellFar();
   return recentre;
 }
 
@@ -2800,7 +2807,7 @@ function bestVisibleCanvasRect({ assumeInspectorOpen = false } = {}) {
 }
 
 // A phone's notice card (#consentBanner, #locationInviteBanner) floats over the top of the map. While a place with
-// directions is open, what the map frames starts below it (spec-navigation.md "A card over the map").
+// directions is open, what the map frames starts below it (spec-data-rendering.md "A card over the map").
 // (var: boot frames the map before this line has run, which a let or const would reject.)
 var NOTICE_CARD_MIN_STRIP_PX = 60;
 var MOTION_OFFER_MIN_ROOM_PX = 160;
@@ -2867,6 +2874,15 @@ function syncNoticeCardRoom() {
     _tiltProjectionCache = undefined;
     reframeForSheet(null, { animate: !prefersReducedMotion(), durationMs: OVERVIEW_REFIT_ANIMATION_MS });
   }
+}
+
+// A card raised or cleared just before a camera move: the move frames round it, so it is no change to reframe for.
+function countNoticeCardRoom() {
+  _noticeCardBottom = undefined;
+  noticeCardBottom();
+  _noticeCardObserver?.takeRecords();
+  _panVisibleRectMemo = null;
+  _tiltProjectionCache = undefined;
 }
 
 // The panel's box where it rests: without the slide that brings it in on an arrival (css/map-ui.css).
