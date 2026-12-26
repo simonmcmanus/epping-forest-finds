@@ -9,8 +9,8 @@ const path = require("node:path");
 const WALKS = require("../../assets/home/story/walks.json");
 const { readReleaseVersion } = require("../../scripts/release-version");
 
-/* where the land is in each still picture, as the script that draws them wrote it down */
-const STILLS = new Function(`${/const PLACES_MAP_STILLS = [\s\S]*?\n};/.exec(fs.readFileSync(path.join(__dirname, "..", "..", "js", "places-map.js"), "utf8"))[0]} return PLACES_MAP_STILLS;`)();
+/* where the land is in each still picture, as the script that draws them wrote it down (without the towns' own pictures, which are kept in another file) */
+const STILLS = new Function("PLACES_TOWN_STILLS", `${/const PLACES_MAP_STILLS = [\s\S]*?\n};/.exec(fs.readFileSync(path.join(__dirname, "..", "..", "js", "places-map.js"), "utf8"))[0]} return PLACES_MAP_STILLS;`)({});
 const STOPS = ["start", "nature", "food", "history", "train", "woodford", "loughton", "trees", "tag", "cows", "walks", "filters", "news"];
 const stop = (page, name) => page.locator(`.stop[data-stop="${name}"]`);
 /* with the forest up some stops share a card, and each has a tab there */
