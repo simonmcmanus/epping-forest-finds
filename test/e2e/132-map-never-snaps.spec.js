@@ -207,12 +207,27 @@ for (const { view, pitch } of COMPASS_VIEWS) {
       state.viewport.tx = before.x - you.x * state.viewport.scale;
       state.viewport.ty = before.y - you.y * state.viewport.scale;
       window.__draws = [{ t: performance.now(), scale: state.viewport.scale, x: at.x / pixelRatio(), y: at.y / pixelRatio() }];
+      // Every zoom step the app takes, drawn or not: two can land before one draw and read as a single fast first step.
+      const viewport = state.viewport;
+      let scale = viewport.scale;
+      window.__zooms = [scale];
+      Object.defineProperty(viewport, "scale", {
+        configurable: true,
+        enumerable: true,
+        get: () => scale,
+        set: (next) => {
+          if (next !== scale) window.__zooms.push(next);
+          scale = next;
+        },
+      });
     });
     const draws = await drawsOnceSettled(page);
     expect(zoomedBy(draws), "sanity: the follow zoomed back").toBeGreaterThan(0.4);
     expectSmooth(draws, "back into frame");
-    const first = draws.findIndex((d, i) => i && Math.abs(Math.log(d.scale / draws[i - 1].scale)) > 0.0001);
-    const steps = draws.slice(first).map((d, i) => Math.abs(Math.log(d.scale / draws[first + i - 1].scale)));
+    const zooms = await page.evaluate(() => window.__zooms);
+    const changes = zooms.slice(1).map((scale, i) => Math.abs(Math.log(scale / zooms[i])));
+    const steps = changes.slice(changes.findIndex((change) => change > 0.0001));
+    expect(steps.length, "sanity: the zoom was recorded step by step").toBeGreaterThan(5);
     expect(steps[0], "it eases in: the first step is not the biggest").toBeLessThan(Math.max(...steps) * 0.75);
   });
 }

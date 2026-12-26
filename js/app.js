@@ -4590,7 +4590,11 @@ function overviewHeadingText() {
     const listed = overviewItemsForActiveFilter();
     const kinds = activePointFilters[0] === "trees" ? townTreeCountsText(listed, origin) : null;
     if (kinds) return `${kinds.text} ${aroundOrigin}${kinds.note ? `. ${kinds.note}` : ""}`;
-    return `${listed.filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} ${aroundOrigin}`;
+    const count = listed.filter(entry => !entry.outOfRadius).length;
+    if (count === 0) return `No ${filterMeta(activePointFilters[0])?.title || "items"} ${aroundOrigin}`;
+    // One takes the singular noun ("1 Pub or bar").
+    const one = count === 1 ? filterMeta(activePointFilters[0])?.nouns[0] : null;
+    return `${count} ${one ? one.charAt(0).toUpperCase() + one.slice(1) : singleFilterTitle} ${aroundOrigin}`;
   }
   return state.overviewFilters.length > 0
     ? `Nearest selected filters ${aroundOrigin}`

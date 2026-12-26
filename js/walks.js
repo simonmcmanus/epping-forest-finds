@@ -949,7 +949,7 @@ function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
 }
 
 // A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
-// tappable), the numbered badge and title with the town shield at the right, "All checkpoints" on a line of its own (a checkpoint has no step arrows, so no progress row to hold it), then a fact box only when there is a real fact.
+// tappable), the numbered badge and title with the town shield at the right, "All checkpoints" on a line of its own (a curated walk instead has "All stops" in the step-arrow row), then a fact box only when there is a real fact.
 function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], earnedIds = [], placesHtml = "", justReachedIds = [], treeDetailsHtml = "", verifyHtml = "", journey = null, progress = null, recordingHtml = "" } = {}) {
   const coinState = checkpointCoinState(cp, earnedIds.includes(`${walk.id}#${cp.order}`));
   const list = checkpoints.length ? checkpoints : [cp];
@@ -958,12 +958,14 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
   // On a curated walk the panel is one step of the journey (all stops and trees, numbered 1..N) and walks through it like a stop's panel.
   const merged = journey && journey.length ? journey.findIndex((item) => item.kind === "checkpoint" && item.cp.order === cp.order) : -1;
   const mergedNumber = merged >= 0 ? journey[merged].number : null;
+  const trailIndex = Math.max(0, list.findIndex((item) => item.order === cp.order));
   const segments = merged >= 0
     ? { ...walkJourneySegments(walk, journey, progress || { reached: [] }, reachedIds.concat(reached ? [`${walk.id}#${cp.order}`] : []), merged), currentReached: reached }
     : {
       groupLabel: `Checkpoints: ${reachedCount} of ${list.length} reached`,
-      current: Math.max(0, list.findIndex((item) => item.order === cp.order)),
+      current: trailIndex,
       currentReached: reached,
+      stepArrows: { noun: "checkpoint", prevDisabled: trailIndex <= 0, nextDisabled: trailIndex >= list.length - 1 },
       items: list.map((item, index) => ({
         attr: `data-walk-checkpoint="${item.order}"`,
         reached: isReached(item),
@@ -991,7 +993,8 @@ function walkSegmentsMarkup({ items, current, currentReached, groupLabel, stepAr
   const strip = `<div class="walk-segments" role="group" aria-label="${escape(groupLabel)}">${bars}${marker}</div>`;
   if (!stepArrows) return strip;
   const stepArrow = (direction, label, disabled) => `<button class="walk-step-arrow" type="button" data-walk-step="${direction}" aria-label="${escape(label)}"${disabled ? " disabled" : ""}><span aria-hidden="true">${direction < 0 ? "\u2039" : "\u203a"}</span></button>`;
-  return `<div class="walk-segments-row">${lead}${stepArrow(-1, "Previous stop", stepArrows.prevDisabled)}${strip}${stepArrow(1, "Next stop", stepArrows.nextDisabled)}</div>`;
+  const noun = stepArrows.noun || "stop";
+  return `<div class="walk-segments-row">${lead}${stepArrow(-1, `Previous ${noun}`, stepArrows.prevDisabled)}${strip}${stepArrow(1, `Next ${noun}`, stepArrows.nextDisabled)}</div>`;
 }
 
 function walkFactMarkup(labelId, text, escape) {
@@ -1002,7 +1005,8 @@ function walkFactMarkup(labelId, text, escape) {
 // `back.inRow` puts the back button at the left of the progress row (a stop, which has step arrows); otherwise it sits at the end of the
 // title row, or on a line of its own with `back.ownLine`.
 function walkPanelMarkup({ cls = "", segments, badge, title, sub, headExtra = "", back, between = "", body = "" }, escape) {
-  const backBtn = `<button class="walk-end${back.ownLine ? " walk-end-own-line" : ""}" type="button" ${back.attr}><span class="walk-end-back" aria-hidden="true">\u2039</span> ${escape(back.label)}</button>`;
+  const chevron = typeof communityIcon === "function" ? communityIcon("chevronLeft", "community-icon walk-end-back") : "";
+  const backBtn = `<button class="walk-end${back.ownLine ? " walk-end-own-line" : ""}" type="button" ${back.attr}>${chevron} ${escape(back.label)}</button>`;
   const inRow = !!back.inRow;
   return `<article class="walk-stop-panel${cls ? " " + cls : ""}">${walkSegmentsMarkup(inRow ? { ...segments, lead: backBtn } : segments, escape)}<div class="walk-stop-body">` +
     `<div class="walk-stop-head">${badge}<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(title)}</h2>` +

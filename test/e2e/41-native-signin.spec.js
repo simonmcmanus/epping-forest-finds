@@ -158,97 +158,29 @@ const sheetState = (page) => page.evaluate(() => new URL(window.__native.sheets[
 const opened = (page) => page.evaluate(() => window.__native.opened);
 const stateOf = (page) => page.evaluate(() => new URL(window.__native.opened[window.__native.opened.length - 1]).searchParams.get("nstate"));
 
-// Clears what the shell and the server have recorded, so the next step of a combined test counts only its own attempt.
-async function forgetAttempts(page, seen) {
-  seen.exchanged.length = 0;
-  await page.evaluate(() => {
-    window.__native.opened.length = 0;
-    window.__native.closed = 0;
-    if (window.__native.sheets) window.__native.sheets.length = 0;
-  });
-}
-
-// Back to the signed-out card in the page, for a step that starts signed out after one that signed in.
-async function signOutAndForget(page, seen) {
-  await page.locator("#communitySignOut").click();
-  await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
-  await forgetAttempts(page, seen);
-}
-
 test.describe("signing in from the native app", () => {
-  test("signed out, Community signs in through the system browser and recovers from cancel, failure and being offline", async ({ page, context }) => {
+  test("signed out, Community offers sign-in; tapping it opens the system browser and returning signs the person in", async ({ page }) => {
     const seen = await open(page, "/community");
-    await test.step("signed out, Community offers sign-in; tapping it opens the system browser and returning signs the person in", async () => {
-      const button = page.locator("#communityAccount [data-action='native-signin']");
-      await expect(button).toHaveText("Sign in to take your coins with you");
-      await expect(page.locator("#communityAccount a[href^='/api/auth/login']")).toHaveCount(0);
-      await button.click();
-      await expect(page.locator("#nativeSigninButton")).toHaveText("Signing in…");
-      await expect(page.locator("#nativeSigninButton")).toBeDisabled();
-      const [url] = await opened(page);
-      const login = new URL(url);
-      expect(login.origin + login.pathname).toBe(`${PRODUCTION_ORIGIN}/api/auth/login`);
-      expect(login.searchParams.get("native")).toBe("1");
-      expect(login.searchParams.get("challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const button = page.locator("#communityAccount [data-action='native-signin']");
+    await expect(button).toHaveText("Sign in to take your coins with you");
+    await expect(page.locator("#communityAccount a[href^='/api/auth/login']")).toHaveCount(0);
+    await button.click();
+    await expect(page.locator("#nativeSigninButton")).toHaveText("Signing in…");
+    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    const [url] = await opened(page);
+    const login = new URL(url);
+    expect(login.origin + login.pathname).toBe(`${PRODUCTION_ORIGIN}/api/auth/login`);
+    expect(login.searchParams.get("native")).toBe("1");
+    expect(login.searchParams.get("challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
-      await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
-      await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
-      await expect(page.locator("#communitySignOut")).toBeVisible();
-      expect(seen.exchanged).toHaveLength(1);
-      expect(seen.exchanged[0].code).toBe("ONE");
-      expect(seen.meAuth.at(-1)).toBe(`Bearer ${ACCOUNT.token}`);
-      expect(await page.evaluate(() => JSON.parse(window.__native.secure["ff-native-session-v1"]).token)).toBe(ACCOUNT.token);
-      expect(await page.evaluate(() => Object.keys(localStorage).some((key) => localStorage.getItem(key).includes("native.token")))).toBe(false);
-    });
-    await signOutAndForget(page, seen);
-    await test.step("Cancel while the browser is open puts the button back", async () => {
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await page.locator("#communityAccount [data-action='native-signin-cancel']").click();
-      await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
-      expect(await page.evaluate(() => window.__native.closed)).toBeGreaterThan(0);
-    });
-    await forgetAttempts(page, seen);
-    await test.step("a link with the wrong state does nothing, and closing the browser without finishing is a cancel with no error", async () => {
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await expect(page.locator("#nativeSigninButton")).toBeDisabled();
-      await page.evaluate(() => window.__deepLink("eppingforestfinds://auth?code=ONE&state=not-the-state-not-the-state"));
-      await expect(page.locator("#nativeSigninButton")).toBeDisabled();
-      expect(seen.exchanged).toHaveLength(0);
-      await page.evaluate(() => window.__browserClosedByUser());
-      await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
-    });
-    await forgetAttempts(page, seen);
-    await test.step("a failed sign-in says so and Try again starts a new attempt", async () => {
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      const first = await stateOf(page);
-      await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?error=failed&state=${state}`), first);
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await expect.poll(() => opened(page).then((urls) => urls.length)).toBe(2);
-      expect(await stateOf(page)).not.toBe(first);
-    });
-    // The retry is still waiting on the browser: cancel it before the next attempt.
-    await page.locator("#communityAccount [data-action='native-signin-cancel']").click();
-    await forgetAttempts(page, seen);
-    await test.step("the offline note goes when the network returns, and the normal sign-in button is back", async () => {
-      await context.setOffline(true);
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveText("You're offline. Sign in when you're back online.");
-      await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Try again");
-      await context.setOffline(false);
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
-      await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
-      await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
-      expect(await opened(page)).toHaveLength(0);
-    });
-    await forgetAttempts(page, seen);
-    await test.step("offline, sign-in says so and opens nothing", async () => {
-      await goOffline(page);
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveText("You're offline. Sign in when you're back online.");
-      expect(await opened(page)).toHaveLength(0);
-    });
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communitySignOut")).toBeVisible();
+    expect(seen.exchanged).toHaveLength(1);
+    expect(seen.exchanged[0].code).toBe("ONE");
+    expect(seen.meAuth.at(-1)).toBe(`Bearer ${ACCOUNT.token}`);
+    expect(await page.evaluate(() => JSON.parse(window.__native.secure["ff-native-session-v1"]).token)).toBe(ACCOUNT.token);
+    expect(await page.evaluate(() => Object.keys(localStorage).some((key) => localStorage.getItem(key).includes("native.token")))).toBe(false);
   });
 
   test("signing in brings in what the account already reported, without opening Community", async ({ page }) => {
@@ -264,6 +196,79 @@ test.describe("signing in from the native app", () => {
     await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
     await expect.poll(() => page.evaluate(() => communityReadLocal()["place:id:elsewhere"]?.status)).toBe("OPEN_CONFIRMED");
     expect(lists).toBe(1);
+  });
+
+  test("a link with the wrong state does nothing, and closing the browser without finishing is a cancel with no error", async ({ page }) => {
+    const seen = await open(page, "/community");
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    await page.evaluate(() => window.__deepLink("eppingforestfinds://auth?code=ONE&state=not-the-state-not-the-state"));
+    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    expect(seen.exchanged).toHaveLength(0);
+    await page.evaluate(() => window.__browserClosedByUser());
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
+  });
+
+  test("Cancel while the browser is open puts the button back", async ({ page }) => {
+    await open(page, "/community");
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await page.locator("#communityAccount [data-action='native-signin-cancel']").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    expect(await page.evaluate(() => window.__native.closed)).toBeGreaterThan(0);
+  });
+
+  test("a failed sign-in says so and Try again starts a new attempt", async ({ page }) => {
+    await open(page, "/community");
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    const first = await stateOf(page);
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?error=failed&state=${state}`), first);
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect.poll(() => opened(page).then((urls) => urls.length)).toBe(2);
+    expect(await stateOf(page)).not.toBe(first);
+  });
+
+  for (const [name, end] of [
+    ["cancelling", (page) => page.locator("#settingsAccountBody [data-action='native-signin-cancel']").click()],
+    ["failing", async (page) => page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?error=failed&state=${state}`), await stateOf(page))],
+  ]) {
+    test(`${name} sign-in from Settings does not announce "Signed out" to someone who never signed in`, async ({ page }) => {
+      await open(page, "/settings");
+      await page.locator("#settingsAccountBody [data-action='native-signin']").click();
+      await expect(page.locator("#settingsAccountBody [data-action='native-signin-cancel']")).toBeFocused();
+      await end(page);
+      await expect(page.locator("#settingsSignIn")).toBeFocused();
+      await expect(page.locator("#settingsAccountStatus")).toHaveText("");
+    });
+  }
+
+  test("signing out from Settings announces it", async ({ page }) => {
+    await open(page, "/settings", { stored: ACCOUNT });
+    await page.locator("#settingsSignOut").click();
+    await expect(page.locator("#settingsSignIn")).toBeFocused();
+    await expect(page.locator("#settingsAccountStatus")).toHaveText("Signed out");
+  });
+
+  test("offline, sign-in says so and opens nothing", async ({ page }) => {
+    await open(page, "/community");
+    await goOffline(page);
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("You're offline. Sign in when you're back online.");
+    expect(await opened(page)).toHaveLength(0);
+  });
+
+  test("the offline note goes when the network returns, and the normal sign-in button is back", async ({ page, context }) => {
+    await open(page, "/community");
+    await context.setOffline(true);
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("You're offline. Sign in when you're back online.");
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Try again");
+    await context.setOffline(false);
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
+    expect(await opened(page)).toHaveLength(0);
   });
 
   test("a keystore that answers after a sign-in has finished does not delete the new sign-in's stored token", async ({ page }) => {
@@ -439,22 +444,14 @@ test.describe("signing in from the native app", () => {
     await expect.poll(() => page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(false);
   });
 
-  test("a remembered sign-in sends its token with the overlay, and signing out revokes it", async ({ page }) => {
+  test("a remembered sign-in is restored at launch, and signing out revokes it and returns to the signed-out card", async ({ page }) => {
     const seen = await open(page, "/community", { stored: ACCOUNT });
-    await test.step("the signed-in app's community overlay request carries the bearer token", async () => {
-      await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
-      await page.evaluate(() => fetch("/api/community/overlay?me=x"));
-      expect(seen.overlayAuth.length).toBeGreaterThanOrEqual(1);
-      expect(seen.overlayAuth.every((value) => value === `Bearer ${ACCOUNT.token}`)).toBe(true);
-    });
-    await test.step("a remembered sign-in is restored at launch, and signing out revokes it and returns to the signed-out card", async () => {
-      await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
-      await page.locator("#communitySignOut").click();
-      await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
-      await expect(page.locator("#inspectorType")).not.toContainText("Signed in as");
-      expect(seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
-      expect(await page.evaluate(() => "ff-native-session-v1" in window.__native.secure)).toBe(false);
-    });
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    await expect(page.locator("#inspectorType")).not.toContainText("Signed in as");
+    expect(seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
+    expect(await page.evaluate(() => "ff-native-session-v1" in window.__native.secure)).toBe(false);
   });
 
   test("signing out still signs out here when the server cannot be reached", async ({ page }) => {
@@ -465,20 +462,25 @@ test.describe("signing in from the native app", () => {
     expect(await page.evaluate(() => "ff-native-session-v1" in window.__native.secure)).toBe(false);
   });
 
-  test("a sign-in the server rejects drops to signed out, says so once and clears the line on the next attempt", async ({ page }) => {
+  test("a token the server rejects drops the app back to signed out, keeping the points on the device", async ({ page }) => {
     await open(page, "/community", { stored: ACCOUNT, api: { me: "rejected" } });
-    await test.step("a token the server rejects drops the app back to signed out, keeping the points on the device", async () => {
-      await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
-      await expect(page.locator("#inspectorType")).not.toContainText("Signed in as");
-      await expect(page.locator(".community-contributions")).toBeVisible();
-      expect(await page.evaluate(() => "ff-native-session-v1" in window.__native.secure)).toBe(false);
-    });
-    await test.step("a rejected stored sign-in says once that it ended, and the next attempt clears the line", async () => {
-      const note = page.locator("#communityAccount .community-account-note");
-      await expect(note).toHaveText("Your sign-in ended. Sign in again to keep your coins with you.");
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await expect(note).toHaveCount(0);
-    });
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    await expect(page.locator("#inspectorType")).not.toContainText("Signed in as");
+    await expect(page.locator(".community-contributions")).toBeVisible();
+    expect(await page.evaluate(() => "ff-native-session-v1" in window.__native.secure)).toBe(false);
+  });
+
+  test("signing in and out from Settings by keyboard keeps the focus on the account control and says who is signed in", async ({ page }) => {
+    await open(page, "/settings");
+    await page.locator("#settingsSignIn").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#settingsAccountBody")).toContainText("Signing in…");
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect(page.locator("#settingsSignOut")).toBeFocused();
+    await expect(page.locator("#settingsAccountStatus")).toHaveText("Signed in as Sam Walker");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#settingsSignIn")).toBeFocused();
+    await expect(page.locator("#settingsAccountStatus")).toHaveText("Signed out");
   });
 
   test("Settings signs in and out the same way, with no merge", async ({ page }) => {
@@ -512,6 +514,14 @@ test.describe("signing in from the native app", () => {
     await expect(body).not.toContainText("This account is not in the beta.");
   });
 
+  test("the signed-in app's community overlay request carries the bearer token", async ({ page }) => {
+    const seen = await open(page, "/community", { stored: ACCOUNT });
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.evaluate(() => fetch("/api/community/overlay?me=x"));
+    expect(seen.overlayAuth.length).toBeGreaterThanOrEqual(1);
+    expect(seen.overlayAuth.every((value) => value === `Bearer ${ACCOUNT.token}`)).toBe(true);
+  });
+
   test("once the link is back and the code is being traded, Signing in stays but Cancel is gone; then signed in shows at once", async ({ page }) => {
     const seen = await open(page, "/community", { api: { holdToken: true } });
     await page.locator("#communityAccount [data-action='native-signin']").click();
@@ -533,6 +543,13 @@ test.describe("signing in from the native app", () => {
     });
   }
 
+  test("a rejected stored sign-in says once that it ended, and the next attempt clears the line", async ({ page }) => {
+    await open(page, "/community", { stored: ACCOUNT, api: { me: "rejected" } });
+    const note = page.locator("#communityAccount .community-account-note");
+    await expect(note).toHaveText("Your sign-in ended. Sign in again to keep your coins with you.");
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(note).toHaveCount(0);
+  });
 });
 
 test.describe("deleting your account from the native app", () => {
@@ -554,58 +571,59 @@ test.describe("deleting your account from the native app", () => {
 });
 
 test.describe("signing in from the iOS app through the system sign-in sheet", () => {
-  test("the iOS system sign-in sheet signs in, and recovers from cancel, errors and a sheet left open", async ({ page }) => {
+  test("tapping sign in opens the system sheet, not the browser, and its callback signs the person in", async ({ page }) => {
     const seen = await open(page, "/community", { authSession: true });
-    await test.step("cancelling the system sheet puts the button back with no error", async () => {
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await expect(page.locator("#nativeSigninButton")).toBeDisabled();
-      await page.evaluate(() => window.__sheetFail("cancelled"));
-      await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
-    });
-    await forgetAttempts(page, seen);
-    await test.step("a sheet callback with the wrong state, or any other sheet error, says sign-in didn't work and Try again starts anew", async () => {
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await page.evaluate(() => window.__sheetDone("eppingforestfinds://auth?code=ONE&state=not-the-state-not-the-state"));
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
-      expect(seen.exchanged).toHaveLength(0);
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await expect.poll(() => page.evaluate(() => window.__native.sheets.length)).toBe(2);
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
-      await page.evaluate(() => window.__sheetFail("failed"));
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
-    });
-    await forgetAttempts(page, seen);
-    await test.step("tapping sign in opens the system sheet, not the browser, and its callback signs the person in", async () => {
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await expect(page.locator("#nativeSigninButton")).toHaveText("Signing in…");
-      expect(await opened(page)).toHaveLength(0);
-      const [sheet] = await page.evaluate(() => window.__native.sheets);
-      expect(sheet.callbackScheme).toBe("eppingforestfinds");
-      expect(new URL(sheet.url).pathname).toBe("/api/auth/login");
-      await page.evaluate((state) => window.__sheetDone(`eppingforestfinds://auth?code=CODE1&state=${state}`), await sheetState(page));
-      await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
-      await expect(page.locator("#communitySignOut")).toBeVisible();
-      expect(seen.exchanged).toHaveLength(1);
-      expect(seen.exchanged[0].code).toBe("CODE1");
-      expect(seen.meAuth.at(-1)).toBe(`Bearer ${ACCOUNT.token}`);
-      expect(await page.evaluate(() => JSON.parse(window.__native.secure["ff-native-session-v1"]).token)).toBe(ACCOUNT.token);
-    });
-    await signOutAndForget(page, seen);
-    await test.step("a sheet left open for five minutes is dismissed and says sign-in didn't work; one finished in time never does", async () => {
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await expect(page.locator("#nativeSigninButton")).toBeDisabled();
-      await page.evaluate(() => window.__fiveMinutesPass());
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
-      await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Try again");
-      expect(await page.evaluate(() => window.__native.sheetCancels)).toBeGreaterThan(0);
-      await page.locator("#communityAccount [data-action='native-signin']").click();
-      await page.evaluate((state) => window.__sheetDone(`eppingforestfinds://auth?code=CODE2&state=${state}`), await sheetState(page));
-      await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
-      await page.evaluate(() => window.__fiveMinutesPass());
-      await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
-      await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
-    });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#nativeSigninButton")).toHaveText("Signing in…");
+    expect(await opened(page)).toHaveLength(0);
+    const [sheet] = await page.evaluate(() => window.__native.sheets);
+    expect(sheet.callbackScheme).toBe("eppingforestfinds");
+    expect(new URL(sheet.url).pathname).toBe("/api/auth/login");
+    await page.evaluate((state) => window.__sheetDone(`eppingforestfinds://auth?code=CODE1&state=${state}`), await sheetState(page));
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communitySignOut")).toBeVisible();
+    expect(seen.exchanged).toHaveLength(1);
+    expect(seen.exchanged[0].code).toBe("CODE1");
+    expect(seen.meAuth.at(-1)).toBe(`Bearer ${ACCOUNT.token}`);
+    expect(await page.evaluate(() => JSON.parse(window.__native.secure["ff-native-session-v1"]).token)).toBe(ACCOUNT.token);
+  });
+
+  test("a sheet left open for five minutes is dismissed and says sign-in didn't work; one finished in time never does", async ({ page }) => {
+    await open(page, "/community", { authSession: true });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    await page.evaluate(() => window.__fiveMinutesPass());
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Try again");
+    expect(await page.evaluate(() => window.__native.sheetCancels)).toBeGreaterThan(0);
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await page.evaluate((state) => window.__sheetDone(`eppingforestfinds://auth?code=CODE2&state=${state}`), await sheetState(page));
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.evaluate(() => window.__fiveMinutesPass());
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
+  });
+
+  test("cancelling the system sheet puts the button back with no error", async ({ page }) => {
+    await open(page, "/community", { authSession: true });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#nativeSigninButton")).toBeDisabled();
+    await page.evaluate(() => window.__sheetFail("cancelled"));
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
+  });
+
+  test("a sheet callback with the wrong state, or any other sheet error, says sign-in didn't work and Try again starts anew", async ({ page }) => {
+    const seen = await open(page, "/community", { authSession: true });
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await page.evaluate(() => window.__sheetDone("eppingforestfinds://auth?code=ONE&state=not-the-state-not-the-state"));
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
+    expect(seen.exchanged).toHaveLength(0);
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect.poll(() => page.evaluate(() => window.__native.sheets.length)).toBe(2);
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
+    await page.evaluate(() => window.__sheetFail("failed"));
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("Sign-in didn’t work. Please try again.");
   });
 });
 

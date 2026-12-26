@@ -46,9 +46,10 @@ async function startTrace(page) {
         return result;
       };
     }
-    const sample = () => {
+    // clock: the frame's own timestamp, which camera tweens ease by; a busy page runs the callback well after it.
+    const sample = (clock = performance.now()) => {
       window.__frames.push({
-        heading: state.renderedNavigationHeading, t: performance.now(),
+        clock, heading: state.renderedNavigationHeading, t: performance.now(),
         origin: (() => { const o = rawWorldToScreen(cameraOriginPoint()); return { x: o.x, y: o.y }; })(),
         live: state.compassHeading, easing: state.headingUpEntryAnim != null, rotation: navigationMapRotationDegrees(),
         ease: state.headingUpEntryAnim ? { from: state.headingUpEntryAnim.from, startTime: state.headingUpEntryAnim.startTime, duration: state.headingUpEntryAnim.duration } : null,
@@ -448,7 +449,7 @@ async function startBasisTrace(page) {
       window.requestAnimationFrame = (callback) => nextFrame(() => callback(now));
     }
     window.__basis = [];
-    const sample = () => {
+    const sample = (clock = performance.now()) => {
       const cam = tiltProjection();
       const u = worldToScreen(state.userLocation.point);
       const target = selectedCompassTarget();
@@ -456,7 +457,7 @@ async function startBasisTrace(page) {
       const undrawn = headingUpActive() && state.renderedNavigationHeading == null;
       const d = target && target.point && !undrawn ? worldToScreen(target.point) : null;
       window.__basis.push({
-        t: performance.now(), easing: state.headingUpEntryAnim != null, heading: state.renderedNavigationHeading,
+        clock, t: performance.now(), easing: state.headingUpEntryAnim != null, heading: state.renderedNavigationHeading,
         user: { x: u.x, y: u.y }, dest: d ? { x: d.x, y: d.y } : null,
         tween: state.viewportAnimationTo != null,
         tw: state.viewportAnimationTo ? { fs: state.viewportAnimationFrom ? state.viewportAnimationFrom.scale : state.viewport.scale, ts: state.viewportAnimationTo.scale, dur: state.viewportAnimationDuration, st: state.viewportAnimationStartTime } : null,
@@ -475,7 +476,7 @@ const cubicInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3)
 
 /**
  * What a running camera tween may move in one step, from the tween's own travel and clock: its ease (cubic in-out,
- * moveCamera) is walked over the span of time the step covers, so a smooth late frame of a 40x zoom passes while a
+ * moveCamera) is walked over the span of frame timestamps (`clock`, the time the tween runs on) the step covers, so a smooth late frame of a 40x zoom passes while a
  * 15% blip near the start of the same tween does not. `pos(frame)` is the screen position being judged. The span runs
  * from two frames back (a tween ticks on its own frame callback, which may run after the sampler's, so a sample can
  * trail it by a frame) to just after this frame. Returns a function giving { zoom, pivot } allowances for step i, or
@@ -498,9 +499,9 @@ function tweenAllowances(frames, pos) {
     seg.pivotTravel = dist(pos(frames[Math.max(0, seg.first - 1)]), pos(frames[Math.min(frames.length - 1, seg.last + 1)]));
   }
   const allowanceFor = (i, seg) => {
-    const st = seg.st == null ? frames[seg.first].t : seg.st;
-    const t0 = frames[Math.max(0, i - 2)].t - 16;
-    const t1 = frames[i].t + 8;
+    const st = seg.st == null ? frames[seg.first].clock : seg.st;
+    const t0 = frames[Math.max(0, i - 2)].clock - 16;
+    const t1 = frames[i].clock + 8;
     const pLo = Math.min(1, Math.max(0, (t0 - st) / seg.dur));
     const pHi = Math.min(1, Math.max(0, (t1 - st) / seg.dur));
     const share = cubicInOut(pHi) - cubicInOut(pLo);
@@ -672,8 +673,28 @@ test("with a place selected in 3D, the heading returning mid-way through the eas
   expectStableOnceStill(frames, "heading back mid-exit");
 });
 
-for (const [idleMs, firstHeading] of [[0, 130], [1500, 130], [0, 8]]) {
-test(`with a place selected and the phone already tilted${idleMs ? ` and the map idle for ${idleMs} ms` : ""}${firstHeading < 20 ? ", and a short first turn" : ""}, the first compass heading carries the camera basis in with no single-frame step`, async ({ page }) => {
+/** Once, this share of the way through the move, a frame callback busy-waits 200 ms, so those queued behind it run long after their timestamp. */
+function stallDuringMove(page, share) {
+  return page.evaluate((at) => {
+    window.__moveStalled = false;
+    const stall = () => {
+      const [start, duration] = state.viewportAnimationTo
+        ? [state.viewportAnimationStartTime, state.viewportAnimationDuration]
+        : [state.headingUpEntryAnim?.startTime, state.headingUpEntryAnim?.duration];
+      if (start != null && performance.now() - start >= at * duration) {
+        const until = performance.now() + 200;
+        while (performance.now() < until);
+        window.__moveStalled = true;
+        return;
+      }
+      requestAnimationFrame(stall);
+    };
+    requestAnimationFrame(stall);
+  }, share);
+}
+
+for (const [idleMs, firstHeading, stallShare] of [[0, 130], [1500, 130], [0, 8], [0, 130, 0.45]]) {
+test(`with a place selected and the phone already tilted${idleMs ? ` and the map idle for ${idleMs} ms` : ""}${firstHeading < 20 ? ", and a short first turn" : ""}${stallShare ? ", on a machine that stalls mid-move" : ""}, the first compass heading carries the camera basis in with no single-frame step`, async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page);
   await page.evaluate((b) => { state.tiltBetaTarget = b; state.tiltBetaSmoothed = b; requestDraw(); }, 25);
@@ -687,15 +708,17 @@ test(`with a place selected and the phone already tilted${idleMs ? ` and the map
     await page.evaluate((ms) => { window.__idleFrom = performance.now(); window.__idleMs = ms; }, idleMs);
     await page.waitForFunction(() => performance.now() - window.__idleFrom > window.__idleMs, null, { polling: "raf", timeout: 10000 });
   }
+  if (stallShare) await stallDuringMove(page, stallShare); // before the trace, so its sample runs after the stall
   await startBasisTrace(page);
   await page.evaluate(() => { window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50); });
-  await trustHeading(page, 130);
+  await trustHeading(page, firstHeading);
   await landedHeading(page);
   await waitForFrames(page, 6);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
   await sampleStillFor(page);
   const frames = await stopBasisTrace(page);
+  if (stallShare) expect(await page.evaluate(() => window.__moveStalled), "the machine stalled mid-move").toBe(true);
   expect(frames.filter((f) => f.easing).length, "the map eased in over several frames").toBeGreaterThan(5);
   expectNoBasisStep(frames);
   expectStableOnceStill(frames, "entry");

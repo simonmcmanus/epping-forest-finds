@@ -728,7 +728,8 @@ test.describe("sign-in failed notice", () => {
     await context.addCookies([{ name: "ff_signin_result", value: "failed", url: baseURL }]);
     await open(page, "/nearby");
     await expect(page.locator("#signinFailedNotice")).toBeVisible();
-    await expect(page.locator("#consentBanner")).toBeVisible();
+    // The first-run question waits behind the notice rather than sitting under it.
+    await expect(page.locator("#consentBanner")).toBeHidden();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("signin-failed-over-first-run.png");
   });

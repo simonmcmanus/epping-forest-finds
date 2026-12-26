@@ -60,13 +60,11 @@ function reportFormHtml() {
     </div>`;
 }
 
-// `capture="environment"` asks a phone for its rear camera, where supported. Browsers which
-// do not expose a camera still present their normal image picker, so reporting stays simple on
-// desktop and for users who already have a useful picture.
+// No `capture` attribute: a phone then offers both its camera and the pictures already taken, as the hint says.
 function reportPhotoFieldHtml(inputId, hint = "Take a photo of the tree tag, or choose an existing picture.") {
   return `<div class="report-photo-field">
       <label for="${inputId}">Photo (optional)
-        <input id="${inputId}" class="report-photo-input" type="file" accept="image/*" capture="environment">
+        <input id="${inputId}" class="report-photo-input" type="file" accept="image/*">
       </label>
       <p class="report-note report-photo-note">${escapeHtml(hint)}</p>
       <p class="report-photo-status" aria-live="polite"></p>
@@ -295,6 +293,14 @@ async function sendOrQueueReport(payload) {
   return queue();
 }
 
+// Send while a report is on its way. Not `disabled`, which would drop the focus it holds (and with it Escape and the
+// Tab trap): the submitting guards are what stop a second send.
+function reportSetSending(button, sending) {
+  if (!button) return;
+  if (sending) button.setAttribute("aria-disabled", "true");
+  else button.removeAttribute("aria-disabled");
+}
+
 function reportQueuedMessage() {
   return typeof outboxIsDurable === "function" && !outboxIsDurable() ? REPORT_QUEUED_VOLATILE_MESSAGE : REPORT_QUEUED_MESSAGE;
 }
@@ -318,14 +324,14 @@ async function submitReportForm() {
   state.reportSubmitting = true;
   // Answer the tap at once: preparing a phone photo can take seconds, and a blank button reads as broken.
   const submitButton = document.getElementById("reportSubmit");
-  if (submitButton) submitButton.disabled = true;
+  reportSetSending(submitButton, true);
   setReportStatus("Saving your report…");
   let photo;
   try {
     photo = await prepareReportPhoto(document.getElementById("reportPhoto")?.files?.[0]);
   } catch (error) {
     state.reportSubmitting = false;
-    if (submitButton) submitButton.disabled = false;
+    reportSetSending(submitButton, false);
     setReportStatus(error.message || "Could not prepare that photo.", "error");
     return;
   }
@@ -369,7 +375,7 @@ async function submitReportForm() {
     setReportStatus("Could not submit report. Please try again.", "error");
   } finally {
     state.reportSubmitting = false;
-    if (submitButton) submitButton.disabled = false;
+    reportSetSending(submitButton, false);
   }
 }
 
@@ -415,11 +421,11 @@ function toggleLocationIssueForm(toggleButton) {
 function cancelLocationIssueForm(wrapper) {
   if (!wrapper) return;
   wrapper.innerHTML = `<button class="report-issue-toggle" type="button" data-action="report-issue">Noticed a problem with this location?</button>`;
-  // Opened from the check card: that toggle is hidden again, so focus goes back to the card's link.
+  // Focus goes back to what opened the form. From the check card that toggle is hidden again, so it is the card's link.
   if (wrapper.dataset.fromCheck) {
     delete wrapper.dataset.fromCheck;
     wrapper.closest(".tree-detail")?.querySelector(".community-describe")?.focus();
-  }
+  } else wrapper.querySelector(".report-issue-toggle")?.focus();
 }
 
 // The one "Something missing" form, for a tree, a place or something else that is not on the map. It opens as its own
@@ -617,6 +623,22 @@ function nearbyMissingFormHtml(search = false, prefill = "", { kind = search ? "
     </div>`;
 }
 
+// Sent: the form gives way to what happened and a Done button that closes the panel. The button takes the focus and is
+// described by the message, so a screen reader hears both.
+function nearbyMissingShowSent(wrapper, message, issueUrl = null) {
+  wrapper.dataset.sent = "true";
+  const status = wrapper.querySelector(".report-status");
+  applyReportStatusContent(status, message, "success", issueUrl);
+  const form = wrapper.querySelector(".report-form");
+  if (!form) return;
+  const actions = document.createElement("div");
+  actions.className = "report-form-actions";
+  actions.innerHTML = `<button class="button" type="button" data-action="cancel-nearby-missing" aria-describedby="nearbyMissingSent">Done</button>`;
+  status.id = "nearbyMissingSent";
+  form.replaceChildren(status, actions);
+  actions.querySelector("button").focus();
+}
+
 // A closed or freshly opened form is a new report: clear the previous send's lock and request id.
 function resetNearbyMissingState(wrapper) {
   delete wrapper.dataset.sent;
@@ -790,14 +812,6 @@ async function nearbyMissingPreparePhoto(wrapper) {
   }
 }
 
-function nearbyMissingClearPhoto(wrapper) {
-  const input = wrapper.querySelector(".report-photo-input");
-  if (!input) return;
-  input.value = "";
-  const status = input.closest(".report-photo-field")?.querySelector(".report-photo-status");
-  if (status) status.textContent = "";
-}
-
 // The Details text as the walker's own note. From Search the query pre-fills Details and is already sent
 // as the details sentence and locationContext.name, so text equal to it (or cleared) is no note.
 function nearbyMissingNote(wrapper, textarea) {
@@ -849,13 +863,13 @@ async function submitNearbyMissingReport(wrapper) {
     if (known) return badTag(communityTagKnownText(tag, known));
     const note = nearbyMissingNote(wrapper, textarea);
     wrapper.dataset.submitting = "true";
-    if (submitButton) submitButton.disabled = true;
+    reportSetSending(submitButton, true);
     statusEl.textContent = "Sending report…";
     statusEl.className = "report-status";
     const prepared = await nearbyMissingPreparePhoto(wrapper);
     if (prepared.error) {
       wrapper.dataset.submitting = "false";
-      if (submitButton) submitButton.disabled = false;
+      reportSetSending(submitButton, false);
       return fail(prepared.error);
     }
     try {
@@ -865,19 +879,12 @@ async function submitNearbyMissingReport(wrapper) {
         tagNumber: tag, accuracy: Math.round(fix.accuracy), note: note || undefined,
         photo: prepared.photo || undefined, sourceEl: submitButton,
       });
-      nearbyMissingClearPhoto(wrapper);
-      if (!navigator.onLine) applyReportStatusContent(statusEl, reportQueuedMessage(), "success");
-      else applyReportStatusContent(statusEl, "Thank you. We will review it. The map will not change straight away.", "success");
-      textarea.value = "";
-      tagInput.value = "";
-      wrapper.dataset.sent = "true";
-      const cancelButton = wrapper.querySelector(".report-form-actions [data-action='cancel-nearby-missing']");
-      if (cancelButton) cancelButton.hidden = true;
+      nearbyMissingShowSent(wrapper, navigator.onLine ? "Thank you. We will review it. The map will not change straight away." : reportQueuedMessage());
     } catch {
       fail("Could not submit report. Please try again.");
     } finally {
       wrapper.dataset.submitting = "false";
-      if (submitButton && wrapper.dataset.sent !== "true") submitButton.disabled = false;
+      if (wrapper.dataset.sent !== "true") reportSetSending(submitButton, false);
     }
     return;
   }
@@ -896,37 +903,22 @@ async function submitNearbyMissingReport(wrapper) {
   // From Search the query is sent with every report, so it alone says what is missing.
   if (kind.value === "other" && !note && !fromSearch) return badField(textarea, "Please say what is missing.");
 
-  // Sent: one walker, one report. Send stays off and the header Close is the way out, so a second tap cannot file it
-  // again, and the form's own Cancel steps aside rather than duplicating Close.
-  const done = () => {
-    textarea.value = "";
-    if (nameInput) nameInput.value = "";
-    if (typeInput) typeInput.value = "";
-    nearbyMissingClearPhoto(wrapper);
-    delete wrapper.dataset.requestId;
-    delete wrapper.dataset.requestSignature;
-    wrapper.dataset.sent = "true";
-    const cancelButton = wrapper.querySelector(".report-form-actions [data-action='cancel-nearby-missing']");
-    if (cancelButton) cancelButton.hidden = true;
-  };
-
   // A place with the walker at it is filed as a new place, the same record from wherever the form was opened.
   if (isPlace && here) {
     wrapper.dataset.submitting = "true";
-    if (submitButton) submitButton.disabled = true;
+    reportSetSending(submitButton, true);
     statusEl.textContent = "Sending report…";
     statusEl.className = "report-status";
     const ready = await nearbyMissingPreparePhoto(wrapper);
     try {
       if (ready.error) return fail(ready.error);
       await communityFileNewPlace({ name, category, note, photo: ready.photo, here: fix.here });
-      applyReportStatusContent(statusEl, navigator.onLine ? `${name} sent for review. Thank you! A person will check it before it goes on the map.` : reportQueuedMessage(), "success");
-      done();
+      nearbyMissingShowSent(wrapper, navigator.onLine ? `${name} sent for review. Thank you! A person will check it before it goes on the map.` : reportQueuedMessage());
     } catch {
       fail("Could not submit report. Please try again.");
     } finally {
       wrapper.dataset.submitting = "false";
-      if (submitButton && wrapper.dataset.sent !== "true") submitButton.disabled = false;
+      if (wrapper.dataset.sent !== "true") reportSetSending(submitButton, false);
     }
     return;
   }
@@ -955,13 +947,13 @@ async function submitNearbyMissingReport(wrapper) {
   };
 
   wrapper.dataset.submitting = "true";
-  if (submitButton) submitButton.disabled = true;
+  reportSetSending(submitButton, true);
   statusEl.textContent = "Sending report…";
   statusEl.className = "report-status";
   const prepared = await nearbyMissingPreparePhoto(wrapper);
   if (prepared.error) {
     wrapper.dataset.submitting = "false";
-    if (submitButton) submitButton.disabled = false;
+    reportSetSending(submitButton, false);
     return fail(prepared.error);
   }
   if (prepared.photo) payload.photo = prepared.photo;
@@ -970,14 +962,13 @@ async function submitNearbyMissingReport(wrapper) {
     const { queued, response, data } = await sendOrQueueReport(payload);
     if (!queued && !response.ok) return fail(data && data.error ? data.error : `Request failed (${response.status})`);
     const thanks = "Thank you. We will review it. The map will not change straight away.";
-    if (queued) applyReportStatusContent(statusEl, reportQueuedMessage(), "success");
-    else applyReportStatusContent(statusEl, thanks, "success", data && data.issueUrl);
-    done();
+    if (queued) nearbyMissingShowSent(wrapper, reportQueuedMessage());
+    else nearbyMissingShowSent(wrapper, thanks, data && data.issueUrl);
   } catch {
     fail("Could not submit report. Please try again.");
   } finally {
     wrapper.dataset.submitting = "false";
-    if (submitButton && wrapper.dataset.sent !== "true") submitButton.disabled = false;
+    if (wrapper.dataset.sent !== "true") reportSetSending(submitButton, false);
   }
 }
 
@@ -1025,7 +1016,7 @@ async function submitLocationIssueReport(wrapper) {
     photo,
   };
 
-  if (submitButton) submitButton.disabled = true;
+  reportSetSending(submitButton, true);
   statusEl.textContent = "Submitting report…";
   statusEl.className = "report-status";
 
@@ -1052,6 +1043,6 @@ async function submitLocationIssueReport(wrapper) {
     statusEl.className = "report-status error";
   } finally {
     wrapper.dataset.submitting = "false";
-    if (submitButton) submitButton.disabled = false;
+    reportSetSending(submitButton, false);
   }
 }
