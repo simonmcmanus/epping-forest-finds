@@ -338,6 +338,7 @@ function placesMapSync({ rising = false } = {}) {
   const slug = placesMapSlug(screen);
   // What comes after the still picture waits until it has gone, unless that is of the very town that is to come.
   const stands = placesMapStanding() && Boolean(s.still.slug) && screen === `town:${s.still.slug}`;
+  if (screen !== s.mode) placesMapStillCovered();
   if (!s.map || (s.still && screen !== "forest" && s.mode === "hidden" && !stands)) return;
   if (screen === "none") {
     if (s.mode === "hidden" || s.mode === "falling") {
@@ -963,8 +964,9 @@ function placesMapMove(promise) {
 function placesMapLeave() {
   const s = placesMap3d;
   if (s.mode === "forest" || !map3dPreferenceOn()) return;
-  // What is left of a town's still picture is not in the way of the live forest.
-  if (s.still && s.still.slug && s.still.going) placesMapStillGone();
+  // A still picture that the live map covers, or what is left of a town's, is not in the way of the live forest.
+  placesMapStillCovered();
+  if (s.still && s.still.slug && (s.still.going || s.mode !== "hidden")) placesMapStillGone();
   if (!s.map || !s.map.has("forest") || s.still) { placesMapStillUp(); return; }
   // Up out of whatever the 2D map is showing.
   if (s.mode === "hidden" && !(s.opened && placesMapRises())) return;
@@ -1712,8 +1714,9 @@ function placesMapStill(screen) {
     return;
   }
   // A town that is made rises by itself, if it can come up out of what is there now.
+  // A picture of something else gives way to this town's, which hands over to the live one.
   if (placesMapStanding() && s.still.slug === is) placesMapStillFollow();
-  else if (!(s.map && s.map.has(`town:${is}`) && (prefersReducedMotion() || placesMapFlat()))) placesMapStillUp({ town: is });
+  else if (placesMapStanding() || !(s.map && s.map.has(`town:${is}`) && (prefersReducedMotion() || placesMapFlat()))) placesMapStillUp({ town: is });
 }
 
 // The share of the clear part of the map that the forest takes across and down, and how far to the right of its middle that is,
@@ -1957,6 +1960,11 @@ function placesMapStillUnder() {
     else requestAnimationFrame(wait);
   };
   wait();
+}
+// One that waits under a live map that covers it must never hold up a move.
+function placesMapStillCovered() {
+  const s = placesMap3d;
+  if (placesMapStanding() && s.map && s.mode !== "hidden" && s.map.covering) placesMapStillGone();
 }
 function placesMapStillGone() {
   const s = placesMap3d;

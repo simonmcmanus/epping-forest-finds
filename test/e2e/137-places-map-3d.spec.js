@@ -20,12 +20,13 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
   let ready = !window.__fake3dHold;
   const fake = window.__fake3d = { calls: [], host, monuments: [], tapped: null, finish() { ready = true; made(true); } };
   let town = null;
-  const show = (on) => { canvas.style.pointerEvents = on ? "auto" : "none"; canvas.style.opacity = on ? "1" : "0"; map.covering = on; };
+  // With fake.coming the picture is on its way in and does not cover yet. With window.__fake3dOnly only screens that begin so are made.
+  const show = (on) => { canvas.style.pointerEvents = on ? "auto" : "none"; canvas.style.opacity = on ? "1" : "0"; map.covering = on && !fake.coming; };
   canvas.addEventListener("click", () => (town ? host.onOpen({ slug: town, ...fake.tapped }) : host.onTown("loughton", { x: 1, y: 1 })));
   const map = {
     covering: false,
     slugs: loadedTowns().map((town) => town.slug),
-    has: () => ready,
+    has: (part) => ready || Boolean(window.__fake3dOnly && part.startsWith(window.__fake3dOnly)),
     prepare: () => (ready ? Promise.resolve(true) : making),
     monuments: () => fake.monuments,
     async open({ animate }) { fake.calls.push("open:" + animate); town = null; show(true); return true; },
@@ -5698,5 +5699,56 @@ test.describe("A reader among the pins of a raised town", () => {
       return { word: most(x + w * 0.25, y + h * 0.2, w * 0.5, h * 0.4), round: most(x - w / 2, y - h, w * 2, h * 2) };
     });
     await expect.poll(seen).toEqual({ word: 0, round: 255 });
+  });
+});
+
+test.describe("When something does not come or comes late", () => {
+  const still = (page) => page.locator(".places-map-still");
+  // Well before the five seconds after which the picture under the forest goes by itself.
+  const there = async (page) => {
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 2000 });
+    await expectForest(page);
+    await expect(still(page)).toHaveCount(0, { timeout: 2000 });
+    await expect(page.locator(".map-wait-pill")).toHaveCount(0);
+  };
+
+  test("Places leaves a town whose picture is still over it, on a map that is not flat @desktop", async ({ page }) => {
+    await open(page, "/places/", { motion: true });
+    await expectForest(page);
+    await page.evaluate(() => navigateInApp("/nearby"));
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await page.evaluate(() => { window.placesMapFlat = () => false; window.__fake3d.coming = true; navigateInApp("/places/loughton/"); });
+    await expect.poll(() => calls(page).then((all) => all.at(-1))).toBe("enter:loughton");
+    await expect(still(page)).toHaveCount(1);
+    await page.evaluate(() => { window.__fake3d.coming = false; openTownPicker(); });
+    await there(page);
+    expect((await calls(page)).at(-1)).toBe("leave");
+  });
+
+  test("Places is not held up by the forest's picture that waits under it after the app was in the background @desktop", async ({ page }) => {
+    await open(page, "/places/");
+    await expectForest(page);
+    await page.evaluate(() => {
+      for (const seen of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => seen });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+    });
+    await expect(still(page)).toHaveCount(1);
+    await page.evaluate(() => chooseTown("loughton"));
+    await expectTownPage(page, "loughton");
+    await page.evaluate(() => openTownPicker());
+    await there(page);
+    expect((await calls(page)).at(-1)).toBe("leave");
+  });
+
+  test("a town that is made before the forest is not left under the forest's picture @desktop", async ({ page }) => {
+    await page.addInitScript(() => { window.__fake3dOnly = "town:"; });
+    await open(page, "/places/", { hold: true, until: "domcontentloaded" });
+    await page.waitForFunction(() => window.__fake3d);
+    await expect(still(page)).toHaveCount(1);
+    await page.evaluate(() => chooseTown("loughton"));
+    await expectTownPage(page, "loughton");
+    await expect(still(page)).toHaveCount(0);
   });
 });
