@@ -68,8 +68,7 @@ export async function create(given) {
     const resized = slender || r.width !== box.w || r.height !== box.h || sharp !== box.sharp;
     if (!resized && dpr === box.dpr) return false;
     Object.assign(box, { w: r.width, h: r.height, dpr, sharp });
-    R.setPixelRatio(dpr);
-    R.setSize(box.w, box.h, false);
+    R.setDrawingBufferSize(box.w, box.h, dpr);
     /* a canvas is wiped by being given a size, even its own */
     if (resized) {
       over.width = box.w * sharp;

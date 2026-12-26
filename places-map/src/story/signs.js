@@ -38,7 +38,9 @@ export function gather(points, R, most) {
   return out;
 }
 
-const short = (n) => (n > 9999 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-GB'));
+/* one that writes them all: each of its own would take longer than all the rest of laying the signs out */
+const digits = new Intl.NumberFormat('en-GB');
+const short = (n) => (n > 9999 ? `${Math.round(n / 1000)}k` : digits.format(n));
 /* How tall a sign's picture is, in its own pixels, and on the screen: [phone, wider]. Its card is in that from here to there over the end of its pointer, which is so wide to each side, and is
    as wide as its icon and its writing, no character of which is wider than this */
 const TALL = 108;
@@ -65,11 +67,11 @@ export const clear = (list, on, tall) => {
    null, and `room`: the clear part of the screen */
 export function spaced(kinds, { on, under, room }, tall) {
   const s = tall / TALL;
-  const at = (o, x, y, land) => ({ ...o, x, y, land, shape: shape(o.n, s, x, y) });
+  const at = (o, x, y) => ({ ...o, x, y, shape: shape(o.n, s, x, y) });
   /* over the land's top there is only the edge of the screen */
   const inside = ([[l, t, r], [, , , b]]) => t >= GAP && l >= room[0] && r <= room[2] && b <= room[3];
   function aside(o, put) {
-    const own = at(o, ...on(o.x, o.y), [o.x, o.y]);
+    const own = at(o, ...on(o.x, o.y));
     const [[l, t, r, b]] = own.shape;
     const near = put.filter(({ shape: [q] }) => over(q, [l, t, r, b], tall * 1.3));
     /* the places right beside each of those, over it and under it, and right under the edge of the screen */
@@ -80,11 +82,12 @@ export function spaced(kinds, { on, under, room }, tall) {
         for (const d of [b - t, own.y - t]) ys.push(y + k * (d + GAP + 0.01));
       }
     const free = (v) => near.every((o) => !covers(v.shape, o.shape, GAP));
-    if (t >= GAP && free(own)) return own;
+    if (t >= GAP && free(own)) return { ...own, land: [o.x, o.y] };
     const spots = xs.flatMap((x) => ys.map((y) => [Math.hypot(x - own.x, y - own.y), x, y])).filter(([far]) => far <= tall);
     for (const [, x, y] of spots.sort((a, b) => a[0] - b[0])) {
-      const v = at(o, x, y, under(x, y));
-      if (v.land && inside(v.shape) && free(v)) return v;
+      const v = at(o, x, y);
+      const land = inside(v.shape) && free(v) && under(x, y);
+      if (land) return { ...v, land };
     }
     return null;
   }
@@ -137,34 +140,39 @@ function card(img, text, night) {
   t.colorSpace = T.SRGBColorSpace;
   return { t, w: c.width, h: c.height };
 }
-/* cards that keep their size on the screen; `tall` is how high each stands, `parent` what it stands on */
+/* Cards that keep their size on the screen; `tall` is how high each stands, `parent` what it stands on. They come up one after another, and each is painted
+   as it does, or all of them would be in one frame */
 export async function signs(list, parent, tall, night) {
   await document.fonts?.load(FONT).catch(() => {});
   const images = await Promise.all(list.map((s) => (s.icon ? picture(s.icon) : null)));
-  const made = list.map((s, i) => {
+  const made = list.map((s, i) => ({ s, i, late: i * 0.028, o: null }));
+  function paint(it) {
+    const { s, i } = it;
     const { t, w, h } = card(images[i], short(s.n), night);
     const o = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false }));
     o.center.set(0.5, 0.12);
     o.renderOrder = 30 + (list.length - i);
     o.position.set(s.x, tall, s.y);
-    o.visible = false;
     parent(s).add(o);
-    return { o, w, h, late: i * 0.028 };
-  });
+    return Object.assign(it, { o, w, h });
+  }
   return {
     /* `px`: what one of the card's own pixels takes. True while they are still coming */
     step(age, on, px) {
-      for (const { o, w, h, late } of made) {
-        const q = Math.min(1, Math.max(0, (age - late) / 0.42)) - 1;
+      for (const it of made) {
+        const q = Math.min(1, Math.max(0, (age - it.late) / 0.42)) - 1;
         const k = on * (1 + 2.7 * q * q * q + 1.7 * q * q) * px;
+        if (!it.o && !(k > 0)) continue;
+        const { o, w, h } = it.o ? it : paint(it);
         o.visible = k > 0;
         o.scale.set(w * k, h * k, 1);
       }
       return age < made.length * 0.028 + 0.5;
     },
-    objects: () => made.map(({ o }) => o),
+    objects: () => made.flatMap(({ o }) => o || []),
     drop() {
       for (const { o } of made) {
+        if (!o) continue;
         o.removeFromParent();
         o.material.map.dispose();
         o.material.dispose();

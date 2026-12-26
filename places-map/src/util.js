@@ -34,6 +34,22 @@ export const distLine = (x, y, p, close) => {
 };
 export const box = (p) =>
   p.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
+/* inPoly for a ring that is asked about thousands of places in one frame: its sides are kept by how far down they are, so only the few level with a place are gone through */
+const ROWS = 64;
+export function insideOf(p) {
+  const [, top, , foot] = box(p);
+  const row = (y) => Math.floor(((y - top) / (foot - top)) * ROWS);
+  const rows = Array.from({ length: ROWS + 1 }, () => []);
+  p.forEach(([a, b], i) => {
+    const [d, e] = p.at(i - 1);
+    for (let k = row(Math.min(b, e)); k <= row(Math.max(b, e)); k++) rows[k].push([a, b, d, e]);
+  });
+  return (x, y) => {
+    let c = false;
+    for (const [a, b, d, e] of rows[row(y)] || []) if (b > y !== e > y && x < ((d - a) * (y - b)) / (e - b) + a) c = !c;
+    return c;
+  };
+}
 export function chaikin(p, close, times) {
   for (let n = 0; n < times; n++) {
     const o = close ? [] : [p[0]];

@@ -147,11 +147,12 @@ export function badgeOver({ pins, lean }, sign, pin) {
 /* Does a tree this far from a path stand on it, or between it and us? `size`: how large it is, 1 for those that stand for a wood */
 const [ws, wc] = [Math.sin(-0.45), Math.cos(-0.45)];
 const inTheWay = (dx, dy, size) => {
-  const [ahead, side] = [(dx * ws + dy * wc) / size, (dx * wc - dy * ws) / size];
-  return Math.abs(side) < 1.1 && ahead > -0.7 && ahead < 2.3;
+  const ahead = (dx * ws + dy * wc) / size;
+  return ahead > -0.7 && ahead < 2.3 && Math.abs(dx * wc - dy * ws) < 1.1 * size;
 };
 /* What a walk comes by. `meets`: is any of it near this piece of the land? `at`: how far along it is when it comes by a tree of this size
-   at (x, y), or never. Its points are kept by the square of the ground they are in, so only those round a tree are gone through */
+   at (x, y), or never. Thousands of trees ask at once, so each square of the ground has the points in it and round it, in the order of the way: the first that a tree
+   is in the way of is the one */
 export const NEVER = 1e6;
 const SQUARE = 2.6;
 export function passing({ runs }) {
@@ -159,24 +160,20 @@ export function passing({ runs }) {
   const [l, t, r, b] = box(way);
   const squares = new Map();
   const key = (x, y) => Math.floor(x / SQUARE) * 1e4 + Math.floor(y / SQUARE);
-  for (const p of way) {
-    const k = key(p[0], p[1]);
-    if (!squares.has(k)) squares.set(k, []);
-    squares.get(k).push(p);
-  }
+  for (const p of way)
+    for (const over of [-1e4, 0, 1e4])
+      for (const up of [-1, 0, 1]) {
+        const k = key(p[0], p[1]) + over + up;
+        if (squares.has(k)) squares.get(k).push(p);
+        else squares.set(k, [p]);
+      }
   const meets = (o) => o[0] < r + SQUARE && o[2] > l - SQUARE && o[1] < b + SQUARE && o[3] > t - SQUARE;
   return {
     meets,
     at(x, y, size) {
-      let first = NEVER;
-      if (!meets([x, y, x, y])) return first;
-      const at = key(x, y);
-      for (const over of [-1e4, 0, 1e4])
-        for (const up of [-1, 0, 1]) {
-          const near = squares.get(at + over + up);
-          if (near) for (const p of near) if (p[2] < first && inTheWay(x - p[0], y - p[1], size)) first = p[2];
-        }
-      return first;
+      const near = squares.get(key(x, y));
+      if (near) for (const p of near) if (inTheWay(x - p[0], y - p[1], size)) return p[2];
+      return NEVER;
     },
   };
 }
@@ -250,23 +247,34 @@ function places([x, y], size, sizes, [l, , r]) {
    over: then all that there is room for are there. `pins` and `badge`: their middles on the screen, `pin` and `sign`: how large they are, `way`: places along the line there, `room`: the clear
    part of the screen, `calls`: the pins in the order they are come to, `names` and `title`: how much room each takes over one line, two and three */
 export function signed({ pins, badge, pin, sign, way, room, calls, names, title }) {
+  const dots = way.map((p) => [...p, ...p]);
   const cost = (o, own) => {
     const [l, t, r, b] = o.box;
     const out = Math.max(0, room[0] - l) + Math.max(0, room[1] - t) + Math.max(0, r - room[2]) + Math.max(0, b - room[3]);
     return (out ? 1e5 + out * 100 : 0) + [0, 6, 40][o.lines - 1] + o.side * 14
       + pins.reduce((n, p, i) => n + (i !== own && under(o.box, p, pin / 2 - 2) ? 3000 : 0), 0)
-      + way.reduce((n, p) => n + (over(o.box, [...p, ...p], 2) ? 1.5 : 0), 0);
+      + dots.reduce((n, p) => n + (over(o.box, p, 2) ? 1.5 : 0), 0);
   };
   const mine = names.map((sizes, i) => places(pins[i], pin, sizes, room).map((o) => ({ ...o, cost: cost(o, i) + (badge && under(o.box, badge, sign / 2 - 3) ? 3000 : 0) })));
   const heads = badge ? places(badge, sign, title, room).map((o) => ({ ...o, cost: cost(o, -1) })) : [null];
+  /* the last of them choose first, as the first give way to them, and then each once more, now that it is known where the others are */
+  const order = [...new Set([...calls].reverse())];
+  /* all of them together cost no less than this, so a place for the walk's own name with which that is no better than the best so far is passed over */
+  const least = order.reduce((n, i) => n + Math.min(...mine[i].map((o) => o.cost)), 0);
   let best = null;
   for (const head of heads) {
     let sum = head?.cost || 0;
+    if (best && sum + least >= best.sum) continue;
     const chosen = [];
     const price = (o, own) => o.cost + (head && over(o.box, head.box, 2) ? 1e4 : 0) + chosen.reduce((n, c, i) => n + (i !== own && over(o.box, c.box, 2) ? 60 : 0), 0);
-    /* the last of them choose first, as the first give way to them, and then each once more, now that it is known where the others are */
-    const order = [...new Set([...calls].reverse())];
-    for (const i of [...order, ...order, ...order]) chosen[i] = mine[i].reduce((a, b) => (price(b, i) < price(a, i) ? b : a));
+    for (const i of [...order, ...order, ...order]) {
+      let [found, lowest] = [null, Infinity];
+      for (const o of mine[i]) {
+        const now = o.cost < lowest ? price(o, i) : lowest;
+        if (now < lowest) [found, lowest] = [o, now];
+      }
+      chosen[i] = found;
+    }
     for (const i of order) sum += price(chosen[i], i);
     if (!best || sum < best.sum) best = { sum, title: head, names: chosen };
   }

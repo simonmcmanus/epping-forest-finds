@@ -518,6 +518,8 @@ test("the signs of a stop come up once, and stay while the camera is on its way 
     /* the forest may be drawn once more before the page has said where it goes */
     await go();
     await go(opening, here, from);
+    /* one after another */
+    for (let i = 0; i < 20; i++) await go();
     const signs = up();
     assert.ok(signs.length > 10, `${signs.length} signs at ${screen[0]}px`);
     const stay = (what) => assert.ok(up().length === signs.length && up().every((o, i) => o === signs[i]), `at ${screen[0]}px other signs have come up ${what}`);
@@ -531,6 +533,20 @@ test("the signs of a stop come up once, and stay while the camera is on its way 
     for (let i = 0; i < 10; i++) await go();
     assert.equal(up().length, 0, "and they go together");
   }
+});
+
+test("a place is in the town whose outline goes round it, also right at a corner of that, and in none beside the land", async () => {
+  const W = await forest();
+  const places = W.towns.flatMap(({ poly }) => poly.flatMap(([x, y]) => [[0, 0], [1e-6, 0], [-1e-6, 0], [0, 1e-6], [0, -1e-6], [1, 0.5]].map(([a, b]) => [x + a, y + b])));
+  for (let x = -66; x < 70; x += 1.3) for (let y = -90; y < 95; y += 1.7) places.push([x, y]);
+  let [inside, other] = [0, 0];
+  for (const p of places) {
+    const town = W.towns.find(({ poly }) => within(...p, poly));
+    inside += town ? 1 : 0;
+    other += W.townOf(p) === town ? 0 : 1;
+  }
+  assert.ok(inside > 5000 && inside < places.length - 3000, `${inside} of ${places.length} places are on the land`);
+  assert.equal(other, 0, `${other} of ${places.length} places are in another town`);
 });
 
 // The looks the page asks for, one of each kind.
