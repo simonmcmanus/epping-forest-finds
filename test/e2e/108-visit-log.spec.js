@@ -14,7 +14,9 @@ const LOG_KEY = "ff-visit-log-v1";
 const ENABLED_KEY = "ff-visit-log-enabled-v1";
 const LINE = "#inspectorBody [data-live-field='visit-log']";
 const WELCOME = `${LINE} .visit-stamp-welcome`;
-const NOTE = "Yours only. Not verified, earns nothing.";
+const EARN = `${LINE} .visit-stamp-earn`;
+const EARN_TEXT = "Verify this to earn +2"; // nobody has checked the tree: verify plus first check; the +2 follows the coin picture
+const FIRST_TODAY = /First visit today at \d\d:\d\d/;
 const AT_PLACE = { latitude: PLACE.lat + 3 / 111320, longitude: PLACE.lon, accuracy: 5 };
 const FAR = { latitude: PLACE.lat + 400 / 111320, longitude: PLACE.lon, accuracy: 5 };
 
@@ -45,8 +47,10 @@ test.describe("standing at a place", () => {
 
   test("standing within 10 m of a place stamps its screen, and the count rises only for a new stay", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
-    await expect(page.locator(LINE)).toContainText("First visit here");
-    await expect(page.locator(LINE)).toContainText(NOTE);
+    await expect(page.locator(LINE)).toContainText(FIRST_TODAY);
+    // Verifying a place earns nothing, so its screen offers no coin.
+    await expect(page.locator(EARN)).toHaveCount(0);
+    await expect(page.locator(LINE)).not.toContainText("Not verified");
     await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
     expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
 
@@ -65,7 +69,7 @@ test.describe("standing at a place", () => {
     await moveTo(page, context, 3);
     await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("2");
     await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 2.");
-    await expect(page.locator(LINE)).toContainText("Visited 2 times");
+    await expect(page.locator(LINE)).toContainText("Visited 2 times, first visited today at");
     expect((await storedLog(page))[PLACE_KEY].count).toBe(2);
   });
 
@@ -74,8 +78,7 @@ test.describe("standing at a place", () => {
     await context.setGeolocation(FAR);
     await setup(page, PLACE_HASH);
     await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
-    await expect(page.locator(LINE)).toContainText("First visited March 2026");
-    await expect(page.locator(LINE)).toContainText(NOTE);
+    await expect(page.locator(LINE)).toContainText("First visited 14 Mar 2026");
     await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("20");
     await expect(page.locator(WELCOME)).toBeEmpty();
     await expect(page.locator(LINE)).not.toContainText("Welcome back");
@@ -128,7 +131,7 @@ test.describe("standing at a place", () => {
     expect(await selectTicks(page)).toBe(1);
   });
 
-  test("no haptic fires under reduced motion, since nothing visibly lands", async ({ page, context }) => {
+  test("under reduced motion the haptic still fires once, at once, though nothing moves", async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await recordVibrations(page);
     await seed(page, SEEDED_20);
@@ -137,9 +140,30 @@ test.describe("standing at a place", () => {
     await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
     await moveTo(page, context, 3);
     await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
-    // With nothing animating no tick is scheduled, so any would have been made by the time the welcome is drawn.
     await waitForFrames(page, 2);
+    expect(await selectTicks(page)).toBe(1);
+  });
+
+  test("a visit recorded on the Nearby list is felt once, and the place's row then says so", async ({ page, context }) => {
+    await recordVibrations(page);
+    await context.setGeolocation(FAR);
+    await setup(page, "/nearby/pubs");
+    const row = page.locator(`#inspectorBody .nearest-item[data-overview-key="${PLACE_KEY}"]`);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
     expect(await selectTicks(page)).toBe(0);
+    await moveTo(page, context, 3);
+    await expect(row).toContainText("First visit");
+    expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
+    expect(await selectTicks(page)).toBe(1);
+  });
+
+  test("Nearby rows say how often you have been, only for places with visits", async ({ page, context }) => {
+    await seed(page, { [PLACE_KEY]: { count: 3, firstAt: 1000, lastAt: 2000 } });
+    await context.setGeolocation(FAR);
+    await setup(page, "/nearby/pubs");
+    const rows = page.locator("#inspectorBody .nearest-item[data-overview-key]");
+    await expect(page.locator(`#inspectorBody .nearest-item[data-overview-key="${PLACE_KEY}"]`)).toContainText("Visited 3 times");
+    await expect(rows.filter({ hasText: /Visited \d+ times|First visit/ })).toHaveCount(1);
   });
 
   test("the thud moves only the stamp row, never the place screen", async ({ page, context }) => {
@@ -220,13 +244,15 @@ test.describe("standing at a place", () => {
     });
   }
 
-  test("indoors, 20 m from a place on a 35 m fix, its screen is stamped", async ({ page, context }) => {
+  test("indoors on a 35 m fix, a place 20 m off is not stamped and one 12 m off is", async ({ page, context }) => {
     await context.setGeolocation(FAR);
     await setup(page, PLACE_HASH);
     await expect(page.locator("#inspectorBody .place-detail--landmark")).toBeVisible();
     // South of the pin, where this place is much nearer than any neighbour.
     await moveTo(page, context, -20, 35);
-    await expect(page.locator(LINE)).toContainText("First visit here");
+    expect((await storedLog(page))[PLACE_KEY]).toBeUndefined();
+    await moveTo(page, context, -12, 35);
+    await expect(page.locator(LINE)).toContainText(FIRST_TODAY);
     expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
   });
 
@@ -240,7 +266,7 @@ test.describe("standing at a place", () => {
     await expect(page.locator(LINE)).toBeHidden();
     expect(await storedLog(page)).toEqual({});
     await moveTo(page, context, 3, 12);
-    await expect(page.locator(LINE)).toContainText("First visit here");
+    await expect(page.locator(LINE)).toContainText(FIRST_TODAY);
   });
 
   test("with visit history off, standing at a place logs nothing and its screen says nothing", async ({ page }) => {
@@ -311,7 +337,7 @@ test.describe("elsewhere", () => {
       await page.clock.setFixedTime(SNAPSHOT_NOW);
       await seed(page, { [PLACE_KEY]: { count, firstAt: SNAPSHOT_NOW.getTime(), lastAt: SNAPSHOT_NOW.getTime() } });
       await setup(page, PLACE_HASH);
-      await expect(page.locator(LINE)).toContainText(count === 1 ? "First visit here" : "Visited 20 times");
+      await expect(page.locator(LINE)).toContainText(count === 1 ? FIRST_TODAY : "Visited 20 times");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(file, { fullPage: false });
@@ -330,6 +356,17 @@ test.describe("elsewhere", () => {
       await expect(page).toHaveScreenshot(file, { fullPage: false });
     });
   }
+
+  test("snapshot: nearby rows with visit counts", async ({ page, context }) => {
+    await page.clock.setFixedTime(SNAPSHOT_NOW);
+    await seed(page, { [PLACE_KEY]: { count: 3, firstAt: 1000, lastAt: 2000 } });
+    await context.setGeolocation(FAR);
+    await setup(page, "/nearby/pubs");
+    await expect(page.locator(`#inspectorBody .nearest-item[data-overview-key="${PLACE_KEY}"]`)).toContainText("Visited 3 times");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("visit-log-nearby-rows.png", { fullPage: false });
+  });
 
   test("snapshot: place detail, welcome back after a visit is recorded", async ({ page, context }) => {
     await page.clock.setFixedTime(SNAPSHOT_NOW);
@@ -390,8 +427,7 @@ test.describe("standing at a veteran tree", () => {
     test(`${metres} m from a veteran tree stamps its screen and plays the arrival`, async ({ page, context }) => {
       await context.setGeolocation({ latitude: spot.latitude + metres / 111320, longitude: spot.longitude, accuracy: 25 });
       await setup(page, TREE_HASH);
-      await expect(page.locator(LINE)).toContainText("First visit here");
-      await expect(page.locator(LINE)).toContainText(NOTE);
+      await expect(page.locator(LINE)).toContainText(FIRST_TODAY);
       await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
       await expect(page.locator(`${LINE} .is-arriving`)).toHaveCount(1);
       await expect(page.locator(WELCOME)).toHaveText("Welcome. That is your first visit.");
@@ -413,6 +449,19 @@ test.describe("standing at a veteran tree", () => {
     await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("5");
     await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 5.");
     await expect(page.locator("#inspectorBody [data-visit-announce]")).toHaveText("Welcome back. That is visit 5.");
+  });
+
+  test("a veteran tree you have visited offers a coin for verifying it, until you have", async ({ page, context }) => {
+    await page.route("**/api/community/report", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await context.setGeolocation(spot);
+    await setup(page, TREE_HASH);
+    await expect(page.locator(EARN)).toHaveText(EARN_TEXT);
+    await expect(page.locator(EARN)).toBeVisible();
+    await expect(page.locator(EARN).getByRole("img", { name: "2 coins", exact: true })).toHaveText("+2");
+    await expect(page.locator("#inspectorBody .community-check .community-verify-note")).toContainText("earn +2");
+    await expect(page.locator(`${EARN} img.points-earn-coin`)).toBeVisible();
+    await page.locator("#inspectorBody .community-check .community-verify").first().click();
+    await expect(page.locator(EARN)).toBeHidden();
   });
 
   test("with visit history off a veteran tree shows no stamp and logs nothing", async ({ page, context }) => {

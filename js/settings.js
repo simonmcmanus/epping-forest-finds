@@ -202,8 +202,8 @@ function settingsFloorMinutes() {
 
 // The walk phrase is offered only to someone who has walks.
 function siriPhrasesText() {
-  const nearest = "“Nearest find in Epping Forest Finds”";
-  return walksEnabled() ? `Say “Start the Golden Hill walk in Epping Forest Finds”, or ${nearest}.` : `Say ${nearest}.`;
+  const nearest = "“Take me to the nearest pub in Epping Forest Finds”";
+  return walksEnabled() ? `Say ${nearest}, or “Start the Golden Hill walk in Epping Forest Finds”.` : `Say ${nearest}.`;
 }
 
 // The walks beta can change while Settings is open (applyFeatureGates, js/app.js).
@@ -408,7 +408,7 @@ function settingsFormHtml() {
       <p class="settings-description">Usage analytics: <strong id="analyticsStatus">${analyticsStatusLabel()}</strong>. Anonymous usage data, including your position while the app is open, and Google Analytics cookies. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
       ${trackerExistingUserId() ? `<p class="settings-description">Your anonymous ID, for a data access or deletion request: <code id="analyticsIdDisplay">${escapeHtml(trackerExistingUserId())}</code></p>` : ""}
       <button id="analyticsToggle" class="button button-ghost button-small settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
-      <p class="settings-description">Places you've visited: <strong id="visitLogStatus">${visitLogEnabled() ? "On" : "Off"}</strong>. Remembers on this device, only while the app is open, which places you've been within about 25 metres of, and which veteran trees within about 10 metres. Not verified, earns nothing, never leaves your phone. Turning it off keeps what is saved; Clear deletes it.</p>
+      <p class="settings-description">Places you've visited: <strong id="visitLogStatus">${visitLogEnabled() ? "On" : "Off"}</strong>. Remembers on this device, only while the app is open, which places you've been within about 15 metres of, and which veteran trees within about 10 metres. Not verified, earns nothing, never leaves your phone. Turning it off keeps what is saved; Clear deletes it.</p>
       <div class="settings-refresh-row" id="visitLogActions">
         <button id="visitLogToggle" class="button button-ghost button-small settings-btn" type="button">${visitLogEnabled() ? "Turn off visit history" : "Turn on visit history"}</button>
         <button id="visitLogClear" class="button button-ghost button-small settings-btn" type="button">Clear visit history</button>
@@ -430,6 +430,7 @@ function settingsFormHtml() {
       <p class="settings-description">Vibe coded by <a href="https://simonmcmanus.com" target="_blank" rel="noopener noreferrer">Simon McManus</a></p>
       <p class="settings-description">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></p>
       <p class="settings-description">Contains Environment Agency information &copy; Environment Agency and database right, under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener noreferrer">Open Government Licence</a></p>
+      <p class="settings-description">Species of protected trees on the 3D map are from Epping Forest District Council.</p>
       <p class="settings-description">National Trees Outside Woodland map &copy; Forestry Commission, under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener noreferrer">Open Government Licence</a></p>
       <p id="dataUpdateNote" class="report-note"${state.dataUpdateAvailable ? "" : " hidden"}>New map data has been downloaded. <button id="dataUpdateReloadButton" class="inline-text-button" type="button">Reload now</button> to see it.</p>
       ${Native.data ? nativeDataHtml() : ""}

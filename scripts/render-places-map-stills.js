@@ -71,6 +71,8 @@ function bare(url) {
 async function open(browser, { viewport, touch, theme, fine = 1, path = "/places/", drawn = true }) {
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: fine, colorScheme: theme, reducedMotion: "reduce", serviceWorkers: "block" });
   await context.addInitScript(() => { window.__placesMap3dForce = true; });
+  // The question about location is answered: the forest makes room for it while it stands, and the picture is without it.
+  await context.addInitScript(() => { localStorage.setItem("ff-location-v1", "declined"); localStorage.setItem("ff-cookie-consent", "denied"); });
   if (!drawn) await context.addInitScript(() => { for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {}; });
   const page = await context.newPage();
   await page.route("**/api/cows*", (route) => route.fulfill({ contentType: "application/json", body: "[]" }));

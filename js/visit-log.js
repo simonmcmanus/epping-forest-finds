@@ -23,7 +23,7 @@ const VISIT_LEAVE_METRES = 30;
 /** A fix less accurate than this (metres), or with no accuracy, is ignored. */
 const VISIT_MAX_ACCURACY_METRES = 25;
 /** With no place within VISIT_RADIUS_METRES, the single nearest place this close (metres) is the visit. */
-const VISIT_PLACE_NEAR_METRES = 25;
+const VISIT_PLACE_NEAR_METRES = 15;
 /** The leave distance and accuracy limit for places. */
 const VISIT_PLACE_LEAVE_METRES = 50;
 const VISIT_PLACE_MAX_ACCURACY_METRES = 40;
@@ -146,25 +146,36 @@ function clearVisitLog(storage) {
   }
 }
 
-/** "March 2026" for a stored time, or "" when it is not a usable time. */
-function visitMonthYear(time) {
+/** When a first visit was: "today at 12:14" or "26 Dec 2026" (local time, en-GB), "" when it is not a usable time. */
+function visitFirstWhen(time, now = Date.now()) {
   if (!Number.isFinite(time) || time <= 0) return "";
   try {
-    return new Date(time).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+    const then = new Date(time);
+    if (then.toDateString() === new Date(now).toDateString()) {
+      return `today at ${then.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+    }
+    return then.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   } catch {
     return "";
   }
 }
 
 /** What a place's passport stamp says: the count, the bold line, and the one-sentence text equivalent for assistive tech. */
-function visitStampText(count, firstAt) {
+function visitStampText(count, firstAt, now = Date.now()) {
   if (!Number.isInteger(count) || count < 1) return null;
-  const first = count === 1 ? "" : visitMonthYear(firstAt);
-  const headline = count === 1 ? "First visit here" : first ? `First visited ${first}` : "";
+  const when = visitFirstWhen(firstAt, now);
+  const headline = !when ? (count === 1 ? "First visit" : "")
+    : when.startsWith("today") ? `First visit ${when}` : `First visited ${when}`;
   const spoken = count === 1
-    ? "Visited once."
-    : `Visited ${count} times${first ? `, first visited ${first}` : ""}.`;
-  return { count, headline, note: "Yours only. Not verified, earns nothing.", spoken: `${spoken} Not verified, earns nothing.` };
+    ? (when ? `Visited once. ${headline}.` : "Visited once.")
+    : `Visited ${count} times${when ? `, first visited ${when}` : ""}.`;
+  return { count, headline, spoken };
+}
+
+/** The visit count as a list row says it: "First visit", "Visited 3 times", or "" with none. */
+function visitRowText(count) {
+  if (!Number.isInteger(count) || count < 1) return "";
+  return count === 1 ? "First visit" : `Visited ${count} times`;
 }
 
 /** The quiet line that follows an arrival while the place stays open. */
@@ -175,11 +186,12 @@ function visitWelcomeText(count) {
 
 /**
  * The passport-stamp block for a place's screen (the "Visit stamp" in /design-system/): a round ink stamp with the count, beside
- * "First visited March 2026" and a muted note. Empty string with nothing to say. `from` (a count, 0 for none) turns on the
+ * "First visited 26 Dec 2026". Empty string with nothing to say. `extraHtml` is a trusted line the screen adds under it (the
+ * coin line, js/community.js; this file knows nothing of coins). `from` (a count, 0 for none) turns on the
  * odometer pair for an arrival: the old number rolls out, the new rolls in. The visible welcome line is aria-hidden; the one
  * announcement comes from the persistent live region in the place markup (inspector.js), so it is never re-created here. Only numbers and our own words are interpolated.
  */
-function visitStampHtml(count, firstAt, { from = null, arrival = false } = {}) {
+function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtml = "" } = {}) {
   const text = visitStampText(count, firstAt);
   if (!text) return "";
   const digits = Math.min(String(text.count).length, 7); // 7 stands for "7 or more": the smallest size, so nothing clips
@@ -190,7 +202,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false } = {}) {
   return `<div class="visit-stamp-wrap${arrival ? " is-arriving" : ""}">`
     + `<span class="visit-stamp" aria-hidden="true"><span class="visit-stamp-ripple"></span><span class="visit-stamp-ring"><small>Visits</small><span class="visit-stamp-odo" data-digits="${digits}">${odo}</span></span></span>`
     + `<span class="visit-stamp-copy"><span class="sr-only">${text.spoken}</span>`
-    + `<span aria-hidden="true">${text.headline ? `<strong class="visit-stamp-title">${text.headline}</strong>` : ""}<span class="visit-stamp-note">${text.note}</span></span>`
+    + `<span aria-hidden="true">${text.headline ? `<strong class="visit-stamp-title">${text.headline}</strong>` : ""}</span>`
+    + extraHtml
     + `<span class="visit-stamp-welcome" aria-hidden="true">${welcome}</span></span></div>`;
 }
 
@@ -223,7 +236,7 @@ function visitCell(lat, lon) {
  * For places, when none is within VISIT_RADIUS_METRES, the nearest within VISIT_PLACE_NEAR_METRES counts instead, but not
  * while another place it has yet to leave is still within VISIT_PLACE_NEAR_METRES of the fix. Jitter between neighbours
  * cannot stamp a second one only while the fix stays within VISIT_PLACE_NEAR_METRES of that counted place; once the fix
- * is further than that, the 10-25 m band counts again, even if jitter caused the wander.
+ * is further than that, the 10-15 m band counts again, even if jitter caused the wander.
  *
  * One stay is one visit. A place with no visit yet counts at once. A place already logged counts again only when the phone
  * has been outside its leave distance since (leave and return) AND VISIT_MIN_GAP_MS has passed since its last visit,
@@ -354,6 +367,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     VISIT_LOG_KEY, VISIT_LOG_ENABLED_KEY, VISIT_RADIUS_METRES, VISIT_LEAVE_METRES, VISIT_MAX_ACCURACY_METRES,
     VISIT_PLACE_NEAR_METRES, VISIT_PLACE_LEAVE_METRES, VISIT_PLACE_MAX_ACCURACY_METRES, VISIT_MIN_GAP_MS, VISIT_LONG_STAY_MS, readVisitLog, visitCountFor, visitLogEnabled, setVisitLogEnabled, clearVisitLog,
-    hasStoredVisitLog, visitStampText, visitWelcomeText, visitStampHtml, createVisitTracker,
+    hasStoredVisitLog, visitStampText, visitRowText, visitWelcomeText, visitStampHtml, createVisitTracker,
   };
 }

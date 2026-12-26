@@ -319,4 +319,27 @@ test.describe("the homepage's 3D forest", () => {
     expect([near, errors]).toEqual([early, []]);
     expect(far, "it was there from much further off").toBeGreaterThan(dist * 3);
   });
+
+  test("what the mouse points at beside a line does not go to and fro under a pointer that lies still", async ({ page }) => {
+    await forest(page);
+    await page.clock.install();
+    const spot = await page.evaluate(() => window.api.spots().find(({ id }) => id === "church-leytonstone"));
+    const high = spot.at[1] - spot.top[1];
+    const over = () => page.evaluate(() => JSON.stringify(window.api.state.over));
+    for (const [across, up] of [[0, 0.5], [0, 0.2], [-0.25, 0.2]]) {
+      const [x, y] = [spot.at[0] + across * high, spot.at[1] - up * high];
+      await page.mouse.move(2, 2);
+      await page.clock.runFor(900);
+      await page.mouse.move(x, y);
+      await page.clock.runFor(1000);
+      const seen = [];
+      for (let i = 1; i <= 4; i += 1) {
+        await page.mouse.move(x + (i % 2), y);
+        await page.clock.runFor(200);
+        seen.push(await over());
+      }
+      expect(new Set(seen).size, seen.join(" then ")).toBe(1);
+      if (!across) expect(JSON.parse(seen[0]).mark).toBe("church-leytonstone");
+    }
+  });
 });

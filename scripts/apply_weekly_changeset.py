@@ -63,7 +63,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts.place_matching import same_premises, metres_between  # noqa: E402
+from scripts.place_matching import fold_accents, same_premises, metres_between  # noqa: E402
 DATA = ROOT / "data"
 MASTER_FILE = DATA / "local-landmarks.geojson"
 FOREST_BOUNDARY_FILE = DATA / "epping-forest-land.geojson"
@@ -287,6 +287,8 @@ def apply_changeset(master, changeset, segments, ref_lat_rad, live_record_ids=No
     if corrections_path.exists():
         for record_id in (json.loads(corrections_path.read_text()).get("mergedDuplicates") or {}):
             merged_places.setdefault(record_id, None)
+    # For the name-based IDs, which an accent typed or left off would split.
+    merged_by_folded_id = {fold_accents(key): (key, at) for key, at in merged_places.items()}
     for entry in changeset.get("add", []):
         entry_id = entry.get("id")
         osm_id = None
@@ -296,9 +298,10 @@ def apply_changeset(master, changeset, segments, ref_lat_rad, live_record_ids=No
         # A generated manual ID is name-based, so only reuse its merge
         # decision near the old premises; another branch may share the name.
         fallback_id = f"manual/{slugify(entry['name'])}"
-        if (not merged_id and not entry_id and merged_places.get(fallback_id) and fallback_id not in live_ids):
-            if metres_between((float(entry["lon"]), float(entry["lat"])), merged_places[fallback_id]) < 100:
-                merged_id = fallback_id
+        known_id, merged_at = merged_by_folded_id.get(fold_accents(fallback_id), (None, None))
+        if not merged_id and not entry_id and merged_at and known_id not in live_ids:
+            if metres_between((float(entry["lon"]), float(entry["lat"])), merged_at) < 100:
+                merged_id = known_id
         if merged_id:
             log["skipped"].append({
                 "op": "add", "entry": entry,

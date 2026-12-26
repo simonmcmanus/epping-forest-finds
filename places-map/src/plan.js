@@ -33,20 +33,21 @@ export function treesOf(w, [is, gap]) {
   /* how many there are from further off: the recorded ones that are only there from close to come after all the others */
   w.near = w.n;
   for (let j = 0; j < w.n; j++) {
-    w.kind[j] = is(j) & 7;
-    w.wood[j] = (is(j) >> 3) & 1;
-    w.row[j] = (is(j) >> 4) & 1;
+    /* four bits of kind, one for in a wood, and three: 1 in a row, or 4 for a recorded one and two bits of its size */
+    w.kind[j] = is(j) & 15;
+    w.wood[j] = (is(j) >> 4) & 1;
+    w.row[j] = is(j) >> 5 === 1 ? 1 : 0;
     /* a garden's or a street's tree waits until it is seen from nearer than one of the forest's: few of them with the whole
        town in view, and more than of those from close to */
-    const real = (is(j) >> 5) & 1;
+    const real = is(j) >> 7;
     /* a recorded one with no gap is there from close to only, and in a wood is as much of its crowns as the others */
     if (real && !gap(j)) {
       w.near = Math.min(w.near, j);
       w.gap[j] = 0.05 + 0.17 * rnd(w.x[j], w.y[j]);
-      w.own[j] = SIZES[is(j) >> 6] * (w.wood[j] ? 1.3 : 1);
+      w.own[j] = SIZES[(is(j) >> 5) & 3] * (w.wood[j] ? 1.3 : 1);
     } else {
       w.gap[j] = w.wood[j] || w.row[j] ? gapOf(gap(j)) : 0.25 * Math.pow(gapOf(gap(j)) / 0.42, 0.5);
-      if (real && !w.wood[j]) w.own[j] = SIZES[is(j) >> 6];
+      if (real && !w.wood[j]) w.own[j] = SIZES[(is(j) >> 5) & 3];
     }
   }
 }

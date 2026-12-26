@@ -11,6 +11,8 @@
   // The answer for all of them is large, so it is asked for less often than the trains, and only on a fast connection.
   const EVERY_MS = 60000;
   const STALE_S = 120;
+  // A stop it was due at this long ago is behind it.
+  const OVERDUE_S = 20;
   const good = (connection) => !(connection && connection.effectiveType && connection.effectiveType !== "4g");
 
   // [{ id, line, stop, seconds, way }]: for each bus the next stop it is due at. `way` is 0 for inbound, 1 for outbound,
@@ -23,7 +25,8 @@
       if (!vehicleId || typeof lineId !== "string" || typeof naptanId !== "string" || !Number.isFinite(timeToStation)) continue;
       const age = Math.max(0, (now - Date.parse(timestamp)) / 1000) || 0;
       if (age > STALE_S) continue;
-      const seconds = Math.max(0, timeToStation - age);
+      const seconds = timeToStation - age;
+      if (seconds < -OVERDUE_S) continue;
       const key = `${lineId}:${vehicleId}`;
       const had = next.get(key);
       if (had && had.seconds <= seconds) continue;

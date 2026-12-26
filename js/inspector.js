@@ -578,21 +578,30 @@ function treeHistoryPictureHtml(icon) {
   return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span></span>`;
 }
 
-// What a place's sourced era says: { line, icon } or null. Only a sourced year (or ancient: true) shows anything;
+// The story card a tree and a place share: rows of term over value on top, then the history sentence and its picture. `rowsHtml`
+// is the <dl>'s content, `history` { line, icon } or null.
+function storyCardHtml(rowsHtml, history, extraClass = "") {
+  const historyHtml = history
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  return `<div class="tree-measurement-story${extraClass}"><div class="tree-measurements"><dl>${rowsHtml}</dl></div>${historyHtml}</div>`;
+}
+
+// What a place's sourced era says: { year, line, icon } or null. Only a sourced year (or ancient: true) shows anything;
 // an era with no reliable year, or none at all, shows nothing (never a guess). The year is when the connection began.
 function placeEraHistory(place) {
   const era = place && place.era;
   if (!era || typeof era !== "object") return null;
-  if (era.ancient === true) return { line: "Ancient site, from before 1066.", icon: TREE_HISTORY_EVENT_ONLY_ICON };
+  if (era.ancient === true) return { year: "Before 1066", line: "Ancient site.", icon: TREE_HISTORY_EVENT_ONLY_ICON };
   const year = Number(era.year);
   if (era.year == null || !Number.isInteger(year) || year < 1) return null;
   const reign = year < 1066 ? null : reignForYear(year); // before 1066 a place shows the history scroll
-  return reign ? { line: `From ${year}, ${reign.phrase}.`, icon: reign.icon } : { line: `From ${year}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON };
+  const line = reign ? `${reign.phrase.charAt(0).toUpperCase()}${reign.phrase.slice(1)}.` : "Before the Norman Conquest.";
+  return { year: String(year), line, icon: reign ? reign.icon : TREE_HISTORY_EVENT_ONLY_ICON };
 }
 
 function placeEraHtml(place) {
   const history = placeEraHistory(place);
-  return history ? `<div class="tree-history place-era"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  return history ? storyCardHtml(`<div class="row"><dt>From</dt><dd>${escapeHtml(history.year)}</dd></div>`, history, " place-era") : "";
 }
 
 // The recorded form read for people: the register spells it "Veteran Pollard", "Veteran_Pollard", "Veteran _ Multistem_pollard"
@@ -636,19 +645,17 @@ function treeMeasurementStoryHtml(rows) {
   const measurementRows = rows.filter(([, value]) => value != null && value !== "");
   if (!measurementRows.length) return "";
   const girthInfo = measurementRows.some(([name]) => name === "Girth (estimate)") ? TOWN_TREE_GIRTH_INFO : VETERAN_TREE_GIRTH_INFO;
-  const measurementsHtml = `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
+  const rowsHtml = measurementRows.map(([name, value]) => {
     const age = name === "Estimated age" && String(value).match(/^(.*?)( at today’s girth)? (\(c\.-?\d+\))$/);
     const shown = age
       ? `<span class="tree-age-value"><span class="tree-age-number">${escapeHtml(age[1].replace(/ years$/, ""))}</span><span class="tree-measurement-unit"> years${age[2] ? " at today’s girth" : ""}</span></span> <small>${escapeHtml(age[3])}</small>`
       : escapeHtml(displayValue(value));
     const trigger = name === "Estimated age" ? treeAgeInfoButtonHtml(girthInfo) : "";
     return `<div class="row"><dt>${escapeHtml(name)}${trigger}</dt><dd>${shown}</dd></div>`;
-  }).join("")}</dl></div>`;
+  }).join("");
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");
   const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
-  const historyHtml = history
-    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
-  return `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`;
+  return storyCardHtml(rowsHtml, history);
 }
 
 // The recorded facts under that card (who maintains the tree, sizes, preservation order), in the comments' row style.
@@ -732,7 +739,7 @@ function showTreeDetails(tree, distance, label) {
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
   const treeVisitEntry = visitLogEnabled() ? readVisitLog()[treeVisitKey(tree)] : null;
-  const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt) : "";
+  const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt, { extraHtml: visitEarnLineHtml({ type: "tree", item: tree }) }) : "";
   const visitLogHtml = `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${treeVisitStamp ? treeVisitEntry.count : 0}"${treeVisitStamp ? "" : " hidden"}>${treeVisitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
   transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treePhotosHtml === "function" ? treePhotosHtml(tree) : ""}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, redrawOfShownTree ? null : routeScreenDirection());
@@ -872,19 +879,24 @@ function showLandmarkDetails(place, distance) {
   }
 }
 
+// The coin line under the visit stamp (js/community.js): a tree only, as verifying a place earns nothing.
+function visitEarnLineHtml(selected) {
+  return selected && selected.type === "tree" && typeof communityVisitEarnHtml === "function" ? communityVisitEarnHtml(selected.item) : "";
+}
+
 // The passport stamp on a place's screen (js/visit-log.js, "Visit stamp" in /design-system/). Hidden with no visits or with tracking
 // off. Opening a place only shows it; a visit recorded while the place is open plays the arrival (the count rolls up, a
-// "Welcome back" line stays) and gives one light haptic at the landing.
+// "Welcome back" line stays). Returns true when that arrival gives the light haptic itself, as the stamp lands.
 function refreshVisitLogLine() {
   const field = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="visit-log"]');
   const visitKey = field ? visitKeyForSelected(state.selected) : "";
-  if (!visitKey) return;
+  if (!visitKey) return false;
   const entry = visitLogEnabled() ? readVisitLog()[visitKey] : null;
   const count = entry ? entry.count : 0;
   const shown = field.hidden ? 0 : Number(field.dataset.visitCount) || 0;
-  if (count === shown) return;
+  if (count === shown) return false;
   const arrival = count > shown;
-  field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival });
+  field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival, extraHtml: visitEarnLineHtml(state.selected) });
   field.dataset.visitCount = String(count);
   field.hidden = !count;
   // One announcement, from a live region that is never replaced: its text is set after the frame it was in, so screen readers see a change.
@@ -893,22 +905,17 @@ function refreshVisitLogLine() {
     announce.textContent = "";
     if (arrival) requestAnimationFrame(() => { if (announce.isConnected) announce.textContent = visitWelcomeText(count); });
   }
-  if (!arrival) return;
-  // On the fix that also arrives, the stamp waits for the map pin's celebration (js/arrival.js). syncArrival is safe to repeat.
-  if (typeof syncArrival === "function") syncArrival();
-  const delay = typeof arrivalStampDelayMs === "function" ? arrivalStampDelayMs(state.selected.item) : 0;
-  const wrap = delay && field.querySelector(".visit-stamp-wrap");
-  if (wrap) {
-    wrap.style.setProperty("--visit-delay", `${delay}ms`);
-    wrap.classList.add("is-following");
-  }
-  // The haptic lands with the stamp (58% through the slam animation). Nothing visibly lands under reduced motion, so no haptic then.
+  if (!arrival) return false;
+  // The haptic lands with the stamp (58% through the slam animation). With nothing animating (reduced motion) the caller ticks
+  // at once: a tick is not motion (js/haptics.js).
   const ring = field.querySelector(".visit-stamp-ring");
   const style = ring && getComputedStyle(ring);
-  if (!style || style.animationName === "none") return;
+  if (!style || style.animationName === "none") return false;
   const duration = parseFloat(style.animationDuration) * (/ms$/.test(style.animationDuration) ? 1 : 1000);
-  if (!(duration > 0)) return;
-  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, delay + duration * 0.58);
+  if (!(duration > 0)) return false;
+  // The visit is recorded whether or not the screen is still open when the stamp would land, so the tick still plays.
+  setTimeout(() => { if (typeof appHaptic === "function") appHaptic("select"); }, duration * 0.58);
+  return true;
 }
 
 function ledgerMentionHtml(place) {

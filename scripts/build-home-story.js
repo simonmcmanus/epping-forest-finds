@@ -460,13 +460,33 @@ function build(root = ROOT, year = new Date().getFullYear()) {
   return { page, files };
 }
 
+/**
+ * Where the land is in each still picture of the whole forest, into the page's script as the app has it. They change whenever the pictures are drawn
+ * anew, and with older ones the opening jumps as the 3D takes over.
+ */
+function updateLies(script, app) {
+  const forest = app.slice(app.indexOf("const PLACES_MAP_STILLS"));
+  const lies = ["phone", "tall", "wide"].map((shape) => {
+    const [, boxes] = new RegExp(`\\n    ${shape}: \\{\\s+size: [^\\n]*?boxes: (\\[\\[.*?\\]\\])`).exec(forest);
+    return `    ${shape}: ${boxes.replace(/,/g, ", ")},\n`;
+  });
+  const block = /( *const LIES = \{\n)[^}]*(  \};\n)/;
+  if (!block.test(script)) throw new Error("assets/home/story.js has no LIES to write");
+  return script.replace(block, (all, head, foot) => head + lies.join("") + foot);
+}
+
 /** Writes index.html's figures and the story's files, or with check only names what differs. Returns the stale files. */
 function sync({ check = false, root = ROOT } = {}) {
   const townsFile = path.join(root, DIR, "towns.json");
   // A check holds the committed figures to the data, not to today's date.
   const year = check && fs.existsSync(townsFile) ? JSON.parse(fs.readFileSync(townsFile, "utf8")).agesIn : new Date().getFullYear();
   const { page, files } = build(root, year);
-  const wanted = { ...files, "index.html": updatePage(fs.readFileSync(path.join(root, "index.html"), "utf8"), page) };
+  const script = "assets/home/story.js";
+  const wanted = {
+    ...files,
+    "index.html": updatePage(fs.readFileSync(path.join(root, "index.html"), "utf8"), page),
+    [script]: updateLies(fs.readFileSync(path.join(root, script), "utf8"), fs.readFileSync(path.join(root, "js/places-map.js"), "utf8")),
+  };
   const stale = [];
   for (const [file, content] of Object.entries(wanted)) {
     const full = path.join(root, file);

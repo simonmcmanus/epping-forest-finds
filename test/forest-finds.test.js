@@ -1144,9 +1144,7 @@ globalThis.__forestFindsTest = {
   arrivalPinLiftFor,
   drawSelectedOverlay,
   arrivalLeaves,
-  arrivalStampDelayMs,
   ARRIVAL_PULSE_MS,
-  ARRIVAL_STAMP_DELAY_MS,
   arrivalAnnouncer,
   Native,
   COMMUNITY_PLACE_NEAR_METRES,
@@ -1291,6 +1289,7 @@ globalThis.__forestFindsTest = {
   communitySectionInnerHtml,
   clusterHasHighValueTree,
   communityPointsText,
+  communityVisitEarnHtml,
   communityRangeNoteText,
   communityTreeHighValue,
   communityTreeConfirmed,
@@ -10912,6 +10911,13 @@ test("Settings > About and the terms credit the Environment Agency for the rows 
   assertShowsText(about, credit, "About should credit the Environment Agency");
   assertElementShowsText(about, 'p.settings-description a[href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"][target="_blank"]', "Open Government Licence");
   assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit.replace("Contains", "contain"), "the terms should credit it too");
+});
+
+test("Settings > About and the terms credit Epping Forest District Council for the protected trees' species", () => {
+  const credit = "Species of protected trees on the 3D map are from Epping Forest District Council.";
+  const html = app.settingsFormHtml();
+  assertShowsText(html.slice(html.indexOf(">About</h3>")), credit, "About should credit the council");
+  assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit, "the terms should credit it too");
 });
 
 test("Settings > About credits the Forestry Commission for the map of trees outside woods", () => {
@@ -22769,6 +22775,29 @@ test("a high-value tree's check card says plainly what a check earns, only while
   }
 });
 
+test("the verify line under a tree's visit stamp shows what its check card says a verify pays", () => {
+  const tree = hvTree("950010");
+  const target = "tree:950010";
+  const lineCoins = () => visibleTextOf(app.communityVisitEarnHtml(tree).replace("Verify this to earn ", ""));
+  const cardCoins = () => visibleTextOf(app.communityPointsChipFor("VERIFIED", "near", "", app.communityPayoutKind(target)));
+  try {
+    app.communityWriteLocal({});
+    for (const [entries, coins] of [[{}, "+2"], [{ [target]: { s: "verified", n: 1 } }, "+2"], [{ [target]: { s: "questioned", n: 1 } }, "+1"]]) {
+      setCommunityOverlay(5, entries);
+      assert.equal(lineCoins(), coins);
+      assert.equal(lineCoins(), cardCoins());
+    }
+    // The first-location adventure tree's card promises the adventure figure plus the first check.
+    setCommunityOverlay(5, {});
+    app.localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target }));
+    assert.match(app.communityPointsText("VERIFIED", "near", true, "", "first"), /get 11 coins/);
+    assert.equal(lineCoins(), "+11");
+  } finally {
+    app.localStorage.removeItem("ff-tree-adventure-active-v1");
+    setCommunityOverlay(0, {});
+  }
+});
+
 test("the first-location adventure card carries no high-value sentence, so its +10 is the only points figure", () => {
   try {
     app.communityWriteLocal({});
@@ -26477,11 +26506,10 @@ test("arrival: no fix yet is not arrival, and a fix that then lands on the spot 
   assert.equal(step.fire, false);
 });
 
-test("arrival: a place counts from the Community place radius, a tree from the 10m tree radius", () => {
+test("arrival: a place counts as arrived only within 15m, where it also counts as a visit; a tree from 10m", () => {
   assert.equal(app.arrivalRadiusMetres("tree"), 10);
-  assert.equal(app.arrivalRadiusMetres("place"), app.COMMUNITY_PLACE_NEAR_METRES);
-  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES - 1, "place").here, true);
-  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES + 1, "place").here, false);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), 16, "place").here, false);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), 14, "place").here, true);
 });
 
 test("every pub history fact's portrait is the monarch who reigned in its year", () => {
@@ -26759,7 +26787,7 @@ test("arrival sync: losing the location, or going far from the forest or off the
   } finally { rig.restore(); }
 });
 
-test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walker with directions off never do", () => {
+test("arrival sync: a place arrives at its 15m visit reach; a cow, an event and a walker with directions off never do", () => {
   const rig = arrivalRig();
   try {
     const place = { name: "Church", category: "Church", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
@@ -26767,7 +26795,9 @@ test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walk
     rig.select("landmark", place);
     assert.equal(rig.text(), "");
     rig.walker(northOf(35), 0.0236671, 5);
-    assert.equal(rig.text(), "You've arrived", "35m is inside a place's 40m reach");
+    assert.equal(rig.text(), "", "35m is near enough to check the place, not to have arrived");
+    rig.walker(northOf(13), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived", "13m is inside a place's 15m reach");
     assert.equal(rig.announced(), "You've arrived");
     rig.select("cow", { id: "c", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
     assert.equal(app.state.arrival, null, "a cow never arrives");
@@ -27268,22 +27298,22 @@ test("badges are earned from the score and the local log, and the rest stay lock
   assert.ok(app.communityBadges({ verified: 1, confirmed: 0 }, {}, day(3)).locked.length > 0);
 });
 
-test("place era: a sourced year names the reign it began in, with that reign's portrait", () => {
+test("place era: a sourced year shows the year and names the reign it began in, with that reign's portrait", () => {
   const src = (extra) => ({ basis: "b", source: "https://example.org/s", verifiedOn: "2026-01-01", ...extra });
   const plain = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
   const line = (era) => app.placeEraHistory({ era });
-  assert.deepEqual(plain(line(src({ year: 1933 }))), { line: "From 1933, in George V's reign.", icon: "monarch-george-v" });
-  assert.deepEqual(plain(line(src({ year: 1066 }))), { line: "From 1066, in William I's reign.", icon: "monarch-william-i" });
-  assert.equal(line(src({ year: 1649 })).line, "From 1649, during the Commonwealth, when England had no monarch.");
+  assert.deepEqual(plain(line(src({ year: 1933 }))), { year: "1933", line: "In George V's reign.", icon: "monarch-george-v" });
+  assert.deepEqual(plain(line(src({ year: 1066 }))), { year: "1066", line: "In William I's reign.", icon: "monarch-william-i" });
+  assert.equal(line(src({ year: 1649 })).line, "During the Commonwealth, when England had no monarch.");
   assert.equal(line(src({ year: 1649 })).icon, "monarch-oliver-cromwell");
-  assert.equal(line(src({ year: 1689 })).line, "From 1689, in the reign of William III and Mary II.");
-  assert.deepEqual(plain(line(src({ year: 2022 }))), { line: "From 2022, in Charles III's reign.", icon: "monarch-charles-iii" });
+  assert.equal(line(src({ year: 1689 })).line, "In the reign of William III and Mary II.");
+  assert.deepEqual(plain(line(src({ year: 2022 }))), { year: "2022", line: "In Charles III's reign.", icon: "monarch-charles-iii" });
   assert.equal(line(src({ year: 2021 })).icon, "monarch-elizabeth-ii");
 });
 
 test("place era: before 1066 or ancient shows the history scroll, and no reliable year shows nothing", () => {
-  assert.deepEqual(plain(app.placeEraHistory({ era: { year: 1065, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "From 1065.", icon: "history" });
-  assert.deepEqual(plain(app.placeEraHistory({ era: { ancient: true, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "Ancient site, from before 1066.", icon: "history" });
+  assert.deepEqual(plain(app.placeEraHistory({ era: { year: 1065, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { year: "1065", line: "Before the Norman Conquest.", icon: "history" });
+  assert.deepEqual(plain(app.placeEraHistory({ era: { ancient: true, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { year: "Before 1066", line: "Ancient site.", icon: "history" });
   assert.equal(app.placeEraHistory({ era: { year: null, reason: "r", verifiedOn: "2026-01-01" } }), null);
   assert.equal(app.placeEraHistory({}), null);
   assert.equal(app.placeEraHistory(null), null);
@@ -31865,23 +31895,6 @@ test("arrival celebration: the drawn pin of a place or tree hops off the ground 
       rig.restore();
     }
   }
-});
-
-test("arrival celebration: the visit stamp waits for the pin only while the celebration is running", () => {
-  const rig = arrivalRig();
-  try {
-    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
-    rig.walker(northOf(40), 0.0236671, 5);
-    rig.select("tree", tree);
-    assert.equal(app.arrivalStampDelayMs(tree), 0);
-    rig.walker(northOf(6), 0.0236671, 5);
-    const delay = app.arrivalStampDelayMs(tree);
-    assert.ok(delay > 0 && delay <= app.ARRIVAL_STAMP_DELAY_MS, `got ${delay}`);
-    assert.equal(app.arrivalStampDelayMs({ id: "other" }), 0, "another place is not held back");
-    app.state.selected = null;
-    app.syncArrival();
-    assert.equal(app.arrivalStampDelayMs(tree), 0);
-  } finally { rig.restore(); }
 });
 
 const OUTBOX_PHOTO_PAYLOAD = { photo: { contentType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AAAA" } };

@@ -16,7 +16,7 @@
   const plain = () => {
     html.classList.remove("js", "story-3d", "story-js");
     history.scrollRestoration = "auto";
-    $$(".turn-tabs, .knob, .swap, .pilot, .play").forEach((el) => el.remove());
+    $$(".turn-tabs, .knob, .pilot, .play").forEach((el) => el.remove());
   };
   addEventListener("error", plain);
   const back = $(".story-back");
@@ -65,11 +65,11 @@
   /* near enough to a town to see its streets: a share over 1 lets the edges of the town go past the clear part of the screen */
   const TOWN = [1.6, 1.45];
   /* Where the land is in each still picture, as shares of it: left, top, right and foot, with nothing to point with and then with a mouse,
-     for which the engine keeps more room over the buildings (the app has the same figures, `boxes` in PLACES_MAP_STILLS) */
+     for which the engine keeps more room over the buildings. They are the app's own (`boxes` in PLACES_MAP_STILLS): `npm run sync:counts` writes them */
   const LIES = {
     phone: [[0.2728, 0.1833, 0.7628, 0.7367], [0.2728, 0.1506, 0.7628, 0.7367]],
-    tall: [[0.3299, 0.2774, 0.6857, 0.7038], [0.3299, 0.2478, 0.6857, 0.7038]],
-    wide: [[0.3278, 0.0946, 0.6722, 0.8207], [0.3278, 0.0401, 0.6722, 0.8207]],
+    tall: [[0.3299, 0.2761, 0.6857, 0.7024], [0.3299, 0.2466, 0.6857, 0.7024]],
+    wide: [[0.3286, 0.0943, 0.6714, 0.8158], [0.3286, 0.0401, 0.6714, 0.8158]],
   };
   const STOPS = {
     start: { names: 1 },

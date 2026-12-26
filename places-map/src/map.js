@@ -24,7 +24,7 @@ import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
-import { clear, sides, turned, away } from './beside.js';
+import { grown, sides, turned, away } from './beside.js';
 import { details } from './detail.js';
 import { story } from 'places-map:story';
 import * as stature from './stature.js';
@@ -45,7 +45,7 @@ const REST = 33;
 /* how long after everything has come to rest it still paints while the movement is stopped, in ms */
 const SETTLED = 1500;
 /* With no sign of the reader for this long (ms) the scenery falls asleep: its trains, cows, wind and waves slow to a stop, over DOZE
-   seconds, and nothing is drawn */
+   seconds, and nothing is drawn. Not while a bus is picked and the page is in view: that one is being watched */
 const AWAKE = 120000;
 const DOZE = 0.5;
 /* with no more than this many pixels of it showing, it stands still */
@@ -74,6 +74,8 @@ const SINK = 0.42;
 const RISE = 0.2;
 const RIPPLE = [2.4, 1.9];
 const BESIDE = 26;
+/* a pointer is clearly inside another town this many pixels in from its edge */
+const CLEARLY = 6;
 /* a building goes over the railway in this long */
 const HOP = 0.3;
 /* back to all of it from wherever the reader has gone */
@@ -155,6 +157,9 @@ const LARGE = 6;
    they are there */
 const DETAILED = [5, 6];
 const COME = 0.75;
+/* while the forest rests, so many towns are made ready before they are asked for (phone, wider), this many ms after it has come to rest */
+const READY = [3, 4];
+const SOON = 1500;
 /* and the live trees that a wood has from far off take at least this long to draw in to the size of the town's own */
 const LINGER = 1.3;
 /* a town that a mouse has rested on this long is probably about to be opened, in milliseconds */
@@ -209,7 +214,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let lastSeen = performance.now();
   let life = 1;
   const rouse = () => (lastSeen = performance.now());
-  const asleep = () => performance.now() - lastSeen > AWAKE;
+  const watching = () => !!kit?.buses.picked && document.visibilityState === 'visible';
+  const asleep = () => !watching() && performance.now() - lastSeen > AWAKE;
   /* the clock of the waves, which stands still while the scenery sleeps */
   let beat = 0;
   const changed = () => {
@@ -422,7 +428,22 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* What every 3D view has: the sky, the country beyond, the trains, the names. Null until it is there */
   let kit = null;
   /* London, where the line leaves for it (london.js) */
-  const london = skyline(host.assetBase, changed);
+  const london = skyline(host.assetBase, changed, (lonLat) => place(...lonLat));
+  if (host.london === false) london.show(false, 0, true);
+  /* shown, left out or burst as the page asks */
+  const londons = {
+    show(on) {
+      london.show(on, now, calm());
+      kit?.label.forget();
+      changed();
+    },
+    burst(how = {}) {
+      /* by the forest's own time, which is what it is painted by */
+      london.burst({ ...how, now, calm: calm() });
+      kit?.label.forget();
+      changed();
+    },
+  };
   let kitting = null;
   /* the real trains as the app last said, for when there are trains to steer */
   let real = [];
@@ -462,7 +483,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const fleet = await trains({ W, scene, aniso, night, liftAt, heightOf, turn });
     const buses = busfleet({ scene, W, groups, aniso, night, heightOf });
     const you = youMarker({
-      aniso, calm, font, pr, cam, size, lean, dark: () => host.dark(),
+      aniso, calm, font, pr, cam, size, lean, dark: () => host.dark(), blue: () => host.blue?.(),
       things: (p, t) => [...things().filter((q) => Math.hypot(q.x - p[0], q.z - p[1]) < 48), ...(t ? close1.round(t, p, 4) : [])],
       facing: () => host.facing?.() ?? null,
       /* the pin of the place that is open, on the screen: a painted building has none */
@@ -837,6 +858,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let going = null;
   const CHANGED = new Error('Another town, or none, is gone into');
   const sought = (t) => up === t || going === t || press === t.slug || hover === t.slug;
+  /* for its file: nothing is made of it while something else moves, unless it is the one gone into */
+  const paced = (t, ahead) => async () => {
+    if (ahead) await aside(t);
+    await (sought(t) ? turn.along() : turn(false, () => sought(t)));
+  };
+  /* what is made ahead stands aside while a town is raised, so that all of the time is that one's, until it is the one gone into */
+  const aside = async (t) => {
+    while (up && !sought(t)) {
+      await new Promise((done) => setTimeout(done, 100));
+      await turn(false, () => sought(t));
+    }
+  };
   const hasten = (t) => void (t.own && detail(t, true, true).catch(ignore));
   /* pixels of the page to a map unit where it stands raised */
   const landing1 = (t) => {
@@ -845,9 +878,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
   /* `raised`: it stands by itself, or is about to. `early`: it has only been pressed yet, and all of this is let go again
      if nothing comes of that */
-  async function detail(t, raised = up === t, early = false) {
+  async function detail(t, raised = up === t, early = false, ahead = false) {
     const on = async (whole) => {
-      await (sought(t) ? turn.along(whole, flight ? undefined : 8) : turn(whole));
+      if (ahead) await aside(t);
+      await (sought(t) ? turn.along(whole, flight ? undefined : 8) : turn(whole, () => sought(t)));
       if (early && !sought(t)) throw CHANGED;
     };
     if (early && t.own.painting) return;
@@ -860,7 +894,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     try {
       const [a, b, c, d] = [t.box[0] - 1, t.box[1] - 1, t.box[2] + 1, t.box[3] + 1];
       /* one whose file cannot be had stays as it is painted from far off */
-      if (!(await close1.load(t))) {
+      if (!(await close1.load(t, paced(t, ahead)))) {
         land.wanted = true;
         await under3d();
         await sharpen();
@@ -901,7 +935,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* on the homepage's way to the tagged tree: the view that ends in, whose ground is painted before the camera is there */
   const oncoming = () => (tale.on && !up && !flight && (gliding || bound()) && tale.ahead) || null;
   /* what is going to be seen: on the way to one place that is what is seen from there */
-  const goal = () => (flight?.low && visit ? to : oncoming()?.view || view);
+  const goal = () => ((flight?.low && visit) || inbound() ? to : oncoming()?.view || view);
   /* it turns with the reader, or is about to: what is in view now is not what is in a moment */
   const turning = () => !!visit && !!told && told.heading !== null && !visit.free;
   /* the ground in the clear part of the screen, and a little round it */
@@ -990,7 +1024,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (grain < near.scale * FINER) return drop(fore);
     if (turning()) return;
     /* where frames are slow the last one can still count as a move when this comes: it is looked at again, or it would never be made */
-    if (gliding || next) {
+    if (gliding || next || flight) {
       attended = '';
       return;
     }
@@ -1027,20 +1061,57 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let attended = '';
   let due = 0;
   let finishing = 0;
+  /* While the forest rests, the towns a reader is likeliest to go into are made as they will stand: their file, their houses and trees and
+     the painting of their ground, so that a tap has only the camera to move. Theirs first, then those in the middle of the view. `host.spare`
+     says whether that may be spent on this device and this connection */
+  let readying = 0;
+  let making = false;
+  const spare = () => !!host.spare && looking() && !up && !visit && !opening && !growth && !tale.on && !flight && !grip.busy && !size().plain;
+  function likeliest() {
+    const fix = host.you();
+    const theirs = fix && W.townOf(xy(fix.lon, fix.lat));
+    const off1 = (t) => (t === theirs ? -1 : Math.hypot(t.c[0] - view.x, t.c[1] - view.z));
+    return [...W.towns].sort((a, b) => off1(a) - off1(b));
+  }
+  async function getReady() {
+    readying = 0;
+    if (making || !spare()) return;
+    making = true;
+    try {
+      const order = likeliest();
+      /* the first few as they will stand, then of all the others their houses and trees, which is the longest part of the making */
+      for (const [i, t] of order.entries()) {
+        if (!spare() || !(await host.spare(`towns/${t.slug}.bin`))) break;
+        if (i < READY[phone() ? 0 : 1]) await detail(t, true, false, true);
+        else await close1.load(t, paced(t, true));
+      }
+    } finally {
+      making = false;
+    }
+  }
+  /* on the way into a town that has its streets: what one looks at there is painted as the camera goes */
+  const inbound = () => !!flight && !!up && !visit && !dive.on && !!up.fine && !!up.own?.full;
   function attend(busy) {
-    const early = busy && !!oncoming();
+    if (busy) {
+      clearTimeout(readying);
+      readying = 0;
+    }
+    const early = busy && (!!oncoming() || inbound());
     if ((busy && !turning() && !early) || !looking()) {
       clearTimeout(due);
       due = 0;
     } else if (!due && attended !== eye)
       due = setTimeout(() => {
         due = 0;
-        if (!looking() || grip.busy || flight) return;
+        if (!looking() || grip.busy || (flight && !inbound())) return;
         /* the rest waits until it is there */
         if (early) return void closer().catch(ignore);
         attended = eye;
         finishing++;
-        Promise.allSettled([closer(), enlarge(), arrivals()]).then(() => finishing--);
+        Promise.allSettled([closer(), enlarge(), arrivals()]).then(() => {
+          finishing--;
+          if (!readying && spare()) readying = setTimeout(() => getReady().catch(ignore), SOON);
+        });
       }, busy && !early ? LOOK : PAUSE);
   }
 
@@ -2128,17 +2199,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      large it is (beside.js). Most of them face us, `yaw` being which way we look */
   for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
   /* `dt`: one that is planned on the other side of a line goes over the rails in one hop when it is time, and never rests on them */
-  function stood(m, home, big, yaw, px, dt = 1e3) {
+  function stood(m, home, size, pop, yaw, px, dt = 1e3) {
     const at = [lerp(m.stand[0], m.p[0], home), lerp(m.stand[1], m.p[1], home)];
     const own = m.along && m.rails.near.find((l) => l.n === m.along);
     const turn = own ? turned(own.heading, yaw) : 0;
     const foot = [Math.cos(yaw + turn), -Math.sin(yaw + turn)];
-    const to = (all) => clear(all, at, foot, (m.W * big) / 2, slimOf(px), stature.train(px, far, framed));
+    const to = (all) => grown(all, at, foot, (m.W * size) / 2, pop, S.hoverOne * (m.lift || 1), slimOf(px), stature.train(px, far, framed));
     const over = m.rails.over(at) ? 1 : 0;
     m.over = calm() || m.over === undefined ? over : clamp(m.over + (over ? 1 : -1) * (dt / HOP), 0, 1);
-    if (!m.over || m.over === 1) return { q: to(m.over ? m.rails.far : m.rails.near), turn, foot };
+    if (!m.over || m.over === 1) return { ...to(m.over ? m.rails.far : m.rails.near), turn, foot };
     const [a, b] = [to(m.rails.near), to(m.rails.far)];
-    return { q: [0, 1].map((i) => lerp(a[i], b[i], smooth(0, 1, m.over))), turn, foot };
+    const mix = (k) => [0, 1].map((i) => lerp(a[k][i], b[k][i], smooth(0, 1, m.over)));
+    return { q: mix('q'), rest: mix('rest'), turn, foot };
   }
   /* how big a building is to be */
   function wanted(m, small) {
@@ -2174,7 +2246,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         continue;
       }
       const size1 = own ? kept(m, k) : 1;
-      const goal = tale.star(m, wanted(m, size1), dt);
+      /* Close to in the app it is as large as the houses round it, but for the one that is open or pointed at. The homepage's stops are
+         composed with them large */
+      const usual = stature.landmark(ppu, far, framed, m.life, m.small);
+      const normal = tale.on ? usual : stature.among(ppu, far, framed, m.W, m.k, m.life, m.small);
+      m.lift = m === one || (visit && visit.m === m) ? usual / normal : 1;
+      const goal = tale.star(m, wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       if (up !== m.town) m.out = false;
       else if (!m.out && goal > 1) {
         m.out = true;
@@ -2184,11 +2261,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         }
       }
       /* over the app's map a zoom changes the size at once; only the pointer's own part of it springs */
-      if (dive.clear && m.k) {
-        m.pop *= m.k / k;
-        m.speed *= m.k / k;
+      if (dive.clear && m.scaled) {
+        m.pop *= m.scaled / k;
+        m.speed *= m.scaled / k;
       }
-      m.k = dive.clear ? k : 0;
+      m.scaled = dive.clear ? k : 0;
       /* on the way into the app's map it goes with that, straight to the size it has there or into the ground, and does not bounce */
       const falls = own && !dive.clear && !dive.back && !calm();
       m.from = falls ? (m.from ?? m.pop) : null;
@@ -2213,10 +2290,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(stature.landmark(ppu, far, framed, m.life, m.small), 1, e);
+      m.size = lerp(normal, 1, e);
       const home = Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       /* over the app's map all of them face us on their real places */
-      const { q, turn, foot } = stood(m, home, m.size * Math.max(m.pop, 0), view.yaw, ppu, dt);
+      const { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
+      m.rest = [lerp(rest[0], m.p[0], e), lerp(rest[1], m.p[1], e)];
       m.q[0] = lerp(q[0], m.p[0], e);
       m.q[1] = lerp(q[1], m.p[1], e);
       m.turn = turn * (1 - e);
@@ -2542,7 +2620,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* ms until the next frame is wanted: null when nothing would change, or none of it can be seen */
   function gap() {
-    if (moving() || (!dive.clear && kit?.you.lively && !calm())) return 0;
+    if (moving() || (!dive.clear && (london.lively(now) || (kit?.you.lively && !calm())))) return 0;
     if (covered()) return null;
     if (tilting) return 0;
     const settling =
@@ -2595,13 +2673,33 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      another's, so there the nearest wins */
   const nearest = [...W.marks].sort((a, b) => b.v.Y - a.v.Y);
   /* `room`: with the room that a finger is given round a small one */
+  /* is a point on a building as it lies at rest, neither grown nor on a risen town? */
+  function atRest(m, x, y) {
+    const yy = up ? heightOf(m.town) : 0;
+    const q = m.rest || m.q;
+    const a = pr(q[0], yy, q[1]);
+    const h = a[1] - crown(q, yy, m.H * m.size * (up ? TOWN_POP : 1))[1];
+    return onto(m, x, y, a, (h * m.W) / m.H, h);
+  }
+  /* The building the mouse is on keeps it while the pointer is on it, as it stands now or as it stood at rest. Another takes it
+     only where that one lies at rest and this one does not: so under a still pointer nothing goes to and fro */
   function markAt(x, y, room = true) {
+    const found = markOn(x, y, room);
+    const held = one?.mesh?.visible && W.marks.includes(one) && (!up || one.town === up) ? one : null;
+    if (!held || found === held) return found;
+    const rest = atRest(held, x, y);
+    if (!rest && !markOn(x, y, false, held)) return found;
+    return found && !rest && atRest(found, x, y) ? found : held;
+  }
+  /* what is under a point as things stand now; `only`: whether it is this one */
+  function markOn(x, y, room, only = null) {
     const on = dive.on;
     let best = null;
     let near = 1e9;
-    for (const m of nearest) {
+    for (const m of only ? [only] : nearest) {
       if (!m.mesh?.visible) continue;
-      const H = m.H * m.size * Math.min(m.pop, 1.08);
+      /* one that is asked about by itself counts at all the size it has grown to; the others do not, so that they are not in each other's way */
+      const H = m.H * m.size * (only ? m.pop : Math.min(m.pop, 1.08 * (m.lift || 1)));
       if (H < 0.01 || (on && m.t !== dive.slug) || (up && m.town !== up)) continue;
       const a = pr(m.q[0], heightOf(m.town), m.q[1]);
       const b = crown(m.q, heightOf(m.town), H);
@@ -2690,13 +2788,26 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     return false;
   }
+  /* the town a point is clearly on, as the land lies at rest: there and a little round it */
+  function restTown(x, y) {
+    let town = null;
+    for (const [dx, dy] of [[0, 0], [CLEARLY, 0], [-CLEARLY, 0], [0, CLEARLY], [0, -CLEARLY]]) {
+      shoot(x + dx, y + dy);
+      const { origin: o, direction: d } = ray.ray;
+      const u = -o.y / d.y;
+      const t = u > 0 ? W.townOf([o.x + d.x * u, o.z + d.z * u]) : null;
+      if (!t || (town && t !== town)) return null;
+      town = t;
+    }
+    return town;
+  }
   function townAt(x, y) {
     const name = kit.label.townAt(x, y);
     if (name) return name;
     const m = markAt(x, y);
     if (m) return m.town;
     const own = townBy(hover);
-    if (own && covers(own, x, y)) return own;
+    if (own && covers(own, x, y)) return restTown(x, y) || own;
     const q = treeAt(x, y);
     if (q) return q.t;
     shoot(x, y);
@@ -2805,6 +2916,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const t = W.townOf(p);
       return t ? { act: () => host.onOpen({ kind: 'ground', at: lonLat(...p), slug: t.slug }) } : null;
     }
+    /* London only bursts: nothing is chosen and the view stays */
+    if (london.over(x, y)) return { now: true, act: () => londons.burst() };
     const name = kit.label.townAt(x, y);
     if (name) return { now: true, act: () => choose(name, x, y) };
     if (close()) {
@@ -2838,7 +2951,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const stops = takeOver();
       canvas.setPointerCapture(e.pointerId);
       const first = !grip.size;
-      const how = grip.down(e.pointerId, x, y, { touch, stops, turns: !touch && (e.button === 2 || e.shiftKey) });
+      const how = grip.down(e.pointerId, x, y, { touch, stops, turns: !touch && (e.button === 2 || e.shiftKey), once: london.over(x, y) });
       if (waiting) {
         if (how !== 'again') return carryOn();
         forget();
@@ -2873,7 +2986,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       if (e.pointerType !== 'mouse' || grip.size || opening) return;
       listed = null;
-      if (london.point(x, y, performance.now(), calm())) changed();
+      const onLondon = london.point(x, y, now, calm());
+      if (onLondon) changed();
       /* a building that has just grown keeps hold until the pointer has really moved */
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
@@ -2883,7 +2997,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const pin = up && settledIn() && !!host.pin?.(x, y);
       one = pin || !settledIn() || (visit && !up && !close()) || (!up && !visit && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
       if (one !== before) caught = one ? [x, y] : null;
-      const on = (pin && !visit) || t || one || busUnder(x, y) || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
+      const on = onLondon || (pin && !visit) || t || one || busUnder(x, y) || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
       cursor(on ? 'pointer' : 'grab');
     },
     pointerup(e) {
@@ -3407,6 +3521,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     step,
     release,
     place,
+    londons,
     flat,
     spread,
     /* how the raised town is seen now, whether the camera is on its way or in the reader's hand, and how it is going to be seen */
@@ -3466,6 +3581,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         back: dive.back,
         clear: dive.clear,
         up: up?.slug || null,
+        /* what the mouse is on */
+        over: { town: hover, mark: one?.id || null },
         /* a place is open with the whole forest round it */
         wide: !!visit && !up,
         /* how much of each town is there, how high it stands, and how far apart its houses are at least: as they are painted on it from far off

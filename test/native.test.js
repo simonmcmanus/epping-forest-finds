@@ -1399,6 +1399,14 @@ test("sign-in links reach sign-in on an older Android WebView too, beside open l
   assert.deepEqual(shell.paths, []);
 });
 
+test("the places Siri can head to reach the iPhone app with those it hears by name", async () => {
+  const calls = [];
+  const { Native } = openLinkShell({ platform: "ios", extra: { ForestIntents: { setPlaces: async (sent) => { calls.push(sent); } } } });
+  const places = [{ id: "/find/a-pub/", title: "A pub", subtitle: "Pub" }];
+  await Native.siri.setPlaces({ places, featured: ["/find/a-pub/"] });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ places, featured: ["/find/a-pub/"] }]);
+});
+
 test("the Android app gets none of the iPhone-only features", () => {
   const iPhoneOnly = ["ForestIntents", "ForestAlerts", "ForestWalkRecorder", "ForestShortcuts"];
   const { Native } = openLinkShell({ platform: "android", extra: Object.fromEntries(iPhoneOnly.map((name) => [name, {}])) });
@@ -2172,4 +2180,50 @@ test("Android still shows a just-opened walk's first stop on the widget and lock
 
 test("the iPhone leaves the next stop of a walk its Watch follows to the walk", () => {
   assert.equal(guideFirstStop("ios"), null);
+});
+
+// The same walk with the lock screen's own code, stop 0 its next: what setDestination is given while a stop is navigated to.
+async function lockStops({ followed }) {
+  const app = loadGuideApp();
+  const { context, select } = app;
+  const walk = { id: "crawl", title: "Crawl", stops: [{}, {}] };
+  const told = [];
+  context.localStorage.setItem("ff-nearby-lockscreen-v1", JSON.stringify({ choice: "on", since: null }));
+  if (followed) context.localStorage.setItem("ff-walk-lockscreen-v1", JSON.stringify({ choice: "on", following: { walkId: walk.id, since: Date.now() } }));
+  for (const file of ["walk-lockscreen.js", "nearby-lockscreen.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context, { filename: file });
+  }
+  Object.assign(context, {
+    loadedWalkById: () => walk,
+    walkProgressOf: () => ({ reached: [] }),
+    walkNextStopIndex: () => 0,
+    widgetMember: () => true,
+    widgetActiveWalk: () => ({ id: walk.id, startedAt: Date.now() }),
+    walkLockPlugin: () => ({
+      setDestination: async ({ destination }) => told.push(destination.name),
+      clearDestination: async () => told.push(null),
+    }),
+    nearbyLockList: () => ({}),
+    nearbyLockWatch: () => {},
+    nearbyLockRedraw: () => {},
+  });
+  vm.runInContext("nearbyLockSupported = true; destinationLockReady = true", context);
+  const stop = async (stopIndex, name) => {
+    select({ type: "walk", walkId: walk.id, stopIndex, navTarget: { name, latitude: 51.66 + stopIndex / 1000, longitude: 0.05 } });
+    await vm.runInContext("nearbyLockQueue", context);
+    return { lock: told.at(-1) ?? null, widget: context.guideDestination()?.name ?? null };
+  };
+  return { next: await stop(0, "Foresters Arms"), other: await stop(1, "Lodge") };
+}
+
+test("a stop of a walk that is under way but not on the lock screen is shown there, while the widget keeps the next stop as the walk", async () => {
+  const { next, other } = await lockStops({ followed: false });
+  assert.deepEqual(next, { lock: "Foresters Arms", widget: null });
+  assert.deepEqual(other, { lock: "Lodge", widget: "Lodge" });
+});
+
+test("a walk followed on the lock screen shows its own next stop, and another of its stops takes the card over", async () => {
+  const { next, other } = await lockStops({ followed: true });
+  assert.deepEqual(next, { lock: null, widget: null });
+  assert.deepEqual(other, { lock: "Lodge", widget: "Lodge" });
 });
