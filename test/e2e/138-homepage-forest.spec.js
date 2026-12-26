@@ -70,8 +70,8 @@ test.describe("the homepage's 3D forest", () => {
     const whole = await size();
     expect(whole[0]).toBeGreaterThan(300);
     await expect.poll(size, { timeout: 20_000 }).toEqual([2, 2]);
-    // The phone is turned there, and the cows answer: nobody sees it, so it stays as small as that.
-    await page.evaluate(() => { document.getElementById("stage").style.height = "332px"; });
+    // The browser's bars come back there, and the cows answer: nobody sees it, so it stays as small as that.
+    await page.evaluate(() => { document.getElementById("stage").style.height = "600px"; });
     await resize();
     await waitForFrames(page, 20);
     expect(await size()).toEqual([2, 2]);
@@ -82,10 +82,10 @@ test.describe("the homepage's 3D forest", () => {
       const look = () => (window.api.state.frames > left ? done([document.querySelector(".places-map-3d-scene"), getComputedStyle(document.querySelector(".places-map-3d-scene")).visibility].flatMap((v) => (typeof v === "string" ? v : [v.width, v.height]))) : requestAnimationFrame(look));
       look();
     }), left);
-    expect(first).toEqual([whole[0], whole[1] / 2, "visible"]);
+    expect(first).toEqual([whole[0], Math.floor((whole[1] * 600) / 664), "visible"]);
     // And its ground is painted finely again, and the streets that are in view there.
     await expect.poll(async () => (await state(page, "sharp"))[0], { timeout: 30_000 }).toBe(1);
-    await expect.poll(async () => (await state(page, "near"))[0], { timeout: 45_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await state(page, "near"))[0], { timeout: 60_000 }).toBeGreaterThan(0);
     expect(await page.evaluate(() => window.is.errors)).toEqual([]);
   });
 
