@@ -561,7 +561,7 @@ movement stopped, no coin flies and the number is right at once. It is `aria-hid
 **The visit stamp.** As the map comes to a stop, the app's own visit stamp (“Visits 1”, `js/visit-log.js`) is pressed onto the stop's box with
 the app's movement, drawn in the homepage's own CSS (`.walk-stamp`) in the ink of the box and large enough for its word to be read. The first box of the visit
 says what it is: “Your visit is stamped.” Where a round comes back to its first stop the stamp has 2, as in the app. A tree's box has its coin and no stamp. It adds no time to the walk and
-no height to the card. In the list of all the stops at once (reduced motion, or the movement stopped) each number has the stamp's ring round it.
+no height to the card. The list of all the stops at once (reduced motion, or a walk that is come to with the movement stopped) has no stamps.
 
 **A walk's panel** is the same on the walks card and on Loughton's (`wayOf` in the script,
 `panel` in `story.js`). It has one walk and one stop at a time, from the top down:

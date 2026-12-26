@@ -581,9 +581,6 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .is-stamped .walk-stamp::after { animation: stamp-ripples calc(var(--motion-slow) * 3.2) calc(var(--motion-slow) * 2.3) ease-out; }
 .stop-card .walk-stop .stamp-says { margin-top: 0; font-size: .84rem; font-weight: 700; line-height: 1.2; opacity: 0; }
 .stop-card .is-stamped .stamp-says { opacity: 1; transition: opacity var(--motion-slow) calc(var(--motion-slow) * 3); }
-/* the list of all the stops at once has the stamp's ring round the number of each */
-.story-3d.story-js .story:not(.is-plain) :is(.is-whole, .is-both .walk-out) .walk-list ol li::before { outline: 2px solid var(--walk); outline-offset: 2px; }
-@media screen and (prefers-reduced-motion: reduce) { .story-3d.story-js .story:not(.is-plain) .walk-list ol li::before { outline: 2px solid var(--walk); outline-offset: 2px; } }
 @keyframes stamp-pressed {
   0% { opacity: 0; transform: rotate(-14deg) scale(1.9); filter: blur(3px); }
   38% { opacity: .55; transform: rotate(-10deg) scale(1.35); filter: blur(1px); }
