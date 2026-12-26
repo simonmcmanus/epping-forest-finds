@@ -6204,9 +6204,13 @@ for (const theme of ["light", "dark"]) {
 
     test(`snapshot: Places when the 3D map does not come, ${theme}`, async ({ page, isMobile }) => {
       test.skip(!isMobile, "only a phone's Places has its own sheet; a desktop's is the usual towns map and panel");
+      const lost = page.waitForEvent("requestfailed", (request) => ENGINE.test(request.url()));
       await open(page, "/places/", { engine: "broken" });
+      await lost;
       await noStrip(page);
-      await page.waitForFunction(() => placesMap3d.failed && !document.querySelector(".places-map-still"));
+      await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+      await expect(page.locator(".places-map-still, .map-wait-pill.is-there")).toHaveCount(0);
+      await expect(page.locator("#inspector")).toHaveClass(/minimized/);
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(`places-3d-none${suffix}.png`);
@@ -6219,6 +6223,10 @@ for (const theme of ["light", "dark"]) {
       await page.mouse.move(at[0], at[1] - 8);
       await page.waitForFunction(() => placesMap3d.map.state.names.some(({ slug, shown }) => slug === "loughton" && shown > 0.99) && !placesMap3d.map.state.moving);
       await waitForUiToSettle(page);
+      // A town that is pointed at is drawn again and again, its station's dot with it, and software drawing is too slow for a picture of
+      // that: the last frame is held.
+      await waitForFrames(page, 3);
+      await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
       await expect(page).toHaveScreenshot(`places-3d-forest-pointed${suffix}.png`);
     });
 
@@ -6233,3 +6241,14 @@ for (const theme of ["light", "dark"]) {
     });
   });
 }
+
+test.describe("A 3D map that does not come is no failure of the app", () => {
+  test("the card that says the app did not load is not shown, and the 2D map is there", async ({ page }) => {
+    const lost = page.waitForEvent("requestfailed", (request) => ENGINE.test(request.url()));
+    await open(page, "/places/", { engine: "broken" });
+    await lost;
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
+    await expect(page.locator("#bootFailed")).toBeHidden();
+  });
+});

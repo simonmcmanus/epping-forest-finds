@@ -76,7 +76,8 @@
 // this file, the one script in <head>, so it is listening before any of the others is asked for.
 (function () {
   if (!window.addEventListener) return;
-  var scripts = /\/js\/(?!app-cache-version|data-cache-version)[\w-]+\.js(\?|$)/;
+  // The 3D map (places-map-3d.js) is not one of them: without it the 2D map is the map.
+  var scripts = /\/js\/(?!app-cache-version|data-cache-version|places-map-3d)[\w-]+\.js(\?|$)/;
 
   function show() {
     var card = document.getElementById("bootFailed");
