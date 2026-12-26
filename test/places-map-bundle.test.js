@@ -25,7 +25,7 @@ test("only the homepage's copy of the map can tell the story, so the app carries
     return [...context.api.STORY];
   };
   assert.deepEqual(story(OUTPUT, "PlacesMap3d"), []);
-  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "tag", "point", "herdsAt", "streets"]);
+  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "tag", "point", "streets"]);
 });
 
 test("every picture the 3D Places map loads is served, and none is left over", () => {

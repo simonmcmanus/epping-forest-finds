@@ -70,7 +70,6 @@ export const storyApi = (tale, touched) => ({
     tale.point(slug);
     touched();
   },
-  herdsAt: () => tale.herds(),
   streets: (slugs) => tale.streets(slugs),
 });
 
@@ -241,7 +240,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       waking.done(true);
       waking.done = null;
       /* nothing of the opening waits for its painting, which is larger than that of all the cows */
-      if (!oak) plantOak().catch(host.onError);
+      plant();
     }
     if (!waking.on || calm()) return void (waking = null);
     const was = waking.t;
@@ -270,6 +269,20 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     groups[home.i].add(oak, ring, tag);
     beat = { ring, tag, on: 0, at: null, w: 1 };
     changed();
+  }
+  /* The forest does without it if a picture of it does not come, and asks again when the reader next comes to it */
+  let planted = null;
+  const plant = () => {
+    planted ||= plantOak().catch(() => {
+      planted = null;
+    });
+  };
+  /* Where in the mix of two stops the tagged tree is, and where the walks are: each time the page comes nearer to them, what is still missing is asked for */
+  let comes = [-1, -1];
+  function fetchFor(o) {
+    const at = ['tagged', 'walk'].map((key) => (o ? o.mix.slice(0, 2).findIndex(([v]) => key in v) : -1));
+    [plant, strolls.near].forEach((ask, i) => at[i] >= 0 && at[i] !== comes[i] && ask());
+    comes = at;
   }
   /* how tall most of the trees round it are drawn just now: larger than life from far off, and life-size from near */
   function round() {
@@ -416,6 +429,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     /* the page has moved: `o` is { mix, names } or null for the plain map. Gives the station the followed train comes to */
     look(o) {
       looking = o;
+      fetchFor(o);
       /* over the map a finger scrolls the page and two of them zoom it, as anywhere else on it */
       canvas.style.touchAction = loose() ? 'none' : 'manipulation';
       if (!o) {
@@ -520,8 +534,6 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const mid = on(beat.at);
       return { at: mid, foot: on(new T.Vector3(ox, 0, oy)), wide: Math.abs(on(beat.at.clone().addScaledVector(new T.Vector3(e[0], e[1], e[2]), beat.w))[0] - mid[0]) };
     },
-    /* where the herds are, for choosing one to visit */
-    herds: () => W.herds.filter((h) => !h.going).map((h) => ({ at: h.c, q: h.q, t: h.town.slug, n: h.life.cows.length, real: h.serials.length })),
     point(slug) {
       point(slug);
     },

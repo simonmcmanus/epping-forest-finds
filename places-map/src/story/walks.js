@@ -208,6 +208,24 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     scene.add(o);
     return o;
   }
+  /* The badges, in one picture, which is large: only once the reader comes near to the walks, and again if it did not come */
+  let coming = null;
+  function near() {
+    if (coming) return;
+    coming = new Image();
+    coming.src = `${base}walk-badges.webp`;
+    coming.decode().then(
+      () => {
+        if (dead) return;
+        sheet = coming;
+        if (now) badge();
+        changed();
+      },
+      () => {
+        coming = null;
+      },
+    );
+  }
   function badge() {
     const { id, route: { start } } = now;
     if (!sheet || !start) return;
@@ -227,6 +245,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     it.marks = it.route.pins.map(({ at, n }, i) => ({ at, t: OFF + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0 }));
     now = it;
     reached(id, null, []);
+    near();
     const g = ribbon(now.route);
     for (const o of lines) o.geometry = g;
     u.ink.value.set(colour);
@@ -381,18 +400,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       lines = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(u, under)), { renderOrder: 19 + i, frustumCulled: false }));
       scene.add(...lines);
       document.fonts?.load(FONT).catch(() => {});
-      const img = new Image();
-      img.src = `${base}walk-badges.webp`;
-      img.decode().then(
-        () => {
-          if (dead) return;
-          sheet = img;
-          if (now) badge();
-          changed();
-        },
-        () => {},
-      );
     },
+    near,
     pick(id) {
       if (id === want) return;
       want = id;

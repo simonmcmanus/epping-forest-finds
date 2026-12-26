@@ -9,7 +9,6 @@
    { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height
    { herd: true }  the herd with the most collars
    { walk: i }  that walk on the land, with its badge and pins, fitted, but no nearer than shows what is round it
-   { from: look, into: look }  from one to the other as the stop is read
    each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
 import { TAGGED, YAW } from '../constants.js';
@@ -199,9 +198,6 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       const goes = o.back ? -way : way;
       ride?.({ r, d, way: goes, next: (goes > 0 ? all : [...all].reverse()).find((v) => (v.d - d) * goes > -0.8)?.n });
       return eye(p[0], p[1], { rail: 1, yaw: Array.isArray(o.yaw) ? lerp(o.yaw[0], o.yaw[1], k) : Math.atan2(-(q[0] - s[0]) / l, -(q[1] - s[1]) / l) * 0.75 + (o.yaw || 0) });
-    }
-    if (o.into) {
-      return between(view(o.from, 0, insets), view(o.into, 0, insets), smooth(0.1, 0.7, k));
     }
     if (o.path) {
       const pts = o.path.map((v) => xy(...v));
