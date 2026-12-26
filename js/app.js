@@ -12309,8 +12309,9 @@ async function loadTransportDepartures(place) {
 function keepDeparturesLive(section, place, type, first) {
   let data = first;
   let drawn = "";
+  let failed = false;
   const draw = () => {
-    const html = departuresBoardHtml(data, type, Date.now());
+    const html = departuresBoardHtml(data, type, Date.now(), failed);
     if (html !== drawn) section.innerHTML = drawn = html;
   };
   draw();
@@ -12327,17 +12328,31 @@ function keepDeparturesLive(section, place, type, first) {
     loadedAt: data.fetchedAt,
     alive: () => Boolean(section.isConnected) && state.selected?.item === place,
     load: async () => {
-      if (!navigator.onLine) return;
-      state.transportLookupCache.delete(transportCacheKey(place, type));
-      const next = await fetchTransportDeparturesData(place, type);
-      if (next && !next.error && next.departures) data = next;
+      let answered = false;
+      try {
+        if (!navigator.onLine) return;
+        state.transportLookupCache.delete(transportCacheKey(place, type));
+        const next = await fetchTransportDeparturesData(place, type);
+        answered = Boolean(next && !next.error && next.departures);
+        if (answered) data = next;
+      } finally {
+        failed = !answered;
+      }
     },
   });
 }
 
-function departuresBoardHtml(data, type, now) {
+const DEPARTURES_LOST = "Live times are not available right now.";
+// An answer this old with nothing left on it says nothing (js/transit.js has the same rule).
+const DEPARTURES_STALE_MS = 120000;
+
+function departuresBoardHtml(data, type, now, failed = false) {
   const rows = window.Transit ? window.Transit.boardRows(data.departures, data.fetchedAt ?? now, now, window.TflLiveTrains?.serverNow(data, now)) : data.departures;
-  if (!rows.length) return `<p class="empty departures-empty">No departures in the next few minutes.</p>`;
+  if (!rows.length) {
+    return failed || now - (data.fetchedAt ?? now) > DEPARTURES_STALE_MS
+      ? `<p class="departures-error">${DEPARTURES_LOST}</p>`
+      : `<p class="empty departures-empty">No departures in the next few minutes.</p>`;
+  }
 
   const stopLabel = data.stopName ? `<p class="departures-stop-name">${escapeHtml(data.stopName)}</p>` : "";
   const stopDirection = type === "bus" && data.stopDirection

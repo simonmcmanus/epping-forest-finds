@@ -1399,3 +1399,47 @@ test.describe("Station departures snapshots", () => {
     }
   });
 });
+
+// A bus stop's board (js/app.js keepDeparturesLive): a bus on a route the 3D map follows is a button.
+test.describe("Bus stop departures board", () => {
+  const STOP = "/nearby#place=id:node/281480053";
+  const BOARD = {
+    stopName: "Southend Road",
+    stopDirection: "Debden",
+    departures: [
+      { line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false },
+      { line: "20", lineId: "20", vehicleId: "LX2", direction: "Walthamstow", minutesAway: 9, due: false },
+    ],
+  };
+
+  async function openStop(page) {
+    const board = { answer: BOARD };
+    await page.clock.install({ time: new Date("2026-06-13T11:00:00Z") });
+    await page.route("https://api.github.com/search/issues**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ total_count: 0, items: [] }) }));
+    await page.route("**/.netlify/functions/transport-departures?**", (route) =>
+      route.fulfill(board.answer ? { json: board.answer } : { status: 502, json: { error: "Departures lookup failed" } }));
+    await setup(page, STOP);
+    await expect(page.locator(".departure-go")).toHaveCount(2);
+    return board;
+  }
+
+  async function shoot(page, state, file) {
+    await page.locator("#inspectorBody .departures-section").evaluate((el) => {
+      for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = node.scrollHeight;
+    });
+    await settle(page);
+    await expect(state).toBeInViewport();
+    await expect(page).toHaveScreenshot(file, { fullPage: false });
+  }
+
+  test("snapshot: bus stop page, live times lost", async ({ page }) => {
+    const board = await openStop(page);
+    board.answer = null;
+    await page.clock.fastForward(65000);
+    await page.clock.fastForward(900000);
+    await expect(page.locator(".departures-error")).toHaveText("Live times are not available right now.");
+    await expect(page.locator(".departures-empty")).toHaveCount(0);
+    await shoot(page, page.locator(".departures-error"), "bus-stop-departures-lost.png");
+  });
+});

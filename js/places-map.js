@@ -75,7 +75,8 @@ const placesMap3d = {
   came: null,
   // The panel for a bus, a stop or a train: TfL's last answers, the stops of the buses shown in it, the address it opened on,
   // and whether it is picking a bus or raising a town itself.
-  answers: { bus: undefined, train: undefined }, ways: new Map(), panelHref: "", picking: false, going: false,
+  // `answersLost`: the last thing heard of each feed was that there is no answer.
+  answers: { bus: undefined, train: undefined }, answersLost: { bus: false, train: false }, ways: new Map(), panelHref: "", picking: false, going: false,
   // The still picture of the forest, or of one town (`slug`), while it stands in for the 3D one: { el, of, slug, kind, src, going, and
   // where it is }. `up`: until when it is on its way up, on the clock of performance.now().
   still: null,
@@ -1312,11 +1313,16 @@ function placesMapTrainHeard(event) { window.Transit?.open({ kind: "train", id: 
 
 // --- The panel for a bus, a stop or a train (js/transit.js) -----------------------------------------------------------
 // What TfL last answered. Undefined while the first answer is awaited, null when there has never been one: a later answer
-// that fails leaves the last one, whose times go on counting down until they are too old to say.
+// that fails leaves the last one, whose times go on counting down until they are too old to say, and is marked as lost.
 function placesMapHeard(kind, arrivals) {
   const s = placesMap3d;
-  if (Array.isArray(arrivals)) s.answers[kind] = arrivals;
-  else if (arrivals === null) s.answers[kind] = s.answers[kind] || null;
+  if (Array.isArray(arrivals)) {
+    s.answers[kind] = arrivals;
+    s.answersLost[kind] = false;
+  } else if (arrivals === null) {
+    s.answers[kind] = s.answers[kind] || null;
+    s.answersLost[kind] = true;
+  } else if (s.answers[kind] === null) s.answers[kind] = undefined;
   window.Transit?.draw();
 }
 function placesMapPick(view) {
@@ -1365,11 +1371,13 @@ function placesMapPanel() {
   const s = placesMap3d;
   window.Transit?.use({
     arrivals: (kind) => s.answers[kind],
+    lost: (kind) => s.answersLost[kind],
     route: placesMapBusStops,
     go: placesMapToStop,
     pick: placesMapPick,
     changed: () => {
-      if (window.Transit.isOpen()) s.panelHref = window.location.href;
+      const open = window.Transit.isOpen();
+      if (open) s.panelHref = window.location.href;
       else s.ways.clear();
       placesMapLive();
     },

@@ -8139,3 +8139,69 @@ test.describe("A group of pins opened from inside another on a town", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// The panel for a bus, a stop or a train (js/transit.js), over the drawn-nothing engine: the app's side of it is the whole of what
+// is looked at here. The engine tells of a tapped bus with the same event.
+test.describe("The panel for a bus or a stop", () => {
+  const STOP = { kind: "stop", stop: "150042005010", name: "Colebrook Lane" };
+  // `answer` is what TfL says each time it is asked: arrivals, "fail" or "never".
+  async function openPanels(page, { answer, clock = false, path = "/places/" }) {
+    const tfl = { answer };
+    if (clock) await page.clock.install();
+    await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+    await page.route("https://api.tfl.gov.uk/**", (route) => {
+      if (tfl.answer === "never") return undefined;
+      const headers = { "access-control-allow-origin": "*" };
+      if (tfl.answer === "fail") return route.fulfill({ status: 500, headers, body: "" });
+      return route.fulfill({ headers, json: tfl.answer() });
+    });
+    await open(page, path);
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+    return tfl;
+  }
+  const buses = () => tflArrivals("LX1", "20", BUS_20, { destinationName: "Debden" });
+  const tapped = (page) => page.evaluate(() => document.dispatchEvent(new CustomEvent("places-bus-pick", { detail: { line: "20", id: "LX1", way: 0 } })));
+  const openStop = (page) => page.evaluate((stop) => window.Transit.open(stop), STOP);
+  const panel = (page) => page.locator(".transit-screen");
+  const unavailable = "Live times are not available right now.";
+  // The stop rows of a bus lead somewhere where the map knows the stop: the engine's part, stood in for.
+  const stopsOnLand = (page) => page.evaluate((stops) => {
+    placesMap3d.map.busStops = () => stops.map(([stop, name]) => ({ stop, name, town: "loughton", at: [1, 1] }));
+    placesMap3d.map.toStop = () => Boolean(placesMap3d.mode === "forest");
+  }, BUS_20);
+
+  async function shot(page, name) {
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot(name);
+  }
+
+  for (const [what, show] of [["a bus", tapped], ["a bus stop", openStop]]) {
+    test(`the panel for ${what} says live times are not available once TfL has been lost for two minutes @desktop`, async ({ page }) => {
+      const tfl = await openPanels(page, { answer: buses, clock: true });
+      await show(page);
+      await expect(panel(page).locator(".departure-item").first()).toBeVisible();
+      tfl.answer = "fail";
+      await page.clock.fastForward(65000);
+      await page.clock.fastForward(600000);
+      await expect(panel(page)).toContainText(unavailable);
+      await expect(panel(page)).not.toContainText(/no longer listed|No buses due/);
+    });
+  }
+
+  test("a tab that comes back after some minutes does not say the bus has gone while it asks again @desktop", async ({ page }) => {
+    await page.addInitScript(() => {
+      let visibility = "visible";
+      Object.defineProperty(document, "visibilityState", { get: () => visibility, configurable: true });
+      window.__setVisibility = (next) => { visibility = next; document.dispatchEvent(new Event("visibilitychange")); };
+    });
+    const tfl = await openPanels(page, { answer: buses, clock: true });
+    await tapped(page);
+    await expect(panel(page).locator(".departure-item").first()).toBeVisible();
+    await page.evaluate(() => window.__setVisibility("hidden"));
+    tfl.answer = "never";
+    await page.clock.fastForward(600000);
+    await page.evaluate(() => window.__setVisibility("visible"));
+    await expect(panel(page)).toContainText(unavailable);
+    await expect(panel(page)).not.toContainText("no longer listed");
+  });
+});

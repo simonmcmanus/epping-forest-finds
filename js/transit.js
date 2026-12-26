@@ -36,6 +36,13 @@
     }).sort((a, b) => a.seconds - b.seconds);
   }
 
+  // Every prediction of an answer is older than the stale rule: it says nothing any more.
+  function tooOld(arrivals, now) {
+    if (!Array.isArray(arrivals) || !arrivals.length) return false;
+    const at = serverNow(arrivals, now);
+    return !arrivals.some((item) => !((at - Date.parse(item && item.timestamp)) / 1000 > STALE_S));
+  }
+
   // `state` says why there may be no rows: "loading" while the first answer is awaited, "unavailable" when there is none.
   const answered = (arrivals) => (arrivals === undefined ? "loading" : arrivals === null ? "unavailable" : "live");
 
@@ -180,12 +187,21 @@
   const item = (inside, { go = null, passed = false } = {}) =>
     `<li class="departure-item${go === null ? "" : " has-go"}${passed ? " is-passed" : ""}">${go === null ? inside : `<button class="departure-go" type="button" data-row="${go}">${inside}<span class="town-row-chevron" aria-hidden="true">›</span></button>`}</li>`;
 
+  const LOADING = "Loading live times…";
+  const LOST = "Live times are not available right now.";
+  // What a view says in place of its times, or "" where it has them.
+  function without(kind, view) {
+    if (view.rows.length && (kind !== "bus" || view.listed)) return "";
+    if (view.state === "loading") return LOADING;
+    if (view.state === "unavailable") return LOST;
+    return NONE[kind];
+  }
+
   function bodyHtml(kind, view) {
-    if (!view.rows.length || (kind === "bus" && !view.listed)) {
-      if (view.state === "loading") return `<p class="departures-loading">Loading live times…</p>`;
-      if (view.state === "unavailable") return `<p class="departures-error">Live times are not available right now.</p>`;
-      if (!view.rows.length) return `<p class="departures-empty">${NONE[kind]}</p>`;
-    }
+    const said = without(kind, view);
+    if (said === LOADING) return `<p class="departures-loading">${LOADING}</p>`;
+    if (said === LOST) return `<p class="departures-error">${LOST}</p>`;
+    if (!view.rows.length) return `<p class="departures-empty">${said}</p>`;
     const gone = kind === "bus" && !view.listed ? `<p class="departures-empty">${NONE.bus}</p>` : "";
     const rows = view.rows.map((row, i) => {
       if (kind === "stop") {
@@ -201,9 +217,14 @@
 
   function viewOf(what) {
     const now = Date.now();
-    if (what.kind === "train") return trainView(host.arrivals("train"), what, now);
-    if (what.kind === "stop") return stopView(host.arrivals("bus"), what, now);
-    return busView(host.arrivals("bus"), what, host.route(what), now);
+    const kind = what.kind === "train" ? "train" : "bus";
+    const arrivals = host.arrivals(kind);
+    const view = what.kind === "train" ? trainView(arrivals, what, now)
+      : what.kind === "stop" ? stopView(arrivals, what, now)
+        : busView(arrivals, what, host.route(what), now);
+    // A feed that has failed, or an answer too old to go by, is not one with nothing in it.
+    if (host.lost?.(kind) || tooOld(arrivals, now)) view.state = "unavailable";
+    return view;
   }
 
   let shown = null;
@@ -260,7 +281,6 @@
     draw();
     scroller.scrollTop = 0;
   }
-
   // Shows a bus, a stop or a train. `from`: it was reached from the panel, which leads back there.
   function open(what, { from = false } = {}) {
     if (!host) return;
