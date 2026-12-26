@@ -16,8 +16,8 @@ let world;
 const forest = () => (world ||= engine("world.js").then(({ buildWorld }) => buildWorld()));
 
 const { checkpoints } = JSON.parse(fs.readFileSync(path.join(ROOT, "data/walk-checkpoints.json"), "utf8"));
-// The walks as the page hands them over: the two that it turns through by itself, the others, and one that is nowhere near the land.
-const FEATURED = ["turpins-trail", "loughton-pub-trail"];
+// The walks as the page hands them over: those that it turns through by itself, the others, and one that is nowhere near the land.
+const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 function handed() {
   const lead = FEATURED.map((id) => real.find((walk) => walk.id === id));
   const list = [...lead, ...real.filter((walk) => !lead.includes(walk))].map((walk) => {
@@ -99,10 +99,11 @@ async function strolling(t, screen, late = false) {
   const [size, phone] = [() => ({ w, h }), () => w < 800];
   document.createElement = lettered;
   const told = [];
+  const ways = [];
   const there = lens(screen);
   const rest = {};
   const settled = (id) => (rest[id] ||= { on(x, y) { there.aim(seen(look(id))); return there.pr(x, 0.03, y); }, room: clear });
-  const strolls = walks({ W, scene, base: "/", night: { value: 0 }, changed() {}, cam, size, phone, settled, reached: (...a) => told.push(a) });
+  const strolls = walks({ W, scene, base: "/", night: { value: 0 }, changed() {}, cam, size, phone, settled, reached: (...a) => told.push(a), comes: (...a) => ways.push(a) });
   const view = stops({
     W, size, phone, cam, fit, tilt: () => 0.9, insets: () => insets, within: (_, work) => work(), walk: strolls.route, arrived: () => 1,
     everything: () => W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])),
@@ -147,7 +148,7 @@ async function strolling(t, screen, late = false) {
   };
   /* the landmarks that are drawn larger at a walk */
   const lifted = (i) => view.aim({}, [[look(i), 0, insets], [look(i), 0, insets], 0]).raised;
-  return { W, list, told, clear, pr, look, seen, lifted, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
+  return { W, list, told, ways, clear, pr, look, seen, lifted, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
 }
 // the stops of a walk, with one that it comes back to only once
 const placesOf = ({ stops }) => stops.filter(([lon, lat], i) => stops.findIndex((o) => o[0] === lon && o[1] === lat) === i);
@@ -210,7 +211,7 @@ test("a walk draws itself from its start to its end, and each stop's pin comes u
   assert.equal(drawn().marks.length, placesOf(list[1]).length + 1);
 });
 
-test("a walk is all there and told to its end once the movement is stopped, nothing of it moves after that, and it does not begin again by itself", async (t) => {
+test("a walk that is stopped on its way stays where it is and goes on from there, and one that is come to with the movement stopped is all there, and does not begin again by itself", async (t) => {
   const { list, told, stroll, after, drawn, go } = await strolling(t, SCREENS[0]);
   const names = ({ stops }) => stops.map(([lon, lat]) => stops.findIndex((o) => o[0] === lon && o[1] === lat));
   const rests = (what, i) => {
@@ -229,8 +230,13 @@ test("a walk is all there and told to its end once the movement is stopped, noth
   after(3.5);
   const part = drawn().marks.length;
   assert.ok(part > 1 && part < list[0].stops.length + 1, "it is stopped half way");
-  assert.equal(after(0.05, false, true), false, "in one frame, and there may be no other");
-  rests("stopped on its way", 0);
+  after(3, false, true);
+  const [stands, count] = [drawn(), told.length];
+  assert.equal(after(5, false, true), false, "it has come to rest");
+  assert.deepEqual([drawn(), told.length], [stands, count], "the line and the page stay at the stop that is being read");
+  assert.ok(stands.marks.length < list[0].stops.length + 1);
+  after(TOLD);
+  rests("told to its end once it goes on", 0);
   go(1);
   stroll(1);
   assert.equal(after(0.05, false, true), false);
@@ -423,16 +429,20 @@ test("at the walks card the line waits at each stop that has something to tell u
     }
     return { secs, calls, frames, stops: calls.slice(1, -1), all: calls.at(-1) };
   };
+  const words = (...all) => all.join(" ").split(/\s+/).length;
   for (const i of [0, 1, 2]) {
     const [read, quick] = [played(i, { reads: true }), played(i)];
     const { name, stops } = list[i];
     for (const it of [read, quick]) assert.ok(Math.abs(it.secs - it.all) < 0.15, `${name}: the page is told ${it.secs} seconds, and it takes ${it.all}`);
     read.stops.slice(1).forEach((at, n) => {
       const [here, as] = [at - read.stops[n], quick.stops[n + 1] - quick.stops[n]];
-      if (!stops[n][3]?.tells) return assert.ok(Math.abs(here - as) < 0.1, `${name}: it is ${here} seconds from stop ${n + 1}, which has nothing to tell, and was ${as}`);
-      assert.ok(here > 3.6 && Math.abs(here - as - 3.45) < 0.2, `${name}: it goes on from stop ${n + 1} to the next in ${here} seconds, and with nothing to read in ${as}`);
-      const waits = read.frames.slice(Math.round((read.stops[n] + 0.3) * 50), Math.round((read.stops[n] + 3.5) * 50));
+      const tells = stops[n][3]?.tells;
+      /* 0.28 seconds for each word and never less than three, or a moment for a name by itself */
+      const reads = tells ? Math.max(3, 0.28 * words(stops[n][2], tells)) : 1.8;
+      assert.ok(here > reads && Math.abs(here - as - reads + 0.15) < 0.2, `${name}: it goes on from stop ${n + 1} to the next in ${here} seconds, and with nothing to read in ${as}`);
+      const waits = read.frames.slice(Math.round((read.stops[n] + 0.3) * 50), Math.round((read.stops[n] + reads - 0.1) * 50));
       assert.ok(waits.at(-1).far - waits[0].far < 0.02, `${name}: the line goes on while the reader reads`);
+      if (!tells) return;
       const big = waits.slice(50).map(({ sizes }) => sizes[`pin ${n + 1}`]);
       assert.ok(Math.max(...big) > Math.min(...big) * 1.06 && Math.max(...big) < Math.min(...big) * 1.15, `${name}: its pin is from ${Math.min(...big)} to ${Math.max(...big)} large`);
     });
@@ -539,6 +549,25 @@ test("the page is told of each tree that pays a coin as the line comes to it, in
   assert.ok(when[4] - when[3] > 2.5 && when[5] - when[4] > 2.5);
 });
 
+test("the page is told how far the line is between a walk's stops and trees, so that its own line fills as that goes on", async (t) => {
+  const { list, told, ways, stroll, after, go } = await strolling(t, SCREENS[0]);
+  for (const [i, last] of [[0, 5], [1, 4], [2, 10]]) {
+    ways.length = told.length = 0;
+    go(i);
+    const secs = stroll(i, { reads: true });
+    let marks = -1;
+    for (let at = 0; at < secs + 0.5; at += 0.05) {
+      after(0.05);
+      for (; told.length; told.shift()) if (told[0][0] === i && told[0][2].length + told[0][3].length > marks + 1) marks++;
+      const [id, far] = ways.at(-1) || [i, 0];
+      if (id === i && marks > 0) assert.ok(far > marks - 0.1 && far < marks + 1, `${list[i].name}: the line is at ${far} and mark ${marks} has been told`);
+    }
+    const mine = ways.filter(([id]) => id === i).map(([, far]) => far);
+    assert.deepEqual(mine, [...mine].sort((a, b) => a - b), "it never goes back");
+    assert.ok(mine.length > 20 && mine.at(-1) === last, `${list[i].name}: ${mine.at(-1)}`);
+  }
+});
+
 test("the walk from Loughton sets out from Lopping Hall, whose painting stands clear of the badge, the pins and every name", async (t) => {
   for (const screen of SCREENS) {
     const { W, list, clear, pr, lifted, stroll, after, drawn, go } = await strolling(t, screen);
@@ -562,11 +591,11 @@ test("the walk from Loughton sets out from Lopping Hall, whose painting stands c
 
 test("a round has one pin and one name at the station that it begins and ends at", async (t) => {
   const { list, stroll, after, drawn, go } = await strolling(t, SCREENS[0]);
-  go(1);
-  stroll(1);
+  go(2);
+  stroll(2);
   after(TOLD);
   const { marks, names } = drawn();
-  assert.equal(list[1].stops.filter((s) => s[2] === "Loughton station").length, 2);
+  assert.equal(list[2].stops.filter((s) => s[2] === "Loughton station").length, 2);
   assert.equal(marks.length, 1 + 6, "the badge, the station and the five pubs");
   assert.ok(names["Loughton pub trail"]);
 });

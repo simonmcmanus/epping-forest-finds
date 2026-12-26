@@ -6,14 +6,13 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
- *   walks.json  each walk's name, length, start, route (to within 3 m), stops and badge, the featured walks first. A stop is
+ *   walks.json  the walks that the page tells of or that the forest draws: name, length, start, route (to within 3 m), stops and badge, in the order of STORY_WALKS. A stop is
  *               [lon, lat, name] and, where there is more to it, { pub: true } or { tells: "one line about it" }, and `trees` are
  *               the veteran trees by the way that pay a coin, [lon, lat, kind, tag number], where the walk passes them
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
  *   cow-routes.json  the walk to each of the pastures that the forest shows, from the nearest public place that is easily named: { from, line }
- * The walks card itself is written into index.html too: the featured walks on tiles, their stops, and a row of the others.
- * So is the walk that Loughton's card goes on to.
+ * The panel of each walk that the page puts forward is written into index.html too: three on the walks card, and the one that Loughton's card goes on to.
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
  *
  * Usage:
@@ -32,7 +31,7 @@ const { notableTrees, townForPoint } = require("../js/towns.js");
 /* the app's own rule for what pays a coin on a walk */
 const { checkpointEarnsCoin } = require("../js/walks.js");
 const { loadNetwork, routeWalk } = require("./compute-walk-routes.js");
-/* The one line that the walks card has for a stop, beside the fact in the walks' data that it was written from. A short fact without one is its own line.
+/* The one line that a walk's panel has for a stop, beside the fact in the walks' data that it was written from. A short fact without one is its own line.
    One that has changed since has none until its line is written anew (test/home-story.test.js names it) */
 const LINES = new Map(require("./home-walk-lines.json").map(({ fact, line }) => [fact, line]));
 const LINE_LENGTH = 80;
@@ -49,15 +48,19 @@ const AGES = [["under100", 0], ["from100", 100], ["from150", 150], ["over200", 2
 const TAG = "6664";
 // In degrees of latitude: about 2.8 m, so that with the rounding to five places a line is never 3 m from its route.
 const ROUTE_TOLERANCE = 0.000025;
-// The walks the story puts forward, in the order the owner named them, each with the question that the card asks while it plays. They lead
-// walks.json and are the tiles of the walks card.
-const ASKS = { "turpins-trail": "More history? Why not try Turpin's trail?", "loughton-pub-trail": "Or how about a scenic pub crawl?" };
-const FEATURED = Object.keys(ASKS);
-// The walk that sets out from Loughton's card, and what suggests it there.
+// The walks the story puts forward, in the order the owner named them, each with the question that its panel asks and what is said to that.
+const ASKS = {
+  "turpins-trail": ["More history?", "Why not try Turpin's trail?"],
+  "royal-hunting-forest": ["Feeling royal?", "Let's see the lodge built for Henry VIII."],
+  "loughton-pub-trail": ["Fancy a pint?", "Let's go for a scenic pub crawl."],
+  "save-the-forest": ["How about a walk?", "Let's explore the history of the forest."],
+};
+// The one that sets out from Loughton's card, and those of the walks card.
 const FROM_LOUGHTON = "save-the-forest";
-const SUGGESTS = "See some history: try the lopping walk";
-// So many of a walk's trees at most are seen in a list. Of more there is the number to be seen, and the list for a screen reader.
-const TREES_SEEN = 6;
+const FEATURED = Object.keys(ASKS).filter((id) => id !== FROM_LOUGHTON);
+// And the one that only the forest has: its camera goes along that over the veteran trees.
+const TRAIL = "pollard-trees-trail";
+const STORY_WALKS = [...FEATURED, FROM_LOUGHTON, TRAIL];
 /*
  * The ways to the cows: from where, and to which pasture. `to` is on the open ground where the forest has its herd (places-map/src/meadows.js), and
  * the page's 3D goes the last piece from the path to the cow. A pasture that has none is named by test/home-story.test.js.
@@ -66,25 +69,8 @@ const COW_ROUTES = [
   { from: "Loughton station", at: [0.0555, 51.6413], to: [0.0757, 51.6398] },
   { from: "Upshire", at: [0.0468, 51.6905], to: [0.0641, 51.6931] },
 ];
-/*
- * The cell of each walk's badge in assets/home/story/walk-badges.webp, 11 to a row. By id, so that a new walk or a new
- * order can never move another walk's badge; a walk with no badge of its own wears FALLBACK_BADGE.
- */
-const BADGE_CELLS = Object.fromEntries([
-  "save-the-forest", "royal-hunting-forest", "turpins-trail", "haunted-forest", "boudica-and-the-hillforts", "forest-at-war",
-  "loughton-pub-crawl", "epping-pub-crawl", "buckhurst-hill-pub-crawl", "chingford-pub-crawl", "loughton-pub-trail",
-  "pollard-trees-trail", "lodge-and-connaught-water", "forest-edge-ponds", "chingford-cafe-stroll", "turpin-in-the-suburbs",
-  "wanstead-flats-at-war", "golden-hill-trail", "warlies-park-trail", "chestnut-trail", "gifford-wood-trail", "holly-trail",
-  "hornbeam-trail", "lime-trail", "oak-trail", "rowan-trail", "willow-trail", "nazeing-country-walk", "roydon-country-walk",
-  "sheering-country-walk", "moreton-magdalen-laver-country-walk", "ongar-to-moreton-country-walk",
-  "discovering-britain-chingford-plain-walk", "green-link-walk-section-1", "trxo-epping-forest-from-chingford",
-  "epping-forest-big-walk", "big-walk-section-1", "big-walk-section-2", "big-walk-section-3", "big-walk-section-4",
-  "big-walk-section-5", "london-loop-section-19", "london-loop-section-20", "epping-theydon-country-walk",
-  "theydon-bois-country-walk", "chigwell-country-walk", "abridge-country-walk", "lambourne-country-walk",
-  "waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows", "lee-valley-wild-fowl-walk", "brambly-hedge-trail",
-  "greensted-country-walk", "essex-way-epping-start", "forest-way", "beech-trail-legacy",
-].map((id, cell) => [id, cell]));
-const FALLBACK_BADGE = 24;
+/* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
+const BADGE_CELLS = Object.fromEntries(["save-the-forest", "royal-hunting-forest", "turpins-trail", "haunted-forest", "loughton-pub-trail", "pollard-trees-trail"].map((id, cell) => [id, cell]));
 
 const read = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 
@@ -240,15 +226,16 @@ function coinTrees(root) {
     .map(({ lon, lat, feature }) => [Number(lon.toFixed(5)), Number(lat.toFixed(5)), kind(feature.name), feature.recordNumber]);
 }
 
+const allWalks = (root) => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => read(root, file).walks);
+
 function buildWalks(root) {
   const { walkRoutePieces } = require("../js/walks.js");
-  const all = ["data/walks.json", "data/walks-trails.json"].flatMap((file) => read(root, file).walks);
-  const featured = FEATURED.map((id) => {
+  const all = allWalks(root);
+  const walks = STORY_WALKS.map((id) => {
     const walk = all.find((w) => w.id === id);
-    if (!walk) throw new Error(`The homepage features the walk "${id}", which is not in the walks data`);
+    if (!walk) throw new Error(`The homepage tells of the walk "${id}", which is not in the walks data`);
     return walk;
   });
-  const walks = [...featured, ...all.filter((w) => !FEATURED.includes(w.id))];
   const five = (n) => Number(n.toFixed(5));
   const isPub = pubFinder(root);
   const treesOf = coinTrees(root);
@@ -268,7 +255,7 @@ function buildWalks(root) {
       from: walk.start.name,
       at: [walk.start.lon, walk.start.lat],
       line: simplify(line).map(([lon, lat]) => [five(lon), five(lat)]),
-      badge: BADGE_CELLS[walk.id] ?? FALLBACK_BADGE,
+      badge: BADGE_CELLS[walk.id],
       // One stop is only the start, which `at` has already.
       ...(walk.stops?.length > 1 ? { stops: walk.stops.map((s) => [five(s.lon), five(s.lat), s.name, ...more(walk, s)]) } : {}),
       ...(trees.length ? { trees } : {}),
@@ -289,7 +276,7 @@ function buildCowRoutes(root) {
 /* ---------- the figures in the page ---------- */
 const escapeHtml = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-function figures(root, data, towns, walks) {
+function figures(root, data, towns) {
   const inventory = buildInventory(root);
   const sub = Object.fromEntries(inventory.groups.flatMap((g) => g.subfilters.map((s) => [s.key, s.count])));
   const group = Object.fromEntries(inventory.groups.map((g) => [g.key, g.count]));
@@ -299,7 +286,7 @@ function figures(root, data, towns, walks) {
     ...Object.fromEntries(Object.entries(sub).map(([k, v]) => [`key-${k}`, v])),
     ...Object.fromEntries(Object.entries(group).map(([k, v]) => [`group-${k}`, v])),
     towns: townList.length,
-    walks: walks.length,
+    walks: allWalks(root).length,
     ...Object.fromEntries(Object.entries(data.counts).map(([k, v]) => [`tree-${k}`, v])),
   };
   for (const slug of ["woodford", "loughton"]) {
@@ -343,84 +330,95 @@ function walkColours() {
 }
 
 /** A walk's badge, by its cell in the sheet of them. */
-const badge = (w) => `<i class="walk-badge" style="--col:${w.badge % 11};--row:${Math.floor(w.badge / 11)}"></i>`;
+const badge = (w) => `<i class="walk-badge" style="--col:${w.badge}"></i>`;
 
-/** A stop in the list: its name, and its line for a screen reader and on paper. story.js makes those of the other walks in the same way. */
+/** A stop in the list: its name, and what there is to tell of it. */
 const stopItem = ([, , name, { pub, tells } = {}]) => `<li${pub ? ' class="pub"' : ""}><span class="stop-name">${escapeHtml(name)}</span>${tells ? `<span class="tells">. ${escapeHtml(tells)}</span>` : ""}</li>`;
 
 /** What a walk earns: a coin for each of its trees that is checked, in signs and, for a screen reader, in words. */
 const pays = ({ trees = [] }) => (trees.length ? ` <span class="pays"><img src="${DIR}/coin-front.webp" width="20" height="20" loading="lazy" alt=""><b aria-hidden="true">+${trees.length}</b><span class="visually-hidden">${trees.length === 1 ? "1 coin" : `${trees.length} coins`} to win</span></span>` : "");
 
-/** The trees that pay, under a walk's stops. story.js tells of each as the walk comes to it, and makes the lists of the other walks in the same way. */
-function treeList({ trees = [] }) {
+/**
+ * How far along its line each stop and each tree of a walk is, in degrees of latitude: the nearest place there that is not before the one that came
+ * before it, as the forest has it (`laid`, places-map/src/story/walk-lines.js). A round comes to its first stop again at its end.
+ */
+function placesAlong({ line, stops, trees = [] }) {
+  const k = Math.cos((51.65 * Math.PI) / 180);
+  let sum = 0;
+  const legs = line.slice(1).map(([lon, lat], i) => {
+    const [x, y] = line[i];
+    const [dx, dy] = [(lon - x) * k, lat - y];
+    const leg = { x, y, dx, dy, long: Math.hypot(dx, dy), from: sum };
+    sum += leg.long;
+    return leg;
+  }).filter(({ long }) => long);
+  const along = (points) => {
+    let past = 0;
+    return points.map(([lon, lat], i) => {
+      let [least, at] = [Infinity, past];
+      for (const { x, y, dx, dy, long, from } of legs) {
+        if (from + long < past) continue;
+        const t = Math.min(1, Math.max(0, (past - from) / long, ((lon - x) * k * dx + (lat - y) * dy) / long ** 2));
+        const far = Math.hypot((lon - x) * k - dx * t, lat - y - dy * t);
+        const again = i && i === points.length - 1 && points[0].slice(0, 2).join() === [lon, lat].join();
+        if (far < least - 1e-9 || (again && far < least + 1e-9)) [least, at] = [far, from + t * long];
+      }
+      return (past = at);
+    });
+  };
+  return { stops: along(stops), trees: along(trees) };
+}
+
+/** The trees that pay, after a walk's stops, each with how many of those the walk has come to by then (`data-after`). */
+function treeList(w) {
+  const { trees = [] } = w;
   if (!trees.length) return [];
   const [these, each] = trees.length === 1 ? ["this tree", "it"] : ["these trees", "each"];
-  const many = trees.length > TREES_SEEN;
+  const at = placesAlong(w);
+  const after = at.trees.map((d) => at.stops.filter((to) => to <= d).length);
   return [
-    `    <p class="trees-say">${many ? `${trees.length} trees by the way have a coin for you.` : `Check ${these} by the way and win a coin for ${each}:`}</p>`,
-    `    <ul class="coin-trees${many ? " visually-hidden" : ""}">${trees.map(([, , kind, tag]) => `<li>${escapeHtml(kind)}, tag ${tag}</li>`).join(" ")}</ul>`,
+    `      <p class="trees-say">Check ${these} by the way and win a coin for ${each}:</p>`,
+    `      <ul class="coin-trees">${trees.map(([, , kind, tag], i) => `<li data-after="${after[i]}">${escapeHtml(kind)}, tag ${tag}</li>`).join(" ")}</ul>`,
   ];
 }
 
 const lengthOf = (w) => `${w.km.toFixed(1)} km`;
 // One that ends where it begins has that stop once, as it has one pin on the map.
 const isRound = (w) => w.stops.length > 2 && w.stops[0].join() === w.stops.at(-1).join();
-/** A walk told in the page: what leads its stops, the stops, the line of the stop or tree that it has come to, and its trees. */
-const wayOf = (w, colour, head, on = "") => [
-  `  <div class="walk-way${on}" data-way="${escapeHtml(w.id)}" style="--walk:${colour}">`,
-  ...head.map((line) => `    ${line}`),
-  `    <ol aria-labelledby="way-${escapeHtml(w.id)}">${w.stops.slice(0, isRound(w) ? -1 : undefined).map(stopItem).join(" ")}</ol>`,
-  // where story.js puts what there is to tell of what the walk has come to
-  ...(w.trees || w.stops.some((s) => s[3]?.tells) ? ['    <p class="told" aria-hidden="true"></p>'] : []),
-  ...treeList(w),
-  "  </div>",
-];
+/**
+ * The panel of a walk, the same on both cards: what it asks, its badge with its name, length, stops and what it earns, and its stops and trees in a list. story.js shows
+ * these one at a time as the map comes to them. `n` is its place in walks.json, and so among the walks of the forest.
+ */
+function wayOf(walks, w) {
+  const colours = walkColours();
+  const n = walks.indexOf(w);
+  const [ask, answer] = ASKS[w.id];
+  const stops = w.stops.slice(0, isRound(w) ? -1 : undefined);
+  return [
+    `  <div class="walk-way" data-way="${escapeHtml(w.id)}" data-n="${n}"${isRound(w) ? " data-round" : ""} style="--walk:${colours[n % colours.length]}">`,
+    `    <p class="walk-ask"><strong>${escapeHtml(ask)}</strong> <span>${escapeHtml(answer)}</span></p>`,
+    `    <div class="walk-named">${badge(w)}<div><h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}</h3><p><span class="long">${lengthOf(w)}${isRound(w) ? " round" : ""}, ${stops.length} stops</span>${pays(w)} <span class="beta">Beta</span></p></div></div>`,
+    '    <div class="walk-list">',
+    `      <ol aria-labelledby="way-${escapeHtml(w.id)}">${stops.map(stopItem).join(" ")}</ol>`,
+    ...treeList(w),
+    "    </div>",
+    "  </div>",
+  ];
+}
 const inCard = (lines, by = "          ") => lines.map((line) => `\n${by}${line}`).join("");
 
 /** The walk that Loughton's card goes on to: its name on one line under the figures, and then all of it in their place. */
 function walkHere(walks) {
-  const n = walks.findIndex((w) => w.id === FROM_LOUGHTON);
-  if (n < 0) throw new Error(`Loughton's card names the walk "${FROM_LOUGHTON}", which is not in the walks data`);
+  const w = walks.find(({ id }) => id === FROM_LOUGHTON);
   const colours = walkColours();
-  const colour = colours[n % colours.length];
-  const w = walks[n];
-  const named = `<strong>${escapeHtml(w.name)}</strong>, ${lengthOf(w)}`;
   return {
-    line: ` aria-hidden="true" style="--walk:${colour}">${badge(w)}<span>Walk from here: ${named}</span>`,
-    way: inCard([
-      '<div class="walk-ways">',
-      ...wayOf(w, colour, [
-        `<h3 id="way-${escapeHtml(w.id)}">${SUGGESTS}</h3>`,
-        `<p class="walk-named">${badge(w)}<span>${named}</span>${pays(w)} <span class="beta">Beta</span></p>`,
-      ], " here"),
-      "</div>",
-    ], "              "),
+    line: ` aria-hidden="true" style="--walk:${colours[walks.indexOf(w) % colours.length]}">${badge(w)}<span>Walk from here: <strong>${escapeHtml(w.name)}</strong>, ${lengthOf(w)}</span>`,
+    way: inCard(['<div class="walk-ways">', ...wayOf(walks, w), "</div>"], "              "),
   };
 }
 
-/** The walks card: a tile for each featured walk, the stops of those, and the others in a row of badges. */
-function walkCard(walks) {
-  const colours = walkColours();
-  const colour = (w) => colours[walks.indexOf(w) % colours.length];
-  const item = (w, box, words) => `<li data-walk="${escapeHtml(w.id)}" style="--walk:${colour(w)}"${ASKS[w.id] ? ` data-ask="${escapeHtml(ASKS[w.id])}"` : ""}><${box}>${badge(w)}${words}</div></li>`;
-  const named = (w, before) => `<strong>${escapeHtml(w.name)}</strong>${w.km ? `${before}<span class="long">${lengthOf(w)}</span>` : ""}${pays(w)}`;
-  const [tiles, others] = [walks.slice(0, FEATURED.length), walks.slice(FEATURED.length)];
-  // The walk's name leads its stops.
-  const way = (w) => wayOf(w, colour(w), [`<h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}${w.km ? ` <span>${lengthOf(w)}${isRound(w) ? " round" : ""}</span>` : ""}</h3>`]);
-  return inCard([
-    `<ul class="facts walk-tiles" style="--n:${tiles.length}">`,
-    ...tiles.map((w) => `  ${item(w, 'div class="fact"', `<span class="tile-words">${named(w, " ")}</span>`)}`),
-    "</ul>",
-    '<div class="walk-ways">',
-    ...tiles.flatMap(way),
-    "</div>",
-    `<div class="walk-more" role="toolbar" aria-label="The other ${others.length} walks">`,
-    "  <ul>",
-    ...others.map((w) => `    ${item(w, "div", `<span class="badge-name">${named(w, ", ")}</span>`)}`),
-    "  </ul>",
-    "</div>",
-  ]);
-}
+/** The walks card: a panel for each of the walks that take turns there. */
+const walkCard = (walks) => inCard(['<div class="walk-ways">', ...walks.slice(0, FEATURED.length).flatMap((w) => wayOf(walks, w)), "</div>"]);
 
 /** Puts every figure into the page. A figure is marked in the markup: data-fig names what an element's text is. */
 function updatePage(html, { text, bars, walks, trees }) {
@@ -447,7 +445,7 @@ function build(root = ROOT, year = new Date().getFullYear()) {
   const top = Math.max(...AGES.map(([k]) => data.counts[k]));
   const loughtonShare = (towns.loughton.keys.trees || 0) / (data.counts.beech + data.counts.oak + data.counts.hornbeam + data.counts.other);
   const page = {
-    text: { ...figures(root, data, towns, walks), ...tagRecord(data, year) },
+    text: { ...figures(root, data, towns), ...tagRecord(data, year) },
     bars: Object.fromEntries(AGES.map(([k]) => [k, Math.max(6, Math.round((100 * data.counts[k]) / top))])),
     walks,
     trees: { loughtonLine: loughtonShare >= 0.47 && loughtonShare <= 0.55 ? "Half the veteran trees on record are here." : "Many of the veteran trees on record are here." },
@@ -482,7 +480,7 @@ function sync({ check = false, root = ROOT } = {}) {
   return { stale };
 }
 
-module.exports = { lineOf, sync, build, updatePage, simplify, ageEstimator, buildWalks, BADGE_CELLS, FALLBACK_BADGE, FEATURED, ASKS };
+module.exports = { lineOf, sync, build, updatePage, simplify, ageEstimator, buildWalks, placesAlong, BADGE_CELLS, FEATURED, STORY_WALKS, ASKS };
 
 if (require.main === module) {
   const check = process.argv.includes("--check");
