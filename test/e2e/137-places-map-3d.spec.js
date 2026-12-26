@@ -51,6 +51,8 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
   return map;
 } };`;
 
+// The visit to a place in 3D is kept for navigation and switched off (js/places-map.js): the tests of it switch it on.
+const navigateIn3d = () => { window.__placesMap3dNavigate = true; };
 const stage = (page) => page.locator("#placesMapStage");
 const calls = (page) => page.evaluate(() => window.__fake3d.calls.slice());
 
@@ -133,6 +135,7 @@ async function placesList(page) {
 }
 
 test.describe("The 3D Places map", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test("/places/ shows the forest over the map, and a tap on a town opens its page in 3D @desktop", async ({ page }) => {
     await open(page, "/places/", { motion: true });
     await expectForest(page);
@@ -544,6 +547,7 @@ const seeAllRound = async (page) => {
 // One pixel to a CSS pixel here and wherever what is looked at is a place, a size or an address: the app's own 2D map is painted in software too. The
 // snapshots, day and night and the sharp displays have the device's own.
 test.describe("The 3D Places map, real engine", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   // On a phone a town comes closer: the rim of its land may go a little off, never its painted buildings or its middle.
@@ -1212,6 +1216,7 @@ const middle = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 test.describe("The 3D Places map in the reader's hands", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   // The houses seen from far off are the first of those seen from near, so there is never a moment without any, and none is
@@ -1854,6 +1859,7 @@ test.describe("The 3D Places map's opening", () => {
 });
 
 test.describe("The 3D Places map, moving", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   test("a tapped town springs up as the camera goes in on it, and the others drop away from it, the nearest first @desktop", async ({ page }) => {
@@ -2867,6 +2873,7 @@ async function rest(page, done, most = 120) {
 }
 
 test.describe("The 3D Places map with a category's pins", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   test("choosing pubs leaves the 3D town where it is with a pin on each of their places, another category changes the pins, and Back takes them away @desktop", async ({ page }) => {
@@ -3085,6 +3092,7 @@ test.describe("The 3D Places map with a category's pins", () => {
 
 // A place opened from the raised town: the camera goes down to it in the streets, and Back is to where the reader was.
 test.describe("The 3D Places map with a place open", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   const PUB = { page: "/find/gunmakers-arms/", name: "Gunmakers Arms" };
@@ -3873,6 +3881,7 @@ test.describe("The 3D town turns into the 2D map", () => {
 
 // Settings, Feedback and an empty Search have nothing of their own on the map: what is in 3D stays there behind them.
 test.describe("A raised town behind Settings", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   const PANELS = [
     [(page) => page.locator("#settingsToggle").click(), "Settings"],
     [(page) => page.evaluate(() => navigateInApp("/feedback")), "Feedback"],
@@ -3939,6 +3948,7 @@ test.describe("A raised town behind Settings", () => {
 
 // Loughton has 12,506 trees: they have their pins on the raised town like any other places, and a tree's page stays there too.
 test.describe("The 3D Places map with a town's trees", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   const TREES = "/places/loughton/nearby/";
@@ -4123,6 +4133,7 @@ test.describe("The 3D Places map with a town's trees", () => {
 
 // A place opened from the raised town by a reader who is given directions to it: the 3D town shows them the way as the 2D map does.
 test.describe("The 3D Places map shows the way to a place", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   const PUB = { page: "/find/the-plume-of-feathers/", name: "The Plume of Feathers", latitude: 51.655241, longitude: 0.066412 };
   // So many metres from it, in a direction from north.
   const off = (metres, degrees) => {
@@ -4363,6 +4374,7 @@ test.describe("The 3D Places map shows the way to a place", () => {
 });
 
 test.describe("You on the 3D map", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
   // The Plume of Feathers in Loughton with the reader down the road from it, as a phone in the street has it.
   const PUB = "/find/the-plume-of-feathers/";
@@ -4561,6 +4573,7 @@ test.describe("You on the 3D map", () => {
 
 // A town's Nearby tab, with everything on or only some of it: the raised town stays where it is, and all of it has pins there.
 test.describe("The 3D Places map with a town's Nearby tab", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   const NEARBY = "/places/loughton/nearby/";
@@ -4919,6 +4932,7 @@ test.describe("A town comes up at once", () => {
 });
 
 test.describe("The edge of a raised town from close to", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   // How high the cut side of the land is in the clear part of the map, in pixels: the most of it, or null where there is none. Looked at all along the
@@ -5360,6 +5374,7 @@ test.describe("The seams between the towns", () => {
 
 // A place that is open in 3D while the reader is far from its town.
 test.describe("The 3D Places map shows the way to a place that is far away", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   const LIBRARY = "/plaques/leyton-library/";
   // Loughton station, the next town, and the fields to the east that are on the app's map but on no town's land.
   const LOUGHTON = { latitude: 51.6417, longitude: 0.0555, accuracy: 5 };
@@ -5574,6 +5589,7 @@ test.describe("The 3D Places map, straight from the homepage's forest", () => {
 // What a reader can come to that the snapshots above do not show.
 for (const theme of ["light", "dark"]) {
   test.describe(`The 3D Places map's other states, ${theme}`, () => {
+    test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
     test.beforeEach(async ({ page }) => {
       await page.clock.setFixedTime(new Date("2026-06-10T12:00:00Z"));
       await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
@@ -5916,6 +5932,7 @@ test.describe("Round a raised town, and beside its railway", () => {
 // A tap on a place of a raised town. The page's clock stands still between the looks, so that what is there after no frame at all, and after
 // each one, can be told apart.
 test.describe("The 3D Places map answers a tap at once", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   const PUB = { page: "/find/the-plume-of-feathers/", name: "The Plume of Feathers" };
   const OTHER = { page: "/find/gardeners-arms/", name: "Gardeners Arms" };
   const panel = (page) => page.evaluate(() => ({
@@ -6118,6 +6135,7 @@ test.describe("A town's page when the app takes it over", () => {
 
 // A frame of the turning town leaves out what nobody sees. All of it is right by the time it is seen.
 test.describe("The 3D Places map, what is out of sight while it turns", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   test("an arrow further down a place's page points to its place as soon as the page is scrolled to it, in the middle of a turn", async ({ page }) => {
@@ -6160,6 +6178,7 @@ test.describe("The 3D Places map, what is out of sight while it turns", () => {
 });
 
 test.describe("The land under a phone's sheet that is pulled up", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
 
   // The camera that the land is seen with.
@@ -6781,6 +6800,7 @@ for (const theme of ["light", "dark"]) {
 
 // A cow from a real collar, tapped on a raised town: her page is there with the town kept (spec-data-rendering.md, "A place in the town").
 test.describe("A real cow on a raised town", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
   const press = (page, isMobile, [x, y]) => (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
@@ -6960,6 +6980,7 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
 
 // A real cow opened with "You" on: the way to her is drawn and the panel's arrow points to her, as for any place.
 test.describe("The way to a real cow on a raised town", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   // About 250 m west of E2E-001.
   test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: { latitude: 51.665, longitude: 0.0414, accuracy: 5 } });
 
@@ -7188,6 +7209,7 @@ test.describe("A town chosen in the homepage's forest", () => {
 });
 
 test.describe("The Explore tab with the 3D map", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   const explore = (page) => page.locator("#nearbyToggle");
   const tapExplore = async (page) => {
     await expect(explore(page)).toHaveAttribute("href", "/places/");
@@ -7508,6 +7530,7 @@ test.describe("London stands where the Central line goes to it", () => {
 });
 
 test.describe("3D Places map: Back to a place", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
   test("Back from the forest to a place that was open in 3D shows it on its 3D town again", async ({ page }) => {
     await openReal(page, "/places/loughton/");
@@ -8841,5 +8864,104 @@ test.describe("An engine of another release than the app's script", () => {
     await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: `${FAKE_ENGINE};window.PlacesMap3d.SPEAKS = 2;` }));
     await open(page, "/places/", { engine: "newer" });
     await expect.poll(() => elementAt(page, onTheMap(page))).toBe("mapCanvas");
+  });
+});
+
+test.describe("A place's own page is the 2D map, however the reader came to it", () => {
+  const mode = (page, is) => expect(stage(page)).toHaveAttribute("data-mode", is);
+  const KINDS = {
+    place: { list: "/places/loughton/pubs/", chip: null, row: "landmark", search: "Gunmakers", key: () => placePagePath(state.landmarks.find((place) => /gunmakers/i.test(place.findSlug || ""))) },
+    tree: { list: null, chip: "trees", row: "tree", search: null, key: () => `/nearby#tree=${treeHashKey(townVeterans(loadedTownBySlug("loughton"))[0])}` },
+    cow: { list: null, chip: "cows", row: "cow", search: "E2E-001", key: () => "/nearby#cow=E2E-001" },
+  };
+  const flat = async (page) => {
+    await mode(page, "hidden");
+    expect(await page.evaluate(() => Boolean(state.selected))).toBe(true);
+  };
+
+  for (const [kind, { list, chip, row, search, key }] of Object.entries(KINDS)) {
+    test(`a ${kind} is flat from a raised town's pin, its list, ${search ? "Search, " : ""}a link and a refresh, and Back is the raised town @desktop`, async ({ page }) => {
+      await open(page, "/places/loughton/");
+      await expectTownPage(page, "loughton");
+      await page.waitForFunction(() => state.trees?.length && state.cows.length);
+      const path = await page.evaluate(key);
+      const town = async (url) => {
+        await mode(page, "town");
+        await expect(page).toHaveURL(url);
+      };
+      // Its pin on the raised town.
+      await page.evaluate((link) => placesMap3d.map && window.__fake3d.host.onOpen({ kind: link.includes("#cow=") ? "cow" : "place", serial: "E2E-001", slug: "loughton", link }), path);
+      await flat(page);
+      await back(page);
+      await town(/\/places\/loughton\/$/);
+      // Its row in the town's list.
+      if (chip) await page.evaluate((name) => openTownChip(townTabPathFor("loughton", "nearby"), name), chip);
+      else await goTo(page, list);
+      await mode(page, "town");
+      const from = page.url();
+      await page.locator(`#inspectorBody [data-overview-type="${row}"]`).first().evaluate((button) => button.click());
+      await flat(page);
+      await back(page);
+      await town(from);
+      // Search, opened over the town.
+      if (search) {
+        await page.locator("#searchToggle").click();
+        await page.locator("#mapSearchInput").fill(search);
+        await page.locator(`#mapSearchResults [data-search-type="${row}"]`).first().click();
+        await flat(page);
+        await back(page);
+        await back(page);
+        await town(from);
+      }
+      // A link.
+      await goTo(page, path);
+      await flat(page);
+      await back(page);
+      await town(from);
+      // A refresh of its page.
+      await goTo(page, path);
+      await flat(page);
+      await page.reload();
+      await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false && state.selected);
+      await waitForUiToSettle(page);
+      await flat(page);
+      await back(page);
+      await town(from);
+    });
+  }
+
+  // The camera in every frame of the way down, and of the way back.
+  test("one move takes the raised town into the flat map at the place, and Back the same way to the view that was left @desktop", async ({ page, context, isMobile }) => {
+    await smallWindow(page);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6465, longitude: 0.0555 });
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    await settle(page);
+    const town = await look(page);
+    const pub = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.link === "/find/gunmakers-arms/" && spot.seen));
+    const [x, y] = middle(pub.at, pub.top);
+    if (isMobile) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    const camera = () => page.evaluate(() => [state.viewport.scale, state.viewport.tx, state.viewport.ty].map(Math.round).join());
+    const frames = [];
+    const cameras = [];
+    for (let i = 0; i < 40 && !(frames.length && gone(frames.at(-1))); i += 1) {
+      await page.clock.fastForward(FRAME);
+      frames.push(await look(page));
+      cameras.push(await camera());
+    }
+    expect(frames.length * FRAME, "down in about a second").toBeLessThanOrEqual(1400);
+    for (const at of frames) expect(["falling", "hidden"]).toContain(at.mode);
+    frames.slice(1).forEach((now, i) => expect(now.dist, `never back up: ${frames.map((at) => Math.round(at.dist))}`).toBeLessThanOrEqual(frames[i].dist + 0.01));
+    // And nothing moves after it: the 2D camera was where it lands from the first frame on.
+    for (let i = 0; i < 40; i += 1) { await page.clock.fastForward(FRAME); cameras.push(await camera()); }
+    expect([...new Set(cameras)]).toHaveLength(1);
+    await mode(page, "hidden");
+    await back(page);
+    const up = await film(page, raised("loughton"));
+    up.slice(1).forEach((now, i) => expect(now.dist).toBeGreaterThanOrEqual(up[i].dist - 0.01));
+    for (const at of up) expect(at.mode).toBe("town:loughton");
+    expect([up.at(-1).at, up.at(-1).dist, up.at(-1).yaw, up.at(-1).pitch].flat().map((n) => Math.round(n * 100))).toEqual([town.at, town.dist, town.yaw, town.pitch].flat().map((n) => Math.round(n * 100)));
+    expect(errors).toEqual([]);
   });
 });
