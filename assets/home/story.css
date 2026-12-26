@@ -119,8 +119,8 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .story-3d .is-plain .past * { pointer-events: auto; }
 
 /* ---------- stops that take turns, one over another on the card they share, each as tall as the tallest. Only the one that is
-   on is seen, the first until story.js has run, but all of them are there for a screen reader and the keyboard. Words and tab change in one frame:
-   a slow device shows a colour and a fade that begin together apart ---------- */
+   on is seen, the first until story.js has run, but all of them are there for a screen reader and the keyboard. The words
+   change in the same frame as their tab: with a fade on one and a colour on the other a slow device shows the new tab over the old words ---------- */
 .story-3d .turns-card { display: grid; grid-template: auto 1fr / minmax(0, 1fr); padding: 0; }
 .story-3d .turns-card > .stop { position: static; display: block; grid-area: 2 / 1; padding: 0; opacity: 0; pointer-events: none; }
 .story-3d .turns-card > :is(.here, html:not(.story-js) .stop:first-child) { opacity: 1; pointer-events: auto; }
