@@ -16,6 +16,9 @@
  *   side: wall [left, right], base, eaves [row on the left, on the right], apex [x, y]
  *   chimneys: [{ x: [left, right], top }] on the front picture
  *   flat: true for a flat roof (eave is then the top of the wall)
+ *   hipped: true for a roof that slopes on all four sides, or walls to a parapet with such a roof behind (eave is then the parapet's top).
+ *     front, back and side then each have eave(s), ridge (row), roof and ridgeRoof [left, right]; side needs no apex
+ *   a chimney may have `foot`, the row it starts at
  */
 const fs = require("node:fs");
 const path = require("node:path");

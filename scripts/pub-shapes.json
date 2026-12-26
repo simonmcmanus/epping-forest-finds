@@ -94,6 +94,101 @@
     { "x": [76, 200], "top": 20 },
     { "x": [850, 936], "top": 100 }
    ]
+  },
+  "pub-hollybush-loughton": {
+   "hipped": true,
+   "front": {
+    "wall": [168, 835],
+    "eave": 368,
+    "base": 1008,
+    "ridge": 168,
+    "roof": [166, 856],
+    "ridgeRoof": [192, 833],
+    "roofPatch": [500, 190, 840, 362],
+    "gables": [
+     { "left": [170, 362], "apex": [325, 165], "right": [490, 362] }
+    ]
+   },
+   "back": {
+    "wall": [144, 885],
+    "eave": 385,
+    "base": 1010,
+    "ridge": 176,
+    "roof": [135, 893],
+    "ridgeRoof": [188, 838]
+   },
+   "side": {
+    "wall": [130, 878],
+    "base": 1012,
+    "eaves": [408, 408],
+    "ridge": 212,
+    "roof": [125, 882],
+    "ridgeRoof": [505, 505]
+   },
+   "chimneys": [
+    { "x": [210, 340], "top": 6, "foot": 262 }
+   ]
+  },
+  "pub-railway-bell": {
+   "hipped": true,
+   "front": {
+    "wall": [139, 887],
+    "eave": 135,
+    "base": 1012,
+    "ridge": 17,
+    "roof": [290, 825],
+    "ridgeRoof": [548, 566]
+   },
+   "back": {
+    "wall": [137, 888],
+    "eave": 162,
+    "base": 1008,
+    "ridge": 34,
+    "roof": [290, 735],
+    "ridgeRoof": [504, 520]
+   },
+   "side": {
+    "wall": [155, 843],
+    "base": 1007,
+    "eaves": [204, 204],
+    "ridge": 66,
+    "roof": [425, 808],
+    "ridgeRoof": [516, 628]
+   },
+   "chimneys": [
+    { "x": [236, 342], "top": 10 }
+   ]
+  },
+  "pub-the-castle-woodford": {
+   "hipped": true,
+   "front": {
+    "wall": [112, 912],
+    "eave": 126,
+    "base": 1012,
+    "ridge": 75,
+    "roof": [252, 772],
+    "ridgeRoof": [290, 734]
+   },
+   "back": {
+    "wall": [143, 880],
+    "eave": 150,
+    "base": 1008,
+    "ridge": 93,
+    "roof": [266, 758],
+    "ridgeRoof": [290, 733]
+   },
+   "side": {
+    "wall": [173, 852],
+    "base": 1007,
+    "eaves": [154, 154],
+    "ridge": 100,
+    "roof": [268, 755],
+    "ridgeRoof": [335, 690]
+   },
+   "chimneys": [
+    { "x": [162, 254], "top": 8 },
+    { "x": [768, 861], "top": 8 }
+   ]
   }
  }
 }

@@ -88,7 +88,7 @@
     { "id": "pub-queen-victoria", "name": "Queen Victoria", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-raglan", "name": "The Raglan", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-railway-bar-grill", "name": "Railway Bar & Grill", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "pub-railway-bell", "name": "Railway Bell", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "pub-railway-bell", "name": "Railway Bell", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -29 },
     { "id": "pub-red-lion", "name": "The Red Lion", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-royal-forest", "name": "The Royal Forest", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-royal-oak-e4", "name": "The Royal Oak", "scale": 1, "eastMetres": 0, "northMetres": 0 },
