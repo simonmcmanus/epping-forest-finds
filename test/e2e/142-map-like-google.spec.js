@@ -117,7 +117,10 @@ test("on a selected place, the pointer button turns compass heading back on", as
   await page.locator(".nearest-item").first().click();
   await page.waitForFunction(() => selectedCompassTarget() && state.routingGraphReady);
   await settled(page);
+  // Following the route, nothing floats over it; turning the map brings the buttons.
+  await expect(north(page)).toBeHidden();
   await fingers(page, { turn: 52 });
+  await expect(north(page)).toBeVisible();
   await expect(pointer(page)).toBeVisible();
   await pointer(page).click();
   await expect.poll(() => page.evaluate(() => state.userHeading)).toBeNull();

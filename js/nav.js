@@ -3682,7 +3682,10 @@ function syncNorthButton() {
   if (!button) return;
   const rotation = headingUpActive() && state.headingUpEntryAnim == null
     ? currentNavigationMapRotationDegrees() : navigationMapRotationDegrees();
-  const off = Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5;
+  // Following a route with the compass, the whole walk fills the map and no floating button sits over it: the button
+  // comes back as soon as the reader pans or turns the map.
+  const following = !state.freePan && state.userHeading == null && headingUpActive() && Boolean(state.selected && selectedCompassTarget());
+  const off = !following && Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5;
   if (button.hidden === off) button.hidden = !off;
   if (off && button.firstElementChild) button.firstElementChild.style.transform = `rotate(${rotation}deg)`;
 }
