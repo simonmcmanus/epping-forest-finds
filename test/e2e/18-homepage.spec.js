@@ -427,6 +427,31 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".rest-steps li")).toHaveText(["Open it once with a decent signal or wi\u2011fi.", "Let the map download before you set off.", "Walk out of range. The map, your position and your heading keep working."]);
   });
 
+  for (const [width, height] of [[390, 664], [1404, 749]]) {
+    test(`at ${width}x${height} the pictures on the Ledger, the offline card and Good to know all stand on the card's edge, none of them over it`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      const under = [];
+      for (const name of ["ledger", "offline", "faq"]) {
+        const picture = page.locator(`.rest-${name} .rest-stand`);
+        await picture.scrollIntoViewIfNeeded();
+        under.push(await picture.evaluate(async (img) => {
+          await img.decode();
+          const sheet = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight }).getContext("2d");
+          sheet.drawImage(img, 0, 0);
+          const { data } = sheet.getImageData(0, 0, img.naturalWidth, img.naturalHeight);
+          let last = data.length - 1;
+          while (data[last] < 128) last -= 4;
+          const paint = (Math.floor(last / 4 / img.naturalWidth) + 1) / img.naturalHeight;
+          const { top, height } = img.getBoundingClientRect();
+          return top + height * paint - img.parentElement.getBoundingClientRect().top;
+        }));
+      }
+      for (const px of under) expect(px, JSON.stringify(under)).toBeGreaterThan(1);
+      expect(Math.max(...under) - Math.min(...under), JSON.stringify(under)).toBeLessThan(1);
+    });
+  }
+
   test("the button under the tagged tree opens the app's search, which finds that tree by its number", async ({ page }) => {
     await page.goto("/");
     await page.locator('.stop[data-stop="tag"]').getByRole("link", { name: "Look up a tag number" }).click();

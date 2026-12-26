@@ -123,7 +123,7 @@ test("the walks card has the featured three on tiles with their stops, the other
   const plain = (name) => name.replace(/&/g, "&amp;");
   assert.deepEqual(said(tiles), walks.slice(0, 3).map((w) => [w.id, `${plain(w.name)}${km(w, " ")}`]));
   assert.deepEqual(said(others), walks.slice(3).map((w) => [w.id, `${plain(w.name)}${km(w, ", ")}`]));
-  const lists = [...ways.matchAll(/<ol [\s\S]*?<\/ol>/g)].map(([list]) => [...list.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]));
+  const lists = [...ways.matchAll(/<ol [\s\S]*?<\/ol>/g)].map(([list]) => [...list.matchAll(/<span class="stop-name">(.*?)<\/span>/g)].map((m) => m[1]));
   assert.deepEqual(lists, walks.slice(0, 3).map((w) => w.stops.map((s) => s[2]).filter((name, i, all) => all.indexOf(name) === i)), "a round has the stop that it comes back to once");
   const names = [...ways.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(([, name]) => text(name).trim());
   assert.deepEqual(names, walks.slice(0, 3).map((w, i) => `${plain(w.name)}${km(w, " ")}${i === 2 ? " round" : ""}`), "each under its name and length");
@@ -181,8 +181,43 @@ test("the featured walks name their stops in walking order, where the data puts 
   const walks = json("assets/home/story/walks.json");
   for (const id of FEATURED) {
     const expected = source.get(id).stops.map((s) => [Number(s.lon.toFixed(5)), Number(s.lat.toFixed(5)), s.name]);
-    assert.deepEqual(walks.find((w) => w.id === id).stops, expected, id);
+    assert.deepEqual(walks.find((w) => w.id === id).stops.map((s) => s.slice(0, 3)), expected, id);
   }
+});
+
+test("every stop with a fact in the walks' data has one short line about it, written from that fact as it stands", () => {
+  const walks = new Map(json("assets/home/story/walks.json").map((w) => [w.id, w]));
+  const facts = new Set();
+  for (const { id, stops = [] } of sourceWalks()) {
+    if (stops.length < 2) continue;
+    stops.forEach((stop, i) => {
+      const { tells } = walks.get(id).stops[i][3] || {};
+      if (!stop.fact) return assert.equal(tells, undefined, `${id}: ${stop.name} has a line and no fact`);
+      facts.add(stop.fact);
+      assert.ok(tells, `${id}: write a line for ${stop.name} from its fact, in scripts/home-walk-lines.json`);
+      assert.ok(tells.length <= 80 && !/\u2014/.test(tells), `${id}: ${tells}`);
+      assert.equal(tells, story.lineOf(stop.fact));
+    });
+  }
+  for (const { fact, line } of json("scripts/home-walk-lines.json")) assert.ok(facts.has(fact), `"${line}" is written from a fact that has changed or gone`);
+  assert.equal(story.lineOf(`${"An Iron Age hillfort. ".repeat(5)}`), undefined, "a long fact with no line of its own has none");
+});
+
+test("the pubs of the pub walks are marked for the map, and nothing else is", () => {
+  const pubs = Object.fromEntries(json("assets/home/story/walks.json").map((w) => [w.id, (w.stops || []).filter((s) => s[3]?.pub).map((s) => s[2])]).filter(([, names]) => names.length));
+  assert.deepEqual(pubs["loughton-pub-trail"], ["The Victoria Tavern", "Gardeners Arms", "The Foresters Arms", "Robin Hood", "The Hollybush"]);
+  assert.deepEqual(Object.keys(pubs).sort(), sourceWalks().filter((w) => w.tag === "pubs").map((w) => w.id).sort());
+  const stations = Object.values(pubs).flat().filter((name) => /station$/.test(name));
+  assert.deepEqual(stations, []);
+});
+
+test("Loughton's card names the walk that sets out there, with its length, badge and colour", () => {
+  const walks = json("assets/home/story/walks.json");
+  const walk = walks.find((w) => w.id === "save-the-forest");
+  const [line, colour] = /<p class="walk-here" data-walk-here style="--walk:(#\w{6})">.*?<\/p>/.exec(stop("loughton"));
+  assert.equal(text(line).trim().replace(" ,", ","), `Walk from here: ${walk.name}, ${walk.km.toFixed(1)} km`);
+  assert.ok(line.includes(`--col:${walk.badge % 11};--row:${Math.floor(walk.badge / 11)}`));
+  assert.ok(stop("walks").includes(`<li data-walk="save-the-forest" style="--walk:${colour}">`));
 });
 
 test("a walk's simplified route keeps its ends and its corners", () => {
