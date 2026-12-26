@@ -3663,7 +3663,7 @@ test.describe("The 3D Places map with a town's trees", () => {
     return at.flatMap((one, i) => at.slice(i + 1).filter((other) => over(one, other))).length;
   });
 
-  test("the Trees tile leaves the 3D town where it is and puts all of its trees on it, in groups of which none covers another @desktop", async ({ page }) => {
+  test("the Trees tile leaves the 3D town where it is and puts all of its trees on it, in groups of which none covers another @desktop", async ({ page, isMobile }) => {
     const errors = await openMoving(page, "/places/loughton/");
     const before = await look(page);
     const { count } = await openTrees(page);
@@ -3675,9 +3675,18 @@ test.describe("The 3D Places map with a town's trees", () => {
     expectOnTheirPlaces(pins);
     expect(count).toBeGreaterThan(10000);
     expect(places(pins)).toBe(count);
-    expect(pins.length).toBeGreaterThan(3);
+    // A phone shows the town about 270px wide, and its trees are down one side of it: there is room for three faces
+    // of them there. A laptop shows it nearly three times as wide.
+    expect(pins.length).toBeGreaterThanOrEqual(isMobile ? 3 : 12);
     expect(pins.length).toBeLessThan(40);
     expect(await covered(page)).toBe(0);
+    // Every face is all there to be seen: on the screen, and not under the panel.
+    const hidden = await page.evaluate(() => {
+      const room = bestVisibleCanvasRect();
+      return placesMap3d.painted.flatMap(({ screenPt, items }) => markerPaintedRects(screenPt.x, screenPt.y, items.length, pixelRatio(), items.length > 1 ? 1 : mapEmojiScale()))
+        .filter((box) => box.left < room.x - 1 || box.top < room.y - 1 || box.right > room.x + room.width + 1 || box.bottom > room.y + room.height + 1);
+    });
+    expect(hidden).toEqual([]);
     await back(page);
     await rest(page, pinned("loughton", "/places/loughton/"));
     expect(await page.evaluate(() => placesMapStage().hasAttribute("data-pins"))).toBe(false);
