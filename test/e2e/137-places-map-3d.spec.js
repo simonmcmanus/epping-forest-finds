@@ -7279,5 +7279,36 @@ test.describe("The question about location on /places/", () => {
     await expect.poll(async () => { const was = before; before = await page.evaluate(() => placesMap3d.map.state.frames); return before === was; }, { intervals: [500] }).toBe(true);
     await waitForUiToSettle(page);
     await expect(page).toHaveScreenshot("places-3d-forest-location-card.png");
+});
+
+});
+
+test.describe("3D Places map, the pitches' markings", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // Loughton Cricket Club's ground: the strip is pale straw on the green of the outfield.
+  test("Loughton's cricket ground has its light strip in the middle of the square @desktop", async ({ page }) => {
+    await openReal(page, "/places/loughton/", { drawn: true });
+    const middle = [0.05883, 51.65];
+    await page.evaluate((at) => { placesMap3d.map.nearer([at]); }, middle);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    // How much more red than green there is at a place on the ground: grass has less red, straw has more.
+    const warmth = async (lonlat) => {
+      const [x, y] = await page.evaluate((at) => placesMap3d.map.lies([at]).at[0], lonlat);
+      const shot = await page.screenshot({ clip: { x: x - 1, y: y - 1, width: 3, height: 3 } });
+      return page.evaluate(async (png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const context = Object.assign(document.createElement("canvas"), { width: 3, height: 3 }).getContext("2d");
+        context.drawImage(image, 0, 0);
+        const [r, g] = context.getImageData(1, 1, 1, 1).data;
+        return r - g;
+      }, shot.toString("base64"));
+    };
+    // The ground is painted sharp a little after the camera has come to rest.
+    await expect.poll(() => warmth(middle), { timeout: 20000 }).toBeGreaterThan(0);
+    // Twelve metres to the east of the strip is the green of the square.
+    expect(await warmth([middle[0] + 0.00017, middle[1]])).toBeLessThan(0);
   });
 });

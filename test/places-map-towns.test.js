@@ -717,3 +717,28 @@ test("the trees that the district protects stand in the Essex towns as what they
   }
   assert.ok(taken >= 2, `${taken} trees of OpenStreetMap that had no kind are drawn as what an order says, at least 2 expected`);
 });
+
+test("Loughton's cricket ground is there as cricket, and every pitch's markings lie on it", async () => {
+  const { marks, sportOf } = await import("../places-map/src/pitches.js");
+  const { inPoly } = await import("../places-map/src/util.js");
+  const loughton = await read(served("loughton"));
+  /* Loughton Cricket Club, by the High Road */
+  const at = [(0.05894 - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - 51.65008) * 1000];
+  const ground = loughton.areas.find((a) => sportOf(a.kind) === "cricket" && inPoly(...at, a.p));
+  assert.ok(ground, "it is a cricket ground");
+  const { strip, lines } = marks(ground.kind, ground.p);
+  assert.ok(strip && lines.some((l) => l.as === "stump"), "with a strip and its stumps");
+  /* the strip runs north and south */
+  const [w, h] = [0, 1].map((k) => Math.max(...strip.map((q) => q[k])) - Math.min(...strip.map((q) => q[k])));
+  assert.ok(h > 5 * w, `${h} long and ${w} wide`);
+  const sports = new Set();
+  for (const slug of ["loughton", "chingford", "wanstead", "leyton", "walthamstow"])
+    for (const a of (await read(served(slug))).areas) {
+      if (!sportOf(a.kind)) continue;
+      const found = marks(a.kind, a.p);
+      if (!found) continue;
+      sports.add(found.sport);
+      for (const { p } of [...found.lines, ...found.fills]) for (const q of p) assert.ok(inPoly(...q, a.p), `${slug} ${found.sport} at ${q}`);
+    }
+  for (const sport of ["cricket", "football", "rugby", "tennis", "basketball", "netball", "multi", "bowls", "hockey", "athletics"]) assert.ok(sports.has(sport), `there is ${sport}`);
+});
