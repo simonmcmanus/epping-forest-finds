@@ -68,6 +68,9 @@ const startDrawing = (page) => page.evaluate(() => { window.__drawing = true; })
 // A browser that says its connection is slow.
 const slowConnection = () => { Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "3g", addEventListener: () => {} }) }); };
 
+// One that says 4G. Left alone, Chromium guesses from how long requests take, and on a busy machine guesses lower, when buses are not asked for.
+const fastConnection = () => { Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "4g", addEventListener: () => {} }) }); };
+
 // Nothing has been asked of this reader yet (once: a reload keeps what they answered). Counts the position requests.
 function neverAsked() {
   if (!sessionStorage.getItem("test-asked")) {
@@ -370,6 +373,7 @@ test.describe("The 3D Places map's live trains", () => {
       });
     });
     await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+    await page.addInitScript(fastConnection);
     await open(page, "/places/", { motion: true });
     await expectForest(page);
     await expect.poll(() => page.evaluate(() => window.__fake3d.buses.at(-1))).toEqual(["20"]);
@@ -3280,6 +3284,7 @@ const tflArrivals = (vehicle, line, stops, more = {}) => stops.map(([naptanId, s
 const BUS_20 = [["150042005006", "Goldingham Avenue", 20], ["150042005010", "Colebrook Lane", 200], ["150042006003", "Chandler Road", 420]];
 async function answerBuses(page, more = {}) {
   await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+  await page.addInitScript(fastConnection);
   await page.route("https://api.tfl.gov.uk/Line/20,**", (route) => route.fulfill({ json: tflArrivals("LX1", "20", BUS_20, { destinationName: "Debden", ...more }) }));
 }
 // Puts that bus on the map, as the poller would with movement on, and taps one that is in sight.
@@ -6495,6 +6500,19 @@ test.describe("The 3D map's files and the offline worker", () => {
     await page.locator("#settingsMap3dToggle").uncheck({ force: true });
     await expect.poll(async () => (await kept(page)).includes("/js/places-map-3d.js")).toBe(false);
   });
+
+  test("a picture still on its way when the worker takes over is kept once it is there @desktop", async ({ page }) => {
+    await page.addInitScript(() => { window.__ENABLE_LOCAL_SERVICE_WORKER__ = true; });
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(/\/data\/places-map\/trees\.webp/, async (route) => { await held; await route.continue(); });
+    await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await expect.poll(async () => (await kept(page)).includes("/data/places-map/cows.webp"), { timeout: 30_000 }).toBe(true);
+    expect(await kept(page)).not.toContain("/data/places-map/trees.webp");
+    release();
+    await expect.poll(() => kept(page), { timeout: 30_000 }).toContain("/data/places-map/trees.webp");
+  });
 });
 
 test.describe("The heading of a town's Nearby page", () => {
@@ -8246,7 +8264,7 @@ test.describe("The 3D Places map's still picture and warm-up", () => {
 test.describe("The panel for a bus or a stop", () => {
   const STOP = { kind: "stop", stop: "150042005010", name: "Colebrook Lane" };
   // `answer` is what TfL says each time it is asked: arrivals, "fail" or "never".
-  async function openPanels(page, { answer, clock = false, path = "/places/", motion = false }) {
+  async function openPanels(page, { answer, clock = false, path = "/places/", motion = false, force = true }) {
     const tfl = { answer };
     if (clock) await page.clock.install();
     await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
@@ -8256,7 +8274,7 @@ test.describe("The panel for a bus or a stop", () => {
       if (tfl.answer === "fail") return route.fulfill({ status: 500, headers, body: "" });
       return route.fulfill({ headers, json: tfl.answer() });
     });
-    await open(page, path, { motion });
+    await open(page, path, { motion, force });
     await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
     return tfl;
   }
@@ -8422,7 +8440,7 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(page.locator("#inspectorStatus")).toContainText(unavailable);
   });
 
-  test("following a row, and going back, leaves the keyboard on the new heading and not on another row @desktop", async ({ page }) => {
+  test("following a row takes the keyboard to the new heading, and going back to the row that was followed @desktop", async ({ page, isMobile }) => {
     await openPanels(page, { answer: buses });
     await stopsOnLand(page);
     await tapped(page);
@@ -8430,8 +8448,9 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(panel(page).locator(".transit-title")).toHaveText("Colebrook Lane");
     await expect(panel(page).locator(".transit-title")).toBeFocused();
     await panel(page).getByRole("button", { name: "Back" }).press("Enter");
-    await expect(panel(page).locator(".transit-title")).toBeFocused();
     await expect(panel(page).locator(".transit-title")).toHaveText("Bus 20");
+    // A phone's sheet folded to show the stop, and has only its heading to go back to.
+    await expect(isMobile ? panel(page).locator(".transit-title") : panel(page).locator(".departure-go", { hasText: "Colebrook Lane" })).toBeFocused();
   });
 
   test("new times keep the keyboard on the same bus, though the rows above it have gone @desktop", async ({ page }) => {
@@ -8487,6 +8506,103 @@ test.describe("The panel for a bus or a stop", () => {
     // Whichever of the buses on that spot by then: one tap picks it, as none is picked already.
     await expect.poll(picked).toMatch(/^20:LX/);
     });
+
+  // Everything that an Escape could move: the address, the steps of history, and whether the towns map is still being chosen from.
+  const whereNow = (page) => page.evaluate(() => ({ path: location.pathname, steps: history.length, choosing: state.townChoosing, mode: placesMap3d.mode }));
+
+  for (const how of ["loaded by its own address", "come to by a link"]) {
+    test(`on Places ${how} Escape closes an open panel and does nothing else @desktop`, async ({ page }) => {
+      await openPanels(page, { answer: buses, path: how === "come to by a link" ? "/nearby" : "/places/" });
+      if (how === "come to by a link") {
+        // A panel has been open before the towns map is.
+        await openStop(page);
+        await page.keyboard.press("Escape");
+        await expect(panel(page)).toHaveCount(0);
+        await page.evaluate(() => navigateInApp("/places/"));
+      }
+      await expectForest(page);
+      await openStop(page);
+      const before = await whereNow(page);
+      expect(before.choosing).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(panel(page)).toHaveCount(0);
+      // A step back would have been taken by now.
+      await page.waitForTimeout(500);
+      expect(await whereNow(page)).toEqual(before);
+    });
+  }
+
+  const scrolled = (page) => page.locator("#inspector .inspector-scroll").evaluate((el) => el.scrollTop);
+  // A bus stop's page, with more departures than fit and each of them a way to its bus.
+  async function openBoard(page) {
+    const departures = Array.from({ length: 14 }, (_, i) => ({ line: "20", lineId: "20", vehicleId: `LX${i + 1}`, direction: "Debden", minutesAway: i + 2, due: false }));
+    await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: { stopName: "Southend Road", stopDirection: "Debden", departures } }));
+    await openPanels(page, { answer: buses, path: "/nearby#place=id:node/281480053" });
+    await expect(page.locator("#inspector .departure-go")).toHaveCount(14);
+  }
+
+  test("closing a bus's panel leaves a place's page where it was scrolled to, with the keyboard on its departure @desktop", async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1100, height: 500 });
+    await openBoard(page);
+    const row = page.locator('#inspector .departure-go[data-bus="LX14"]');
+    await row.scrollIntoViewIfNeeded();
+    const before = await scrolled(page);
+    expect(before).toBeGreaterThan(100);
+    await row.press("Enter");
+    await expect(panel(page).locator(".transit-title")).toBeFocused();
+    await panel(page).getByRole("button", { name: "Close" }).press("Enter");
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    expect(await scrolled(page)).toBe(before);
+  });
+
+  test("Back from a bus to its stop is to the same place in the stop's list, on the bus that was followed @desktop", async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1100, height: 500 });
+    const many = () => Array.from({ length: 14 }, (_, i) => tflArrivals(`LX${i + 1}`, "20", [["150042005010", "Colebrook Lane", 60 * (i + 1)]], { destinationName: "Debden" })).flat();
+    await openPanels(page, { answer: many });
+    await openStop(page);
+    const row = panel(page).locator('.departure-go[data-key="20:LX14"]');
+    await row.scrollIntoViewIfNeeded();
+    const before = await scrolled(page);
+    expect(before).toBeGreaterThan(100);
+    await row.press("Enter");
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 20");
+    expect(await scrolled(page), "a new view is read from its heading").toBe(0);
+    await panel(page).getByRole("button", { name: "Back" }).press("Enter");
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    expect(await scrolled(page)).toBe(before);
+  });
+
+  test("closing a panel opened over the list of towns leaves the list where it was scrolled to @desktop", async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1100, height: 420 });
+    await openPanels(page, { answer: buses });
+    await expectForest(page);
+    await page.evaluate(() => setInspectorMinimized(false, { reframe: false }));
+    await page.locator("#inspector .inspector-scroll").evaluate((el) => { el.scrollTop = 300; });
+    const before = await scrolled(page);
+    expect(before).toBeGreaterThan(50);
+    await openStop(page);
+    await panel(page).getByRole("button", { name: "Close" }).press("Enter");
+    await expect(panel(page)).toHaveCount(0);
+    expect(await scrolled(page)).toBe(before);
+  });
+
+  test("a tap on the 2D map closes an open panel at once, and a drag of it does not @desktop", async ({ page }) => {
+    await openPanels(page, { answer: buses, path: "/nearby", force: false });
+    await openStop(page);
+    await expect(panel(page)).toBeVisible();
+    const { x, y } = onTheMap(page);
+    expect(await elementAt(page, { x, y })).toBe("mapCanvas");
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + 40, { steps: 5 });
+    await page.mouse.up();
+    await expect(panel(page)).toBeVisible();
+    await page.mouse.click(x, y);
+    // Counted at once: the panel's own once-a-second look would be too late.
+    expect(await panel(page).count()).toBe(0);
+  });
   });
 
 test.describe("The 3D Places map's making ahead, asked again with nobody touching the map", () => {
@@ -8630,5 +8746,81 @@ test.describe("The 3D Places map's work for each frame", () => {
       // The one asked for has failed before the signal comes back again.
       await page.waitForLoadState("networkidle");
     }
+  });
+});
+
+test.describe("The 3D Places map and a phone's memory", () => {
+  // Every decoded picture of the whole ground that the page has made: the only pictures over 2000 pixels tall.
+  const noteGrounds = () => {
+    const decode = window.createImageBitmap.bind(window);
+    window.__grounds = [];
+    window.createImageBitmap = async (...args) => {
+      const picture = await decode(...args);
+      if (picture.height > 2000) window.__grounds.push(picture);
+      return picture;
+    };
+  };
+  const grounds = (page) => page.evaluate(() => window.__grounds.map((picture) => picture.height > 0));
+
+  test("the unpacked picture of the whole ground is given back once the ground is painted, and unpacked again when the forest is come back to", async ({ page }) => {
+    await page.addInitScript(noteGrounds);
+    await openMoving(page, "/places/");
+    await expect.poll(() => grounds(page), { timeout: 20000 }).toEqual([false]);
+    expect((await look(page)).sharp).toBe(1);
+    await tapTown(page);
+    await film(page, raised("loughton"));
+    await goTo(page, "/places/loughton/walks/");
+    await film(page, gone);
+    await page.clock.fastForward(16000);
+    await back(page);
+    await film(page, raised("loughton"));
+    await back(page);
+    await film(page, (at) => onForest(at) && at.sharp === 1, 400);
+    await expect.poll(() => grounds(page), { timeout: 20000 }).toEqual([false, false]);
+  });
+
+  test("a phone turned sideways paints the ground no larger than it does upright", async ({ page, context, isMobile }) => {
+    test.skip(!isMobile, "a phone's screen");
+    // The largest picture that the graphics card is asked to hold, in pixels.
+    const noteLargest = () => {
+      window.__largest = 0;
+      const hold = WebGL2RenderingContext.prototype.texStorage2D;
+      WebGL2RenderingContext.prototype.texStorage2D = function (target, levels, format, width, height) {
+        window.__largest = Math.max(window.__largest, width * height);
+        return hold.call(this, target, levels, format, width, height);
+      };
+    };
+    const largest = async (tab, size) => {
+      await tab.setViewportSize(size);
+      await tab.addInitScript(noteLargest);
+      await openReal(tab, "/places/");
+      await expect.poll(() => tab.evaluate(() => placesMap3d.map.state.sharp), { timeout: 20000 }).toBe(1);
+      return tab.evaluate(() => window.__largest);
+    };
+    const upright = await largest(page, { width: 390, height: 844 });
+    const other = await context.newPage();
+    await page.close();
+    expect(await largest(other, { width: 844, height: 390 })).toBeLessThanOrEqual(upright);
+  });
+});
+
+test.describe("A first picture of the 3D map that never comes", () => {
+  test("leaves the 2D map, not the still picture for good @desktop", async ({ page }) => {
+    await page.clock.install();
+    await page.route(/\/data\/places-map\/ground\//, () => {});
+    await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+    await page.waitForFunction(() => placesMap3d.map);
+    await expect.poll(async () => {
+      await page.clock.fastForward(61_000);
+      return elementAt(page, onTheMap(page));
+    }, { timeout: 30_000 }).toBe("mapCanvas");
+  });
+});
+
+test.describe("An engine of another release than the app's script", () => {
+  test("leaves the 2D map @desktop", async ({ page }) => {
+    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: `${FAKE_ENGINE};window.PlacesMap3d.SPEAKS = 2;` }));
+    await open(page, "/places/", { engine: "newer" });
+    await expect.poll(() => elementAt(page, onTheMap(page))).toBe("mapCanvas");
   });
 });
