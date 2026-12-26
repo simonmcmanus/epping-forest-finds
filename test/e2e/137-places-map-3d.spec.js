@@ -3208,6 +3208,8 @@ for (const theme of ["light", "dark"]) {
       const press = () => (isMobile ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
       await press();
       await expect.poll(picked).toMatch(/^20:LX/);
+      const note = page.locator(".bus-note");
+      await expect(note).toHaveText(/estimated from TfL arrival times.*not GPS. It can lag/);
       // Off the map, so that the pointer points at nothing.
       const title = await page.locator("#inspectorTitle").boundingBox();
       await page.mouse.move(title.x + 20, title.y + 10);
@@ -3223,6 +3225,7 @@ for (const theme of ["light", "dark"]) {
       await page.waitForTimeout(400);
       await press();
       await expect.poll(picked).toBeNull();
+      await expect(note).toHaveText("");
       await expect(page).toHaveURL(/\/places\/$/);
     });
 

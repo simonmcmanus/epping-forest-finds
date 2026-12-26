@@ -1041,6 +1041,7 @@ function placesMapRemove() {
   placesMapKeep(false);
   s.move += 1;
   map.destroy();
+  placesMapBusNote(false);
   forgetCrowd();
   Object.assign(s, { whole: null, painted: [] });
   placesMapMark("hidden");
@@ -1225,7 +1226,25 @@ function placesMapMeasurePill() {
   s.pill = box ? { x: box.left - stage.left, y: box.top - stage.top, w: box.width, h: box.height } : null;
 }
 
+// A tapped bus is drawn where TfL's arrival times put it, not where it is (places-map/src/buses.js): said while one is
+// picked. The engine tells of it (`places-bus-pick`, busfleet.js).
+const PLACES_MAP_BUS_NOTE = "Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.";
+let placesMapBusLine = null;
+function placesMapBusNote(picked) {
+  if (!placesMapBusLine) {
+    if (!picked) return;
+    placesMapBusLine = Object.assign(document.createElement("div"), { className: "map-wait-pill bus-note" });
+    placesMapBusLine.setAttribute("role", "status");
+    placesMapStage().append(placesMapBusLine);
+  }
+  placesMapBusLine.style.setProperty("--foot", `${placesMap3d.foot}px`);
+  placesMapBusLine.textContent = picked ? PLACES_MAP_BUS_NOTE : "";
+  placesMapBusLine.classList.toggle("is-there", picked);
+}
+function placesMapBusHeard(event) { placesMapBusNote(event.detail); }
+
 function placesMapHost() {
+  document.addEventListener("places-bus-pick", placesMapBusHeard);
   return {
     stage: placesMapStage(),
     mapCanvas: els.canvas,

@@ -405,9 +405,9 @@
   function mapWait() {
     demo("map-wait", {
       title: "Part of the way there",
-      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div></div>`,
-      classes: [".map-wait-pill", ".map-wait-bar"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
-      note: "The line is --tree on --surface-tint.",
+      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div><div class="map-wait-pill bus-note is-there">Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.</div></div>`,
+      classes: [".map-wait-pill", ".map-wait-bar", ".map-wait-pill.bus-note"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
+      note: "The line is --tree on --surface-tint. .bus-note is the same pill, without the line, while a bus on the 3D map is picked.",
     });
   }
 
