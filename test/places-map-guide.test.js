@@ -205,7 +205,7 @@ function flatCanvas() {
 
 let forest = null;
 // Where the names, their pointers and the words "To London" are on a screen, and the land.
-async function named([w, h, right, foot, x, z, dist, pitch]) {
+async function named([w, h, right, foot, x, z, dist, pitch], more = {}) {
   globalThis.document ||= { createElement: flatCanvas };
   forest ||= Promise.all([import("three"), ...["names.js", "world.js", "ends.js"].map(engine)]).then(([T, { names }, { buildWorld }, { mapEnds }]) => { const W = buildWorld(); return { T, names, W, ends: mapEnds(W) }; });
   const { T, names, W, ends } = await forest;
@@ -231,14 +231,15 @@ async function named([w, h, right, foot, x, z, dist, pitch]) {
     return [cam.position.x + (at.x - cam.position.x) * u, cam.position.z + (at.z - cam.position.z) * u];
   };
   let size = 0;
-  const g = new Proxy({}, { get: (_, name) => (name === "measureText" ? (text) => ({ width: WIDE[text] * size }) : () => {}), set: (_, name, value) => { if (name === "font") size = Number(value.match(/([\d.]+)px/)[1]); return true; } });
+  let wiped = 0;
+  const g = new Proxy({}, { get: (_, name) => (name === "measureText" ? (text) => ({ width: WIDE[text] * size }) : name === "clearRect" ? () => (wiped += 1) : () => {}), set: (_, name, value) => { if (name === "font") size = Number(value.match(/([\d.]+)px/)[1]); return true; } });
   const label = names({
     g, W, ends, cam, probe: cam.clone(), aim, pr, ground, to: view, view, off, size: () => ({ w, h }), free: () => area, taken: () => null, perch: () => null, sees: () => true,
-    phone: () => w < 800, always: () => true, calm: () => true, dark: () => false, heightOf: () => 0, trainNear: () => false, pointed: () => null,
+    phone: () => w < 800, always: () => true, calm: () => true, dark: () => false, heightOf: () => 0, trainNear: () => false, pointed: () => null, ...more,
   });
   await label.prepare(async () => {});
   label.draw(0, { dpr: 1, labels: 1, moving: false, framed: true, loose: false });
-  return { names: label.placed, words: label.signs, area, land: W.towns.map((t) => t.poly.map((p) => pr(p[0], 0, p[1]))), ends: ends.filter((end) => end.sign).map(({ sign }) => pr(sign.x, sign.z0, sign.y)) };
+  return { label, wiped: () => wiped, names: label.placed, words: label.signs, area, land: W.towns.map((t) => t.poly.map((p) => pr(p[0], 0, p[1]))), ends: ends.filter((end) => end.sign).map(({ sign }) => pr(sign.x, sign.z0, sign.y)) };
 }
 
 const over = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
@@ -269,3 +270,47 @@ for (const screen of TOUCH) {
     for (const [x, y, w, h] of words) assert.ok(ends.some((end) => Math.abs(x + w / 2 - end[0]) <= w && Math.abs(y + h / 2 - end[1]) <= h * 2), `To London at ${x}, ${y} is far from the end of its line`);
   });
 }
+
+// A laptop with a town pointed at. Frames are drawn a 60th of a second apart, as the map draws them while it is asked to.
+const LAPTOP = [1440, 900, 0, 0, ...TOUCH[0].slice(4)];
+const frames = (label, n, from = 1) => { for (let i = from; i < from + n; i += 1) label.draw(i * 16.7, { dpr: 1, labels: 1, moving: false, framed: true, loose: false }); };
+
+for (const [wanted, calm] of [["with no movement wanted", true], ["while the scenery sleeps", false]]) {
+  test(`${wanted}, a pointed town's name and its station's dot are drawn until they have come, and then left alone`, async () => {
+    let on = null;
+    let rise = 0;
+    let train = false;
+    const { label, wiped } = await named(LAPTOP, { phone: () => false, always: () => false, calm: () => calm, pointed: () => on, heightOf: () => rise, trainNear: () => train });
+    frames(label, 5);
+    on = "chingford";
+    frames(label, 120, 10);
+    assert.equal(label.lively, false, "nothing on it moves any more");
+    const rested = wiped();
+    frames(label, 30, 200);
+    assert.equal(wiped(), rested, "and it is not drawn again");
+    // The town comes up under them: they go up with it, and rest again.
+    rise = 2;
+    frames(label, 1, 300);
+    assert.equal(wiped(), rested + 1, "a town that has moved is followed");
+    frames(label, 120, 301);
+    assert.equal(label.lively, false);
+    on = null;
+    frames(label, 120, 500);
+    assert.equal(label.lively, false, "nor once it is no longer pointed at");
+  });
+}
+
+test("a marker for You that is not to be seen asks for no more frames", async () => {
+  globalThis.document ||= { createElement: flatCanvas };
+  const nothing = () => new Proxy(function () {}, { get: () => nothing(), apply: () => nothing() });
+  const [T, { youMarker }] = await Promise.all([import("three"), engine("you.js")]);
+  const [create, path] = [globalThis.document.createElement, globalThis.Path2D];
+  globalThis.document.createElement = () => ({ getContext: () => nothing() });
+  globalThis.Path2D = function () { return nothing(); };
+  const you = youMarker({ aniso: 1, calm: () => true, font: () => "", pr: () => [0, 0], cam: new T.PerspectiveCamera(), size: () => ({ w: 390, h: 844 }), things: () => [], lean: () => 0, facing: () => 90, dark: () => false, opened: () => null });
+  [globalThis.document.createElement, globalThis.Path2D] = [create, path];
+  you.place([1, 1], new T.Group(), 0);
+  you.step(1 / 60, 0, { px: 10, raised: 1, shown: 0, still: true, town: null });
+  assert.equal(you.due, false, "where the reader is");
+  assert.equal(you.stale, false, "which way the phone faces");
+});

@@ -510,12 +510,15 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     g.fillRect(x - bw / 2, y - bh / 2, bw, bh);
   }
   /* a station's dot on the track, shown while its town is pointed at, and never through a passing train */
+  const own = new Set(W.towns.map((t) => t.station));
+  const wanted = (s) => !!s.town && pointed() === s.town.slug && !(!calm() && !own.has(s) && trainNear(s.p, 3));
+  /* true while it is coming or going */
   function dot(s) {
-    const on = s.town && pointed() === s.town.slug;
-    const big = W.towns.some((t) => t.station === s);
-    const want = on && !(!calm() && !big && trainNear(s.p, 3)) ? 1 : 0;
+    const want = wanted(s) ? 1 : 0;
     s.a = calm() ? want : lerp(s.a ?? 0, want, part(want ? 0.3 : 0.14));
-    if (s.a < 0.02) return on;
+    if (Math.abs(s.a - want) < 0.02) s.a = want;
+    if (!s.a) return false;
+    const big = own.has(s);
     const [x, y] = pr(s.p[0], (s.town ? heightOf(s.town) : 0) + 0.3, s.p[1]);
     const r = (big ? 1.5 : 1) * (phone() ? 2.1 : 2.8);
     g.globalAlpha = s.a;
@@ -527,7 +530,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     g.strokeStyle = s.central ? RED : ORANGE;
     g.stroke();
     g.globalAlpha = 1;
-    return true;
+    return s.a !== want;
   }
   /* With a mouse a name goes as it is: its colours, its size and its pointer stay as they had come (`top`, of what is there of
      it), and all of it fades by this much. One that is pointed at again on its way out comes back the same way */
@@ -611,7 +614,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     if (hot) q.hot = 1;
     else if (always()) q.hot = calm() || q.hot < 0.02 ? 0 : lerp(q.hot, 0, part(0.2));
     if (hot || always()) q.big = calm() ? (hot ? 1.1 : 1) : lerp(q.big, hot ? HOT : 1, part(0.28));
-    if (Math.abs(q.big - 1) < 0.004 && !hot) q.big = 1;
+    if (Math.abs(q.big - (hot ? HOT : 1)) < 0.004) q.big = hot ? HOT : 1;
     const half = (q.w * q.big) / 2 + 4;
     const mx = q.big > 1 ? clamp(q.x + q.w / 2, half, w - half) : q.x + q.w / 2;
     const my = q.y + q.h / 2;
@@ -646,6 +649,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     }
   }
   function flying(now) {
+    if (!leaves.length) return;
     leaves = leaves.filter((l) => now - l.t0 < l.life);
     const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
     const s = Math.max(px * 0.42, phone() ? 3 : 4.5);
@@ -685,7 +689,10 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const ready = labels > 0 && !moving && framed && arrange(on ? 10 : 3);
     const held = taken();
     const bird = perch();
-    const key = `${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y}`;
+    /* the town that is pointed at, how high it stands by now and whether a train is where its station's dot goes */
+    const town = pointed();
+    const under = town ? `${town},${heightOf(W.towns.find((t) => t.slug === town))},${W.stations.reduce((n, s) => n + wanted(s), 0)}` : '';
+    const key = `${under},${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y}`;
     const waiting = labels > 0 && framed && (!!on || always()) && !moving && !ready;
     if (key === drawn && !lively && !leaves.length) {
       lively = waiting;
@@ -717,7 +724,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const want = q.on && q.base && !q.next && (always() || on === q.t.slug) ? 1 : 0;
       q.shown = calm() ? want : lerp(q.shown, want, part(want ? 0.3 : 0.14));
       if (Math.abs(q.shown - want) < 0.01) q.shown = want;
-      if (q.shown !== want || q.next || (want && on === q.t.slug) || (q.shown && (q.big !== 1 || q.hot) && always())) lively ||= !calm() || !!q.next;
+      /* a pointed one has grown to its size; where all of them stay, another has shrunk and turned back */
+      const changing = want && on === q.t.slug ? q.big !== HOT : q.shown && (q.big !== 1 || q.hot) && always();
+      if (q.shown !== want || q.next || changing) lively ||= !calm() || !!q.next;
       q.a = q.shown * labels;
       q.top = always() || q.shown <= 0.02 ? q.a : Math.max(q.top, q.a);
       /* the next time it grows out of its place again */

@@ -243,7 +243,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
     /* the app knows something that is not to be seen yet: another way that the phone faces */
     get stale() {
       const f = facing();
-      return !!at && ((f === null) !== (glow === 0) || (f !== null && Math.abs(short(f - face)) > 1));
+      return !!at && root.visible && ((f === null) !== (glow === 0) || (f !== null && Math.abs(short(f - face)) > 1));
     },
     /* where it is on the screen, for tests: its foot, the bubble's box, and which way the cone points there, in degrees from straight up */
     spot() {
@@ -265,7 +265,9 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
     step(dt, now, { px: open, raised, shown, still, town }) {
       root.visible = !!at && shown > 0.01;
       if (!root.visible) {
-        busy = false;
+        /* nothing of it is to be drawn: no frame is owed for it, and what is in front of it is looked at anew when it is */
+        busy = went = false;
+        rest = 0;
         return;
       }
       if (!near0 || made !== (town?.fine || null) || Math.hypot(on[0] - near0[0], on[1] - near0[1]) > 0.5) {
