@@ -246,9 +246,7 @@ test("only a real polygon claims OpenStreetMap, and approximate shapes claim no 
     else if (town.borderQuality === "ons_ward_union") {
       assert.match(town.borderSource, /ONS/, `${town.slug}: attribution`);
       assert.match(town.borderSource, /Open Government Licence/, `${town.slug}: licence`);
-      // Leyton and Leytonstone meet along an OpenStreetMap road line, so they alone credit it too.
-      if (["leyton", "leytonstone"].includes(town.slug)) assert.match(town.borderSource, /Whipps Cross Road.*OpenStreetMap.*ODbL/, `${town.slug}: road line attribution`);
-      else assert.doesNotMatch(town.borderSource, /ODbL|OpenStreetMap/, `${town.slug}: not claiming OpenStreetMap`);
+      assert.doesNotMatch(town.borderSource, /ODbL|OpenStreetMap/, `${town.slug}: not claiming OpenStreetMap`);
     } else assert.ok(!/ODbL|OpenStreetMap|ONS|Ordnance/i.test(town.borderSource), `${town.slug}: no invented source`);
   }
 });
@@ -273,21 +271,21 @@ test("Chingford, Woodford, Wanstead, Leytonstone, Walthamstow, Leyton, Waltham A
   }
 });
 
-test("Leytonstone covers the Leytonstone, Cann Hall and Cathall wards, and Grove Green is in Leyton", () => {
+test("Leytonstone covers the Leytonstone, Cann Hall, Cathall and Forest wards, and Grove Green is in Leyton", () => {
   const towns = loadTowns(ROOT);
   const leytonstone = towns.find((t) => t.slug === "leytonstone");
   // One point well inside each ward, away from the shared edges.
   const wards = {
     "Leytonstone": [0.009, 51.5683, "leytonstone"], "Cann Hall": [0.011, 51.5574, "leytonstone"], "Cathall": [-0.0015, 51.5586, "leytonstone"],
+    "Forest, south-west of Whipps Cross Road": [0.0, 51.579, "leytonstone"], "Forest, north-east of it": [0.0095, 51.579, "leytonstone"],
     "Grove Green": [-0.004, 51.5643, "leyton"], "Leyton": [-0.012, 51.5585, "leyton"], "Lea Bridge": [-0.02, 51.565, "leyton"],
   };
   for (const [ward, [lon, lat, slug]] of Object.entries(wards)) {
     assert.equal(townForPoint(towns, lon, lat)?.slug, slug, `${ward} ward is in ${slug}`);
   }
-  // Neighbouring areas stay theirs: Wanstead Village, and the Forest ward south-west of Whipps Cross Road, which is Leyton's.
+  // Neighbouring areas stay theirs.
   assert.equal(townForPoint(towns, 0.0295, 51.5795).slug, "wanstead");
-  assert.equal(townForPoint(towns, 0.0, 51.5790).slug, "leyton", "south-west of the road is not Leytonstone");
-  assert.deepEqual(leytonstone.bounds, [-0.010842, 51.549923, 0.021523, 51.583809]);
+  assert.deepEqual(leytonstone.bounds, [-0.017126, 51.549923, 0.021523, 51.583809]);
   assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
 });
 
@@ -331,18 +329,18 @@ test("each southern town's About tab lists as neighbouring places exactly the to
   }
 });
 
-test("Hollow Pond and Leyton Flats are in Leytonstone, and Whipps Cross Hospital stays in Leyton", () => {
+test("Whipps Cross Hospital, Hollow Pond and Leyton Flats are in Leytonstone", () => {
   const towns = loadTowns(ROOT);
   const slugAt = (lon, lat) => townForPoint(towns, lon, lat)?.slug;
+  assert.equal(slugAt(0.0034702, 51.5774342), "leytonstone", "Whipps Cross Hospital");
   assert.equal(slugAt(0.0125, 51.5769), "leytonstone", "Hollow Pond");
-  assert.equal(slugAt(0.0095, 51.579), "leytonstone", "Leyton Flats, north-east of Whipps Cross Road");
-  assert.equal(slugAt(0.0034702, 51.5774342), "leyton", "Whipps Cross Hospital");
-  assert.equal(slugAt(0.0, 51.579), "leyton", "the streets south-west of the road");
-  // The two towns meet along the road, with no unnamed strip between them and no ground claimed by both.
+  assert.equal(slugAt(0.0095, 51.579), "leytonstone", "Leyton Flats");
+  assert.equal(slugAt(0.0, 51.579), "leytonstone", "the streets by the hospital");
+  // Leyton and Leytonstone meet with no unnamed strip between them and no ground claimed by both.
   const both = towns.filter((town) => town.slug === "leyton" || town.slug === "leytonstone");
   const wrong = [];
-  for (let lon = 0.004; lon <= 0.013; lon += 0.0002) {
-    for (let lat = 51.575; lat <= 51.58; lat += 0.0001) {
+  for (let lon = -0.01; lon <= 0.001; lon += 0.0002) {
+    for (let lat = 51.565; lat <= 51.572; lat += 0.0001) {
       if (both.filter((town) => pointInTown(town, lon, lat)).length !== 1) wrong.push([lon, lat]);
     }
   }
@@ -847,9 +845,9 @@ test("the map camera frames the same area as before the ward-union borders", () 
     const town = loadTowns().find((t) => t.slug === slug);
     assert.deepEqual(town.cameraBounds || town.bounds, frame, `${slug} camera frame is unchanged`);
   }
-  // Leytonstone's old frame, widened to take in its southern wards so its town page shows the whole town.
+  // Leytonstone's old frame, widened to take in its southern and western wards so its town page shows the whole town.
   const ley = loadTowns().find((t) => t.slug === "leytonstone");
-  assert.deepEqual(ley.cameraBounds, [-0.013125, 51.549923, 0.032644, 51.583809]);
+  assert.deepEqual(ley.cameraBounds, [-0.017126, 51.549923, 0.032644, 51.583809]);
   assert.ok(ley.cameraBounds[0] <= ley.bounds[0] && ley.cameraBounds[1] <= ley.bounds[1] && ley.cameraBounds[2] >= ley.bounds[2] && ley.cameraBounds[3] >= ley.bounds[3], "Leytonstone's camera frame covers all of its bounds");
   assert.ok(extent.every(Number.isFinite));
 });
