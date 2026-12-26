@@ -1045,6 +1045,7 @@ function drawFrame() {
   // The frame asked for in requestDraw() has now run: stop the wedge watchdog counting
   // against it (see recoverWedgedAnimationFrames, js/app.js).
   state.animationFrameRequestedAt = null;
+  if (typeof syncNoticeCardRoom === "function") syncNoticeCardRoom();
   // A device-orientation event with a valid beta can arrive before a compass heading is
   // available (or on a browser that exposes pitch without north-referenced heading), so the
   // beta-smoothing loop must not be gated on compassHeading. draw() is also a useful recovery
