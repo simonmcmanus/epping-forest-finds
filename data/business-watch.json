@@ -1,5 +1,25 @@
 {
   "entries": {
+    "fsa/1022652": {
+      "confident": true,
+      "detail": {
+        "address": "64 Parade Gardens, Chingford, London, E4 8DF",
+        "authority": "Waltham Forest",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 1022652,
+        "lat": 51.6033804,
+        "lon": -0.0152306,
+        "name": "Hugs With Mugs Store",
+        "ratingDate": "2026-02-10T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Hugs With Mugs Store",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
     "fsa/1038192": {
       "confident": false,
       "detail": {
@@ -40,6 +60,26 @@
       "firstSeen": "2026-11-14",
       "lastSeen": "2026-11-14",
       "name": "Zest Salad & Juice Bar",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/1063288": {
+      "confident": true,
+      "detail": {
+        "address": "Epping Sandwich Bar & Bakery, 166 High Street, Epping, Essex, CM16 4AQ",
+        "authority": "Epping Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "bar",
+        "fhrsId": 1063288,
+        "lat": 51.6987354,
+        "lon": 0.1113663,
+        "name": "Epping Sandwhich Bar & Bakery",
+        "ratingDate": "2025-10-28T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Epping Sandwhich Bar & Bakery",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -128,6 +168,26 @@
       "firstSeen": "2026-11-14",
       "lastSeen": "2026-11-14",
       "name": "Billet Road Post Office & Convenience Store",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/1137425": {
+      "confident": true,
+      "detail": {
+        "address": "730 Chigwell Road, Woodford Green, IG8 8AL",
+        "authority": "Redbridge",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 1137425,
+        "lat": 51.606819,
+        "lon": 0.0556276,
+        "name": "Magazin Romanesc",
+        "ratingDate": "2026-06-17T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Magazin Romanesc",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -264,6 +324,26 @@
       "signal": "new",
       "source": "fsa"
     },
+    "fsa/1317071": {
+      "confident": true,
+      "detail": {
+        "address": "442 Cathall Road, Leytonstone, London, E11 4LB",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 1317071,
+        "lat": 51.5600074,
+        "lon": 0.0013195,
+        "name": "London Academy of Sustainable Development Construction College",
+        "ratingDate": "2024-07-02T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "London Academy of Sustainable Development Construction College",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
     "fsa/1366274": {
       "confident": false,
       "detail": {
@@ -396,6 +476,28 @@
       "signal": "new",
       "source": "fsa"
     },
+    "fsa/1518565": {
+      "confident": false,
+      "detail": {
+        "address": "233 High Road, Loughton, Essex, IG10 1AD",
+        "authority": "Epping Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 1518565,
+        "lat": 51.6475304,
+        "lon": 0.0555462,
+        "name": "Caffe Nero",
+        "ratingDate": "2026-04-28T00:00:00"
+      },
+      "dismissed": true,
+      "dismissedReason": "Already represented on the map by the canonical place (node/6604554006, Caff\u00e8 Nero Loughton); do not re-add a merged duplicate.",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Caffe Nero",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
     "fsa/1521770": {
       "confident": false,
       "detail": {
@@ -440,6 +542,26 @@
       "signal": "new",
       "source": "fsa"
     },
+    "fsa/1589855": {
+      "confident": true,
+      "detail": {
+        "address": "122 James Lane, Leyton, London, E10 6HL",
+        "authority": "Waltham Forest",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 1589855,
+        "lat": 51.574681,
+        "lon": 0.0025122,
+        "name": "Glade Food & Wines",
+        "ratingDate": "2024-12-17T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Glade Food & Wines",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
     "fsa/1644586": {
       "confident": false,
       "detail": {
@@ -458,26 +580,6 @@
       "firstSeen": "2026-11-14",
       "lastSeen": "2026-11-14",
       "name": "MUM LIKES THAI FOOD-Leytonstone",
-      "runs": 1,
-      "signal": "new",
-      "source": "fsa"
-    },
-    "fsa/1670867": {
-      "confident": true,
-      "detail": {
-        "address": "147 High Street, Wanstead, E11 2RL",
-        "authority": "Redbridge",
-        "businessType": "Restaurant/Cafe/Canteen",
-        "category": "restaurant",
-        "fhrsId": 1670867,
-        "lat": 51.576712,
-        "lon": 0.027674,
-        "name": "The Tap Room",
-        "ratingDate": "2025-10-28T00:00:00"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "The Tap Room",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -548,26 +650,6 @@
       "signal": "new",
       "source": "fsa"
     },
-    "fsa/1759194": {
-      "confident": true,
-      "detail": {
-        "address": "141 High Street, Wanstead, E11 2RL",
-        "authority": "Redbridge",
-        "businessType": "Restaurant/Cafe/Canteen",
-        "category": "restaurant",
-        "fhrsId": 1759194,
-        "lat": 51.576712,
-        "lon": 0.027674,
-        "name": "Mad and Chef",
-        "ratingDate": "2026-09-10T00:00:00"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Mad and Chef",
-      "runs": 1,
-      "signal": "new",
-      "source": "fsa"
-    },
     "fsa/1767146": {
       "confident": false,
       "detail": {
@@ -586,26 +668,6 @@
       "firstSeen": "2026-11-14",
       "lastSeen": "2026-11-14",
       "name": "La Vita Bistro Cafe",
-      "runs": 1,
-      "signal": "new",
-      "source": "fsa"
-    },
-    "fsa/1799535": {
-      "confident": true,
-      "detail": {
-        "address": "399 High Road, Woodford Green, IG8 0XG",
-        "authority": "Redbridge",
-        "businessType": "Retailers - other",
-        "category": "convenience",
-        "fhrsId": 1799535,
-        "lat": 51.60937,
-        "lon": 0.021055,
-        "name": "Woodford Super Store",
-        "ratingDate": "2025-01-31T00:00:00"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Woodford Super Store",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -720,6 +782,68 @@
       "signal": "new",
       "source": "fsa"
     },
+    "fsa/1878175": {
+      "confident": true,
+      "detail": {
+        "address": "625 High Road Leyton, Leyton, London, E10 6RF",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 1878175,
+        "lat": 51.5695266,
+        "lon": -0.0084788,
+        "name": "Triobite",
+        "ratingDate": "2026-01-13T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Triobite",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/1898907": {
+      "confident": true,
+      "detail": {
+        "address": "Fred and Dougs, 148 High Street, Epping, Essex, CM16 4AG",
+        "authority": "Epping Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 1898907,
+        "lat": 51.6984523,
+        "lon": 0.1111071,
+        "name": "Frred and Dougs",
+        "ratingDate": "2026-09-03T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Frred and Dougs",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/1924898": {
+      "confident": true,
+      "detail": {
+        "address": "We Are Onest Ltd, 134 Church Hill, Loughton, Essex, IG10 1LH",
+        "authority": "Epping Forest",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 1924898,
+        "lat": 51.6552041,
+        "lon": 0.0657308,
+        "name": "Onest",
+        "ratingDate": "2026-03-18T00:00:00"
+      },
+      "dismissed": true,
+      "dismissedReason": "Removed from the map because it is not there (see the /find/onest/ redirect in netlify.toml); do not re-add.",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Onest",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
     "fsa/1936036": {
       "confident": false,
       "detail": {
@@ -761,6 +885,26 @@
       "lastSeen": "2026-10-11",
       "name": "n/a \u2013 Scout leaders will run",
       "runs": 10,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2012991": {
+      "confident": true,
+      "detail": {
+        "address": "The Coriander Epping, 199 High Street, Epping, Essex, CM16 4BL",
+        "authority": "Epping Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 2012991,
+        "lat": 51.699348,
+        "lon": 0.111308,
+        "name": "The coriander Epping",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "The coriander Epping",
+      "runs": 1,
       "signal": "new",
       "source": "fsa"
     },
@@ -830,42 +974,122 @@
       "signal": "new",
       "source": "fsa"
     },
-    "fsa/2023070": {
+    "fsa/2027782": {
       "confident": true,
       "detail": {
-        "address": "18 Piercing Hill, Theydon Bois, Epping, Essex, CM16 7JN",
-        "authority": "Epping Forest",
-        "businessType": "Retailers - other",
-        "category": "convenience",
-        "fhrsId": 2023070,
-        "lat": 51.6754473,
-        "lon": 0.0935773,
-        "name": "Rippl",
-        "ratingDate": "1901-01-01T00:00:00"
+        "address": "483 Hale End Road, Chingford, London, E4 9PT",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 2027782,
+        "lat": 51.6069015,
+        "lon": 0.0008812,
+        "name": "Part Deux",
+        "ratingDate": "2026-12-10T00:00:00"
       },
-      "firstSeen": "2026-12-12",
-      "lastSeen": "2026-12-19",
-      "name": "Rippl",
-      "runs": 2,
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Part Deux",
+      "runs": 1,
       "signal": "new",
       "source": "fsa"
     },
-    "fsa/2025968": {
+    "fsa/2027787": {
       "confident": true,
       "detail": {
-        "address": "Coffee Lane, 50 Pyrles Lane, Loughton, Essex, IG10 2NN",
-        "authority": "Epping Forest",
+        "address": "87 Station Road, Chingford, London, E4 7BU",
+        "authority": "Waltham Forest",
         "businessType": "Restaurant/Cafe/Canteen",
-        "category": "cafe",
-        "fhrsId": 2025968,
-        "lat": 51.6564299,
-        "lon": 0.0767105,
-        "name": "Coffee lane",
+        "category": "restaurant",
+        "fhrsId": 2027787,
+        "lat": 51.6319058,
+        "lon": 0.0058541,
+        "name": "Maison Miel Bakery",
         "ratingDate": "1901-01-01T00:00:00"
       },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Coffee lane",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Maison Miel Bakery",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2027788": {
+      "confident": true,
+      "detail": {
+        "address": "563 High Road Leytonstone, Leytonstone, London, E11 4PB",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 2027788,
+        "lat": 51.5608445,
+        "lon": 0.0081081,
+        "name": "Le Bon Gout",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Le Bon Gout",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2027791": {
+      "confident": true,
+      "detail": {
+        "address": "77 - 79 Station Road, Chingford, London, E4 7BU",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 2027791,
+        "lat": 51.631705,
+        "lon": 0.0054984,
+        "name": "Flame Breakfast Cocktail and Grill",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Flame Breakfast Cocktail and Grill",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2027886": {
+      "confident": true,
+      "detail": {
+        "address": "Dooley's Grill and Bar, 179-181 High Road, Loughton, Essex, IG10 4LF",
+        "authority": "Epping Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 2027886,
+        "lat": 51.6452784,
+        "lon": 0.0531895,
+        "name": "Dooley'y Grill and Bar",
+        "ratingDate": "2025-06-11T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Dooley'y Grill and Bar",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/2027889": {
+      "confident": true,
+      "detail": {
+        "address": "83 Kings Wood Park, Epping, Essex, CM16 6FA",
+        "authority": "Epping Forest",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 2027889,
+        "lat": 51.7035208,
+        "lon": 0.1247596,
+        "name": "NorthVale",
+        "ratingDate": "1901-01-01T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "NorthVale",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -1398,6 +1622,48 @@
       "signal": "new",
       "source": "fsa"
     },
+    "fsa/515360": {
+      "confident": true,
+      "detail": {
+        "address": "377 Hoe Street, Walthamstow, London, E17 9AP",
+        "authority": "Waltham Forest",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 515360,
+        "lat": 51.5761474,
+        "lon": -0.0144531,
+        "name": "Arfan Supermarket",
+        "ratingDate": "2024-11-14T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Arfan Supermarket",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/515440": {
+      "confident": false,
+      "detail": {
+        "address": "65 Station Road, Chingford, London, E4 7BU",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 515440,
+        "lat": 51.6315796,
+        "lon": 0.0049438,
+        "name": "Caffe Nero",
+        "ratingDate": "2024-07-10T00:00:00"
+      },
+      "dismissed": true,
+      "dismissedReason": "Already represented on the map by the canonical place (way/681099015, Caff\u00e8 Nero Chingford); do not re-add a merged duplicate.",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Caffe Nero",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
     "fsa/553727": {
       "confident": false,
       "detail": {
@@ -1416,6 +1682,26 @@
       "firstSeen": "2026-11-14",
       "lastSeen": "2026-11-14",
       "name": "The Bull PH",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/554407": {
+      "confident": true,
+      "detail": {
+        "address": "Duke Of Wellington Public House, 36 High Street, Epping, Essex, CM16 4AE",
+        "authority": "Epping Forest",
+        "businessType": "Pub/bar/nightclub",
+        "category": "pub",
+        "fhrsId": 554407,
+        "lat": 51.696576,
+        "lon": 0.108231,
+        "name": "The Duke of Wellington P.H",
+        "ratingDate": "2026-12-15T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "The Duke of Wellington P.H",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -1460,6 +1746,26 @@
       "firstSeen": "2026-11-14",
       "lastSeen": "2026-11-14",
       "name": "Mezze on the Green",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
+    "fsa/577613": {
+      "confident": true,
+      "detail": {
+        "address": "792 - 794 High Road Leyton, Leyton, London, E10 6AE",
+        "authority": "Waltham Forest",
+        "businessType": "Retailers - other",
+        "category": "convenience",
+        "fhrsId": 577613,
+        "lat": 51.5743832,
+        "lon": -0.0106334,
+        "name": "Tariq Halal Meat",
+        "ratingDate": "2026-06-19T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Tariq Halal Meat",
       "runs": 1,
       "signal": "new",
       "source": "fsa"
@@ -1662,6 +1968,26 @@
       "signal": "new",
       "source": "fsa"
     },
+    "fsa/916934": {
+      "confident": true,
+      "detail": {
+        "address": "753 - 755 Lea Bridge Road, Walthamstow, London, E17 9DZ",
+        "authority": "Waltham Forest",
+        "businessType": "Restaurant/Cafe/Canteen",
+        "category": "restaurant",
+        "fhrsId": 916934,
+        "lat": 51.5794783,
+        "lon": -0.0051286,
+        "name": "Uffizzi Pizzeria and Pasta Bar",
+        "ratingDate": "2026-11-03T00:00:00"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Uffizzi Pizzeria and Pasta Bar",
+      "runs": 1,
+      "signal": "new",
+      "source": "fsa"
+    },
     "fsa/918676": {
       "confident": false,
       "detail": {
@@ -1807,9 +2133,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Baden-Powell Bust",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -1826,9 +2152,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "The Chief\u2019s Drum",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -1845,9 +2171,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Baden-Powell Statue",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -1864,27 +2190,27 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
-    "node/11064895200": {
+    "node/11237737253": {
       "confident": false,
       "detail": {
-        "address": null,
-        "category": "butcher",
-        "id": "manual/crop-and-cleaver",
-        "lat": 51.5701339,
-        "lon": -0.0079468,
-        "name": "Crop and Cleaver",
-        "osmId": 11064895200,
+        "address": "66 Station Road, London E7 0AD",
+        "category": "cafe",
+        "id": "node/11237737253",
+        "lat": 51.5527187,
+        "lon": 0.0216593,
+        "name": "Shake a Shake",
+        "osmId": 11237737253,
         "osmType": "node"
       },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Crop and Cleaver",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Shake a Shake",
       "runs": 1,
       "signal": "missing",
       "source": "osm"
@@ -1902,36 +2228,10 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
-      "source": "osm"
-    },
-    "node/11570022964": {
-      "confident": false,
-      "detail": {
-        "address": null,
-        "category": "restaurant",
-        "id": "manual/trilobyte",
-        "lat": 51.5694752,
-        "lon": -0.008478,
-        "name": "Bamboo Mat",
-        "openingHours": null,
-        "osmId": 11570022964,
-        "osmType": "node",
-        "phone": null,
-        "previousCategory": "restaurant",
-        "previousName": "Trilobyte",
-        "reason": "now trading as Bamboo Mat",
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Bamboo Mat",
-      "runs": 1,
-      "signal": "changed",
       "source": "osm"
     },
     "node/1216059065": {
@@ -1986,25 +2286,6 @@
       "signal": "changed",
       "source": "osm"
     },
-    "node/12535753269": {
-      "confident": false,
-      "detail": {
-        "address": null,
-        "category": "greengrocer",
-        "id": "manual/garden-fresh",
-        "lat": 51.5522011,
-        "lon": 0.0254989,
-        "name": "Garden Fresh",
-        "osmId": 12535753269,
-        "osmType": "node"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Garden Fresh",
-      "runs": 1,
-      "signal": "missing",
-      "source": "osm"
-    },
     "node/12895043436": {
       "confident": false,
       "detail": {
@@ -2033,32 +2314,6 @@
       "signal": "changed",
       "source": "osm"
     },
-    "node/13232734156": {
-      "confident": false,
-      "detail": {
-        "address": "93 Woodgrange Road London",
-        "category": "restaurant",
-        "id": "manual/3h-s\u00e0i-g\u00f2n",
-        "lat": 51.5503793,
-        "lon": 0.0249397,
-        "name": "Ovelix the Greek",
-        "openingHours": null,
-        "osmId": 13232734156,
-        "osmType": "node",
-        "phone": null,
-        "previousCategory": "restaurant",
-        "previousName": "3H S\u00e0i G\u00f2n",
-        "reason": "now trading as Ovelix the Greek",
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Ovelix the Greek",
-      "runs": 1,
-      "signal": "changed",
-      "source": "osm"
-    },
     "node/13359149195": {
       "confident": true,
       "detail": {
@@ -2072,65 +2327,27 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
-    "node/13930985901": {
+    "node/13717302376": {
       "confident": false,
       "detail": {
-        "address": "38 King's Road London E4 7JE",
-        "category": "bakery",
-        "id": "manual/the-bakineer",
-        "lat": 51.6283604,
-        "lon": 0.0029935,
-        "name": "The Bakineer",
-        "osmId": 13930985901,
+        "address": "151 Tilbury Road",
+        "category": "cafe",
+        "id": "node/13717302376",
+        "lat": 51.5700474,
+        "lon": -0.0086351,
+        "name": "Chunk",
+        "osmId": 13717302376,
         "osmType": "node"
       },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "The Bakineer",
-      "runs": 1,
-      "signal": "missing",
-      "source": "osm"
-    },
-    "node/14002164552": {
-      "confident": false,
-      "detail": {
-        "address": "Arch 361 Winchelsea Road London E7 0AQ",
-        "category": "restaurant",
-        "id": "manual/roost",
-        "lat": 51.5548535,
-        "lon": 0.0195105,
-        "name": "Roost",
-        "osmId": 14002164552,
-        "osmType": "node"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Roost",
-      "runs": 1,
-      "signal": "missing",
-      "source": "osm"
-    },
-    "node/14087202227": {
-      "confident": false,
-      "detail": {
-        "address": "252B High Road IG10 1AH",
-        "category": "restaurant",
-        "id": "manual/morley-s",
-        "lat": 51.6491475,
-        "lon": 0.0565863,
-        "name": "Morley's",
-        "osmId": 14087202227,
-        "osmType": "node"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Morley's",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Chunk",
       "runs": 1,
       "signal": "missing",
       "source": "osm"
@@ -2183,25 +2400,6 @@
       "signal": "new",
       "source": "osm"
     },
-    "node/14331031767": {
-      "confident": false,
-      "detail": {
-        "address": "Bower Hill Industrial Estate Epping",
-        "category": "community_centre",
-        "id": "manual/3food4u-community-hub",
-        "lat": 51.6919931,
-        "lon": 0.1129284,
-        "name": "3Food4U Community Hub",
-        "osmId": 14331031767,
-        "osmType": "node"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "3Food4U Community Hub",
-      "runs": 1,
-      "signal": "missing",
-      "source": "osm"
-    },
     "node/1587291199": {
       "confident": true,
       "detail": {
@@ -2215,10 +2413,36 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
+      "source": "osm"
+    },
+    "node/2018958211": {
+      "confident": false,
+      "detail": {
+        "address": null,
+        "category": "restaurant",
+        "id": "node/2018958211",
+        "lat": 51.6450973,
+        "lon": 0.0530804,
+        "name": "Village Indiya",
+        "openingHours": null,
+        "osmId": 2018958211,
+        "osmType": "node",
+        "phone": null,
+        "previousCategory": "restaurant",
+        "previousName": "Tuscany/Chaipan",
+        "reason": "now trading as Village Indiya",
+        "status": "open",
+        "website": null
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Village Indiya",
+      "runs": 1,
+      "signal": "changed",
       "source": "osm"
     },
     "node/2091280682": {
@@ -2277,28 +2501,6 @@
       "signal": "changed",
       "source": "osm"
     },
-    "node/318696718": {
-      "confident": false,
-      "detail": {
-        "address": "104 Cann Hall Road London E11 3NH",
-        "category": "cafe",
-        "lat": 51.5550326,
-        "lon": 0.009934,
-        "name": "Tres Marias",
-        "openingHours": null,
-        "osmId": 318696718,
-        "osmType": "node",
-        "phone": null,
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Tres Marias",
-      "runs": 1,
-      "signal": "new",
-      "source": "osm"
-    },
     "node/4313670399": {
       "confident": true,
       "detail": {
@@ -2312,9 +2514,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2331,9 +2533,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2374,36 +2576,29 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
-    "node/4770820823": {
+    "node/5337276830": {
       "confident": false,
       "detail": {
-        "address": "220 High Road Loughton IG10 1ET",
-        "category": "bakery",
-        "id": "manual/mooboo",
-        "lat": 51.6480508,
-        "lon": 0.055543,
-        "name": "Percy Ingle",
-        "openingHours": null,
-        "osmId": 4770820823,
-        "osmType": "node",
-        "phone": null,
-        "previousCategory": "cafe",
-        "previousName": "Mooboo",
-        "reason": "now trading as Percy Ingle",
-        "status": "open",
-        "website": null
+        "address": "849-853 Romford Road, London E12 5JY",
+        "category": "convenience",
+        "id": "node/5337276830",
+        "lat": 51.5533018,
+        "lon": 0.0545755,
+        "name": "Tesco Express",
+        "osmId": 5337276830,
+        "osmType": "node"
       },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Percy Ingle",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Tesco Express",
       "runs": 1,
-      "signal": "changed",
+      "signal": "missing",
       "source": "osm"
     },
     "node/533979253": {
@@ -2434,47 +2629,42 @@
       "signal": "changed",
       "source": "osm"
     },
-    "node/5814050156": {
-      "confident": true,
-      "detail": {
-        "category": "restaurant",
-        "id": "manual/the-oriental",
-        "name": "The Oriental",
-        "osmId": 5814050156,
-        "osmType": "node",
-        "reason": "marked closed in OpenStreetMap"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "The Oriental",
-      "runs": 1,
-      "signal": "closed",
-      "source": "osm"
-    },
-    "node/5814211890": {
+    "node/5814136911": {
       "confident": false,
       "detail": {
-        "address": "228 High Road Leytonstone London E11 3HU",
-        "category": "restaurant",
-        "id": "manual/chicks-spot",
-        "lat": 51.5542824,
-        "lon": 0.0053622,
-        "name": "Bombay Night",
-        "openingHours": null,
-        "osmId": 5814211890,
-        "osmType": "node",
-        "phone": null,
-        "previousCategory": "restaurant",
-        "previousName": "Chicks Spot",
-        "reason": "now trading as Bombay Night",
-        "status": "open",
-        "website": null
+        "address": "218 High Road Leytonstone, London",
+        "category": "bakery",
+        "id": "node/5814136911",
+        "lat": 51.5540494,
+        "lon": 0.0053084,
+        "name": "Mr Bakery",
+        "osmId": 5814136911,
+        "osmType": "node"
       },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Bombay Night",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Mr Bakery",
       "runs": 1,
-      "signal": "changed",
+      "signal": "missing",
+      "source": "osm"
+    },
+    "node/6601829116": {
+      "confident": false,
+      "detail": {
+        "address": null,
+        "category": "restaurant",
+        "id": "node/6601829116",
+        "lat": 51.6451485,
+        "lon": 0.0531228,
+        "name": "Loughton BBQ",
+        "osmId": 6601829116,
+        "osmType": "node"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Loughton BBQ",
+      "runs": 1,
+      "signal": "missing",
       "source": "osm"
     },
     "node/6604378366": {
@@ -2505,78 +2695,23 @@
       "signal": "closed",
       "source": "manual"
     },
-    "node/6606110620": {
+    "node/6606110601": {
       "confident": false,
       "detail": {
-        "address": "174 High Road Loughton IG10 1DN",
-        "category": "cafe",
-        "id": "manual/the-wagon",
-        "lat": 51.6467748,
-        "lon": 0.0542476,
-        "name": "The Wagon Boulangerie",
-        "openingHours": null,
-        "osmId": 6606110620,
-        "osmType": "node",
-        "phone": null,
-        "previousCategory": "cafe",
-        "previousName": "The Wagon",
-        "reason": "now trading as The Wagon Boulangerie",
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "The Wagon Boulangerie",
-      "runs": 1,
-      "signal": "changed",
-      "source": "osm"
-    },
-    "node/6606335918": {
-      "confident": false,
-      "detail": {
-        "address": "202 High Road Loughton IG10 1ET",
+        "address": null,
         "category": "restaurant",
-        "lat": 51.6475763,
-        "lon": 0.0550685,
-        "name": "Pak Choi",
-        "openingHours": "Mo-Fr 17:00-23:00; Sa-Su 14:00-23:00",
-        "osmId": 6606335918,
-        "osmType": "node",
-        "phone": "+44 20 8508 2436",
-        "status": "open",
-        "website": "https://pakchoirestaurant.com/"
+        "id": "node/6606110601",
+        "lat": 51.6465636,
+        "lon": 0.0540392,
+        "name": "Bishops",
+        "osmId": 6606110601,
+        "osmType": "node"
       },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Pak Choi",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Bishops",
       "runs": 1,
-      "signal": "new",
-      "source": "osm"
-    },
-    "node/6606364381": {
-      "confident": false,
-      "detail": {
-        "address": "240 High Road Loughton IG10 1HA",
-        "category": "restaurant",
-        "id": "manual/the-donr",
-        "lat": 51.6486704,
-        "lon": 0.0560748,
-        "name": "Wing Shack Co",
-        "openingHours": null,
-        "osmId": 6606364381,
-        "osmType": "node",
-        "phone": null,
-        "previousCategory": "restaurant",
-        "previousName": "The Donr",
-        "reason": "now trading as Wing Shack Co",
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Wing Shack Co",
-      "runs": 1,
-      "signal": "changed",
+      "signal": "missing",
       "source": "osm"
     },
     "node/7168896391": {
@@ -2592,28 +2727,6 @@
       "runs": 1,
       "signal": "closed",
       "source": "manual"
-    },
-    "node/7181493652": {
-      "confident": false,
-      "detail": {
-        "address": null,
-        "category": "cafe",
-        "lat": 51.6489651,
-        "lon": 0.056306,
-        "name": "The Gelato Kitchen",
-        "openingHours": null,
-        "osmId": 7181493652,
-        "osmType": "node",
-        "phone": null,
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "The Gelato Kitchen",
-      "runs": 1,
-      "signal": "new",
-      "source": "osm"
     },
     "node/7181510767": {
       "confident": false,
@@ -2642,28 +2755,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "El Cafecito/Belle Juin",
-      "runs": 28,
-      "signal": "missing",
-      "source": "osm"
-    },
-    "node/8609999353": {
-      "confident": false,
-      "detail": {
-        "address": "Station Road London E4 6AL",
-        "category": "community_centre",
-        "id": "manual/chingford-community-hub",
-        "lat": 51.6332279,
-        "lon": 0.0099632,
-        "name": "Chingford Community Hub",
-        "osmId": 8609999353,
-        "osmType": "node"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Chingford Community Hub",
-      "runs": 1,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2680,9 +2774,9 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2699,9 +2793,28 @@
         "osmType": "node"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
+      "signal": "missing",
+      "source": "osm"
+    },
+    "node/904104562": {
+      "confident": false,
+      "detail": {
+        "address": null,
+        "category": "cafe",
+        "id": "node/904104562",
+        "lat": 51.666172,
+        "lon": 0.0403653,
+        "name": "High Beech Kiosk",
+        "osmId": 904104562,
+        "osmType": "node"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "High Beech Kiosk",
+      "runs": 1,
       "signal": "missing",
       "source": "osm"
     },
@@ -2746,9 +2859,9 @@
         "osmType": "relation"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2765,9 +2878,9 @@
         "osmType": "relation"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Ripley Grange",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2784,9 +2897,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2817,9 +2930,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2836,9 +2949,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2855,10 +2968,36 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Drinking Fountain",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
+      "source": "osm"
+    },
+    "way/1071350971": {
+      "confident": false,
+      "detail": {
+        "address": "686 High Road Leytonstone London E11 3AA",
+        "category": "restaurant",
+        "id": "way/1071350971",
+        "lat": 51.5690207,
+        "lon": 0.0120316,
+        "name": "Homies on Donkies",
+        "openingHours": null,
+        "osmId": 1071350971,
+        "osmType": "way",
+        "phone": null,
+        "previousCategory": "restaurant",
+        "previousName": "Homies on Donkeys",
+        "reason": "now trading as Homies on Donkies",
+        "status": "open",
+        "website": "https://www.homiesondonkeys.com/"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Homies on Donkies",
+      "runs": 1,
+      "signal": "changed",
       "source": "osm"
     },
     "way/1092459246": {
@@ -2874,9 +3013,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "The Pigsty",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2893,9 +3032,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Eccles (Baden-Powell\u2019s Caravan)",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2912,9 +3051,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Columbarium",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2931,28 +3070,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Promise Path",
-      "runs": 28,
-      "signal": "missing",
-      "source": "osm"
-    },
-    "way/1244869495": {
-      "confident": false,
-      "detail": {
-        "address": "Woodford New Road London E18 2QD",
-        "category": "convenience",
-        "id": "manual/gulf",
-        "lat": 51.6000236,
-        "lon": 0.0136506,
-        "name": "Gulf",
-        "osmId": 1244869495,
-        "osmType": "way"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Gulf",
-      "runs": 1,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -2984,23 +3104,26 @@
       "signal": "changed",
       "source": "osm"
     },
-    "way/1537551279": {
+    "way/1592323749": {
       "confident": false,
       "detail": {
         "address": null,
-        "category": "cafe",
-        "id": "manual/bad-coffee",
-        "lat": 51.5812322,
-        "lon": 0.0211379,
-        "name": "Bad Coffee",
-        "osmId": 1537551279,
-        "osmType": "way"
+        "category": "place_of_worship",
+        "lat": 51.654218,
+        "lon": 0.0059175,
+        "name": "Sewardstone Park Credmatorium",
+        "openingHours": null,
+        "osmId": 1592323749,
+        "osmType": "way",
+        "phone": null,
+        "status": "open",
+        "website": null
       },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Bad Coffee",
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Sewardstone Park Credmatorium",
       "runs": 1,
-      "signal": "missing",
+      "signal": "new",
       "source": "osm"
     },
     "way/219244505": {
@@ -3016,9 +3139,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3035,32 +3158,10 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
-      "source": "osm"
-    },
-    "way/230406331": {
-      "confident": false,
-      "detail": {
-        "address": "419 High Road Leytonstone London E11 4JU",
-        "category": "pub",
-        "lat": 51.5571053,
-        "lon": 0.0060407,
-        "name": "Plough and Harrow",
-        "openingHours": null,
-        "osmId": 230406331,
-        "osmType": "way",
-        "phone": null,
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Plough and Harrow",
-      "runs": 1,
-      "signal": "new",
       "source": "osm"
     },
     "way/248925079": {
@@ -3076,9 +3177,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3106,6 +3207,25 @@
       "signal": "new",
       "source": "osm"
     },
+    "way/305923353": {
+      "confident": false,
+      "detail": {
+        "address": "12 Ranger's Road, London E4 7QH",
+        "category": "cafe",
+        "id": "way/305923353",
+        "lat": 51.6344635,
+        "lon": 0.0185061,
+        "name": "The Larder at the Butler's Retreat",
+        "osmId": 305923353,
+        "osmType": "way"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "The Larder at the Butler's Retreat",
+      "runs": 1,
+      "signal": "missing",
+      "source": "osm"
+    },
     "way/420760390": {
       "confident": true,
       "detail": {
@@ -3119,9 +3239,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Manor House",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3138,9 +3258,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Dower House",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3157,9 +3277,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Arabin House",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3219,32 +3339,6 @@
       "signal": "changed",
       "source": "osm"
     },
-    "way/490698756": {
-      "confident": false,
-      "detail": {
-        "address": null,
-        "category": "place_of_worship",
-        "id": "manual/the-immaculate-conception",
-        "lat": 51.7025893,
-        "lon": 0.1153949,
-        "name": "Epping Catholic Church",
-        "openingHours": null,
-        "osmId": 490698756,
-        "osmType": "way",
-        "phone": null,
-        "previousCategory": "place_of_worship",
-        "previousName": "The Immaculate Conception",
-        "reason": "now trading as Epping Catholic Church",
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Epping Catholic Church",
-      "runs": 1,
-      "signal": "changed",
-      "source": "osm"
-    },
     "way/492182373": {
       "confident": true,
       "detail": {
@@ -3258,9 +3352,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "The Black Cottage",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3277,58 +3371,10 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "City of London Cemetery and Crematorium",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
-      "source": "osm"
-    },
-    "way/507646218": {
-      "confident": false,
-      "detail": {
-        "address": "505 High Road Leytonstone London E11 4PG",
-        "category": "supermarket",
-        "id": "manual/shayan-confectionary",
-        "lat": 51.5595476,
-        "lon": 0.0071146,
-        "name": "Spices of Malabar",
-        "openingHours": null,
-        "osmId": 507646218,
-        "osmType": "way",
-        "phone": null,
-        "previousCategory": "convenience",
-        "previousName": "Shayan Confectionary",
-        "reason": "now trading as Spices of Malabar",
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Spices of Malabar",
-      "runs": 1,
-      "signal": "changed",
-      "source": "osm"
-    },
-    "way/507664568": {
-      "confident": false,
-      "detail": {
-        "address": "483-485 High Road Leytonstone London E11 4PG",
-        "category": "restaurant",
-        "lat": 51.5589755,
-        "lon": 0.0069261,
-        "name": "Butt Karahi",
-        "openingHours": null,
-        "osmId": 507664568,
-        "osmType": "way",
-        "phone": null,
-        "status": "open",
-        "website": null
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Butt Karahi",
-      "runs": 1,
-      "signal": "new",
       "source": "osm"
     },
     "way/508020413": {
@@ -3372,9 +3418,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3391,9 +3437,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3438,9 +3484,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "St Nicholas' Chapel",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3457,10 +3503,73 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Copped Hall Temple",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
+      "source": "osm"
+    },
+    "way/595097794": {
+      "confident": false,
+      "detail": {
+        "address": "17 Cambridge Park London E11 2PU",
+        "category": "restaurant",
+        "lat": 51.5753567,
+        "lon": 0.0267753,
+        "name": "The Corriander",
+        "openingHours": null,
+        "osmId": 595097794,
+        "osmType": "way",
+        "phone": null,
+        "status": "open",
+        "website": null
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "The Corriander",
+      "runs": 1,
+      "signal": "new",
+      "source": "osm"
+    },
+    "way/680916339": {
+      "confident": false,
+      "detail": {
+        "address": "38 King's Road, London E4 7JE",
+        "category": "cafe",
+        "id": "way/680916339",
+        "lat": 51.6283337,
+        "lon": 0.0029946,
+        "name": "Double Bubble",
+        "osmId": 680916339,
+        "osmType": "way"
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Double Bubble",
+      "runs": 1,
+      "signal": "missing",
+      "source": "osm"
+    },
+    "way/685459484": {
+      "confident": false,
+      "detail": {
+        "address": "31 Chingford Road London E4 8SB",
+        "category": "convenience",
+        "lat": 51.6055329,
+        "lon": -0.0163495,
+        "name": "Local Express",
+        "openingHours": null,
+        "osmId": 685459484,
+        "osmType": "way",
+        "phone": null,
+        "status": "open",
+        "website": null
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "Local Express",
+      "runs": 1,
+      "signal": "new",
       "source": "osm"
     },
     "way/694987876": {
@@ -3504,9 +3613,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3551,9 +3660,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3570,9 +3679,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "The Warren",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3589,9 +3698,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3608,9 +3717,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "The Farm",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3723,9 +3832,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3742,28 +3851,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "The Royal Regency",
-      "runs": 28,
-      "signal": "missing",
-      "source": "osm"
-    },
-    "way/879875246": {
-      "confident": false,
-      "detail": {
-        "address": "176-177 Forest Lane London E7 9BB",
-        "category": "restaurant",
-        "id": "manual/layali-al-beirut",
-        "lat": 51.5499871,
-        "lon": 0.0245008,
-        "name": "Layali al Beirut",
-        "osmId": 879875246,
-        "osmType": "way"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Layali al Beirut",
-      "runs": 1,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3780,9 +3870,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3799,9 +3889,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Ladderstile Farmhouse",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3818,9 +3908,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3837,9 +3927,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Park Cottage",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3856,9 +3946,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3875,9 +3965,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3894,9 +3984,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Pakes Farmhouse",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3913,9 +4003,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "The Cottage",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3932,9 +4022,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Heathfield Cottage",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3951,9 +4041,9 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": "Baldocks",
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
       "source": "osm"
     },
@@ -3998,174 +4088,47 @@
         "osmType": "way"
       },
       "firstSeen": "2026-09-21",
-      "lastSeen": "2026-12-19",
+      "lastSeen": "2026-12-26",
       "name": null,
-      "runs": 28,
+      "runs": 29,
       "signal": "missing",
+      "source": "osm"
+    },
+    "way/97417749": {
+      "confident": false,
+      "detail": {
+        "address": null,
+        "category": "pub",
+        "lat": 51.6243226,
+        "lon": 0.0428864,
+        "name": "The 3 Colts",
+        "openingHours": null,
+        "osmId": 97417749,
+        "osmType": "way",
+        "phone": null,
+        "status": "open",
+        "website": null
+      },
+      "firstSeen": "2026-12-26",
+      "lastSeen": "2026-12-26",
+      "name": "The 3 Colts",
+      "runs": 1,
+      "signal": "new",
       "source": "osm"
     }
   },
   "note": "The weekly business watchlist. Entries are written by the weekly run (scripts/osm_business_diff.py, scripts/fsa_business_diff.py) and escalate to confident once a signal has repeated -- see scripts/business_watch.py. Set \"dismissed\": true on an entry by hand to park it: the run will leave it alone and never propose it again.",
-  "reportedMissing": [
-    {
-      "issue": 77,
-      "lat": 51.652368,
-      "lon": 0.054938,
-      "name": "Tree 04406 is missing",
-      "note": "Tree 04406 is missing",
-      "reportedOn": "2026-09-18",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/77"
-    },
-    {
-      "issue": 157,
-      "name": "Location issue: Hangman's Hill Haunted Road Cluster: this is not where hangman's hill is",
-      "note": "**Describe the bug**\nThe \"Hangman's Hill Haunted Road Cluster\" folklore legend is pinned at 51.6545, 0.0565, which is not where Hangman's Hill is.\n\n**To Reproduce**\n1. Open https://www.eppingforestfinds.uk/app#filters and enable the Folklore \u00b7 Legend places.\n2. Find \"Hangman's Hill Haunted Road Cluster\".\n3. Compare its pin with the real Hangman's Hill (https://maps.google.com/?q=51.6545,0.0565 is the reported, wrong, location).\n\n**Expected behavior**\n- A single pin at **51.666227, 0.025257**, per https://www.atlasobscura.com/places/hangmans-hill-essex.\n- The legend text, name and description stay the same; only the position changes.\n- The correction must survive data regeneration and the weekly ledger (cite the Atlas Obscura source wherever the data is produced, so it isn't overwritten).\n- Also audit the other folklore/legend pins for wrong positions and report or fix any found.\n\n**Screenshots**\nn/a\n\n**Desktop / Smartphone**\n - Safari 26.6.2 on macOS (Macintosh; Intel Mac OS X 10_15_7)\n - App version: app v62, data v15\n\n**Additional context**\n- Reported item: Folklore \u00b7 Legend \u2014 Hangman's Hill Haunted Road Cluster\n- Request ID: request-id:adf61353-fb95-4c28-9629-946bc95f65de\n- Source for the correct position: https://www.atlasobscura.com/places/hangmans-hill-essex\n- This is a data-only fix: it touches `data/**`, so CI bumps `DATA_CACHE_NAME`. The homepage dataset count is unchanged (no pins added or removed).",
-      "reportedOn": "2026-10-01",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/157"
-    },
-    {
-      "issue": 146,
-      "lat": 51.658785,
-      "lon": 0.061622,
-      "name": "There is another oak tree here not showing on the map",
-      "note": "There is another oak tree here not showing on the map",
-      "reportedOn": "2026-09-30",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/146"
-    },
-    {
-      "issue": 145,
-      "lat": 51.658713,
-      "lon": 0.061672,
-      "name": "There is an old oak tree here not showing on the map",
-      "note": "There is an old oak tree here not showing on the map",
-      "reportedOn": "2026-09-30",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/145"
-    },
-    {
-      "issue": 173,
-      "lat": 51.664686,
-      "lon": 0.03975,
-      "name": "There is a missing oak tree there is a tag,  I think the number is 03643 but the",
-      "note": "There is a missing oak tree there is a tag,  I think the number is 03643 but the first digit is obscured,  I'm standing under it currentlt",
-      "reportedOn": "2026-10-04",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/173"
-    },
-    {
-      "issue": 235,
-      "lat": 51.656009,
-      "lon": 0.063672,
-      "name": "Test 2",
-      "note": "Test 2",
-      "reportedOn": "2026-10-14",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/235"
-    },
-    {
-      "issue": 234,
-      "lat": 51.656016,
-      "lon": 0.063719,
-      "name": "Test",
-      "note": "Test",
-      "reportedOn": "2026-10-14",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/234"
-    },
-    {
-      "issue": 232,
-      "lat": 51.652136,
-      "lon": 0.055232,
-      "name": "18207 Is showing as the nearest tree but the closest is 18217",
-      "note": "18207 Is showing as the nearest tree but the closest is 18217",
-      "reportedOn": "2026-10-14",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/232"
-    },
-    {
-      "issue": 231,
-      "lat": 51.651632,
-      "lon": 0.054547,
-      "name": "02165 is here but not shown on the map",
-      "note": "02165 is here but not shown on the map",
-      "reportedOn": "2026-10-14",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/231"
-    },
-    {
-      "issue": 251,
-      "lat": 51.656116,
-      "lon": 0.063808,
-      "name": "12355 is in the wrong place",
-      "note": "12355 is in the wrong place",
-      "reportedOn": "2026-10-17",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/251"
-    },
-    {
-      "issue": 291,
-      "lat": 51.655204,
-      "lon": 0.065731,
-      "name": "Place check: Onest: The details are wrong",
-      "note": "**The details are wrong**\n\nno shop here",
-      "reportedOn": "2026-10-19",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/291"
-    },
-    {
-      "issue": 299,
-      "lat": 51.667129,
-      "lon": 0.077236,
-      "name": "Place check: Debden House Holiday Park: Wrong type of place",
-      "note": "**Wrong type of place**",
-      "reportedOn": "2026-10-21",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/299"
-    },
-    {
-      "issue": 633,
-      "lat": 51.651235,
-      "lon": 0.057852,
-      "name": "Place check: Fifteen York Hill: It's closed",
-      "note": "**It's closed**\n\nI think it's now hair of the dog",
-      "reportedOn": "2026-11-29",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/633"
-    },
-    {
-      "issue": 627,
-      "lat": 51.653019,
-      "lon": 0.064831,
-      "name": "Place check: St John the Baptist: The details are wrong",
-      "note": "**The details are wrong**\n\nHhu",
-      "reportedOn": "2026-11-29",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/627"
-    },
-    {
-      "issue": 1261,
-      "lat": 51.65581,
-      "lon": 0.066015,
-      "name": "Place check: Blue Plaque: Former Loughton Bus Garage: It's closed",
-      "note": "**It's closed**",
-      "reportedOn": "2026-12-18",
-      "source": "report",
-      "url": "https://github.com/simonmcmanus/epping-forest-finds/issues/1261"
-    }
-  ],
+  "reportedMissing": [],
   "sources": {
     "fsa": {
-      "checkedAt": "2026-12-19",
-      "population": 937
+      "checkedAt": "2026-12-26",
+      "population": 941
     },
     "osm": {
-      "checkedAt": "2026-12-19",
-      "population": 2546
+      "checkedAt": "2026-12-26",
+      "population": 2591
     }
   },
-  "updatedAt": "2026-12-19",
+  "updatedAt": "2026-12-26",
   "version": 1
 }

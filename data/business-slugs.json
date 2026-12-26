@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25",
+  "generatedAt": "2026-12-26",
   "entries": [
     {
       "slug": "042",
@@ -14,7 +14,7 @@
       "distanceToForestBoundaryMetres": 462.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/511586582"
     },
     {
@@ -46,7 +46,7 @@
       "distanceToForestBoundaryMetres": 331.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1184841660"
     },
     {
@@ -62,7 +62,7 @@
       "distanceToForestBoundaryMetres": 466,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509649638"
     },
     {
@@ -78,7 +78,7 @@
       "distanceToForestBoundaryMetres": 386.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6606364375"
     },
     {
@@ -110,7 +110,7 @@
       "distanceToForestBoundaryMetres": 114.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/279547985"
     },
     {
@@ -126,7 +126,7 @@
       "distanceToForestBoundaryMetres": 312.7,
       "openingHours": "Mo-Su 12:00-01:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/8295030177"
     },
     {
@@ -206,7 +206,7 @@
       "distanceToForestBoundaryMetres": 361.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/454627316"
     },
     {
@@ -222,7 +222,7 @@
       "distanceToForestBoundaryMetres": 452,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452822373"
     },
     {
@@ -238,7 +238,7 @@
       "distanceToForestBoundaryMetres": 260.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/694987876"
     },
     {
@@ -254,7 +254,7 @@
       "distanceToForestBoundaryMetres": 325.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12658145492"
     },
     {
@@ -286,7 +286,7 @@
       "distanceToForestBoundaryMetres": 292.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1012904431"
     },
     {
@@ -302,7 +302,7 @@
       "distanceToForestBoundaryMetres": 413.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351808629"
     },
     {
@@ -318,7 +318,7 @@
       "distanceToForestBoundaryMetres": 380.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/550447512"
     },
     {
@@ -334,7 +334,7 @@
       "distanceToForestBoundaryMetres": 465.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1423250001"
     },
     {
@@ -350,7 +350,7 @@
       "distanceToForestBoundaryMetres": 457.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12002977672"
     },
     {
@@ -366,7 +366,7 @@
       "distanceToForestBoundaryMetres": 292.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468229910"
     },
     {
@@ -382,7 +382,7 @@
       "distanceToForestBoundaryMetres": 465.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/79015961"
     },
     {
@@ -398,7 +398,7 @@
       "distanceToForestBoundaryMetres": 410.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/361411921"
     },
     {
@@ -414,7 +414,7 @@
       "distanceToForestBoundaryMetres": 305.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/240484337"
     },
     {
@@ -430,7 +430,7 @@
       "distanceToForestBoundaryMetres": 435.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452822377"
     },
     {
@@ -462,7 +462,7 @@
       "distanceToForestBoundaryMetres": 465.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/511586594"
     },
     {
@@ -494,7 +494,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13097168049"
     },
     {
@@ -510,7 +510,7 @@
       "distanceToForestBoundaryMetres": 365.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/454663267"
     },
     {
@@ -526,7 +526,7 @@
       "distanceToForestBoundaryMetres": 437.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452984755"
     },
     {
@@ -542,7 +542,7 @@
       "distanceToForestBoundaryMetres": 281.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1275206081"
     },
     {
@@ -622,7 +622,7 @@
       "distanceToForestBoundaryMetres": 377.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/689158446"
     },
     {
@@ -638,7 +638,7 @@
       "distanceToForestBoundaryMetres": 463.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/146355475"
     },
     {
@@ -654,7 +654,7 @@
       "distanceToForestBoundaryMetres": 465.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/198948872"
     },
     {
@@ -686,7 +686,7 @@
       "distanceToForestBoundaryMetres": 438.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13140886929"
     },
     {
@@ -702,7 +702,7 @@
       "distanceToForestBoundaryMetres": 460.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1059063367"
     },
     {
@@ -734,7 +734,7 @@
       "distanceToForestBoundaryMetres": 289.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11446989275"
     },
     {
@@ -766,7 +766,7 @@
       "distanceToForestBoundaryMetres": 465.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12104156499"
     },
     {
@@ -798,7 +798,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/919214265"
     },
     {
@@ -846,7 +846,7 @@
       "distanceToForestBoundaryMetres": 329,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/7920219946"
     },
     {
@@ -862,7 +862,7 @@
       "distanceToForestBoundaryMetres": 457.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/512694574"
     },
     {
@@ -878,7 +878,7 @@
       "distanceToForestBoundaryMetres": 465.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12194032038"
     },
     {
@@ -910,7 +910,7 @@
       "distanceToForestBoundaryMetres": 458.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9154045091"
     },
     {
@@ -926,7 +926,7 @@
       "distanceToForestBoundaryMetres": 419.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/986793143"
     },
     {
@@ -958,7 +958,7 @@
       "distanceToForestBoundaryMetres": 454.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1211223427"
     },
     {
@@ -974,7 +974,7 @@
       "distanceToForestBoundaryMetres": 369.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/454663252"
     },
     {
@@ -1022,7 +1022,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/239894549"
     },
     {
@@ -1038,7 +1038,7 @@
       "distanceToForestBoundaryMetres": 463.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11570022964"
     },
     {
@@ -1070,7 +1070,7 @@
       "distanceToForestBoundaryMetres": 441.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13232734164"
     },
     {
@@ -1086,7 +1086,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295868"
     },
     {
@@ -1102,7 +1102,7 @@
       "distanceToForestBoundaryMetres": 466.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/928147869"
     },
     {
@@ -1118,7 +1118,7 @@
       "distanceToForestBoundaryMetres": 443,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/94339904"
     },
     {
@@ -1134,7 +1134,7 @@
       "distanceToForestBoundaryMetres": 360.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6855180293"
     },
     {
@@ -1150,7 +1150,7 @@
       "distanceToForestBoundaryMetres": 337.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/986690009"
     },
     {
@@ -1310,7 +1310,7 @@
       "distanceToForestBoundaryMetres": 303.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/638694784"
     },
     {
@@ -1326,7 +1326,7 @@
       "distanceToForestBoundaryMetres": 270.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533979253"
     },
     {
@@ -1342,7 +1342,7 @@
       "distanceToForestBoundaryMetres": 461.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12041314477"
     },
     {
@@ -1358,7 +1358,7 @@
       "distanceToForestBoundaryMetres": 465.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2367508026"
     },
     {
@@ -1406,7 +1406,7 @@
       "distanceToForestBoundaryMetres": 451.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13159514908"
     },
     {
@@ -1486,7 +1486,7 @@
       "distanceToForestBoundaryMetres": 375.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/454627308"
     },
     {
@@ -1502,7 +1502,7 @@
       "distanceToForestBoundaryMetres": 466.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/976066144"
     },
     {
@@ -1518,7 +1518,7 @@
       "distanceToForestBoundaryMetres": 445.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/595097793"
     },
     {
@@ -1598,7 +1598,7 @@
       "distanceToForestBoundaryMetres": 391.9,
       "openingHours": "Mo-Fr 08:00-18:00; Sa 09:00-17:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/376258296"
     },
     {
@@ -1662,7 +1662,7 @@
       "distanceToForestBoundaryMetres": 439.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/965232197"
     },
     {
@@ -1678,7 +1678,7 @@
       "distanceToForestBoundaryMetres": 460,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5814050158"
     },
     {
@@ -1710,7 +1710,7 @@
       "distanceToForestBoundaryMetres": 463.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/876151189"
     },
     {
@@ -1726,7 +1726,7 @@
       "distanceToForestBoundaryMetres": 464,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2711239366"
     },
     {
@@ -1758,7 +1758,7 @@
       "distanceToForestBoundaryMetres": 321.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1361998552"
     },
     {
@@ -1790,7 +1790,7 @@
       "distanceToForestBoundaryMetres": 463.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1071372963"
     },
     {
@@ -1806,7 +1806,7 @@
       "distanceToForestBoundaryMetres": 463.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/463210606"
     },
     {
@@ -1854,7 +1854,7 @@
       "distanceToForestBoundaryMetres": 382.9,
       "openingHours": "Mo-Sa 07:30-17:30;Su 08:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/8223851655"
     },
     {
@@ -1966,7 +1966,7 @@
       "distanceToForestBoundaryMetres": 385.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/803681953"
     },
     {
@@ -1998,7 +1998,7 @@
       "distanceToForestBoundaryMetres": 456.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1037956266"
     },
     {
@@ -2062,7 +2062,7 @@
       "distanceToForestBoundaryMetres": 466.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/626292215"
     },
     {
@@ -2078,7 +2078,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/849701060"
     },
     {
@@ -2094,7 +2094,7 @@
       "distanceToForestBoundaryMetres": 423.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6872871556"
     },
     {
@@ -2110,7 +2110,7 @@
       "distanceToForestBoundaryMetres": 465.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/927943293"
     },
     {
@@ -2158,7 +2158,7 @@
       "distanceToForestBoundaryMetres": 354.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/205961875"
     },
     {
@@ -2206,7 +2206,7 @@
       "distanceToForestBoundaryMetres": 228.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/694986322"
     },
     {
@@ -2222,7 +2222,7 @@
       "distanceToForestBoundaryMetres": 431.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4709481293"
     },
     {
@@ -2270,7 +2270,7 @@
       "distanceToForestBoundaryMetres": 426,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10725809172"
     },
     {
@@ -2286,7 +2286,7 @@
       "distanceToForestBoundaryMetres": 461.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/431435515"
     },
     {
@@ -2366,7 +2366,7 @@
       "distanceToForestBoundaryMetres": 408.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/986625282"
     },
     {
@@ -2398,7 +2398,7 @@
       "distanceToForestBoundaryMetres": 341.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1300204432"
     },
     {
@@ -2446,7 +2446,7 @@
       "distanceToForestBoundaryMetres": 353.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351826767"
     },
     {
@@ -2462,7 +2462,7 @@
       "distanceToForestBoundaryMetres": 136.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11974778780"
     },
     {
@@ -2478,7 +2478,7 @@
       "distanceToForestBoundaryMetres": 441.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/7466854892"
     },
     {
@@ -2494,7 +2494,7 @@
       "distanceToForestBoundaryMetres": 410.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1964458538"
     },
     {
@@ -2574,7 +2574,7 @@
       "distanceToForestBoundaryMetres": 361.4,
       "openingHours": "Mo-Fr 07:00-18:00; Sa 07:30-18:00; Su 08:00-17:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533979234"
     },
     {
@@ -2590,7 +2590,7 @@
       "distanceToForestBoundaryMetres": 458.5,
       "openingHours": "Mo-Sa 07:00-18:00; Su 08:00-17:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681099015"
     },
     {
@@ -2606,7 +2606,7 @@
       "distanceToForestBoundaryMetres": 465.5,
       "openingHours": "Mo-Sa 07:00-18:00; Su 08:00-17:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6604554006"
     },
     {
@@ -2686,7 +2686,7 @@
       "distanceToForestBoundaryMetres": 449.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/875237523"
     },
     {
@@ -2734,7 +2734,7 @@
       "distanceToForestBoundaryMetres": 461.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13284007987"
     },
     {
@@ -2766,7 +2766,7 @@
       "distanceToForestBoundaryMetres": 408.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6116222228"
     },
     {
@@ -2798,7 +2798,7 @@
       "distanceToForestBoundaryMetres": 424.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/696362576"
     },
     {
@@ -2814,7 +2814,7 @@
       "distanceToForestBoundaryMetres": 322.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/679216824"
     },
     {
@@ -2878,7 +2878,7 @@
       "distanceToForestBoundaryMetres": 456.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/105606091"
     },
     {
@@ -2894,7 +2894,7 @@
       "distanceToForestBoundaryMetres": 449,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12895109250"
     },
     {
@@ -2942,7 +2942,7 @@
       "distanceToForestBoundaryMetres": 466.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2091367249"
     },
     {
@@ -2974,7 +2974,7 @@
       "distanceToForestBoundaryMetres": 392.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/312559592"
     },
     {
@@ -3006,7 +3006,7 @@
       "distanceToForestBoundaryMetres": 318.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/772432842"
     },
     {
@@ -3038,7 +3038,7 @@
       "distanceToForestBoundaryMetres": 93.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/459061745"
     },
     {
@@ -3102,7 +3102,7 @@
       "distanceToForestBoundaryMetres": 295.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/142241622"
     },
     {
@@ -3166,7 +3166,7 @@
       "distanceToForestBoundaryMetres": 425.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1377445300"
     },
     {
@@ -3278,7 +3278,7 @@
       "distanceToForestBoundaryMetres": 136.9,
       "openingHours": "Mo-Su 12:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/459061753"
     },
     {
@@ -3294,7 +3294,7 @@
       "distanceToForestBoundaryMetres": 345.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11036218215"
     },
     {
@@ -3358,7 +3358,7 @@
       "distanceToForestBoundaryMetres": 406.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680101820"
     },
     {
@@ -3374,7 +3374,7 @@
       "distanceToForestBoundaryMetres": 388.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/685448957"
     },
     {
@@ -3406,7 +3406,7 @@
       "distanceToForestBoundaryMetres": 333.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/354838751"
     },
     {
@@ -3454,7 +3454,7 @@
       "distanceToForestBoundaryMetres": 463.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11779986550"
     },
     {
@@ -3486,7 +3486,7 @@
       "distanceToForestBoundaryMetres": 317.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468229898"
     },
     {
@@ -3502,7 +3502,7 @@
       "distanceToForestBoundaryMetres": 138.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507664569"
     },
     {
@@ -3518,7 +3518,7 @@
       "distanceToForestBoundaryMetres": 344.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13717302373"
     },
     {
@@ -3534,7 +3534,7 @@
       "distanceToForestBoundaryMetres": 153,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/261373566"
     },
     {
@@ -3630,7 +3630,7 @@
       "distanceToForestBoundaryMetres": 466.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/4962595"
     },
     {
@@ -3646,7 +3646,7 @@
       "distanceToForestBoundaryMetres": 430.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/696348917"
     },
     {
@@ -3742,7 +3742,7 @@
       "distanceToForestBoundaryMetres": 460.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/100488535"
     },
     {
@@ -3758,7 +3758,7 @@
       "distanceToForestBoundaryMetres": 461.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/100488534"
     },
     {
@@ -3774,7 +3774,7 @@
       "distanceToForestBoundaryMetres": 390.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2290248269"
     },
     {
@@ -3822,7 +3822,7 @@
       "distanceToForestBoundaryMetres": 465.1,
       "openingHours": "Mo-Su 06:00-22:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5793363648"
     },
     {
@@ -3854,7 +3854,7 @@
       "distanceToForestBoundaryMetres": 233.7,
       "openingHours": "Mo-Su 06:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/926312504"
     },
     {
@@ -3870,7 +3870,7 @@
       "distanceToForestBoundaryMetres": 281.3,
       "openingHours": "Mo-Sa 07:00-22:00; Su 11:00-17:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/336668282"
     },
     {
@@ -3886,7 +3886,7 @@
       "distanceToForestBoundaryMetres": 401.3,
       "openingHours": "Mo-Sa 06:00-22:00; Su 11:00-17:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351829023"
     },
     {
@@ -3902,7 +3902,7 @@
       "distanceToForestBoundaryMetres": 464.4,
       "openingHours": "Mo-Sa 06:00-22:00, Su 09:00-21:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4545980436"
     },
     {
@@ -3918,7 +3918,7 @@
       "distanceToForestBoundaryMetres": 466.2,
       "openingHours": "Mo-Su 07:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2091367254"
     },
     {
@@ -3934,7 +3934,7 @@
       "distanceToForestBoundaryMetres": 397.6,
       "openingHours": "06:00-22:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11036100778"
     },
     {
@@ -3982,7 +3982,7 @@
       "distanceToForestBoundaryMetres": 238,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1368344766"
     },
     {
@@ -4030,7 +4030,7 @@
       "distanceToForestBoundaryMetres": 461.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681581516"
     },
     {
@@ -4062,7 +4062,7 @@
       "distanceToForestBoundaryMetres": 72.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5831873256"
     },
     {
@@ -4094,7 +4094,7 @@
       "distanceToForestBoundaryMetres": 231.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/453684532"
     },
     {
@@ -4126,7 +4126,7 @@
       "distanceToForestBoundaryMetres": 315.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468229899"
     },
     {
@@ -4142,7 +4142,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/879875234"
     },
     {
@@ -4158,7 +4158,7 @@
       "distanceToForestBoundaryMetres": 466.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9385959430"
     },
     {
@@ -4174,7 +4174,7 @@
       "distanceToForestBoundaryMetres": 394,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6604378372"
     },
     {
@@ -4206,7 +4206,7 @@
       "distanceToForestBoundaryMetres": 464.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9162750523"
     },
     {
@@ -4254,7 +4254,7 @@
       "distanceToForestBoundaryMetres": 26.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507944161"
     },
     {
@@ -4302,7 +4302,7 @@
       "distanceToForestBoundaryMetres": 379.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12507073405"
     },
     {
@@ -4318,7 +4318,7 @@
       "distanceToForestBoundaryMetres": 464.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/512168196"
     },
     {
@@ -4334,7 +4334,7 @@
       "distanceToForestBoundaryMetres": 455.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4320305989"
     },
     {
@@ -4350,7 +4350,7 @@
       "distanceToForestBoundaryMetres": 410.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13115318043"
     },
     {
@@ -4366,7 +4366,7 @@
       "distanceToForestBoundaryMetres": 465.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2048918707"
     },
     {
@@ -4382,7 +4382,7 @@
       "distanceToForestBoundaryMetres": 435.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533984655"
     },
     {
@@ -4414,7 +4414,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5820597710"
     },
     {
@@ -4430,7 +4430,7 @@
       "distanceToForestBoundaryMetres": 393.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/927800088"
     },
     {
@@ -4462,7 +4462,7 @@
       "distanceToForestBoundaryMetres": 425.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6606335933"
     },
     {
@@ -4478,7 +4478,7 @@
       "distanceToForestBoundaryMetres": 407.2,
       "openingHours": "Mo-Fr 06:30-19:00; Sa 07:00-19:00; Su 08:30-18:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11036100780"
     },
     {
@@ -4494,7 +4494,7 @@
       "distanceToForestBoundaryMetres": 466.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2432513231"
     },
     {
@@ -4526,7 +4526,7 @@
       "distanceToForestBoundaryMetres": 249.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507646202"
     },
     {
@@ -4542,7 +4542,7 @@
       "distanceToForestBoundaryMetres": 376.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/220148640"
     },
     {
@@ -4558,7 +4558,7 @@
       "distanceToForestBoundaryMetres": 459.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2091367289"
     },
     {
@@ -4638,7 +4638,7 @@
       "distanceToForestBoundaryMetres": 320.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13717302371"
     },
     {
@@ -4670,7 +4670,7 @@
       "distanceToForestBoundaryMetres": 179.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680916435"
     },
     {
@@ -4686,7 +4686,7 @@
       "distanceToForestBoundaryMetres": 456.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13232734158"
     },
     {
@@ -4718,7 +4718,7 @@
       "distanceToForestBoundaryMetres": 406.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295885"
     },
     {
@@ -4734,7 +4734,7 @@
       "distanceToForestBoundaryMetres": 344,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351840823"
     },
     {
@@ -4750,7 +4750,7 @@
       "distanceToForestBoundaryMetres": 465,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/934655912"
     },
     {
@@ -4766,7 +4766,7 @@
       "distanceToForestBoundaryMetres": 434.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12912147837"
     },
     {
@@ -4782,7 +4782,7 @@
       "distanceToForestBoundaryMetres": 465.6,
       "openingHours": "Mo-Fr 07:30-17:00; Sa 08:00-17:00; Su 09:00-17:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5535383679"
     },
     {
@@ -4830,7 +4830,7 @@
       "distanceToForestBoundaryMetres": 413.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/3378513937"
     },
     {
@@ -4846,7 +4846,7 @@
       "distanceToForestBoundaryMetres": 166.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/883871119"
     },
     {
@@ -4862,7 +4862,7 @@
       "distanceToForestBoundaryMetres": 359.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1184841650"
     },
     {
@@ -4894,7 +4894,7 @@
       "distanceToForestBoundaryMetres": 462.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2048405135"
     },
     {
@@ -4958,7 +4958,7 @@
       "distanceToForestBoundaryMetres": 73.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/508020413"
     },
     {
@@ -4974,7 +4974,7 @@
       "distanceToForestBoundaryMetres": 315.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4381900289"
     },
     {
@@ -5150,7 +5150,7 @@
       "distanceToForestBoundaryMetres": 115,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/459061749"
     },
     {
@@ -5218,6 +5218,22 @@
       "id": "manual/doner-han"
     },
     {
+      "slug": "dooley-s-grill-and-bar",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Dooley's Grill and Bar",
+      "address": "Dooley's Grill and Bar, 179-181 High Road, Loughton, Essex, IG10 4LF",
+      "phone": null,
+      "website": null,
+      "lat": 51.6452784,
+      "lon": 0.0531895,
+      "distanceToForestBoundaryMetres": 20.6,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/dooley-y-grill-and-bar"
+    },
+    {
       "slug": "double-bubble",
       "key": "cafes",
       "groupKey": "food",
@@ -5246,7 +5262,7 @@
       "distanceToForestBoundaryMetres": 415.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/217609944"
     },
     {
@@ -5306,7 +5322,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/490745333"
     },
     {
@@ -5370,7 +5386,7 @@
       "distanceToForestBoundaryMetres": 458.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9159248035"
     },
     {
@@ -5402,7 +5418,7 @@
       "distanceToForestBoundaryMetres": 214.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/458736351"
     },
     {
@@ -5450,7 +5466,7 @@
       "distanceToForestBoundaryMetres": 456.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/94148588"
     },
     {
@@ -5482,7 +5498,7 @@
       "distanceToForestBoundaryMetres": 466.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12227791428"
     },
     {
@@ -5498,7 +5514,7 @@
       "distanceToForestBoundaryMetres": 169.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1262600400"
     },
     {
@@ -5530,7 +5546,7 @@
       "distanceToForestBoundaryMetres": 461.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6581862763"
     },
     {
@@ -5594,7 +5610,7 @@
       "distanceToForestBoundaryMetres": 443.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/421875088"
     },
     {
@@ -5706,7 +5722,7 @@
       "distanceToForestBoundaryMetres": 459.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/446429904"
     },
     {
@@ -5770,7 +5786,7 @@
       "distanceToForestBoundaryMetres": 81.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/490698756"
     },
     {
@@ -5786,7 +5802,7 @@
       "distanceToForestBoundaryMetres": 257.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/947913541"
     },
     {
@@ -5802,7 +5818,7 @@
       "distanceToForestBoundaryMetres": 262.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/455027125"
     },
     {
@@ -5818,7 +5834,7 @@
       "distanceToForestBoundaryMetres": 464.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/60099694"
     },
     {
@@ -5834,7 +5850,7 @@
       "distanceToForestBoundaryMetres": 404,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9119891535"
     },
     {
@@ -5866,7 +5882,7 @@
       "distanceToForestBoundaryMetres": 453,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533984648"
     },
     {
@@ -5882,7 +5898,7 @@
       "distanceToForestBoundaryMetres": 191.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/490926854"
     },
     {
@@ -5978,7 +5994,7 @@
       "distanceToForestBoundaryMetres": 262.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507095513"
     },
     {
@@ -6010,7 +6026,7 @@
       "distanceToForestBoundaryMetres": 58.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507944144"
     },
     {
@@ -6058,7 +6074,7 @@
       "distanceToForestBoundaryMetres": 335,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/462698083"
     },
     {
@@ -6138,7 +6154,7 @@
       "distanceToForestBoundaryMetres": 423.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/594941369"
     },
     {
@@ -6154,7 +6170,7 @@
       "distanceToForestBoundaryMetres": 454,
       "openingHours": "Th-Su 12:00-21:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10239922534"
     },
     {
@@ -6170,7 +6186,7 @@
       "distanceToForestBoundaryMetres": 462.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11514385304"
     },
     {
@@ -6238,6 +6254,22 @@
       "id": "manual/fitness-hub-east-london"
     },
     {
+      "slug": "flame-breakfast-cocktail-and-grill",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Flame Breakfast Cocktail and Grill",
+      "address": "77 - 79 Station Road, Chingford, London, E4 7BU",
+      "phone": null,
+      "website": null,
+      "lat": 51.631705,
+      "lon": 0.0054984,
+      "distanceToForestBoundaryMetres": 186.3,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/flame-breakfast-cocktail-and-grill"
+    },
+    {
       "slug": "flavaz-grill-and-kitchen",
       "key": "cafes",
       "groupKey": "food",
@@ -6250,7 +6282,7 @@
       "distanceToForestBoundaryMetres": 457.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509105908"
     },
     {
@@ -6282,7 +6314,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/462698080"
     },
     {
@@ -6298,7 +6330,7 @@
       "distanceToForestBoundaryMetres": 463.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6581862764"
     },
     {
@@ -6314,7 +6346,7 @@
       "distanceToForestBoundaryMetres": 466.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1091540389"
     },
     {
@@ -6346,7 +6378,7 @@
       "distanceToForestBoundaryMetres": 350.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/130996194"
     },
     {
@@ -6362,7 +6394,7 @@
       "distanceToForestBoundaryMetres": 465.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11267096109"
     },
     {
@@ -6378,7 +6410,7 @@
       "distanceToForestBoundaryMetres": 432.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/887943322"
     },
     {
@@ -6394,7 +6426,7 @@
       "distanceToForestBoundaryMetres": 279.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/887798490"
     },
     {
@@ -6410,7 +6442,7 @@
       "distanceToForestBoundaryMetres": 447.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13232734165"
     },
     {
@@ -6442,7 +6474,7 @@
       "distanceToForestBoundaryMetres": 465.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/449922619"
     },
     {
@@ -6490,7 +6522,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": "Mo-Th 16:00-23:00; Fr 16:00-01:00; Sa 12:00-01:00; Su 12:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/879875254"
     },
     {
@@ -6506,7 +6538,7 @@
       "distanceToForestBoundaryMetres": 465.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/875103908"
     },
     {
@@ -6522,7 +6554,7 @@
       "distanceToForestBoundaryMetres": 277.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/992055654"
     },
     {
@@ -6538,7 +6570,7 @@
       "distanceToForestBoundaryMetres": 432.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533984641"
     },
     {
@@ -6634,7 +6666,7 @@
       "distanceToForestBoundaryMetres": 448.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6872871558"
     },
     {
@@ -6666,7 +6698,7 @@
       "distanceToForestBoundaryMetres": 241.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4151710124"
     },
     {
@@ -6682,7 +6714,7 @@
       "distanceToForestBoundaryMetres": 332.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/926257246"
     },
     {
@@ -6698,7 +6730,7 @@
       "distanceToForestBoundaryMetres": 459.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/512694575"
     },
     {
@@ -6714,7 +6746,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/702992302"
     },
     {
@@ -6762,7 +6794,7 @@
       "distanceToForestBoundaryMetres": 325.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1084607142"
     },
     {
@@ -6842,7 +6874,7 @@
       "distanceToForestBoundaryMetres": 461.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/511261641"
     },
     {
@@ -6869,7 +6901,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/804578435"
     },
     {
@@ -6885,7 +6917,7 @@
       "distanceToForestBoundaryMetres": 65,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/7168835277"
     },
     {
@@ -6913,7 +6945,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533981744"
     },
     {
@@ -6929,7 +6961,7 @@
       "distanceToForestBoundaryMetres": 464.4,
       "openingHours": "Mo-Fr \"lunchtime only\"",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/513323918"
     },
     {
@@ -6945,7 +6977,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1964534542"
     },
     {
@@ -6977,7 +7009,7 @@
       "distanceToForestBoundaryMetres": 334.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2736779276"
     },
     {
@@ -6993,7 +7025,7 @@
       "distanceToForestBoundaryMetres": 447.7,
       "openingHours": "Mo-Th 12:00-22:30; Fr-Su 12:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13096489668"
     },
     {
@@ -7009,7 +7041,7 @@
       "distanceToForestBoundaryMetres": 466.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/431435503"
     },
     {
@@ -7041,7 +7073,7 @@
       "distanceToForestBoundaryMetres": 395.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/85586019"
     },
     {
@@ -7073,7 +7105,7 @@
       "distanceToForestBoundaryMetres": 460.7,
       "openingHours": "Tu 17:00-21:30; We-Sa 12:00-14:30, 17:00-21:30; Su 12:00-16:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13564232301"
     },
     {
@@ -7121,7 +7153,7 @@
       "distanceToForestBoundaryMetres": 465,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2960190026"
     },
     {
@@ -7185,7 +7217,7 @@
       "distanceToForestBoundaryMetres": 99.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6601971205"
     },
     {
@@ -7249,7 +7281,7 @@
       "distanceToForestBoundaryMetres": 294,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468229912"
     },
     {
@@ -7265,7 +7297,7 @@
       "distanceToForestBoundaryMetres": 328.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468231469"
     },
     {
@@ -7281,7 +7313,7 @@
       "distanceToForestBoundaryMetres": 459.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/228435770"
     },
     {
@@ -7297,7 +7329,7 @@
       "distanceToForestBoundaryMetres": 299.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6967654227"
     },
     {
@@ -7329,7 +7361,7 @@
       "distanceToForestBoundaryMetres": 446.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681581521"
     },
     {
@@ -7361,7 +7393,7 @@
       "distanceToForestBoundaryMetres": 364.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/454663262"
     },
     {
@@ -7377,7 +7409,7 @@
       "distanceToForestBoundaryMetres": 466.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/421875079"
     },
     {
@@ -7409,7 +7441,7 @@
       "distanceToForestBoundaryMetres": 466.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11005869652"
     },
     {
@@ -7441,7 +7473,7 @@
       "distanceToForestBoundaryMetres": 445,
       "openingHours": "We-Th 16:00-22:00; Fr 16:00-24:00; Sa 12:00-24:00; Su 12:00-18:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/8355222754"
     },
     {
@@ -7457,7 +7489,7 @@
       "distanceToForestBoundaryMetres": 446,
       "openingHours": "Mo,We-Su 17:00-22:00; Tu off",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13140886931"
     },
     {
@@ -7473,7 +7505,7 @@
       "distanceToForestBoundaryMetres": 322.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/916682838"
     },
     {
@@ -7489,7 +7521,7 @@
       "distanceToForestBoundaryMetres": 319,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/927797178"
     },
     {
@@ -7505,7 +7537,7 @@
       "distanceToForestBoundaryMetres": 300.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13416815641"
     },
     {
@@ -7537,7 +7569,7 @@
       "distanceToForestBoundaryMetres": 464.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12000529215"
     },
     {
@@ -7553,7 +7585,7 @@
       "distanceToForestBoundaryMetres": 246.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680363356"
     },
     {
@@ -7617,7 +7649,7 @@
       "distanceToForestBoundaryMetres": 369.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4313691220"
     },
     {
@@ -7633,7 +7665,7 @@
       "distanceToForestBoundaryMetres": 459.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9731048220"
     },
     {
@@ -7681,7 +7713,7 @@
       "distanceToForestBoundaryMetres": 442.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/506580479"
     },
     {
@@ -7697,7 +7729,7 @@
       "distanceToForestBoundaryMetres": 195.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/927802577"
     },
     {
@@ -7713,7 +7745,7 @@
       "distanceToForestBoundaryMetres": 437.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/75114360"
     },
     {
@@ -7777,7 +7809,7 @@
       "distanceToForestBoundaryMetres": 245.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/947913530"
     },
     {
@@ -7809,7 +7841,7 @@
       "distanceToForestBoundaryMetres": 453.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/158230006"
     },
     {
@@ -7825,7 +7857,7 @@
       "distanceToForestBoundaryMetres": 440.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1334086704"
     },
     {
@@ -7873,7 +7905,7 @@
       "distanceToForestBoundaryMetres": 241.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/453684529"
     },
     {
@@ -7889,7 +7921,7 @@
       "distanceToForestBoundaryMetres": 412.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12909529513"
     },
     {
@@ -7921,7 +7953,7 @@
       "distanceToForestBoundaryMetres": 465.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/31696386"
     },
     {
@@ -7937,7 +7969,7 @@
       "distanceToForestBoundaryMetres": 393.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2290216901"
     },
     {
@@ -7969,7 +8001,7 @@
       "distanceToForestBoundaryMetres": 413.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1365481739"
     },
     {
@@ -7985,7 +8017,7 @@
       "distanceToForestBoundaryMetres": 362,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/322754663"
     },
     {
@@ -8017,7 +8049,7 @@
       "distanceToForestBoundaryMetres": 171.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680916433"
     },
     {
@@ -8065,7 +8097,7 @@
       "distanceToForestBoundaryMetres": 434.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1334086707"
     },
     {
@@ -8081,7 +8113,7 @@
       "distanceToForestBoundaryMetres": 281.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/431666316"
     },
     {
@@ -8193,7 +8225,7 @@
       "distanceToForestBoundaryMetres": 342.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681581502"
     },
     {
@@ -8209,7 +8241,7 @@
       "distanceToForestBoundaryMetres": 433.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/475595562"
     },
     {
@@ -8241,7 +8273,7 @@
       "distanceToForestBoundaryMetres": 329.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681581505"
     },
     {
@@ -8273,7 +8305,7 @@
       "distanceToForestBoundaryMetres": 365.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468886600"
     },
     {
@@ -8305,7 +8337,7 @@
       "distanceToForestBoundaryMetres": 466.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/506580501"
     },
     {
@@ -8337,7 +8369,7 @@
       "distanceToForestBoundaryMetres": 421.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295882"
     },
     {
@@ -8385,7 +8417,7 @@
       "distanceToForestBoundaryMetres": 277.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/928846347"
     },
     {
@@ -8401,7 +8433,7 @@
       "distanceToForestBoundaryMetres": 45.3,
       "openingHours": "Mo-We 17:00-23:00; Th-Sa 12:00-23:00; Su 12:00-21:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/224178092"
     },
     {
@@ -8433,7 +8465,7 @@
       "distanceToForestBoundaryMetres": 413.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/146271380"
     },
     {
@@ -8449,7 +8481,7 @@
       "distanceToForestBoundaryMetres": 192.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/136548552"
     },
     {
@@ -8465,7 +8497,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1071350971"
     },
     {
@@ -8513,7 +8545,7 @@
       "distanceToForestBoundaryMetres": 459.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509649599"
     },
     {
@@ -8529,7 +8561,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452831530"
     },
     {
@@ -8609,7 +8641,7 @@
       "distanceToForestBoundaryMetres": 369.4,
       "openingHours": "Mo-Sa 08:00-16:00; Su 09:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/220148647"
     },
     {
@@ -8625,7 +8657,7 @@
       "distanceToForestBoundaryMetres": 157.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/462067083"
     },
     {
@@ -8641,7 +8673,7 @@
       "distanceToForestBoundaryMetres": 164.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/550432139"
     },
     {
@@ -8673,7 +8705,7 @@
       "distanceToForestBoundaryMetres": 452,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13232734157"
     },
     {
@@ -8689,7 +8721,7 @@
       "distanceToForestBoundaryMetres": 56.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/668680444"
     },
     {
@@ -8705,7 +8737,7 @@
       "distanceToForestBoundaryMetres": 280.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/965224991"
     },
     {
@@ -8737,7 +8769,7 @@
       "distanceToForestBoundaryMetres": 428.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/444642774"
     },
     {
@@ -8785,7 +8817,7 @@
       "distanceToForestBoundaryMetres": 402.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452820459"
     },
     {
@@ -8801,7 +8833,7 @@
       "distanceToForestBoundaryMetres": 259.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9688204938"
     },
     {
@@ -8817,7 +8849,7 @@
       "distanceToForestBoundaryMetres": 77.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2018958185"
     },
     {
@@ -8833,7 +8865,7 @@
       "distanceToForestBoundaryMetres": 342.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/939470738"
     },
     {
@@ -8849,7 +8881,7 @@
       "distanceToForestBoundaryMetres": 465.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2284359860"
     },
     {
@@ -8881,7 +8913,7 @@
       "distanceToForestBoundaryMetres": 365.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468967503"
     },
     {
@@ -8897,7 +8929,7 @@
       "distanceToForestBoundaryMetres": 460.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509105867"
     },
     {
@@ -8913,7 +8945,7 @@
       "distanceToForestBoundaryMetres": 401.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/992055658"
     },
     {
@@ -8929,7 +8961,7 @@
       "distanceToForestBoundaryMetres": 466,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/292414426"
     },
     {
@@ -8945,7 +8977,7 @@
       "distanceToForestBoundaryMetres": 464.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509649644"
     },
     {
@@ -8961,7 +8993,7 @@
       "distanceToForestBoundaryMetres": 465.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1012420461"
     },
     {
@@ -8977,7 +9009,7 @@
       "distanceToForestBoundaryMetres": 175.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680916434"
     },
     {
@@ -8993,7 +9025,7 @@
       "distanceToForestBoundaryMetres": 413.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10712146093"
     },
     {
@@ -9009,7 +9041,7 @@
       "distanceToForestBoundaryMetres": 104.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507664544"
     },
     {
@@ -9025,7 +9057,7 @@
       "distanceToForestBoundaryMetres": 452.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509649576"
     },
     {
@@ -9041,7 +9073,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2284359869"
     },
     {
@@ -9057,7 +9089,7 @@
       "distanceToForestBoundaryMetres": 461.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2091367234"
     },
     {
@@ -9073,7 +9105,7 @@
       "distanceToForestBoundaryMetres": 459.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10717828391"
     },
     {
@@ -9089,7 +9121,7 @@
       "distanceToForestBoundaryMetres": 331.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/986690011"
     },
     {
@@ -9121,7 +9153,7 @@
       "distanceToForestBoundaryMetres": 463.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2934286187"
     },
     {
@@ -9153,7 +9185,7 @@
       "distanceToForestBoundaryMetres": 300.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/696359437"
     },
     {
@@ -9169,7 +9201,7 @@
       "distanceToForestBoundaryMetres": 424.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/8613350778"
     },
     {
@@ -9185,7 +9217,7 @@
       "distanceToForestBoundaryMetres": 345.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452993161"
     },
     {
@@ -9217,7 +9249,7 @@
       "distanceToForestBoundaryMetres": 431.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452984752"
     },
     {
@@ -9265,7 +9297,7 @@
       "distanceToForestBoundaryMetres": 398.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351807630"
     },
     {
@@ -9297,7 +9329,7 @@
       "distanceToForestBoundaryMetres": 133.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5290107756"
     },
     {
@@ -9313,7 +9345,7 @@
       "distanceToForestBoundaryMetres": 415,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/431217880"
     },
     {
@@ -9377,7 +9409,7 @@
       "distanceToForestBoundaryMetres": 459.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/444593915"
     },
     {
@@ -9409,7 +9441,7 @@
       "distanceToForestBoundaryMetres": 452.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/463210604"
     },
     {
@@ -9441,7 +9473,7 @@
       "distanceToForestBoundaryMetres": 465.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509105869"
     },
     {
@@ -9457,7 +9489,7 @@
       "distanceToForestBoundaryMetres": 415.1,
       "openingHours": "24/7",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10713169873"
     },
     {
@@ -9489,7 +9521,7 @@
       "distanceToForestBoundaryMetres": 302.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/428185228"
     },
     {
@@ -9505,7 +9537,7 @@
       "distanceToForestBoundaryMetres": 299.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/7375695001"
     },
     {
@@ -9521,7 +9553,7 @@
       "distanceToForestBoundaryMetres": 242.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/694986325"
     },
     {
@@ -9569,7 +9601,7 @@
       "distanceToForestBoundaryMetres": 461.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/512694578"
     },
     {
@@ -9693,7 +9725,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/142241624"
     },
     {
@@ -9709,7 +9741,7 @@
       "distanceToForestBoundaryMetres": 464.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/60449365"
     },
     {
@@ -9725,7 +9757,7 @@
       "distanceToForestBoundaryMetres": 463,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/245856870"
     },
     {
@@ -9757,7 +9789,7 @@
       "distanceToForestBoundaryMetres": 314.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/678624921"
     },
     {
@@ -9789,7 +9821,7 @@
       "distanceToForestBoundaryMetres": 445.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/142241623"
     },
     {
@@ -9805,7 +9837,7 @@
       "distanceToForestBoundaryMetres": 79.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/459061739"
     },
     {
@@ -9821,7 +9853,7 @@
       "distanceToForestBoundaryMetres": 464.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2091312825"
     },
     {
@@ -9901,7 +9933,7 @@
       "distanceToForestBoundaryMetres": 287.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1012904432"
     },
     {
@@ -9949,7 +9981,7 @@
       "distanceToForestBoundaryMetres": 361.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1362344090"
     },
     {
@@ -9965,7 +9997,7 @@
       "distanceToForestBoundaryMetres": 376,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9579021661"
     },
     {
@@ -10061,7 +10093,7 @@
       "distanceToForestBoundaryMetres": 425.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10717828392"
     },
     {
@@ -10077,7 +10109,7 @@
       "distanceToForestBoundaryMetres": 461.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295853"
     },
     {
@@ -10093,7 +10125,7 @@
       "distanceToForestBoundaryMetres": 455.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351826772"
     },
     {
@@ -10109,7 +10141,7 @@
       "distanceToForestBoundaryMetres": 465,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/512168202"
     },
     {
@@ -10141,7 +10173,7 @@
       "distanceToForestBoundaryMetres": 462.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/511169028"
     },
     {
@@ -10157,7 +10189,7 @@
       "distanceToForestBoundaryMetres": 450,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12909529516"
     },
     {
@@ -10173,7 +10205,7 @@
       "distanceToForestBoundaryMetres": 134.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11974778779"
     },
     {
@@ -10189,7 +10221,7 @@
       "distanceToForestBoundaryMetres": 462.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/849701068"
     },
     {
@@ -10205,7 +10237,7 @@
       "distanceToForestBoundaryMetres": 406.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1985559294"
     },
     {
@@ -10221,7 +10253,7 @@
       "distanceToForestBoundaryMetres": 466.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1178292422"
     },
     {
@@ -10237,7 +10269,7 @@
       "distanceToForestBoundaryMetres": 461.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/463210594"
     },
     {
@@ -10253,7 +10285,7 @@
       "distanceToForestBoundaryMetres": 465.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509105902"
     },
     {
@@ -10269,7 +10301,7 @@
       "distanceToForestBoundaryMetres": 145.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/926319494"
     },
     {
@@ -10301,8 +10333,24 @@
       "distanceToForestBoundaryMetres": 400.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/8209527271"
+    },
+    {
+      "slug": "le-bon-gout",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Le Bon Gout",
+      "address": "563 High Road Leytonstone, Leytonstone, London, E11 4PB",
+      "phone": null,
+      "website": null,
+      "lat": 51.5608445,
+      "lon": 0.0081081,
+      "distanceToForestBoundaryMetres": 276.9,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/le-bon-gout"
     },
     {
       "slug": "le-mahzen-chocolatier",
@@ -10333,7 +10381,7 @@
       "distanceToForestBoundaryMetres": 449.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5823918891"
     },
     {
@@ -10445,7 +10493,7 @@
       "distanceToForestBoundaryMetres": 466,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2432513244"
     },
     {
@@ -10461,7 +10509,7 @@
       "distanceToForestBoundaryMetres": 465.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509649624"
     },
     {
@@ -10493,7 +10541,7 @@
       "distanceToForestBoundaryMetres": 338.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452993160"
     },
     {
@@ -10525,7 +10573,7 @@
       "distanceToForestBoundaryMetres": 460.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12000396374"
     },
     {
@@ -10557,7 +10605,7 @@
       "distanceToForestBoundaryMetres": 364.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12847089779"
     },
     {
@@ -10605,7 +10653,7 @@
       "distanceToForestBoundaryMetres": 459.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/512985635"
     },
     {
@@ -10621,7 +10669,7 @@
       "distanceToForestBoundaryMetres": 465.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/28836500"
     },
     {
@@ -10637,7 +10685,7 @@
       "distanceToForestBoundaryMetres": 465.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/28836269"
     },
     {
@@ -10669,7 +10717,7 @@
       "distanceToForestBoundaryMetres": 325.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/767855492"
     },
     {
@@ -10685,7 +10733,7 @@
       "distanceToForestBoundaryMetres": 373.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/717845590"
     },
     {
@@ -10701,7 +10749,7 @@
       "distanceToForestBoundaryMetres": 261.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6621938193"
     },
     {
@@ -10717,7 +10765,7 @@
       "distanceToForestBoundaryMetres": 464.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1949536811"
     },
     {
@@ -10765,7 +10813,7 @@
       "distanceToForestBoundaryMetres": 168.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13359444270"
     },
     {
@@ -10781,7 +10829,7 @@
       "distanceToForestBoundaryMetres": 459.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1950751276"
     },
     {
@@ -10797,7 +10845,7 @@
       "distanceToForestBoundaryMetres": 422.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1975218563"
     },
     {
@@ -10813,7 +10861,7 @@
       "distanceToForestBoundaryMetres": 419.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/8515119328"
     },
     {
@@ -10829,7 +10877,7 @@
       "distanceToForestBoundaryMetres": 436,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/228113385"
     },
     {
@@ -10861,7 +10909,7 @@
       "distanceToForestBoundaryMetres": 401.2,
       "openingHours": "24/7",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11132901651"
     },
     {
@@ -10877,7 +10925,7 @@
       "distanceToForestBoundaryMetres": 104.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2931951408"
     },
     {
@@ -10909,7 +10957,7 @@
       "distanceToForestBoundaryMetres": 374.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/947925938"
     },
     {
@@ -10957,7 +11005,7 @@
       "distanceToForestBoundaryMetres": 379.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/597466076"
     },
     {
@@ -10973,7 +11021,7 @@
       "distanceToForestBoundaryMetres": 258.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452993144"
     },
     {
@@ -11005,7 +11053,7 @@
       "distanceToForestBoundaryMetres": 466.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/172449085"
     },
     {
@@ -11053,7 +11101,7 @@
       "distanceToForestBoundaryMetres": 270,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/105604916"
     },
     {
@@ -11085,7 +11133,7 @@
       "distanceToForestBoundaryMetres": 458,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/3792908701"
     },
     {
@@ -11101,7 +11149,7 @@
       "distanceToForestBoundaryMetres": 333.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/263873497"
     },
     {
@@ -11133,7 +11181,7 @@
       "distanceToForestBoundaryMetres": 465.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1423250000"
     },
     {
@@ -11149,7 +11197,7 @@
       "distanceToForestBoundaryMetres": 76,
       "openingHours": "Mo-Sa 08:00-20:00; Su 10:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/191306926"
     },
     {
@@ -11165,7 +11213,7 @@
       "distanceToForestBoundaryMetres": 451.6,
       "openingHours": "Mo-Sa 08:00-20:00; Su 10:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4299971820"
     },
     {
@@ -11181,7 +11229,7 @@
       "distanceToForestBoundaryMetres": 428.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1486129429"
     },
     {
@@ -11197,7 +11245,7 @@
       "distanceToForestBoundaryMetres": 448.2,
       "openingHours": "Mo-Sa 06:45-21:00; Su 08:00-20:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/623521857"
     },
     {
@@ -11213,7 +11261,7 @@
       "distanceToForestBoundaryMetres": 454.2,
       "openingHours": "Mo-Fr 08:00-20:30; Sa 08:00-20:00; Su 10:30-16:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/88344408"
     },
     {
@@ -11245,7 +11293,7 @@
       "distanceToForestBoundaryMetres": 399.4,
       "openingHours": "Mo-Su 10:00-19:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11057084818"
     },
     {
@@ -11261,7 +11309,7 @@
       "distanceToForestBoundaryMetres": 416,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13159514915"
     },
     {
@@ -11277,7 +11325,7 @@
       "distanceToForestBoundaryMetres": 461.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11036233887"
     },
     {
@@ -11295,6 +11343,22 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/maghreb-bites"
+    },
+    {
+      "slug": "maison-miel-bakery",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Maison Miel Bakery",
+      "address": "87 Station Road, Chingford, London, E4 7BU",
+      "phone": null,
+      "website": null,
+      "lat": 51.6319058,
+      "lon": 0.0058541,
+      "distanceToForestBoundaryMetres": 216,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/maison-miel-bakery"
     },
     {
       "slug": "majestic-wine",
@@ -11357,7 +11421,7 @@
       "distanceToForestBoundaryMetres": 462.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/8184833281"
     },
     {
@@ -11389,7 +11453,7 @@
       "distanceToForestBoundaryMetres": 397.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/955331464"
     },
     {
@@ -11405,7 +11469,7 @@
       "distanceToForestBoundaryMetres": 384.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/986625289"
     },
     {
@@ -11453,7 +11517,7 @@
       "distanceToForestBoundaryMetres": 379.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/886672760"
     },
     {
@@ -11533,7 +11597,7 @@
       "distanceToForestBoundaryMetres": 352.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533979233"
     },
     {
@@ -11549,7 +11613,7 @@
       "distanceToForestBoundaryMetres": 464.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12232978047"
     },
     {
@@ -11581,7 +11645,7 @@
       "distanceToForestBoundaryMetres": 226.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6622158738"
     },
     {
@@ -11613,7 +11677,7 @@
       "distanceToForestBoundaryMetres": 452.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1135247647"
     },
     {
@@ -11629,7 +11693,7 @@
       "distanceToForestBoundaryMetres": 198.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/887069968"
     },
     {
@@ -11645,7 +11709,7 @@
       "distanceToForestBoundaryMetres": 462.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12234482582"
     },
     {
@@ -11661,7 +11725,7 @@
       "distanceToForestBoundaryMetres": 447.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/875237535"
     },
     {
@@ -11693,7 +11757,7 @@
       "distanceToForestBoundaryMetres": 461.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1950746188"
     },
     {
@@ -11757,7 +11821,7 @@
       "distanceToForestBoundaryMetres": 268.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9165951590"
     },
     {
@@ -11773,7 +11837,7 @@
       "distanceToForestBoundaryMetres": 243.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681581514"
     },
     {
@@ -11885,7 +11949,7 @@
       "distanceToForestBoundaryMetres": 223.8,
       "openingHours": "Tu-Th 16:00-00:30; Fr-Sa 16:00-03:00; Su 15:00-00:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/453684519"
     },
     {
@@ -11901,7 +11965,7 @@
       "distanceToForestBoundaryMetres": 391.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10725764229"
     },
     {
@@ -12029,7 +12093,7 @@
       "distanceToForestBoundaryMetres": 110.7,
       "openingHours": "Mo-Su 12:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/197754841"
     },
     {
@@ -12061,7 +12125,7 @@
       "distanceToForestBoundaryMetres": 349.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452993162"
     },
     {
@@ -12077,7 +12141,7 @@
       "distanceToForestBoundaryMetres": 408.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/8209527272"
     },
     {
@@ -12109,7 +12173,7 @@
       "distanceToForestBoundaryMetres": 453,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452984759"
     },
     {
@@ -12173,7 +12237,7 @@
       "distanceToForestBoundaryMetres": 396.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452820463"
     },
     {
@@ -12205,7 +12269,7 @@
       "distanceToForestBoundaryMetres": 465.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6608930920"
     },
     {
@@ -12221,7 +12285,7 @@
       "distanceToForestBoundaryMetres": 462.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/376259607"
     },
     {
@@ -12253,7 +12317,7 @@
       "distanceToForestBoundaryMetres": 455.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12740733218"
     },
     {
@@ -12285,7 +12349,7 @@
       "distanceToForestBoundaryMetres": 318.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351840834"
     },
     {
@@ -12301,7 +12365,7 @@
       "distanceToForestBoundaryMetres": 462.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/333062173"
     },
     {
@@ -12381,7 +12445,7 @@
       "distanceToForestBoundaryMetres": 339,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/172447802"
     },
     {
@@ -12397,7 +12461,7 @@
       "distanceToForestBoundaryMetres": 438.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4198425942"
     },
     {
@@ -12413,7 +12477,7 @@
       "distanceToForestBoundaryMetres": 346,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9143359960"
     },
     {
@@ -12429,7 +12493,7 @@
       "distanceToForestBoundaryMetres": 463.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/849701055"
     },
     {
@@ -12509,7 +12573,7 @@
       "distanceToForestBoundaryMetres": 458.9,
       "openingHours": "We-Sa 18:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/7859300963"
     },
     {
@@ -12525,7 +12589,7 @@
       "distanceToForestBoundaryMetres": 466,
       "openingHours": "Mo 12:00-22:00; Tu-Th 12:00-22:30; Fr-Sa 12:00-23:00; Su 12:00-22:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509684716"
     },
     {
@@ -12573,7 +12637,7 @@
       "distanceToForestBoundaryMetres": 361.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351826765"
     },
     {
@@ -12589,7 +12653,7 @@
       "distanceToForestBoundaryMetres": 466.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/462698075"
     },
     {
@@ -12621,7 +12685,7 @@
       "distanceToForestBoundaryMetres": 464,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12104156498"
     },
     {
@@ -12637,7 +12701,7 @@
       "distanceToForestBoundaryMetres": 176.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/163413572"
     },
     {
@@ -12685,7 +12749,7 @@
       "distanceToForestBoundaryMetres": 129,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6601974302"
     },
     {
@@ -12701,7 +12765,7 @@
       "distanceToForestBoundaryMetres": 459.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1975218586"
     },
     {
@@ -12749,7 +12813,7 @@
       "distanceToForestBoundaryMetres": 434.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452984754"
     },
     {
@@ -12765,7 +12829,7 @@
       "distanceToForestBoundaryMetres": 422.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452984751"
     },
     {
@@ -12813,7 +12877,7 @@
       "distanceToForestBoundaryMetres": 428,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/3922937257"
     },
     {
@@ -12845,7 +12909,7 @@
       "distanceToForestBoundaryMetres": 464.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1329953393"
     },
     {
@@ -12861,7 +12925,7 @@
       "distanceToForestBoundaryMetres": 459.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11036100781"
     },
     {
@@ -12893,7 +12957,7 @@
       "distanceToForestBoundaryMetres": 466.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4537948725"
     },
     {
@@ -12925,7 +12989,7 @@
       "distanceToForestBoundaryMetres": 35.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1361995225"
     },
     {
@@ -12957,7 +13021,7 @@
       "distanceToForestBoundaryMetres": 316.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/376788725"
     },
     {
@@ -12989,7 +13053,7 @@
       "distanceToForestBoundaryMetres": 462.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1872601862"
     },
     {
@@ -13037,7 +13101,7 @@
       "distanceToForestBoundaryMetres": 463.6,
       "openingHours": "Mo-Sa 07:00-23:00; Su 08:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/509105868"
     },
     {
@@ -13053,7 +13117,7 @@
       "distanceToForestBoundaryMetres": 289.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/428455398"
     },
     {
@@ -13085,7 +13149,7 @@
       "distanceToForestBoundaryMetres": 407.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/428183200"
     },
     {
@@ -13133,7 +13197,7 @@
       "distanceToForestBoundaryMetres": 153.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13897776361"
     },
     {
@@ -13149,8 +13213,24 @@
       "distanceToForestBoundaryMetres": 416.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2349228867"
+    },
+    {
+      "slug": "northvale",
+      "key": "shops",
+      "groupKey": "food",
+      "name": "NorthVale",
+      "address": "83 Kings Wood Park, Epping, Essex, CM16 6FA",
+      "phone": null,
+      "website": null,
+      "lat": 51.7035208,
+      "lon": 0.1247596,
+      "distanceToForestBoundaryMetres": 243.8,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/northvale"
     },
     {
       "slug": "nostrano",
@@ -13165,7 +13245,7 @@
       "distanceToForestBoundaryMetres": 457.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295851"
     },
     {
@@ -13277,7 +13357,7 @@
       "distanceToForestBoundaryMetres": 461.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/416837032"
     },
     {
@@ -13293,7 +13373,7 @@
       "distanceToForestBoundaryMetres": 465.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/228435778"
     },
     {
@@ -13357,7 +13437,7 @@
       "distanceToForestBoundaryMetres": 403.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11780061740"
     },
     {
@@ -13405,7 +13485,7 @@
       "distanceToForestBoundaryMetres": 234.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4093218125"
     },
     {
@@ -13453,7 +13533,7 @@
       "distanceToForestBoundaryMetres": 464.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12000529204"
     },
     {
@@ -13469,7 +13549,7 @@
       "distanceToForestBoundaryMetres": 288.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12895043436"
     },
     {
@@ -13485,7 +13565,7 @@
       "distanceToForestBoundaryMetres": 407.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/696349659"
     },
     {
@@ -13533,7 +13613,7 @@
       "distanceToForestBoundaryMetres": 402.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5903400322"
     },
     {
@@ -13581,7 +13661,7 @@
       "distanceToForestBoundaryMetres": 454.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1092467180"
     },
     {
@@ -13629,7 +13709,7 @@
       "distanceToForestBoundaryMetres": 466,
       "openingHours": "Th 10:00-17:00; Fr 10:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12116750200"
     },
     {
@@ -13645,7 +13725,7 @@
       "distanceToForestBoundaryMetres": 337.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11005869653"
     },
     {
@@ -13693,7 +13773,7 @@
       "distanceToForestBoundaryMetres": 460.8,
       "openingHours": "Mo-Su 09:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/5105233"
     },
     {
@@ -13725,7 +13805,7 @@
       "distanceToForestBoundaryMetres": 355.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1486228725"
     },
     {
@@ -13757,7 +13837,7 @@
       "distanceToForestBoundaryMetres": 396.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/205588582"
     },
     {
@@ -13773,7 +13853,7 @@
       "distanceToForestBoundaryMetres": 261.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/336668275"
     },
     {
@@ -13789,7 +13869,7 @@
       "distanceToForestBoundaryMetres": 455.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1362351492"
     },
     {
@@ -13853,7 +13933,7 @@
       "distanceToForestBoundaryMetres": 460.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1054235597"
     },
     {
@@ -13885,7 +13965,7 @@
       "distanceToForestBoundaryMetres": 346,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452820445"
     },
     {
@@ -13917,7 +13997,7 @@
       "distanceToForestBoundaryMetres": 465.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/510883003"
     },
     {
@@ -13933,7 +14013,7 @@
       "distanceToForestBoundaryMetres": 451.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/875237534"
     },
     {
@@ -13949,7 +14029,7 @@
       "distanceToForestBoundaryMetres": 459.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/512694576"
     },
     {
@@ -13965,7 +14045,7 @@
       "distanceToForestBoundaryMetres": 87.8,
       "openingHours": "Mo-Th 11:00-00:30; Fr-Sa 11:00-01:45; Su 11:00-00:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/459061744"
     },
     {
@@ -14013,7 +14093,7 @@
       "distanceToForestBoundaryMetres": 465.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/512985630"
     },
     {
@@ -14029,7 +14109,7 @@
       "distanceToForestBoundaryMetres": 464.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/158230008"
     },
     {
@@ -14093,8 +14173,24 @@
       "distanceToForestBoundaryMetres": 459.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1985566345"
+    },
+    {
+      "slug": "part-deux",
+      "key": "restaurants",
+      "groupKey": "food",
+      "name": "Part Deux",
+      "address": "483 Hale End Road, Chingford, London, E4 9PT",
+      "phone": null,
+      "website": null,
+      "lat": 51.6069015,
+      "lon": 0.0008812,
+      "distanceToForestBoundaryMetres": 168.4,
+      "openingHours": null,
+      "summary": null,
+      "verifiedAt": null,
+      "id": "manual/part-deux"
     },
     {
       "slug": "pasha-s",
@@ -14125,7 +14221,7 @@
       "distanceToForestBoundaryMetres": 443.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295879"
     },
     {
@@ -14141,7 +14237,7 @@
       "distanceToForestBoundaryMetres": 273.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/452820395"
     },
     {
@@ -14157,7 +14253,7 @@
       "distanceToForestBoundaryMetres": 280.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468229908"
     },
     {
@@ -14189,7 +14285,7 @@
       "distanceToForestBoundaryMetres": 430.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12895130764"
     },
     {
@@ -14253,7 +14349,7 @@
       "distanceToForestBoundaryMetres": 423.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/444856079"
     },
     {
@@ -14285,7 +14381,7 @@
       "distanceToForestBoundaryMetres": 466.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/953646326"
     },
     {
@@ -14301,7 +14397,7 @@
       "distanceToForestBoundaryMetres": 408.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11064895198"
     },
     {
@@ -14349,7 +14445,7 @@
       "distanceToForestBoundaryMetres": 452.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2290483691"
     },
     {
@@ -14413,7 +14509,7 @@
       "distanceToForestBoundaryMetres": 350.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12894659756"
     },
     {
@@ -14477,7 +14573,7 @@
       "distanceToForestBoundaryMetres": 425.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/986625286"
     },
     {
@@ -14493,7 +14589,7 @@
       "distanceToForestBoundaryMetres": 446.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9032720281"
     },
     {
@@ -14525,7 +14621,7 @@
       "distanceToForestBoundaryMetres": 361.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6604378358"
     },
     {
@@ -14541,7 +14637,7 @@
       "distanceToForestBoundaryMetres": 438.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12737761119"
     },
     {
@@ -14557,7 +14653,7 @@
       "distanceToForestBoundaryMetres": 466.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1315559718"
     },
     {
@@ -14589,7 +14685,7 @@
       "distanceToForestBoundaryMetres": 371.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13717302375"
     },
     {
@@ -14605,7 +14701,7 @@
       "distanceToForestBoundaryMetres": 455.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1442135834"
     },
     {
@@ -14637,7 +14733,7 @@
       "distanceToForestBoundaryMetres": 274.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533979254"
     },
     {
@@ -14653,7 +14749,7 @@
       "distanceToForestBoundaryMetres": 459.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533984643"
     },
     {
@@ -14669,7 +14765,7 @@
       "distanceToForestBoundaryMetres": 454.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1094397075"
     },
     {
@@ -14717,7 +14813,7 @@
       "distanceToForestBoundaryMetres": 333.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/927797180"
     },
     {
@@ -14733,7 +14829,7 @@
       "distanceToForestBoundaryMetres": 340.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/199172851"
     },
     {
@@ -14781,7 +14877,7 @@
       "distanceToForestBoundaryMetres": 465.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/684609396"
     },
     {
@@ -14797,7 +14893,7 @@
       "distanceToForestBoundaryMetres": 312,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10670750600"
     },
     {
@@ -14829,7 +14925,7 @@
       "distanceToForestBoundaryMetres": 191.2,
       "openingHours": "We-Su 12:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/954003468"
     },
     {
@@ -14845,7 +14941,7 @@
       "distanceToForestBoundaryMetres": 207.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/329372836"
     },
     {
@@ -14861,7 +14957,7 @@
       "distanceToForestBoundaryMetres": 321.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533979238"
     },
     {
@@ -14877,7 +14973,7 @@
       "distanceToForestBoundaryMetres": 366,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10725764227"
     },
     {
@@ -14893,7 +14989,7 @@
       "distanceToForestBoundaryMetres": 95.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/253970010"
     },
     {
@@ -14925,7 +15021,7 @@
       "distanceToForestBoundaryMetres": 423.8,
       "openingHours": "Mo-Th 12:00-23:00; Fr-Sa 12:00-01:00; Su 12:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/444200909"
     },
     {
@@ -14957,7 +15053,7 @@
       "distanceToForestBoundaryMetres": 346.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11005869655"
     },
     {
@@ -14989,7 +15085,7 @@
       "distanceToForestBoundaryMetres": 388,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681581495"
     },
     {
@@ -15005,7 +15101,7 @@
       "distanceToForestBoundaryMetres": 423.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351808631"
     },
     {
@@ -15053,7 +15149,7 @@
       "distanceToForestBoundaryMetres": 309.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/987413718"
     },
     {
@@ -15081,7 +15177,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/885138744"
     },
     {
@@ -15113,7 +15209,7 @@
       "distanceToForestBoundaryMetres": 460.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/875103906"
     },
     {
@@ -15129,7 +15225,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/511261630"
     },
     {
@@ -15161,7 +15257,7 @@
       "distanceToForestBoundaryMetres": 147.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/460135885"
     },
     {
@@ -15209,7 +15305,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/91302691"
     },
     {
@@ -15241,7 +15337,7 @@
       "distanceToForestBoundaryMetres": 456.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/946889300"
     },
     {
@@ -15257,7 +15353,7 @@
       "distanceToForestBoundaryMetres": 465.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12242503"
     },
     {
@@ -15289,7 +15385,7 @@
       "distanceToForestBoundaryMetres": 457.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2091367240"
     },
     {
@@ -15305,7 +15401,7 @@
       "distanceToForestBoundaryMetres": 415,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5814211892"
     },
     {
@@ -15321,7 +15417,7 @@
       "distanceToForestBoundaryMetres": 462.7,
       "openingHours": "Tu-Fr 08:30-17:00; Sa 09:00-17:00; Su 10:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10239922533"
     },
     {
@@ -15401,7 +15497,7 @@
       "distanceToForestBoundaryMetres": 465.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1949536810"
     },
     {
@@ -15433,7 +15529,7 @@
       "distanceToForestBoundaryMetres": 442.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13096489669"
     },
     {
@@ -15513,7 +15609,7 @@
       "distanceToForestBoundaryMetres": 154.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/954881895"
     },
     {
@@ -15561,7 +15657,7 @@
       "distanceToForestBoundaryMetres": 453.6,
       "openingHours": "Tu 09:30-15:00; Fr 09:30-13:00; Sa 10:00-15:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9562259772"
     },
     {
@@ -15577,7 +15673,7 @@
       "distanceToForestBoundaryMetres": 310.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/375283646"
     },
     {
@@ -15593,7 +15689,7 @@
       "distanceToForestBoundaryMetres": 382.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/961337902"
     },
     {
@@ -15625,7 +15721,7 @@
       "distanceToForestBoundaryMetres": 459.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/884703062"
     },
     {
@@ -15641,7 +15737,7 @@
       "distanceToForestBoundaryMetres": 362.9,
       "openingHours": "Mo-Sa 10:00-17:00; Su 10:30-16:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1362344089"
     },
     {
@@ -15657,7 +15753,7 @@
       "distanceToForestBoundaryMetres": 316,
       "openingHours": "Mo-Th 10:00-17:00; Fr-Sa 10:00-18:00; Su 11:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/934655907"
     },
     {
@@ -15673,7 +15769,7 @@
       "distanceToForestBoundaryMetres": 463.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/217323588"
     },
     {
@@ -15705,7 +15801,7 @@
       "distanceToForestBoundaryMetres": 408.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/85586005"
     },
     {
@@ -15721,7 +15817,7 @@
       "distanceToForestBoundaryMetres": 402.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/428183189"
     },
     {
@@ -15769,7 +15865,7 @@
       "distanceToForestBoundaryMetres": 275.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681825215"
     },
     {
@@ -15849,7 +15945,7 @@
       "distanceToForestBoundaryMetres": 151.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/926318272"
     },
     {
@@ -15865,7 +15961,7 @@
       "distanceToForestBoundaryMetres": 464.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12000396378"
     },
     {
@@ -15881,7 +15977,7 @@
       "distanceToForestBoundaryMetres": 461.2,
       "openingHours": "We-Th 12:00-24:00; Fr-Sa 12:00-01:00; Su-Tu 12:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295876"
     },
     {
@@ -15913,7 +16009,7 @@
       "distanceToForestBoundaryMetres": 411.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/963306611"
     },
     {
@@ -15929,7 +16025,7 @@
       "distanceToForestBoundaryMetres": 459.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/462698071"
     },
     {
@@ -15945,7 +16041,7 @@
       "distanceToForestBoundaryMetres": 423.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13159514914"
     },
     {
@@ -15977,7 +16073,7 @@
       "distanceToForestBoundaryMetres": 207.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/105608385"
     },
     {
@@ -15993,7 +16089,7 @@
       "distanceToForestBoundaryMetres": 466.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/25335396"
     },
     {
@@ -16009,7 +16105,7 @@
       "distanceToForestBoundaryMetres": 305.8,
       "openingHours": "Mo-Fr 06:30-23:59, Sa 06:30-23:00, Su 10:30-16:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/23061412"
     },
     {
@@ -16025,7 +16121,7 @@
       "distanceToForestBoundaryMetres": 464.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2299920898"
     },
     {
@@ -16041,7 +16137,7 @@
       "distanceToForestBoundaryMetres": 403.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/717846043"
     },
     {
@@ -16057,7 +16153,7 @@
       "distanceToForestBoundaryMetres": 113.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/678685307"
     },
     {
@@ -16073,7 +16169,7 @@
       "distanceToForestBoundaryMetres": 462.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/58960445"
     },
     {
@@ -16089,7 +16185,7 @@
       "distanceToForestBoundaryMetres": 319.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1056478910"
     },
     {
@@ -16105,7 +16201,7 @@
       "distanceToForestBoundaryMetres": 366.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/147638384"
     },
     {
@@ -16121,7 +16217,7 @@
       "distanceToForestBoundaryMetres": 215,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/694986319"
     },
     {
@@ -16169,7 +16265,7 @@
       "distanceToForestBoundaryMetres": 300.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468229904"
     },
     {
@@ -16185,7 +16281,7 @@
       "distanceToForestBoundaryMetres": 458.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11446979351"
     },
     {
@@ -16217,7 +16313,7 @@
       "distanceToForestBoundaryMetres": 464.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/510025864"
     },
     {
@@ -16233,7 +16329,7 @@
       "distanceToForestBoundaryMetres": 463.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/422248410"
     },
     {
@@ -16297,7 +16393,7 @@
       "distanceToForestBoundaryMetres": 464,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1012420460"
     },
     {
@@ -16313,7 +16409,7 @@
       "distanceToForestBoundaryMetres": 234.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/907872616"
     },
     {
@@ -16329,7 +16425,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/678624959"
     },
     {
@@ -16377,7 +16473,7 @@
       "distanceToForestBoundaryMetres": 270.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/961391727"
     },
     {
@@ -16425,7 +16521,7 @@
       "distanceToForestBoundaryMetres": 347.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/927797175"
     },
     {
@@ -16537,7 +16633,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/219041020"
     },
     {
@@ -16553,7 +16649,7 @@
       "distanceToForestBoundaryMetres": 394.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/454550567"
     },
     {
@@ -16569,7 +16665,7 @@
       "distanceToForestBoundaryMetres": 243.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12895043443"
     },
     {
@@ -16601,7 +16697,7 @@
       "distanceToForestBoundaryMetres": 406.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/175063666"
     },
     {
@@ -16617,7 +16713,7 @@
       "distanceToForestBoundaryMetres": 357,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/955328131"
     },
     {
@@ -16665,7 +16761,7 @@
       "distanceToForestBoundaryMetres": 439.3,
       "openingHours": "Th-Su",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/303395705"
     },
     {
@@ -16697,7 +16793,7 @@
       "distanceToForestBoundaryMetres": 463.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/421929648"
     },
     {
@@ -16729,7 +16825,7 @@
       "distanceToForestBoundaryMetres": 454.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12912147833"
     },
     {
@@ -16745,7 +16841,7 @@
       "distanceToForestBoundaryMetres": 416.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1975218592"
     },
     {
@@ -16825,7 +16921,7 @@
       "distanceToForestBoundaryMetres": 367.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/454663250"
     },
     {
@@ -16857,7 +16953,7 @@
       "distanceToForestBoundaryMetres": 464.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681832858"
     },
     {
@@ -16905,7 +17001,7 @@
       "distanceToForestBoundaryMetres": 317.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2048713426"
     },
     {
@@ -16921,7 +17017,7 @@
       "distanceToForestBoundaryMetres": 464.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12002977670"
     },
     {
@@ -16969,7 +17065,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1964534510"
     },
     {
@@ -17033,7 +17129,7 @@
       "distanceToForestBoundaryMetres": 452.4,
       "openingHours": "Su-Th 17:30-23:30; Fr-Sa 17:30-00:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295877"
     },
     {
@@ -17049,7 +17145,7 @@
       "distanceToForestBoundaryMetres": 190.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507646218"
     },
     {
@@ -17081,7 +17177,7 @@
       "distanceToForestBoundaryMetres": 466.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/290976971"
     },
     {
@@ -17097,7 +17193,7 @@
       "distanceToForestBoundaryMetres": 338.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/361412081"
     },
     {
@@ -17113,7 +17209,7 @@
       "distanceToForestBoundaryMetres": 345.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/105604923"
     },
     {
@@ -17129,7 +17225,7 @@
       "distanceToForestBoundaryMetres": 466.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/148900299"
     },
     {
@@ -17145,7 +17241,7 @@
       "distanceToForestBoundaryMetres": 462.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/361409704"
     },
     {
@@ -17161,7 +17257,7 @@
       "distanceToForestBoundaryMetres": 203.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/930420089"
     },
     {
@@ -17177,7 +17273,7 @@
       "distanceToForestBoundaryMetres": 317.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/148680758"
     },
     {
@@ -17193,7 +17289,7 @@
       "distanceToForestBoundaryMetres": 457.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/952753109"
     },
     {
@@ -17209,7 +17305,7 @@
       "distanceToForestBoundaryMetres": 442,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/148526268"
     },
     {
@@ -17225,7 +17321,7 @@
       "distanceToForestBoundaryMetres": 423,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/148890455"
     },
     {
@@ -17241,7 +17337,7 @@
       "distanceToForestBoundaryMetres": 466.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/28808111"
     },
     {
@@ -17257,7 +17353,7 @@
       "distanceToForestBoundaryMetres": 437.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/483999281"
     },
     {
@@ -17273,7 +17369,7 @@
       "distanceToForestBoundaryMetres": 406.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/772428920"
     },
     {
@@ -17289,7 +17385,7 @@
       "distanceToForestBoundaryMetres": 459.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/39460411"
     },
     {
@@ -17305,7 +17401,7 @@
       "distanceToForestBoundaryMetres": 466.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/148893503"
     },
     {
@@ -17321,7 +17417,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/142269053"
     },
     {
@@ -17353,7 +17449,7 @@
       "distanceToForestBoundaryMetres": 454.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/163414013"
     },
     {
@@ -17369,7 +17465,7 @@
       "distanceToForestBoundaryMetres": 210.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/132965369"
     },
     {
@@ -17385,7 +17481,7 @@
       "distanceToForestBoundaryMetres": 466.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/144358913"
     },
     {
@@ -17401,7 +17497,7 @@
       "distanceToForestBoundaryMetres": 460.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/148900165"
     },
     {
@@ -17417,7 +17513,7 @@
       "distanceToForestBoundaryMetres": 256.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/94339914"
     },
     {
@@ -17433,7 +17529,7 @@
       "distanceToForestBoundaryMetres": 219.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/336669858"
     },
     {
@@ -17449,7 +17545,7 @@
       "distanceToForestBoundaryMetres": 451.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/444593917"
     },
     {
@@ -17465,7 +17561,7 @@
       "distanceToForestBoundaryMetres": 462.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/511586597"
     },
     {
@@ -17513,7 +17609,7 @@
       "distanceToForestBoundaryMetres": 364.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4770820822"
     },
     {
@@ -17529,7 +17625,7 @@
       "distanceToForestBoundaryMetres": 416.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/428182222"
     },
     {
@@ -17545,7 +17641,7 @@
       "distanceToForestBoundaryMetres": 465.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681099014"
     },
     {
@@ -17609,7 +17705,7 @@
       "distanceToForestBoundaryMetres": 461.1,
       "openingHours": "Tu-Su 12:00-19:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/906618962"
     },
     {
@@ -17641,7 +17737,7 @@
       "distanceToForestBoundaryMetres": 307.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/919282594"
     },
     {
@@ -17657,7 +17753,7 @@
       "distanceToForestBoundaryMetres": 307.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12658145491"
     },
     {
@@ -17817,7 +17913,7 @@
       "distanceToForestBoundaryMetres": 458.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/275414904"
     },
     {
@@ -17833,7 +17929,7 @@
       "distanceToForestBoundaryMetres": 466,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/457371181"
     },
     {
@@ -17929,7 +18025,7 @@
       "distanceToForestBoundaryMetres": 331.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468834936"
     },
     {
@@ -17945,7 +18041,7 @@
       "distanceToForestBoundaryMetres": 402,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/916903308"
     },
     {
@@ -17977,7 +18073,7 @@
       "distanceToForestBoundaryMetres": 464.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/457371179"
     },
     {
@@ -17993,7 +18089,7 @@
       "distanceToForestBoundaryMetres": 327.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/987413712"
     },
     {
@@ -18025,7 +18121,7 @@
       "distanceToForestBoundaryMetres": 466.5,
       "openingHours": "Th-Mo 12:00-22:00; We 17:00-22:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12599292501"
     },
     {
@@ -18057,7 +18153,7 @@
       "distanceToForestBoundaryMetres": 376.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/4514842176"
     },
     {
@@ -18089,7 +18185,7 @@
       "distanceToForestBoundaryMetres": 415.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295883"
     },
     {
@@ -18105,7 +18201,7 @@
       "distanceToForestBoundaryMetres": 371.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1007105155"
     },
     {
@@ -18121,7 +18217,7 @@
       "distanceToForestBoundaryMetres": 378,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12847089778"
     },
     {
@@ -18137,7 +18233,7 @@
       "distanceToForestBoundaryMetres": 302.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11036218210"
     },
     {
@@ -18185,7 +18281,7 @@
       "distanceToForestBoundaryMetres": 265.1,
       "openingHours": "07:30-16:30",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5717825255"
     },
     {
@@ -18233,7 +18329,7 @@
       "distanceToForestBoundaryMetres": 461.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/421876713"
     },
     {
@@ -18249,7 +18345,7 @@
       "distanceToForestBoundaryMetres": 444.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/8755248057"
     },
     {
@@ -18265,7 +18361,7 @@
       "distanceToForestBoundaryMetres": 465.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12227791422"
     },
     {
@@ -18281,7 +18377,7 @@
       "distanceToForestBoundaryMetres": 366.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/454663254"
     },
     {
@@ -18313,7 +18409,7 @@
       "distanceToForestBoundaryMetres": 465.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2091312828"
     },
     {
@@ -18345,7 +18441,7 @@
       "distanceToForestBoundaryMetres": 387.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507095522"
     },
     {
@@ -18361,7 +18457,7 @@
       "distanceToForestBoundaryMetres": 374.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2287177441"
     },
     {
@@ -18377,7 +18473,7 @@
       "distanceToForestBoundaryMetres": 460.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/225987758"
     },
     {
@@ -18409,7 +18505,7 @@
       "distanceToForestBoundaryMetres": 360.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/184558484"
     },
     {
@@ -18425,7 +18521,7 @@
       "distanceToForestBoundaryMetres": 422.3,
       "openingHours": "Mo-Sa 06:00-00:00; Su 11:00-17:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/55632529"
     },
     {
@@ -18441,7 +18537,7 @@
       "distanceToForestBoundaryMetres": 464.1,
       "openingHours": "Mo-Sa 06:00-24:00; Su 10:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/28808114"
     },
     {
@@ -18473,7 +18569,7 @@
       "distanceToForestBoundaryMetres": 357.2,
       "openingHours": "Mo-Su 07:00-24:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507095517"
     },
     {
@@ -18505,7 +18601,7 @@
       "distanceToForestBoundaryMetres": 464.8,
       "openingHours": "Mo-Su 07:00-22:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1460292491"
     },
     {
@@ -18521,7 +18617,7 @@
       "distanceToForestBoundaryMetres": 461.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/934655896"
     },
     {
@@ -18537,7 +18633,7 @@
       "distanceToForestBoundaryMetres": 398.8,
       "openingHours": "Mo-Su 06:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/31696388"
     },
     {
@@ -18553,7 +18649,7 @@
       "distanceToForestBoundaryMetres": 330,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351840827"
     },
     {
@@ -18569,7 +18665,7 @@
       "distanceToForestBoundaryMetres": 466.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2284359844"
     },
     {
@@ -18585,7 +18681,7 @@
       "distanceToForestBoundaryMetres": 180.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/332768889"
     },
     {
@@ -18601,7 +18697,7 @@
       "distanceToForestBoundaryMetres": 464.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/228113378"
     },
     {
@@ -18617,7 +18713,7 @@
       "distanceToForestBoundaryMetres": 463.1,
       "openingHours": "Mo-Sa 06:00-00:00; Su 11:00-17:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/27712730"
     },
     {
@@ -18665,7 +18761,7 @@
       "distanceToForestBoundaryMetres": 462.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1872601863"
     },
     {
@@ -18729,7 +18825,7 @@
       "distanceToForestBoundaryMetres": 336.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/444593912"
     },
     {
@@ -18793,7 +18889,7 @@
       "distanceToForestBoundaryMetres": 420.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351808630"
     },
     {
@@ -18837,7 +18933,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/507095501"
     },
     {
@@ -18869,7 +18965,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533979239"
     },
     {
@@ -18912,7 +19008,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/885138737"
     },
     {
@@ -18928,7 +19024,7 @@
       "distanceToForestBoundaryMetres": 388.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1351858504"
     },
     {
@@ -18944,7 +19040,7 @@
       "distanceToForestBoundaryMetres": 466.6,
       "openingHours": "Mo 07:00-15:00; Tu-Sa 07:00-21:30; Su 10:00-18:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1861712616"
     },
     {
@@ -18976,7 +19072,7 @@
       "distanceToForestBoundaryMetres": 334.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/298702963"
     },
     {
@@ -19004,7 +19100,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/214590379"
     },
     {
@@ -19020,7 +19116,7 @@
       "distanceToForestBoundaryMetres": 316.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/409398318"
     },
     {
@@ -19052,7 +19148,7 @@
       "distanceToForestBoundaryMetres": 442.2,
       "openingHours": "We-Fr 10:00-17:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/10070093778"
     },
     {
@@ -19084,7 +19180,7 @@
       "distanceToForestBoundaryMetres": 282.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/428186389"
     },
     {
@@ -19100,7 +19196,7 @@
       "distanceToForestBoundaryMetres": 466.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/513323905"
     },
     {
@@ -19148,7 +19244,7 @@
       "distanceToForestBoundaryMetres": 466.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/201017063"
     },
     {
@@ -19164,7 +19260,7 @@
       "distanceToForestBoundaryMetres": 333.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468231465"
     },
     {
@@ -19180,7 +19276,7 @@
       "distanceToForestBoundaryMetres": 460,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/934910698"
     },
     {
@@ -19196,7 +19292,7 @@
       "distanceToForestBoundaryMetres": 466.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/290976944"
     },
     {
@@ -19212,7 +19308,7 @@
       "distanceToForestBoundaryMetres": 262.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/681581511"
     },
     {
@@ -19244,7 +19340,7 @@
       "distanceToForestBoundaryMetres": 464.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/228113389"
     },
     {
@@ -19276,7 +19372,7 @@
       "distanceToForestBoundaryMetres": 317.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/99878205"
     },
     {
@@ -19324,7 +19420,7 @@
       "distanceToForestBoundaryMetres": 466,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/626162189"
     },
     {
@@ -19340,7 +19436,7 @@
       "distanceToForestBoundaryMetres": 188.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/163505839"
     },
     {
@@ -19388,7 +19484,7 @@
       "distanceToForestBoundaryMetres": 460.1,
       "openingHours": "Mo-We 12:00-23:00; Th 12:00-00:00; Fr-Sa 12:00-01:00; Su 12:00-22:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/444642776"
     },
     {
@@ -19420,7 +19516,7 @@
       "distanceToForestBoundaryMetres": 374.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9579021663"
     },
     {
@@ -19436,7 +19532,7 @@
       "distanceToForestBoundaryMetres": 455.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9907416589"
     },
     {
@@ -19452,7 +19548,7 @@
       "distanceToForestBoundaryMetres": 451.9,
       "openingHours": "Mo-Su 09:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/976351907"
     },
     {
@@ -19468,7 +19564,7 @@
       "distanceToForestBoundaryMetres": 363,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/184557745"
     },
     {
@@ -19484,7 +19580,7 @@
       "distanceToForestBoundaryMetres": 402.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/816156003"
     },
     {
@@ -19500,7 +19596,7 @@
       "distanceToForestBoundaryMetres": 460.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295869"
     },
     {
@@ -19516,7 +19612,7 @@
       "distanceToForestBoundaryMetres": 463.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11036100785"
     },
     {
@@ -19532,7 +19628,7 @@
       "distanceToForestBoundaryMetres": 420.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/496929145"
     },
     {
@@ -19548,7 +19644,7 @@
       "distanceToForestBoundaryMetres": 461.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12658116507"
     },
     {
@@ -19564,7 +19660,7 @@
       "distanceToForestBoundaryMetres": 428.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1060529595"
     },
     {
@@ -19580,7 +19676,7 @@
       "distanceToForestBoundaryMetres": 449,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1337211309"
     },
     {
@@ -19612,7 +19708,7 @@
       "distanceToForestBoundaryMetres": 383.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2290249802"
     },
     {
@@ -19628,7 +19724,7 @@
       "distanceToForestBoundaryMetres": 38.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6601829138"
     },
     {
@@ -19660,7 +19756,7 @@
       "distanceToForestBoundaryMetres": 464.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11377823006"
     },
     {
@@ -19676,7 +19772,7 @@
       "distanceToForestBoundaryMetres": 465,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/550447429"
     },
     {
@@ -19736,7 +19832,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1216069730"
     },
     {
@@ -19764,7 +19860,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/163409311"
     },
     {
@@ -19780,7 +19876,7 @@
       "distanceToForestBoundaryMetres": 460.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/317274128"
     },
     {
@@ -19844,7 +19940,7 @@
       "distanceToForestBoundaryMetres": 463,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295850"
     },
     {
@@ -19860,7 +19956,7 @@
       "distanceToForestBoundaryMetres": 305.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468229905"
     },
     {
@@ -19888,7 +19984,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/309899227"
     },
     {
@@ -19904,7 +20000,7 @@
       "distanceToForestBoundaryMetres": 466.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/409575842"
     },
     {
@@ -19920,7 +20016,7 @@
       "distanceToForestBoundaryMetres": 27.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1361995223"
     },
     {
@@ -19952,7 +20048,7 @@
       "distanceToForestBoundaryMetres": 293.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/310872642"
     },
     {
@@ -19984,7 +20080,7 @@
       "distanceToForestBoundaryMetres": 466.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/400790734"
     },
     {
@@ -20032,7 +20128,7 @@
       "distanceToForestBoundaryMetres": 465.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12376913053"
     },
     {
@@ -20048,7 +20144,7 @@
       "distanceToForestBoundaryMetres": 465.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/201014945"
     },
     {
@@ -20080,7 +20176,7 @@
       "distanceToForestBoundaryMetres": 68.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/163502247"
     },
     {
@@ -20108,7 +20204,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/511586538"
     },
     {
@@ -20124,7 +20220,7 @@
       "distanceToForestBoundaryMetres": 464.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/310789678"
     },
     {
@@ -20140,7 +20236,7 @@
       "distanceToForestBoundaryMetres": 299.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6621938203"
     },
     {
@@ -20188,7 +20284,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/431712124"
     },
     {
@@ -20236,7 +20332,7 @@
       "distanceToForestBoundaryMetres": 459.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1211223443"
     },
     {
@@ -20280,7 +20376,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/449901479"
     },
     {
@@ -20296,7 +20392,7 @@
       "distanceToForestBoundaryMetres": 411.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/626162208"
     },
     {
@@ -20312,7 +20408,7 @@
       "distanceToForestBoundaryMetres": 135.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/964605299"
     },
     {
@@ -20328,7 +20424,7 @@
       "distanceToForestBoundaryMetres": 464.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12002975268"
     },
     {
@@ -20376,7 +20472,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/510025857"
     },
     {
@@ -20392,7 +20488,7 @@
       "distanceToForestBoundaryMetres": 461.2,
       "openingHours": "Mo-Th 16:00-23:00; Fr-Sa 12:00-00:00; Su 12:00-22:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/219045183"
     },
     {
@@ -20420,7 +20516,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/28836414"
     },
     {
@@ -20436,7 +20532,7 @@
       "distanceToForestBoundaryMetres": 289.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/930391987"
     },
     {
@@ -20464,7 +20560,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/3077522360"
     },
     {
@@ -20480,7 +20576,7 @@
       "distanceToForestBoundaryMetres": 146.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/309900396"
     },
     {
@@ -20508,7 +20604,7 @@
           }
         ]
       },
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/240823308"
     },
     {
@@ -20524,7 +20620,7 @@
       "distanceToForestBoundaryMetres": 436.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/508295197"
     },
     {
@@ -20556,7 +20652,7 @@
       "distanceToForestBoundaryMetres": 418.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9119904918"
     },
     {
@@ -20572,7 +20668,7 @@
       "distanceToForestBoundaryMetres": 320,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/916682836"
     },
     {
@@ -20588,7 +20684,7 @@
       "distanceToForestBoundaryMetres": 466.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/105606087"
     },
     {
@@ -20620,7 +20716,7 @@
       "distanceToForestBoundaryMetres": 461,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/421929650"
     },
     {
@@ -20684,7 +20780,7 @@
       "distanceToForestBoundaryMetres": 463.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/512694579"
     },
     {
@@ -20748,7 +20844,7 @@
       "distanceToForestBoundaryMetres": 453.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12368227642"
     },
     {
@@ -20812,7 +20908,7 @@
       "distanceToForestBoundaryMetres": 214.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2109642493"
     },
     {
@@ -20828,7 +20924,7 @@
       "distanceToForestBoundaryMetres": 430.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9592416782"
     },
     {
@@ -20844,7 +20940,7 @@
       "distanceToForestBoundaryMetres": 386.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/259388914"
     },
     {
@@ -20860,7 +20956,7 @@
       "distanceToForestBoundaryMetres": 371,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/523092828"
     },
     {
@@ -20876,7 +20972,7 @@
       "distanceToForestBoundaryMetres": 412.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680295884"
     },
     {
@@ -20908,7 +21004,7 @@
       "distanceToForestBoundaryMetres": 362.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1184841649"
     },
     {
@@ -20924,7 +21020,7 @@
       "distanceToForestBoundaryMetres": 466.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/511169062"
     },
     {
@@ -20940,7 +21036,7 @@
       "distanceToForestBoundaryMetres": 162.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/7849521240"
     },
     {
@@ -20972,7 +21068,7 @@
       "distanceToForestBoundaryMetres": 464,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/303395707"
     },
     {
@@ -20988,7 +21084,7 @@
       "distanceToForestBoundaryMetres": 465,
       "openingHours": "Tu-Su 08:30-16:00; Mo off",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/510025851"
     },
     {
@@ -21020,7 +21116,7 @@
       "distanceToForestBoundaryMetres": 71.5,
       "openingHours": "Mo-Sa 11:30-22:00; Su 11:30-21:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/261841643"
     },
     {
@@ -21036,7 +21132,7 @@
       "distanceToForestBoundaryMetres": 461.7,
       "openingHours": "Mo-Fr 08:30-18:00; Sa 09:00-18:00; Su 09:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/11299587225"
     },
     {
@@ -21052,7 +21148,7 @@
       "distanceToForestBoundaryMetres": 364.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2284359778"
     },
     {
@@ -21068,7 +21164,7 @@
       "distanceToForestBoundaryMetres": 403.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1526805961"
     },
     {
@@ -21084,7 +21180,7 @@
       "distanceToForestBoundaryMetres": 277.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/219244517"
     },
     {
@@ -21180,7 +21276,7 @@
       "distanceToForestBoundaryMetres": 69.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/508020407"
     },
     {
@@ -21196,7 +21292,7 @@
       "distanceToForestBoundaryMetres": 390,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/1069433877"
     },
     {
@@ -21228,7 +21324,7 @@
       "distanceToForestBoundaryMetres": 109,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6603967027"
     },
     {
@@ -21260,7 +21356,7 @@
       "distanceToForestBoundaryMetres": 455,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12640344500"
     },
     {
@@ -21292,7 +21388,7 @@
       "distanceToForestBoundaryMetres": 440.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6872871555"
     },
     {
@@ -21324,7 +21420,7 @@
       "distanceToForestBoundaryMetres": 458.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/680115719"
     },
     {
@@ -21372,7 +21468,7 @@
       "distanceToForestBoundaryMetres": 464.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/148888449"
     },
     {
@@ -21388,7 +21484,7 @@
       "distanceToForestBoundaryMetres": 341.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13717302372"
     },
     {
@@ -21404,7 +21500,7 @@
       "distanceToForestBoundaryMetres": 211.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6622158735"
     },
     {
@@ -21420,7 +21516,7 @@
       "distanceToForestBoundaryMetres": 38.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/2018958211"
     },
     {
@@ -21468,7 +21564,7 @@
       "distanceToForestBoundaryMetres": 308.2,
       "openingHours": "Tu-Fr 17:00-23:00; Sa-Su 12:00-23:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/332768885"
     },
     {
@@ -21516,7 +21612,7 @@
       "distanceToForestBoundaryMetres": 464.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/463210608"
     },
     {
@@ -21564,7 +21660,7 @@
       "distanceToForestBoundaryMetres": 296.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/696180043"
     },
     {
@@ -21612,7 +21708,7 @@
       "distanceToForestBoundaryMetres": 408.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13584390321"
     },
     {
@@ -21628,7 +21724,7 @@
       "distanceToForestBoundaryMetres": 461.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/463208160"
     },
     {
@@ -21660,7 +21756,7 @@
       "distanceToForestBoundaryMetres": 369.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5895852208"
     },
     {
@@ -21708,7 +21804,7 @@
       "distanceToForestBoundaryMetres": 303.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/919282593"
     },
     {
@@ -21740,7 +21836,7 @@
       "distanceToForestBoundaryMetres": 462.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1012420463"
     },
     {
@@ -21756,7 +21852,7 @@
       "distanceToForestBoundaryMetres": 128.6,
       "openingHours": "Mo-Su 07:00-15:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9723392726"
     },
     {
@@ -21868,7 +21964,7 @@
       "distanceToForestBoundaryMetres": 465.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/990950455"
     },
     {
@@ -21916,7 +22012,7 @@
       "distanceToForestBoundaryMetres": 464,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1094597197"
     },
     {
@@ -21964,7 +22060,7 @@
       "distanceToForestBoundaryMetres": 327.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13097168025"
     },
     {
@@ -21980,7 +22076,7 @@
       "distanceToForestBoundaryMetres": 344.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/468834929"
     },
     {
@@ -21996,7 +22092,7 @@
       "distanceToForestBoundaryMetres": 391.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6606364374"
     },
     {
@@ -22028,7 +22124,7 @@
       "distanceToForestBoundaryMetres": 352.7,
       "openingHours": "Mo-Sa 08:00-21:00, Su 08:00-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/696379843"
     },
     {
@@ -22092,7 +22188,7 @@
       "distanceToForestBoundaryMetres": 460.2,
       "openingHours": "Mo-Fr 08:00-21:00; Sa 08:00-20:00; Su 11:00-17:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/15137156"
     },
     {
@@ -22108,7 +22204,7 @@
       "distanceToForestBoundaryMetres": 459,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/235168542"
     },
     {
@@ -22124,7 +22220,7 @@
       "distanceToForestBoundaryMetres": 324.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/934655909"
     },
     {
@@ -22204,7 +22300,7 @@
       "distanceToForestBoundaryMetres": 200.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/75113752"
     },
     {
@@ -22220,7 +22316,7 @@
       "distanceToForestBoundaryMetres": 396.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12507073406"
     },
     {
@@ -22300,7 +22396,7 @@
       "distanceToForestBoundaryMetres": 258.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/668087208"
     },
     {
@@ -22316,7 +22412,7 @@
       "distanceToForestBoundaryMetres": 325.5,
       "openingHours": "Mar-Aug: Mo-Fr 09:00-19:00; Sa-Su 07:00-19:00; Sep-Feb: Mo-Fr 09:00-sunset; Sa-Su 07:00-sunset; PH 07:00-sunset",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/109884030"
     },
     {
@@ -22332,7 +22428,7 @@
       "distanceToForestBoundaryMetres": 276.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/450071859"
     },
     {
@@ -22348,7 +22444,7 @@
       "distanceToForestBoundaryMetres": 455.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1951120429"
     },
     {
@@ -22380,7 +22476,7 @@
       "distanceToForestBoundaryMetres": 458,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/9590878745"
     },
     {
@@ -22476,7 +22572,7 @@
       "distanceToForestBoundaryMetres": 305,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/934655905"
     },
     {
@@ -22492,7 +22588,7 @@
       "distanceToForestBoundaryMetres": 80.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/189052941"
     },
     {
@@ -22524,7 +22620,7 @@
       "distanceToForestBoundaryMetres": 144.5,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/5913600282"
     },
     {
@@ -22540,7 +22636,7 @@
       "distanceToForestBoundaryMetres": 330,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/312559593"
     },
     {
@@ -22588,7 +22684,7 @@
       "distanceToForestBoundaryMetres": 241.4,
       "openingHours": "Tu-Su 08:30-16:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6454701808"
     },
     {
@@ -22604,7 +22700,7 @@
       "distanceToForestBoundaryMetres": 410.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/12890535260"
     },
     {
@@ -22620,7 +22716,7 @@
       "distanceToForestBoundaryMetres": 466.6,
       "openingHours": "Mo-Th 11:30-23:30; Fr-Sa 11:00-01:00; Su 11:00-24:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/965224998"
     },
     {
@@ -22652,7 +22748,7 @@
       "distanceToForestBoundaryMetres": 401.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1985559295"
     },
     {
@@ -22716,7 +22812,7 @@
       "distanceToForestBoundaryMetres": 461.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/457371178"
     },
     {
@@ -22732,7 +22828,7 @@
       "distanceToForestBoundaryMetres": 403.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "relation/6891786"
     },
     {
@@ -22780,7 +22876,7 @@
       "distanceToForestBoundaryMetres": 465.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1094597140"
     },
     {
@@ -22812,7 +22908,7 @@
       "distanceToForestBoundaryMetres": 360,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13717302374"
     },
     {
@@ -22844,7 +22940,7 @@
       "distanceToForestBoundaryMetres": 232.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6622158739"
     },
     {
@@ -22876,7 +22972,7 @@
       "distanceToForestBoundaryMetres": 341.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/444593919"
     },
     {
@@ -22908,7 +23004,7 @@
       "distanceToForestBoundaryMetres": 463.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1949536809"
     },
     {
@@ -22924,7 +23020,7 @@
       "distanceToForestBoundaryMetres": 457.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/421841055"
     },
     {
@@ -22940,7 +23036,7 @@
       "distanceToForestBoundaryMetres": 458.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/421929651"
     },
     {
@@ -22988,7 +23084,7 @@
       "distanceToForestBoundaryMetres": 461.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1985566360"
     },
     {
@@ -23068,7 +23164,7 @@
       "distanceToForestBoundaryMetres": 465.2,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/3094362121"
     },
     {
@@ -23084,7 +23180,7 @@
       "distanceToForestBoundaryMetres": 466.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1094597192"
     },
     {
@@ -23116,7 +23212,7 @@
       "distanceToForestBoundaryMetres": 464.8,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/58960446"
     },
     {
@@ -23164,7 +23260,7 @@
       "distanceToForestBoundaryMetres": 297.9,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/3303508161"
     },
     {
@@ -23308,7 +23404,7 @@
       "distanceToForestBoundaryMetres": 378.9,
       "openingHours": "08:00-00:00",
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/469906503"
     },
     {
@@ -23324,7 +23420,7 @@
       "distanceToForestBoundaryMetres": 389.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/614702715"
     },
     {
@@ -23372,7 +23468,7 @@
       "distanceToForestBoundaryMetres": 460.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/13115323432"
     },
     {
@@ -23420,7 +23516,7 @@
       "distanceToForestBoundaryMetres": 417.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/986625285"
     },
     {
@@ -23452,7 +23548,7 @@
       "distanceToForestBoundaryMetres": 464.7,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/975959125"
     },
     {
@@ -23484,7 +23580,7 @@
       "distanceToForestBoundaryMetres": 408.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/533984666"
     },
     {
@@ -23516,7 +23612,7 @@
       "distanceToForestBoundaryMetres": 466.3,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/513305721"
     },
     {
@@ -23548,7 +23644,7 @@
       "distanceToForestBoundaryMetres": 464.6,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/6606239544"
     },
     {
@@ -23596,7 +23692,7 @@
       "distanceToForestBoundaryMetres": 452.1,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "way/450058980"
     },
     {
@@ -23612,7 +23708,7 @@
       "distanceToForestBoundaryMetres": 436.4,
       "openingHours": null,
       "summary": null,
-      "verifiedAt": "2026-12-19",
+      "verifiedAt": "2026-12-26",
       "id": "node/1964565140"
     }
   ]
