@@ -493,7 +493,8 @@ function placesMapMark(mode) {
   placesMap3d.turns = town;
 }
 
-function placesMapShow(mode) {
+// `measured`: the panel has been measured for this very move, which lays the page out and is not done twice.
+function placesMapShow(mode, { measured = false } = {}) {
   const s = placesMap3d;
   // Pins that were coming up on the way down, when that is turned round.
   const going = s.landing && s.dropAt && !prefersReducedMotion() ? { markers: s.landing.markers, at: performance.now() } : null;
@@ -508,6 +509,7 @@ function placesMapShow(mode) {
   placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
   // The opening is for a reader who starts at Places. One who comes there from a town's page finds the forest standing.
   if (mode !== "forest") s.opened = true;
+  if (measured) return;
   s.size = "";
   placesMapMeasure();
 }
@@ -1006,7 +1008,7 @@ function placesMapLeave() {
   s.size = "";
   placesMapMeasure();
   const moved = s.map.leave(placesMapAgain());
-  placesMapShow("forest");
+  placesMapShow("forest", { measured: true });
   s.leaving = true;
   placesMapMove(moved);
 }
@@ -1586,7 +1588,8 @@ function placesMapSetSheet({ minimized, height }) {
   const scroller = minimized && els.inspector.querySelector(".inspector-scroll");
   if (scroller) scroller.scrollTop = 0;
   setInspectorHeightPercent(height);
-  setInspectorMinimized(minimized, { reframe: false });
+  // What the handle says of the height is read with the next frame: here the page would be laid out for that alone, before the new panel is in it.
+  setInspectorMinimized(minimized, { reframe: false, valueLater: true });
 }
 // The served list of towns has been scrolled, touched or given the keyboard before the app took the page over.
 function placesMapListInHand() {

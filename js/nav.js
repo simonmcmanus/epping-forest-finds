@@ -4910,7 +4910,7 @@ function syncInspectorDragHandleValue() {
   handle.setAttribute("aria-valuenow", String(percent));
 }
 // At its peek the sheet's handle is the button that opens it; open, it is the separator that resizes it.
-function syncInspectorDragHandleRole() {
+function syncInspectorDragHandleRole({ valueLater = false } = {}) {
   const handle = els.inspectorDragHandle;
   if (!handle) return;
   const minimized = els.inspector.classList.contains("minimized");
@@ -4925,7 +4925,8 @@ function syncInspectorDragHandleRole() {
   handle.setAttribute("aria-orientation", "horizontal");
   handle.setAttribute("aria-valuemin", String(INSPECTOR_MIN_PERCENT));
   handle.setAttribute("aria-valuemax", "85");
-  syncInspectorDragHandleValue();
+  if (valueLater) requestAnimationFrame(syncInspectorDragHandleValue);
+  else syncInspectorDragHandleValue();
 }
 // The sheet's drawn height as a share of the map area, at its peek too.
 function inspectorHeightNow() {
@@ -5158,7 +5159,7 @@ function setInspectorMinimized(minimized, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   els.inspector.classList.toggle("minimized", minimized);
-  syncInspectorDragHandleRole();
+  syncInspectorDragHandleRole(options);
   forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {
     // Expanding the inspector is the app's one sanctioned re-frame for an existing selection
