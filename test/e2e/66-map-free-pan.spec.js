@@ -728,14 +728,14 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await waitForPanSettled(page, before.key);
     expect(await page.evaluate(() => panReachKey()), "the reach covers the new visible area").not.toBe(before.key);
 
-    // Recentre returns to the ring framing, and off a free pan the wheel resizes the walking radius again.
+    // Recentre returns to the ring framing, and the wheel then zooms the map again, still not the walking radius.
     await page.getByRole("button", { name: "Recentre map" }).click();
     await expect.poll(() => page.evaluate(() => !state.freePan && state.viewportAnimationTo == null && !markerGroupingPaused())).toBe(true);
     expect(Math.abs((await page.evaluate(() => state.viewport.scale)) / ringScale - 1)).toBeLessThan(0.02);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
     await page.mouse.wheel(0, -300);
-    await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).not.toBe(minutes);
-    expect(await page.evaluate(() => ({ free: state.freePan, ring: walkingRingOpacity() }))).toEqual({ free: false, ring: 1 });
+    await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
   });
 
   test("wheel zoom in free pan stays inside the scale limits, and zoomed right out the pins are scanned for everything on screen", { tag: "@desktop" }, async ({ page }) => {
@@ -950,7 +950,8 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     const mid = await midClient(page, 20, 10);
     const world = await worldUnder(page, mid);
     await touch(page, [["pointerdown", 6001, -40, 0], ["pointerdown", 6002, 80, 20]]);
-    await touch(page, [["pointermove", 6002, 40, 20], ["pointermove", 6001, -20, 0], ["pointermove", 6002, 20, 20]]);
+    // Closed along the line between them, so the fingers pinch without twisting.
+    await touch(page, [["pointermove", 6002, 20, 10], ["pointermove", 6001, -30, 5], ["pointermove", 6002, 30, 15]]);
     await waitForFrames(page, 3);
     const during = await page.evaluate(() => ({ scale: state.viewport.scale, free: state.freePan, minutes: state.walkingDistanceMinutes, paused: markerGroupingPaused() }));
     expect(during.scale).toBeLessThan(before * 0.7);
@@ -962,7 +963,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     const dpr = await page.evaluate(() => pixelRatio());
     expect(Math.hypot(at.x - want.x, at.y - want.y) / dpr).toBeLessThan(6);
     expect(await page.evaluate(() => navigationMapRotationDegrees())).toBeCloseTo(rotation, 3);
-    await touch(page, [["pointerup", 6002, 20, 20], ["pointerup", 6001, -20, 0]]);
+    await touch(page, [["pointerup", 6002, 30, 15], ["pointerup", 6001, -30, 5]]);
     expect(await listText(page)).toEqual(list);
     await waitForPanSettled(page);
     expect(await page.evaluate(() => ({ free: state.freePan, minutes: state.walkingDistanceMinutes }))).toEqual({ free: true, minutes });

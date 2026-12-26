@@ -4631,6 +4631,7 @@ function setupMapCanvasHandlers() {
 
   // Shared tail of pointerup/pointercancel. Whichever fingers are left on the glass decide what
   // happens next -- a gesture is only really over once state.activePointers is empty.
+  let _restingPinch = false;
   function endMapPointer(event) {
     const place = Array.from(state.activePointers.keys()).indexOf(event.pointerId);
     state.activePointers.delete(event.pointerId);
@@ -4657,6 +4658,12 @@ function setupMapCanvasHandlers() {
       }
     }
     if (state.activePointers.size === 0) state.pinchHandover = null;
+    // Two fingers that only rested on the map stopped whatever move was under way: once they are off, carry it on.
+    if (pinchNeverMoved) _restingPinch = true;
+    if (_restingPinch && state.activePointers.size === 0) {
+      _restingPinch = false;
+      if (!state.freePan && navigationAnchorActive()) returnAnchoredMapAfterDrag();
+    }
 
     if (state.activePointers.size === 1) {
       // Dropped from a multi-touch gesture back to one finger. That finger is still down and
