@@ -5324,3 +5324,57 @@ test.describe("A town's page from its first paint", () => {
     await expect(page).toHaveScreenshot("places-3d-town-location-card.png");
   });
 });
+
+test.describe("Round a raised town, and beside its railway", () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+
+  // The dots of the page in a box round each of these places [lon, lat] of the raised town, this many to each side: how light each is, and whether it is redder than it is green.
+  const dots = async (page, places, side) => {
+    const shot = await page.screenshot({ scale: "css" });
+    return page.evaluate(async ([png, list, half]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+      context.drawImage(image, 0, 0);
+      return list.map(([lon, lat, sunk]) => {
+        const [x, y] = sunk ? placesMap3d.map.lies([[lon, lat]]).at[0] : placesMap3d.map.place(lon, lat);
+        const { data } = context.getImageData(Math.round(x) - half, Math.round(y) - half, half * 2 + 1, half * 2 + 1);
+        return Array.from({ length: data.length / 4 }, (_, i) => [...data.slice(i * 4, i * 4 + 3)]).map(([r, g, b]) => ({ light: r * 0.3 + g * 0.6 + b * 0.1, red: r > g }));
+      });
+    }, [shot.toString("base64"), places, side]);
+  };
+  const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+
+  test("the country is empty: nothing is left of the borders between the towns that are gone, and they come back with them", async ({ page }) => {
+    await openReal(page, "/places/theydon-bois/", { drawn: true });
+    // Along the border of Loughton and High Beach, which have sunk away beside Theydon Bois.
+    const border = [[0.06423, 51.67546], [0.06491, 51.67574], [0.06559, 51.67601], [0.06629, 51.67625], [0.06703, 51.67646], [0.06782, 51.6766]];
+    for (const box of await dots(page, border.map((at) => [...at, true]), 6)) {
+      const light = box.map((dot) => dot.light);
+      expect(Math.max(...light) - Math.min(...light), "one flat tone").toBeLessThan(4);
+    }
+    expect(await page.evaluate(() => placesMap3d.map.state.seams)).toBe(0);
+    await page.evaluate(() => navigateInApp("/places/"));
+    await settled(page, "/places/");
+    expect(await page.evaluate(() => placesMap3d.map.state.seams)).toBeGreaterThan(15);
+  });
+
+  test("no shadow lies on the fields away from the platforms that cast it", async ({ page }) => {
+    await openReal(page, "/places/theydon-bois/", { drawn: true });
+    // Beside the platforms of Theydon Bois station, east of the line: where they would stand if they were as wide apart as they are from far off, and a little further out.
+    const between = ([a, b], n) => Array.from({ length: n }, (_, i) => a.map((v, k) => v + ((b[k] - v) * i) / (n - 1)));
+    const near = between([[0.10692, 51.67332], [0.10525, 51.66948]], 15);
+    const boxes = await dots(page, [...near, ...near.map(([lon, lat]) => [lon + 0.0013, lat - 0.00015])], 1);
+    const [beside, further] = [boxes.slice(0, 15), boxes.slice(15)].map((half) => middle(half.flat().map((dot) => dot.light)));
+    expect(beside / further).toBeGreaterThan(0.93);
+  });
+
+  test("where a town's edge runs along a railway nothing of the railway hangs over it", async ({ page }) => {
+    await openReal(page, "/places/leytonstone/", { drawn: true });
+    // Just west of Leytonstone's edge, which is the middle of the Central line there.
+    const over = [[0.00003, 51.561], [-0.00101, 51.56025], [-0.00208, 51.55951], [-0.00317, 51.55877], [-0.00425, 51.55802], [-0.00531, 51.55722]];
+    const red = (await dots(page, over, 1)).map((box) => box.filter((dot) => dot.red).length);
+    expect(red.reduce((sum, n) => sum + n, 0), red.join()).toBeLessThan(4);
+  });
+});
