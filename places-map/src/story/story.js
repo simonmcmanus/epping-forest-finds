@@ -7,6 +7,7 @@ import { CAR, TAGGED } from '../constants.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
+import { cast } from './cast.js';
 import { SIGNS, clear, gather, signs, spaced } from './signs.js';
 import { LEANS, apart, overAll, stops } from './stops.js';
 import { NEVER } from './walk-lines.js';
@@ -246,6 +247,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let looking = null;
   let fleet = null;
   let lead = null;
+  const players = cast({ W, cam });
   let riding = null;
   /* the landmark that is shown, and how tall it is to be */
   let star = null;
@@ -471,10 +473,12 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     ready(kit) {
       fleet = kit.fleet;
       lead = fleet.lead;
+      players.ready(dead ? null : fleet);
     },
     /* the page has moved: `o` is { mix, names } or null for the plain map. Gives the station the followed train comes to */
     look(o) {
       looking = o;
+      players.scripted(o);
       fetchFor(o);
       /* over the map a finger scrolls the page and two of them zoom it, as anywhere else on it */
       canvas.style.touchAction = loose() ? 'none' : 'manipulation';
@@ -602,6 +606,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     step(dt, there, dist, halted = false) {
       if (!halted) now += dt;
       awake(dt);
+      players.given(dist);
       if (comes[0] >= 0 && view.oakTall() !== aimedAt) {
         reframe();
         changed();
@@ -623,6 +628,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     },
     dispose() {
       dead = true;
+      players.ready(null);
       this.release();
       strolls.dispose();
       for (const f of flags) f.drop();

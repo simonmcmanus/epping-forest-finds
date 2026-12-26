@@ -1336,6 +1336,89 @@ async function journey(screen) {
 }
 const RIDE = { ride: [LOOKS.woodford, LOOKS.town], rail: "main", between: ["Woodford", "Loughton"], yaw: [-0.35, -0.2], pitch: 0.5, dist: 46 };
 
+// The page over the real land, with a fleet that notes what it is told. `at` moves the page to so far between two looks and lets the camera come after it, for as many frames as asked.
+// `calls` is what the fleet has heard, each with how far off the camera was and whether any of the railway was in view then.
+async function cast(t, screen, { late = false, calm = false, fleet: plain } = {}) {
+  inPage(t);
+  const [W, { story }] = await Promise.all([forest(), engine("story/story.js")]);
+  const [w, h, insets] = screen;
+  const { cam, fit, aim } = lens(screen);
+  const everything = () => W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]]));
+  const [to, view, calls] = [{ x: 0, z: 0, yaw: 0, pitch: 0.7, dist: 330, free: 1 }, {}, []];
+  const line = W.routes.flatMap((r) => Array.from({ length: Math.ceil(r.len) }, (_, d) => W.where(r, d)));
+  const railway = () => line.some(([x, z]) => { const q = new T.Vector3(x, 0, z).project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && Math.abs(q.z) < 1; });
+  const fleet = plain || { lead: null, scripted: (on) => calls.push({ on, dist: view.dist, railway: railway() }) };
+  const tale = story({
+    W, host: { insets: () => insets, within: (_, work) => work() }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything,
+    size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, calm: () => calm, dive: { on: false }, covers: () => true, hop() {}, larger() {}, reframe: () => { if (tale.on) tale.aim(to); return true; },
+  });
+  const step = (share) => { for (const k of Object.keys(to)) view[k] = view[k] === undefined ? to[k] : view[k] + (to[k] - view[k]) * share; aim(view); tale.step(0.05, 1, view.dist); };
+  step(1);
+  if (!late) tale.ready({ fleet });
+  const at = (a, b = a, far = 0, frames = 60) => {
+    tale.look({ mix: [[a, 0, insets], [b, 0, insets], far] });
+    for (let i = 0; i < frames; i++) step(calm ? 1 : 0.12);
+    return told();
+  };
+  const told = () => calls.map(({ on }) => on);
+  return { tale, at, step, calls, told, ready: () => tale.ready({ fleet }) };
+}
+const ALL = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] };
+
+for (const screen of [SCREENS[0], SCREENS[4]]) test(`the story takes the trains over before the camera is near them and gives them back once it has left them, once each time, on ${screen[0]}px`, async (t) => {
+  const { at, calls, told } = await cast(t, screen);
+  const down = [[ALL], [ALL, LOOKS.train], [ALL, LOOKS.train, 0.12], [LOOKS.train, LOOKS.woodford], [LOOKS.woodford, RIDE], [RIDE, LOOKS.statue], [RIDE, LOOKS.trees], [LOOKS.town, LOOKS.trees], [LOOKS.town, LOOKS.trees, 0.12], [LOOKS.trees, LOOKS.tag], [LOOKS.tag, LOOKS.cows], [LOOKS.cows, ALL]];
+  assert.deepEqual(at(...down[0]), [], "nothing is said of the trains over the whole forest");
+  assert.deepEqual(at(...down[1]), [true], "they are the story's when it is next");
+  for (const mix of down.slice(2, 9)) assert.deepEqual(at(...mix), [true], "and stay so as long as it is among them");
+  assert.deepEqual(at(...down[9], 0, 0), [true], "the page has gone on, but the camera is still at Loughton");
+  for (const mix of down.slice(9)) assert.deepEqual(at(...mix), [true, false]);
+  for (const mix of down.slice(3, 10).reverse()) at(...mix);
+  assert.deepEqual(told(), [true, false, true], "going up they are the story's again from Loughton on");
+  assert.deepEqual(at(ALL, ALL, 0, 1), [true, false, true], "and until the camera is far off");
+  assert.deepEqual(at(ALL), [true, false, true, false]);
+  for (const { on, dist, railway } of calls) assert.ok(!railway || dist > 200, `told ${on} from ${dist}, with the railway in view`);
+});
+
+test("the trains are left alone by a reader who jumps past them, are the story's at once for one who jumps to them, and do not change for one who stops between two stops or turns back", async (t) => {
+  const { at, told } = await cast(t, SCREENS[4]);
+  at(ALL);
+  assert.deepEqual(at(LOOKS.cows, LOOKS.walks), [], "past them");
+  assert.deepEqual(at(LOOKS.cows, LOOKS.town, 0.05, 0), [true], "to them, before the camera has moved");
+  assert.deepEqual(at(LOOKS.town, LOOKS.trees, 0.5), [true], "between two stops");
+  assert.deepEqual(at(LOOKS.trees, LOOKS.tag, 0, 1), [true], "on, and before the camera has left");
+  assert.deepEqual(at(LOOKS.town, LOOKS.trees), [true], "back again");
+  at(ALL, ALL, 0, 0);
+  assert.deepEqual(told(), [true]);
+  assert.deepEqual(at(ALL), [true, false]);
+});
+
+test("the story's trains are right for a page that is there before them, for a reader who wants no movement, for the plain map, and after the map is gone", async (t) => {
+  const early = await cast(t, SCREENS[0], { late: true });
+  assert.deepEqual(early.at(LOOKS.woodford), []);
+  early.ready();
+  assert.deepEqual(early.told(), [true]);
+  early.tale.release();
+  assert.deepEqual(early.at(LOOKS.woodford), [true], "what the graphics card gives back changes nothing");
+  early.tale.look(null);
+  early.step(0);
+  assert.deepEqual(early.told(), [true]);
+  early.at(ALL);
+  assert.deepEqual(early.told(), [true, false]);
+  early.at(LOOKS.woodford);
+  early.tale.dispose();
+  early.tale.look(null);
+  early.step(1);
+  assert.deepEqual(early.told(), [true, false, true], "nothing is said once the map is gone");
+  const still = await cast(t, SCREENS[0], { calm: true });
+  still.at(ALL, ALL, 0, 1);
+  assert.deepEqual(still.at(LOOKS.town, LOOKS.town, 0, 1), [true]);
+  assert.ok(still.calls[0].dist > 200, "while the whole forest is still there");
+  assert.deepEqual(still.at(LOOKS.trees, LOOKS.trees, 0, 1), [true, false], "in the first frame that is without them");
+  const plain = await cast(t, SCREENS[0], { fleet: { lead: null } });
+  assert.doesNotThrow(() => { plain.at(LOOKS.town); plain.at(ALL); }, "a fleet that knows nothing of it");
+});
+
 test("on a phone the first view of Woodford has the station, the statue and the church, both large enough to be recognised", async () => {
   for (const screen of SCREENS.filter(([w, h]) => Math.min(w, h) < 500)) {
     const { W, clear: [left, top, right, bottom], pr, look, crown } = await journey(screen);
