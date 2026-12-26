@@ -32,9 +32,11 @@ function christmasRobinSeason(date = new Date()) {
 }
 
 // Original artwork: a round brown robin with a red breast, standing with its feet on the bottom edge,
-// facing left (into the screen): the paths are drawn facing right and the outer group mirrors them.
-const CHRISTMAS_ROBIN_SVG = `<svg viewBox="0 0 44 40" width="44" height="40" aria-hidden="true" focusable="false">
-<g transform="matrix(-1 0 0 1 44 0)">
+// facing left (into the screen): the paths are drawn facing right and the outer group mirrors them. The bird is 44 by 40,
+// with 12 clear all round it: Safari cuts a moving drawing off at the svg's own edge, whatever `overflow` says, so no pose
+// may reach it (his head did, pecking). css/map-ui.css takes the 12 back, so he is laid out and stands as if it were not there.
+const CHRISTMAS_ROBIN_SVG = `<svg viewBox="0 0 68 64" width="68" height="64" aria-hidden="true" focusable="false">
+<g transform="matrix(-1 0 0 1 56 12)">
 <g stroke="#4a3422" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M19 33v6m-3 0h6M27 33v6m-3 0h6"/></g>
 <g class="christmas-robin-body">
 <path fill="#6b4a2f" d="M14 24 2 17c-1 4 2 10 11 13z"/>
@@ -272,7 +274,7 @@ function christmasRobinPlace() {
     const band = { left: ground.left - clearance, right: ground.right, top: top - clearance, bottom: top + button.offsetHeight + clearance };
     // Things to press and framed boxes get clear space round the button; lettering only must not be under the drawn bird
     // (as wide as the button, standing on its bottom edge), so a title set a little wider does not send it away.
-    const head = top + button.offsetHeight - button.querySelector("svg").height.baseVal.value;
+    const head = top + button.offsetHeight - button.querySelector(".christmas-robin-face").offsetHeight;
     const obstacles = christmasRobinObstacles(band, panel).filter((box) => !box.text || (box.bottom > head && box.top < top + button.offsetHeight));
     const gap = (box) => (box.text ? 0 : clearance);
     let left = start;

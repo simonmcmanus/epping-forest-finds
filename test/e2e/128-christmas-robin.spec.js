@@ -308,6 +308,65 @@ test.describe("with motion", () => {
     await expect.poll(facing).toBe("none");
   });
 
+  // Safari cuts a moving drawing off at the edge of its svg, whatever `overflow` says, and no other browser does. So
+  // rather than the picture, the drawing's own room is looked at here: every shape, all through every move, with a pixel to spare for its soft edge.
+  test("no part of the robin ever reaches past the edge of its own drawing, where Safari would cut it off", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    const { moves, outside } = await page.evaluate(() => {
+      const button = document.querySelector(".christmas-robin");
+      const svg = button.querySelector("svg");
+      const shapes = [...svg.querySelectorAll("path, circle")];
+      const found = { moves: new Set(), outside: new Set() };
+      const look = (pose) => {
+        const room = svg.getBoundingClientRect();
+        for (const shape of shapes) {
+          const box = shape.getBoundingClientRect();
+          const past = Math.max(room.left - box.left, room.top - box.top, box.right - room.right, box.bottom - room.bottom);
+          if (past > -1) found.outside.add(`${shape.getAttribute("class") || shape.getAttribute("fill") || "legs"}, ${pose}`);
+        }
+      };
+      // Each is played by its class alone and stepped through in one go, so the app never sees it.
+      for (const turned of [false, true]) {
+        button.classList.toggle("is-turned", turned);
+        button.getAnimations({ subtree: true }).forEach((a) => a.finish());
+        look(`standing${turned ? ", turned" : ""}`);
+        for (const move of ["is-arriving", "is-hopping", "is-visiting", "is-leaving", "is-returning", "is-returning is-recalled", "is-returning is-recalled is-rightward", "is-crossing"]) {
+          button.classList.add(...move.split(" "));
+          const playing = button.getAnimations({ subtree: true });
+          playing.forEach((a) => { a.pause(); found.moves.add(a.animationName); });
+          const end = Math.max(...playing.map((a) => Number(a.effect.getComputedTiming().endTime)));
+          for (let time = 0; time <= end; time += 10) {
+            playing.forEach((a) => { a.currentTime = time; });
+            look(`${move}${turned ? ", turned" : ""}`);
+          }
+          button.classList.remove(...move.split(" "));
+        }
+      }
+      button.classList.remove("is-turned");
+      return { moves: [...found.moves], outside: [...found.outside] };
+    });
+    // The ones that bend the bird itself were all looked at.
+    expect(moves).toEqual(expect.arrayContaining(["peck", "flap", "crouch", "land"].map((name) => `christmas-robin-${name}`)));
+    expect(outside).toEqual([]);
+  });
+
+  test("the robin stands with its feet in the middle of its button's foot, either way round, and widens nothing", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    const feet = (turned) => page.evaluate((away) => {
+      const button = document.querySelector(".christmas-robin");
+      button.classList.toggle("is-turned", away);
+      button.getAnimations({ subtree: true }).forEach((a) => a.finish());
+      const legs = button.querySelector("svg path").getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      return { left: legs.left - box.left, right: box.right - legs.right, foot: box.bottom - legs.bottom, width: box.width, height: box.height };
+    }, turned);
+    const standing = { left: 14, right: 16, foot: 1, width: 44, height: 44 };
+    const near = (value) => Object.fromEntries(Object.entries(value).map(([name, px]) => [name, expect.closeTo(px, 0)]));
+    expect(await feet(false)).toEqual(near(standing));
+    expect(await feet(true)).toEqual(near({ ...standing, left: 16, right: 14 }));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  });
+
   test("the whole robin, beak first, is drawn over everything as it flies in", { tag: "@desktop" }, async ({ page }) => {
     // Held at its start, so every step of the arrival can be looked at.
     await page.addInitScript(() => {
