@@ -5146,9 +5146,12 @@ function townAboutHtml() {
   if (TOWN_TREE_SLUGS.includes(town.slug) && !townTreeIndex()) ensureTownTreeIndex();
   const townTrees = (townTreeIndex() && townTreeIndex().towns && townTreeIndex().towns[town.slug]) || null;
   const countsStatus = TOWN_TREE_SLUGS.includes(town.slug) ? townTreeIndexStatus() : "";
-  const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats, townTrees, treeCountsMissing: Boolean(countsStatus), treeCountsNote: townTreesNoteHtml(countsStatus, "counts") });
+  let html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats, townTrees, treeCountsMissing: Boolean(countsStatus), treeCountsNote: townTreesNoteHtml(countsStatus, "counts") });
   const enter = townEntranceAttrs("about", town.slug);
   armTownRoyal(town.slug);
+  // The town's next trains, after its story and before its neighbours (js/town-trains.js).
+  const trains = window.TownTrains?.markup(town.slug) || "";
+  if (trains) html = html.replace(/(?=<nav class="town-neighbours|<p class="list-cta")/, () => trains);
   if (enter.cls && typeof startTownCountUp === "function") startTownCountUp(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
 }
@@ -5697,6 +5700,7 @@ wireTapHaptics();
 
 wireTownPickerEvents();
 if (typeof wirePlacesMap3d === "function") wirePlacesMap3d();
+if (window.TownTrains && typeof placesMapLive === "function") window.TownTrains.wire(els.inspectorBody, placesMapLive);
 
 // Choosing a town is a map view: every town's area is drawn (js/renderer.js drawTownChoiceAreas) and a tap inside one
 // chooses it. The camera shows all of them.

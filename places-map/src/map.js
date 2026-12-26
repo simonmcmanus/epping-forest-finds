@@ -16,13 +16,15 @@ import { skyline } from './london.js';
 import { railway } from './rails.js';
 import { seams } from './seams.js';
 import { trains } from './trains.js';
+import { targetsFor } from './live.js';
+import { busfleet } from './busfleet.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
-import { clear, sides, turned } from './beside.js';
+import { clear, sides, turned, away } from './beside.js';
 import { details } from './detail.js';
 import * as stature from './stature.js';
 import { shore } from './shore.js';
@@ -405,6 +407,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* London, where the line leaves for it (london.js) */
   const london = skyline(host.assetBase, changed);
   let kitting = null;
+  /* the real trains as the app last said, for when there are trains to steer */
+  let real = [];
+  let realBuses = [];
   let brush = null;
   async function basics() {
     const lamp = lights(scene, phone());
@@ -438,6 +443,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return t ? heightOf(t) : 0;
     };
     const fleet = await trains({ W, scene, aniso, night, liftAt, heightOf, turn });
+    const buses = busfleet({ scene, W, groups, aniso, night, heightOf });
     const you = youMarker({
       aniso, calm, font, pr, cam, size, lean, dark: () => host.dark(),
       things: (p, t) => [...things().filter((q) => Math.hypot(q.x - p[0], q.z - p[1]) < 48), ...(t ? close1.round(t, p, 4) : [])],
@@ -473,13 +479,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       pointed: () => (dive.on || up ? null : hover || press),
     });
     /* onto the graphics card one a frame */
-    for (const t of [...beyond.textures, grain, cliff, ...rails.textures, ...fleet.textures, ...you.textures]) {
+    for (const t of [...beyond.textures, grain, cliff, ...rails.textures, ...fleet.textures, ...buses.textures, ...you.textures]) {
       await turn(true);
       R.initTexture(t);
     }
     const between = seams(W, size);
     scene.add(between.mesh);
-    kit = { lamp, beyond, between, blocks, rails, fleet, you, label };
+    kit = { lamp, beyond, between, blocks, rails, fleet, buses, you, label };
+    fleet.steer(targetsFor(W, real));
+    buses.steer(realBuses);
     nightWas = -1;
   }
   const base = () => (kitting ||= basics());
@@ -1802,9 +1810,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     el.style.opacity = v;
   };
   const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
+  /* how narrow the railway was as its shadow was last drawn */
+  let cast = 0;
+  /* the station buildings that are there now, for the buses to wait behind (buses.js) */
+  function stationed() {
+    const out = [];
+    for (const m of W.marks) {
+      if (m.k !== 'station' || !m.mesh?.visible || !m.foot) continue;
+      const line = (m.over > 0.5 ? m.rails.far : m.rails.near).find((l) => l.n === m.along);
+      if (line) out.push({ q: m.q, foot: m.foot, half: (m.W * m.size * Math.min(1, m.pop)) / 2, off: line.off, rails: -Math.abs(away(line, ...m.q)) });
+    }
+    return out;
+  }
   /* the railway and the trains */
   function running(dt, living) {
-    const { rails, fleet } = kit;
+    const { rails, fleet, buses } = kit;
     /* a town's own share of this is in `stands` on the way out of the app's map */
     const there = dive.on ? 1 - dive.gone : 1;
     if (growth) bridge.y = FLAT * (1 - LAND.at(growth.t - OPENING.bridge));
@@ -1812,9 +1832,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const down = bridge.y - sunk(bridge.stand);
     links.position.y = down;
     show(links, there > 0.01 && bridge.stand > 0);
-    if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(living);
+    if (!calm() && !(growth && growth.t < OPENING.trains[0])) {
+      fleet.drive(living);
+      buses.drive(living);
+    }
     const slim = slimOf(ppu);
-    fleet.place(() => plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(ppu, far, framed));
+    const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
+    const big = stature.train(ppu, far, framed);
+    fleet.place(() => out, stands, slim, big);
+    buses.place(out, stands, big, slim, ppu, stationed());
     rails.narrow(slim, stature.mapped(ppu, far, framed));
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
@@ -2108,6 +2134,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       m.q[0] = lerp(q[0], m.p[0], e);
       m.q[1] = lerp(q[1], m.p[1], e);
       m.turn = turn * (1 - e);
+      m.foot = foot;
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
       /* out of the view it is not drawn. How large it is only shows on the graphics card, so three.js is told */
@@ -2224,6 +2251,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     kit.lamp.set(night.value);
     kit.beyond.light(night.value);
     kit.fleet.light();
+    kit.buses.light();
   }
   /* where the camera was in the last frame, and whether it had moved by then */
   let eye = '';
@@ -2631,8 +2659,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
   /* seen from this near a tap is on what it is on, not on the whole town */
   const close = () => view.dist < room * CLOSE;
+  /* the live bus under a point, with a finger's room round it */
+  const busUnder = (x, y) => kit.buses.at(x, y, always() ? 22 : 14, pr);
   /* What a tap here does, and whether at once: it may be the first of two, which come nearer. Null for nothing */
   function tapped(x, y) {
+    /* a tap on a bus shows the way it has still to go; on it again, or anywhere else, takes that away. The app's pins and
+       the towns' names stand over it */
+    const covered = up || visit ? !!host.pin?.(x, y) : !!kit.label.townAt(x, y);
+    const bus = covered ? null : busUnder(x, y);
+    if (bus) return { now: true, act: () => kit.buses.pick(bus) };
+    kit.buses.pick(null);
     if (up) {
       /* the app's own pins stand over everything on the land */
       const pin = host.pin?.(x, y);
@@ -2715,6 +2751,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         if (up) one = null;
         return;
       }
+      /* what is under a bus is left alone */
+      if (busUnder(x, y)) {
+        press = one = null;
+        return;
+      }
       /* it answers at once, whatever the tap turns out to be: a finger grows what it is on, as a mouse does by pointing */
       if (up || ((touch || visit) && close())) one = up && host.pin?.(x, y) ? null : markAt(x, y) || cowAt(x, y);
       if (up || visit) return;
@@ -2740,11 +2781,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
       const t = up || visit ? null : townAt(x, y);
-      if (!up) point(t, x, y);
+      /* over a bus nothing rises or settles: a town that rose would carry the bus away from the pointer */
+      if (!up && !busUnder(x, y)) point(t, x, y);
       const pin = up && settledIn() && !!host.pin?.(x, y);
       one = pin || !settledIn() || (visit && !up && !close()) || (!up && !visit && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
       if (one !== before) caught = one ? [x, y] : null;
-      const on = (pin && !visit) || t || one || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
+      const on = (pin && !visit) || t || one || busUnder(x, y) || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
       cursor(on ? 'pointer' : 'grab');
     },
     pointerup(e) {
@@ -2802,6 +2844,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     canvas.style.pointerEvents = on ? 'none' : 'auto';
     if (on) cursor('');
     hover = listed = press = one = caught = null;
+    kit?.buses.pick(null);
     forget();
     grip.clear();
   };
@@ -3149,6 +3192,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     hop(links) {
       if (!calm()) for (const m of W.marks) if (m.town === up && links.includes(m.link)) m.speed += S.markKick;
     },
+    /* where the real trains are, as `targetsFor` takes it (live.js); none, and they all pretend */
+    live(list) {
+      real = list;
+      kit?.fleet.steer(targetsFor(W, real));
+    },
+    /* the real buses, as `busTargets` takes them (buses.js); none, and neither they nor their lines are drawn */
+    buses(list) {
+      realBuses = list;
+      kit?.buses.steer(list);
+    },
     /* off the screen, over the app's own next move. `link` is the page being opened: its building shrinks towards its pin */
     hide({ link } = {}) {
       reset();
@@ -3158,9 +3211,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       glass(true);
       return fade ? landing() : Promise.resolve(true);
     },
-    /* what is under a point of a raised town, as a tap finds it */
+    /* what is under a point, as a tap finds it: a live bus anywhere, else what is on a raised town */
     hit(x, y) {
-      return up && live() && settledIn() ? under(x, y) : null;
+      if (!live() || !settledIn()) return null;
+      const key = busUnder(x, y);
+      if (key) return { kind: 'bus', key };
+      return up ? under(x, y) : null;
     },
     /* a row of the app's list of towns is pointed at, or null: none is any more */
     point(slug) {
@@ -3281,6 +3337,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         /* how far along the opening is, in seconds, or null once it is over or the reader has the camera */
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
+        buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
+        /* the key of the bus whose way ahead is shown, or null */
+        picked: kit?.buses.picked ?? null,
         names: kit ? kit.label.placed : [],
         /* London's box on the screen, or null where it is not drawn (london.js) */
         london: london.box,

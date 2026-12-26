@@ -120,3 +120,5 @@ export function footing(m) {
   const size = m.size * Math.max(m.pop, 0);
   return { at: m.q, half: (m.W * size) / 2, high: m.H * size, away: m.rails.near.find((l) => l.n === m.along)?.off ?? null };
 }
+/* how far a place is from a line, less than nothing on the other side of it from the building's real place */
+export const away = (line, x, y) => nearest(line, x, y).away;

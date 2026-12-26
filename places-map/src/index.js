@@ -320,6 +320,16 @@ export async function create(host) {
       map.hop(links);
       touched();
     },
+    /* the real Central line trains, [{ id, station, seconds, east }] (js/tfl-live-trains.js) */
+    live(list) {
+      map.live(list);
+      touched();
+    },
+    /* the real buses, [{ id, line, stop, seconds, way }] (js/tfl-live-buses.js) */
+    buses(list) {
+      map.buses(list);
+      touched();
+    },
     hit: (x, y) => map.hit(x, y),
     /* the town whose row in the app's list the mouse or the keyboard is on rises as it does under the mouse, until null */
     point(slug) {

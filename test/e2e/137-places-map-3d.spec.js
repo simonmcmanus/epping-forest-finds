@@ -20,7 +20,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
   let made;
   const making = new Promise((done) => { made = done; });
   let ready = !window.__fake3dHold;
-  const fake = window.__fake3d = { calls: [], host, monuments: [], tapped: null, finish() { ready = true; made(true); } };
+  const fake = window.__fake3d = { calls: [], trains: [], buses: [], host, monuments: [], hit: null, tapped: null, finish() { ready = true; made(true); } };
   let town = null;
   // With fake.coming the picture is on its way in and does not cover yet. With window.__fake3dOnly only screens that begin so are made.
   const show = (on) => { canvas.style.pointerEvents = on ? "auto" : "none"; canvas.style.opacity = on ? "1" : "0"; map.covering = on && !fake.coming; };
@@ -42,7 +42,10 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), ahead: null,
     lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false, spread: (at, out) => out.fill(160) },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
-    point() {}, mapDrawn() {}, fresh() {}, resize() {},
+    live(list) { fake.trains.push(list.map((train) => train.station)); },
+    buses(list) { fake.buses.push(list.map((bus) => bus.line)); },
+    hit: () => fake.hit,
+    hover() {}, point() {}, mapDrawn() {}, fresh() {}, resize() {},
     destroy() { fake.calls.push("destroy"); canvas.remove(); },
   };
   return map;
@@ -317,6 +320,49 @@ test.describe("The 3D Places map", () => {
 });
 
 // A phone's sheet on /places/: down to one line wherever the 3D map is going to be used.
+test.describe("The 3D Places map's live trains", () => {
+  test("TfL is asked while the forest is in 3D, and not once the 2D map is showing @desktop", async ({ page }) => {
+    let asked = 0;
+    await page.route("https://api.tfl.gov.uk/**", (route) => {
+      asked++;
+      return route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        contentType: "application/json",
+        body: JSON.stringify([{ vehicleId: "001", stationName: "Leytonstone Underground Station", timeToStation: 60, platformName: "Westbound - Platform 1", timestamp: new Date().toISOString() }]),
+      });
+    });
+    await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
+    await open(page, "/places/", { motion: true });
+    await expectForest(page);
+    await expect.poll(() => page.evaluate(() => window.__fake3d.trains.at(-1))).toEqual(["Leytonstone"]);
+    // The Walks page, which is the 2D map: a phone's forest has its tabs folded away.
+    await page.evaluate(() => navigateInApp("/walks"));
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect.poll(() => page.evaluate(() => window.__fake3d.trains.at(-1))).toEqual([]);
+    expect(asked).toBe(1);
+  });
+
+  test("TfL is asked about buses while the forest is in 3D, and they go once the 2D map is showing @desktop", async ({ page }) => {
+    let asked = 0;
+    await page.route("https://api.tfl.gov.uk/**", (route) => {
+      asked++;
+      return route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        contentType: "application/json",
+        body: JSON.stringify([{ vehicleId: "LX1", lineId: "20", naptanId: "1500IM1055", timeToStation: 60, direction: "inbound", timestamp: new Date().toISOString() }]),
+      });
+    });
+    await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+    await open(page, "/places/", { motion: true });
+    await expectForest(page);
+    await expect.poll(() => page.evaluate(() => window.__fake3d.buses.at(-1))).toEqual(["20"]);
+    await page.evaluate(() => navigateInApp("/walks"));
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect.poll(() => page.evaluate(() => window.__fake3d.buses.at(-1))).toEqual([]);
+    expect(asked).toBe(1);
+  });
+});
+
 test.describe("The 3D Places map's sheet on a phone", () => {
   const sheet = (page) => page.evaluate(() => {
     const { height } = els.inspector.getBoundingClientRect();
@@ -3065,6 +3111,10 @@ for (const theme of ["light", "dark"]) {
     async function openStill(page, path) {
       await openReal(page, path, { drawn: true });
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      await drawnOut(page);
+    }
+    // No new frame for half a second.
+    async function drawnOut(page) {
       const still = () => page.evaluate(() => placesMap3d.map.state.frames);
       let before = -1;
       await expect.poll(async () => { const was = before; before = await still(); return before === was; }, { intervals: [500] }).toBe(true);
@@ -3140,6 +3190,40 @@ for (const theme of ["light", "dark"]) {
       await page.mouse.move(title.x + 20, title.y + 10);
       await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot(`places-3d-forest-close${suffix}.png`);
+    });
+
+    // A live bus, put on the map as TfL's answer would put it, and tapped. With reduced motion it stands where it was put.
+    test(`snapshot: a tapped bus and the route it will take, on the 3D forest, ${theme}`, async ({ page, isMobile }) => {
+      await openStill(page, "/places/");
+      await page.evaluate(() => placesMap3d.map.buses(["150042005002", "150042005006", "150042005010", "150042006003"].map((stop, i) => ({ id: `LX${i}`, line: "20", stop, seconds: 60, way: 0 }))));
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.buses.length)).toBeGreaterThan(0);
+      // One that is in sight, with no panel or town's name over it.
+      const spot = await page.evaluate(() => {
+        const { buses, names } = placesMap3d.map.state;
+        const named = ([x, y]) => names.some(({ box }) => box && x > box[0] - 8 && x < box[0] + box[2] + 8 && y > box[1] - 8 && y < box[1] + box[3] + 8);
+        return buses.map(([x, y]) => [x, y - 2]).find((at) => !named(at) && document.elementFromPoint(...at)?.matches(".places-map-3d-scene") && placesMap3d.map.hit(...at)?.kind === "bus") || null;
+      });
+      expect(spot).not.toBeNull();
+      const picked = () => page.evaluate(() => placesMap3d.map.state.picked);
+      const press = () => (isMobile ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
+      await press();
+      await expect.poll(picked).toMatch(/^20:LX/);
+      // Off the map, so that the pointer points at nothing.
+      const title = await page.locator("#inspectorTitle").boundingBox();
+      await page.mouse.move(title.x + 20, title.y + 10);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-bus-route${suffix}.png`);
+      // A mouse pointing back at it leaves it where it is: the town under it does not rise and carry it away.
+      if (!isMobile) {
+        await page.mouse.move(...spot);
+        await drawnOut(page);
+        expect(await page.evaluate((at) => placesMap3d.map.hit(...at)?.kind, spot)).toBe("bus");
+      }
+      // The same bus again lets it go, and the town under it was not opened.
+      await page.waitForTimeout(400);
+      await press();
+      await expect.poll(picked).toBeNull();
+      await expect(page).toHaveURL(/\/places\/$/);
     });
 
     test(`snapshot: a town raised by itself in 3D, ${theme}`, async ({ page }) => {

@@ -1,0 +1,145 @@
+/* Where the real buses are, on this map. The app says which stop each is coming to and how soon (js/tfl-live-buses.js):
+   TfL predicts arrivals, it does not give positions. The routes and where their stops are along them come from
+   scripts/build-places-buses.js, in tenths of a map unit. Nothing here draws (busfleet.js). */
+import BUSES from '../data/bus-routes.json';
+import { clamp, smooth } from './util.js';
+
+/* how far a bus goes in a second, in map units: about 18 km an hour */
+export const SPEED = 0.045;
+/* further than this from where it is now said to be, it is simply there */
+const JUMP = 15;
+/* TfL's clock can be a little ahead of the bus, which waits rather than backing up, up to this far */
+const BACK = 3;
+/* one that has been due this long, in seconds, is not about any more */
+const GONE = -120;
+
+export const ROUTES = BUSES.order.flatMap((id) =>
+  BUSES.routes[id].map((way, i) => ({
+    line: id,
+    way: i,
+    stops: way.stops.map(([stop, d]) => ({ stop, d: d / 10 })),
+    pieces: way.pieces.map(({ t, a, p }) => {
+      const points = [];
+      let at = a / 10;
+      for (let k = 0; k < p.length; k += 2) {
+        const q = [p[k] / 10, p[k + 1] / 10];
+        if (k) at += Math.hypot(q[0] - points[points.length - 1][0], q[1] - points[points.length - 1][1]);
+        points.push([...q, at]);
+      }
+      return { town: t, points };
+    }),
+  })),
+);
+
+/* [{ id, line, stop, seconds, way }] as [{ key, route, at, from, seconds }]: the stop it is coming to and the one before,
+   as distances along its way. Routes and stops that the map does not have are left out */
+export function busTargets(list) {
+  const out = [];
+  for (const { id, line, stop, seconds, way } of list) {
+    const ways = ROUTES.filter((r) => r.line === line && r.stops.some((s) => s.stop === stop));
+    const route = ways.find((r) => r.way === way) || ways[0];
+    if (!route) continue;
+    const i = route.stops.findIndex((s) => s.stop === stop);
+    out.push({ key: `${line}:${id}`, route, at: route.stops[i].d, from: route.stops[Math.max(0, i - 1)].d, seconds });
+  }
+  return out;
+}
+
+/* how far along its way a bus is that is due in `seconds`: no further back than the stop before */
+export const along = ({ at, from, seconds }) => at - clamp(seconds * SPEED, 0, at - from);
+
+/* [x, y, dx, dy, town] at `d` along a way, or null where the way is off the land */
+export function where({ pieces }, d) {
+  for (const { town, points } of pieces) {
+    if (d < points[0][2] || d > points[points.length - 1][2]) continue;
+    let i = 1;
+    while (i < points.length - 1 && points[i][2] < d) i++;
+    const [ax, ay, a] = points[i - 1];
+    const [bx, by, b] = points[i];
+    const u = (d - a) / (b - a || 1);
+    const l = Math.hypot(bx - ax, by - ay) || 1;
+    return [ax + (bx - ax) * u, ay + (by - ay) * u, (bx - ax) / l, (by - ay) / l, town];
+  }
+  return null;
+}
+
+/* What is left of a bus's way from `d` along it to its last stop, as the stretches of it that are on the land:
+   [{ town, points }], with points as in ROUTES */
+export function ahead({ stops, pieces }, d) {
+  const end = stops[stops.length - 1].d;
+  const out = [];
+  for (const { town, points } of pieces) {
+    const from = Math.max(d, points[0][2]);
+    const to = Math.min(end, points[points.length - 1][2]);
+    if (to <= from) continue;
+    const cut = (at) => {
+      let i = 1;
+      while (i < points.length - 1 && points[i][2] < at) i++;
+      const [ax, ay, a] = points[i - 1];
+      const [bx, by, b] = points[i];
+      const u = (at - a) / (b - a || 1);
+      return [ax + (bx - ax) * u, ay + (by - ay) * u, at];
+    };
+    out.push({ town, points: [cut(from), ...points.filter((p) => p[2] > from && p[2] < to), cut(to)] });
+  }
+  return out;
+}
+
+/* the key of the bus nearest a point of the screen, no further off than `reach`, or null: [{ key, at: [x, y] }] */
+export function busAt(buses, x, y, reach) {
+  let best = null;
+  let near = reach;
+  for (const { key, at } of buses) {
+    const d = Math.hypot(x - at[0], y - at[1]);
+    if (d <= near) [best, near] = [key, d];
+  }
+  return best;
+}
+
+/* which bus is picked after a tap on the bus `key`, or on none (null): a second tap on the same one lets it go */
+export const picking = (picked, key) => (key && key !== picked ? key : null);
+
+/* The buses there are, by key: those that are listed stay where they are and head for their new place, and the rest go */
+export function steer(fleet, targets) {
+  const listed = new Set();
+  for (const t of targets) {
+    listed.add(t.key);
+    const had = fleet.get(t.key);
+    if (had && had.route === t.route) Object.assign(had, t);
+    else fleet.set(t.key, { ...t, d: along(t) });
+  }
+  for (const key of [...fleet.keys()]) if (!listed.has(key)) fleet.delete(key);
+}
+
+/* `dt` seconds on: each creeps to where it is due, catching up no faster than four times its speed, and never backwards
+   for a small difference */
+export function drive(fleet, dt) {
+  for (const [key, bus] of fleet) {
+    bus.seconds -= dt;
+    if (bus.seconds < GONE) {
+      fleet.delete(key);
+      continue;
+    }
+    const goal = along(bus);
+    const gap = goal - bus.d;
+    if (Math.abs(gap) > JUMP) bus.d = goal;
+    else if (gap > 0) bus.d += Math.min(gap, 4 * SPEED * dt);
+    else if (gap < -BACK) bus.d -= Math.min(-gap, 4 * SPEED * dt);
+  }
+}
+
+/* Where a bus at [x, y] is drawn by a station's building, which is painted far larger than life and pushed off its line
+   (beside.js): never between the building and the rails, or over them, but behind it, on the far side from them. `q` and
+   `foot` are the middle of the building's foot and which way that lies, `half` half its drawn width, `off` straight away
+   from its line and `rails` where that line is, as far that way from `q` (less than nothing). `reach` is how far the bus
+   itself reaches, [away from the line, along it]. It draws out as it comes to the building, so nothing jumps */
+export function behind([x, y], { q, foot, half, off, rails }, [deep, long]) {
+  const [dx, dy] = [x - q[0], y - q[1]];
+  const across = dx * off[0] + dy * off[1];
+  const push = Math.abs(foot[0] * off[0] + foot[1] * off[1]) * half + deep - across;
+  if (push <= 0) return [x, y];
+  const beside = Math.abs(dy * off[0] - dx * off[1]) - Math.abs(foot[1] * off[0] - foot[0] * off[1]) * half - long;
+  /* a road well over on the other side of the line stays where it is */
+  const by = push * (1 - smooth(0, Math.max(1.5, push), beside)) * smooth(rails - 2.5, rails - 1, across);
+  return [x + off[0] * by, y + off[1] * by];
+}
