@@ -24,6 +24,8 @@ const PLACES_MAP_BACK_MS = 5000;
 const PLACES_MAP_STEADY_MS = 60000;
 // How long the engine's script may take before the 2D map is shown instead.
 const PLACES_MAP_SCRIPT_MS = 25000;
+// The engine's SPEAKS. An older page with no kept engine can be given a newer one, which is then not run.
+const PLACES_MAP_SPEAKS = 1;
 // How long the panel's size has held still when it is measured.
 const PLACES_MAP_SETTLED_MS = 80;
 // The share of the page a phone's sheet has when it rests (css/map-ui.css): pulled up further it goes over the land. It is right up when it
@@ -221,14 +223,16 @@ function placesMapAsOpen(run) {
   s.behind = under;
   try { run(); } finally { state.selected = selected; }
 }
-// A place's page, or a tree's or a real cow's, can keep the raised town it was opened from, if it is on that town's land. What the 3D map shows now says
+// A place's own page, a tree's or a cow's, is the 2D map, however the reader came to it: the owner found it confusing that the
+// same page was 3D from a raised town and 2D from anywhere else (26 December 2026). Only 3D navigation takes it into the 3D map
+// (placesMapNavigates). Tests of the 3D view of a place by itself ask for it with window.__placesMap3dNavigate:
+// that keeps the raised town a page was opened from, if the place is on that town's land. What the 3D map shows now says
 // where it was opened from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
 // A cow that the town draws keeps it too: her pasture may reach over a border, and the collar with it.
 const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree", "cow"]);
 // The longest that a page waits for the frame before it (placesMapGoes).
 const PLACES_MAP_PIECE_MS = 120;
-// A place's page is flat: the 3D map takes it only while 3D navigation is on for it (js/nav-3d.js). `window.__placesMap3dNavigate`
-// turns the rule on for tests of the place in 3D.
+// Whether 3D navigation (js/nav-3d.js) is on for what is open.
 const PLACES_MAP_PLACES_IN_3D = false;
 function placesMapNavigates(picked = state.selected) {
   return PLACES_MAP_PLACES_IN_3D || Boolean(window.__placesMap3dNavigate) || placesMapNavigatingTo(picked);
@@ -1414,6 +1418,7 @@ function placesMapPanel() {
     arrivals: (kind) => s.answers[kind],
     lost: (kind) => s.answersLost[kind],
     route: placesMapBusStops,
+    reached: ({ line, id }) => s.map?.busReached?.(`${line}:${id}`),
     go: placesMapToStop,
     pick: placesMapPick,
     changed: () => {
@@ -1433,6 +1438,8 @@ function placesMapPanel() {
   document.addEventListener("places-bus-pick", placesMapBusHeard);
   document.addEventListener("places-train-pick", placesMapTrainHeard);
   document.addEventListener("places-map-tap", () => window.Transit?.close());
+  // So does a tap on the 2D map, heard before the map acts on it. A drag or a pinch is not one.
+  els.canvas.addEventListener("pointerup", () => { if (!state.moved && !state.multiTouchOccurred) window.Transit?.close(); }, true);
   // The nav bar and the browser's own Back leave it, also for the screen it is over.
   document.querySelector?.(".inspector-actions")?.addEventListener("click", () => window.Transit?.close(), true);
   window.addEventListener("popstate", () => window.Transit?.close());
@@ -1743,7 +1750,8 @@ async function placesMapBuild() {
   const s = placesMap3d;
   try {
     await placesMapLoadScript();
-    if (map3dPreferenceOn() && placesMapScreen() !== "none") {
+    if ((window.PlacesMap3d.SPEAKS || 1) !== PLACES_MAP_SPEAKS) s.failed = true;
+    else if (map3dPreferenceOn() && placesMapScreen() !== "none") {
       placesMapMeasure();
       const map = await window.PlacesMap3d.create(placesMapHost());
       if ((loadedTowns() || []).every((town) => map.slugs.includes(town.slug))) {

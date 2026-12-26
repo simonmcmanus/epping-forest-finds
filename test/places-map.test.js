@@ -36,7 +36,7 @@ function element(animations) {
   return el;
 }
 
-function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forced = false, setting = true, calm = false, slugs = ["loughton", "epping"], fails = false, forest = "ready", town = "ready", missing = false } = {}) {
+function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forced = false, setting = true, calm = false, slugs = ["loughton", "epping"], fails = false, forest = "ready", town = "ready", missing = false, navigate: forcedPlaces = false } = {}) {
   const calls = [];
   const moves = [];
   const timers = new Map();
@@ -233,6 +233,8 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   context.addEventListener = (type, run) => listeners.push([type, run]);
   context.removeEventListener = () => {};
   context.__placesMap3dForce = forced;
+  // The visit to a place in 3D is kept for navigation and switched off (js/places-map.js).
+  context.__placesMap3dNavigate = forcedPlaces;
   context.PlacesMap3d = {
     create: async (given) => {
       host = given;
@@ -1723,6 +1725,61 @@ test("three to five cows of a herd are seen from far off, each clear of the next
       }
     }
   }
+});
+
+// How much of each cow there is from one moment to the next, `size` as large as she is drawn, and `is`: whether the herd is in view.
+const grazing = (h) => (seconds, size, is = true, dt = 0.02) => {
+  const out = [];
+  for (let t = 0; t < seconds; t += dt || 0.02) {
+    h.life.step(dt, -0.3, size);
+    h.life.sight(is);
+    out.push(h.life.cows.map((c) => h.life.there(c, size)));
+  }
+  return out;
+};
+
+test("the cows spring up from the ground one shortly after the other as they come into view, with a bounce", async () => {
+  const [h] = (await land()).placed([], []);
+  const go = grazing(h);
+  assert.ok(go(1, 0.05, false).flat().every((v) => v === 0), "none before that");
+  const film = go(4, 0.05);
+  const cows = h.life.cows.map((_, i) => film.map((all) => all[i]));
+  assert.ok(cows.every((c) => c[0] < 0.05 && c.at(-1) === 1), "each comes up from nothing, and stands there whole");
+  for (const c of cows) assert.ok(Math.max(...c) > 1.15 && Math.max(...c) < 1.45 && Math.min(...c.slice(c.indexOf(Math.max(...c)))) < 0.97, "over her size and back under it");
+  const up = cows.map((c) => c.findIndex((v) => v > 0.5)).sort((a, b) => a - b);
+  for (const [i, at] of up.entries()) if (i) assert.ok(at - up[i - 1] >= 4, `one after the other: ${up}`);
+});
+
+test("cows that are there stay as the camera moves a little, and come up again only after they have been out of view", async () => {
+  const [h] = (await land()).placed([], []);
+  const go = grazing(h);
+  go(4, 0.05);
+  const whole = (film) => film.every((all) => all.every((v) => v === 1));
+  assert.ok(whole([...go(1, 0.05, null), ...go(1, 0.06), ...go(0.5, 0.05, null), ...go(1, 0.05)]));
+  // From further off there is only room for the first of them: the others sink back.
+  const [first, last] = [go(1, 1)[0], go(1, 1).at(-1)];
+  assert.ok(last.filter((v) => v === 1).length >= 3 && last.filter((v) => v === 0).length > 0 && first.every((v) => v > 0.9), `${last}`);
+  go(0.1, 0.05, false);
+  assert.ok(go(4, 0.05)[0].every((v) => v < 0.05));
+  // A herd that the camera rests with at the very edge of the screen is not left out.
+  go(0.1, 0.05, false);
+  assert.ok(whole([go(5, 0.05, null).at(-1)]));
+});
+
+test("with reduced motion, or with the movement stopped, the cows are simply there", async () => {
+  const [h] = (await land()).placed([], []);
+  h.life.draw(0.05);
+  h.life.sight(true);
+  assert.ok(h.life.cows.every((c) => h.life.there(c, 0.05) === 1));
+  const [other] = (await land()).placed([], []);
+  grazing(other)(1, 0.05, false);
+  assert.ok(grazing(other)(0.2, 0.05, true, 0).at(-1).every((v) => v === 1));
+});
+
+test("what comes onto the map later springs up once it is well inside the screen, and anew only after it was well outside it", async () => {
+  const { sighted } = await engine("opening.js");
+  const on = (x, y) => sighted([x, y], { w: 400, h: 600 });
+  assert.deepEqual([on(200, 300), on(5, 300), on(-20, 300), on(-90, 300), on(200, 720), sighted(null, { w: 400, h: 600 })], [true, null, null, false, false, false]);
 });
 
 test("a herd is the collars in a pasture: one that is in none, or far from the land, is not on the map, and with no collars there are cows that open nothing", async () => {

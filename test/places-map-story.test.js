@@ -149,7 +149,13 @@ async function strolling(t, screen, late = false) {
   };
   /* the landmarks that are drawn larger at a walk */
   const lifted = (i) => view.aim({}, [[look(i), 0, insets], [look(i), 0, insets], 0]).raised;
-  return { W, list, told, ways, clear, pr, look, seen, lifted, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
+  /* the camera comes to rest somewhere else, from where the walk is so much smaller on the screen */
+  const rests = (id, share) => {
+    const { on, room } = settled(id);
+    const mid = [(room[0] + room[2]) / 2, (room[1] + room[3]) / 2];
+    rest[id] = { on: (x, y) => on(x, y).map((v, k) => mid[k] + (v - mid[k]) * share), room };
+  };
+  return { W, list, told, ways, rests, clear, pr, look, seen, lifted, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
 }
 // the stops of a walk, with one that it comes back to only once
 const placesOf = ({ stops }) => stops.filter(([lon, lat], i) => stops.findIndex((o) => o[0] === lon && o[1] === lat) === i);
@@ -553,6 +559,59 @@ test("the page is told of each tree that pays a coin as the line comes to it, in
   assert.ok(when[4] - when[3] > 2.5 && when[5] - when[4] > 2.5);
 });
 
+test("the line waits at the first tree that pays a coin only, or at none, and goes by the others, which come up and are told of all the same", async (t) => {
+  const { list, told, stroll, after, go } = await strolling(t, SCREENS[0]);
+  for (const i of [list.findIndex((w) => /save the forest/i.test(w.name)), 2]) {
+    go(i);
+    const heard = (trees) => {
+      const secs = stroll(i, { reads: true, trees });
+      told.length = 0;
+      const all = [];
+      for (let at = 0; at < secs + 0.5; at += 0.05) {
+        after(0.05);
+        while (told.length) all.push([at, ...told.shift()]);
+      }
+      stroll(-1);
+      after(2);
+      told.length = 0;
+      return { secs, order: all.filter(([, id]) => id === i).map(([, , ...what]) => what), when: all.map(([at]) => at), trees: all.flatMap(([at, , , , , tree], n) => (tree === null || tree === undefined ? [] : [all[n + 1][0] - at])) };
+    };
+    const [all, first, none] = [heard(Infinity), heard(1), heard(0)];
+    assert.deepEqual(first.order, all.order);
+    assert.deepEqual(none.order, all.order);
+    assert.ok(first.trees[0] > 2.5, `there is time to read of the first: ${first.trees}`);
+    for (const wait of [...first.trees.slice(1), ...none.trees]) assert.ok(wait < 2.4, `it goes on: ${first.trees}, ${none.trees}`);
+    assert.ok(all.secs > first.secs + 2 && first.secs > none.secs + 2);
+  }
+});
+
+test("with reduced motion the names that there is no more room for go as the camera comes to rest somewhere else, and the walk stays", async (t) => {
+  for (const screen of SCREENS) {
+    const { list, rests, stroll, go, strolls, drawn } = await strolling(t, screen);
+    for (const i of [0, 1, 2]) {
+      go(i);
+      stroll(i);
+      for (let n = 0; n < 3; n++) strolls.step(1 / 60, 1, 20, true);
+      rests(i, 0.15);
+      for (let n = 0; n < 3; n++) strolls.step(1 / 60, 1, 20, true);
+      assert.ok(drawn().marks.length > 1, list[i].name);
+    }
+  }
+});
+
+test("the page is told where the coin of a tree is once it has come up on the map, and not before", async (t) => {
+  const { list, told, stroll, after, go, strolls, clear } = await strolling(t, SCREENS[0]);
+  const i = list.findIndex((w) => /save the forest/i.test(w.name));
+  go(i);
+  stroll(i, { reads: true, trees: 1 });
+  assert.equal(strolls.coin(0), null);
+  for (let n = 0; n < 40 * 20 && !told.some(([, , , , tree]) => tree === 0); n++) after(0.05);
+  after(0.4);
+  const [x, y] = strolls.coin(0);
+  assert.ok(x > clear[0] && x < clear[2] && y > clear[1] && y < clear[3], `${x}, ${y}`);
+  assert.equal(strolls.coin(1), null);
+});
+
 test("the page is told how far the line is between a walk's stops and trees, so that its own line fills as that goes on", async (t) => {
   const { list, told, ways, stroll, after, go } = await strolling(t, SCREENS[0]);
   for (const [i, last] of [[0, 5], [1, 4], [2, 10]]) {
@@ -786,7 +845,8 @@ const LOOKS = {
   church: { mark: "church-all-saints", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   town: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
   trees: { veterans: [[0, 0.25], [0.34, 0.59], [0.77, 1]], yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7], on: 0 },
-  tag: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 8, tall: 0.6 },
+  halt: { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
+  tag: { tagged: true, yaw: -0.75, pitch: 0.36, dist: 8, tall: 0.6, train: ["main", "Buckhurst Hill"] },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },
   walks: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] },
   news: {},
@@ -1101,18 +1161,18 @@ test("a reader who wants no movement has the first veteran tree with its tag the
   assert.deepEqual(looks(), first);
 });
 
-test("from the last of the veteran trees the camera goes on to the tagged tree without drawing back first", async () => {
+test("from the station at Buckhurst Hill the camera goes over to the tagged tree in one short way, and does not draw back first", async () => {
   for (const screen of FRONTS) {
-    const { view } = await viewOf(LOOKS.trees, 1, screen);
+    const { view } = await viewOf(LOOKS.halt, 1, screen);
     const ways = Array.from({ length: 41 }, (_, i) => {
       const to = {};
-      view.aim(to, [[{ ...LOOKS.trees, on: 2 }, 1, screen[2]], [LOOKS.tag, 0, screen[2]], i / 40]);
+      view.aim(to, [[LOOKS.halt, 1, screen[2]], [LOOKS.tag, 0, screen[2]], i / 40]);
       return { ...to, left: Math.hypot(to.x - view.at[0], to.z - view.at[1]) };
     });
     const [first, last] = [ways[0], ways.at(-1)];
-    assert.ok(Math.max(...ways.map(({ dist }) => dist)) < Math.max(first.dist, last.dist) * 1.12, `${screen[0]}x${screen[1]}: from ${first.dist} by ${Math.max(...ways.map(({ dist }) => dist))} to ${last.dist}`);
-    assert.ok(ways.slice(1).every(({ left }, i) => left < ways[i].left + 0.02), `${screen[0]}x${screen[1]}: it goes straight there`);
-    assert.equal(first.yaw, last.yaw, "and does not turn");
+    assert.ok(Math.max(...ways.map(({ dist }) => dist)) < Math.max(first.dist, last.dist) * 1.05, `${screen[0]}x${screen[1]}: from ${first.dist} by ${Math.max(...ways.map(({ dist }) => dist))} to ${last.dist}`);
+    assert.ok(first.left < first.dist * 0.4, `${screen[0]}x${screen[1]}: the tree is ${first.left} from the middle of the view of the station, from ${first.dist} off`);
+    assert.ok(Math.abs(first.yaw - last.yaw) < 0.5, "and it hardly turns");
   }
 });
 
@@ -1238,29 +1298,67 @@ test("the glade in front of the tagged oak opens to the side that it is seen fro
 
 test("from near a wood has a tree wherever there is room for one, none of them in a path or a pond, and further off only those of the file", async () => {
   const [W, { distLine, xy }, { TAGGED }, { treeGap }] = await Promise.all([forest(), engine("util.js"), engine("constants.js"), engine("stature.js")]);
-  const { trees, ways: all1 } = await streetsOf("high-beach");
-  const [ox, oy] = xy(TAGGED.lon, TAGGED.lat);
-  const ways = all1.filter((way) => way.box[0] < ox + 6 && way.box[2] > ox - 6 && way.box[1] < oy + 6 && way.box[3] > oy - 6);
-  const all = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
-  const more = all.slice(trees.first, trees.near);
-  const here = all.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 6);
-  assert.ok(more.length > 3000, `${more.length} more, besides those with a real place`);
-  for (let i = trees.first; i < trees.near; i++) assert.ok(trees.wood[i] && trees.gap[i] < treeGap(60 * 3, 60) && trees.gap[i] > treeGap(400, 400) * 1.18, "one that is there from further off, or not even from near");
-  const round = more.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 5);
-  for (const [x, y] of round) {
-    assert.ok(!W.inWater(x, y, 0.03), `${x},${y} is in a pond`);
-    assert.ok(ways.every((way) => distLine(x, y, way.p) > 0.03), `${x},${y} is in a path`);
-    assert.ok(here.filter(([a, b]) => Math.hypot(a - x, b - y) < 0.07).length === 1, `${x},${y} is in another tree`);
+  for (const { lon, lat, yaw, least } of [{ lon: 0.0428472, lat: 51.665398, yaw: 0.3, least: 3000 }, { ...TAGGED, yaw: 0.75, least: 300 }]) {
+    const [ox, oy] = xy(lon, lat);
+    const { trees, ways: all1 } = await streetsOf(W.townOf([ox, oy]).slug);
+    const ways = all1.filter((way) => way.box[0] < ox + 6 && way.box[2] > ox - 6 && way.box[1] < oy + 6 && way.box[3] > oy - 6);
+    const all = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
+    const more = all.slice(trees.first, trees.near);
+    const here = all.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 6);
+    assert.ok(more.length > least, `${more.length} more, besides those with a real place`);
+    for (let i = trees.first; i < trees.near; i++) assert.ok(trees.wood[i] && trees.gap[i] < treeGap(60 * 3, 60) && trees.gap[i] > treeGap(400, 400) * 1.18, "one that is there from further off, or not even from near");
+    const round = more.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 5);
+    for (const [x, y] of round) {
+      assert.ok(!W.inWater(x, y, 0.03), `${x},${y} is in a pond`);
+      assert.ok(ways.every((way) => distLine(x, y, way.p) > 0.03), `${x},${y} is in a path`);
+      assert.ok(here.filter(([a, b]) => Math.hypot(a - x, b - y) < 0.07).length === 1, `${x},${y} is in another tree`);
+    }
+    /* behind an oak there: how far it is from anywhere in the wood to a tree */
+    const bare = [];
+    for (let back = 0.5; back < 4; back += 0.1) for (let side = -1.5; side <= 1.5; side += 0.1) {
+      const p = [ox + Math.sin(yaw) * back + Math.cos(yaw) * side, oy - Math.cos(yaw) * back + Math.sin(yaw) * side];
+      if (W.inWater(...p, 0.15) || ways.some((way) => distLine(...p, way.p) < 0.15)) continue;
+      bare.push(Math.min(...here.map(([x, y]) => Math.hypot(x - p[0], y - p[1]))));
+    }
+    bare.sort((a, b) => a - b);
+    assert.ok(bare[Math.floor(bare.length * 0.95)] < 0.24, `95% of it is within ${bare[Math.floor(bare.length * 0.95)]} of a tree`);
   }
-  /* behind the oak: how far it is from anywhere in the wood to a tree */
-  const bare = [];
-  for (let back = 0.5; back < 4; back += 0.1) for (let side = -1.5; side <= 1.5; side += 0.1) {
-    const p = [ox + Math.sin(0.3) * back + Math.cos(0.3) * side, oy - Math.cos(0.3) * back + Math.sin(0.3) * side];
-    if (W.inWater(...p, 0.15) || ways.some((way) => distLine(...p, way.p) < 0.15)) continue;
-    bare.push(Math.min(...here.map(([x, y]) => Math.hypot(x - p[0], y - p[1]))));
+});
+
+test("the ride goes from station to station, and from the tagged tree the reader is behind the train from the start, whichever way it goes", async () => {
+  const W = await forest();
+  const line = W.routes.find((r) => r.n === "main");
+  const [woodford, hill, loughton] = ["Woodford", "Buckhurst Hill", "Loughton"].map((name) => {
+    const { p } = W.stations.find((s) => s.n === name);
+    return line.cum[line.p.reduce((best, q, i) => (Math.hypot(q[0] - p[0], q[1] - p[1]) < Math.hypot(line.p[best][0] - p[0], line.p[best][1] - p[1]) ? i : best), 0)];
+  });
+  const halts = JSON.parse(/const HALTS = (\[[^\]]+\]);/.exec(fs.readFileSync(path.join(ROOT, "assets/home/story.js"), "utf8"))[1]);
+  assert.ok(Math.abs((hill - woodford) / (loughton - woodford) - halts[1]) < 0.02, `Buckhurst Hill is ${(hill - woodford) / (loughton - woodford)} of the way from Woodford to Loughton`);
+  const OUT = { ...RIDE, ride: [LOOKS.halt, LOOKS.town], between: ["Buckhurst Hill", "Loughton"], yaw: [-0.3, -0.2], aboard: true };
+  const HOME = { ...RIDE, ride: [LOOKS.woodford, LOOKS.halt], between: ["Woodford", "Buckhurst Hill"], yaw: [-0.35, -0.3], aboard: true, back: true };
+  for (const screen of FRONTS) for (const [look, k] of [[OUT, 0], [HOME, 1]]) {
+    const { to } = await viewOf(look, k, screen);
+    assert.ok(Math.abs(to.dist - 46) < 1, `${look.between} on ${screen[0]}: from ${to.dist}`);
+    const { to: slow } = await viewOf({ ...look, aboard: false }, k, screen);
+    assert.ok(Math.abs(slow.dist - 46) > 1, "and else the station is seen first");
   }
-  bare.sort((a, b) => a - b);
-  assert.ok(bare[Math.floor(bare.length * 0.95)] < 0.24, `95% of it is within ${bare[Math.floor(bare.length * 0.95)]} of a tree`);
+});
+
+test("the tagged oak stands in a wood, with no house near it, and the camera looks into that", async () => {
+  const [W, { xy }, { TAGGED }] = await Promise.all([forest(), engine("util.js"), engine("constants.js")]);
+  const [x, y] = xy(TAGGED.lon, TAGGED.lat);
+  assert.equal(W.townOf([x, y])?.slug, "buckhurst-hill");
+  const { yaw } = LOOKS.tag;
+  /* a hundred metres to each side of it and in front of it, and three hundred behind */
+  const all = [];
+  for (let far = -0.9; far <= 2.7; far += 0.3) for (let side = -0.9; side <= 0.9; side += 0.3) all.push([x - Math.sin(yaw) * far + Math.cos(yaw) * side, y - Math.cos(yaw) * far - Math.sin(yaw) * side]);
+  const { buildings } = JSON.parse(require("node:zlib").gunzipSync(fs.readFileSync(path.join(ROOT, "places-map/data/osm-towns.json.gz"))));
+  const near = buildings.map(([, , [lon, lat]]) => xy(lon / 1e5, lat / 1e5)).filter(([a, b]) => Math.hypot(a - x, b - y) < 0.9);
+  assert.deepEqual(near, []);
+  const { trees } = await streetsOf("buckhurst-hill");
+  const stand = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
+  const bare = all.filter(([a, b]) => W.townOf([a, b])?.slug === "buckhurst-hill" && !W.inWater(a, b, 0.4) && !stand.some(([u, v]) => Math.hypot(u - a, v - b) < 0.6));
+  assert.ok(bare.length < all.length * 0.1, `${bare.length} of ${all.length} places have no tree near them`);
 });
 
 test("none of the trees that come up in a wood from near stands against a row of trees along a road, in any town", async () => {
@@ -1557,7 +1655,7 @@ test("the pictures of the homepage's story are no taller than they are drawn, an
     const bytes = fs.readFileSync(path.join(ROOT, root, name));
     return { name, bytes: bytes.length, height: webpSize(bytes).height };
   });
-  for (const name of ["oak-tagged.webp", "tag-ring.webp", "tag-6664.webp", "walk-badges.webp"]) assert.ok(pictures.some((picture) => picture.name === name), `${name} is there`);
+  for (const name of ["oak-1056.webp", "tag-ring.webp", "tag-1056.webp", "walk-badges.webp"]) assert.ok(pictures.some((picture) => picture.name === name), `${name} is there`);
   assert.deepEqual(pictures.filter(({ bytes, height }) => height > maxHeight || bytes > maxFileBytes), []);
   const total = pictures.reduce((sum, { bytes }) => sum + bytes, 0);
   assert.ok(total <= maxTotalBytes, `${total} bytes together, over ${maxTotalBytes}`);
@@ -1687,7 +1785,7 @@ test("the tagged oak and the walks' badges are asked for when they are first wan
     await new Promise((done) => setTimeout(done, 10));
     return asked.sort().join();
   };
-  const OAK = "oak-tagged.webp,tag-6664.webp,tag-ring.webp";
+  const OAK = "oak-1056.webp,tag-1056.webp,tag-ring.webp";
   tale.wake(false);
   tale.step(0.02, 1, 400);
   await new Promise((done) => setTimeout(done, 10));
@@ -1877,7 +1975,7 @@ async function cast(t, screen, { late = false, calm = false, fleet: plain } = {}
   const railway = () => line.some(([x, z]) => { const q = new T.Vector3(x, 0, z).project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && Math.abs(q.z) < 1; });
   const fleet = plain || { lead: null, scripted: (on) => calls.push({ on, dist: view.dist, railway: railway() }) };
   const tale = story({
-    W, london: noLondon(), host: { insets: () => insets, within: (_, work) => work() }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything,
+    W, london: noLondon(), host: { insets: () => insets, within: (_, work) => work(), veterans: VETERANS }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything, art: { texture: () => new T.Texture() },
     size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, calm: () => calm, dive: { on: false }, covers: () => true, hop() {}, larger() {}, reframe: () => { if (tale.on) tale.aim(to); return true; },
   });
   const step = (share) => { for (const k of Object.keys(to)) view[k] = view[k] === undefined ? to[k] : view[k] + (to[k] - view[k]) * share; aim(view); tale.step(0.05, 1, view.dist); };
@@ -1895,13 +1993,13 @@ const ALL = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] };
 
 for (const screen of [SCREENS[0], SCREENS[4]]) test(`the story takes the trains over before the camera is near them and gives them back once it has left them, once each time, on ${screen[0]}px`, async (t) => {
   const { at, calls, told } = await cast(t, screen);
-  const down = [[ALL], [ALL, LOOKS.train], [ALL, LOOKS.train, 0.12], [LOOKS.train, LOOKS.woodford], [LOOKS.woodford, RIDE], [RIDE, LOOKS.statue], [RIDE, LOOKS.trees], [LOOKS.town, LOOKS.trees], [LOOKS.town, LOOKS.trees, 0.12], [LOOKS.trees, LOOKS.tag], [LOOKS.tag, LOOKS.cows], [LOOKS.cows, ALL]];
+  const down = [[ALL], [ALL, LOOKS.train], [ALL, LOOKS.train, 0.12], [LOOKS.train, LOOKS.woodford], [LOOKS.woodford, RIDE], [RIDE, LOOKS.statue], [RIDE, LOOKS.tag], [LOOKS.tag, RIDE], [LOOKS.town, LOOKS.trees], [LOOKS.town, LOOKS.trees, 0.12], [LOOKS.trees, LOOKS.cows], [LOOKS.cows, ALL]];
   assert.deepEqual(at(...down[0]), [], "nothing is said of the trains over the whole forest");
   assert.deepEqual(at(...down[1]), [true], "they are the story's when it is next");
-  for (const mix of down.slice(2, 9)) assert.deepEqual(at(...mix), [true], "and stay so as long as it is among them");
-  assert.deepEqual(at(...down[9], 0, 0), [true], "the page has gone on, but the camera is still at Loughton");
-  for (const mix of down.slice(9)) assert.deepEqual(at(...mix), [true, false]);
-  for (const mix of down.slice(3, 10).reverse()) at(...mix);
+  for (const mix of down.slice(2, 10)) assert.deepEqual(at(...mix), [true], "and stay so as long as it is among them");
+  assert.deepEqual(at(...down[10], 0, 0), [true], "the page has gone on, but the camera is still at Loughton");
+  for (const mix of down.slice(10)) assert.deepEqual(at(...mix), [true, false]);
+  for (const mix of down.slice(3, 11).reverse()) at(...mix);
   assert.deepEqual(told(), [true, false, true], "going up they are the story's again from Loughton on");
   assert.deepEqual(at(ALL, ALL, 0, 1), [true, false, true], "and until the camera is far off");
   assert.deepEqual(at(ALL), [true, false, true, false]);
@@ -1914,7 +2012,7 @@ test("the trains are left alone by a reader who jumps past them, are the story's
   assert.deepEqual(at(LOOKS.cows, LOOKS.walks), [], "past them");
   assert.deepEqual(at(LOOKS.cows, LOOKS.town, 0.05, 0), [true], "to them, before the camera has moved");
   assert.deepEqual(at(LOOKS.town, LOOKS.trees, 0.2), [true], "between two stops");
-  assert.deepEqual(at(LOOKS.trees, LOOKS.tag, 0, 1), [true], "on, and before the camera has left");
+  assert.deepEqual(at(LOOKS.trees, LOOKS.cows, 0, 1), [true], "on, and before the camera has left");
   assert.deepEqual(at(LOOKS.town, LOOKS.trees), [true], "back again");
   at(ALL, ALL, 0, 0);
   assert.deepEqual(told(), [true]);

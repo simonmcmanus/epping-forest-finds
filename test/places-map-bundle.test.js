@@ -26,7 +26,7 @@ test("only the homepage's copy of the map can tell the story, so the app carries
     return [...context.api.STORY];
   };
   assert.deepEqual(story(OUTPUT, "PlacesMap3d"), []);
-  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "way", "far", "tag", "met", "point", "streets", "asks"]);
+  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "way", "far", "tag", "coin", "met", "point", "streets", "asks"]);
 });
 
 test("every picture the 3D Places map loads is served, and none is left over", () => {
@@ -113,6 +113,29 @@ test("the pubs and churches of a raised town stand in their town, near their pla
     assert.ok(Math.hypot(mark.stand[0] - mark.p[0], mark.stand[1] - mark.p[1]) < 6.5, `${mark.id} is near its place`);
     const mine = stand.find(([other]) => other === mark)[1];
     for (const [other, its] of stand) if (other !== mark && other.town === mark.town) assert.ok(over(mine, its) < 0.2, `${mark.id} and ${other.id}: ${over(mine, its).toFixed(2)}`);
+  }
+});
+
+test("the extra pubs and churches of a raised town are drawn smaller than the main ones, with the town in view and from near", async () => {
+  const [{ buildWorld }, stature] = [await engine("world.js"), await engine("stature.js")];
+  const W = buildWorld();
+  for (const mark of [...W.marks, ...W.locals]) {
+    const { width, height } = webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${mark.pic}.webp`)));
+    mark.W = (mark.H * width) / height;
+  }
+  // A phone and a laptop: pixels to a map unit with all of the forest in view, and with one town.
+  for (const [far, town] of [[3.2, 7.8], [5.3, 21.5]]) {
+    for (const times of [1, 2, 4, 8, 20, 40]) {
+      const tall = (mark) => mark.H * stature.sized(mark, town * times, far, town);
+      for (const extra of W.locals) {
+        const usual = W.marks.find((mark) => mark.id === (extra.k === "pub" ? "pub-kings-oak" : "church-loughton"));
+        const share = tall(extra) / tall(usual);
+        assert.ok(share > 0.4 && share < 0.75, `${extra.id} at ${times} times a town: ${share.toFixed(2)} of ${usual.id}`);
+        for (const main of W.marks.filter((mark) => mark.k === extra.k && mark.t === extra.t))
+          // by what each takes of the screen: a wide low one is lower than it is large
+          assert.ok(tall(extra) * Math.sqrt(extra.W / extra.H) < tall(main) * Math.sqrt(main.W / main.H), `${extra.id} is as large as ${main.id} at ${times} times a town`);
+      }
+    }
   }
 });
 

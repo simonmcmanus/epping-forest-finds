@@ -95,6 +95,7 @@ export const storyApi = (tale, touched) => ({
   way: () => tale.way(),
   far: (at) => tale.far(at),
   tag: () => tale.tag(),
+  coin: (i) => tale.coin(i),
   met: () => tale.met(),
   point(slug) {
     tale.point(slug);
@@ -148,7 +149,7 @@ export function leader(fleet) {
    the larger ones that are there before those */
 const [ox, oy] = xy(TAGGED.lon, TAGGED.lat);
 export function room(x, y, near, yaw, met = null) {
-  /* and a small one in front of each of the veteran trees that the camera comes by on the way there: `met` has their places, and the side that they are seen from */
+  /* and a small one in front of each of the veteran trees that the camera comes by: `met` has their places, and the side that they are seen from */
   if (met) for (const [mx, my] of met.places) {
     const k = MET * (near ? TREE : 0.66);
     const [dx, dy] = [(x - mx) / k, (y - my) / k];
@@ -189,9 +190,9 @@ function turnGlade({ geometry, userData: { story: s } }, yaw, met) {
   s.yaw = yaw;
   s.turned = met.yaw;
 }
-/* No tree of a town whose `box` is further than this from the tagged tree and from the veteran trees is in a glade of theirs (`room`), whichever side they are seen from */
+/* No tree of a town whose `box` is further than this from the tagged tree, or from the veteran trees, is in a glade of theirs (`room`), whichever side they are seen from */
 const GLADE = 8 * TAGGED.over * Math.max(TREE, 0.66);
-const hasGlade = ([l, t, r, b], places) => [[ox, oy], ...places].some(([x, y]) => x > l - GLADE && x < r + GLADE && y > t - GLADE && y < b + GLADE);
+const hasGlade = ([l, t, r, b], places) => places.some(([x, y]) => x > l - GLADE && x < r + GLADE && y > t - GLADE && y < b + GLADE);
 /* Those trees that are in the way of the walk that `by` belongs to. A town's own trees are smaller than those that stand for a wood */
 export function makeWay(mesh, by) {
   const { story: s } = mesh.userData;
@@ -284,7 +285,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
   let facing = 0;
-  /* and the veteran trees before it, with the side that those are seen from, and which of them is told of */
+  /* and the veteran trees, with the side that those are seen from, and which of them is told of */
   const others = veterans({ W, groups, list: host.veterans, art, night, cam, size, phone, calm, changed });
   const met = { places: others.places, yaw: 0 };
   const glades = [];
@@ -342,7 +343,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const loader = new T.TextureLoader();
   const load = (name) => loader.loadAsync(`${base}${name}`).then((t) => Object.assign(t, { colorSpace: T.SRGBColorSpace }));
   async function plantOak() {
-    const [painting, ...faces] = await Promise.all(['oak-tagged.webp', 'tag-ring.webp', 'tag-6664.webp'].map(load));
+    const [painting, ...faces] = await Promise.all([`oak-${TAGGED.number}.webp`, 'tag-ring.webp', `tag-${TAGGED.number}.webp`].map(load));
     if (dead) return [painting, ...faces].forEach((t) => t.dispose());
     Object.assign(painting, { flipY: false, anisotropy: 4 });
     oak = cutouts(painting, [{ x: ox, y: oy, h: 1, w: OAK.w / OAK.h, z0: 0 }], { night });
@@ -490,7 +491,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         if (!mesh.userData.story) dress(mesh, near, trod, glade, facing, met);
         const { story: s } = mesh.userData;
         /* there are thousands of trees, and only those of the towns with a glade in them know its side */
-        if ((s.yaw !== facing || s.turned !== met.yaw) && (glades[t.i] ??= hasGlade(t.box, others.places))) turnGlade(mesh, facing, met);
+        const [its, theirs] = (glades[t.i] ??= [[[ox, oy]], others.places].map((places) => hasGlade(t.box, places)));
+        if ((its && s.yaw !== facing) || (theirs && s.turned !== met.yaw)) turnGlade(mesh, facing, met);
         if (!by || s.by === by) continue;
         if (!s.open && !by.meets(t.box)) s.by = by;
         else {
@@ -652,6 +654,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (looking) reframe();
     },
     stroll: strolls.pick,
+    coin: strolls.coin,
     ways(list) {
       ways = list;
       sought = null;

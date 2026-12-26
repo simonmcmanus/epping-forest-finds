@@ -1,4 +1,4 @@
-/* The veteran trees that the page introduces, one after another, on the way to the tagged one: where the camera is among them, the trees themselves, each of its own kind and
+/* The veteran trees that the page introduces, one after another: where the camera is among them, the trees themselves, each of its own kind and
    where the register has it, and the tag that comes up at the foot of the one that is told of. `host.veterans` has them: [{ at: [lon, lat], tag, kind }] */
 import * as T from 'three';
 import { KINDS, TREE_CELLS } from '../constants.js';

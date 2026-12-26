@@ -2,6 +2,7 @@
 import FIELDS from '../data/grazing-areas.json';
 import { MORE, ROAM, close } from './meadows.js';
 import { view } from './field.js';
+import { MARK } from './opening.js';
 import { box, clamp, distLine, inPoly, lerp, smooth, xy } from './util.js';
 
 /* a collar this near to a pasture is in it: 300 m */
@@ -47,6 +48,16 @@ export const herdKey = (list) =>
    closer together. `size` is how large they are drawn against from far off */
 const drawnIn = (size) => clamp(size / MORE.at(-1), 0.3, 1);
 
+/* A cow that comes onto the map springs up from her feet, with the bounce of the map's buildings, this long after the one before her, and is at rest
+   after so many seconds. One whose room has gone sinks back this fast */
+const APART = 0.11;
+const SPRUNG = 1.2;
+const SINKS = 0.25;
+/* a herd that the camera has come to rest with at the edge of the screen comes up all the same, after so long */
+const LINGERS = 1.5;
+/* with no time going by for this many frames, as while the reader has stopped it all, none springs up: they are simply there */
+const STANDS = 3;
+
 /* One herd's daily business. `h` has its place (meadows.js): `spots` for its cows, and ok(x, y), whether one may stand there */
 export function herdLife(h, rnd) {
   const v = (x, y) => view(x, y);
@@ -68,7 +79,16 @@ export function herdLife(h, rnd) {
     tone: 0.9 + rnd(i, 3) * 0.16,
     frame: 9,
     serial: h.serials[i] ?? null,
+    /* when she came and when she went, by the herd's own clock, or null */
+    came: null,
+    went: null,
   }));
+  let clock = 0;
+  let last = -APART;
+  let still = STANDS;
+  /* it has come into view, or since when it has been at the edge of that */
+  let seen = true;
+  let since = null;
   const free = (x, y, me, nearer) => !cows.some((o) => o !== me && [[o.x, o.y], ...(o.to ? [o.to] : [])].some((q) => close(v(...q), v(x, y), h.size * Math.min(o.share, me.share) * nearer)));
   /* all of the way there is open ground */
   const clear = (c, x, y) => {
@@ -112,6 +132,8 @@ export function herdLife(h, rnd) {
     },
     /* `size`: how large they are drawn now, against from far off */
     step(dt, yaw, size = 1) {
+      clock += dt;
+      still = dt ? 0 : still + 1;
       for (const c of cows) {
         if (c.to) {
           const dx = c.to[0] - c.x,
@@ -152,13 +174,37 @@ export function herdLife(h, rnd) {
           }
         }
       }
-      this.draw(size);
+      place(size);
     },
+    /* the herd where it stands, with nothing moving */
     draw(size) {
-      const k = drawnIn(size);
-      for (const c of cows) for (const i of [0, 1]) c.q[i] = lerp(h.q[i], i ? c.y : c.x, k);
+      still = STANDS;
+      place(size);
     },
-    /* how much of a cow is there at this size: the first of them always, and more as they are drawn smaller */
-    there: (c, size) => (c.share >= 1 ? 1 : 1 - smooth(c.share - 0.02, c.share + 0.05, size)),
+    /* whether the herd is in view, or null at the edge of that (`sighted`, opening.js). Out of sight it goes, and comes up anew the next time */
+    sight(is) {
+      since = is === null ? (since ?? clock) : null;
+      seen = is ?? (seen || clock - since > LINGERS);
+      if (seen) return;
+      for (const c of cows) c.came = c.went = null;
+      last = clock - APART;
+    },
+    /* How much of a cow is there at this size: the first of them always, and more as they are drawn smaller. Once she has come she stays while the camera moves a little */
+    there(c, size) {
+      const room = c.share >= 1 ? 1 : 1 - smooth(c.share - 0.02, c.share + 0.05, size);
+      if (still >= STANDS) {
+        [c.came, c.went] = [room > 0.5 ? clock - SPRUNG : null, null];
+        return room;
+      }
+      if (!seen) return 0;
+      if (c.came === null && room > 0.9) c.came = last = Math.max(clock, last + APART);
+      else if (c.came !== null && room < 0.1) [c.went, c.came] = [c.came < clock ? clock : null, null];
+      if (c.came === null) return c.went === null ? 0 : 1 - smooth(0, SINKS, clock - c.went);
+      return clock - c.came >= SPRUNG ? 1 : MARK.at(clock - c.came);
+    },
   };
+  function place(size) {
+    const k = drawnIn(size);
+    for (const c of cows) for (const i of [0, 1]) c.q[i] = lerp(h.q[i], i ? c.y : c.x, k);
+  }
 }

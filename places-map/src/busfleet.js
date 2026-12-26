@@ -2,7 +2,7 @@
    (map.js). The picked bus is larger, with a ring round it, and the way it has still to go is drawn bold along its streets.
    Each town has its own stretches of that line, which rise and sink with its land. */
 import * as T from 'three';
-import { FADE, ROUTES, ahead, behind, busAt, busTargets, crossing, drive, picking, steer } from './buses.js';
+import { FADE, ROUTES, ahead, arise, behind, busAt, busTargets, crossing, drive, picking, risen, steer } from './buses.js';
 import { BED, RED, SLOPE } from './constants.js';
 import { fading } from './ends.js';
 import { clamp, cnv, lerp, texture } from './util.js';
@@ -170,8 +170,8 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
 
   /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
      line is drawn (both stature.js), `ppu` how many pixels a map unit takes, `stations` the station buildings as they stand
-     (`behind`, buses.js) */
-  function place(grown, stands, big, wide, ppu, stations) {
+     (`behind`, buses.js). `sees(x, y, z)`: is that in view (`sighted`, opening.js)? */
+  function place(grown, stands, big, wide, ppu, stations, sees = () => true) {
     half.value = clamp(1.2 / ppu, 0.03, 0.16);
     for (const m of [under, bold]) m.userData.widen();
     const whole = (i) => grown > 0.99 && stands(W.towns[i]) > 0.99;
@@ -186,18 +186,24 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     }
     let n = 0;
     shown.length = 0;
+    /* a bus springs up as it comes into view, and again only once it has been out of it, or its town has gone */
+    const still = calm();
+    const come = [];
     for (const [key, bus] of fleet) {
       const found = crossing(bus.route, bus.d, L * big, (slug) => stands(towns.get(slug)));
       const p = found?.at;
       const town = p && towns.get(p[4]);
       const z = town ? grown * stands(town) : 0;
+      const seen = z ? sees(p[0], heightOf(town), p[1]) : false;
+      if (seen === false) bus.age = null;
+      else if (seen && bus.age === null) come.push(bus);
       if (!z || n === MOST) continue;
       const [x, y, dx, dy] = p;
       /* on the left of the road, as buses here drive */
       const out = 0.5 * WIDE * big * wide;
       const large = z * big * (key === picked ? PICKED : 1);
       /* one that is fading shrinks away where it is going */
-      const shrunk = large * (bus.fading === undefined ? 1 : bus.fading / FADE);
+      const shrunk = large * (still ? 1 : risen(bus)) * (bus.fading === undefined ? 1 : bus.fading / FADE);
       let road = [x + dy * out, y - dx * out];
       /* how far it reaches from its middle, one way and the one square to it: it lies along [dx, dy] */
       const reach = ([u, v]) => ((Math.abs(dx * u + dy * v) * L + Math.abs(dy * u - dx * v) * WIDE) * large) / 2;
@@ -218,6 +224,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       shown.push({ key, x: spot.x, y: spot.y, z: spot.z, middle: (H * shrunk) / 2 });
       n++;
     }
+    arise(come);
     there.needsUpdate = true;
     for (const m of [cars, shade]) {
       m.count = n;
@@ -226,12 +233,13 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     }
   }
 
+  const calm = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   return {
     /* a picked bus that TfL drops is picked until it has faded. With reduced motion nothing drives the buses (map.js), and
        a dropped one goes at once */
     steer(list) {
       steer(fleet, busTargets(list));
-      if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) for (const [key, bus] of fleet) if (bus.fading) fleet.delete(key);
+      if (calm()) for (const [key, bus] of fleet) if (bus.fading) fleet.delete(key);
       if (!fleet.has(picked)) picked = null;
       tell();
     },
@@ -241,6 +249,8 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       tell();
     },
     place,
+    /* how far along its way the bus `key` is, or undefined where there is no such bus */
+    reached: (key) => fleet.get(key)?.d,
     /* the bus within `reach` pixels of a point of the screen, or null; `screen(x, y, z)` is where a point of the scene is */
     at: (x, y, reach, screen) => busAt(shown.map((b) => ({ key: b.key, at: screen(b.x, b.y + b.middle, b.z) })), x, y, reach),
     /* a tap on the bus `key`, or on none (null) */

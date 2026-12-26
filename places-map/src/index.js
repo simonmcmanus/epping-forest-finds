@@ -14,6 +14,8 @@ import { keeper } from './quality.js';
 import { PAINTED } from './stature.js';
 
 /* the pictures, all in data/places-map/ */
+/* Raised, with PLACES_MAP_SPEAKS in js/places-map.js, when that script and this engine can no longer run one another */
+export const SPEAKS = 1;
 export const PICTURES = ['close/fronts.webp', 'bushes.webp', 'london.webp', 'edge/cliff.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
 
 /* the towns that have land, without starting anything */
@@ -97,10 +99,12 @@ export async function create(given) {
     const t = Math.max(last, at);
     /* frames are far apart at rest, and a move does not begin with all of that time at once */
     const dt = Math.min(rested && map.moving ? 0.034 : 0.12, last ? (t - last) / 1000 : 0);
+    /* capped, so that a phone that comes back to it does not take it all at once */
+    const lapse = last ? Math.min(1, (t - last) / 1000) : 0;
     last = t;
     let more;
     try {
-      more = map.step(dt);
+      more = map.step(dt, lapse);
     } catch (error) {
       fail(error);
       return false;
@@ -383,6 +387,7 @@ export async function create(given) {
     hit: (x, y) => map.hit(x, y),
     /* the panel for a bus or a stop of its way (js/transit.js) */
     busStops: (line, stops, way) => stopsOf(line, stops, way),
+    busReached: (key) => map.busReached(key),
     pickBus: (key) => map.pickBus(key),
     letBusGo: () => map.letBusGo(),
     toStop(at, slug) {

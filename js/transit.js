@@ -55,9 +55,11 @@
   // `state` says why there may be no rows: "loading" while the first answer is awaited, "unavailable" when there is none.
   const answered = (arrivals) => (arrivals === undefined ? "loading" : arrivals === null ? "unavailable" : "live");
 
-  // One bus: where it goes and every stop of its way, with the time at those it has still to reach. `route` is the stops of
-  // that way as the map has them ([{ stop, name, town }]), or null without a map, when only TfL's stops to come are listed.
-  function busView(arrivals, { line, id }, route, now) {
+  // One bus: where it goes and the stops of its way, with the time at those it has still to reach. `route` is the stops of
+  // that way as the map has them ([{ stop, name, town, d }]), or null without a map, when only TfL's stops to come are
+  // listed. `reached` is how far along the way the bus is drawn: the stops it has passed are then left out, all but the one
+  // it is due at. Undefined where it is not on the map, and every stop is listed.
+  function busView(arrivals, { line, id }, route, now, reached) {
     const mine = coming(arrivals, now, (item) => item.vehicleId === id && item.lineId === line);
     const times = new Map();
     for (const item of mine) if (!times.has(item.naptanId)) times.set(item.naptanId, item);
@@ -76,8 +78,8 @@
         passed: next > 0 && i < next,
         ...(item ? when(item.seconds) : { due: false, time: "" }),
       };
-    });
-    const to = mine.find((item) => item.destinationName)?.destinationName || (route && route.length ? rows.at(-1).name : "");
+    }).filter((row, i) => reached === undefined || i === next || (!row.passed && !(stops[i].d < reached)));
+    const to = mine.find((item) => item.destinationName)?.destinationName || (route && route.length ? stops.at(-1).name : "");
     const state = answered(arrivals);
     return { title: `Bus ${line.toUpperCase()}`, sub: to ? `To ${station(to)}` : "", to: station(to), rows, listed: mine.length > 0, state };
   }
@@ -170,7 +172,7 @@
 
   // --- The panel -------------------------------------------------------------------------------------------------------
   // It takes the place of the inspector's screen while it is open (css/inspector.css .inspector.is-transit); the screen
-  // under it is left as it is. `host` (js/places-map.js): arrivals(kind), route(view), go(view, row), pick(view),
+  // under it is left as it is. `host` (js/places-map.js): arrivals(kind), route(view), reached(view), go(view, row), pick(view),
   // changed() as it opens and closes, and gone() once the reader is on another screen.
   let host = null;
   let panel = null;
@@ -237,7 +239,7 @@
     const arrivals = host.arrivals(kind);
     const view = what.kind === "train" ? trainView(arrivals, what, now)
       : what.kind === "stop" ? stopView(arrivals, what, now)
-        : busView(arrivals, what, host.route(what), now);
+        : busView(arrivals, what, host.route(what), now, host.reached?.(what));
     // A feed that has failed, or an answer too old to go by, is not one with nothing in it.
     if (host.lost?.(kind) || tooOld(arrivals, now)) view.state = "unavailable";
     return view;
@@ -283,6 +285,8 @@
     const what = current();
     const row = shown.rows[Number(button.dataset.row)];
     if (!row) return;
+    // Noted before the map is asked for anything: a phone's sheet folds away for a stop.
+    Object.assign(what, { at: scroller().scrollTop, key: button.dataset.key });
     if (what.kind === "stop") {
       open({ kind: "bus", line: row.line, id: row.id }, { from: true });
       host.pick(current());
@@ -301,7 +305,8 @@
       panel = root.document.createElement("div");
       panel.className = "transit-screen";
       panel.addEventListener("click", press);
-      root.document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented && isOpen()) close(); });
+      // The press is taken, so that it does nothing else to the screen under the panel.
+      root.document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented && isOpen()) { event.preventDefault(); close(); } });
     }
     if (panel.parentNode !== scroller) scroller.append(panel);
     inspector.classList.add("is-transit");
@@ -335,6 +340,7 @@
     if (!was) {
       const active = root.document.activeElement;
       opener = trigger || (active && active !== root.document.body ? active : null);
+      under = { at: scroller().scrollTop, href: root.location.href };
     }
     views = from ? [...views, what] : [what];
     show();
@@ -342,11 +348,18 @@
     host.changed();
     lead();
   }
+  const scroller = () => element().querySelector(".inspector-scroll");
+  // Where the screen under the panel was scrolled to, and at which address.
+  let under = null;
   function back() {
     if (views.length < 2) { close(); return; }
     views.pop();
     show();
-    lead();
+    // A view that is returned to is where it was left, with the keyboard on the row that was followed.
+    const { at, key } = current();
+    // A sheet that has folded to its line has only the heading to show.
+    const row = !element().classList.contains("minimized") && panel.querySelector(`[data-key="${key}"]`);
+    if (row) { scroller().scrollTop = at; row.focus({ preventScroll: true }); } else lead();
     if (current().kind === "bus") host.pick(current());
   }
   function close() {
@@ -359,6 +372,8 @@
     element().classList.remove("is-transit");
     say("");
     host.changed();
+    // The same screen is where it was. Not another one, nor a sheet that has folded to its line.
+    if (root.location.href === under.href && !element().classList.contains("minimized")) scroller().scrollTop = under.at;
     if (held) giveBack();
   }
 

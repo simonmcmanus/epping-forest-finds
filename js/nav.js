@@ -1113,17 +1113,26 @@ function cacheVersionLabel(keys) {
 }
 
 // The 3D map's files of a first visit are asked for before there is a worker to keep them. When it takes over they are asked
-// for again, and it keeps them; the browser's own cache answers. The function returned does that.
+// for again, and it keeps them; the browser's own cache answers. One still on its way then is asked for when it has ended.
+// The function returned is called at the takeover.
 function placesFilesToKeep() {
   if (typeof PerformanceObserver !== "function") return () => {};
   const asked = new Set();
-  const note = (entries) => { for (const { name } of entries) if (/\/(js\/places-map-3d\.js|data\/places-map\/)/.test(name)) asked.add(name); };
+  let taken = 0;
+  const keep = (url) => fetch(url).catch(() => {});
+  const note = (entries) => {
+    for (const { name, startTime } of entries) {
+      if (!/\/(js\/places-map-3d\.js|data\/places-map\/)/.test(name) || asked.has(name) || (taken && startTime >= taken)) continue;
+      asked.add(name);
+      if (taken) keep(name);
+    }
+  };
   const observer = new PerformanceObserver((list) => note(list.getEntries()));
   observer.observe({ type: "resource", buffered: true });
   return () => {
     note(observer.takeRecords());
-    observer.disconnect();
-    for (const url of asked) fetch(url).catch(() => {});
+    taken = performance.now();
+    asked.forEach(keep);
   };
 }
 

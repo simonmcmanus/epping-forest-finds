@@ -46,12 +46,17 @@ function setup({ onLine = true, connection = { saveData: false, effectiveType: "
     window: { addEventListener: listen, removeEventListener: unlisten },
     navigator: { onLine, connection },
   };
+  Object.assign(world, { at: NOW, down: false, next: null });
   const poller = bus().poller({
     ...world,
     onBuses: (list) => heard.push(list.length),
-    fetch: async (url, options) => { asked.push({ url, options }); return { ok: true, json: async () => [arrival("LX1", "A", 30)] }; },
-    now: () => NOW,
-    setTimeout: () => 1,
+    fetch: async (url, options) => {
+      asked.push({ url, options });
+      if (world.down) throw new Error("no answer");
+      return { ok: true, json: async () => [arrival("LX1", "A", 300)] };
+    },
+    now: () => world.at,
+    setTimeout: (run, ms) => { if (ms === 60000) world.next = run; return 1; },
     clearTimeout: () => {},
   });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -71,6 +76,51 @@ test("TfL is asked once for all the routes while the map is on screen, sending n
   t.world.document.visibilityState = "hidden";
   await t.emit("visibilitychange");
   assert.deepEqual(t.heard, [1, 0]);
+});
+
+// The next time TfL is asked, a minute on.
+async function minute(t) {
+  t.world.at += 60000;
+  const run = t.world.next;
+  t.world.next = null;
+  run();
+  await t.settle();
+}
+
+test("a request that fails leaves the buses on the map, and TfL is asked again", async () => {
+  const t = setup();
+  t.poller.start();
+  await t.settle();
+  t.world.down = true;
+  await minute(t);
+  assert.deepEqual(t.heard, [1], "the failed answer took the buses away");
+  t.world.down = false;
+  await minute(t);
+  assert.equal(t.asked.length, 3);
+  assert.deepEqual(t.heard, [1, 1]);
+});
+
+test("buses are taken off the map once TfL has not answered for two minutes", async () => {
+  const t = setup();
+  t.poller.start();
+  await t.settle();
+  t.world.down = true;
+  await minute(t);
+  await minute(t);
+  assert.deepEqual(t.heard, [1, 0]);
+});
+
+test("back on the map just after a request has failed, the buses are still there", async () => {
+  const t = setup();
+  t.poller.start();
+  await t.settle();
+  t.world.down = true;
+  await minute(t);
+  t.poller.stop();
+  t.world.at += 1000;
+  t.poller.start();
+  await t.settle();
+  assert.equal(t.heard.at(-1), 1);
 });
 
 test("nothing is asked offline, when saving data, on a slow connection or in a hidden page", async () => {
@@ -154,6 +204,14 @@ test("a bus is drawn as far back from the stop it is due at as it has still to g
   assert.ok(Math.abs(long - (b.d - 900 * m.SPEED)) < 1e-9);
   assert.equal(m.along(list(1e6)[0]), 0);
   assert.deepEqual(m.busTargets([{ id: "x", line: "999", stop: b.stop, seconds: 1 }, { id: "y", line: route.line, stop: "nowhere", seconds: 1 }]), []);
+});
+
+test("a bus too far from its stop for its route to show it is still drawn, waiting at the start of the route", async () => {
+  const { m, route, b } = await ride();
+  assert.ok(b.d < 1500 * m.SPEED, "a route that is short before this stop");
+  const fleet = new Map();
+  m.steer(fleet, m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds: 1500, way: route.way }]));
+  assert.deepEqual([...fleet.values()].map((bus) => bus.d), [0]);
 });
 
 test("between answers a bus creeps on smoothly, waits when it is ahead of itself, and fades once TfL drops it", async () => {
@@ -382,7 +440,8 @@ test("a bus that a new answer no longer lists fades away over a second or two", 
   const { route, stop } = await onward(40);
   const answer = [{ id: "LX1", line: route.line, stop: stop.stop, seconds: 30, way: route.way }];
   fleet.steer(answer);
-  const [{ middle }] = frame();
+  frame();
+  const [{ middle }] = run(2);
   fleet.steer([]);
   const [fading] = run(0.7);
   assert.ok(fading, "it blinked out");
@@ -395,6 +454,42 @@ test("a bus that a new answer no longer lists fades away over a second or two", 
   run(0.7);
   fleet.steer(answer);
   assert.equal(run(2)[0].middle, middle);
+});
+
+test("buses spring up from the road one shortly after the other as they come onto the map, with a bounce, and not again while they are in view", async (t) => {
+  const { fleet } = await drawing(t);
+  const { route, stop } = await onward(40);
+  const frame = (seen) => { fleet.place(1, () => 1, 1, 1, 10, [], () => seen); return fleet.running.map((b) => b.middle); };
+  const film = (seconds, seen) => Array.from({ length: seconds * 50 }, () => { fleet.drive(0.02); return frame(seen); });
+  const answer = [0, 1].map((i) => ({ id: `LX${i}`, line: route.line, stop: stop.stop, seconds: 5 + i * 5, way: route.way }));
+  fleet.steer(answer);
+  assert.deepEqual(film(1, false).at(-1), [0, 0], "not before they are in view");
+  frame(true);
+  const both = film(3, true);
+  const [one, two] = [both.map((all) => all[0]), both.map((all) => all[1])];
+  const full = one.at(-1);
+  for (const bus of [one, two]) {
+    assert.ok(bus[0] < full * 0.1 && bus.at(-1) === full, "from nothing to all of it");
+    assert.ok(Math.max(...bus) > full * 1.15 && Math.min(...bus.slice(bus.indexOf(Math.max(...bus)))) < full * 0.97, "over its size and back under it");
+  }
+  const up = (bus) => bus.findIndex((v) => v > full / 2);
+  assert.ok(up(two) - up(one) >= 4, `one after the other: ${up(one)}, ${up(two)}`);
+  // The next answer, and a camera that moves a little, leave them as they are.
+  fleet.steer(answer);
+  assert.ok([...film(0.5, null), ...film(0.5, true)].flat().every((v) => v === full));
+  film(0.1, false);
+  assert.ok(film(0.02, true).flat().every((v) => v < full * 0.1), "up again once they have been out of view");
+});
+
+test("with reduced motion a bus is there at once, as large as it will be", async (t) => {
+  const { fleet, frame } = await drawing(t);
+  const { route, stop } = await onward(40);
+  globalThis.matchMedia = () => ({ matches: true });
+  t.after(() => delete globalThis.matchMedia);
+  fleet.steer([{ id: "LX1", line: route.line, stop: stop.stop, seconds: 30, way: route.way }]);
+  const [{ middle }] = frame();
+  assert.ok(middle > 0);
+  assert.equal(frame()[0].middle, middle);
 });
 
 test("with reduced motion a bus that TfL drops is gone at once", async (t) => {

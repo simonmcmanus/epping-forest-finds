@@ -22,6 +22,13 @@ export const LAND = spring(S.townStiff, S.townBounce);
 export const STANDS = spring(S.outStiff, S.outBounce);
 export const MARK = spring(S.markStiff, S.markBounce);
 
+/* What comes onto the map later springs up once it is well `inside` the screen, `size`, and does so anew only after it has been well outside it: true, false, or null in
+   between, where it stays as it is. `at`: where it is on the screen, or null with nothing of it there */
+export function sighted(at, { w, h }, inside = 0.08) {
+  const out = at ? Math.max(-at[0] / w, at[0] / w - 1, -at[1] / h, at[1] / h - 1) : Infinity;
+  return out < -inside ? true : out > 0.15 ? false : null;
+}
+
 /* the towns in the order in which they spring up */
 export const fromSouth = (W) => [...W.towns].sort((a, b) => b.c[1] - a.c[1]);
 /* when each town springs up and when its landmarks do, by that clock */
