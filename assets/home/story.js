@@ -1364,7 +1364,7 @@
       .catch(() => {}));
   }
 
-  /* ---------- the real Central line trains. The forest asks Transport for London for them as the app's map does (js/tfl-live-trains.js, in its bundle), while
+  /* ---------- the real Central line trains. The forest asks Transport for London for them as the app's map does, with the same code in its own bundle, while
      it is on the screen with all of its opening behind it, and only where the connection has room to spare. Where nothing comes the made-up ones run on,
      and nothing is said. The story takes the trains over by itself while its own is followed (places-map/src/story/cast.js) ---------- */
   function trains() {
