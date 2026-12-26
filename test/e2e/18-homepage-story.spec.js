@@ -8,6 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const WALKS = require("../../assets/home/story/walks.json");
 const { readReleaseVersion } = require("../../scripts/release-version");
+const { picturesIn } = require("./helpers");
 
 /* where the land is in each still picture, as the script that draws them wrote it down (without the towns' own pictures, which are kept in another file) */
 const STILLS = new Function("PLACES_TOWN_STILLS", `${/const PLACES_MAP_STILLS = [\s\S]*?\n};/.exec(fs.readFileSync(path.join(__dirname, "..", "..", "js", "places-map.js"), "utf8"))[0]} return PLACES_MAP_STILLS;`)({});
@@ -1959,7 +1960,6 @@ test.describe("the homepage story", () => {
 
   // The button that stops the movement, where it is new or changes the card: beside the cue in the opening, and at Woodford once it has been pressed.
   // The forest is a plain sky here.
-  const picturesIn = (page, name) => expect.poll(() => stop(page, name).locator("img").evaluateAll((all) => all.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
   test("snapshot: homepage story, the opening with the forest up and the button that stops its movement", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await withForest(page);
@@ -1975,7 +1975,7 @@ test.describe("the homepage story", () => {
     await page.mouse.move(1, 1);
     await scrollToBeat(page, "woodford");
     await expect(facts(page).first()).toBeInViewport({ ratio: 1 });
-    await picturesIn(page, "woodford");
+    await picturesIn(stop(page, "woodford"));
     await expect(page).toHaveScreenshot("homepage-story-woodford-stopped.png", { caret: "hide" });
   });
   // On a low screen the row of the other walks has the place of the stops.
@@ -1987,7 +1987,7 @@ test.describe("the homepage story", () => {
     await walkBadge(page, 4).click();
     await page.mouse.move(1, 1);
     await expect(walkBadge(page, 4)).toHaveAttribute("aria-pressed", "true");
-    await page.waitForLoadState("networkidle");
+    await picturesIn(stop(page, "walks"));
     await expect(page).toHaveScreenshot("homepage-story-walks-low.png", { caret: "hide" });
   });
   test("snapshot: homepage story, the filters card with the figures of one town", async ({ page }) => {
@@ -1995,16 +1995,98 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "filters");
     await stop(page, "filters").getByRole("combobox").selectOption("Loughton");
     await page.mouse.move(1, 1);
-    await picturesIn(page, "filters");
+    await picturesIn(stop(page, "filters"));
     await expect(page).toHaveScreenshot("homepage-story-filters-town.png", { caret: "hide" });
+  });
+
+  // What a stop looks like while it plays, `ms` after the page has come to it. The clock stands there.
+  const atOnce = async (page, name, ms) => {
+    await withMotion(page);
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+    await pause(page);
+    await scrollToBeat(page, name, ms);
+  };
+  test("snapshot: homepage story, the train card on its way with the forest up", async ({ page }) => {
+    await atOnce(page, "train", 5000);
+    await expect(stop(page, "train").locator(".soon")).toHaveText("Snaresbrook");
+    await picturesIn(stop(page, "train"));
+    await expect(page).toHaveScreenshot("homepage-story-train-forest.png", { caret: "hide" });
+  });
+  for (const colorScheme of ["light", "dark"]) {
+    test(`snapshot: homepage story, the tag card while its number is typed in, ${colorScheme} colour scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await atOnce(page, "tag", 2300);
+      await expect(stop(page, "tag").locator(".typed")).toHaveText(/^66+$/);
+      await expect(page).toHaveScreenshot(`homepage-story-tag-typing-${colorScheme}.png`, { caret: "hide" });
+    });
+  }
+  test("snapshot: homepage story, the tagged tree's record with its coin won", async ({ page }) => {
+    await atOnce(page, "tag", 12000);
+    /* the forest here has no tag to be seen, so the page looks for it 25 times before the coin is paid */
+    await expect.poll(async () => { await page.clock.runFor(200); return stop(page, "tag").locator(".said").textContent(); }).toBe("It’s there. 1 coin for you");
+    await expect(stop(page, "tag").locator(".said")).toHaveCSS("opacity", "1");
+    await picturesIn(stop(page, "tag"));
+    await expect(page).toHaveScreenshot("homepage-story-tag-won.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, the trees card with a kind of tree pressed", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "trees");
+    await stop(page, "trees").getByRole("button", { name: /oaks/ }).click();
+    await page.mouse.move(1, 1);
+    await expect.poll(() => lastLit(page)).toBe("oak");
+    await picturesIn(stop(page, "trees"));
+    await expect(page).toHaveScreenshot("homepage-story-trees-oaks.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, the filters card with a category pressed", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "filters");
+    await stop(page, "filters").getByRole("button", { name: /History/ }).click();
+    await page.mouse.move(1, 1);
+    await expect(stop(page, "filters").getByRole("link", { name: "See history on the map" })).toBeVisible();
+    await picturesIn(stop(page, "filters"));
+    await expect(page).toHaveScreenshot("homepage-story-filters-history.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, the walks card on a low screen with the button that shows the other walks", async ({ page }) => {
+    await page.setViewportSize({ width: page.viewportSize().width, height: 664 });
+    await withForest(page);
+    await scrollToStop(page, "walks");
+    await expect(stop(page, "walks").getByRole("button", { name: /^See the other/ })).toBeVisible();
+    await expect.poll(() => drawnWalk(page)).toBe(0);
+    await picturesIn(stop(page, "walks"));
+    await expect(page).toHaveScreenshot("homepage-story-walks-low-stops.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, the walks card with a walk that has no stops", async ({ page }) => {
+    if (page.viewportSize().height < 700) await page.setViewportSize(TALL);
+    await withForest(page);
+    await scrollToStop(page, "walks");
+    await expect.poll(() => drawnWalk(page)).toBe(0);
+    const n = WALKS.findIndex((walk) => !walk.stops);
+    await walkBadge(page, n).click();
+    await page.mouse.move(1, 1);
+    await expect(stop(page, "walks").locator(".walk-ways > .here p")).toContainText(`Starts at ${WALKS[n].from}`);
+    await picturesIn(stop(page, "walks"));
+    await expect(page).toHaveScreenshot("homepage-story-walks-no-stops.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, the ending with the button that stops the movement", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page);
+    await scrollToBeat(page, "news");
+    await expect(stopTurns(page)).toBeVisible();
+    await picturesIn(stop(page, "news"));
+    await expect(page).toHaveScreenshot("homepage-story-news-forest.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, the opening with the forest up over the cookie banner", async ({ page }) => {
+    await firstVisit(page);
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+    await expect(page).toHaveScreenshot("homepage-story-start-first-visit.png", { caret: "hide" });
   });
 
   // The stops as a device without 3D shows them.
   const shot = async (page, name, file) => {
     await page.goto("/");
     await scrollFallback(page, name);
-    await expect.poll(() => page.evaluate((name) => [...document.querySelectorAll(`.story-still img, .stop[data-stop="${name}"] img`)]
-      .filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0), name)).toBe(true);
+    await picturesIn(page.locator(".story-still"));
+    await picturesIn(stop(page, name));
     await expect(page).toHaveScreenshot(file, { caret: "hide" });
   };
   async function scrollFallback(page, name) {
@@ -2039,7 +2121,7 @@ test.describe("the homepage story", () => {
       await withForest(page);
       await scrollToStop(page, name);
       await page.mouse.move(1, 1);
-      await expect.poll(() => page.locator(".stop-turns.here img").evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+      await picturesIn(page.locator(".stop-turns.here"));
       await expect(page).toHaveScreenshot(`homepage-story-${what}-tabs-${colorScheme}.png`, { caret: "hide" });
     });
   }
@@ -2055,7 +2137,7 @@ test.describe("the homepage story", () => {
       await expect(walkStops(page)).toHaveText(stopsOf(WALKS[n]));
       await page.mouse.move(1, 1);
       await expect(stopTurns(page)).toBeVisible();
-      await page.waitForLoadState("networkidle");
+      await picturesIn(stop(page, "walks"));
       await expect(page).toHaveScreenshot(`homepage-story-walks-${what.split(" ")[1]}-${colorScheme}.png`, { caret: "hide" });
     });
   }
@@ -2071,7 +2153,7 @@ test.describe("the homepage story", () => {
     await expect(walkStops(page).nth(1)).toHaveClass(/\bnewest\b/);
     await page.mouse.move(1, 1);
     await expect(stopTurns(page)).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await picturesIn(stop(page, "walks"));
     await expect(page).toHaveScreenshot("homepage-story-walks-reached-light.png", { caret: "hide" });
   });
   // Churchill's statue as it is shown while the train waits, held by the button that stops the turns. The forest is a plain sky here.
@@ -2084,18 +2166,15 @@ test.describe("the homepage story", () => {
       await page.mouse.move(1, 1);
       await page.clock.resume();
       await expect(caption(page)).toHaveCSS("opacity", "1");
-      await expect.poll(() => page.locator(".stop-turns.here img").evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+      await picturesIn(page.locator(".stop-turns.here"));
       await expect(page).toHaveScreenshot(`homepage-story-statue-${colorScheme}.png`, { caret: "hide" });
     });
   }
-  // The turns as they begin, with the button that stops them: they wait for a pointer that moves over the card.
+  // In the middle of a turn, with the button that stops them. The clock stands, so the line under the tab does too.
   test("snapshot: homepage story, the finds card with the button that stops its turns", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await withForest(page);
-    await scrollToBeat(page, "nature");
-    await stop(page, "nature").locator("h2").hover();
-    await page.mouse.move(...await stop(page, "nature").locator("h2").evaluate((h) => { const { left, top } = h.getBoundingClientRect(); return [left + 3, top + 3]; }));
-    await expect.poll(() => page.locator(".stop-turns.here img").evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await atOnce(page, "nature", 3500);
+    await expect(tab(page, "nature")).toHaveAttribute("aria-pressed", "true");
+    await picturesIn(page.locator(".stop-turns.here"));
     await expect(stopTurns(page)).toBeVisible();
     await expect(page).toHaveScreenshot("homepage-story-finds-turning.png", { caret: "hide" });
   });
@@ -2103,7 +2182,7 @@ test.describe("the homepage story", () => {
     await firstVisit(page);
     await scrollToStop(page, "trees");
     await expect.poll(() => reach(page, "trees")).toBe(true);
-    await expect.poll(() => stop(page, "trees").locator("img").evaluateAll((all) => all.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await picturesIn(stop(page, "trees"));
     await expect(page).toHaveScreenshot("homepage-story-trees-first-visit.png", { caret: "hide" });
   });
 });

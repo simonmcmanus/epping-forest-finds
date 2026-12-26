@@ -235,6 +235,8 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .kinds img, .facts.kinds img { width: auto; height: 44px; }
 .facts:is(.kinds, .ages) strong { font-size: 1.04rem; }
 .facts:is(.kinds, .ages, .four) span { font-size: .78rem; }
+/* four beside each other, where the longest label takes nearly all of its tile */
+.four .fact { padding-inline: 0; }
 .bar { display: flex; align-items: flex-end; width: 44px; height: 44px; margin-bottom: var(--space-1); }
 .bar b { width: 100%; height: var(--h); border-radius: 4px 4px 0 0; background: var(--story-bar); }
 .story-3d .bar b { transform: scaleY(0); transform-origin: 50% 100%; transition: transform var(--motion-entrance) var(--ease-out); }
@@ -586,7 +588,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   /* with large letters it takes two lines, and leaves the button beside it its corner */
   .cue { left: 50%; width: max-content; max-width: calc(100% - 2 * (44px + var(--space-2))); white-space: normal; transform: translateX(-50%); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); background: var(--story-cell); box-shadow: var(--story-lift); }
   .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --room: calc(var(--left-over) - var(--space-2)); top: auto; bottom: calc(var(--space-2) + var(--consent-space, 0px)); margin-bottom: var(--space-2); }
-  .ending { width: 480px; }
+  .ending { width: var(--card-wide); }
 }
 
 /* ---------- below the story, on a narrow screen: one under the other, and every link as tall as a finger needs ---------- */

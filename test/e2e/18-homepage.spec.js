@@ -7,7 +7,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, gotoAndWaitForMap } = require("./helpers");
+const { picturesIn, skipOnboarding, gotoAndWaitForMap } = require("./helpers");
 
 // Resolve a CSS colour the way the page would: through a probe element's computed colour.
 const pageColour = (page, css) => page.evaluate((value) => {
@@ -489,6 +489,14 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".rest-faq")).toHaveScreenshot("homepage-questions-open.png");
   });
 
+  test("snapshot: homepage below the story, a question opened by its link", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#faq-tree-age");
+    await expect(page.locator("#faq-tree-age p")).toBeVisible();
+    await picturesIn(page.locator(".rest-faq"));
+    await expect(page.locator(".rest-faq")).toHaveScreenshot("homepage-question-linked.png");
+  });
+
   test("the cards below the story fade in gently as they scroll into view", { tag: "@desktop" }, async ({ page }) => {
     // The scroll reveal is skipped under reduced motion (the suite default).
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -640,6 +648,7 @@ test.describe("the marketing homepage", () => {
     await expect(heading).toBeVisible();
     await expect(heading).toHaveText("You\u2019re on the waiting list");
     await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
+    await picturesIn(page.locator("#signup"));
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
   });
@@ -648,6 +657,7 @@ test.describe("the marketing homepage", () => {
   // signup card is captured with the cursor and any caret hidden, so the shot does not move.
   async function signupMessageShot(page, name) {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await picturesIn(page.locator("#signup"));
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot(name, { caret: "hide" });
   }
