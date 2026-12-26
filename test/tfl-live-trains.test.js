@@ -57,6 +57,7 @@ function setup({ onLine = true, saveData = false, visibility = "visible", webdri
   const unlisten = (type, run) => { listeners[type]?.delete(run); };
   const world = {
     answer,
+    at: NOW,
     document: { visibilityState: visibility, addEventListener: listen, removeEventListener: unlisten },
     window: { addEventListener: listen, removeEventListener: unlisten },
     navigator: { onLine, webdriver, connection: { saveData } },
@@ -69,7 +70,7 @@ function setup({ onLine = true, saveData = false, visibility = "visible", webdri
       if (!world.answer) throw new TypeError("no signal");
       return { ok: true, json: async () => world.answer };
     },
-    now: () => NOW,
+    now: () => world.at,
     setTimeout: (run, ms) => { timers.set(++id, { run, ms }); return id; },
     clearTimeout: (key) => timers.delete(key),
   });
@@ -108,8 +109,32 @@ test("it stops asking when the page is hidden, and starts again when it is back"
   await t.emit("visibilitychange");
   assert.equal(await t.wait(), false);
   assert.deepEqual(t.heard.at(-1), []);
+  // Back much later: the answer on hand is too old, so TfL is asked at once.
+  t.world.at += 46000;
   t.world.document.visibilityState = "visible";
   await t.emit("visibilitychange");
+  assert.equal(t.asked.length, 2);
+});
+
+test("back within 45 seconds, the last answer is shown and TfL is asked only when those are over", async () => {
+  const t = setup();
+  t.poller.start();
+  await t.settle();
+  const shown = t.heard.at(-1);
+  assert.ok(shown.length);
+  for (const after of [5000, 20000]) {
+    t.poller.stop();
+    t.world.at = NOW + after;
+    t.poller.start();
+    await t.settle();
+    assert.deepEqual(t.heard.at(-1), shown);
+    assert.equal(t.asked.length, 1);
+    assert.deepEqual([...t.timers.values()].map(({ ms }) => ms), [45000 - after]);
+  }
+  const [[key, timer]] = t.timers;
+  t.timers.delete(key);
+  timer.run();
+  await t.settle();
   assert.equal(t.asked.length, 2);
 });
 

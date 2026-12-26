@@ -7648,3 +7648,135 @@ test.describe("The 3D Places map's making ahead, broken off", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("The 3D Places map's pins are painted once a frame", () => {
+  test.use({ deviceScaleFactor: 1 });
+  // Every time the pins' canvas is wiped, it is painted anew.
+  const countPaints = (page) => page.evaluate(() => {
+    const paper = els.overlayCanvas.getContext("2d");
+    const wipe = paper.clearRect.bind(paper);
+    window.__wiped = 0;
+    paper.clearRect = (x, y, width, height) => {
+      if (width >= state.canvasLogicalWidth) window.__wiped += 1;
+      wipe(x, y, width, height);
+    };
+  });
+  // One frame: how often the pins were painted in it, and how far the pins lag behind the land.
+  async function frame(page) {
+    await page.evaluate(() => { window.__wiped = 0; });
+    await page.clock.fastForward(FRAME);
+    return page.evaluate(() => ({
+      paints: window.__wiped,
+      lag: Math.max(0, ...placesMap3d.painted.map(({ screenPt, worldPt }) => {
+        const at = placesMapToScreen(worldPt);
+        return Math.hypot(screenPt.x - at.x, screenPt.y - at.y);
+      })),
+    }));
+  }
+  async function openTrees(page) {
+    const errors = await openMoving(page, "/places/loughton/");
+    await page.locator('#inspectorBody a[data-town-chip="trees"]').evaluate((link) => link.click());
+    await settle(page);
+    await countPaints(page);
+    return errors;
+  }
+
+  test("a drag, and a wheel that regroups them, paints the pins of the trees once in each frame, on the land", async ({ page }) => {
+    const errors = await openTrees(page);
+    const frames = [];
+    await page.mouse.move(200, 220);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i += 1) {
+      await page.mouse.move(200 - i * 6, 220 - i * 3);
+      frames.push(await frame(page));
+    }
+    await page.mouse.up();
+    for (let i = 0; i < 3; i += 1) {
+      await page.mouse.wheel(0, -200);
+      for (let k = 0; k < 6; k += 1) frames.push(await frame(page));
+    }
+    console.log("paints per frame", frames.map(({ paints }) => paints).join(""));
+    expect(frames.filter(({ paints }) => paints > 0).length).toBeGreaterThan(12);
+    expect(Math.max(...frames.map(({ paints }) => paints))).toBe(1);
+    expect(Math.max(...frames.map(({ lag }) => lag))).toBeLessThan(1);
+    expect(errors).toEqual([]);
+  });
+
+  test("while only the way that You faces turns, the pins are not painted again", async ({ page }) => {
+    const errors = await openTrees(page);
+    await page.evaluate(() => {
+      applyLocationFix({ coords: { latitude: 51.654191, longitude: 0.064332, accuracy: 6, speed: null } }, { preserveSelection: true });
+      state.compassHeading = state.compassHeadingTarget = 10;
+      requestDraw();
+    });
+    await settle(page);
+    for (let i = 0; i < 20; i += 1) await page.clock.fastForward(FRAME);
+    const cone = () => page.evaluate(() => placesMap3d.map.state.you.cone.points);
+    const before = await cone();
+    await page.evaluate(() => { window.__wiped = 0; });
+    for (let i = 1; i <= 12; i += 1) {
+      await page.evaluate((heading) => { state.compassHeading = state.compassHeadingTarget = heading; }, 10 + i * 8);
+      await page.clock.fastForward(FRAME);
+    }
+    expect(Math.abs(await cone() - before), "it has turned").toBeGreaterThan(45);
+    expect(await page.evaluate(() => window.__wiped)).toBeLessThan(2);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("The 3D Places map and a finger that only scrolls", () => {
+  const down = (page, slug, pointerType) => page.locator(`.forest-about [data-forest-town="${slug}"]`)
+    .dispatchEvent("pointerdown", { isPrimary: true, pointerId: 7, pointerType, bubbles: true });
+  const cancel = (page, slug) => page.locator(`.forest-about [data-forest-town="${slug}"]`)
+    .dispatchEvent("pointercancel", { isPrimary: true, pointerId: 7, pointerType: "touch", bubbles: true });
+  // The town that is last in the list is not one that the resting forest makes by itself.
+  async function watchLast(page) {
+    const asked = [];
+    page.on("request", (request) => asked.push(request.url()));
+    await openReal(page, "/places/");
+    const slug = await page.evaluate(() => [...document.querySelectorAll(".forest-about [data-forest-town]")].at(-1).dataset.forestTown);
+    return { slug, fetched: () => asked.filter((url) => url.includes(`/towns/${slug}.bin`) || url.includes(`/still/town-${slug}-`)).length };
+  }
+
+  test("a finger that goes down on a town's row to scroll the list fetches nothing of that town", async ({ page }) => {
+    const { slug, fetched } = await watchLast(page);
+    await down(page, slug, "touch");
+    await cancel(page, slug);
+    await page.waitForTimeout(600);
+    expect(fetched()).toBe(0);
+    // A finger that stays is a tap on its way.
+    await down(page, slug, "touch");
+    await expect.poll(fetched).toBeGreaterThan(0);
+  });
+
+  test("a mouse that goes down on a town's row fetches that town at once", async ({ page }) => {
+    const { slug } = await watchLast(page);
+    const fetching = page.waitForRequest((request) => request.url().includes(`/towns/${slug}.bin`), { timeout: 5000 });
+    await down(page, slug, "mouse");
+    await fetching;
+  });
+});
+
+test.describe("The 3D Places map made again after its picture is lost", () => {
+  test("no way-back pill is left over a forest that has not been moved", async ({ page }) => {
+    await openMoving(page, "/places/");
+    const pill = page.locator("#walkBackButton");
+    // Two fingers come nearer to the forest.
+    const x = page.viewportSize().width / 2;
+    await fingers(page, along([[x - 30, 300], [x + 30, 300]], [[x - 120, 300], [x + 120, 300]]));
+    await rest(page, (at) => !at.moving);
+    await expect(pill).toHaveText("Whole forest");
+    await page.clock.resume();
+    await page.evaluate(() => {
+      window.__lost = placesMap3d.map;
+      document.querySelector(".places-map-3d-scene").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();
+    });
+    await page.waitForFunction(() => placesMap3d.map && placesMap3d.map !== window.__lost);
+    await expect.poll(() => page.evaluate(() => placesMap3d.mode)).toBe("forest");
+    // The pill is looked at again with whatever happens next: here the phone says where it is.
+    await page.evaluate(() => applyLocationFix({ coords: { latitude: 51.654191, longitude: 0.064332, accuracy: 6, speed: null } }, { preserveSelection: true }));
+    await page.waitForTimeout(500);
+    await page.evaluate(() => syncWalkBackButton());
+    await expect(pill).toBeHidden();
+  });
+});
