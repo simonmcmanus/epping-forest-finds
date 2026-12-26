@@ -2576,6 +2576,7 @@ function clusterFocusTarget(items) {
 // entry (picking a place, opening a screen) must not: the entry being left keeps its group.
 function exitClusterExpansion({ restoreRadius = true, forgetInHistory = false } = {}) {
   if (!state.clusterExpanded) return;
+  pinSpreadHide();
   state.clusterExpanded = null;
   const previousRadius = state.preClusterWalkingDistanceMinutes;
   state.preClusterWalkingDistanceMinutes = null;
@@ -2589,6 +2590,12 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   const items = (cluster.items || []).filter(item => item && item.point
     && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
   if (!items.length) return false;
+  // The group that is open already, and that no zoom parts, is spread again where it is: not opened a second time inside itself.
+  const open = state.clusterExpanded;
+  if (open && isOverviewScreenActive() && open.items.length === items.length && items.every((item) => open.items.includes(item)) && pinSpreadHeld(open)) {
+    pinSpreadHide();
+    return true;
+  }
 
   const { centerPoint, center, targetMinutes } = clusterFocusTarget(items);
 
@@ -2781,7 +2788,9 @@ function updateNearbyAnchorBar() {
   const text = bar.querySelector(".nearby-anchor-bar-text");
   if (text) {
     const label = state.nearbyAnchor && state.nearbyAnchor.label;
-    text.textContent = label ? `Showing places near ${label}` : "Showing places near where you tapped";
+    const group = state.clusterExpanded;
+    text.textContent = group && group.items.length > 1 && pinSpreadHeld(group) ? `${group.items.length} places at this spot`
+      : label ? `Showing places near ${label}` : "Showing places near where you tapped";
   }
 }
 

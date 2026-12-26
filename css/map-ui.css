@@ -1328,3 +1328,37 @@ html[data-arrival="wait"] { opacity: 0; }
 }
 @keyframes places-arrive-below { from { translate: 0 var(--arrival-distance); } }
 @keyframes places-arrive-side { from { translate: var(--arrival-distance) 0; } }
+
+/* A group that no zoom can part, spread round its spot (pinSpreadSync, js/renderer.js; design system "Spread pins"). The box is
+   the spot itself, over the map and under the panel. */
+.pin-spread { position: absolute; z-index: 2; width: 0; height: 0; }
+.pin-spread-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 2px;
+  background: var(--border-accent);
+  transform-origin: 0 50%;
+}
+.pin-spread-pin {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: pointer;
+  transform: translate(var(--pin-x), var(--pin-y));
+  animation: pin-spread-out var(--motion-slow) var(--ease-out);
+}
+.pin-spread-icon { width: 32px; height: 32px; object-fit: contain; }
+@keyframes pin-spread-out {
+  from { transform: translate(0, 0); }
+  70% { transform: translate(var(--pin-x), var(--pin-y)) scale(1.1); }
+}
+@media (prefers-reduced-motion: reduce) { .pin-spread-pin { animation: none; } }

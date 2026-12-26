@@ -9163,3 +9163,101 @@ test.describe("A town come back to is shown whole @desktop", () => {
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
   });
 });
+
+// A group that no zoom can part is spread into pins of its own.
+test.describe("The 3D Places map's groups that cannot be parted", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
+  test.use({ deviceScaleFactor: 1 });
+
+  // Two town trees of Woodford put at one spot, as the two that stuck the owner are.
+  const together = (page) => page.evaluate(() => {
+    const town = loadedTownBySlug("woodford");
+    const here = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude));
+    const trees = [here[0], here.find((tree) => townTreeName(tree) !== townTreeName(here[0]))];
+    Object.assign(trees[1], { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
+    state.townTrees = [...trees];
+    resetMarkerGroupMemory();
+    requestDraw();
+    return trees.map((tree) => townTreeName(tree));
+  });
+  const groupAt = (page) => page.evaluate(() => {
+    const at = placesMapPinBoxes()[placesMap3d.painted.findIndex((marker) => marker.items.length === 2)];
+    return at && [at.x + at.w / 2, at.y + at.h / 2];
+  });
+
+  test("a tap on two trees at one spot spreads them into two pins, each opening its tree, and Back folds them @desktop", async ({ page }) => {
+    await openMoving(page, "/places/woodford/nearby/?show=trees");
+    const names = await together(page);
+    await page.clock.runFor(1500);
+    const spread = page.locator(".pin-spread");
+    await expect(spread).toHaveCount(0);
+    const [x, y] = await groupAt(page);
+    await page.mouse.click(x, y);
+    await page.clock.runFor(1500);
+    await expect(spread.getByRole("button").first()).toBeVisible();
+    await expect(spread.getByRole("button")).toHaveCount(2);
+    await expect(page.locator("#nearbyAnchorBar")).toContainText("2 places at this spot");
+    await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(2);
+    const [a, b] = await Promise.all([0, 1].map((i) => spread.getByRole("button").nth(i).boundingBox()));
+    expect(Math.abs(a.x - b.x)).toBeGreaterThan(60);
+    await spread.getByRole("button", { name: names[1] }).press("Enter");
+    await page.clock.runFor(1500);
+    await expect(spread).toHaveCount(0);
+    await expect(page.locator("#inspectorTitle")).toHaveText(names[1]);
+    await back(page);
+    await page.clock.runFor(1500);
+    await expect(spread.getByRole("button").first()).toBeVisible();
+    await back(page);
+    await page.clock.runFor(1500);
+    await expect(spread).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/places/woodford/nearby/");
+  });
+
+  // The same on the 2D map, for a group of `count` town trees of Woodford put at one spot.
+  async function flat(page, count) {
+    await open(page, "/places/woodford/nearby/?show=trees", { force: false });
+    await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
+    await waitForUiToSettle(page);
+    await page.evaluate((n) => {
+      const town = loadedTownBySlug("woodford");
+      const trees = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).slice(0, n);
+      for (const tree of trees) Object.assign(tree, { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
+      window.__together = trees;
+      focusNearbyOnClusterGroup({ items: trees, itemsByType: { "town-tree": trees } });
+    }, count);
+    await waitForUiToSettle(page);
+  }
+
+  test("on the 2D map two trees at one spot are two pins too, which a zoom out or a tap elsewhere folds away @desktop", async ({ page }) => {
+    await flat(page, 2);
+    const pins = page.locator(".pin-spread").getByRole("button");
+    await expect(pins).toHaveCount(2);
+    for (const i of [0, 1]) await pins.nth(i).click({ trial: true });
+    const [a, b] = await Promise.all([0, 1].map((i) => pins.nth(i).boundingBox()));
+    await page.mouse.move(a.x, a.y + 120);
+    await page.mouse.wheel(0, 400);
+    await expect(pins).toHaveCount(0);
+    await page.evaluate(() => {
+      clearNearbyAnchor();
+      const trees = window.__together;
+      focusNearbyOnClusterGroup({ items: trees, itemsByType: { "town-tree": trees } });
+    });
+    await waitForUiToSettle(page);
+    await expect(pins).toHaveCount(2);
+    await page.mouse.click((a.x + b.x) / 2, a.y + 140);
+    await expect(pins).toHaveCount(0);
+  });
+
+  test("more than eight at one spot stay one pin, and the panel says how many there are", async ({ page }) => {
+    await flat(page, 9);
+    await expect(page.locator("#nearbyAnchorBar")).toContainText("9 places at this spot");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator(".pin-spread")).toHaveCount(0);
+  });
+
+  test("snapshot: two trees at one spot spread into two pins", async ({ page }) => {
+    await flat(page, 2);
+    await expect(page.locator(".pin-spread").getByRole("button")).toHaveCount(2);
+    await expect(page).toHaveScreenshot("pins-spread.png");
+  });
+});

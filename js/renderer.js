@@ -4836,7 +4836,90 @@ function mapMarkersToPaint(toScreen, tilted) {
   if (typeof placesMapPinned === "function" && (placesMapPinned() || placesMapBare()) && toScreen !== placesMapToScreen) return [];
   const markers = builtMarkersToPaint(toScreen, tilted);
   // A place whose monument stands on the raised 3D town has no pin under it (js/places-map.js).
-  return typeof placesMapPins === "function" ? placesMapPins(markers) : markers;
+  return pinSpreadSync(typeof placesMapPins === "function" ? placesMapPins(markers) : markers, toScreen);
+}
+
+// An opened group that no zoom can part (two trees at one spot) is spread round the spot as pins of its own, each on a thin
+// line to the spot (spec-data-rendering.md "A group that cannot be parted"). They are real buttons, over the map. A larger
+// one stays one pin, with its list in the panel.
+const PIN_SPREAD_MAX = 8;
+// As near as the raised 3D town goes (nearer(), places-map/src/map.js).
+const PIN_SPREAD_NEAREST = 1.06;
+let _pinSpread = null;
+const _pinNeverParts = new WeakMap();
+// Whether the members stay one pin at the closest that the flat map goes.
+function pinsNeverPart(group) {
+  if (!_pinNeverParts.has(group)) {
+    const scale = state.viewport.scale;
+    _pinNeverParts.set(group, group.items.length > 1 && clusterSplitScale(group, scale, Math.max(scale, clusterTapScaleCeiling())) === null);
+  }
+  return _pinNeverParts.get(group);
+}
+// Whether no tap can part this group by coming nearer.
+function pinSpreadHeld(group) {
+  return pinsNeverPart(group) || (typeof placesMapPinned === "function" && placesMapPinned() && placesMap3d.map.lens?.nearer < PIN_SPREAD_NEAREST);
+}
+// Back to the one pin, with the group's list still up. A tap on it spreads them again.
+function pinSpreadFold() {
+  if (!_pinSpread || _pinSpread.folded) return false;
+  _pinSpread.folded = true;
+  _pinSpread.element.hidden = true;
+  requestDraw();
+  return true;
+}
+function pinSpreadShown() { return Boolean(_pinSpread && !_pinSpread.folded); }
+function pinSpreadHide() {
+  _pinSpread?.element?.remove();
+  _pinSpread = null;
+}
+// Takes the group's one pin off the canvas while its members stand spread.
+function pinSpreadSync(markers, toScreen) {
+  const group = state.clusterExpanded;
+  const marker = group && markers.length === 1 ? markers[0] : null;
+  if (!marker || marker.items.length !== group.items.length || group.items.length > PIN_SPREAD_MAX
+      || !isOverviewScreenActive() || !pinSpreadHeld(group)) {
+    // A frame with no pins at all (held back during a move) says nothing about the group.
+    if (!group || !isOverviewScreenActive() || markers.length) pinSpreadHide();
+    return markers;
+  }
+  if (_pinSpread?.group !== group) {
+    pinSpreadHide();
+    _pinSpread = { group, folded: false, element: pinSpreadElement(marker) };
+    els.overlayCanvas.after(_pinSpread.element);
+  }
+  if (_pinSpread.folded) return markers;
+  const dpr = pixelRatio();
+  _pinSpread.element.style.left = `${els.overlayCanvas.offsetLeft + marker.screenPt.x / dpr}px`;
+  _pinSpread.element.style.top = `${els.overlayCanvas.offsetTop + marker.screenPt.y / dpr}px`;
+  return [];
+}
+function pinSpreadElement(marker) {
+  const members = MARKER_LOOKUP_TYPES.flatMap((type) => (marker.itemsByType[type] || []).map((item) => ({ type, item })));
+  const root = uiEl("div", "pin-spread");
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", `${members.length} places at this spot`);
+  // Two go left and right; more go round from the top.
+  const from = members.length === 2 ? 180 : -90;
+  const radius = members.length > 4 ? 76 : 52;
+  members.forEach(({ type, item }, i) => {
+    const angle = from + (i * 360) / members.length;
+    const turn = (angle * Math.PI) / 180;
+    const line = uiEl("span", "pin-spread-line");
+    line.style.width = `${radius}px`;
+    line.style.transform = `rotate(${angle}deg)`;
+    const button = uiEl("button", "pin-spread-pin");
+    button.type = "button";
+    button.setAttribute("aria-label", nearestEntryName({ type, item }));
+    button.style.setProperty("--pin-x", `${Math.round(Math.cos(turn) * radius)}px`);
+    button.style.setProperty("--pin-y", `${Math.round(Math.sin(turn) * radius)}px`);
+    const icon = uiEl("img", "pin-spread-icon");
+    icon.src = markerItemIconSrc(type, item);
+    icon.alt = "";
+    button.append(icon);
+    button.addEventListener("click", () => openMapHit({ type, item }));
+    root.append(line, button);
+  });
+  return root;
 }
 
 function builtMarkersToPaint(toScreen, tilted) {
