@@ -263,7 +263,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     }
     return set.seen;
   }
-  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a) });
+  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far) });
   /* The way to the herd that the camera goes to, once the page has handed over the ways: worked out anew only when the herds have been laid out again */
   let ways = null;
   let sought = null;
