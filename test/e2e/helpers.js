@@ -428,6 +428,13 @@ async function waitForFrames(page, n) {
   }), n);
 }
 
+// A town chosen in the list of the places, as a reader opens one inside the app: only then does its page make its entrance (the crest, the tab strip,
+// the tiles and their counts). A page that is opened at the town's own address is there from its first paint and just stays.
+async function openTownFromPlaces(page, slug = "loughton") {
+  await gotoAndWaitForMap(page, "/places/");
+  await page.locator(`#inspectorBody [data-forest-town="${slug}"]`).first().click();
+}
+
 // The colour the browser renders for a CSS value, so a test compares against the page's own token
 // (var(--verified-green)) and never against an rgb() typed into the test.
 const renderedColor = (page, value) => page.evaluate((v) => {
@@ -659,6 +666,7 @@ async function browseBesideReader(page) {
 
 module.exports = {
   browseBesideReader,
+  openTownFromPlaces,
   installPhoneMotion,
   useSourcePlaces,
   waitForMapData,

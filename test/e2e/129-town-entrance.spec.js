@@ -1,11 +1,11 @@
 /**
- * The town entrances: on /places/ the boundary draws and the crests drop in north to south; on a town page the header
- * crest swings and the About counts run up from 0. Once per session, finished by any input.
+ * The town entrances: on /places/ the boundary draws and the crests drop in north to south; on a town opened in the app the
+ * header crest swings and the About counts run up from 0. Once per session, finished by any input.
  * spec/spec-data-rendering.md "Town entrances".
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, openTownFromPlaces, waitForUiToSettle } = require("./helpers");
 
 test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -71,9 +71,9 @@ test("any input finishes the towns map entrance and the same tap still opens the
   await expect(page).toHaveURL(/\/places\/loughton\/$/);
 });
 
-test("a town page swings its crest and counts the About tiles up, reading out only the final numbers", { tag: "@desktop" }, async ({ page }) => {
+test("a town opened in the app swings its crest and counts the About tiles up, reading out only the final numbers", { tag: "@desktop" }, async ({ page }) => {
   await record(page);
-  await gotoAndWaitForMap(page, "/places/loughton/");
+  await openTownFromPlaces(page);
   // Wait for the count-up to have been seen on a frame (it never is if there is no entrance), then for it to finish.
   // The recorder keeps it even when the count has already settled by the time the page is handed back.
   await page.waitForFunction(() => window.__entrance.counts.length > 0);
@@ -85,7 +85,7 @@ test("a town page swings its crest and counts the About tiles up, reading out on
   expect(seen.counts.some((c) => c.shown < final), "a frame seen mid-count showed a partial number").toBe(true);
   expect([...new Set(seen.counts.map((c) => c.spoken))], "assistive tech only ever has the final number").toEqual([final]);
 
-  await gotoAndWaitForMap(page, "/places/loughton/");
+  await openTownFromPlaces(page);
   await expect(page.locator(".town-stat-count").first()).toHaveText(text);
   await waitForUiToSettle(page);
   expect(await page.evaluate(() => window.__entrance), "neither replays in the session").toMatchObject({ counts: [], swings: 0 });
@@ -94,7 +94,7 @@ test("a town page swings its crest and counts the About tiles up, reading out on
 test("any input finishes the town page entrance", async ({ page }) => {
   await record(page);
   await holdEntrance(page);
-  await gotoAndWaitForMap(page, "/places/loughton/");
+  await openTownFromPlaces(page);
   await page.waitForFunction(() => document.querySelector(".town-stat-count-live"));
   await page.keyboard.press("Shift");
   await expect(page.locator(".town-stat-count-live")).toHaveCount(0);

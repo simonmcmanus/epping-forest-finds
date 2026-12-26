@@ -5,7 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleCamera } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, openTownFromPlaces, waitForUiToSettle, settleCamera } = require("./helpers");
 
 test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -234,7 +234,7 @@ test.describe("town About tab entrance", () => {
       };
       requestAnimationFrame(tick);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openTownFromPlaces(page);
     await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
     await page.waitForFunction(() => window.__about.plays > 0 && !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
     const rec = await page.evaluate(() => window.__about);
@@ -289,7 +289,7 @@ test.describe("town About tab entrance", () => {
         requestAnimationFrame(back);
       }, true);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openTownFromPlaces(page);
     await page.waitForFunction(() => window.__tileEnded);
     await page.waitForFunction(() => window.__timers.size >= 2);
     // The replayed section is a new one and its timer runs to its end.
@@ -310,7 +310,7 @@ test.describe("town About tab entrance", () => {
         new MutationObserver((records) => { for (const rec of records) for (const n of rec.removedNodes) if (n.nodeType === 1 && (n.matches("img") || n.querySelector("img"))) window.__removed += 1; }).observe(document.getElementById("inspector"), { childList: true, subtree: true });
       }, true);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openTownFromPlaces(page);
     await page.waitForFunction(() => window.__imgs);
     for (const step of [1, 2, 3]) {
       await context.setGeolocation({ latitude: 51.6415 + 0.0007 * step, longitude: 0.0780, accuracy: 10 });
@@ -337,7 +337,7 @@ test.describe("town About tab entrance", () => {
       };
       requestAnimationFrame(tick);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openTownFromPlaces(page);
     await page.waitForFunction(() => window.__pop.count > 0 && !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
     const rec = await page.evaluate(() => ({ names: [...window.__pop.names], delays: window.__pop.delays.size, count: window.__pop.count }));
     expect(rec.names).toEqual(["town-about-pop"]);

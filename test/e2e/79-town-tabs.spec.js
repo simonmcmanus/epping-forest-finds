@@ -1021,11 +1021,12 @@ test.describe("town page tabs", () => {
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
 
-  test("the town page animates in once: the crest swing and tab strip on first load, the walk cards on the first Walks tab, never on a later tab change", async ({ page }) => {
+  test("the town page animates in once: the crest swing and tab strip when the town is first opened, the walk cards on the first Walks tab, never on a later tab change", async ({ page }) => {
     const animationOf = (selector) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName);
     await page.emulateMedia({ reducedMotion: "no-preference" }); // the suite runs with reduced motion on; this test is about the motion
     await page.addInitScript(() => { window.__played = []; document.addEventListener("animationend", (event) => window.__played.push(event.animationName), true); });
-    await open(page, "/places/loughton/");
+    await open(page, "/places/");
+    await page.locator('#inspectorBody [data-forest-town="loughton"]').first().click();
     // The first visit of a session swings the crest, in place of the sign's fade-in.
     const headerEntrances = () => page.evaluate(() => window.__played.filter((name) => /^town-(sign-in|tabs-in|crest-swing)$/.test(name)).sort());
     await expect.poll(headerEntrances).toEqual(["town-crest-swing", "town-tabs-in"]);
