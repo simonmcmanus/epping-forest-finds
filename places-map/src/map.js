@@ -2135,7 +2135,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const own = m.along && m.rails.near.find((l) => l.n === m.along);
     const turn = own ? turned(own.heading, yaw) : 0;
     const foot = [Math.cos(yaw + turn), -Math.sin(yaw + turn)];
-    const to = (all) => grown(all, at, foot, (m.W * size) / 2, pop, S.hoverOne, slimOf(px), stature.train(px, far, framed));
+    const to = (all) => grown(all, at, foot, (m.W * size) / 2, pop, S.hoverOne * (m.lift || 1), slimOf(px), stature.train(px, far, framed));
     const over = m.rails.over(at) ? 1 : 0;
     m.over = calm() || m.over === undefined ? over : clamp(m.over + (over ? 1 : -1) * (dt / HOP), 0, 1);
     if (!m.over || m.over === 1) return { ...to(m.over ? m.rails.far : m.rails.near), turn, foot };
@@ -2177,7 +2177,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         continue;
       }
       const size1 = own ? kept(m, k) : 1;
-      const goal = tale.star(m, wanted(m, size1), dt);
+      /* Close to in the app it is as large as the houses round it, but for the one that is open or pointed at. The homepage's stops are
+         composed with them large */
+      const usual = stature.landmark(ppu, far, framed, m.life, m.small);
+      const normal = tale.on ? usual : stature.among(ppu, far, framed, m.W, m.k, m.life, m.small);
+      m.lift = m === one || (visit && visit.m === m) ? usual / normal : 1;
+      const goal = tale.star(m, wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       if (up !== m.town) m.out = false;
       else if (!m.out && goal > 1) {
         m.out = true;
@@ -2187,11 +2192,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         }
       }
       /* over the app's map a zoom changes the size at once; only the pointer's own part of it springs */
-      if (dive.clear && m.k) {
-        m.pop *= m.k / k;
-        m.speed *= m.k / k;
+      if (dive.clear && m.scaled) {
+        m.pop *= m.scaled / k;
+        m.speed *= m.scaled / k;
       }
-      m.k = dive.clear ? k : 0;
+      m.scaled = dive.clear ? k : 0;
       /* on the way into the app's map it goes with that, straight to the size it has there or into the ground, and does not bounce */
       const falls = own && !dive.clear && !dive.back && !calm();
       m.from = falls ? (m.from ?? m.pop) : null;
@@ -2216,7 +2221,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(stature.landmark(ppu, far, framed, m.life, m.small), 1, e);
+      m.size = lerp(normal, 1, e);
       const home = Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       /* over the app's map all of them face us on their real places */
       const { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
@@ -2625,7 +2630,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     for (const m of only ? [only] : nearest) {
       if (!m.mesh?.visible) continue;
       /* one that is asked about by itself counts at all the size it has grown to; the others do not, so that they are not in each other's way */
-      const H = m.H * m.size * (only ? m.pop : Math.min(m.pop, 1.08));
+      const H = m.H * m.size * (only ? m.pop : Math.min(m.pop, 1.08 * (m.lift || 1)));
       if (H < 0.01 || (on && m.t !== dive.slug) || (up && m.town !== up)) continue;
       const a = pr(m.q[0], heightOf(m.town), m.q[1]);
       const b = crown(m.q, heightOf(m.town), H);
