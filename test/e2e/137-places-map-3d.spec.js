@@ -7606,8 +7606,9 @@ test.describe("The 3D Places map's making ahead, broken off", () => {
       setTimeout(() => map.point(null), 200);
       return true;
     }, null, { polling: 20 });
-    expect(asked, "the others had not had their turn yet").toEqual([]);
     const list = await listed(page);
+    // The one that was pointed at may have asked for its own already.
+    expect(asked.filter((slug) => slug !== list.at(-1)), "the others had not had their turn yet").toEqual([]);
     await expect.poll(() => new Set(asked).size, { timeout: 30000 }).toBe(list.length);
   });
 
