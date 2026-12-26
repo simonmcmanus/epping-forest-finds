@@ -162,8 +162,6 @@ const READY = [3, 4];
 const SOON = 1500;
 /* and the live trees that a wood has from far off take at least this long to draw in to the size of the town's own */
 const LINGER = 1.3;
-/* a town that a mouse has rested on this long is probably about to be opened, in milliseconds */
-const DWELL = 140;
 /* A town that comes up out of the app's map leaps up this long after the camera has set off, in milliseconds, so that it is seen from the side by
    then, with this much of a kick to its land: well past its height, and back */
 const LEAP = 150;
@@ -857,7 +855,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      streets are coming up. `going`: the town that has been chosen, until it is gone into */
   let going = null;
   const CHANGED = new Error('Another town, or none, is gone into');
-  const sought = (t) => up === t || going === t || press === t.slug || hover === t.slug;
+  /* `named`: a finger or the mouse has gone down on what leads to it, such as its row in the list */
+  let named = null;
+  const sought = (t) => up === t || going === t || press === t.slug || hover === t.slug || named === t.slug;
   /* for its file: nothing is made of it while something else moves, unless it is the one gone into */
   const paced = (t, ahead) => async () => {
     if (ahead) await aside(t);
@@ -865,12 +865,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
   /* what is made ahead stands aside while a town is raised, so that all of the time is that one's, until it is the one gone into */
   const aside = async (t) => {
-    while (up && !sought(t)) {
+    while ((up || urgent) && !sought(t)) {
       await new Promise((done) => setTimeout(done, 100));
       await turn(false, () => sought(t));
     }
   };
-  const hasten = (t) => void (t.own && detail(t, true, true).catch(ignore));
+  /* one that is pointed at is made at once, and ahead of the queue (`urgent`: how many are being made so) */
+  let urgent = 0;
+  const hasten = (t) => {
+    if (!t.own) return;
+    urgent++;
+    detail(t, true, true)
+      .catch(ignore)
+      .finally(() => urgent--);
+  };
   /* pixels of the page to a map unit where it stands raised */
   const landing1 = (t) => {
     const v = whole(t);
@@ -885,7 +893,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (early && !sought(t)) throw CHANGED;
     };
     if (early && t.own.painting) return;
-    detailed = [t, ...detailed.filter((o) => o !== t)];
+    detailed = [t, ...detailed.filter((o) => o !== t && (o.own.full || o.own.painting))];
     const i = phone() ? 0 : 1;
     /* less finely for one among others in the forest, where the ground close to is painted by itself (closer) */
     const grain = GROUND_TOWN[i] * (raised ? 1 : 0.6);
@@ -916,7 +924,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       t.own.full = t.own.map.value = full;
       cover(t.own.box.value, [a, b, c, d]);
       /* its streets are up already if this is only a finer painting of them */
-      if (!again) t.arrive = shown && !dive.clear && !calm() ? 0 : 1;
+      /* one that is too far off to show them has nothing to fade: they are there as the camera comes */
+      if (!again) t.arrive = shown && !dive.clear && !calm() && stature.fineness(ppuNow(), far) > 0 ? 0 : 1;
       for (const o of detailed.splice(DETAILED[i])) if (o !== up) forgo(o);
       attended = '';
       changed();
@@ -983,7 +992,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* Moved on from while it was being painted: there is no use for it any more. Nor for the one of what is looked at once the homepage's camera
        goes on, by itself or with a train: what else is made during that has to go into the same frames (`turn`) */
     const watch = async (whole) => {
-      await (goal() === view && !turning() ? turn(whole) : turn.along(whole));
+      /* that of a raised town does not wait for it to have settled */
+      await (goal() === view && !turning() && !(up && !grip.busy) ? turn(whole) : turn.along(whole));
       if (!looking() || !seen() || (o === fore && tale.on && (gliding || bound()))) throw STALE;
     };
     try {
@@ -1024,7 +1034,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (grain < near.scale * FINER) return drop(fore);
     if (turning()) return;
     /* where frames are slow the last one can still count as a move when this comes: it is looked at again, or it would never be made */
-    if (gliding || next || flight) {
+    if (next || ((gliding || flight) && !inbound())) {
       attended = '';
       return;
     }
@@ -1062,7 +1072,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let due = 0;
   let finishing = 0;
   /* While the forest rests, the towns a reader is likeliest to go into are made as they will stand: their file, their houses and trees and
-     the painting of their ground, so that a tap has only the camera to move. Theirs first, then those in the middle of the view. `host.spare`
+     the painting of their ground, so that a tap has only the camera to move. Theirs first, then in the order of the app's list. `host.spare`
      says whether that may be spent on this device and this connection */
   let readying = 0;
   let making = false;
@@ -1070,8 +1080,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function likeliest() {
     const fix = host.you();
     const theirs = fix && W.townOf(xy(fix.lon, fix.lat));
-    const off1 = (t) => (t === theirs ? -1 : Math.hypot(t.c[0] - view.x, t.c[1] - view.z));
-    return [...W.towns].sort((a, b) => off1(a) - off1(b));
+    const list = host.order?.() || [];
+    const place = (t) => (t === theirs ? -1 : (list.indexOf(t.slug) + 1 || list.length + 1) - 1);
+    return [...W.towns].sort((a, b) => place(a) - place(b));
   }
   async function getReady() {
     readying = 0;
@@ -1832,7 +1843,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     going = null;
     /* it is seen from far off still, however ready its streets are */
     if (t && !at && !(t.near > 0.05)) t.arrive = 0;
-    hover = listed = press = one = caught = null;
+    hover = listed = named = press = one = caught = null;
     forget();
     if (!t) kit?.fleet.keepTo(null);
     for (const o of W.towns) {
@@ -2557,7 +2568,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       for (const t of nearby().slice(0, 1)) close1.load(t).catch(ignore);
     }
     if (listed && listed !== hover && !up && !visit && !opening && !grip.busy && live() && settledIn()) point(townBy(listed));
-    if (hover && dwelt !== hover && !up && live() && now - hoverAt > DWELL) hasten(townBy((dwelt = hover)));
+    if (hover && dwelt !== hover && !up && live()) hasten(townBy((dwelt = hover)));
     /* the page's own moves are long in settling, so what they come to is made finer over the last of them */
     attend(moving() && !(tale.on && !growth && left < 0.5));
     if (whole) {
@@ -3087,7 +3098,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const glass = (on) => {
     canvas.style.pointerEvents = on ? 'none' : 'auto';
     if (on) cursor('');
-    hover = listed = press = one = caught = null;
+    hover = listed = named = press = one = caught = null;
     kit?.buses.pick(null);
     forget();
     grip.clear();
@@ -3465,6 +3476,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       shown = 0;
       glass(true);
       return fade ? landing() : Promise.resolve(true);
+    },
+    /* a finger or the mouse has gone down on what leads to this town: it is made ready now */
+    named(slug) {
+      const t = townBy(slug);
+      if (!t || up || !live()) return;
+      named = slug;
+      hasten(t);
     },
     /* what is under a point, as a tap finds it: a live bus anywhere, else what is on a raised town */
     hit(x, y) {

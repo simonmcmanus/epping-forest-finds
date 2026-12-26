@@ -7539,6 +7539,38 @@ test.describe("The 3D Places map makes the likeliest towns ready", () => {
     expect(asked.length).toBe(before);
   });
 
+  const listed = (page) => page.evaluate(() => [...document.querySelectorAll(".forest-about [data-forest-town]")].map((row) => row.dataset.forestTown));
+
+  test("the towns made ready are the first of the app's list, and the first is sharp when the camera gets there @desktop", async ({ page, isMobile }) => {
+    const asked = townsAsked(page);
+    await openReal(page, "/places/");
+    const list = await listed(page);
+    const first = list.slice(0, isMobile ? 3 : 4).sort();
+    await expect.poll(async () => (await streets(page)).sort(), { timeout: 30000 }).toEqual(first);
+    const before = asked.filter((slug) => slug === list[0]).length;
+    // What the town's streets are at on the first frame on which the camera has come to rest there.
+    await page.evaluate((slug) => {
+      const look = () => {
+        const { moving, streets: towns } = placesMap3d.map.state;
+        if (placesMap3d.mode === `town:${slug}` && !moving) window.__atLanding = towns.find((town) => town.slug === slug).there;
+        else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }, list[0]);
+    await chooseReal(page, list[0]);
+    await expect.poll(() => page.evaluate(() => window.__atLanding), { timeout: 20000 }).toBeGreaterThan(0.99);
+    expect(asked.filter((slug) => slug === list[0]).length).toBe(before);
+  });
+
+  test("a finger or the mouse that goes down on a town's row has that town made ready @desktop", async ({ page }) => {
+    await openReal(page, "/places/");
+    const list = await listed(page);
+    const last = list.at(-1);
+    await page.locator(`.forest-about [data-forest-town="${last}"]`).dispatchEvent("pointerdown", { isPrimary: true });
+    await expect.poll(() => streets(page), { timeout: 30000 }).toContain(last);
+    expect(await page.evaluate(() => placesMap3d.mode)).toBe("forest");
+  });
+
   test("nothing is made ahead on a slow connection", async ({ page }) => {
     const asked = townsAsked(page);
     await page.addInitScript(slowConnection);
