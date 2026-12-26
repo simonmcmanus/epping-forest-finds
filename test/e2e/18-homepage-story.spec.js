@@ -2592,7 +2592,8 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "history")).toHaveCSS("opacity", "1");
     expect(await lastLit(page)).toBe("history");
     await scrollToStop(page, "train");
-    await expect(stop(page, "train").locator(".next-stop strong")).toHaveText("Woodford");
+    // the train has just come in, with London beside it
+    await expect(stop(page, "train").locator(".next-stop strong")).toHaveText("Leytonstone");
     await scrollToStop(page, "tag");
     expect(await lookedAt(page)).toMatchObject({ tagged: true });
     await expect(stop(page, "tag").locator(".typed")).toHaveText("6664");

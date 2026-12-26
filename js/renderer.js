@@ -1208,6 +1208,7 @@ function drawRaisedTownPins() {
     });
   }
   drawLandingPins(ctx);
+  placesMap3d.pinsSeen = placesMapPinsSeen();
   if (changing || crowdWorking() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
 }
 

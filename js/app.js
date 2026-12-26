@@ -575,6 +575,7 @@ const state = {
   clusterZoomed: false,
   clusterExpanded: null,
   clusterTown: null,
+  clusterInner: false,
   // The expanded group a place was just picked from (map tap or list), kept only while that place stays
   // selected so the camera move starts at once and the group's other members stay hidden (shouldDrawMapIcon is false for every Nearby item while a place is selected).
   // Never written to history: Back restores the group from the entry's own snapshot. Cleared wherever the

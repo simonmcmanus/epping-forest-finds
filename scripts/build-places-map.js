@@ -52,10 +52,11 @@ const mapPlugin = {
       if (name === "fields") return { contents: await once(name, async () => (await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet
       // is left out of the map (places-map/src/monuments.js).
-      const sizes = fs.readdirSync(PICTURES).filter((file) => file.endsWith(".webp")).sort().map((file) => {
-        const { width, height } = webpSize(fs.readFileSync(path.join(PICTURES, file)));
-        return [path.basename(file, ".webp"), [width, height]];
-      });
+      // Those in local/ (the pubs and churches of a raised town, build-local-pictures.js) are known by their folder too.
+      const sizes = ["", "local/"].flatMap((folder) => fs.readdirSync(path.join(PICTURES, folder)).filter((file) => file.endsWith(".webp")).sort().map((file) => {
+        const { width, height } = webpSize(fs.readFileSync(path.join(PICTURES, folder, file)));
+        return [folder + path.basename(file, ".webp"), [width, height]];
+      }));
       return { contents: JSON.stringify(Object.fromEntries(sizes)), loader: "json" };
     });
   },

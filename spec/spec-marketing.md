@@ -279,7 +279,7 @@ the room that `clear(0)` in `story.js` gives the opening. The flat `land-*`
 pictures in the same folder are the app's, and this page never shows them.
 
 **When it starts.** The page's head checks the device as the app's 3D map does
-(`supported()` in `index.html`: no data saving, WebGL 2, no software drawing),
+(`supported()` in `index.html`: no data saving, no connection that says it is slower than 4g, WebGL 2, no software drawing),
 makes room for the camera before the first paint, and asks for `forest-3d.js` at
 once, at low priority. `story.js` starts it as soon as the page has been
 painted, without waiting for the page to finish loading, and asks for the

@@ -49,7 +49,8 @@
   <script>
     (() => {
       function supported() {
-        if (navigator.connection?.saveData) return false;
+        const { saveData, effectiveType = "4g" } = navigator.connection || {};
+        if (saveData || effectiveType !== "4g") return false;
         if (window.__homeForest3dForce === true) return true;
         try {
           const gl = document.createElement("canvas").getContext("webgl2");
