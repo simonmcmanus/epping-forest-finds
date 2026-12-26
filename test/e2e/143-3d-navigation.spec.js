@@ -174,9 +174,10 @@ test.describe("3D navigation", () => {
     await expect(button(page).locator(".walk-chip-spinner")).toBeVisible();
     await isFlat(page);
     await expect(page.locator(".places-map-still")).toHaveCount(0);
+    // The engine is in and making the town when the reader goes elsewhere.
+    await page.waitForFunction(() => Boolean(window.__fake3d));
     await goTo(page, "/find/gunmakers-arms/");
     await expect(button(page)).not.toHaveAttribute("aria-busy", /.*/);
-    await page.waitForFunction(() => Boolean(window.__fake3d));
     await page.evaluate(() => window.__fake3d.finish());
     await waitForFrames(page, 10);
     await isFlat(page);

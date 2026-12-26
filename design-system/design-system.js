@@ -659,8 +659,9 @@
       note: "One button: 12px corners, at least 44px tall, weight 800. Gold (<code>.button</code>) is the primary action, <code>.button-ghost</code> the quiet one, <code>.button-small</code> the size for lists, cards and settings rows. Other classes on a button are hooks for place and size only. The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) are drawn below.",
     });
 
-    // The pointer button over the map, held still here.
-    const pointer = (attrs, label, inner = "") => `<button type="button" class="recentre-map-button${label ? " is-route" : ""}" style="position:static" ${attrs}>${inner}${communityIcon("recentre", "recentre-map-icon")}${label ? `<span class="recentre-map-label">${label}</span>` : ""}</button>`;
+    // The pointer button over the map, held still here. Its crosshair is communityIcon("recentre") (js/community.js), which this page does not load.
+    const recentre = '<svg class="recentre-map-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="7.2"/><path d="M12 1.5v3.6M12 18.9v3.6M1.5 12h3.6M18.9 12h3.6"/></svg>';
+    const pointer = (attrs, label, inner = "") => `<button type="button" class="recentre-map-button${label ? " is-route" : ""}" style="position:static" ${attrs}>${inner}${recentre}${label ? `<span class="recentre-map-label">${label}</span>` : ""}</button>`;
     const pointers = [
       ["Following you", `aria-label="Recentre map" aria-pressed="true"`, ""],
       ["Map moved", `aria-label="Recentre map" aria-pressed="false"`, ""],
