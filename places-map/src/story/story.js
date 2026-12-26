@@ -5,7 +5,7 @@ import * as T from 'three';
 import { cutouts } from '../cutouts.js';
 import { CAR, TAGGED } from '../constants.js';
 import { METRE } from '../plan.js';
-import { clamp, distLine, lerp, smooth, xy } from '../util.js';
+import { clamp, distLine, lerp, lonLat, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
@@ -37,14 +37,14 @@ const grazes = ({ lon, lat }) => {
 /* What the page hands over, made whole: it has no 2D map, and the insets can be asked for at a stop we are not at */
 export function hosted(host) {
   let clear = null;
-  /* where "you" are while the story shows the way to the cows */
+  /* where "you" are while the story shows the way to the cows or to a walk, and false for nowhere */
   let stands = null;
   return {
     viewport: () => ({ scale: 1, tx: 0, ty: 0 }),
     onTown: () => {},
     onOpen: () => {},
     ...host,
-    you: () => stands || host.you?.() || null,
+    you: () => (stands === false ? null : stands || host.you?.() || null),
     stand(at) {
       stands = at;
     },
@@ -225,6 +225,8 @@ const WAITS = [92, 150];
 const GROWS = 0.45;
 /* The one that a walk sets out from is drawn after the walk's line, which passes behind it, and so among what can be seen through */
 const OVER = 25;
+/* "You" and the pin of a walk's first stop need so many pixels from one to the other */
+const NEAR = 60;
 
 export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, london, art }) {
   const base = host.storyBase || BASE;
@@ -280,7 +282,19 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     const route = sought.way && strolls.route(COWS);
     return route ? { id: COWS, route, ...sought.way } : null;
   }
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, arrived: () => home.arrive, calm });
+  const from = (id) => {
+    const way = strolls.way(id);
+    if (!way) return null;
+    /* at the walk itself the pin of its first stop may be over it, and it is gone then */
+    const [a, b] = [way.runs[0][0], way.runs.at(-1).at(-1)];
+    const seen = strolls.lead(id) > 0.4 && stands(id);
+    if (seen && Math.hypot(...[0, 1].map((k) => seen.on(...a)[k] - seen.on(...b)[k])) < NEAR) return false;
+    const [lon, lat] = lonLat(...a);
+    return { lon, lat };
+  };
+  /* how much of the way from there to a walk the camera had come when the view was last worked out */
+  let led = 1;
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, lead: strolls.lead, veterans: host.veterans, hunt, arrived: () => home.arrive, calm });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
@@ -589,7 +603,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (found.star && found.star.m !== star?.m) larger(found.star.m.id);
       star = found.star;
       ({ raised, trail, london: visited } = found);
-      host.stand?.(trail?.id === COWS ? sought.start : null);
+      /* "You" sets out from the station for the cows, and for a walk that has a way to it from one */
+      host.stand?.(trail?.id === COWS ? sought.start : 'walk' in stop ? from(stop.walk) : null);
       lead?.hold(riding, calm());
     },
     /* a town's name with no place that is clean and near enough for this is left out */
@@ -715,6 +730,12 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1);
       const flagged = flagging(dt, there);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
+      const lead = looking ? Math.min(...looking.mix.slice(0, 2).map(([o]) => ('walk' in o ? strolls.lead(o.walk) : 1))) : 1;
+      if (lead !== led) {
+        led = lead;
+        reframe();
+        changed();
+      }
       trees(halted || calm());
       return tagged || told || flagged || walked || !!waking;
     },

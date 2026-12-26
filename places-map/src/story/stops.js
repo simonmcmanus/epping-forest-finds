@@ -25,7 +25,7 @@ import { HALF, HIGH } from '../london.js';
 import { followed } from './hunt.js';
 import { OVER, among, placesOf } from './veterans.js';
 import { badgeOver } from './walk-lines.js';
-import { BEER, CROWD, HALL, PIN, SIGN } from './walks.js';
+import { BEER, CROWD, HALL, PIN, SIGN, YOU } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
 /* is all of the forest seen in this look? */
@@ -122,6 +122,8 @@ export const LEANS = 0.12;
 const NAMES = 52;
 /* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
 const ROUND = 9.45;
+/* All of the way to it from the station stays in the picture with the walk where that is seen from no more than so much further off for it */
+const WITH = 1.35;
 /* Where a train waits on a small screen, the landmarks of that ground are as tall as this, and those that are lower in life a little lower, but none takes more than
    this share of the height that is clear */
 const KNOWN = 84;
@@ -136,7 +138,7 @@ const ALL = 1.5;
 /* and on a screen lower than this it comes nearer to them, so that they are no smaller there */
 const LOW = 640;
 
-export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, veterans = [], hunt = () => null, arrived, calm = () => false }) {
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, way = () => null, lead = () => 1, veterans = [], hunt = () => null, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall the tagged tree is from near: the trees round it are larger until its town's own have come */
   let ends = false;
@@ -229,8 +231,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
 
   /* A walk with its pins and its badge, which keep their size on the screen: how much of the land they take is known once it is
      known how far off it is seen from */
-  function round(o, yaw, pitch, share) {
-    const { runs, pins, start, hall } = o;
+  function round(o, from, yaw, pitch, share) {
+    const { pins, start, hall } = o;
+    const runs = [...o.runs, ...(from?.runs || [])];
     const { w, h } = size();
     const { left = 0, right = 0, top = 0, bottom = 0 } = room() || {};
     const px = pixel();
@@ -254,10 +257,18 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
         ...pins.flatMap(({ at, pub }) => mark(at, pin + names, [0, pub ? -beer / 2 : 0], pin + (pub ? beer : 0) + crowd)),
         ...(start ? mark(start, SIGN, over) : []),
         ...(hall ? painted(yaw, pitch, v.dist * px)(start, tall) : []),
+        ...(from ? mark(from.runs[0][0], YOU[0], [0, -YOU[1] / 2], YOU[1]) : []),
       ], yaw, pitch, share);
       v.dist = Math.max(v.dist, least);
     }
     return v;
+  }
+  /* The walk, with all of the way to it from the station where that costs little, and first only that way (`leads`) */
+  function reached(o, from, ...how) {
+    const by = round(o, null, ...how);
+    if (!from) return by;
+    const both = round(o, from, ...how);
+    return { ...(both.dist <= by.dist * WITH ? both : by), leads: round({ ...o, runs: [], pins: o.pins.slice(0, 1) }, from, ...how) };
   }
 
   /* A landmark is seen from where its foot is in the middle of the foot of the clear part, and is nearly as tall there (`tall`, in map units) as that is high.
@@ -314,7 +325,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   }
 
   /* one stop's view, `k` of the way through it. `ride` is told of the train to follow */
-  function view(o, k, insets, ride) {
+  function view(o, k, insets, ride, settles = true) {
     const eye = (x, z, more) => ({ x, z, dist: o.dist, yaw: o.yaw ?? YAW, pitch: o.pitch, free: 1, stand: o.train ? 1 : 0, ...more });
     if (o.train) {
       const { r, all } = line(o.train[0]);
@@ -376,10 +387,12 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const key = JSON.stringify([o, insets, w, h]);
     if (!framings.has(key)) {
       if (framings.size > 60) framings.clear();
-      const found = within(insets, () => ('app' in o ? () => (o.app ? lowered(whole(o.app)) : whole('')) : walked ? round.bind(null, walked) : marks.length ? halt.bind(null, o, marks) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
+      const found = within(insets, () => ('app' in o ? () => (o.app ? lowered(whole(o.app)) : whole('')) : walked ? reached.bind(null, walked, way(o.walk)) : marks.length ? halt.bind(null, o, marks) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
       framings.set(key, { ...found, stand: o.train ? 1 : 0 });
     }
-    return framings.get(key);
+    const found = framings.get(key);
+    /* the camera has the way to a walk in view first, and names are laid where they are to be read, at the walk itself (`settles`) */
+    return found.leads && !settles ? between({ ...found.leads, stand: found.stand }, found, lead(o.walk)) : found;
   }
 
   /* From one veteran tree to the next: the one that is come to has its middle in the middle of what is clear */
@@ -454,8 +467,8 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   function aim(to, [a, b, t]) {
     let first = null;
     let second = null;
-    const u = view(...a, (r) => (first = r));
-    const v = t > 0 ? view(...b, (r) => (second = r)) : u;
+    const u = view(...a, (r) => (first = r), false);
+    const v = t > 0 ? view(...b, (r) => (second = r), false) : u;
     const { rail, stand, near, ...way } = between(u, v, t);
     Object.assign(to, way);
     /* it is still past the edge of the land as the camera comes to it */

@@ -334,9 +334,12 @@
       const nth = back ? piece("p", "nth", "And round again") : piece("p", "nth", piece("b", "", String(at + 1)), `Stop ${at + 1} of ${names.length}`);
       return piece("div", pub ? "walk-stop pub" : "walk-stop", nth, piece("strong", "", $(".stop-name", li).textContent), piece("p", "", tells), stampOf(back ? 2 : 1));
     });
+    /* and before them how the reader comes to it from the station, while the map draws that. A walk from a station has none */
+    const [takes, far] = $$(".walk-from > *", way).map((el) => el.textContent);
+    const there = takes && piece("div", "walk-stop there", piece("p", "nth", "The way there"), piece("strong", "", takes), piece("p", "", `${far}, and the app shows you the way.`));
     const line = piece("div", "walk-line", ...dots);
     line.style.setProperty("--marks", marks.length);
-    const now = piece("div", "walk-now", line, piece("div", "walk-box", ...cards));
+    const now = piece("div", "walk-now", line, piece("div", "walk-box", ...(there ? [there] : []), ...cards));
     now.setAttribute("aria-hidden", "true");
     $(".walk-list", way).before(now);
     const to = (far) => line.style.setProperty("--far", far / (marks.length - 1));
@@ -344,14 +347,15 @@
       way,
       to,
       first: cards[0],
-      /* mark `n` is on. None is yet as the walk sets out, and the box has its first stop from then on. A tree has a box only where it `opens` */
+      /* mark `n` is on. None is yet as the walk sets out, and the box has the way there or else its first stop from then on. A tree has a box only where it `opens` */
       on(n, opens = false) {
         dots.forEach((dot, i) => {
           dot.classList.toggle("been", i <= n);
           dot.classList.toggle("here", i === n);
         });
+        if (there) there.classList.toggle("here", n < 0);
         if (marks[n]?.tree === undefined || opens) cards.forEach((card, i) => {
-          card.classList.toggle("here", i === Math.max(0, n));
+          card.classList.toggle("here", i === (there ? n : Math.max(0, n)));
           card.classList.toggle("is-stamped", i === n);
         });
         to(Math.max(0, n));
