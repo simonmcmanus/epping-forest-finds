@@ -8,17 +8,21 @@ import PAINTED from 'places-map:pictures';
 import { YAW } from './constants.js';
 import { distLine, inPoly, xy } from './util.js';
 
-/* how tall one is with all of the forest in view, smaller than the churches (10.4) and pubs (7) that are seen from there */
-const TALL = { pub: 5.6, church: 8 };
+/* how tall one is with all of the forest in view, a little under the churches of note (10.4) that are seen from there */
+const TALL = { pub: 7.6, church: 10 };
 /* how much of that it is drawn with its town in view (`landmark`, stature.js, and TOWN_POP, map.js) */
 const RAISED = 0.34 * 1.12;
-/* how far from its real place one may stand, in map units (about 111 m), and how much of one may be behind or before another */
-const FAR = 6;
-const OVER = 0.12;
+/* how much of one may be behind or before another: little, or they are lost among each other */
+const OVER = 0.19;
+/* how far from its real place one is looked for, in map units (about 111 m), and then how far where there is no room so near: closer
+   to the railway and the edge of the land (`room`, of what is otherwise kept clear of them) rather than left out */
+const TRIES = [[2, 1], [3, 0.3], [6, 0.3]];
 /* each a little smaller where there is no room at its size */
-const SMALLER = [1, 0.86, 0.74, 0.6];
+const SMALLER = [1, 0.92, 0.84];
 /* how much of a railway and its trains is kept clear of, as they are with a town in view (stature.js) */
 const RAIL = 0.45;
+/* and how much of it and a landmark of note may be: less still */
+const NOTE = 0.15;
 
 export function spread(W) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
@@ -30,11 +34,12 @@ export function spread(W) {
   };
   const area = (a) => (a[2] - a[0]) * (a[3] - a[1]);
   const over = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.min(area(a), area(b));
-  const taken = W.marks.map((m) => {
+  const notable = W.marks.map((m) => {
     const high = m.H * RAISED * (m.small ?? 1);
     const [w, h] = PAINTED[m.id];
     return box(m.p, high, (high * w) / h);
   });
+  const taken = [];
   const wet = (p) => W.water.some((r) => inPoly(...p, r));
   return Object.fromEntries(
     STOOD.map((m) => {
@@ -45,20 +50,21 @@ export function spread(W) {
       const full = TALL[m.k] / Math.sqrt(Math.max(1, w / h));
       const rails = lines(W, real);
       let best = null;
-      for (const size of SMALLER) {
+      for (const [far, room, size] of TRIES.flatMap((q) => SMALLER.map((size) => [...q, size]))) {
         const high = full * size * RAISED;
         const wide = (high * w) / h;
-        for (let ring = 0; ring <= FAR / 0.25 && !(best && best.cost <= ring * 0.25); ring++)
+        for (let ring = 0; ring <= far / 0.25 && !(best && best.cost <= ring * 0.25); ring++)
           for (let i = 0; i < (ring ? 32 : 1); i++) {
             const turn = (i / 32) * 2 * Math.PI;
             const at = [real[0] + Math.cos(turn) * ring * 0.25, real[1] + Math.sin(turn) * ring * 0.25];
-            if (W.townOf(at)?.slug !== m.t || distLine(...at, town.poly, true) < 0.3 + wide / 3) continue;
+            if (W.townOf(at)?.slug !== m.t || distLine(...at, town.poly, true) < room * (0.2 + wide / 6)) continue;
             if ([-0.5, 0, 0.5].some((k) => wet([at[0] + co * wide * k, at[1] - si * wide * k])) || W.onGreen(...at, 0.2)) continue;
-            if (rails.some((line) => free(line, at, [co, -si], wide / 2, RAIL, RAIL) < 0)) continue;
+            if (rails.some((line) => free(line, at, [co, -si], wide * room / 2, RAIL * room, RAIL * room) < 0)) continue;
             const mine = box(at, high, wide);
+            if (notable.some((other) => over(mine, other) > NOTE)) continue;
             const most = Math.max(0, ...taken.map((other) => over(mine, other)));
             if (most > OVER) continue;
-            const cost = ring * 0.25 + most * 4;
+            const cost = ring * 0.25 + most;
             if (!best || cost < best.cost) best = { cost, at, size, mine };
           }
         if (best) break;
