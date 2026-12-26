@@ -793,6 +793,7 @@ function bindSettingsHandlers() {
   if (map3dToggle) {
     map3dToggle.addEventListener("change", () => {
       setMap3dPreference(map3dToggle.checked);
+      if (!map3dToggle.checked) forgetKeptPlacesEngine().catch(() => {});
       // The iPhone motion row only makes sense while 3D view is on.
       const motionRow = document.getElementById("settingsMotionRow");
       if (motionRow) motionRow.hidden = !map3dToggle.checked;

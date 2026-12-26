@@ -1305,7 +1305,7 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--cta);
+  background: var(--tree);
   transform: scaleX(var(--share, 0));
   transform-origin: 0 50%;
   transition: transform var(--motion-screen) var(--ease-out);

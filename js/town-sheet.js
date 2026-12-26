@@ -22,7 +22,9 @@ function townSheetLineHtml(context) {
   return townSheetLineMarkup(context.town, escapeHtml);
 }
 function townSheetTitleHtml(context) {
-  return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
+  // The Nearby tab's heading is "Places in <town>" to a screen reader, as its served page says it.
+  const before = townPageTab() === "nearby" ? '<span class="sr-only">Places in </span>' : "";
+  return `${before}<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }
 
 // --- Choosing a town (a map view with a slim bar, not a dialog) -----------------------------------------------------

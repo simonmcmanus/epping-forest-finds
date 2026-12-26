@@ -5291,6 +5291,8 @@ body.nearby-missing-open { overflow: hidden; }
 /* The back chip is a thin row above the title, right-aligned over the title column; the badge spans both rows, so the header
    is no taller than the badge plus padding. */
 .panel-header:has(> .town-crumb) { grid-template-rows: auto auto; row-gap: 0; }
+/* A generated page's pill, for as long as its title has not been measured (scripts/generate-find-pages.js). */
+.crumb-unmeasured .panel-header > .town-crumb { visibility: hidden; }
 .panel-header > .town-crumb { grid-column: 2 / -1; grid-row: 1; align-self: end; margin: 0 0 var(--space-1); }
 .panel-header:has(> .town-crumb) > .inspector-title-emoji { grid-row: 1 / span 2; }
 .panel-header:has(> .town-crumb) > .inspector-title-copy { grid-column: 2 / -1; grid-row: 2; }

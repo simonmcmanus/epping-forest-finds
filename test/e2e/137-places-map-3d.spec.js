@@ -4,7 +4,7 @@
 // Chromium draws in software, which gets the 2D map, so these set window.__placesMap3dForce. The journeys use a stand-in
 // engine (what the app shows and asks of it); the snapshots use the real one.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw } = require("./helpers");
 
 const ENGINE = /\/js\/places-map-3d\.js/;
 
@@ -5913,6 +5913,147 @@ test.describe("When something does not come or comes late", () => {
   }
 });
 
+test.describe("The sheet of /places/ as the app takes over the page that was served", () => {
+  test.skip(({ isMobile }) => !isMobile, "only a phone's sheet is put down; a desktop's panel is always open");
+
+  // The served page with the app's scripts held back: what a reader has in front of them on a slow signal.
+  async function served(page, { motion = true, touched = false } = {}) {
+    let arrive;
+    const held = new Promise((done) => { arrive = done; });
+    await page.route(/\/js\/shared\.js/, async (route) => { await held; await route.continue(); });
+    await page.route(ENGINE, () => {});
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    if (motion) await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => { window.__placesMap3dForce = true; });
+    // Every look that the test takes at the page counts as a touch to the browser, so only a test that means one is let see it.
+    if (!touched) await page.addInitScript(() => Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false } }));
+    await page.goto("/places/", { waitUntil: "commit" });
+    await expect(page.locator("#inspectorBody .towns-index")).toBeVisible();
+    // Where the sheet's top is in every frame from here on.
+    await page.evaluate(() => {
+      window.__tops = [];
+      const each = () => { window.__tops.push(Math.round(document.getElementById("inspector").getBoundingClientRect().top)); requestAnimationFrame(each); };
+      each();
+    });
+    const take = async () => {
+      arrive();
+      await page.waitForFunction(() => typeof routerBooting !== "undefined" && routerBooting === false && state.dataLoaded);
+      await waitForUiToSettle(page);
+      return page.evaluate(() => window.__tops);
+    };
+    return { take };
+  }
+  const list = (page) => page.evaluate(() => {
+    const scroller = document.querySelector("#inspector .inspector-scroll");
+    return { down: document.getElementById("inspector").classList.contains("minimized"), scrolled: Math.round(scroller.scrollTop), top: Math.round(document.getElementById("inspector").getBoundingClientRect().top) };
+  });
+  // Heights on the way: neither where it began nor where it ended.
+  const between = (tops) => new Set(tops.filter((top) => top > tops[0] + 4 && top < tops.at(-1) - 4)).size;
+
+  test("a list that the reader has scrolled stays where it was", async ({ page }) => {
+    const { take } = await served(page);
+    await page.evaluate(() => { document.querySelector("#inspector .inspector-scroll").scrollTop = 120; });
+    const before = await list(page);
+    expect(before.scrolled).toBeGreaterThan(50);
+    await take();
+    expect(await list(page)).toEqual(before);
+    // It is theirs to put down.
+    await page.locator("#inspectorDragHandle").focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#inspector")).toBeVisible();
+  });
+
+  test("a list that the reader has tapped stays up", async ({ page }) => {
+    const { take } = await served(page, { touched: true });
+    await page.locator("#townsIndexHeading").click();
+    await take();
+    expect((await list(page)).down).toBe(false);
+  });
+
+  test("left alone it goes down to its line in one glide", async ({ page }) => {
+    const { take } = await served(page);
+    const tops = await take();
+    expect((await list(page)).down).toBe(true);
+    expect(between(tops), tops.join()).toBeGreaterThan(2);
+    // Never back up on the way.
+    expect(tops.every((top, i) => !i || top >= tops[i - 1] - 1), tops.join()).toBe(true);
+  });
+
+  test("with reduced motion it is down at once", async ({ page }) => {
+    const { take } = await served(page, { motion: false });
+    const tops = await take();
+    expect((await list(page)).down).toBe(true);
+    expect(between(tops), tops.join()).toBe(0);
+  });
+});
+
+test.describe("The back pill of a served town page", () => {
+  test("is not shown before the title beside it has been measured, and is there after", async ({ page }) => {
+    // A script straight after the pill stands for a paint between the pill and the title.
+    await page.route(/\/places\/loughton\/$/, async (route) => {
+      const response = await route.fetch();
+      const probe = `<script>window.__pillBeforeTitle = [getComputedStyle(document.querySelector(".town-crumb")).visibility, Boolean(document.getElementById("inspectorTitle"))];</script>`;
+      await route.fulfill({ response, body: (await response.text()).replace('<span aria-hidden="true">‹ Epping Forest</span></a></div>', (pill) => pill + probe) });
+    });
+    await page.route(/\/js\/shared\.js/, () => {});
+    await page.goto("/places/loughton/", { waitUntil: "commit" });
+    await expect.poll(() => page.evaluate(() => window.__pillBeforeTitle)).toEqual(["hidden", false]);
+    await expect(page.locator(".panel-header .town-crumb-link")).toBeVisible();
+  });
+});
+
+test.describe("The 3D map's files and the offline worker", () => {
+  test.use({ serviceWorkers: "allow" });
+  const kept = (page) => page.evaluate(async () => {
+    const found = [];
+    for (const name of await caches.keys()) for (const { url } of await (await caches.open(name)).keys()) found.push(new URL(url).pathname);
+    return found;
+  });
+
+  test("a first visit that begins at /places/ keeps them for a return with no signal, and 3D view off lets the engine go @desktop", async ({ page }) => {
+    await page.addInitScript(() => { window.__ENABLE_LOCAL_SERVICE_WORKER__ = true; });
+    await open(page, "/places/", { engine: "real" });
+    await expect.poll(async () => {
+      const files = await kept(page);
+      return ["/js/places-map-3d.js", "/data/places-map/trees.webp", "/data/places-map/cows.webp"].filter((file) => !files.includes(file));
+    }, { timeout: 30_000 }).toEqual([]);
+    expect((await kept(page)).some((file) => file.startsWith("/data/places-map/still/"))).toBe(true);
+    await page.goto("/settings");
+    await page.locator("#settingsMap3dToggle").uncheck({ force: true });
+    await expect.poll(async () => (await kept(page)).includes("/js/places-map-3d.js")).toBe(false);
+  });
+});
+
+test.describe("The heading of a town's Nearby page", () => {
+  test("says Places in the town, to a screen reader, before and after the app has the page, and the town's name alone on its own page", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/");
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(page.locator("#inspectorTitle button")).toBeVisible();
+    await expect(heading).toHaveAccessibleName("Places in Loughton");
+    await page.locator('#inspectorBody .town-tabs a', { hasText: "About" }).click();
+    await expect(heading).toHaveAccessibleName("Loughton");
+  });
+});
+
+test.describe("The progress line of the waiting pill", () => {
+  for (const theme of ["light", "dark"]) {
+    test(`stands out from its track, ${theme} @desktop`, async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+      await page.route(ENGINE, () => {});
+      await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+      const bar = page.locator(".map-wait-pill.is-there .map-wait-bar");
+      await expect(bar).toBeVisible();
+      const ratio = await bar.evaluate((el) => {
+        const light = (colour) => colour.match(/[\d.]+/g).slice(0, 3).map((part) => part / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0);
+        const [a, b] = [light(getComputedStyle(el, "::before").backgroundColor), light(getComputedStyle(el).backgroundColor)].sort((x, y) => y - x);
+        return (a + 0.05) / (b + 0.05);
+      });
+      expect(ratio).toBeGreaterThanOrEqual(3);
+    });
+  }
+});
+
 test.describe("The arrow towards a reader outside a raised town", () => {
   test.use({ deviceScaleFactor: 1 });
 
@@ -6036,3 +6177,59 @@ test.describe("Small repairs to the 3D Places map", () => {
     expect(await page.evaluate(() => window.__said)).toBe(1);
   });
 });
+
+for (const theme of ["light", "dark"]) {
+  test.describe(`The 3D Places map, screens on the way and over it, ${theme}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+    });
+    const suffix = theme === "dark" ? "-dark" : "";
+    const noStrip = (page) => page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+    async function openStill(page, path) {
+      await openReal(page, path, { drawn: true });
+      await noStrip(page);
+      let before = -1;
+      await expect.poll(async () => { const was = before; before = await page.evaluate(() => placesMap3d.map.state.frames); return before === was; }, { intervals: [500] }).toBe(true);
+    }
+
+    test(`snapshot: a town's still picture while its 3D town is on the way, ${theme}`, async ({ page }) => {
+      await page.route(ENGINE, () => {});
+      await open(page, "/places/loughton/", { engine: "real", until: "domcontentloaded" });
+      await noStrip(page);
+      await expect.poll(() => page.locator(".places-map-still img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+      await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton", { timeout: 15000 });
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-town-waiting${suffix}.png`);
+    });
+
+    test(`snapshot: Places when the 3D map does not come, ${theme}`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "only a phone's Places has its own sheet; a desktop's is the usual towns map and panel");
+      await open(page, "/places/", { engine: "broken" });
+      await noStrip(page);
+      await page.waitForFunction(() => placesMap3d.failed && !document.querySelector(".places-map-still"));
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`places-3d-none${suffix}.png`);
+    });
+
+    test(`snapshot: a town pointed at on the 3D forest, ${theme}`, async ({ page, isMobile }) => {
+      test.skip(isMobile, "nothing can be pointed at with a finger");
+      await openStill(page, "/places/");
+      const at = (await spotsOf(page))["lopping-hall"].at;
+      await page.mouse.move(at[0], at[1] - 8);
+      await page.waitForFunction(() => placesMap3d.map.state.names.some(({ slug, shown }) => slug === "loughton" && shown > 0.99) && !placesMap3d.map.state.moving);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-forest-pointed${suffix}.png`);
+    });
+
+    test.describe("with the reader in the town", () => {
+      test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
+      test(`snapshot: "You" among a town's pins, ${theme}`, async ({ page }) => {
+        await openStill(page, "/places/loughton/pubs/");
+        await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.state.you) && placesMap3d.painted.length > 0), { timeout: 15000 }).toBe(true);
+        await waitForUiToSettle(page);
+        await expect(page).toHaveScreenshot(`places-3d-town-you${suffix}.png`);
+      });
+    });
+  });
+}

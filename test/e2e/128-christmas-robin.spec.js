@@ -2,7 +2,7 @@
 // The Christmas robin: between 24 December and 5 January a robin lands on the Nearby panel while snow falls once.
 // The app leaves it out under browser automation (the rest of the suite runs on real dates), so these specs opt in.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { mockCowApi, settleMapIconsAndDraw, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
 
 const IN_SEASON = new Date("2026-12-28T12:00:00Z");
 const OUT_OF_SEASON = new Date("2027-01-06T12:00:00Z");
@@ -783,10 +783,18 @@ test.describe("Places with its panel down to one line", () => {
   test.skip(({ isMobile }) => !isMobile, "only a phone's Places has the line; a desktop's panel is always open");
 
   // The map itself never arrives, unless a test wants the real one: the line and the robin do not wait for it.
-  async function openPlaces(page, { map = false, ...options } = {}) {
-    await page.addInitScript(() => { window.__placesMap3dForce = true; });
-    if (!map) await page.route(/\/js\/places-map-3d\.js/, () => {});
-    await open(page, { path: "/places/", ...options });
+  // Its script is asked for while the page is read, so a page without it never finishes loading: `load` is not waited for.
+  async function openPlaces(page, { map = false, lost = false, date = IN_SEASON, timers = false } = {}) {
+    if (timers) await page.clock.install({ time: date });
+    else await page.clock.setFixedTime(date);
+    await page.addInitScript(() => { window.__ffChristmasRobinOn = true; window.__placesMap3dForce = true; });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    if (!map) await page.route(/\/js\/places-map-3d\.js/, (route) => { if (lost) route.abort(); });
+    await page.goto("/places/", { waitUntil: map ? "load" : "domcontentloaded" });
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
+    // The first-visit cards float over the map; these are about the line and the robin.
+    await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
     await expect(page.getByRole("button", { name: "Show the list of places" })).toBeVisible();
   }
   const settledLine = async (page) => { await waitForUiToSettle(page); await expectPerched(page); };
@@ -884,7 +892,8 @@ test.describe("Places with its panel down to one line", () => {
     test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
     test("he flies in to the line, and later pecks its title", async ({ page }) => {
-      await openPlaces(page, { timers: true });
+      // The map is given up on here: while it is only late, the words that say so come up where he perches, and he makes way.
+      await openPlaces(page, { lost: true, timers: true });
       await expect.poll(() => page.evaluate(() => sessionStorage.getItem("ff-christmas-robin-seen"))).toBe("1");
       await expect(robin(page)).not.toHaveClass(/is-arriving/, { timeout: 15_000 });
       await settledLine(page);
@@ -897,6 +906,8 @@ test.describe("Places with its panel down to one line", () => {
 
   test("snapshot: Places down to one line with the Christmas robin", async ({ page }) => {
     await openPlaces(page);
+    await expect.poll(() => page.locator(".places-map-still img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing the forest");
     await settledLine(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("places-line-christmas-robin.png", { fullPage: false });

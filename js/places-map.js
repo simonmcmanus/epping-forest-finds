@@ -1570,9 +1570,17 @@ function placesMapSetSheet({ minimized, height }) {
   setInspectorHeightPercent(height);
   setInspectorMinimized(minimized, { reframe: false });
 }
+// The served list of towns has been scrolled, touched or given the keyboard before the app took the page over.
+function placesMapListInHand() {
+  const scroller = els.inspector.querySelector(".inspector-scroll");
+  const list = scroller?.querySelector(".towns-index");
+  return Boolean(list) && (scroller.scrollTop > 0 || Boolean(navigator.userActivation?.hasBeenActive) || list.contains(document.activeElement));
+}
 function placesMapOpenSheet() {
   const s = placesMap3d;
   if (s.before || !placesMapFullScreen()) return;
+  // Not from under a reader who already has the list of the page that was served: that one is theirs to put down.
+  if (routerBooting && placesMapListInHand()) s.sheet = { minimized: false, height: null };
   s.before = placesMapSheetNow();
   els.inspector.classList.add("places-sheet");
   placesMapSetSheet(s.sheet || { minimized: true, height: null });
