@@ -280,6 +280,10 @@ REPORT_CSS = """
   .card p{margin:6px 0; color:var(--ink-soft); font-size:0.94rem;}
   .card .addr{font-family:ui-monospace, monospace; font-size:0.82rem; color:var(--muted);}
   .card .src{font-size:0.82rem; margin-top:8px;}
+  /* One line's planned closures, listed in date order on a single card. */
+  .card .closures{list-style:none; margin:6px 0; padding:0;}
+  .card .closures li{padding:8px 0; color:var(--ink-soft); font-size:0.94rem; overflow-wrap:anywhere;}
+  .card .closures li + li{border-top:1px solid var(--line);}
   .card .flag{
     margin-top:10px;
     padding:8px 10px;

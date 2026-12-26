@@ -15,6 +15,7 @@ Pure functions, no network, no file access. See scripts/test_place_matching.py.
 """
 import math
 import re
+import unicodedata
 
 # Two records this far apart at most, with the same name, are the same
 # business. Roughly a high-street block: forgiving about which side of the
@@ -26,13 +27,20 @@ NAME_MATCH_RADIUS_M = 250
 # writes "The Bell"; neither is wrong and they are the same pub.
 NOISE_WORDS = {
     "the", "ltd", "limited", "plc", "uk", "co", "company",
-    "restaurant", "cafe", "café", "coffee", "shop", "store",
+    "restaurant", "cafe", "coffee", "shop", "store",
     "public", "house", "bar", "inn", "tavern", "takeaway",
 }
 
 
+def fold_accents(text):
+    """"Caffè" and "Caffe" are one word typed two ways. NFKD splits a letter
+    from its accent, and the accent is then dropped."""
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
 def normalize_name(name):
-    return re.sub(r"\s+", " ", (name or "").strip().lower())
+    return re.sub(r"\s+", " ", fold_accents(name).strip().lower())
 
 
 def name_key(name):

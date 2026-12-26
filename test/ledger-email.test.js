@@ -734,3 +734,33 @@ test("the email heading is the edition's date alone, not the publication name re
   const body = require("../scripts/ledger-email-body.js");
   assert.equal(body.parseEdition(page).heading, "Saturday, 19 December 2026");
 });
+
+test("a grouped closures card emails every closure's first sentence with its date", () => {
+  const items = [
+    "Christmas Day, 25 December, no service on any line. Services resume on Boxing Day.",
+    "Sunday 3 January, no service between A and B. Replacement buses operate.",
+    "Central line: planned engineering works. Dates: 9 Jan 2027.",
+    "Reduced service on Sundays. Use buses. Dates: 16 Jan 2027.",
+  ].map((t) => `<li>${t}</li>`).join("");
+  const html = require("../scripts/ledger-email-body.js").buildEmailBody(mini(`<ul class="closures">${items}</ul>`), ctx);
+  const out = textOf(html);
+  for (const expected of [
+    "Christmas Day, 25 December, no service on any line.",
+    "Sunday 3 January, no service between A and B.",
+    "Central line: planned engineering works. Dates: 9 Jan 2027.",
+    "Reduced service on Sundays. Dates: 16 Jan 2027.",
+  ]) assert.ok(out.includes(expected), expected);
+  assert.ok(!out.includes("Services resume"), "only each closure's lead is sent");
+  assert.ok(!out.includes("Replacement buses"));
+});
+
+test("every emailed closure carries a date, even when its first sentence names none", () => {
+  const items = [
+    "No service between A and B. Buses replace trains. This is on Sunday 3 January. Check before travelling.",
+    "Step-free access is unavailable. Dates: 9 Jan 2027. Check before travelling.",
+  ].map((t) => `<li>${t}</li>`).join("");
+  const out = textOf(require("../scripts/ledger-email-body.js").buildEmailBody(mini(`<ul class="closures">${items}</ul>`), ctx));
+  assert.ok(out.includes("No service between A and B. Buses replace trains. This is on Sunday 3 January."), out);
+  assert.ok(out.includes("Step-free access is unavailable. Dates: 9 Jan 2027."), out);
+  assert.ok(!out.includes("Check before travelling"), "nothing past the date is sent");
+});

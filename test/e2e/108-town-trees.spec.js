@@ -6,7 +6,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectPictureClearOfText } = require("./helpers");
 
 const HERE = { latitude: 51.632, longitude: 0.0095, accuracy: 10 };
 test.use({ geolocation: HERE, permissions: ["geolocation"] });
@@ -250,3 +250,17 @@ test("a visitor outside the six towns downloads no town tree cells in the backgr
   expect(await page.evaluate(() => townTreePrefetch.started)).toBe(false);
   expect(asked.filter((file) => file !== "index.json")).toEqual([]);
 });
+
+for (const fontSize of [16, 32]) {
+  test(`on a 320px-wide phone with ${fontSize}px text, a town tree's picture covers none of its age and girth words`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await serveTownTrees(page);
+    await open(page, "/nearby#towntree=lat5163_lon0~gla:1");
+    await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, fontSize);
+    const card = page.locator("#inspectorBody .tree-measurement-story");
+    await expect(card.locator("dt").last()).toHaveText("Girth (estimate)");
+    await expect(card.locator(".tree-history img")).toHaveCount(1);
+    await waitForUiToSettle(page);
+    await expectPictureClearOfText(card);
+  });
+}

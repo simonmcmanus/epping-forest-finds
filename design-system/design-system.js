@@ -137,6 +137,7 @@
   }
 
   function tokenGroup(name) {
+    if (/^--you-blue/.test(name)) return "Reader";
     if (/status|^--ok-|warn|surface-warning|reported-amber|tint-ok|amber-line|moved-line|error-ink|recover-ink/.test(name)) return "Status";
     if (/^--walk-(map|route|crease)/.test(name)) return "Walk map";
     if (/^--tile-/.test(name) || /verified-green/.test(name)) return "Tile";
@@ -148,7 +149,7 @@
   function colours() {
     const names = rootTokenNames().filter((n) => !/-rgb$/.test(n));
     const values = readTokens(names);
-    const groups = new Map(["Surface", "Ink and lines", "Accent", "Status", "Tile", "Walk map"].map((g) => [g, []]));
+    const groups = new Map(["Surface", "Ink and lines", "Accent", "Status", "Tile", "Walk map", "Reader"].map((g) => [g, []]));
     for (const name of names) {
       if (!COLOUR_VALUE.test(values.light[name]) && !COLOUR_VALUE.test(values.dark[name])) continue;
       groups.get(tokenGroup(name)).push(name);
@@ -405,9 +406,9 @@
   function mapWait() {
     demo("map-wait", {
       title: "Part of the way there",
-      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div></div>`,
-      classes: [".map-wait-pill", ".map-wait-bar"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
-      note: "The line is --tree on --surface-tint.",
+      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div><div class="map-wait-pill bus-note is-there">Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.</div></div>`,
+      classes: [".map-wait-pill", ".map-wait-bar", ".map-wait-pill.bus-note"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
+      note: "The line is --tree on --surface-tint. .bus-note is the same pill, without the line, while a bus on the 3D map is picked.",
     });
   }
 
@@ -480,13 +481,14 @@
   function visitStamp() {
     const replay = '<button type="button" class="button button-ghost button-small" data-ds-replay>Replay the arrival</button>';
     demo("visit-stamp", {
-      title: "Once, 20 times, 100 times, and the arrival",
+      title: "Once, 20 times, 100 times, with the coin line, and the arrival",
       html: `<div class="visit-stamp-slot">${visitStampHtml(1, 0)}</div><div class="visit-stamp-slot">${visitStampHtml(20, Date.UTC(2026, 2, 14))}</div>`
         + `<div class="visit-stamp-slot">${visitStampHtml(100, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot">${visitStampHtml(1, Date.UTC(2026, 2, 14), { extraHtml: `<span class="visit-stamp-note visit-stamp-earn">Verify this to earn ${pointsCurrencyEarnHtml(2, { prefix: false })}</span>` })}</div>`
         + `<div class="visit-stamp-slot" data-ds-arrival>${visitStampHtml(21, Date.UTC(2026, 2, 14), { from: 20, arrival: true })}</div>${replay}`,
-      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".is-arriving"],
+      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".visit-stamp-earn", ".is-arriving"],
       source: "js/visit-log.js visitStampHtml(), visitStampText(), visitWelcomeText()",
-      note: "The count of times this phone has been at or close to a place. Ink (<code>--visit-stamp-ink</code>, <code>--accent</code> at the chosen mix) and the panel heading font only; it is never a coin or a reward. Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud of the stamp's row, the count rolls up, a welcome line fades in), with one light haptic (none under reduced motion). The visible welcome is <code>aria-hidden</code>; the place screen has one persistent <code>role=status</code> region that announces it. Reduced motion shows the final state at once. When the same fix is also the arrival, <code>.is-following</code> and <code>--visit-delay</code> hold the sequence back while the map pin hops (js/arrival.js). The ring is an ink impression: <code>--visit-stamp-noise</code> (a fixed-seed data-URI mask on <code>.visit-stamp-ring::before</code>) gives it an uneven stroke, a rough edge and a few ink dropouts (the same on every render, coverage only, the one ink colour; under forced colours the mask is dropped for a plain ring); the label and count stay clean. The stamp is decorative; the copy beside it carries a text equivalent.",
+      note: "The count of times this phone has been at or close to a place. Ink (<code>--visit-stamp-ink</code>, <code>--accent</code> at the chosen mix) and the panel heading font only; the stamp itself is never a coin or a reward. A veteran tree whose verify still pays has one <code>.visit-stamp-earn</code> line under the bold line (js/community.js). Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud of the stamp's row, the count rolls up, a welcome line fades in), with one light haptic (under reduced motion too, at once). The visible welcome is <code>aria-hidden</code>; the place screen has one persistent <code>role=status</code> region that announces it. Reduced motion shows the final state at once. When the same fix is also the arrival, the sequence starts at once, while the map pin hops (js/arrival.js). The ring is an ink impression: <code>--visit-stamp-noise</code> (a fixed-seed data-URI mask on <code>.visit-stamp-ring::before</code>) gives it an uneven stroke, a rough edge and a few ink dropouts (the same on every render, coverage only, the one ink colour; under forced colours the mask is dropped for a plain ring); the label and count stay clean. The stamp is decorative; the copy beside it carries a text equivalent.",
     });
     const arrival = document.querySelector("[data-ds-arrival]");
     const again = document.querySelector("[data-ds-replay]");
@@ -909,9 +911,9 @@
     });
     demo("monarch", {
       title: "Place era badge",
-      html: frame(`<div class="tree-history place-era"><p>From 1933, in George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div>`),
-      classes: [".tree-history", ".place-era", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
-      note: "On a place card whose connection to a year is sourced, in the tree history card's badge. Before 1066 the badge gives way to the history scroll at the same size.",
+      html: frame(`<div class="tree-measurement-story place-era"><div class="tree-measurements"><dl><div class="row"><dt>From</dt><dd>1933</dd></div></dl></div><div class="tree-history"><p>In George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div></div>`),
+      classes: [".tree-measurement-story", ".place-era", ".tree-history", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
+      note: "On a place card whose connection to a year is sourced: the tree story card with one From row. Before 1066 the badge gives way to the history scroll at the same size.",
     });
   }
 

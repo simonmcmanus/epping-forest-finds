@@ -1532,6 +1532,8 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     state.headingUpScaleFitBeta = null;
     startCompassSmoothing();
   }
+  // The places Siri hears by name follow the reader.
+  if (typeof nativeIndexMoved === "function") nativeIndexMoved(latitude, longitude);
   refreshWalkReachZone();
   const point = state.userLocation.point;
   state.userInMapArea = pointOnMap(point);
@@ -1672,7 +1674,10 @@ function locateUser({ initial, preserveSelection = false }) {
 
       if (isOverviewScreenActive()) selectOverview();
       else if (shouldPreserveSelection) updateSelectedDetailFields();
-      if (recentred) {
+      // While a town is being chosen the sheet and the forest stay as they are; only the towns' own frame is refitted.
+      if (state.townChoosing) {
+        ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+      } else if (recentred) {
         // The flip has just recentred the camera on the place: a second fit would fight that move.
         if (!previousPoint) setInspectorMinimized(false);
       } else if (!previousPoint) {
@@ -6125,6 +6130,8 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
   const cue = cues && !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
   const rowState = typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : "";
   const located = entry.reportedHere || entry.item;
+  const visitKey = !visitLogEnabled() ? "" : entry.type === "tree" ? treeVisitKey(entry.item) : entry.type === "landmark" && !isEventCategory(entry.item) ? key : "";
+  const visited = visitKey ? visitRowText(visitCountFor(visitKey)) : "";
   return nearestTileHtml({
     tag: href ? "a" : "button",
     href,
@@ -6133,7 +6140,7 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
     iconHtml: emoji,
     name,
     nameExtraHtml: typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : "",
-    metaParts: [walkInfo, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", townTree ? `${townTreeKindMarkHtml(townTree.kind)}${escapeHtml(townTreeKindLabel(townTree.kind))}` : hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`],
+    metaParts: [walkInfo, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", townTree ? `${townTreeKindMarkHtml(townTree.kind)}${escapeHtml(townTreeKindLabel(townTree.kind))}` : hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`, visited],
     arrow: { lat: located.latitude, lon: located.longitude, hidden: isFarFromForest() },
     tailHtml: cue ? cue.html : "",
   });
@@ -7296,6 +7303,8 @@ function handleForegroundResume() {
   resumeLocationWatch();
   startNativeHeading();
   syncNativeWalkingAids();
+  // Siri's lists are checked again; only what differs from what it last took is sent.
+  if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
 
   recoverStalledCompass();
 
@@ -7999,7 +8008,8 @@ function recordVisitsForFix(coords) {
   const recorded = [];
   if (Array.isArray(state.landmarks)) recorded.push(...visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)), kind: "place" }));
   if (Array.isArray(state.trees)) recorded.push(...visitTracker.onFix(coords, state.trees, { key: treeVisitKey }));
-  if (recorded.length) refreshVisitLogLine();
+  // Every recorded visit is felt once, whatever is on screen; an open place's stamp times the tick to its landing.
+  if (recorded.length && !refreshVisitLogLine()) appHaptic("select");
 }
 
 // In the app, tree alerts keep the page running behind a locked screen. Nothing may watch, record or send where
@@ -11441,8 +11451,8 @@ function syncNativeWalkingAids() {
 }
 
 // The arrival moment (js/arrival.js): re-evaluated on every fix and selection change. Only a selected tree or
-// place, with directions on, can arrive. The distance is the one the check card judges (communityFixLatLon), so
-// "You've arrived" and "you can verify it" switch on at the same moment.
+// place, with directions on, can arrive. The distance is from the fix the check card judges (communityFixLatLon). At a
+// tree "You've arrived" and "you can verify it" switch on together; a place arrives where its visit counts (js/arrival.js).
 function arrivalMetresTo(item) {
   if (!item || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return NaN;
   const fix = typeof communityFixLatLon === "function" ? communityFixLatLon() : state.userLocation;

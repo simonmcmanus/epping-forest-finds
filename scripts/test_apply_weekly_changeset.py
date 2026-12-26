@@ -168,6 +168,18 @@ class TestApplyChangeset(unittest.TestCase):
             self.assertEqual(master["features"], [])
             self.assertEqual(len(log["skipped"]), 1)
 
+    def test_an_accent_does_not_bring_back_a_merged_manual_place(self):
+        for merged, typed in (("caffè-nero", "Caffe Nero"), ("caffe-nero", "Caffè Nero")):
+            with self.subTest(typed=typed), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "netlify.toml").write_text(f"# was manual/{merged} at 51.652,0.057\n")
+                master = make_master()
+                entry = {"name": typed, "category": "cafe", "lon": 0.057, "lat": 51.652}
+                with patch.object(awc, "ROOT", root):
+                    log = awc.apply_changeset(master, {"add": [entry]}, self.segments, self.ref_lat_rad)
+                self.assertEqual(master["features"], [])
+                self.assertIn("previously merged", log["skipped"][0]["reason"])
+
     def test_a_different_osm_branch_can_reuse_a_previously_merged_name(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -23,6 +23,26 @@ def write(directory, name, data):
     return path
 
 
+class BusinessLinksAccentTest(unittest.TestCase):
+    def test_a_name_typed_without_its_accent_links_to_the_accented_page_and_back(self):
+        links = business_links.BusinessLinks([
+            {"slug": "caffe-nero", "name": "Caff\u00e8 Nero"},
+            {"slug": "plain-italian", "name": "Plain Italian"},
+        ])
+        self.assertEqual(links.url_for("Caffe Nero"), "/find/caffe-nero/")
+        self.assertEqual(links.url_for("Pl\u00e1in Italian"), "/find/plain-italian/")
+
+    def test_two_places_differing_only_by_accent_link_only_when_the_coordinate_picks_one(self):
+        links = business_links.BusinessLinks([
+            {"slug": "station-accented", "name": "Station Caf\u00e9", "lat": 51.61, "lon": 0.0},
+            {"slug": "station-plain", "name": "Station Cafe", "lat": 51.63, "lon": 0.0},
+        ])
+        for title in ("Station Cafe", "Station Caf\u00e9"):
+            self.assertIsNone(links.url_for(title))
+            self.assertEqual(links.url_for(title, 51.61, 0.0), "/find/station-accented/")
+            self.assertEqual(links.url_for(title, 51.63, 0.0), "/find/station-plain/")
+
+
 class BusinessLinksReachTest(unittest.TestCase):
     def test_a_place_beyond_the_reach_gets_no_link_and_one_inside_does(self):
         with tempfile.TemporaryDirectory() as tmp:

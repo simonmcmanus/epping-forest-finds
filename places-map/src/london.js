@@ -1,8 +1,10 @@
 /* London, painted, small and further off than the forest, where the Central line leaves the land for it. It is eight cut-out pictures on one
    sheet, drawn flat on any 2D canvas: `skyline(base, ready).paint(g, x, y, width, …)` puts it with the middle of its foot at (x, y), so that
-   another page can use it too. After the owner's composing guide (assets/towns/landmarks/london-landmarks-composition.md): back to front,
+   another page can use it too. Pointed at or tapped, it bursts: each picture springs up and out
+   and back. It can also come out of a point of the map and go back into it, and be left out altogether. After the owner's composing guide (assets/towns/landmarks/london-landmarks-composition.md): back to front,
    St Paul's in the middle, the Shard behind, Tower Bridge and low bushes in front, each moving from its foot */
-import { STANDS } from './opening.js';
+import { MARK, STANDS } from './opening.js';
+import { clamp } from './util.js';
 
 /* where each picture is on the sheet: [left, width, height] */
 const SHEET = {
@@ -38,17 +40,30 @@ export const WIDTHS = { phone: [104, 90, 76, 64], wide: [160, 136, 112, 90, 76] 
 /* in the opening each comes up this long after the one behind it, and the first at this, in seconds of the opening */
 const FIRST = 0.8;
 const APART = 0.07;
-/* how far one rocks when it is pointed at, the front ones the most, in degrees, and for how long, in ms */
-const BOB = 2;
-const BOBS = 900;
-/* the air between it and the reader: the colour of the far country, by day and by night, and how much of it there is */
-const AIR = ['rgba(222,232,214,.24)', 'rgba(52,66,82,.56)'];
+/* the burst, in ms: each picture leaves this long after the one before it, is held out this long, and has settled this long after it is let
+   go. A new one may begin this long after the last. They are the springs of the monuments (opening.js) */
+const EACH = 30;
+const HELD = 320;
+const SETTLES = 1100;
+const BURSTS = LAYERS.length * EACH + HELD + SETTLES;
+const AGAIN = 750;
+/* out of a point, or back into it: how long one is on its way */
+const FLIES = LAYERS.length * EACH + SETTLES;
+/* how long it takes to sink away, or to come back */
+const SINKS = 350;
+/* by night it is as dim as the land's own buildings. Only its colours are multiplied: it stays solid */
+const NIGHT = 'rgb(188,192,208)';
 
-export function skyline(base, ready = () => {}) {
+export function skyline(base, ready = () => {}, screenOf = null) {
   let image = null;
   let asked = false;
-  const tinted = [];
-  let from = -BOBS;
+  let night = null;
+  let starts = [];
+  /* out of a point of the map or back into it: { at, from, back } */
+  let flight = null;
+  /* whether it is wanted, and since when */
+  let wanted = true;
+  let since = -SINKS;
   let box = null;
   function load() {
     if (asked || typeof Image === 'undefined') return;
@@ -62,30 +77,71 @@ export function skyline(base, ready = () => {}) {
     at.onerror = () => (asked = false);
     at.src = `${base}london.webp`;
   }
-  /* the sheet with the air in front of it, made once for each of day and night */
-  function hazed(dark) {
-    const i = dark ? 1 : 0;
-    if (!tinted[i]) {
-      const c = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
-      const x = c.getContext('2d');
+  /* the sheet as it is by day; by night a dimmer one, made once */
+  function sheetFor(dark) {
+    if (!dark) return image;
+    if (!night) {
+      night = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+      const x = night.getContext('2d');
       x.drawImage(image, 0, 0);
-      x.globalCompositeOperation = 'source-atop';
-      x.fillStyle = AIR[i];
-      x.fillRect(0, 0, c.width, c.height);
-      tinted[i] = c;
+      x.globalCompositeOperation = 'multiply';
+      x.fillStyle = NIGHT;
+      x.fillRect(0, 0, night.width, night.height);
+      /* and nothing where there was nothing */
+      x.globalCompositeOperation = 'destination-in';
+      x.drawImage(image, 0, 0);
     }
-    return tinted[i];
+    return night;
   }
+  /* how much of it is there, 0 to 1 */
+  const level = (now) => {
+    const t = clamp((now - since) / SINKS, 0, 1);
+    return wanted ? t : 1 - t;
+  };
+  const show = (on, now = performance.now(), calm = false) => {
+    const was = level(now);
+    wanted = !!on;
+    flight = null;
+    since = calm ? -SINKS : now - SINKS * (wanted ? was : 1 - was);
+  };
+  /* Each picture springs up and out, and back. With `from`, [lon, lat], they come out of that point of the map to their places, or with
+     `back` go from their places into it, and stay away. With no movement wanted there is no burst: they are there, or gone */
+  function burst({ from = null, back = false, now = performance.now(), calm = false } = {}) {
+    if (from) {
+      show(true, now, true);
+      starts = [];
+      flight = { at: calm ? now - FLIES : now, from, back };
+      return true;
+    }
+    if (calm || !wanted || (flight && (flight.back || now - flight.at < FLIES)) || (starts.length && now - starts[starts.length - 1] < AGAIN)) return false;
+    /* what is left of the one before goes on under it, so nothing jumps */
+    starts = [...starts.filter((at) => now - at < BURSTS), now];
+    return true;
+  }
+  const over = (px, py) => !!box && px >= box[0] && px <= box[0] + box[2] && py >= box[1] && py <= box[1] + box[3];
+  /* how far out picture `i` is by now: 0 at rest, past 1 and back. It goes past its place coming home by less than it went out, or they
+     would land in a heap */
+  const out = (i, now) => {
+    const far = starts.reduce((sum, at) => {
+      const t = now - at - i * EACH;
+      return t > 0 && t < HELD + SETTLES ? sum + MARK.at(t / 1000) - MARK.at((t - HELD) / 1000) : sum;
+    }, 0);
+    return far < 0 ? far * 0.45 : far;
+  };
   return {
     load,
-    /* it is rocking: it wants another frame */
-    lively: (now) => now - from < BOBS,
-    /* the pointer is here: over it, it rocks, once until the pointer has left and come back */
+    show,
+    burst,
+    over,
+    /* it is moving: it wants another frame */
+    lively: (now = performance.now()) =>
+      (starts.length > 0 && now - starts[starts.length - 1] < BURSTS) || (!!flight && now - flight.at < FLIES) || now - since < SINKS,
+    /* the pointer is here: coming over it, it bursts */
     point(px, py, now, calm) {
-      const over = !!box && !calm && px >= box[0] && px <= box[0] + box[2] && py >= box[1] && py <= box[1] + box[3];
-      if (over && !this.over) from = now;
-      this.over = over;
-      return over;
+      const on = over(px, py);
+      if (on && !this.on) burst({ now, calm });
+      this.on = on;
+      return on;
     },
     /* nothing of it is on the screen */
     gone: () => (box = null),
@@ -94,25 +150,50 @@ export function skyline(base, ready = () => {}) {
       return image && box;
     },
     /* `grown`: how far along the opening is, in seconds, or null once it is over and with no movement wanted */
-    paint(g, x, y, width, { dark, alpha = 1, grown = null, now = 0 }) {
-      box = [x - HALF * width, y - HIGH * width, 2 * HALF * width, HIGH * width];
+    paint(g, x, y, width, { dark, alpha = 1, grown = null, now = performance.now() }) {
+      const here = level(now);
+      /* all of it has gone into its point */
+      const gone = flight?.back && now - flight.at >= FLIES;
+      box = here < 1 || gone ? null : [x - HALF * width, y - HIGH * width, 2 * HALF * width, HIGH * width];
       if (!image) return load();
-      const sheet = hazed(dark);
-      const t = (now - from) / BOBS;
+      if (!here || gone) return;
+      const sheet = sheetFor(dark);
+      const from = flight && now - flight.at < FLIES ? screenOf?.(flight.from) : null;
       g.save();
-      g.globalAlpha = alpha;
+      g.globalAlpha = alpha * here;
       g.imageSmoothingQuality = 'high';
       LAYERS.forEach(([name, cx, foot, high, lean = 0], i) => {
-        const size = grown === null ? 1 : STANDS.at(grown - FIRST - i * APART);
+        let size = grown === null ? 1 : STANDS.at(grown - FIRST - i * APART);
         if (size <= 0.01) return;
         const [left, w, h] = SHEET[name];
         const tall = high * width;
         const wide = (tall * w) / h;
-        const rock = t < 1 && t > 0 ? BOB * (0.5 + i / (2 * LAYERS.length - 2)) * Math.sin(t * Math.PI * 3 - i * 0.3) * (1 - t) : 0;
+        let px = x + (cx - 0.5) * width;
+        /* sinking, it goes down as it fades */
+        let py = y - foot * width + (1 - here) * 0.3 * width;
+        let turn = lean;
+        if (from) {
+          /* going back is coming out, run the other way, the front ones first */
+          const t = now - flight.at;
+          const u = flight.back ? FLIES - t - i * EACH : t - i * EACH;
+          const p = u < SETTLES ? MARK.at(u / 1000) : 1;
+          if (p <= 0.02) return;
+          const q = Math.min(1, p);
+          px = from[0] + (px - from[0]) * p;
+          py = from[1] + (py - from[1]) * p - Math.sin(q * Math.PI) * (0.2 + high) * 0.6 * width;
+          size *= 0.15 + 0.85 * p;
+          turn += (1 - q) * (cx - 0.5) * 40;
+        }
+        /* the bushes and the low bridge only stir, the buildings leap */
+        const v = out(i, now) * (name.startsWith('bush') || name === 'tower-bridge' ? 0.4 : 1);
+        px += v * (cx - 0.5) * width;
+        py -= v * high * 0.55 * width;
+        turn += v * (cx - 0.5) * 24;
+        size *= 1 + 0.28 * v;
         g.save();
-        g.translate(x + (cx - 0.5) * width, y - foot * width);
-        g.rotate(((lean + rock) * Math.PI) / 180);
-        g.scale(Math.min(1, 0.4 + size * 0.6), size);
+        g.translate(px, py);
+        g.rotate((turn * Math.PI) / 180);
+        g.scale(Math.min(1, 0.4 + size * 0.6) * (1 + 0.28 * Math.max(0, v)), size);
         g.drawImage(sheet, left, 0, w, h, -wide / 2, -tall, wide, tall);
         g.restore();
       });

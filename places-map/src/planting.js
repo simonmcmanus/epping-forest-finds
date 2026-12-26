@@ -130,7 +130,7 @@ export function plan(W) {
   const near = (x, y) => {
     const cx = Math.floor(x / 2),
       cy = Math.floor(y / 2),
-      sum = Array(7).fill(0);
+      sum = Array(KINDS.length).fill(0);
     for (let r = 0; r < 9; r++) {
       for (let i = -r; i <= r; i++)
         for (let j = -r; j <= r; j++)
@@ -143,7 +143,7 @@ export function plan(W) {
     const c = near(x, y),
       n = c.reduce((a, b) => a + b);
     let u = k * n;
-    for (let i = 0; i < 7; i++) if ((u -= c[i]) < 0) return KINDS[i];
+    for (let i = 0; i < KINDS.length; i++) if ((u -= c[i]) < 0) return KINDS[i];
     return 'oak';
   };
   let n = 0;

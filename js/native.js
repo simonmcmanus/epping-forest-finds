@@ -1130,6 +1130,9 @@
       setWalks: (walks) => call("setWalks", { walks }),
       // The categories and tree species Siri can show: [{ id (the path it opens), title, synonyms }].
       setCategories: (categories) => call("setCategories", { categories }),
+      // The places and ponds Siri can head to, [{ id (the path it opens), title, subtitle }], and the ids of those it hears by
+      // name, nearest first.
+      setPlaces: ({ places, featured }) => call("setPlaces", { places, featured }),
       // Everything Spotlight should list apart from the trees, replacing what it had: [{ path, kind, title, subtitle, icon, keywords }].
       setSpotlight: (items) => call("setSpotlight", { items }),
       // The tagged trees, replacing what it had: { treePath, searchPath, icon, species: [name], rows: [[tag, species index, key?]] }.

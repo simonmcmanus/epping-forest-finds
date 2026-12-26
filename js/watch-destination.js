@@ -101,15 +101,20 @@ function guideSelection(follows) {
 
 const guideRound = (degrees) => Math.round(degrees * 1e6) / 1e6;
 
+// The widget's rule for a walk whose next stop is the walk itself there. Android's watch link is there with or without a
+// watch, so a walk sent to it is not taken as followed.
+function widgetFollowsWalk(walk) {
+  return (Native.platform !== "android" && watchFollowsWalk(walk)) || lockFollowsWalk(walk) || walkUnderWay(walk);
+}
+
 /**
- * The place being navigated to (never the next stop of a walk under way or followed), or null: { type, name, latitude, longitude, icon, path, at }. `icon` names a picture in the
- * widget's data and `path` opens the place. Needs no Watch; the reader's position is never in it.
+ * The place being navigated to, or null: { type, name, latitude, longitude, icon, path, at }. Never the next stop of a walk
+ * that `follows` says is shown as the walk: by default the widget's rule; the lock screen passes lockFollowsWalk. `icon`
+ * names a picture in the widget's data and `path` opens the place. Needs no Watch; the reader's position is never in it.
  */
-function guideDestination() {
+function guideDestination(follows = widgetFollowsWalk) {
   if (typeof state === "undefined") return null;
-  // Android's watch link is there with or without a watch, so a walk sent to it is not taken as followed.
-  const onWatch = (walk) => Native.platform !== "android" && watchFollowsWalk(walk);
-  const found = guideSelection((walk) => onWatch(walk) || lockFollowsWalk(walk) || walkUnderWay(walk));
+  const found = guideSelection(follows);
   if (!found) return null;
   const { selected, type, item, at } = found;
   // Runs with every compass frame, so the picture and path are worked out once per thing.
@@ -124,8 +129,8 @@ let guideSeen = "";
 
 // The widget and the lock screen are told only when the destination is another one (or gone).
 function guideDestinationNote() {
-  const destination = guideDestination();
-  const key = destination ? JSON.stringify(destination) : "";
+  const destinations = [guideDestination(), guideDestination(lockFollowsWalk)];
+  const key = destinations.some(Boolean) ? JSON.stringify(destinations) : "";
   if (key === guideSeen) return;
   guideSeen = key;
   if (typeof widgetStateChanged === "function") widgetStateChanged();

@@ -5,6 +5,7 @@ import { box, chaikin, cnv, grown, rnd, trace } from './util.js';
 import { PICTURE, closeTree, closeness, drawn, houseGap, rowGap, rowSize, rows, treeGap, treeSize, wide } from './stature.js';
 import { SLOPE } from './constants.js';
 import { rivers } from './rivers.js';
+import { SPORT, marks, paintMarks, sportOf } from './pitches.js';
 
 /* the kinds of area and of way, by number: AREAS and WAYS in scripts/build-places-towns.js */
 const FILL = ['#cdd28b', '#b9d07d', '#a6cf69', '#b9d284', '#97b364', '#ced68c', '#a8925f', '#a5c479', '#c6d194', '#a3cb66', '#4f7a3d', '#cfc8b4', '#8cc452', '#d9bd86', '#b5ad6c', '#a9d25c', '#8fb596'];
@@ -188,7 +189,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
     if (!seen(o.box, 0.1)) return;
     const k = rnd(o.p[0][0], o.p[0][1]);
     ring(o.p);
-    g.fillStyle = o.kind === FARMLAND ? FARM[Math.floor(k * 5)] : FILL[o.kind];
+    g.fillStyle = o.kind === FARMLAND ? FARM[Math.floor(k * 5)] : FILL[o.kind >= SPORT ? PITCH : o.kind];
     g.fill();
     if (o.kind === FARMLAND) striped(o.box, lying(o.p), 0.12, 0.045, 'rgba(120,132,58,.16)');
     else if (o.kind === PARK || o.kind === GOLF) striped(o.box, lying(o.p) + 0.5, 0.18, 0.09, 'rgba(226,246,158,.34)');
@@ -200,12 +201,23 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
       striped(o.box, lying(o.p), 0.052, 0.009, 'rgba(240,238,226,.9)', [0.016, 0.026]);
     }
     else if (o.kind === PARKING) striped(o.box, lying(o.p) + Math.PI / 2, 0.026, 0.0035, 'rgba(255,255,255,.85)');
-    if (o.kind === PITCH) {
+    if (o.kind === PITCH || o.kind >= SPORT) {
+      /* one whose sport is known has its real markings, and any other the plain line round it */
+      const sport = sportOf(o.kind);
+      const found = sport && marks(o.kind, o.p, areas.some((b) => b !== o && sportOf(b.kind) === sport && b.box[0] >= o.box[0] && b.box[2] <= o.box[2] && b.box[1] >= o.box[1] && b.box[3] <= o.box[3]));
       striped(o.box, lying(o.p) + Math.PI / 2, 0.12, 0.06, 'rgba(206,240,140,.5)');
-      ring(o.p);
-      g.strokeStyle = 'rgba(255,255,255,.9)';
-      g.lineWidth = Math.max(0.008, 0.7 / fine);
-      g.stroke();
+      if (found) {
+        g.save();
+        ring(o.p);
+        g.clip();
+        paintMarks(g, found, fine);
+        g.restore();
+      } else {
+        ring(o.p);
+        g.strokeStyle = 'rgba(255,255,255,.9)';
+        g.lineWidth = Math.max(0.008, 0.7 / fine);
+        g.stroke();
+      }
     } else if (o.kind === PARK || o.kind === SCHOOL || o.kind === FARMLAND || o.kind === ALLOTMENTS) {
       ring(o.p);
       g.strokeStyle = 'rgba(92,122,58,.5)';

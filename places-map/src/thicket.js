@@ -14,7 +14,8 @@ const GAPS = [0.155, 0.24];
 const FINE = 0.055;
 const EDGE = 0.4;
 
-/* `plan` as unpack gives it, with the trees of its woods between the others, after all of those (`first` of them). `wet(x, y, pad)`: is there water? */
+/* `plan` as unpack gives it, with the trees of its woods between the others, after all of those that are there from further off (`first` of
+   them) and before the recorded ones that are there from close to only, which stay the last (from `near`). `wet(x, y, pad)`: is there water? */
 export async function thicken(plan, poly, turn, wet = () => false) {
   const { trees: w, ways } = plan;
   const key = (x, y, cell) => Math.floor(x / cell) * 65536 + Math.floor(y / cell);
@@ -55,7 +56,7 @@ export async function thicken(plan, poly, turn, wet = () => false) {
   };
   const against = (x, y) => rows.some((i) => Math.hypot(w.x[i] - x, w.y[i] - y) < AGAINST);
   const seen = new Set();
-  const more = { x: [], y: [], gap: [], kind: [], wood: [], row: [] };
+  const more = { x: [], y: [], gap: [], kind: [], wood: [], row: [], own: [] };
   for (let i = 0; i < w.n; i++) {
     if (i % 15 === 14) await turn();
     if (!w.wood[i]) continue;
@@ -75,13 +76,16 @@ export async function thicken(plan, poly, turn, wet = () => false) {
         more.kind.push(w.kind[by]);
         more.wood.push(1);
         more.row.push(0);
+        more.own.push(0);
       }
   }
+  const [first, added] = [w.near, more.x.length];
   const both = Object.fromEntries(Object.entries(more).map(([name, list]) => {
-    const all = new w[name].constructor(w.n + list.length);
-    all.set(w[name]);
-    all.set(list, w.n);
+    const all = new w[name].constructor(w.n + added);
+    all.set(w[name].subarray(0, first));
+    all.set(list, first);
+    all.set(w[name].subarray(first), first + added);
     return [name, all];
   }));
-  return { ...plan, trees: { ...both, n: both.x.length, first: w.n } };
+  return { ...plan, trees: { ...both, n: w.n + added, first, near: first + added } };
 }

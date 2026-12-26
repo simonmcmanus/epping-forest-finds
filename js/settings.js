@@ -202,8 +202,8 @@ function settingsFloorMinutes() {
 
 // The walk phrase is offered only to someone who has walks.
 function siriPhrasesText() {
-  const nearest = "“Nearest find in Epping Forest Finds”";
-  return walksEnabled() ? `Say “Start the Golden Hill walk in Epping Forest Finds”, or ${nearest}.` : `Say ${nearest}.`;
+  const nearest = "“Take me to the nearest pub in Epping Forest Finds”";
+  return walksEnabled() ? `Say ${nearest}, or “Start the Golden Hill walk in Epping Forest Finds”.` : `Say ${nearest}.`;
 }
 
 // The walks beta can change while Settings is open (applyFeatureGates, js/app.js).
@@ -430,6 +430,7 @@ function settingsFormHtml() {
       <p class="settings-description">Vibe coded by <a href="https://simonmcmanus.com" target="_blank" rel="noopener noreferrer">Simon McManus</a></p>
       <p class="settings-description">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></p>
       <p class="settings-description">Contains Environment Agency information &copy; Environment Agency and database right, under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener noreferrer">Open Government Licence</a></p>
+      <p class="settings-description">Species of protected trees on the 3D map are from Epping Forest District Council.</p>
       <p class="settings-description">National Trees Outside Woodland map &copy; Forestry Commission, under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener noreferrer">Open Government Licence</a></p>
       <p id="dataUpdateNote" class="report-note"${state.dataUpdateAvailable ? "" : " hidden"}>New map data has been downloaded. <button id="dataUpdateReloadButton" class="inline-text-button" type="button">Reload now</button> to see it.</p>
       ${Native.data ? nativeDataHtml() : ""}

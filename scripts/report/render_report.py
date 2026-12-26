@@ -15,8 +15,10 @@ reports/epping-forest-ledger-<report-data date>.html.
 See report-data.schema.md (next to this file) for the input format.
 """
 import json
+import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -189,6 +191,112 @@ def escape(value):
     )
 
 
+# Lines whose planned closures share one card, and the name that card's title uses.
+GROUPED_LINES = {"central": "Central line", "weaver": "Weaver line (London Overground)"}
+
+LINE_PREFIX = re.compile(r"^\s*(?:CENTRAL LINE|WEAVER LINE|LONDON UNDERGROUND):\s*")
+# The sentence tfl_transit_status.describe_dates writes into a body: dates or ranges, "; " between them,
+# then perhaps "; and N more". Only that sentence matches, so words after it are never taken with it.
+_DAY = r"\d{1,2} [A-Z][a-z]{2} \d{4}"
+_PERIOD = rf"{_DAY}(?: to {_DAY})?"
+DATES_SENTENCE = re.compile(rf"\s*\bDates: (?P<periods>{_PERIOD}(?:; {_PERIOD})*)(?P<more>; and \d+ more)?\.")
+FIRST_DATE = re.compile(rf"\bDates: (?P<first>{_DAY})")
+MONTHS = (
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+
+def _closure_start(finding):
+    """The first date in the body's "Dates:" sentence; undated closures go last."""
+    match = FIRST_DATE.search(finding.get("body", ""))
+    if match:
+        try:
+            return datetime.strptime(match.group("first"), "%d %b %Y")
+        except ValueError:
+            pass
+    return datetime.max
+
+
+def _period_end(period):
+    """The last day of one date or range; None if it is not a real date."""
+    try:
+        return datetime.strptime(period.split(" to ")[-1], "%d %b %Y")
+    except ValueError:
+        return None
+
+
+def _names_day(text, date):
+    """True if the text names this day number with its month ("26 December") or a weekday ("Sunday 3")."""
+    month = MONTHS[date.month - 1]
+    names = rf"(?:{month}|{month[:3]}{'|Sept' if month == 'September' else ''})"
+    others = "|".join(m for m in MONTHS if m != month)
+    day = rf"{date.day}(?:st|nd|rd|th)?"
+    return bool(re.search(
+        rf"\b{day} (?:of )?{names}\b|\b{names} {day}\b"
+        rf"|\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day {day}\b(?! (?:{others})\b)",
+        text,
+    ))
+
+
+def _closure_text(finding):
+    text = LINE_PREFIX.sub("", finding.get("body", ""), count=1).strip()
+    dates = DATES_SENTENCE.search(text)
+    # The sentence goes only when it says no more than one date or range that the text already names:
+    # its start day, and its end day too unless it ends the next day (an overnight closure).
+    if dates and not dates["more"] and ";" not in dates["periods"]:
+        rest = (text[:dates.start()] + text[dates.end():]).strip()
+        start = _closure_start(finding)
+        end = _period_end(dates["periods"])
+        if (start != datetime.max and end and _names_day(rest, start)
+                and ((end - start).days <= 1 or _names_day(rest, end))):
+            text = rest
+    return f"Strike: {text}" if finding.get("status_label") == "Strike" else text
+
+
+def _grouped_card(line, items):
+    items = sorted(items, key=_closure_start)
+    points, sources = [], []
+    for item in items:
+        own = [{"lon": item["lon"], "lat": item["lat"]}] if item.get("lon") is not None and item.get("lat") is not None else []
+        listed = item.get("points")
+        for point in own + (listed if isinstance(listed, list) else []):
+            if point not in points:
+                points.append(point)
+        for source in item.get("sources") or []:
+            if source.get("url") not in [s.get("url") for s in sources]:
+                sources.append(source)
+    card = {
+        "category": "road",
+        "title": f"{GROUPED_LINES[line]}: {len(items)} planned closures",
+        "line": line,
+        "closures": [_closure_text(item) for item in items],
+        "sources": sources,
+    }
+    if points:
+        card["points"] = points
+    if any(item.get("status_label") == "Strike" for item in items):
+        card["status_label"] = "Strike"
+    return card
+
+
+def group_line_closures(findings):
+    """One card for each grouped line with two or more road findings, in the place of its first."""
+    groups = {}
+    for f in findings:
+        if f.get("category") == "road" and f.get("line") in GROUPED_LINES:
+            groups.setdefault(f["line"], []).append(f)
+    result, done = [], set()
+    for f in findings:
+        line = f.get("line") if f.get("category") == "road" else None
+        if len(groups.get(line, [])) < 2:
+            result.append(f)
+        elif line not in done:
+            done.add(line)
+            result.append(_grouped_card(line, groups[line]))
+    return result
+
+
 def normalize_findings(report_data):
     """Returns (findings, grazing_finding_or_None) with sequential map
     numbers assigned in the order the page and email display them: events
@@ -208,6 +316,7 @@ def normalize_findings(report_data):
         return ({"opening": 1, "closing": 1, "road": 2, "grazing": 3}.get(category, 9), 0)
 
     raw.sort(key=reading_order)
+    raw = group_line_closures(raw)
 
     grazing_finding = None
     if grazing and grazing.get("moved") and grazing.get("lon") is not None and grazing.get("lat") is not None:
@@ -431,6 +540,9 @@ def render_card(finding):
     status_html = f'<span class="status-label {css_class}">{escape(status)}</span>' if status else ""
     place_html = f'<p class="addr">{escape(finding["place"])}</p>' if finding.get("place") else ""
     body_html = f'<p>{escape(finding.get("body", ""))}</p>' if finding.get("body") else ""
+    if finding.get("closures"):
+        items = "".join(f"<li>{escape(text)}</li>" for text in finding["closures"])
+        body_html = f'<ul class="closures">{items}</ul>'
     sources_html = render_sources_line(finding.get("sources"))
     title = escape(finding.get("title", ""))
     # Links a business mention to its own /find/<slug>/ page wherever the name resolves

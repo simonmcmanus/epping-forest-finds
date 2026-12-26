@@ -3,7 +3,7 @@
 // drawn on the overlay canvas; js/app.js feeds it each fix and js/inspector.js holds the line's slot.
 
 const ARRIVAL_TREE_METRES = typeof COMMUNITY_NEAR_METRES === "number" ? COMMUNITY_NEAR_METRES : 10;      // the same reach as verifying a tree
-const ARRIVAL_PLACE_METRES = typeof COMMUNITY_PLACE_NEAR_METRES === "number" ? COMMUNITY_PLACE_NEAR_METRES : 40;
+const ARRIVAL_PLACE_METRES = typeof VISIT_PLACE_NEAR_METRES === "number" ? VISIT_PLACE_NEAR_METRES : 15; // where a place counts as visited
 const ARRIVAL_LEAVE_FACTOR = 1.5; // hysteresis: the line stays until the walker is this much further out than the radius
 
 function arrivalRadiusMetres(kind) {
@@ -57,7 +57,6 @@ function arrivalKindFor(selected) {
 // --- The celebration: the pin hops, a ripple spreads from where it lands and a few leaves come off it ---
 // Canvas only (the overlay), so nothing is added to the page and nothing lingers. All sizes are CSS px.
 const ARRIVAL_PULSE_MS = 900;
-const ARRIVAL_STAMP_DELAY_MS = 450; // the visit stamp (js/visit-log.js) lands after the hop, not on top of it
 const ARRIVAL_HOP_PX = 14;
 const ARRIVAL_BOUNCE_PX = 5;
 const ARRIVAL_LEAF_START = 0.2; // the leaves come off near the top of the hop
@@ -99,12 +98,6 @@ function arrivalPulseActive(now = performance.now()) {
 // The lift of `item`'s pin right now (0 unless it is the one being celebrated).
 function arrivalPinLiftFor(item, now = performance.now()) {
   return arrivalPulseActive(now) && arrivalPulse.item === item ? arrivalPinLift(arrivalProgress(now)) : 0;
-}
-
-// How long the visit stamp for `item` should still wait for its pin.
-function arrivalStampDelayMs(item, now = performance.now()) {
-  if (!arrivalPulseActive(now) || arrivalPulse.item !== item) return 0;
-  return Math.max(0, Math.round(ARRIVAL_STAMP_DELAY_MS - (now - arrivalPulse.startedAt)));
 }
 
 function arrivalPulseStop() {

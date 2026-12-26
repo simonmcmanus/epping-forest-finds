@@ -44,6 +44,32 @@ enum ForestCategoryStore {
     }
 }
 
+/// A named place or pond "Take me to" can head to. `id` is the website path it opens, as its Spotlight result uses.
+struct ForestSavedPlace: Codable, Equatable {
+    let id: String
+    let title: String
+    let subtitle: String
+}
+
+/// Every place Siri can head to, and the ids of the few it hears by name in one breath, nearest first.
+struct ForestSavedPlaces: Codable, Equatable {
+    var places: [ForestSavedPlace] = []
+    var featured: [String] = []
+}
+
+enum ForestPlaceStore {
+    private static let key = "forestPlaces"
+
+    static var saved: ForestSavedPlaces {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return ForestSavedPlaces() }
+        return (try? JSONDecoder().decode(ForestSavedPlaces.self, from: data)) ?? ForestSavedPlaces()
+    }
+
+    static func save(_ places: ForestSavedPlaces) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(places), forKey: key)
+    }
+}
+
 /// What the web app hands to Siri, Shortcuts and Spotlight (spec/spec-native.md "Siri, Shortcuts and Spotlight",
 /// js/native-index.js).
 @objc(ForestIntentsPlugin)
@@ -54,6 +80,7 @@ public class ForestIntentsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "available", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setWalks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setCategories", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setPlaces", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setSpotlight", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setTrees", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "removeWalks", returnType: CAPPluginReturnPromise),
@@ -103,6 +130,23 @@ public class ForestIntentsPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         if categories != ForestCategoryStore.categories {
             ForestCategoryStore.save(categories)
+            if #available(iOS 16.0, *) {
+                ForestShortcuts.updateAppShortcutParameters()
+            }
+        }
+        call.resolve()
+    }
+
+    @objc func setPlaces(_ call: CAPPluginCall) {
+        let places: [ForestSavedPlace] = (call.getArray("places") ?? []).compactMap { value in
+            guard let place = value as? JSObject,
+                  let id = place["id"] as? String,
+                  let title = place["title"] as? String else { return nil }
+            return ForestSavedPlace(id: id, title: title, subtitle: place["subtitle"] as? String ?? "")
+        }
+        let saved = ForestSavedPlaces(places: places, featured: call.getArray("featured") as? [String] ?? [])
+        if saved != ForestPlaceStore.saved {
+            ForestPlaceStore.save(saved)
             if #available(iOS 16.0, *) {
                 ForestShortcuts.updateAppShortcutParameters()
             }

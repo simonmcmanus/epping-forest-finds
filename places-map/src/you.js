@@ -4,9 +4,12 @@
 import * as T from 'three';
 import { METRE } from './plan.js';
 import { clamp, cnv, lerp, smooth } from './util.js';
-/* the app's own two blues, by day and at night */
-const BLUE = '#1f5eff',
-  NIGHT = '#70a3ff',
+/* The app's own two blues, by day and at night, as red, green and blue: the token --you-blue-rgb (css/base.css), which the app hands
+   in (`blue`). These stand in on a page without the app's styles (the homepage), and a unit test holds them equal to the token. */
+export const YOU_BLUE = { day: '31, 94, 255', night: '112, 163, 255' };
+/* the word on the bubble: white on the day's blue, dark on the night's, which is too light to carry white */
+const NIGHT_INK = '#0d1520';
+const
   /* In pixels of the page, wherever on a raised town it stands: the bubble's picture, as large as one of the app's pins, and the dot's */
   WIDE = 49,
   DOT = 25,
@@ -20,13 +23,25 @@ const BLUE = '#1f5eff',
   /* a new fix no further off than this, in map units, is a step: it goes there over the ground */
   STEPS = 4;
 const short = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
-export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, facing, dark, opened }) {
+export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, facing, dark, blue, opened }) {
+  /* `night`: which of the two they are painted in; `tone`: that blue */
+  let night = !!dark(),
+    tone = '';
+  const toneNow = () => blue?.() || YOU_BLUE[night ? 'night' : 'day'],
+    pictures = [];
+  tone = toneNow();
   const paint = (w, h, f) => {
-    const c = cnv(w, h);
-    f(c.getContext('2d'));
+    const c = cnv(w, h),
+      g = c.getContext('2d');
+    f(g);
     const t = new T.CanvasTexture(c);
     t.colorSpace = T.SRGBColorSpace;
     t.anisotropy = aniso;
+    pictures.push(() => {
+      g.clearRect(0, 0, w, h);
+      f(g);
+      t.needsUpdate = true;
+    });
     return t;
   };
   /* a speech bubble with a short tail; the stem carries on from the tail to the ground */
@@ -46,7 +61,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       g.strokeStyle = '#fff';
       g.lineWidth = 26;
       g.stroke(p);
-      g.fillStyle = BLUE;
+      g.fillStyle = `rgb(${tone})`;
       g.fill(p);
       const q = g.createLinearGradient(0, 20, 0, 312);
       q.addColorStop(0, 'rgba(255,255,255,.22)');
@@ -57,7 +72,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       g.font = font(136);
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillStyle = '#fff';
+      g.fillStyle = night ? NIGHT_INK : '#fff';
       g.fillText('You', 192, 136);
     }),
     RATIO = 320 / 384;
@@ -73,8 +88,8 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       g.lineWidth = w;
       g.stroke();
     };
-    round(119, 'rgba(31,94,255,.2)', 'rgba(255,255,255,.9)', 12);
-    round(70, BLUE, '#fff', 28);
+    round(119, `rgba(${tone},.2)`, 'rgba(255,255,255,.9)', 12);
+    round(70, `rgb(${tone})`, '#fff', 28);
     round(21, '#fff');
   });
   /* the cone, pointing north from the middle of the lower edge. White, to be given the blue of the day or the night */
@@ -100,10 +115,10 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
   });
   const ring = paint(256, 256, (g) => {
     const q = g.createRadialGradient(128, 128, 20, 128, 128, 126);
-    q.addColorStop(0, 'rgba(31,94,255,.15)');
-    q.addColorStop(0.8, 'rgba(31,94,255,.5)');
+    q.addColorStop(0, `rgba(${tone},.15)`);
+    q.addColorStop(0.8, `rgba(${tone},.5)`);
     q.addColorStop(0.93, 'rgba(120,165,255,.95)');
-    q.addColorStop(1, 'rgba(31,94,255,0)');
+    q.addColorStop(1, `rgba(${tone},0)`);
     g.fillStyle = q;
     g.fillRect(0, 0, 256, 256);
   });
@@ -136,7 +151,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
     dot = add(new T.Mesh(flat, new T.MeshBasicMaterial(o(disc))), 21);
   const rod = new T.CylinderGeometry(1, 1, 1, 10);
   rod.translate(0, 0.5, 0);
-  const stems = ['#ffffff', BLUE].map((c, i) =>
+  const stems = ['#ffffff', `rgb(${tone.replace(/ /g, '')})`].map((c, i) =>
     add(
       new T.Mesh(rod, new T.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, fog: false, toneMapped: false })),
       22 + i,
@@ -263,6 +278,12 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
     /* `px`: pixels to a map unit on the open ground. `raised`, 0 to 1: how far it is a town that is seen, and not the whole forest.
        `still`: nothing near it has moved, so what hides it has not changed either. `town`: the one it stands on */
     step(dt, now, { px: open, raised, shown, still, town }) {
+      if (night !== !!dark()) {
+        night = !!dark();
+        tone = toneNow();
+        for (const again of pictures) again();
+        stems[1].material.color.setStyle(`rgb(${tone.replace(/ /g, '')})`);
+      }
       root.visible = !!at && shown > 0.01;
       if (!root.visible) {
         /* nothing of it is to be drawn: no frame is owed for it, and what is in front of it is looked at anew when it is */
@@ -330,7 +351,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       cone.visible = glow > 0.01 && len > D * 0.6;
       cone.scale.setScalar(len / px);
       cone.rotation.y = (-face * Math.PI) / 180;
-      cone.material.color.set(dark() ? NIGHT : BLUE);
+      cone.material.color.setStyle(`rgb(${tone.replace(/ /g, '')})`);
       cone.material.opacity = smooth(0, 1, glow) * raised;
     },
   };

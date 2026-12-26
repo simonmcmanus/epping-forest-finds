@@ -6,14 +6,14 @@ import { cutouts, high, inView } from './cutouts.js';
 import { BAYS, HOUSES, PAINTED, SHEET, SHOPS, SIDES, STRIP, WINDOW, laid } from './fronts.js';
 import { GONE } from './pace.js';
 import { S } from './settings.js';
-import { KINDS } from './constants.js';
+import { TREE_CELLS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
 import { closeness, houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
 import { thicken } from './thicket.js';
 import { box, clamp, distLine, inPoly, rnd, smooth } from './util.js';
 
-const MAGIC = 0x31544650;
+const MAGIC = 0x32544650;
 const HEAD = 16 + 8 * 4;
 /* how wide the squares are, in map units, that the trees there from close to are drawn by */
 const BLOCK = 5.12;
@@ -462,7 +462,6 @@ async function lamps(ways, poly, uniforms, turn, beside) {
   return new T.Points(g, m);
 }
 
-const cells = KINDS.map((_, i) => [(i % 4) / 4, i < 4 ? 0.5 : 0, 1 / 4, 0.5]);
 
 /* half as wide as the railway's bed is from far off */
 const BED = 1.55;
@@ -512,7 +511,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
   const failed = new Map();
   /* the file, or null when it cannot be had: the town then stays as it is from far off, and is asked for again the next time that it
      is wanted, RETRY ms later at the soonest */
-  function load(t) {
+  function load(t, step = () => turn.along()) {
     if (t.plan) return Promise.resolve(t.plan);
     if (performance.now() - failed.get(t) < RETRY) return Promise.resolve(null);
     if (!asked.has(t))
@@ -521,10 +520,10 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
         (async () => {
           const answer = await fetch(`${base}towns/${t.slug}.bin`);
           const buffer = answer.ok ? await answer.arrayBuffer() : new ArrayBuffer(0);
-          await turn.along();
+          await step();
           const plan = unpack(buffer);
-          await turn.along();
-          t.plan = plan && (await thicken(plan, t.poly, () => turn.along(), wet));
+          await step();
+          t.plan = plan && (await thicken(plan, t.poly, step, wet));
           return t.plan;
         })()
           .catch((error) => {
@@ -566,7 +565,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
       /* the trees of a row are of one size, and stand upright beside each other */
       const even = w.row[i] ? 0.25 : 1;
       const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
-      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, tall: giants.get(`${x},${y}`) || 0 });
+      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
     }
     const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts });
@@ -718,7 +717,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
       if (fine) for (const part of f.trees.children) part.visible = u.close.value > 0;
       u.bulk.value = treeSize(apart);
       /* those that are only there from close to are the last of them */
-      if (fine) f.trees.geometry.instanceCount = apart < 0.25 ? t.plan.trees.n : t.plan.trees.first;
+      if (fine) f.trees.geometry.instanceCount = apart < 0.25 ? t.plan.trees.near : t.plan.trees.first;
       const lined = from(rowGap(like.roads), rowGap(ppu));
       u.rowed.value.set(lined, rowSize(lined));
       u.giant.value.set(giant * like.crowns, huge);

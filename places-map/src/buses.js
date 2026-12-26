@@ -10,8 +10,8 @@ export const SPEED = 0.045;
 const JUMP = 15;
 /* TfL's clock can be a little ahead of the bus, which waits rather than backing up, up to this far */
 const BACK = 3;
-/* one that has been due this long, in seconds, is not about any more */
-const GONE = -120;
+/* how long, in seconds, one that TfL no longer lists takes to fade */
+export const FADE = 1.5;
 
 export const ROUTES = BUSES.order.flatMap((id) =>
   BUSES.routes[id].map((way, i) => ({
@@ -31,8 +31,8 @@ export const ROUTES = BUSES.order.flatMap((id) =>
   })),
 );
 
-/* [{ id, line, stop, seconds, way }] as [{ key, route, at, from, seconds }]: the stop it is coming to and the one before,
-   as distances along its way. Routes and stops that the map does not have are left out */
+/* [{ id, line, stop, seconds, way }] as [{ key, route, at, seconds }]: the stop it is coming to, as a distance along its
+   way. Routes and stops that the map does not have are left out */
 export function busTargets(list) {
   const out = [];
   for (const { id, line, stop, seconds, way } of list) {
@@ -40,13 +40,15 @@ export function busTargets(list) {
     const route = ways.find((r) => r.way === way) || ways[0];
     if (!route) continue;
     const i = route.stops.findIndex((s) => s.stop === stop);
-    out.push({ key: `${line}:${id}`, route, at: route.stops[i].d, from: route.stops[Math.max(0, i - 1)].d, seconds });
+    out.push({ key: `${line}:${id}`, route, at: route.stops[i].d, seconds });
   }
   return out;
 }
 
-/* how far along its way a bus is that is due in `seconds`: no further back than the stop before */
-export const along = ({ at, from, seconds }) => at - clamp(seconds * SPEED, 0, at - from);
+/* how far along its way a bus is that is due in `seconds`: as far back from that stop as it would go in that time at SPEED,
+   however many stops that is, so it keeps moving, but never before the start of its way. One that is overdue (less than no
+   seconds) has gone on past the stop at the same speed, no further than the last stop of its way */
+export const along = ({ route, at, seconds }) => Math.min(route.stops[route.stops.length - 1].d, Math.max(0, at - seconds * SPEED));
 
 /* [x, y, dx, dy, town] at `d` along a way, or null where the way is off the land */
 export function where({ pieces }, d) {
@@ -61,6 +63,38 @@ export function where({ pieces }, d) {
     return [ax + (bx - ax) * u, ay + (by - ay) * u, (bx - ax) / l, (by - ay) / l, town];
   }
   return null;
+}
+
+/* Where the way goes off a stretch of land that it is on, as [d, which way off, the town it goes on in or null]: not where it begins or ends
+   at its first or last stop, and a gap at a border is no edge of the land */
+const cutsOf = ({ stops, pieces }) =>
+  pieces.flatMap(({ town, points }) =>
+    [[points[0][2], -1], [points[points.length - 1][2], 1]]
+      .filter(([d, way]) => (way > 0 ? d < stops[stops.length - 1].d - 0.3 : d > stops[0].d + 0.3))
+      .map(([d, way]) => {
+        const next = pieces.find((o) => o.town !== town && [0.3, 1, 2].some((more) => d + way * more >= o.points[0][2] && d + way * more <= o.points[o.points.length - 1][2]));
+        return [d, way, next?.town || null];
+      }),
+  );
+const CUTS = new WeakMap();
+/* A bus `long` whose middle is `d` along its way, as { at: as `where` has it, there: how much of it there is, 0 to 1 }, or null where there is
+   nothing of it. It is whole until its nose is over the edge of the land, and fades from there until it is its own length past (as a carriage
+   does, ends.js). `stands(town)`: how much of a town is, as one that goes on into a town that is away leaves the land there too */
+export function crossing(route, d, long, stands = () => 1) {
+  if (!CUTS.has(route)) CUTS.set(route, cutsOf(route));
+  let cut = null;
+  for (const c of CUTS.get(route)) if (!cut || Math.abs(c[0] - d) < Math.abs(cut[0] - d)) cut = c;
+  let at = where(route, d);
+  if (!cut) return at && { at, there: 1 };
+  const [end, way, next] = cut;
+  const inside = (end - d) * way;
+  const share = next ? 1 - stands(next) : 1;
+  const there = 1 - share * (1 - clamp((inside / long + 1) / 1.3, 0, 1));
+  if (!at) {
+    const last = where(route, end);
+    at = last && inside > -long && [last[0] - last[2] * inside * way, last[1] - last[3] * inside * way, last[2], last[3], last[4]];
+  }
+  return at && there ? { at, there } : null;
 }
 
 /* What is left of a bus's way from `d` along it to its last stop, as the stretches of it that are on the land:
@@ -99,24 +133,25 @@ export function busAt(buses, x, y, reach) {
 /* which bus is picked after a tap on the bus `key`, or on none (null): a second tap on the same one lets it go */
 export const picking = (picked, key) => (key && key !== picked ? key : null);
 
-/* The buses there are, by key: those that are listed stay where they are and head for their new place, and the rest go */
+/* The buses there are, by key: those that are listed stay where they are and head for their new place, and the rest
+   start to fade */
 export function steer(fleet, targets) {
   const listed = new Set();
   for (const t of targets) {
     listed.add(t.key);
     const had = fleet.get(t.key);
-    if (had && had.route === t.route) Object.assign(had, t);
+    if (had && had.route === t.route) delete Object.assign(had, t).fading;
     else fleet.set(t.key, { ...t, d: along(t) });
   }
-  for (const key of [...fleet.keys()]) if (!listed.has(key)) fleet.delete(key);
+  for (const [key, bus] of fleet) if (!listed.has(key)) bus.fading ??= FADE;
 }
 
 /* `dt` seconds on: each creeps to where it is due, catching up no faster than four times its speed, and never backwards
-   for a small difference */
+   for a small difference. A fading one goes on until it has faded */
 export function drive(fleet, dt) {
   for (const [key, bus] of fleet) {
     bus.seconds -= dt;
-    if (bus.seconds < GONE) {
+    if (bus.fading !== undefined && (bus.fading -= dt) <= 0) {
       fleet.delete(key);
       continue;
     }

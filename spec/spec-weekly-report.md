@@ -6,16 +6,19 @@ generator owns the design, layout and SVG map; the
 research and the written findings come from the weekly workflow
 (`.github/workflows/weekly-ledger.yml`).
 
-The workflow's first attempt is Saturday at 04:23 UTC (04:23 GMT / 05:23
-BST), during the UK overnight lull and away from the busy top of the hour.
-GitHub may delay scheduled jobs and Claude capacity is shared with other use;
-this time does not guarantee available credits. Retry opportunities follow at
-10:23, 16:23 and 22:23 Saturday, then 04:23 and 10:23 Sunday UTC. Six-hour
-spacing gives a five-hour usage window time to reset without keeping a runner
-waiting. No paid overage is enabled by this workflow.
+The edition should normally be out early on Saturday morning UK time. GitHub
+has been starting scheduled runs about six hours late, so the slots begin on
+Friday at 18:23 and 21:23 UTC, followed by 00:23, 02:23, 04:23, 10:23, 16:23
+and 22:23 Saturday, then 04:23 and 10:23 Sunday UTC. A scheduled run that
+actually starts before Saturday 00:00 UTC skips research, so the edition is
+never dated Friday. Claude capacity is shared with other use; no time
+guarantees available credits. The later slots are six hours apart, giving a
+five-hour usage window time to reset without keeping a runner waiting. No paid
+overage is enabled by this workflow.
 
 A read-only schedule gate checks the workflow's default-branch history since
-Saturday 00:00 UTC. Once an actual Ledger research job has completed
+Saturday 00:00 UTC (counting a run queued on Friday whose research job started
+after that). Once an actual Ledger research job has completed
 successfully, the remaining scheduled opportunities skip research (including
 Claude and dependency installation). A successful gate-only/skipped run does
 not count as a delivered edition. Failures remain visible and are eligible for
@@ -146,6 +149,13 @@ than name a business, so "The Bell Public House" and "The Bell" agree.
 21" and "Chapter21", or "Bobo & Wild" and "Bobo and Wild", agree.
 `names_look_like_one_place()` accepts either, and `same_premises()` adds the
 distance bound.
+
+Accents never count: every name comparison folds them first (`fold_accents()`:
+NFKD, combining marks dropped), so "Caffè Nero" and "Caffe Nero" are one name,
+in both sources' diffs, the watchlist's agreement check and the changeset's
+duplicate and past-merge checks. Watchlist keys are source IDs, not names, so
+they are unaffected. A removal or enrichment that gives a name and no ID still
+needs the name exactly as mapped.
 
 **Every candidate is scope-checked before it reaches the watchlist**
 (`scripts/forest_boundary.py`). The sources are queried over a box about 22km
@@ -438,6 +448,32 @@ correct result (good service, no disrupted stops), not a gap to research
 around. The bus stop check batches its stop ids: `/StopPoint/{ids}/Disruption`
 rejects a request past 22 comma-joined ids regardless of which ones.
 
+**Central line: only the forest end into Tottenham Court Road.** A planned
+Central line closure is left out only when every sentence of its text is one of
+two shapes. One is "no service between X and Y [/ Z]", naming only Tottenham
+Court Road or stations west of it, with at most a date and time before it and an
+engineering, track or signalling cause after it. The other is a plain
+replacement-bus sentence: it says the buses operate (and may say where) and says
+nothing about trains, closure or "no ...", and has no clause word such as "as",
+"because", "stops" or "only". At least one sentence must be of the
+first shape. Everything else is kept: whole-line closures, any stretch reaching
+or crossing east, the eastern branches and Hainault loop, unrecognised stations,
+any extra wording, and every strike. The Weaver line is not filtered.
+
+**One card per line.** When two or more road findings carry `line` `central` or
+`weaver`, the renderer (`group_line_closures`) merges them, before numbering, so
+the stat strip, map pins, side list, meta description and email all count one
+card. It is titled "Central line: N planned closures" (or "Weaver line (London
+Overground): …") with no place line or status label, apart from "Strike" when
+any closure is a strike (that item starts "Strike: "). Each closure is a list
+item in start-date order (undated last): the body without its "CENTRAL LINE:",
+"WEAVER LINE:" or "LONDON UNDERGROUND:" prefix. Its "Dates:" sentence is left out
+only when it gives one date or one range (no ";" list, no "and N more") and the
+text already names that start day with its month or a weekday ("26 December",
+"Sunday 3"); a range ending more than one day after it starts also stays unless
+the text names the end day in the same way. Anything written after that sentence always stays.
+Pins and sources are combined. A single closure and bus cards are unchanged.
+
 ## Files
 
 - `scripts/report/render_report.py` — entry point; renders the page
@@ -617,8 +653,9 @@ is indexable. Both generators run from `npm run build`.
 
 **A finding's business name links to its own `/find/<slug>/` page**
 (`spec-marketing.md` § 6.7) when `scripts/report/business_links.py` can
-resolve it unambiguously against `data/business-slugs.json`: an exact,
-unique name match links immediately; a name shared by more than one branch
+resolve it unambiguously against `data/business-slugs.json`: a unique
+name match (ignoring case, punctuation and accents, so "Caffe" matches
+"Caffè") links immediately; a name shared by more than one branch
 (a chain) only links when the finding's own `lat`/`lon` sits within 75m of
 exactly one candidate branch. Anything still ambiguous, or with no
 coordinate to break the tie, is rendered as plain text — a wrong link to
@@ -698,7 +735,9 @@ still fails. Gate, live wait and dedupe apply unchanged.
   have signed up already, and the full Ledger has both. Card chip numbers come from the edition page, so they follow
   reading order and match the map pins. Each card is its headline, its place line and a
   lead of at most two whole sentences (the first sentence is always kept; the second is dropped if the two
-  together pass 300 characters), never the full text. Headlines, section titles and "Read more" links go to
+  together pass 300 characters), never the full text. A grouped closures card instead lists every closure's
+  first sentence, plus its "Dates:" sentence if the card shows one; without one, the sentences run on
+  until one names a date, so every listed closure is dated whenever its text or dates give one. Headlines, section titles and "Read more" links go to
   the section's anchor (`#road`, `#event`, ...) on the edition page; cards have no anchors of their own.
   The empty "Nothing to report" card has no link. Per-card source links are not repeated; sources and the full
   text are on the edition page. If the file cannot be read or has none of the expected

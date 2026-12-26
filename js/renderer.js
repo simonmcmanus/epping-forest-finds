@@ -46,7 +46,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
   walkLine: "#1f5f8b", walkLineCasing: "#fff", walkStopTodo: "#806100", walkStopDone: "#1f6b43", walkStopRim: "#fff", walkStopInk: "#fff",
-  userBlue: "#1f5eff", userBlueRgb: "31, 94, 255", userLabelFill: "rgba(255, 255, 255, 0.94)",
+  userLabelFill: "rgba(255, 255, 255, 0.94)",
   userLabelStroke: "rgba(20, 33, 29, 0.18)", userLabelInk: "#14211d",
   pinFill: "white",
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
@@ -96,7 +96,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   footprint: "#98bba9",
   rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
   ringEdge: "rgba(196, 226, 255, 0.31)", ringEdgeBand: "rgba(4, 6, 10, 0.2)",
-  userBlue: "#70a3ff", userBlueRgb: "112, 163, 255", userLabelFill: "rgba(24, 31, 40, 0.96)",
+  userLabelFill: "rgba(24, 31, 40, 0.96)",
   userLabelStroke: "rgba(192, 214, 244, 0.32)", userLabelInk: "#f1f6ff",
   // The garnet limit light is lifted so the ring stays 3:1 against the dark ground (the light core is about 2.5:1 there).
   limitCore: "240, 100, 124", limitHighlight: "255, 214, 204", limitHalo: "214, 64, 92", limitHaloInner: "228, 76, 104",
@@ -108,6 +108,18 @@ if (typeof ForestFindsTheme !== "undefined") {
     MP = mapPaletteFor(resolved);
     if (typeof requestDraw === "function") requestDraw();
   });
+}
+
+// The blue of the reader, as red, green and blue: the token --you-blue-rgb (css/base.css), light and dark. The dot, its cone, the
+// arrow towards them (css/map-ui.css) and the 3D town's "You" all take it. Read once for each theme.
+let _youBlue = null;
+function youBlueRgb() {
+  if (_youBlue && _youBlue.palette === MP) return _youBlue.rgb;
+  let rgb = "";
+  try { rgb = getComputedStyle(document.documentElement).getPropertyValue("--you-blue-rgb").trim(); } catch { /* no page styles */ }
+  if (!rgb) return "31, 94, 255";
+  _youBlue = { palette: MP, rgb };
+  return rgb;
 }
 
 // Tracks the previous tilt state so drawOverlay can detect transitions and trigger
@@ -8395,9 +8407,9 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   ctx.save();
   if (ease) ctx.globalAlpha = ease.alpha;
   const fill = ctx.createRadialGradient(point.x, point.y, innerRadius * 0.2, point.x, point.y, outerRadius);
-  fill.addColorStop(0, `rgba(${MP.userBlueRgb}, 0.22)`);
-  fill.addColorStop(0.55, `rgba(${MP.userBlueRgb}, 0.09)`);
-  fill.addColorStop(1, `rgba(${MP.userBlueRgb}, 0.015)`);
+  fill.addColorStop(0, `rgba(${youBlueRgb()}, 0.22)`);
+  fill.addColorStop(0.55, `rgba(${youBlueRgb()}, 0.09)`);
+  fill.addColorStop(1, `rgba(${youBlueRgb()}, 0.015)`);
   ctx.beginPath();
   ctx.moveTo(point.x, point.y);
   ctx.arc(point.x, point.y, outerRadius, headingRad - spread, headingRad + spread);
@@ -8410,7 +8422,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   for (const [index, ratio] of USER_RADAR_ARC_RATIOS.entries()) {
     ctx.beginPath();
     ctx.arc(point.x, point.y, outerRadius * ratio, headingRad - spread, headingRad + spread);
-    ctx.strokeStyle = `rgba(${MP.userBlueRgb}, ${[0.25, 0.38, 0.58][index]})`;
+    ctx.strokeStyle = `rgba(${youBlueRgb()}, ${[0.25, 0.38, 0.58][index]})`;
     ctx.stroke();
   }
 
@@ -8419,7 +8431,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   ctx.moveTo(point.x + Math.cos(headingRad) * innerRadius, point.y + Math.sin(headingRad) * innerRadius);
   ctx.lineTo(point.x + Math.cos(headingRad) * outerRadius * 0.92, point.y + Math.sin(headingRad) * outerRadius * 0.92);
   ctx.lineWidth = 1 * dpr;
-  ctx.strokeStyle = `rgba(${MP.userBlueRgb}, 0.32)`;
+  ctx.strokeStyle = `rgba(${youBlueRgb()}, 0.32)`;
   ctx.stroke();
 
   ctx.restore();
@@ -8487,9 +8499,9 @@ function drawUserRadarOverlayTilted(ctx) {
   if (ease) ctx.globalAlpha = ease.alpha;
 
   const fill = ctx.createRadialGradient(apex.x, apex.y, innerRadius * 0.2, apex.x, apex.y, outerRadius);
-  fill.addColorStop(0, `rgba(${MP.userBlueRgb}, 0.22)`);
-  fill.addColorStop(0.55, `rgba(${MP.userBlueRgb}, 0.09)`);
-  fill.addColorStop(1, `rgba(${MP.userBlueRgb}, 0.015)`);
+  fill.addColorStop(0, `rgba(${youBlueRgb()}, 0.22)`);
+  fill.addColorStop(0.55, `rgba(${youBlueRgb()}, 0.09)`);
+  fill.addColorStop(1, `rgba(${youBlueRgb()}, 0.015)`);
 
   // Filled cone
   ctx.beginPath();
@@ -8519,7 +8531,7 @@ function drawUserRadarOverlayTilted(ctx) {
       if (first) { ctx.moveTo(p.x, p.y); first = false; }
       else ctx.lineTo(p.x, p.y);
     }
-    ctx.strokeStyle = `rgba(${MP.userBlueRgb}, ${[0.25, 0.38, 0.58][index]})`;
+    ctx.strokeStyle = `rgba(${youBlueRgb()}, ${[0.25, 0.38, 0.58][index]})`;
     ctx.stroke();
   }
 
@@ -8531,7 +8543,7 @@ function drawUserRadarOverlayTilted(ctx) {
     ctx.moveTo(centrelineStart.x, centrelineStart.y);
     ctx.lineTo(centrelineEnd.x, centrelineEnd.y);
     ctx.lineWidth = 1 * dpr;
-    ctx.strokeStyle = `rgba(${MP.userBlueRgb}, 0.32)`;
+    ctx.strokeStyle = `rgba(${youBlueRgb()}, 0.32)`;
     ctx.stroke();
   }
 
@@ -8700,8 +8712,8 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
   ctx.save();
   if (!labelOnly) {
     const halo = ctx.createRadialGradient(point.x, point.y, radius * 0.5, point.x, point.y, radius * 2.8);
-    halo.addColorStop(0, `rgba(${MP.userBlueRgb}, 0.22)`);
-    halo.addColorStop(1, `rgba(${MP.userBlueRgb}, 0)`);
+    halo.addColorStop(0, `rgba(${youBlueRgb()}, 0.22)`);
+    halo.addColorStop(1, `rgba(${youBlueRgb()}, 0)`);
     traceUserGroundCircle(ctx, flatPoint, radius * 2.8, isTilted);
     ctx.fillStyle = halo;
     ctx.fill();
@@ -8709,20 +8721,20 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     // The dot's first-load ripples.
     for (const progress of typeof entranceRipples === "function" ? entranceRipples() : []) {
       traceUserGroundCircle(ctx, flatPoint, radius * (1.55 + 5 * progress), isTilted);
-      ctx.strokeStyle = `rgba(${MP.userBlueRgb}, ${0.55 * (1 - progress)})`;
+      ctx.strokeStyle = `rgba(${youBlueRgb()}, ${0.55 * (1 - progress)})`;
       ctx.lineWidth = 2 * dpr;
       ctx.stroke();
     }
 
     traceUserGroundCircle(ctx, flatPoint, radius * 1.55, isTilted);
-    ctx.fillStyle = `rgba(${MP.userBlueRgb}, 0.14)`;
+    ctx.fillStyle = `rgba(${youBlueRgb()}, 0.14)`;
     ctx.fill();
     ctx.strokeStyle = MP.userLabelFill;
     ctx.lineWidth = 1.2 * dpr;
     ctx.stroke();
 
     traceUserGroundCircle(ctx, flatPoint, radius * 0.88, isTilted);
-    ctx.fillStyle = MP.userBlue;
+    ctx.fillStyle = `rgb(${youBlueRgb()})`;
     ctx.fill();
     ctx.strokeStyle = MP.userLabelFill;
     ctx.lineWidth = 1.8 * dpr * dotScale;

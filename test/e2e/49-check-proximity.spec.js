@@ -1163,7 +1163,7 @@ test.describe("Check card layout across phone widths", () => {
     await openPlace(page);
     const placeFar = await heights();
     expect(placeFar.top).toBeLessThanOrEqual(0.5);
-    await walkTo(page, context, 20);
+    await walkTo(page, context, 12);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
     await expect(page.locator("#inspectorBody [data-live-field='distance']")).toHaveText(/^Here\s*$/);
     const place = await heights();

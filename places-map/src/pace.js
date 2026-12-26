@@ -26,14 +26,15 @@ export function pacer({ busy, along = () => false, haste = () => false, gone }) 
   const frame = () => new Promise((done) => requestAnimationFrame(done));
   let until = 0;
   let from = performance.now();
-  /* turn(true) always waits for the next frame: for one step that is heavy by itself, such as an upload */
-  async function turn(whole = false) {
+  /* turn(true) always waits for the next frame: for one step that is heavy by itself, such as an upload. `wanted`: a move has
+     begun to wait for this, so it no longer waits for the move to be over */
+  async function turn(whole = false, wanted = () => false) {
     if (along()) return turn.along(whole);
     const quick = haste();
     if ((!whole || quick) && performance.now() - from < (quick ? HASTE : PIECE)) return;
     if (whole && !quick) await frame();
     await task();
-    while (!gone() && busy() && !along()) await new Promise((done) => setTimeout(done, 50));
+    while (!gone() && busy() && !along() && !wanted()) await new Promise((done) => setTimeout(done, 50));
     if (gone()) throw GONE;
     from = performance.now();
   }

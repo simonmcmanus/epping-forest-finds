@@ -290,7 +290,7 @@ test.describe("the marketing homepage", () => {
 
     await expect(page.getByRole("heading", { name: "Works without a signal" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Meet the veteran trees" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Track the longhorns live" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Want to find the cows?" })).toBeVisible();
     await expect(page.locator(".story + .home-rest > .rest-ledger + .rest-offline + .rest-faq + .rest-index:last-child")).toHaveCount(1);
   });
 

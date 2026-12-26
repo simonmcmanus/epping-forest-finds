@@ -19,16 +19,12 @@ const EVEN = 1.7;
 const STEPS = 96;
 
 const gone = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
-/* `at(k)`: the place on the land in the middle of the picture, and `head(k)`: how far along the walk its line is there. Null for a walk with next to nothing of it on the land */
-export function along({ runs: [run] }, phone = false) {
-  const long = run.at(-1)[2];
-  const tree = xy(TAGGED.lon, TAGGED.lat);
-  const by = run.reduce((a, b) => (gone(b, tree) < gone(a, tree) ? b : a));
-  const to = gone(by, tree) < NEAR && by[2] > FROM * 3 ? by[2] : Math.min(long, FAR);
-  if (to < FROM * 3) return null;
+/* A walk's `run` from so far along it to so far, evened out: the places of the way, and those on either side of how far `u` of it is gone, with how
+   much of the way from one to the other that is */
+export function evened(run, from, to) {
   const way = [];
   for (let i = 0; i <= STEPS; i++) {
-    const d = lerp(FROM, to, i / STEPS);
+    const d = lerp(from, to, i / STEPS);
     let [x, y, all] = [0, 0, 0];
     for (const p of run) {
       const share = Math.exp(-(((p[2] - d) / EVEN) ** 2));
@@ -39,6 +35,22 @@ export function along({ runs: [run] }, phone = false) {
     const at = [x / all, y / all];
     way.push({ at, d, s: way.length ? way.at(-1).s + gone(way.at(-1).at, at) : 0 });
   }
+  const place = (u) => {
+    const s = u * way.at(-1).s;
+    const i = clamp(way.findIndex((o) => o.s >= s), 1, way.length - 1);
+    const [a, b] = [way[i - 1], way[i]];
+    return [a, b, (s - a.s) / (b.s - a.s)];
+  };
+  return { way, place };
+}
+/* `at(k)`: the place on the land in the middle of the picture, and `head(k)`: how far along the walk its line is there. Null for a walk with next to nothing of it on the land */
+export function along({ runs: [run] }, phone = false) {
+  const long = run.at(-1)[2];
+  const tree = xy(TAGGED.lon, TAGGED.lat);
+  const by = run.reduce((a, b) => (gone(b, tree) < gone(a, tree) ? b : a));
+  const to = gone(by, tree) < NEAR && by[2] > FROM * 3 ? by[2] : Math.min(long, FAR);
+  if (to < FROM * 3) return null;
+  const { way, place: past } = evened(run, FROM, to);
   if (phone) {
     const [x, y] = way[0].at;
     const { at: next, s } = way[8];
@@ -46,12 +58,7 @@ export function along({ runs: [run] }, phone = false) {
     way.unshift({ at: [x - ((next[0] - x) / s) * BEFORE, y - ((next[1] - y) / s) * BEFORE], d: FROM - BEFORE, s: 0 });
   }
   const share = (k) => (!phone ? k : (k < GATHERS ? k ** 2 / 2 / GATHERS : k - GATHERS / 2) / (1 - GATHERS / 2));
-  const place = (k) => {
-    const s = share(clamp(k, 0, 1)) * way.at(-1).s;
-    const i = clamp(way.findIndex((o) => o.s >= s), 1, way.length - 1);
-    const [a, b] = [way[i - 1], way[i]];
-    return [a, b, (s - a.s) / (b.s - a.s)];
-  };
+  const place = (k) => past(share(clamp(k, 0, 1)));
   return {
     at(k) {
       const [a, b, t] = place(k);

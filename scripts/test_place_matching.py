@@ -49,6 +49,30 @@ class CompactNameTests(unittest.TestCase):
         self.assertEqual(pm.compact_name("  "), "")
 
 
+class AccentTests(unittest.TestCase):
+    """A weekly run re-added "Caffe Nero" a metre or two from the mapped
+    "Caffè Nero": an accent is a way of typing a name, not another business."""
+
+    def test_an_accent_does_not_make_a_different_name(self):
+        for key in (pm.normalize_name, pm.name_key, pm.compact_name):
+            with self.subTest(key=key.__name__):
+                self.assertEqual(key("Caffè Nero"), key("Caffe Nero"))
+
+    def test_a_precomposed_and_a_combined_accent_are_the_same(self):
+        self.assertEqual(pm.name_key("Caff\u00e8 Nero"), pm.name_key("Caffe\u0300 Nero"))
+
+    def test_the_unaccented_spelling_is_already_on_the_map(self):
+        mapped = feature("Caffè Nero", 0.0557, 51.6464)
+        record = {"name": "Caffe Nero", "lon": 0.05571, "lat": 51.64641}
+        self.assertTrue(pm.same_premises(record, mapped))
+        self.assertTrue(pm.same_place(record, mapped))
+        self.assertTrue(pm.same_place(record, mapped, fuzzy=True))
+
+    def test_another_branch_across_town_is_still_a_new_place(self):
+        record = {"name": "Caffe Nero", "lon": 0.0700, "lat": 51.6700}
+        self.assertFalse(pm.same_premises(record, feature("Caffè Nero", 0.0557, 51.6464)))
+
+
 class NamesLookLikeOnePlaceTests(unittest.TestCase):
     def test_a_name_described_differently_is_one_place(self):
         self.assertTrue(pm.names_look_like_one_place("The Bell Public House", "The Bell"))

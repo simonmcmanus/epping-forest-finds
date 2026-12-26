@@ -667,6 +667,27 @@ async function browseBesideReader(page) {
   await waitForUiToSettle(page);
 }
 
+// The story card's picture may rise beside its figures, but never covers any of the card's words (2px allows for line-height).
+async function expectPictureClearOfText(card) {
+  await expect.poll(() => card.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect.poll(() => card.evaluate((el) => {
+    const picture = el.querySelector(".tree-history img").getBoundingClientRect();
+    return [...el.querySelectorAll("dt, dd, .tree-history p")].flatMap((node) => {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const covered = [];
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (!text.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        for (const r of range.getClientRects()) {
+          if (picture.left + 2 < r.right && picture.right - 2 > r.left && picture.top + 2 < r.bottom && picture.bottom - 2 > r.top) covered.push(text.textContent.trim());
+        }
+      }
+      return covered;
+    });
+  }), { message: "words the card's picture covers" }).toEqual([]);
+}
+
 /**
  * Waits until every picture that is to be seen in `area` has come: its images, and the sheet that the homepage's walk badges are
  * cut from, which is a background and so is asked for by the stylesheet.
@@ -682,6 +703,7 @@ const picturesIn = (area) => expect.poll(() => area.evaluate(async (el) => {
 })).toBe(true);
 
 module.exports = {
+  expectPictureClearOfText,
   picturesIn,
   browseBesideReader,
   openTownFromPlaces,

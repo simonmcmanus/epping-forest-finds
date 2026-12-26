@@ -8,7 +8,8 @@ settlements. For the rail lines it reports planned engineering works and
 strikes in the next LOOKAHEAD_DAYS days, each with its dates, rather than
 whatever the live status board says this minute: the report is published as a
 static page and read days later, so a "Minor Delays" reading would already be
-wrong. Turns the result into report-data.json "findings", the same shape
+wrong. A planned Central line closure that only affects
+stations from Tottenham Court Road westwards is left out. Turns the result into report-data.json "findings", the same shape
 scripts/report/structured_findings.py produces.
 
 Unlike data/road-closures.json, data/forest-notices.json and
@@ -260,6 +261,68 @@ def classify_status(status):
     return None
 
 
+# The Central line is reported only where it can affect the journey from the
+# forest end into Tottenham Court Road. These are that station and every one
+# west of it, spelt without apostrophes (see _plain).
+CENTRAL_WEST = (
+    "tottenham court road", "oxford circus", "bond street", "marble arch",
+    "lancaster gate", "queensway", "notting hill gate", "holland park",
+    "shepherds bush", "white city", "east acton", "north acton", "west acton",
+    "ealing broadway", "hanger lane", "perivale", "greenford", "northolt",
+    "south ruislip", "ruislip gardens", "west ruislip",
+)
+_WEST = "(?:" + "|".join(CENTRAL_WEST) + r")\b"
+_WEST_ENDS = rf"{_WEST}(?: ?/ ?{_WEST})*"
+# An allow-list: a closure is dropped only when every sentence of its text is
+# one of the two shapes below. Anything else keeps it.
+# Each repeated part must end in a space, so matching cannot backtrack badly.
+_LEAD_WORD = (
+    r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+    r"|january|february|march|april|may|june|july|august|september|october|november|december"
+    r"|christmas (?:day|eve)|boxing day|new years (?:day|eve)|bank holiday"
+    r"|all day|each (?:day|evening|night)|and|until|from|between|after|before"
+    r"|\d{4}|\d{1,2}(?:st|nd|rd|th)?)"
+)
+# "[date and times,] no service between X and Y / Z [due to engineering works]."
+WEST_CLOSURE = re.compile(
+    r"(?:(?:central line|london underground): )?"
+    rf"(?:{_LEAD_WORD},? )*"
+    rf"no service between {_WEST_ENDS} and {_WEST_ENDS}"
+    r"(?: (?:due to|for|because of) (?:planned )?(?:engineering|track|trackwork|signalling)"
+    r"(?: (?:works?|improvements?|replacement|renewal|upgrades?))*)?"
+    r" ?\.?"
+)
+# "Replacement bus service CL1 operates [between X and Y via ...]." Where the
+# buses run says nothing about where trains do not.
+REPLACEMENT_BUS = re.compile(
+    r"replacement bus(?:es| services?(?: [a-z]{0,3}\d+)?) operates?"
+    r"(?: (?:between|via|from) [^.;:!?]*)?\.?"
+)
+NOT_JUST_BUSES = re.compile(
+    r"\b(?:no|not|nor|none|trains?|clos\w*|shut|suspend\w*|whole|entire"
+    r"|as|while|because|when|where|stops|unavailable|only|instead)\b"
+)
+
+
+def _plain(text):
+    text = " ".join(re.sub("['\u2018\u2019`]", "", str(text)).lower().split())
+    # The full stop in "St. Paul's" does not end a sentence.
+    return re.sub(r"\bst\. ", "st ", text)
+
+
+def closes_only_west_of_tcr(text):
+    """True only if the wording clearly closes stretches wholly between
+    Tottenham Court Road and the western ends of the Central line. Anything
+    else, including wording not recognised here, is False."""
+    closures = 0
+    for sentence in re.split(r"(?<=\.) ", _plain(text)):
+        if WEST_CLOSURE.fullmatch(sentence):
+            closures += 1
+        elif not REPLACEMENT_BUS.fullmatch(sentence) or NOT_JUST_BUSES.search(sentence):
+            return False
+    return closures > 0
+
+
 def _day(value):
     """A TfL timestamp ("2027-01-09T00:30:00Z") as its London calendar date, or
     None. A timestamp with no zone is read as London time already."""
@@ -329,6 +392,9 @@ def line_status_findings(lines_json, lines=LINES, today=None):
         for status in line.get("lineStatuses", []):
             kind = classify_status(status)
             if kind is None:
+                continue
+            if (kind == "planned" and line.get("id") == "central"
+                    and closes_only_west_of_tcr(_status_text(status))):
                 continue
             severity_label = "Strike" if kind == "strike" else (
                 status.get("statusSeverityDescription") or "Planned works")

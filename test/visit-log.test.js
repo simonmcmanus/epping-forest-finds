@@ -235,15 +235,27 @@ test("visit history: corrupt or hand-edited storage reads as no visits and never
   assert.equal(visits.clearVisitLog(refusing), false);
 });
 
-test("visit history: the stamp says first visit once, first visited month and year for more, and nothing for none", () => {
-  const march = new Date(2026, 2, 14, 12).getTime();
-  assert.equal(visits.visitStampText(0, march), null);
-  assert.equal(visits.visitStampHtml(0, march), "");
-  assert.equal(visits.visitStampText(1, march).headline, "First visit here");
-  assert.equal(visits.visitStampText(20, march).headline, "First visited March 2026");
-  assert.equal(visits.visitStampText(20, march).spoken, "Visited 20 times, first visited March 2026. Not verified, earns nothing.");
-  assert.equal(visits.visitStampText(1, march).spoken, "Visited once. Not verified, earns nothing.");
-  assert.match(visits.visitStampHtml(20, march), /Yours only\. Not verified, earns nothing\./);
+test("visit history: the stamp says when the first visit was, with the time today and the date before that", () => {
+  const first = new Date(2026, 11, 26, 12, 14).getTime();
+  const sameDay = new Date(2026, 11, 26, 23, 59).getTime();
+  const nextDay = new Date(2026, 11, 27, 0, 1).getTime();
+  assert.equal(visits.visitStampText(0, first, sameDay), null);
+  assert.equal(visits.visitStampHtml(0, first), "");
+  assert.equal(visits.visitStampText(1, first, sameDay).headline, "First visit today at 12:14");
+  assert.equal(visits.visitStampText(1, first, sameDay).spoken, "Visited once. First visit today at 12:14.");
+  assert.equal(visits.visitStampText(1, first, nextDay).headline, "First visited 26 Dec 2026");
+  assert.equal(visits.visitStampText(20, first, nextDay).headline, "First visited 26 Dec 2026");
+  assert.equal(visits.visitStampText(20, first, nextDay).spoken, "Visited 20 times, first visited 26 Dec 2026.");
+  assert.equal(visits.visitStampText(2, first, sameDay).spoken, "Visited 2 times, first visited today at 12:14.");
+  assert.equal(visits.visitStampText(1, null, sameDay).headline, "First visit");
+  const html = visits.visitStampHtml(20, first);
+  assert.doesNotMatch(html, /Yours only|Not verified|earns nothing/);
+});
+
+test("visit history: a list row says first visit once, the count after that, and nothing for none", () => {
+  assert.equal(visits.visitRowText(0), "");
+  assert.equal(visits.visitRowText(1), "First visit");
+  assert.equal(visits.visitRowText(3), "Visited 3 times");
 });
 
 test("visit history: an arrival rolls the old count out and welcomes back, a first visit is welcomed as the first", () => {
