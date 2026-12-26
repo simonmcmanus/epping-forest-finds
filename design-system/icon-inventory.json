@@ -3,19 +3,6 @@
   "registrySlugs": 276,
   "icons": [
     {
-      "id": "assets/home/add-tree.png",
-      "kind": "icon",
-      "name": "add-tree",
-      "group": "brand",
-      "file": "assets/home/add-tree.png",
-      "slugs": [],
-      "width": 120,
-      "height": 120,
-      "usedIn": [
-        "index.html"
-      ]
-    },
-    {
       "id": "assets/home/apple-touch-icon.png",
       "kind": "icon",
       "name": "apple-touch-icon",
@@ -29,19 +16,6 @@
       ]
     },
     {
-      "id": "assets/home/check-tree.png",
-      "kind": "icon",
-      "name": "check-tree",
-      "group": "brand",
-      "file": "assets/home/check-tree.png",
-      "slugs": [],
-      "width": 120,
-      "height": 120,
-      "usedIn": [
-        "index.html"
-      ]
-    },
-    {
       "id": "assets/home/favicon.png",
       "kind": "icon",
       "name": "favicon",
@@ -50,19 +24,6 @@
       "slugs": [],
       "width": 128,
       "height": 128,
-      "usedIn": [
-        "index.html"
-      ]
-    },
-    {
-      "id": "assets/home/flag-place.png",
-      "kind": "icon",
-      "name": "flag-place",
-      "group": "brand",
-      "file": "assets/home/flag-place.png",
-      "slugs": [],
-      "width": 120,
-      "height": 120,
       "usedIn": [
         "index.html"
       ]
@@ -191,7 +152,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "index.html",
         "js/categories.js",
         "js/community.js"
       ]
@@ -444,7 +404,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "index.html",
         "js/categories.js",
         "js/renderer.js"
       ]
@@ -508,7 +467,8 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "js/categories.js"
+        "js/categories.js",
+        "js/places-map-3d.js"
       ]
     },
     {
@@ -781,6 +741,7 @@
         "js/categories.js",
         "js/inspector.js",
         "js/map-search.js",
+        "js/places-map-3d.js",
         "js/renderer.js"
       ]
     },
@@ -987,7 +948,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "index.html",
         "js/categories.js"
       ]
     },
@@ -1108,6 +1068,7 @@
       "width": 256,
       "height": 256,
       "usedIn": [
+        "index.html",
         "js/categories.js"
       ]
     },
@@ -1169,6 +1130,7 @@
       "width": 256,
       "height": 256,
       "usedIn": [
+        "index.html",
         "js/inspector.js"
       ]
     },
@@ -1183,7 +1145,9 @@
       ],
       "width": 256,
       "height": 256,
-      "usedIn": []
+      "usedIn": [
+        "js/places-map-3d.js"
+      ]
     },
     {
       "id": "data/icons/icon-192.png",
@@ -1493,7 +1457,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "index.html",
         "js/categories.js"
       ]
     },
@@ -1509,7 +1472,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "index.html",
         "js/categories.js"
       ]
     },
@@ -1555,7 +1517,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "index.html",
         "js/categories.js"
       ]
     },
@@ -1896,6 +1857,7 @@
       "width": 256,
       "height": 256,
       "usedIn": [
+        "index.html",
         "js/categories.js"
       ]
     },
@@ -1913,6 +1875,7 @@
       "usedIn": [
         "js/app.js",
         "js/inspector.js",
+        "js/places-map.js",
         "js/town-sheet.js",
         "js/towns.js",
         "js/walk-screen.js",
@@ -2059,7 +2022,8 @@
       "height": 256,
       "usedIn": [
         "js/inspector.js",
-        "js/map-search.js"
+        "js/map-search.js",
+        "js/places-map-3d.js"
       ]
     },
     {
@@ -2073,7 +2037,9 @@
       ],
       "width": 256,
       "height": 256,
-      "usedIn": []
+      "usedIn": [
+        "index.html"
+      ]
     },
     {
       "id": "data/icons/save-forest.png",
@@ -2231,6 +2197,7 @@
       "width": 256,
       "height": 256,
       "usedIn": [
+        "index.html",
         "js/categories.js"
       ]
     },
@@ -2275,6 +2242,7 @@
       "height": 299,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2290,6 +2258,7 @@
       "height": 598,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2305,6 +2274,7 @@
       "height": 150,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2322,6 +2292,7 @@
       "height": 249,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2339,6 +2310,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2385,6 +2357,7 @@
       "height": 304,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2400,6 +2373,7 @@
       "height": 608,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2415,6 +2389,7 @@
       "height": 152,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2432,6 +2407,7 @@
       "height": 254,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2449,6 +2425,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2495,6 +2472,7 @@
       "height": 285,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2510,6 +2488,7 @@
       "height": 570,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2525,6 +2504,7 @@
       "height": 143,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2542,6 +2522,7 @@
       "height": 238,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2559,6 +2540,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2576,6 +2558,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2622,6 +2605,7 @@
       "height": 311,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2637,6 +2621,7 @@
       "height": 622,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2652,6 +2637,7 @@
       "height": 156,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2669,6 +2655,7 @@
       "height": 260,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2686,6 +2673,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2732,6 +2720,7 @@
       "height": 297,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2747,6 +2736,7 @@
       "height": 593,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2762,6 +2752,7 @@
       "height": 149,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2779,6 +2770,7 @@
       "height": 247,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2796,6 +2788,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2842,6 +2835,7 @@
       "height": 316,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2857,6 +2851,7 @@
       "height": 632,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2872,6 +2867,7 @@
       "height": 158,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2889,6 +2885,7 @@
       "height": 264,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2906,6 +2903,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2952,6 +2950,7 @@
       "height": 272,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2967,6 +2966,7 @@
       "height": 544,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2982,6 +2982,7 @@
       "height": 136,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -2999,6 +3000,7 @@
       "height": 227,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3016,6 +3018,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3062,6 +3065,7 @@
       "height": 330,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3077,6 +3081,7 @@
       "height": 660,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3092,6 +3097,7 @@
       "height": 165,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3109,6 +3115,7 @@
       "height": 275,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3126,6 +3133,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3172,6 +3180,7 @@
       "height": 301,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3187,6 +3196,7 @@
       "height": 601,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3202,6 +3212,7 @@
       "height": 151,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3219,6 +3230,7 @@
       "height": 251,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3236,6 +3248,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3282,6 +3295,7 @@
       "height": 281,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3297,6 +3311,7 @@
       "height": 562,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3312,6 +3327,7 @@
       "height": 141,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3329,6 +3345,7 @@
       "height": 234,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3346,6 +3363,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3392,6 +3410,7 @@
       "height": 269,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3407,6 +3426,7 @@
       "height": 537,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3422,6 +3442,7 @@
       "height": 135,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3439,6 +3460,7 @@
       "height": 224,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3456,6 +3478,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3502,6 +3525,7 @@
       "height": 283,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3517,6 +3541,7 @@
       "height": 565,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3532,6 +3557,7 @@
       "height": 142,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3549,6 +3575,7 @@
       "height": 236,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3566,6 +3593,7 @@
       "height": 256,
       "usedIn": [],
       "usedInBuilt": [
+        "js/places-map.js",
         "js/renderer.js",
         "scripts/generate-find-pages.js"
       ]
@@ -3882,6 +3910,7 @@
       "width": 256,
       "height": 256,
       "usedIn": [
+        "index.html",
         "js/categories.js",
         "js/icon-motion.js",
         "js/town-trees.js"
@@ -4277,7 +4306,9 @@
       ],
       "width": 256,
       "height": 256,
-      "usedIn": []
+      "usedIn": [
+        "index.html"
+      ]
     },
     {
       "id": "data/icons/ui-community.png",
@@ -4330,7 +4361,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "index.html",
         "js/categories.js"
       ]
     },

@@ -63,8 +63,6 @@
 
 /* ---------- the page: the forest behind, and the stops over it ---------- */
 .home main { max-width: none; margin: 0; padding: 0; }
-.home-rest { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
-.home-rest > section:first-child { border-top: 0; }
 body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; flex-wrap: wrap; column-gap: var(--space-1); max-width: none; padding-inline: var(--story-gutter); }
 /* as tall as a finger needs, which the header has the room for */
 body > .site-head a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -394,6 +392,78 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 .open-now p { margin: 2px 0 0; color: var(--muted); font-size: .92rem; line-height: 1.4; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* ---------- below the story: its cards again, on its ground, in two rows of two ---------- */
+body { background: var(--story-sky); }
+.home-rest { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: calc(5 * var(--space-5)) var(--space-5); padding: calc(6 * var(--space-5)) var(--story-gutter) calc(3 * var(--space-5)); }
+/* the forest fades into the ground under it, behind the last card */
+.home-rest::before { position: absolute; z-index: 1; right: 0; bottom: 100%; left: 0; height: 30vh; background: linear-gradient(transparent, var(--story-sky)); content: ""; pointer-events: none; }
+.home-rest > section { grid-column: 1 / -1; min-width: 0; }
+.home-rest > .rest-card { position: relative; border: 0; border-radius: var(--radius-card); padding: 24px; background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); }
+.home-rest > :is(.rest-ledger, .rest-index) { grid-column: span 5; }
+.home-rest > :is(.rest-offline, .rest-faq) { grid-column: span 3; }
+.home-rest > .rest-index { align-self: start; }
+.rest-stand { position: absolute; right: var(--space-5); bottom: calc(100% - 7px); width: auto; height: 72px; filter: var(--story-drop); pointer-events: none; }
+.rest-card h2 { margin: 0; font-size: 1.55rem; line-height: 1.15; }
+.rest-card p { margin: var(--space-2) 0 0; color: var(--muted); line-height: 1.45; text-wrap: pretty; }
+.rest-card ul { margin: 0; padding: 0; list-style: none; }
+.rest-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-5); margin-top: var(--space-5); }
+.rest-actions .go { min-height: 48px; background: var(--btn-bg); color: var(--btn-ink); }
+.rest-actions .go:hover { background: var(--btn-hover); }
+
+.rest-ledger { display: flex; flex-direction: column; }
+.rest-ledger .rest-actions { margin-top: auto; padding-top: var(--space-5); }
+.rest-card .ledger-latest-date { margin: var(--space-4) 0 var(--space-2); color: var(--ink); font-weight: 700; }
+.ledger-stories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 1px; border: 1px solid var(--line); border-radius: var(--radius-cell); overflow: hidden; background: var(--story-cell); }
+/* the whole cell is its link */
+.ledger-story { position: relative; padding: var(--space-3) var(--space-4) var(--space-4); box-shadow: 0 0 0 1px var(--line); }
+.ledger-story:hover { background: var(--story-cell-hover); }
+.ledger-story h3 { margin: 2px 0 var(--space-1); font: 700 1.06rem/1.3 var(--heading-font); }
+.ledger-story h3 a { color: var(--ink); text-decoration: none; }
+.ledger-story h3 a::after { position: absolute; inset: 0; content: ""; }
+.ledger-story h3 a:focus-visible { outline: none; }
+.ledger-story h3 a:focus-visible::after { border-radius: var(--radius-cell); outline: 3px solid var(--ink); outline-offset: -3px; }
+.ledger-story-type { color: var(--tree-deep); font-size: .82rem; font-weight: 700; }
+.rest-card .ledger-story-meta { display: flex; flex-wrap: wrap; column-gap: var(--space-2); margin: 0; font-size: .88rem; line-height: 1.35; }
+
+/* what is beside a taller card spreads down it */
+.rest-offline { display: flex; flex-direction: column; }
+.rest-offline .rest-steps { flex: 1; align-content: space-evenly; }
+.rest-steps { display: grid; gap: var(--space-3); margin: var(--space-4) 0 0; padding: 0; color: var(--muted); line-height: 1.4; list-style: none; counter-reset: step; }
+.rest-steps li { display: flex; gap: var(--space-3); counter-increment: step; }
+.rest-steps li::before { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border: 2px solid var(--tree); border-radius: 50%; background: var(--story-pin); color: var(--tree-deep); font-size: .8rem; font-weight: 800; line-height: 1; content: counter(step); }
+.rest-steps span { text-wrap: pretty; }
+.rest-steps strong { color: var(--ink); }
+.rest-card .rest-fine { margin-top: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-3); font-size: .88rem; }
+
+/* a row reaches a little past the words, so that the tint of the one that was linked to has room round them */
+.questions { margin: var(--space-3) calc(-1 * var(--space-3)) calc(-1 * var(--space-3)); }
+.question { border-radius: var(--radius-control); padding: 0 var(--space-3); scroll-margin-top: 24px; }
+.question:target { background: var(--story-cell-on); }
+.question summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 48px; padding: var(--space-3) 0; font-weight: 700; line-height: 1.35; cursor: pointer; list-style: none; }
+.question + .question summary { box-shadow: 0 -1px var(--line); }
+.question summary::-webkit-details-marker { display: none; }
+.question summary::after { flex: none; width: 9px; height: 9px; margin: -4px var(--space-1) 0 0; border: solid var(--tree-deep); border-width: 0 2.5px 2.5px 0; content: ""; transform: rotate(45deg); transition: transform var(--motion-base) var(--ease-out); }
+.question[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.question summary:hover { color: var(--tree-deep); }
+.question summary:focus-visible { border-radius: var(--space-1); outline: 3px solid var(--ink); outline-offset: 2px; }
+.question p { margin: 0; padding-bottom: var(--space-4); font-size: .95rem; line-height: 1.5; }
+/* without the script, the one that was linked to is open for as long as it is */
+html:not(.js) .question:target::details-content { content-visibility: visible; }
+
+.rest-index h3 { margin: 0; font: 700 1rem/1.3 "Public Sans", system-ui, sans-serif; }
+.rest-index ul a { display: inline-flex; align-items: center; min-height: 32px; text-decoration: none; }
+.rest-index :is(ul, h3) a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.index-towns { margin-top: var(--space-4); }
+.index-towns h3 { margin-bottom: var(--space-1); }
+.index-towns ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); column-gap: var(--space-3); }
+.index-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-5); margin-top: var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-4); }
+.index-group h3 a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; color: var(--ink); text-decoration: none; }
+.index-group img { width: 26px; height: 26px; object-fit: contain; }
+.index-group ul { display: flex; flex-wrap: wrap; column-gap: var(--space-4); }
+.home .site-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-5); max-width: none; border: 0; padding: var(--space-3) var(--story-gutter) calc(2 * var(--space-5)); }
+.site-foot p:last-child { display: flex; flex-wrap: wrap; column-gap: var(--space-5); }
+.site-foot p:last-child a { display: inline-flex; align-items: center; min-height: 44px; margin-block: calc(-1 * var(--space-3)); }
+
 /* ---------- small screens, either way up: the same cards, closer together ---------- */
 @media (max-width: 899px) { :root { --story-gutter: 16px; } }
 @media (max-width: 899px), (max-height: 559px) {
@@ -471,11 +541,31 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
   .ending { width: 480px; }
 }
 
+/* ---------- below the story, on a narrow screen: one under the other, and every link as tall as a finger needs ---------- */
+@media (max-width: 899px) {
+  .home-rest { gap: calc(4 * var(--space-5)) 0; padding-top: calc(5 * var(--space-5)); }
+  .home-rest > .rest-card { grid-column: 1 / -1; }
+  .rest-index :is(ul, h3) a { min-height: 44px; }
+}
+@media (max-width: 639px) {
+  .home-rest { padding-inline: var(--space-2); }
+  .home-rest > .rest-card { padding: var(--space-4); }
+  .rest-stand { height: 60px; }
+  .rest-card h2 { font-size: 1.3rem; }
+  .rest-actions { justify-content: center; }
+  .rest-actions .go { flex: 0 0 100%; }
+  .index-towns ul { grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); column-gap: 0; font-size: .92rem; white-space: nowrap; }
+  .index-groups { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 0; padding-top: 0; }
+  .index-group { display: grid; grid-template-columns: 7.4rem minmax(0, 1fr); }
+  .index-group + .index-group { border-top: 1px solid var(--line); }
+}
+
+@media (min-width: 900px) { .question summary { min-height: 58px; } }
+
 /* where the title takes two lines */
 @media (max-width: 28.3em) { .story-still { top: calc(11.175rem + 8px); } }
 /* without the script to see whether there is room for it */
 @media (max-height: 559px) { html:not(.story-js) .cue { display: none; } }
-@media (max-width: 420px) { .home-rest { padding: 0 18px; } }
 @media (prefers-reduced-motion: reduce) {
   .story *, .story *::after, .story-purse * { animation: none !important; transition: none !important; }
 }

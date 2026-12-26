@@ -106,6 +106,11 @@
           },
           {
             "@type": "Question",
+            "name": "What do the numbered tree tags mean?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Each tag identifies a tree in the Veteran Tree Register. Type its number into the app’s search, or look for a common or Latin name, and get a route that aims to favour forest paths and alleyways. Check the tag when you arrive. Some of the data may not be completely accurate: please report any issues you find and we’ll pass them on to the City of London." }
+          },
+          {
+            "@type": "Question",
             "name": "Where does the tree data come from?",
             "acceptedAnswer": { "@type": "Answer", "text": "Our tree data comes from the Epping Forest Veteran Tree Register, provided by the City of London. Public street and park trees come from the Greater London Authority, and protected trees from the London Borough of Waltham Forest. We know some of the data may not be completely accurate. We’re working to understand the issues and improve the data, and we’ll report our findings back to the City of London. Paths, pubs, car parks and transport come from OpenStreetMap contributors. Epping Forest Finds is not associated with the City of London. The City of London has not confirmed that it will update its own data based on our updates." }
           },
@@ -466,205 +471,116 @@
     </div>
 
     <div class="home-rest">
-    <section class="counts">
-      <h2>What’s on the map</h2>
-      <p class="counts-intro">Explore the categories to see the places and features included.</p>
-      <div class="map-inventory">
-        <div class="inventory-total"><img loading="lazy" src="assets/home/map-icons/all-finds.png" width="44" height="44" alt=""><strong>31,902</strong><span>places and features</span></div>
-        <div class="inventory-groups">
-          <section class="inventory-group" data-inventory-group="nature">
-            <h3><a href="/nearby/nature/"><span><img loading="lazy" src="assets/home/map-icons/nature.png" alt="">Nature</span><strong>25,007</strong></a></h3>
-            <details class="inventory-details"><summary>Show nature categories</summary><dl><div data-inventory-key="trees"><dt><a href="/nearby/trees/"><img loading="lazy" src="assets/home/map-icons/tree.png" alt="">Trees</a></dt><dd>24,906</dd></div><div data-inventory-key="ponds_streams"><dt><a href="/nearby/ponds-streams/"><img loading="lazy" src="assets/home/map-icons/ponds.png" alt="">Ponds &amp; streams</a></dt><dd>101</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="food">
-            <h3><a href="/nearby/food/"><span><img loading="lazy" src="assets/home/map-icons/food.png" alt="">Food</span><strong>1,312</strong></a></h3>
-            <details class="inventory-details"><summary>Show food categories</summary><dl><div data-inventory-key="pubs"><dt><a href="/nearby/pubs/"><img loading="lazy" src="assets/home/map-icons/beer.png" alt="">Pubs &amp; bars</a></dt><dd>131</dd></div><div data-inventory-key="restaurants"><dt><a href="/nearby/restaurants/"><img loading="lazy" src="assets/home/map-icons/restaurant.png" alt="">Restaurants</a></dt><dd>536</dd></div><div data-inventory-key="cafes"><dt><a href="/nearby/cafes/"><img loading="lazy" src="assets/home/map-icons/cafe.png" alt="">Cafés</a></dt><dd>209</dd></div><div data-inventory-key="shops"><dt><a href="/nearby/shops/"><img loading="lazy" src="assets/home/map-icons/shop.png" alt="">Shops</a></dt><dd>436</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="transport">
-            <h3><a href="/nearby/transport/"><span><img loading="lazy" src="assets/home/map-icons/bus.png" alt="">Transport</span><strong>1,863</strong></a></h3>
-            <details class="inventory-details"><summary>Show transport categories</summary><dl><div data-inventory-key="bus"><dt><a href="/nearby/bus/"><img loading="lazy" src="assets/home/map-icons/bus.png" alt="">Bus stops</a></dt><dd>1,067</dd></div><div data-inventory-key="underground"><dt><a href="/nearby/underground/"><img loading="lazy" src="assets/home/map-icons/underground.png" alt="">Underground</a></dt><dd>15</dd></div><div data-inventory-key="national_rail"><dt><a href="/nearby/national-rail/"><img loading="lazy" src="assets/home/map-icons/national-rail.png" alt="">National Rail</a></dt><dd>14</dd></div><div data-inventory-key="parking"><dt><a href="/nearby/parking/"><img loading="lazy" src="assets/home/map-icons/parking.png" alt="">Car parks</a></dt><dd>767</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="history">
-            <h3><a href="/nearby/history/"><span><img loading="lazy" src="assets/home/map-icons/history.png" alt="">History</span><strong>354</strong></a></h3>
-            <details class="inventory-details"><summary>Show history categories</summary><dl><div data-inventory-key="historic"><dt><a href="/nearby/historic/"><img loading="lazy" src="assets/home/map-icons/historic.png" alt="">Historic sites</a></dt><dd>121</dd></div><div data-inventory-key="plaques"><dt><a href="/nearby/plaques/"><img loading="lazy" src="assets/home/map-icons/blue-plaques.png" alt="">Plaques</a></dt><dd>161</dd></div><div data-inventory-key="monuments"><dt><a href="/nearby/monuments/"><img loading="lazy" src="assets/home/map-icons/monument.png" alt="">Monuments</a></dt><dd>59</dd></div><div data-inventory-key="ww2"><dt><a href="/nearby/ww2/"><img loading="lazy" src="assets/home/map-icons/wwII.png" alt="">WWII sites</a></dt><dd>13</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="locations">
-            <h3><a href="/nearby/locations/"><span><img loading="lazy" src="assets/home/map-icons/pin.png" alt="">Locations</span><strong>154</strong></a></h3>
-            <details class="inventory-details"><summary>Show locations categories</summary><dl><div data-inventory-key="churches"><dt><a href="/nearby/churches/"><img loading="lazy" src="assets/home/map-icons/church.png" alt="">Churches</a></dt><dd>130</dd></div><div data-inventory-key="education"><dt><a href="/nearby/education/"><img loading="lazy" src="assets/home/map-icons/education.png" alt="">Education</a></dt><dd>3</dd></div><div data-inventory-key="medicine" hidden><dt><a href="/nearby/medicine/"><img loading="lazy" src="assets/home/map-icons/medicine.png" alt="">Medical sites</a></dt><dd>0</dd></div><div data-inventory-key="campsites"><dt><a href="/nearby/campsites/"><img loading="lazy" src="assets/home/map-icons/campsite.png" alt="">Campsites</a></dt><dd>17</dd></div><div data-inventory-key="courts"><dt><a href="/nearby/courts/"><img loading="lazy" src="assets/home/map-icons/court.png" alt="">Courts</a></dt><dd>1</dd></div><div data-inventory-key="gyms"><dt><a href="/nearby/gyms/"><img loading="lazy" src="assets/home/map-icons/gym.png" alt="">Gyms</a></dt><dd>2</dd></div><div data-inventory-key="leisure"><dt><a href="/nearby/leisure/"><img loading="lazy" src="assets/home/map-icons/leisure.png" alt="">Leisure</a></dt><dd>1</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="stories">
-            <h3><a href="/nearby/stories/"><span><img loading="lazy" src="assets/home/map-icons/stories.png" alt="">Stories</span><strong>41</strong></a></h3>
-            <details class="inventory-details"><summary>Show stories categories</summary><dl><div data-inventory-key="legends"><dt><a href="/nearby/legends/"><img loading="lazy" src="assets/home/map-icons/ghost.png" alt="">Legends</a></dt><dd>32</dd></div><div data-inventory-key="literature" hidden><dt><a href="/nearby/literature/"><img loading="lazy" src="assets/home/map-icons/literature.png" alt="">Literature</a></dt><dd>0</dd></div><div data-inventory-key="film_tv"><dt><a href="/nearby/film-tv/"><img loading="lazy" src="assets/home/map-icons/film.png" alt="">Film &amp; TV</a></dt><dd>8</dd></div><div data-inventory-key="art"><dt><a href="/nearby/art/"><img loading="lazy" src="assets/home/map-icons/art.png" alt="">Art</a></dt><dd>1</dd></div></dl></details>
-          </section>
-        </div>
-        <div class="inventory-always" data-inventory-always>
-          <div><img loading="lazy" src="assets/home/map-icons/gate.png" alt=""><span><strong>Gates, benches &amp; other facilities</strong><small>Always shown on the map</small></span></div>
-          <strong>3,171</strong>
-        </div>
-      </div>
-      <p class="community-lead">Browse by town: Loughton, Epping, Chingford, Wanstead, High Beach and more. <a href="/places/">See all the towns →</a></p>
-    </section>
-
-    <section class="ledger" aria-labelledby="ledger-heading">
-      <p class="eyebrow">Round the forest · Every week</p>
-      <div class="card-head">
-        <img loading="lazy" class="card-icon" src="assets/home/ledger.png" width="44" height="44" alt="">
-        <h2 id="ledger-heading">The Epping Forest Ledger</h2>
-      </div>
-      <p>
-        Local discoveries, road closures, events and cattle updates — a weekly round-up from around Epping Forest.
-      </p>
-      <div class="ledger-latest" id="ledgerLatest" aria-live="polite" hidden>
-        <p class="ledger-latest-label">Latest field notes</p>
-        <p class="ledger-latest-summary">The newest edition’s local stories appear here when available.</p>
-      </div>
-      <div class="ledger-actions">
-        <a class="cta-btn" id="latestLedgerLink" href="/reports/"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.5h9l3.5 3.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1 1-1V4.5a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12h6M9 15.5h6M9 8.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Read the latest edition →</a>
-        <a class="ledger-archive-link" href="/reports/">All editions</a>
+    <section class="rest-card rest-ledger" aria-labelledby="ledger-heading">
+      <img class="rest-stand" loading="lazy" src="assets/home/ledger.png" width="256" height="256" alt="">
+      <h2 id="ledger-heading">The Epping Forest Ledger</h2>
+      <p>Local discoveries, road closures, events and cattle updates, every week.</p>
+      <div class="ledger-latest" id="ledgerLatest" hidden></div>
+      <div class="rest-actions">
+        <a class="cta-btn go" id="latestLedgerLink" href="/reports/">Read the latest edition</a>
+        <a class="more ledger-archive-link" href="/reports/">All editions</a>
       </div>
     </section>
 
-    <section class="how" id="find-trees" aria-labelledby="find-trees-heading">
-      <div class="tag-intro">
-        <div class="tag-copy">
-          <div class="card-head">
-            <img loading="lazy" class="card-icon" src="assets/home/tree-tag.png" width="44" height="44" alt="">
-            <h2 id="find-trees-heading">What’s with the tree tags?</h2>
-          </div>
-          <p>Each tag identifies a tree in the Veteran Tree Register. Look up one you’ve spotted, or choose one for your next walk.</p>
-          <p>Some of the data may not be completely accurate. Please report any issues you find and we’ll pass them on to the City of London.</p>
-        </div>
-        <figure class="tag-feature">
-          <picture><source type="image/webp" srcset="assets/home/tree-tag-example-560.webp 560w, assets/home/tree-tag-example-813.webp 813w" sizes="(min-width: 640px) clamp(180px, 24vw, 260px), min(280px, 70vw)"><img src="assets/home/tree-tag-example.jpg" width="1200" height="813" loading="lazy" decoding="async" alt="A weathered metal tree tag stamped with the number 27400 and code TS3, fixed to tree bark."></picture>
-        </figure>
-      </div>
-      <div class="tag-story">
-        <figure class="app-shot app-shot-search">
-          <img class="app-shot-light" src="assets/home/app-search-720.webp" srcset="assets/home/app-search-480.webp 480w, assets/home/app-search-720.webp 720w, assets/home/app-search-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s search screen with the number 440 entered, listing matching trees by tag number with their walking distance.">
-          <img class="app-shot-dark" src="assets/home/app-search-dark-720.webp" srcset="assets/home/app-search-dark-480.webp 480w, assets/home/app-search-dark-720.webp 720w, assets/home/app-search-dark-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s search screen with the number 440 entered, listing matching trees by tag number with their walking distance.">
-          <figcaption><strong>1. Look it up.</strong> Search veteran trees by tag, common or Latin name — or find places by name or category. Results are ranked by relevance and nearby distance.</figcaption>
-        </figure>
-        <figure class="app-shot app-shot-route">
-          <img class="app-shot-light" src="assets/home/app-nearby-route-720.webp" srcset="assets/home/app-nearby-route-480.webp 480w, assets/home/app-nearby-route-720.webp 720w, assets/home/app-nearby-route-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s Nearby screen with the forest around you on the map, and the nearest find, an English Oak, listed with its walking distance and direction.">
-          <img class="app-shot-dark" src="assets/home/app-nearby-route-dark-720.webp" srcset="assets/home/app-nearby-route-dark-480.webp 480w, assets/home/app-nearby-route-dark-720.webp 720w, assets/home/app-nearby-route-dark-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s Nearby screen with the surrounding forest on the map, and the nearest English Oaks listed by walking distance and direction.">
-          <figcaption><strong>2. Find your way there.</strong> Get a route that aims to favour forest paths and alleyways. Check the tag when you arrive.</figcaption>
-        </figure>
-        <figure class="app-shot app-shot-age">
-          <img class="app-shot-light" src="assets/home/app-tree-age-720.webp" srcset="assets/home/app-tree-age-480.webp 480w, assets/home/app-tree-age-720.webp 720w, assets/home/app-tree-age-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s detail screen for English Oak tag 18241, showing its estimated age and a walking route from your location to the tree.">
-          <img class="app-shot-dark" src="assets/home/app-tree-age-dark-720.webp" srcset="assets/home/app-tree-age-dark-480.webp 480w, assets/home/app-tree-age-dark-720.webp 720w, assets/home/app-tree-age-dark-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s detail screen for English Oak tag 18241, showing its estimated age and a walking route from your location to the tree.">
-          <figcaption><strong>3. See its estimated age.</strong> An estimate from recorded girth and species, where available — not an exact birthday.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="how community-how" id="community" aria-labelledby="community-heading">
-      <div class="card-head">
-        <img loading="lazy" class="card-icon" src="assets/home/map-icons/pin.png" width="44" height="44" alt="">
-        <h2 id="community-heading">Help keep the map right</h2>
-      </div>
-      <div class="community-panel">
-        <p class="community-lead">Spotted a tree that isn’t where the map says, or a pub that has closed? Check it from the app and let us know.</p>
-        <ul class="community-points">
-          <li>
-            <img loading="lazy" class="community-icon icon-art" src="assets/home/check-tree.png" width="40" height="40" alt="">
-            <strong>Check a tree</strong>
-            <span>Confirm it’s there, note a missing tag, or say where it really is.</span>
-          </li>
-          <li>
-            <img loading="lazy" class="community-icon icon-art" src="assets/home/add-tree.png" width="40" height="40" alt="">
-            <strong>Add a missing tree</strong>
-            <span>Stand next to it and enter the number on its tag.</span>
-          </li>
-          <li>
-            <img loading="lazy" class="community-icon icon-art" src="assets/home/flag-place.png" width="40" height="40" alt="">
-            <strong>Flag a place</strong>
-            <span>Closed, moved or renamed? A person reviews every report.</span>
-          </li>
-        </ul>
-        <div class="community-foot">
-          <p>The City of London’s tree register stays the record. Your checks sit alongside it: once enough people agree, a tree is marked as questioned, and we pass what we find on to the City of London. You earn coins as you go.</p>
-          <a class="cta-btn" href="/contribute">How community checks work →</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="how offline-how" aria-labelledby="offline-heading">
-      <div class="card-head">
-        <img loading="lazy" class="card-icon" src="assets/home/offline.png" width="44" height="44" alt="">
-        <h2 id="offline-heading">No signal? Here’s the plan</h2>
-      </div>
-      <div class="offline-panel">
-      <ol class="steps">
-        <li><strong>Open it once</strong><span>Somewhere with a decent signal or wi&#8209;fi.</span></li>
-        <li><strong>It downloads</strong><span>Let the map finish downloading before you set off.</span></li>
-        <li><strong>Walk out of range</strong><span>The map, your position and your heading keep working.</span></li>
+    <section class="rest-card rest-offline" aria-labelledby="offline-heading">
+      <img class="rest-stand" loading="lazy" src="assets/home/offline.png" width="216" height="216" alt="">
+      <h2 id="offline-heading">Works without a signal</h2>
+      <ol class="rest-steps">
+        <li><span><strong>Open it once</strong> with a decent signal or wi&#8209;fi.</span></li>
+        <li><span><strong>Let the map download</strong> before you set off.</span></li>
+        <li><span><strong>Walk out of range.</strong> The map, your position and your heading keep working.</span></li>
       </ol>
-      <aside class="offline-note" aria-label="Cattle locations offline">
-        <img loading="lazy" src="assets/home/cow.png" width="40" height="40" alt="" aria-hidden="true">
-        <div>
-          <strong>Cattle locations offline</strong>
-          <p>Fresh locations need a connection; offline positions may be out of date.</p>
-        </div>
-      </aside>
+      <p class="rest-fine">Fresh cattle locations need a connection; offline positions may be out of date.</p>
+    </section>
+
+    <section class="rest-card rest-faq" aria-labelledby="faq-heading">
+      <img class="rest-stand" loading="lazy" src="assets/home/faq.png" width="216" height="216" alt="">
+      <h2 id="faq-heading">Good to know</h2>
+      <div class="questions">
+        <details class="question" id="faq-offline">
+          <summary>Does it really work without a phone signal?</summary>
+          <p>Yes. Once downloaded, the map, trees and paths work offline. Fresh cow locations need a connection; offline, the map shows their last saved positions.</p>
+        </details>
+        <details class="question" id="faq-free">
+          <summary>Is it free?</summary>
+          <p>Yes. Free to use, with no account needed.</p>
+        </details>
+        <details class="question" id="faq-tags">
+          <summary>What do the numbered tree tags mean?</summary>
+          <p>Each tag identifies a tree in the Veteran Tree Register. Type its number into the app’s search, or look for a common or Latin name, and get a route that aims to favour forest paths and alleyways. Check the tag when you arrive. Some of the data may not be completely accurate: please report any issues you find and we’ll pass them on to the City of London.</p>
+        </details>
+        <details class="question" id="faq-tree-data">
+          <summary>Where does the tree data come from?</summary>
+          <p>Our tree data comes from the Epping Forest Veteran Tree Register, provided by the City of London. Public street and park trees come from the Greater London Authority, and protected trees from the London Borough of Waltham Forest. We know some of the data may not be completely accurate. We’re working to understand the issues and improve the data, and we’ll report our findings back to the City of London. Paths, pubs, car parks and transport come from OpenStreetMap contributors. Epping Forest Finds is not associated with the City of London. The City of London has not confirmed that it will update its own data based on our updates.</p>
+        </details>
+        <details class="question" id="faq-tree-age">
+          <summary>How do you work out a tree’s age?</summary>
+          <p>An age is an estimate. We divide the trunk’s girth by a typical yearly growth rate for the tree’s species. Where the register records when the girth was measured, we add the years since then, because the tree will have kept growing. Where there is no usable measurement date, the estimate treats the recorded girth as today’s, and the age says “at today’s girth”.</p>
+        </details>
+        <details class="question" id="faq-correct">
+          <summary>Can I correct something that’s wrong?</summary>
+          <p>Yes. Open a tree or place in the app and tap “Help check”, or add a tree that’s missing. Your reports don’t change the official record: <a href="/contribute">here’s how they’re used</a>.</p>
+        </details>
+        <details class="question" id="faq-cattle">
+          <summary>How do you know where the cattle are?</summary>
+          <p>GPS collars report their positions through Nofence. The map refreshes them periodically while online. Offline, you see their last saved positions, which may be out of date.</p>
+        </details>
+        <details class="question" id="faq-coverage">
+          <summary>Which area does it cover?</summary>
+          <p>Epping Forest and nearby pubs, stations and facilities within walking distance.</p>
+        </details>
       </div>
     </section>
 
-    <section class="town-links" aria-labelledby="town-links-heading">
-      <h2 id="town-links-heading">Browse places</h2>
-      <p>Pubs, cafés, shops and history, place by place around the forest.</p>
-      <ul>
-        <li><a href="/places/loughton/">Places in Loughton</a></li>
-        <li><a href="/places/epping/">Places in Epping</a></li>
-        <li><a href="/places/buckhurst-hill/">Places in Buckhurst Hill</a></li>
-        <li><a href="/places/theydon-bois/">Places in Theydon Bois</a></li>
-        <li><a href="/places/chingford/">Places in Chingford</a></li>
-        <li><a href="/places/woodford/">Places in Woodford</a></li>
-        <li><a href="/places/wanstead/">Places in Wanstead</a></li>
-        <li><a href="/places/leytonstone/">Places in Leytonstone</a></li>
-        <li><a href="/places/walthamstow/">Places in Walthamstow</a></li>
-        <li><a href="/places/leyton/">Places in Leyton</a></li>
-        <li><a href="/places/waltham-abbey/">Places in Waltham Abbey</a></li>
-        <li><a href="/places/high-beach/">Places in High Beach</a></li>
-      </ul>
-    </section>
-
-    <section class="faq" aria-labelledby="faq-heading">
-      <div class="card-head">
-        <img loading="lazy" class="card-icon" src="assets/home/faq.png" width="44" height="44" alt="">
-        <h2 id="faq-heading">Good to know</h2>
+    <section class="rest-card rest-index" aria-labelledby="index-heading">
+      <img class="rest-stand" loading="lazy" src="assets/home/story/stand-wood.webp" width="317" height="280" alt="">
+      <h2 id="index-heading">Find your way</h2>
+      <p>Go straight to a town, or to one kind of place on the map.</p>
+      <div class="index-towns">
+        <h3>Towns and villages</h3>
+        <ul>
+          <li><a href="/places/loughton/">Loughton</a></li>
+          <li><a href="/places/epping/">Epping</a></li>
+          <li><a href="/places/buckhurst-hill/">Buckhurst Hill</a></li>
+          <li><a href="/places/theydon-bois/">Theydon Bois</a></li>
+          <li><a href="/places/chingford/">Chingford</a></li>
+          <li><a href="/places/woodford/">Woodford</a></li>
+          <li><a href="/places/wanstead/">Wanstead</a></li>
+          <li><a href="/places/leytonstone/">Leytonstone</a></li>
+          <li><a href="/places/walthamstow/">Walthamstow</a></li>
+          <li><a href="/places/leyton/">Leyton</a></li>
+          <li><a href="/places/waltham-abbey/">Waltham Abbey</a></li>
+          <li><a href="/places/high-beach/">High Beach</a></li>
+        </ul>
+        <a class="more" href="/places/">See all the towns</a>
       </div>
-      <dl class="faq-list">
-        <div class="faq-item" id="faq-offline">
-          <dt><a href="#faq-offline">Does it really work without a phone signal?</a></dt>
-          <dd>Yes. Once downloaded, the map, trees and paths work offline. Fresh cow locations need a connection; offline, the map shows their last saved positions.</dd>
-        </div>
-        <div class="faq-item" id="faq-free">
-          <dt><a href="#faq-free">Is it free?</a></dt>
-          <dd>Yes. Free to use, with no account needed.</dd>
-        </div>
-        <div class="faq-item" id="faq-tree-data">
-          <dt><a href="#faq-tree-data">Where does the tree data come from?</a></dt>
-          <dd>Our tree data comes from the Epping Forest Veteran Tree Register, provided by the City of London. Public street and park trees come from the Greater London Authority, and protected trees from the London Borough of Waltham Forest. We know some of the data may not be completely accurate. We’re working to understand the issues and improve the data, and we’ll report our findings back to the City of London. Paths, pubs, car parks and transport come from OpenStreetMap contributors. Epping Forest Finds is not associated with the City of London. The City of London has not confirmed that it will update its own data based on our updates.</dd>
-        </div>
-        <div class="faq-item" id="faq-tree-age">
-          <dt><a href="#faq-tree-age">How do you work out a tree’s age?</a></dt>
-          <dd>An age is an estimate. We divide the trunk’s girth by a typical yearly growth rate for the tree’s species. Where the register records when the girth was measured, we add the years since then, because the tree will have kept growing. Where there is no usable measurement date, the estimate treats the recorded girth as today’s, and the age says “at today’s girth”.</dd>
-        </div>
-        <div class="faq-item" id="faq-correct">
-          <dt><a href="#faq-correct">Can I correct something that’s wrong?</a></dt>
-          <dd>Yes. Open a tree or place in the app and tap “Help check”, or add a tree that’s missing. Your reports don’t change the official record: <a href="/contribute">here’s how they’re used</a>.</dd>
-        </div>
-        <div class="faq-item" id="faq-cattle">
-          <dt><a href="#faq-cattle">How do you know where the cattle are?</a></dt>
-          <dd>GPS collars report their positions through Nofence. The map refreshes them periodically while online. Offline, you see their last saved positions, which may be out of date.</dd>
-        </div>
-        <div class="faq-item" id="faq-coverage">
-          <dt><a href="#faq-coverage">Which area does it cover?</a></dt>
-          <dd>Epping Forest and nearby pubs, stations and facilities within walking distance.</dd>
-        </div>
-      </dl>
+      <div class="index-groups">
+          <div class="index-group">
+            <h3><a href="/nearby/nature/"><img loading="lazy" src="assets/home/map-icons/nature.png" width="26" height="26" alt="">Nature</a></h3>
+            <ul><li data-nearby="trees"><a href="/nearby/trees/">Trees</a></li><li data-nearby="ponds_streams"><a href="/nearby/ponds-streams/">Ponds &amp; streams</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/food/"><img loading="lazy" src="assets/home/map-icons/food.png" width="26" height="26" alt="">Food</a></h3>
+            <ul><li data-nearby="pubs"><a href="/nearby/pubs/">Pubs &amp; bars</a></li><li data-nearby="restaurants"><a href="/nearby/restaurants/">Restaurants</a></li><li data-nearby="cafes"><a href="/nearby/cafes/">Cafés</a></li><li data-nearby="shops"><a href="/nearby/shops/">Shops</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/transport/"><img loading="lazy" src="assets/home/map-icons/bus.png" width="26" height="26" alt="">Transport</a></h3>
+            <ul><li data-nearby="bus"><a href="/nearby/bus/">Bus stops</a></li><li data-nearby="underground"><a href="/nearby/underground/">Underground</a></li><li data-nearby="national_rail"><a href="/nearby/national-rail/">National Rail</a></li><li data-nearby="parking"><a href="/nearby/parking/">Car parks</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/history/"><img loading="lazy" src="assets/home/map-icons/history.png" width="26" height="26" alt="">History</a></h3>
+            <ul><li data-nearby="historic"><a href="/nearby/historic/">Historic sites</a></li><li data-nearby="plaques"><a href="/nearby/plaques/">Plaques</a></li><li data-nearby="monuments"><a href="/nearby/monuments/">Monuments</a></li><li data-nearby="ww2"><a href="/nearby/ww2/">WWII sites</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/locations/"><img loading="lazy" src="assets/home/map-icons/pin.png" width="26" height="26" alt="">Locations</a></h3>
+            <ul><li data-nearby="churches"><a href="/nearby/churches/">Churches</a></li><li data-nearby="education"><a href="/nearby/education/">Education</a></li><li data-nearby="medicine" hidden><a href="/nearby/medicine/">Medical sites</a></li><li data-nearby="campsites"><a href="/nearby/campsites/">Campsites</a></li><li data-nearby="courts"><a href="/nearby/courts/">Courts</a></li><li data-nearby="gyms"><a href="/nearby/gyms/">Gyms</a></li><li data-nearby="leisure"><a href="/nearby/leisure/">Leisure</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/stories/"><img loading="lazy" src="assets/home/map-icons/stories.png" width="26" height="26" alt="">Stories</a></h3>
+            <ul><li data-nearby="legends"><a href="/nearby/legends/">Legends</a></li><li data-nearby="literature" hidden><a href="/nearby/literature/">Literature</a></li><li data-nearby="film_tv"><a href="/nearby/film-tv/">Film &amp; TV</a></li><li data-nearby="art"><a href="/nearby/art/">Art</a></li></ul>
+          </div>
+      </div>
     </section>
-
     </div>
   </main>
 
@@ -674,7 +590,7 @@
       <a href="https://simonmcmanus.com">Simon McManus</a>. AI can make mistakes,
       please <a href="https://github.com/simonmcmanus/epping-forest-finds/issues">report them here</a>.
     </p>
-    <p><a href="/terms.html">Privacy &amp; terms</a></p>
+    <p><a href="/contribute">Help keep the map right</a> <a href="/terms.html">Privacy &amp; terms</a></p>
   </footer>
 
   <script src="assets/home/home.js"></script>

@@ -62,33 +62,12 @@ function escapeRegExp(value) {
 
 function updateHomepage(html, counts, inventory = buildInventory(ROOT)) {
   let out = html;
-  out = out.replace(
-    /(class="inventory-total">(?:<img[^>]*>)?<strong>)[\d,]+(<\/strong>)/,
-    `$1${formatCount(inventory.total)}$2`
-  );
   for (const group of inventory.groups) {
-    const groupPattern = new RegExp(`(data-inventory-group="${group.key}"[\\s\\S]*?<h3>[\\s\\S]*?<strong>)[\\d,]+(</strong>)`);
-    out = out.replace(groupPattern, `$1${formatCount(group.count)}$2`);
     for (const subfilter of group.subfilters) {
-      const label = escapeRegExp(subfilter.label).replace(/&/, "&amp;");
-      out = out.replace(
-        new RegExp(`(<div data-inventory-key="${subfilter.key}")(?: hidden)?(?=>)`),
-        `$1${subfilter.count === 0 ? " hidden" : ""}`
-      );
-      out = out.replace(
-        new RegExp(`<div(?: data-inventory-key="[^"]*")?>(<dt>(?:<a href="[^"]*">)?(?:<img[^>]*>)?${label}(?:</a>)?</dt>)`),
-        `<div data-inventory-key="${subfilter.key}">$1`
-      );
-      out = out.replace(
-        new RegExp(`(<dt>(?:<a href="[^"]*">)?(?:<img[^>]*>)?${label}(?:</a>)?</dt><dd>)[\\d,]+(</dd>)`),
-        `$1${formatCount(subfilter.count)}$2`
-      );
+      // "Find your way" links to every category, and shows those that have something in them.
+      out = out.replace(new RegExp(`(<li data-nearby="${subfilter.key}")(?: hidden)?(?=>)`), `$1${subfilter.count === 0 ? " hidden" : ""}`);
     }
   }
-  out = out.replace(
-    /(data-inventory-always[\s\S]*?<strong>)[\d,]+(<\/strong>)/,
-    `$1${formatCount(inventory.alwaysShown.count)}$2`
-  );
   out = out.replace(/[\d,]+(?=(?:<\/strong>)? notable trees)/g, formatCount(counts.trees));
   out = out.replace(/\d[\d,]*(?=(?:<\/strong>)? veteran trees)/g, formatCount(counts.veteranTrees));
   return out;
