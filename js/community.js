@@ -5356,6 +5356,15 @@ function communityTitleAvatarFailed(image) {
   if (image.parentNode) image.parentNode.innerHTML = headerUiIconHtml("community");
 }
 
+// The account (hash) that was given a new device id here because the browser's own belonged to someone else. Its
+// note outlives the check that found that out: kept for the life of the page, until the account changes.
+const COMMUNITY_FRESH_START_NOTE = "Someone else's account already uses this browser's earlier reports, so you're starting fresh here.";
+let communityFreshStartAccount = "";
+
+function communityFreshStartNote(account) {
+  return account && account.signedIn && account.account === communityFreshStartAccount ? COMMUNITY_FRESH_START_NOTE : "";
+}
+
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the
 // backup disclosure applies (signed out only). `null` puts it back to its loading state.
 function communityRenderAccount(account, note = "") {
@@ -5367,6 +5376,7 @@ function communityRenderAccount(account, note = "") {
   const noteEl = host.querySelector('[data-account="note"]');
   const recover = host.querySelector('[data-account="recover"]');
   if (!note && Native.auth && !(account && account.signedIn)) note = communityNativeSigninNote();
+  if (!note) note = communityFreshStartNote(account);
   noteEl.innerHTML = note ? `<p class="community-account-note" role="status">${escapeHtml(note)}</p>` : "";
   line.classList.remove("is-loading");
   line.classList.remove("is-identity-failed");
@@ -5628,6 +5638,7 @@ async function communityForgetDeletedAccount(account, answer = {}) {
   const primaryHash = hashes.size ? await communityDeviceHash(primary) : "";
   if (primaryHash && !hashes.has(primaryHash)) gone.delete(primary);
   for (const key of accounts) { delete devices[key]; delete communityAccountDevicesMemory[key]; }
+  if (accounts.has(communityFreshStartAccount)) communityFreshStartAccount = "";
   try { localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices)); } catch {}
   await communityForgetDevices(gone);
   communityForgetPulls();
@@ -5771,6 +5782,7 @@ async function communityRefreshAccountOnce() {
 
     let note = "";
     if (!account.signedIn) communityScopeForeign = false;
+    if (!account.signedIn || account.account !== communityFreshStartAccount) communityFreshStartAccount = "";
     if (account.signedIn && account.account) {
       const devices = communityAccountDevices();
       // A different account takes over this browser: until its own device is linked, the scope in use is the previous account's.
@@ -5791,7 +5803,7 @@ async function communityRefreshAccountOnce() {
           // device id of its own on this browser, with its own local history.
           deviceId = communityRandomId();
           linked = await communityPostLink(deviceId);
-          if (linked.ok) note = "Someone else's account already uses this browser's earlier reports, so you're starting fresh here.";
+          if (linked.ok) communityFreshStartAccount = account.account;
         }
         if (linked.ok) {
           communitySaveAccountDevice(account.account, deviceId);
@@ -5802,6 +5814,8 @@ async function communityRefreshAccountOnce() {
         }
       }
       if (communityAccountDevices()[account.account]) communityScopeForeign = false;
+      // A failed link's own note comes first; this one is back at the next check that has none.
+      if (!note) note = communityFreshStartNote(account);
       if (communityAccountDevicesUnsaved && communityAccountDevices()[account.account]) {
         note = `${note ? `${note} ` : ""}This browser can't save your sign-in here, so history made on it won't be remembered after you close this page. Your account's other devices are not affected.`;
       }

@@ -148,6 +148,28 @@ test.describe("Deliberate camera moves", () => {
     expect(scales[scales.length - 1] / scales[0], "and lands on the same framing").toBeCloseTo(1, 2);
   });
 
+  // The specs' shared wait: a move that starts a frame or so after the action must not slip past it.
+  test("waiting for the UI to settle sees a camera move that starts late through to the end", async ({ page }) => {
+    await setup(page, "/nearby");
+    await camerasAtRest(page);
+    await page.evaluate(() => {
+      window.__uiCalmFrames = 0;
+      window.__lateMoveStarted = false;
+      const startOnceCalmCounted = () => {
+        if (!(window.__uiCalmFrames >= 1)) { requestAnimationFrame(startOnceCalmCounted); return; }
+        const { scale, tx, ty } = state.viewport;
+        const x = els.canvas.width / 2;
+        const y = els.canvas.height / 2;
+        moveCamera({ scale: scale * 1.5, tx: x - (x - tx) * 1.5, ty: y - (y - ty) * 1.5 }, 600);
+        window.__lateMoveStarted = true;
+      };
+      requestAnimationFrame(startOnceCalmCounted);
+    });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => ({ started: window.__lateMoveStarted, moving: state.viewportAnimationTo != null })))
+      .toEqual({ started: true, moving: false });
+  });
+
   test("a few pixels of refit stays a plain ease", async ({ page }) => {
     await setup(page, "/nearby");
     await camerasAtRest(page);
