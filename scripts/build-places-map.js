@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 "use strict";
-// Bundles the 3D Places map (places-map/src) into the one classic script the app loads, js/places-map-3d.js.
+// Bundles the 3D Places map (places-map/src) into the one classic script the app loads, js/places-map-3d.js, and the one
+// the homepage loads, assets/home/forest-3d.js, which tells its story over the same map.
 // Run `npm run build:places-map` after changing anything in places-map/, a picture's size or a town's outline in data/towns.json and
-// commit the result: the app, the service worker and the native bundle all take the committed file.
+// commit both: the app, the service worker and the native bundle all take the committed file.
 // test/places-map-bundle.test.js fails when it is out of date.
 
 const fs = require("node:fs");
@@ -11,6 +12,8 @@ const webpSize = require("./lib/webp-size.js");
 
 const ROOT = path.join(__dirname, "..");
 const OUTPUT = path.join(ROOT, "js/places-map-3d.js");
+// The homepage's own copy of the map, which has its story in it (places-map/src/story/). The app never loads it.
+const HOME_OUTPUT = path.join(ROOT, "assets/home/forest-3d.js");
 
 const PICTURES = path.join(ROOT, "data/places-map");
 
@@ -28,17 +31,25 @@ const townsPlugin = {
   },
 };
 
+// What is worked out from the data takes seconds and is the same every time, so it is kept for as long as this runs: both bundles want it, and so
+// does each of the engine's files that a test runs.
+const kept = new Map();
+const once = (name, make) => {
+  if (!kept.has(name)) kept.set(name, make().then(JSON.stringify));
+  return kept.get(name);
+};
+
 // What the engine asks for by name: the layout, the towns from far off, and the pictures there are.
 const mapPlugin = {
   name: "places-map",
   setup(build) {
     build.onResolve({ filter: /^places-map:(layout|pictures|forest|fields)$/ }, ({ path: name }) => ({ path: name.split(":")[1], namespace: "places-map" }));
     build.onLoad({ filter: /.*/, namespace: "places-map" }, async ({ path: name }) => {
-      if (name === "layout") return { contents: JSON.stringify(await layout()), loader: "json" };
+      if (name === "layout") return { contents: await once(name, layout), loader: "json" };
       // Every town from far off, cut from the files it has from near.
-      if (name === "forest") return { contents: JSON.stringify((await require("./build-places-towns.js").forest(slugs())).toString("base64")), loader: "json" };
+      if (name === "forest") return { contents: await once(name, async () => (await require("./build-places-towns.js").forest(slugs())).toString("base64")), loader: "json" };
       // The open ground of the pastures that are known, from the same files.
-      if (name === "fields") return { contents: JSON.stringify((await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
+      if (name === "fields") return { contents: await once(name, async () => (await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet
       // is left out of the map (places-map/src/monuments.js).
       const sizes = fs.readdirSync(PICTURES).filter((file) => file.endsWith(".webp")).sort().map((file) => {
@@ -50,6 +61,14 @@ const mapPlugin = {
   },
 };
 
+// `places-map:story`: the homepage's story, or for the app (and for the files run here) a stand-in that does nothing.
+const storyPlugin = (home) => ({
+  name: "places-map-story",
+  setup(build) {
+    build.onResolve({ filter: /^places-map:story$/ }, () => ({ path: path.join(ROOT, "places-map/src/story", home ? "story.js" : "quiet.js") }));
+  },
+});
+
 // One of the engine's own files, run here.
 async function engine(file) {
   const { build } = require("esbuild");
@@ -60,7 +79,7 @@ async function engine(file) {
     write: false,
     format: "cjs",
     platform: "node",
-    plugins: [townsPlugin, mapPlugin],
+    plugins: [townsPlugin, mapPlugin, storyPlugin(false)],
   });
   const module = { exports: {} };
   new Function("module", "exports", "require", result.outputFiles[0].text)(module, module.exports, require);
@@ -69,7 +88,7 @@ async function engine(file) {
 // Where every tree, house, building and line goes is worked out here (places-map/src/layout.js), not on the phone.
 const layout = async () => (await engine("layout.js")).layout();
 
-async function bundle() {
+async function bundle({ home = false } = {}) {
   const { build } = require("esbuild");
   const result = await build({
     entryPoints: [path.join(ROOT, "places-map/src/index.js")],
@@ -78,11 +97,11 @@ async function bundle() {
     minify: true,
     write: false,
     format: "iife",
-    globalName: "PlacesMap3d",
+    globalName: home ? "HomeForest3d" : "PlacesMap3d",
     target: "es2020",
     legalComments: "inline",
     banner: { js: "// Generated by scripts/build-places-map.js from places-map/src. Do not edit." },
-    plugins: [mapPlugin],
+    plugins: [mapPlugin, storyPlugin(home)],
   });
   return result.outputFiles[0].text;
 }
@@ -90,17 +109,18 @@ async function bundle() {
 // One of the engine's own files as a script for a page, for what is drawn on a computer (scripts/render-places-map-ground.js).
 async function inBrowser(file, globalName) {
   const { build } = require("esbuild");
-  const result = await build({ entryPoints: [path.join(ROOT, "places-map/src", file)], absWorkingDir: ROOT, bundle: true, write: false, format: "iife", globalName, plugins: [mapPlugin] });
+  const result = await build({ entryPoints: [path.join(ROOT, "places-map/src", file)], absWorkingDir: ROOT, bundle: true, write: false, format: "iife", globalName, plugins: [mapPlugin, storyPlugin(false)] });
   return result.outputFiles[0].text;
 }
 
-module.exports = { bundle, engine, inBrowser, layout, OUTPUT };
+module.exports = { bundle, engine, inBrowser, layout, OUTPUT, HOME_OUTPUT };
 
 if (require.main === module) {
-  bundle().then((text) => {
-    fs.writeFileSync(OUTPUT, text);
-    console.log(`js/places-map-3d.js: ${Math.round(text.length / 1024)} KB`);
-  }).catch((error) => {
+  Promise.all([[OUTPUT, false], [HOME_OUTPUT, true]].map(async ([file, home]) => {
+    const text = await bundle({ home });
+    fs.writeFileSync(file, text);
+    console.log(`${path.relative(ROOT, file)}: ${Math.round(text.length / 1024)} KB`);
+  })).catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });

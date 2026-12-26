@@ -1,8 +1,8 @@
 /* The ground of one town as it is: gardens, parks, pitches, woods, car parks and every street. `ppu` is how many pixels of
    the page a map unit takes in the view it is for: from far off streets are drawn wider than they are, so that their pattern
    can be read. The same hand paints it from its own file and from the little that the whole forest has of it (sketch.js). */
-import { box, cnv, grown, rnd, trace } from './util.js';
-import { PICTURE, closeTree, closeness, drawn, houseGap, rowGap, rows, treeGap, treeSize, wide } from './stature.js';
+import { box, chaikin, cnv, grown, rnd, trace } from './util.js';
+import { PICTURE, closeTree, closeness, drawn, houseGap, rowGap, rowSize, rows, treeGap, treeSize, wide } from './stature.js';
 import { SLOPE } from './constants.js';
 import { rivers } from './rivers.js';
 
@@ -108,8 +108,28 @@ function settled({ across, down, at }, colour) {
   return c;
 }
 
-/* `g` is in map units already. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
-export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced }) {
+/* A path from close to is worn: its edge goes in and out a little, and it has no corners. It is laid as dabs along the way, `wide` across, those of
+   them that `here` says are to be seen */
+function worn(g, p, wide, here) {
+  const way = chaikin(p, false, 2);
+  const step = wide * 0.3;
+  let left = 0;
+  for (let i = 1; i < way.length; i++) {
+    const [a, b] = [way[i - 1], way[i]];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
+    const [u, v] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    for (; left < l; left += step) {
+      const [x, y] = [a[0] + u * left, a[1] + v * left];
+      if (!here(x, y)) continue;
+      const [off, r] = [(rnd(x * 97, y * 89) - 0.5) * wide * 0.36, wide * (0.33 + 0.2 * rnd(y * 83, x * 101))];
+      g.moveTo(x - v * off + r, y + u * off);
+      g.ellipse(x - v * off, y + u * off, r, r * 0.86, 0, 0, 7);
+    }
+    left -= l;
+  }
+}
+/* `g` is in map units already. `strew(woods)` lays what is on the ground from close to, and then the paths are worn into it. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
+export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced, strew }) {
   const { homes: h, trees: w, shapes, ways, areas } = plan;
   const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
   const ring = (p) => {
@@ -243,6 +263,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
     ring(r);
     g.fill();
   }
+  if (strew) await strew(woods);
   for (const o of areas)
     if (!UNDER.includes(o.kind) && o.kind !== WOOD) {
       paint(o);
@@ -265,7 +286,16 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   await draw([7], STREAM, 0);
   rivers(g, W.rivers, on, ppu);
   g.globalAlpha = 0.75;
-  await draw([6], SAND, 0);
+  if (!strew) await draw([6], SAND, 0);
+  else
+    for (const [colour, more] of [['rgba(136,128,78,.6)', 1.7], [SAND, 1]]) {
+      const thick = wide(6, ppu) * more;
+      g.fillStyle = colour;
+      g.beginPath();
+      for (const v of ways) if (v.kind === 6 && seen(v.box, 0.1)) worn(g, v.p, thick, (x, y) => x > sides[0] - thick && x < sides[1] + thick && on(y - thick, y + thick));
+      g.fill();
+      await turn();
+    }
   g.globalAlpha = 1;
   /* on the painting of all the land a main road has a stronger edge, to be one unbroken line from as far off as that */
   const rim = Math.max(0.018, (spaced ? 1.9 : 1.1) / fine);
@@ -359,18 +389,24 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   await turn();
   const apart = spaced?.trees || treeGap(shown, ppu);
   const lined = rowGap(spaced?.roads || ppu);
-  g.fillStyle = `rgba(22,40,20,${0.3 - 0.08 * calm})`;
-  g.beginPath();
-  for (let i = 0; i < w.n; i++) {
-    if (i % 400 === 399) await some();
-    const [gap, size] = w.row[i] ? [lined, treeSize(lined)] : closeTree(spaced ? 0 : closeness(ppu), apart, treeSize(apart), w.own?.[i]);
-    if (w.gap[i] < gap || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
-    /* none for a tree that a herd has had cleared away */
-    if (t.keeps && !t.keeps(w.x[i], w.y[i], size)) continue;
-    const r = size * 0.27;
-    const [x, y] = [w.x[i] + r * 0.42, w.y[i]];
-    g.moveTo(x + r, y);
-    g.ellipse(x, y, r, r * 0.5, 0.1, 0, 7);
+  /* from close to it is soft at its edge: three of them, one in the other */
+  for (const [large, dark] of strew ? [[1.3, 0.1], [1, 0.12], [0.66, 0.14]] : [[1, 0.3 - 0.08 * calm]]) {
+    g.fillStyle = `rgba(22,40,20,${dark})`;
+    g.beginPath();
+    for (let i = 0; i < w.n; i++) {
+      if (i % 400 === 399) await some();
+      const [gap, size] = w.row[i] ? [lined, rowSize(lined)] : closeTree(spaced ? 0 : closeness(ppu), apart, treeSize(apart), w.own?.[i]);
+      if (w.gap[i] < gap || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
+      /* none for a tree that a herd has had cleared away */
+      if (t.keeps && !t.keeps(w.x[i], w.y[i], size)) continue;
+      /* `shade`: how large it is against the others, 0 for one that has made way (story/) */
+      const wide1 = size * 0.27 * large * (t.shade ? t.shade(w.x[i], w.y[i]) : 1);
+      if (!wide1) continue;
+      const [x, y] = [w.x[i] + wide1 * 0.42, w.y[i]];
+      g.moveTo(x + wide1, y);
+      g.ellipse(x, y, wide1, wide1 * 0.5, 0.1, 0, 7);
+    }
+    if (strew) g.fill();
   }
   /* and under the single trees of the open land that stand live on the painting of all of it (woods.js) */
   if (spaced && t.sketch) {
@@ -382,7 +418,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
       g.ellipse(xs[i] + wide * 0.42, ys[i], wide, wide * 0.5, 0.1, 0, 7);
     }
   }
-  g.fill();
+  if (!strew) g.fill();
   g.restore();
   await turn();
 }

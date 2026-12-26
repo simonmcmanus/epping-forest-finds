@@ -744,7 +744,7 @@ if (typeof module !== "undefined" && module.exports) {
     selectTownStatTiles,
     townTabPathFor,
     townTabsMarkup,
-    townAboutMarkup,
+    notableTrees, townAboutMarkup,
     townStatEntries,
     townExploreMarkup,
     townNeighbours,

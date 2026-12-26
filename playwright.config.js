@@ -179,6 +179,7 @@ const mobileTestMatch = [
   "**/133-walk-sheet-resize.spec.js",
   "**/134-map-reframes-with-panel.spec.js",
   "**/137-places-map-3d.spec.js",
+  "**/138-homepage-forest.spec.js",
   "**/140-add-widget.spec.js",
 ];
 

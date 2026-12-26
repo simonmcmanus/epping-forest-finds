@@ -1,0 +1,25 @@
+/* What the app's map (and node, in the tests) has in place of the homepage's story (story.js): nothing of it. */
+export const hosted = (host) => host;
+export const storyApi = () => ({});
+export const leader = () => ({ has: () => false, drive: () => {}, hold: () => {} });
+export const story = () => ({
+  on: false,
+  names: 1,
+  asleep: false,
+  waking: false,
+  called: () => 1,
+  ready: () => {},
+  unrest: () => {},
+  dress: () => {},
+  apart: (h) => h,
+  cows: (real) => real,
+  loose: (real) => real,
+  many: (real) => real,
+  rails: (slim) => slim,
+  train: (big) => big,
+  star: (m, goal) => goal,
+  guard: () => {},
+  step: () => false,
+  release: () => {},
+  dispose: () => {},
+});

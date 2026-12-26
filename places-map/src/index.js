@@ -5,6 +5,7 @@ import * as T from 'three';
 import LAYOUT from 'places-map:layout';
 import { MARKS } from './monuments.js';
 import { start } from './map.js';
+import { hosted, storyApi } from 'places-map:story';
 import { font } from './names.js';
 import { pacer, GONE } from './pace.js';
 import { pictures } from './pictures.js';
@@ -17,10 +18,15 @@ export const PICTURES = ['close/fronts.webp', 'bushes.webp', 'london.webp', ...P
 /* the towns that have land, without starting anything */
 export const landed = () => LAYOUT.towns.map((t) => t.slug);
 
+/* what a caller can ask of the story: nothing in the app's copy */
+export const STORY = Object.keys(storyApi({}, () => {}));
+
 /* how finely to draw, from best to plainest: the most pixels to a CSS pixel, and at the end no shadows drawn while
    something moves. A phone that cannot keep up steps down one, between moves, and stays there while the page is open */
 /* How long it is off the screen before its canvases and its large pictures go, in ms */
 const SLIM = 15000;
+/* While the homepage has it out of view, or has stopped what moves by itself, it looks this often whether that is over, in ms */
+const LOOKS = 100;
 const FINE = [{ dpr: 2 }, { dpr: 1.5 }, { dpr: 1.25 }, { dpr: 1.25, plain: true }];
 let fine = 0;
 
@@ -32,7 +38,8 @@ const screen = (cls) => {
   return c;
 };
 
-export async function create(host) {
+export async function create(given) {
+  const host = hosted(given);
   const canvas = screen('places-map-3d-scene');
   const over = screen('places-map-3d-names');
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' });
@@ -45,12 +52,13 @@ export async function create(host) {
 
   let dead = false;
   let map = null;
-  const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.landed), along: () => !!map?.opening, haste: () => !!host.waiting?.() && !map?.visible, gone: () => dead });
+  const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.landed), along: () => !!map && (map.opening || (map.tale.on && map.moving)), haste: () => !!host.waiting?.() && !map?.visible, gone: () => dead });
   const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn, ahead: host.ahead });
 
   /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.
      True when the scene's canvas has changed: it is empty then, so it has to be drawn before the page is next shown */
   const box = { w: 0, h: 0, dpr: 1, sharp: 1, plain: false };
+  /* `slim` has given back what takes the most room, until `whole` has the canvases given their size again */
   let slender = false;
   function measure() {
     const r = host.stage.getBoundingClientRect();
@@ -58,16 +66,15 @@ export async function create(host) {
     const dpr = Math.min(FINE[fine].dpr, sharp);
     if (!r.width || !r.height) return false;
     const resized = slender || r.width !== box.w || r.height !== box.h || sharp !== box.sharp;
-    slender = false;
     if (!resized && dpr === box.dpr) return false;
     Object.assign(box, { w: r.width, h: r.height, dpr, sharp });
-    R.setPixelRatio(dpr);
-    R.setSize(box.w, box.h, false);
+    R.setDrawingBufferSize(box.w, box.h, dpr);
     /* a canvas is wiped by being given a size, even its own */
     if (resized) {
       over.width = box.w * sharp;
       over.height = box.h * sharp;
     }
+    slender = false;
     return true;
   }
   host.stage.append(canvas, over);
@@ -111,17 +118,58 @@ export async function create(host) {
   let slimming = 0;
   function slim() {
     clearTimeout(slimming);
-    if (dead || slender || map.visible) return;
+    if (dead || slender || !hidden()) return;
     map.release();
     slender = true;
+    /* or what is left of it would be stretched over the stage until it is drawn again */
+    canvas.style.visibility = over.style.visibility = 'hidden';
     R.setSize(1, 1, false);
     over.width = over.height = 1;
+  }
+  /* All of it is there again for the first frame that is drawn: the canvases have the size of the stage, `sized` is done, which is told if that is another
+     than it was, and what was let go is asked for once more */
+  function whole(sized) {
+    const { w, h } = box;
+    const small = slender;
+    measure();
+    const done = sized(w !== box.w || h !== box.h);
+    if (small && !slender) map.back();
+    return done;
+  }
+  /* The homepage's forest is up all the while, also when the reader has scrolled past it (`host.unseen`): then nothing is drawn and no time goes by */
+  const unseen = () => !!host.unseen?.();
+  const hidden = () => !map.visible || unseen();
+  /* the stage has another size, or something over it has. What has been made small out of sight stays so until it is seen again */
+  function resize() {
+    const { w, h } = box;
+    if (!slender) measure();
+    map.resized(w !== box.w || h !== box.h);
+  }
+  let away = false;
+  function leave() {
+    last = 0;
+    if (!away) {
+      away = true;
+      clearTimeout(slimming);
+      slimming = setTimeout(slim, SLIM);
+    }
+    again(LOOKS);
+  }
+  /* whole again in the first frame, whatever has changed meanwhile */
+  function back(t) {
+    away = false;
+    clearTimeout(slimming);
+    if (slender) whole(map.resized);
+    canvas.style.visibility = over.style.visibility = '';
+    if (draw(t)) next(0);
   }
   function tick(t) {
     frame = 0;
     const follows = chained;
     chained = false;
     if (dead) return;
+    if (unseen()) return leave();
+    if (away) return back(t);
     const gap = map.gap();
     const found = fine < FINE.length - 1 ? quality(t, gap === 0, follows) : '';
     if (found === 'empty') return next(0);
@@ -132,6 +180,7 @@ export async function create(host) {
       measure();
     } else if (gap === null) {
       last = 0;
+      if (host.stopped?.()) again(LOOKS);
       return;
     } else if (last && (t <= last || t - last < gap - 4)) {
       /* too soon, or it began before a picture that was drawn at once since then (`now`), and has nothing newer to show: a frame carries the time at which it began */
@@ -160,7 +209,7 @@ export async function create(host) {
   }
   function run() {
     if (dead || !map.visible) return;
-    canvas.style.visibility = over.style.visibility = '';
+    if (!slender) canvas.style.visibility = over.style.visibility = '';
     if (timer) {
       clearTimeout(timer);
       timer = 0;
@@ -179,6 +228,7 @@ export async function create(host) {
   /* drawn at once, in the same frame as whatever changed: a first picture, or the app's own map moving under this one */
   const now = () => {
     if (dead || !map.visible) return;
+    if (away || unseen()) return run();
     canvas.style.visibility = over.style.visibility = '';
     draw(performance.now());
     run();
@@ -190,7 +240,7 @@ export async function create(host) {
   };
 
   /* the reader is here: a touch or a key anywhere on the page, or the page is back from the background */
-  const back = () => {
+  const here = () => {
     if (dead || !map || document.visibilityState === 'hidden') return;
     touched();
   };
@@ -199,12 +249,12 @@ export async function create(host) {
     [window, 'keydown'],
     [document, 'visibilitychange'],
   ];
-  for (const [on, type] of signs) on.addEventListener(type, back, { capture: true, passive: true });
+  for (const [on, type] of signs) on.addEventListener(type, here, { capture: true, passive: true });
 
   function destroy() {
     dead = true;
     turn.close();
-    for (const [on, type] of signs) on.removeEventListener(type, back, { capture: true });
+    for (const [on, type] of signs) on.removeEventListener(type, here, { capture: true });
     clearTimeout(slimming);
     rest();
     canvas.removeEventListener('webglcontextlost', lost);
@@ -229,9 +279,8 @@ export async function create(host) {
   const has = (screen) => !dead && map.has(screen);
   /* a move, or a picture, that begins in the frame it is asked for */
   const at = (what) => (options) => {
-    measure();
     map.touch();
-    const done = map[what](options);
+    const done = whole(() => map[what](options));
     now();
     return done;
   };
@@ -345,11 +394,8 @@ export async function create(host) {
       if (map.fresh()) run();
     },
     resize() {
-      const { w, h } = box;
-      /* off the screen its canvases stay at one pixel: they are measured by the move that shows them again */
-      if (!slender || map.visible) measure();
       map.touch();
-      map.resized(w !== box.w || h !== box.h);
+      resize();
       now();
     },
     slim,
@@ -373,5 +419,7 @@ export async function create(host) {
     get state() {
       return { ...map.state, fine, frames: R.info.render.frame };
     },
+    /* last, so that no name above ever takes the place of one that the page asks the story for */
+    ...storyApi(map.tale, touched),
   };
 }

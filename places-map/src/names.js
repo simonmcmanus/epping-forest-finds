@@ -37,11 +37,13 @@ const DARK = {
 
 /* how many more orders to try where every name has to have a place */
 const ORDERS = 8;
+/* what it costs to leave one out */
+const OUT = 1e7;
 
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
 
-export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed }) {
+export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed, few, called = () => 1 }) {
   const hit = (a, b, p = 3) => a[0] < b[0] + b[2] + p && a[0] + a[2] + p > b[0] && a[1] < b[1] + b[3] + p && a[1] + a[3] + p > b[1];
   const spot = (t, c) => {
     const p = t.station ? t.station.p : t.c;
@@ -270,6 +272,8 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       ...(every ? Array.from({ length: ORDERS }, (_, n) => (i) => rnd(n + 3, i.t.i * 7 + 1)) : []),
     ];
     const reach = (d) => (every ? d + (d * d) / 70 : d);
+    /* the most a place may cost where a name with none better is left out: a pointer as long as this share of how far the towns are apart */
+    const most = few && reach(few * (Math.max(...all.map((i) => i.at[1])) - Math.min(...all.map((i) => i.at[1])))) + 60;
     const step = phone() ? 6 : 12;
     /* every place each name could have by itself, the best first */
     for (const it of all) {
@@ -290,6 +294,8 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       it.could.sort((a, b) => a.cost - b.cost);
       yield;
     }
+    /* what no place may cost */
+    const dear = every ? most || 1e6 : Infinity;
     /* the best place for one of them, with these already in theirs */
     const pickFor = (it, done) => {
       let pick = null;
@@ -301,11 +307,11 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
         for (const o of done) {
           if (crosses(c.e, it.at, o.e, o.at)) cost += every ? 3000 : 400;
           if (cuts(c.e, it.at, o.box, 0) || cuts(o.e, o.at, c.box, 0)) cost += every ? 1e6 : 600;
-          if (cost >= (pick ? pick.cost : every ? 1e6 : Infinity)) break;
+          if (cost >= (pick ? pick.cost : dear)) break;
         }
-        if (cost >= (pick ? pick.cost : every ? 1e6 : Infinity)) continue;
+        if (cost >= (pick ? pick.cost : dear)) continue;
         if (c.over === undefined) cost += c.over = along(c.e, it.at) + past(c.e, it.at);
-        if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost, own: c.cost + c.over };
+        if (cost < (pick ? pick.cost : dear)) pick = { box: c.box, e: c.e, cost, own: c.cost + c.over };
       }
       return pick;
     };
@@ -317,9 +323,9 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       }
       return done;
     };
-    /* what a whole set costs. One left out is worse than anything */
+    /* What a whole set costs. One left out is worse than anything, unless only those with a good one are wanted (`few`) */
     const worth = (done) => {
-      let total = (all.length - done.length) * 1e7;
+      let total = (all.length - done.length) * (most || OUT);
       for (const a of done) {
         total += a.own ?? 1e7;
         for (const b of done) if (b !== a && crosses(a.e, a.at, b.e, b.at)) total += every ? 1500 : 200;
@@ -436,7 +442,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       const r = q.t.reach * px;
       q.on = sees(q.t);
       q.near = Math.hypot(c[0] - mx, c[1] - my) - r * 0.5;
-      if (framed ? q.left || moved || (!tilted && Math.abs(q.x - x) + Math.abs(q.y - y) > 4) : view.dist > to.dist * 1.5) q.on = false;
+      if (framed ? q.left || moved || (!tilted && Math.abs(q.x - x) + Math.abs(q.y - y) > 4) : (few && q.left) || view.dist > to.dist * 1.5) q.on = false;
     }
     if (loose) return;
     /* two that meet at the edge of the screen make room for each other, and one that still has none goes */
@@ -598,7 +604,8 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     const half = (q.w * q.big) / 2 + 4;
     const mx = q.big > 1 ? clamp(q.x + q.w / 2, half, w - half) : q.x + q.w / 2;
     const my = q.y + q.h / 2;
-    const [wide, high] = [(q.w + EDGE * 2) * q.big, (q.h + EDGE * 2) * q.big];
+    const out = q.big * called(t);
+    const [wide, high] = [(q.w + EDGE * 2) * out, (q.h + EDGE * 2) * out];
     const there = smooth(0.35, 0.9, q.top) * going(q);
     for (const green of [false, true]) {
       g.globalAlpha = there * (green ? q.hot : q.hot < 1);
@@ -704,18 +711,19 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     }
     where(framed, loose, tilted);
     for (const q of tags) {
-      const want = q.on && q.base && !q.next && (always() || on === q.t.slug) ? 1 : 0;
+      const want = q.on && q.base && !q.next && (always() || on === q.t.slug) && called(q.t) ? 1 : 0;
       q.shown = calm() ? want : lerp(q.shown, want, part(want ? 0.3 : 0.14));
       if (Math.abs(q.shown - want) < 0.01) q.shown = want;
       /* a pointed one has grown to its size; where all of them stay, another has shrunk and turned back */
       const changing = want && on === q.t.slug ? q.big !== HOT : q.shown && (q.big !== 1 || q.hot) && always();
       if (q.shown !== want || q.next || changing) lively ||= !calm() || !!q.next;
+      if (called(q.t) !== 1) lively = true;
       q.a = q.shown * labels;
       q.top = always() || q.shown <= 0.02 ? q.a : Math.max(q.top, q.a);
       /* the next time it grows out of its place again */
       if (q.shown <= 0.02) Object.assign(q, { hot: 0, big: always() ? 1 : 0.8 });
     }
-    for (const q of tags) if (q.shown > 0.02) pointer(q, P);
+    for (const q of tags) if (q.shown > 0.02 && called(q.t) > 0.8) pointer(q, P);
     g.globalAlpha = labels;
     for (const q of tags) if (q.shown > 0.02) label(q, dpr);
     g.globalAlpha = 1;

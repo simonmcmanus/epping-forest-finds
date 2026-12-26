@@ -10,6 +10,7 @@ import { KINDS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
 import { closeness, houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
+import { thicken } from './thicket.js';
 import { box, clamp, distLine, inPoly, rnd, smooth } from './util.js';
 
 const MAGIC = 0x31544650;
@@ -480,7 +481,7 @@ const ASKED = 130;
 const FADE = 450;
 const RETRY = 10000;
 
-export function details({ art, groups, routes, base, night, dusk, turn, changed }) {
+export function details({ art, groups, routes, base, night, dusk, turn, changed, wet }) {
   const fronts = { fronts: { value: art.texture(SHEET) }, close: { value: 0 } };
   let [sent, since] = [false, 0];
   function comeCloser(px, breeze) {
@@ -521,7 +522,9 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
           const answer = await fetch(`${base}towns/${t.slug}.bin`);
           const buffer = answer.ok ? await answer.arrayBuffer() : new ArrayBuffer(0);
           await turn.along();
-          t.plan = unpack(buffer);
+          const plan = unpack(buffer);
+          await turn.along();
+          t.plan = plan && (await thicken(plan, t.poly, () => turn.along(), wet));
           return t.plan;
         })()
           .catch((error) => {
@@ -563,7 +566,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       /* the trees of a row are of one size, and stand upright beside each other */
       const even = w.row[i] ? 0.25 : 1;
       const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
-      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, tall: giants.get(`${x},${y}`) || 0 });
+      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: cells[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
     }
     const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts });
@@ -714,6 +717,8 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
       u.close.value = fine ? closeness(ppu) * there : 0;
       if (fine) for (const part of f.trees.children) part.visible = u.close.value > 0;
       u.bulk.value = treeSize(apart);
+      /* those that are only there from close to are the last of them */
+      if (fine) f.trees.geometry.instanceCount = apart < 0.25 ? t.plan.trees.n : t.plan.trees.first;
       const lined = from(rowGap(like.roads), rowGap(ppu));
       u.rowed.value.set(lined, rowSize(lined));
       u.giant.value.set(giant * like.crowns, huge);

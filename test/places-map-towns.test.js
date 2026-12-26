@@ -209,7 +209,7 @@ test("houses, trees and streets draw in evenly from the whole forest down to the
   const { houseGap, treeGap, treeSize, least, wide } = await import("../places-map/src/stature.js");
   for (const dpr of [1, 2]) {
     let was = null;
-    for (let ppu = 2.5; ppu < 230; ppu *= 1.01) {
+    for (let ppu = 2.5; ppu < 1500; ppu *= 1.01) {
       const now = [least(houseGap(ppu * dpr, ppu))[0], treeSize(treeGap(ppu * dpr, ppu)), ...[1, 2, 3, 4].map((kind) => wide(kind, ppu))];
       if (was) now.forEach((v, i) => assert.ok(v <= was[i] * 1.0001 && v > was[i] * 0.97, `number ${i} at ${ppu.toFixed(1)}: ${was[i]} to ${v}`));
       was = now;
@@ -285,6 +285,47 @@ test("a footpath is painted as sand and a stream as water", async () => {
   const [path, stream] = [last(2), last(3)].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
   assert.ok(path[0] > path[2] + 40, `the footpath is warm: ${path}`);
   assert.ok(stream[2] > stream[0] + 40, `the stream is blue: ${stream}`);
+});
+
+// What a painting of the ground draws, line by line: its colour, how wide it is in map units and the points it goes through.
+async function painted(area, scale, ppu) {
+  const { engine } = require("../scripts/build-places-map.js");
+  const { ground } = await engine("ground.js");
+  const lines = [];
+  let points = [];
+  const pen = { beginPath: () => { points = []; }, moveTo: (...p) => points.push(p), lineTo: (...p) => points.push(p), stroke: () => lines.push({ colour: pen.strokeStyle, wide: pen.lineWidth, points }), createLinearGradient: () => ({ addColorStop() {} }) };
+  const canvas = () => ({ getContext: () => new Proxy(pen, { get: (own, key) => own[key] ?? (() => {}), set: (own, key, value) => { own[key] = value; return true; } }) });
+  globalThis.document = { createElement: canvas };
+  try {
+    await ground({ towns: [], rivers: [], routes: [], forest: [] }, { area, scale, ppu, brush: { forest: [], strewn: [] }, turn: async () => {}, deepest: 1e9 }, () => {});
+  } finally {
+    delete globalThis.document;
+  }
+  return lines;
+}
+const WATER = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8"));
+const PALE = "#dbe3bd";
+
+test("a pond's pale shore is a few pixels wide from close to with no corners in it, and from far off it is as the land is painted", async () => {
+  for (const pond of [WATER.find((v) => v.r < 0.4), WATER.reduce((a, b) => (b.r > a.r ? b : a))]) {
+    const [x, y] = pond.o[0];
+    const rim = (lines, close) => lines.find((line) => line.colour === PALE && line.points.some(([a, b]) => Math.hypot(a - x, b - y) < (close ? 0.3 : 1e-9)));
+    const far = rim(await painted([-64, -89, 68, 94], 20, 8.5));
+    assert.ok(Math.abs(far.wide - (0.14 + 0.3 * Math.min(1, pond.r / 1.3))) < 1e-9, `from far off ${far.wide}`);
+    assert.deepEqual(far.points, pond.o, "its outline is the map's own there");
+    for (const ppu of [300, 1000]) {
+      const near = rim(await painted([x - 1, y - 1, x + 1, y + 1], ppu * 1.4, ppu), true);
+      /* half of it lies under the water */
+      assert.ok((near.wide * ppu) / 2 > 2 && (near.wide * ppu) / 2 < 8, `${(near.wide * ppu) / 2} pixels at ${ppu}`);
+      const turns = near.points.map((b, i, all) => {
+        const [a, c] = [all.at(i - 1), all[(i + 1) % all.length]];
+        const by = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]);
+        return Math.abs(Math.atan2(Math.sin(by), Math.cos(by)));
+      });
+      const gentle = turns.filter((by) => by < 0.45).length / turns.length;
+      assert.ok(gentle > 0.9 && near.points.length > pond.o.length * 6, `only ${Math.round(gentle * 100)}% of its turns are gentle`);
+    }
+  }
 });
 
 // ---- the rows of trees that people know ----
