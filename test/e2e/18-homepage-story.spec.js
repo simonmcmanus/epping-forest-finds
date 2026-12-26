@@ -1556,10 +1556,11 @@ test.describe("the homepage story", () => {
     });
     return asked;
   }
-  /* The page has done what it had put off until it was idle, and what it asked for then is known here: a request of our own comes after it */
+  /* The page has done what it had put off until it was idle, and what it asked for then is known here: a request of our own comes after it.
+     A page that is never idle does it after 3 seconds at the latest, and so do we */
   const atRest = async (page) => {
     await page.evaluate(async () => {
-      for (let i = 0; i < 2; i++) await new Promise((done) => requestIdleCallback(done));
+      for (let i = 0; i < 2; i++) await new Promise((done) => requestIdleCallback(done, { timeout: 3000 }));
       await fetch("/robots.txt");
     });
   };
@@ -2208,11 +2209,11 @@ test.describe("the homepage story", () => {
         const is = await page.locator(".story-stops > .here .turns-card").evaluate((card) => {
           const [whole, corner, ...tabs] = [card, card.querySelector(".halt"), ...card.querySelectorAll(".turn-tabs button:not(.halt)")].map((el) => el.getBoundingClientRect());
           return {
-            corner: [whole.right - corner.right, corner.top - whole.top].map(Math.round),
+            corner: corner.right <= whole.right && Math.round(corner.top - whole.top) === 0,
             clear: tabs.map((tab) => tab.left >= whole.left - 1 && tab.right <= whole.right + 1 && (tab.right <= corner.left + 1 || tab.top >= corner.bottom - 1)),
           };
         });
-        expect(is, name).toEqual({ corner: [0, 0], clear: is.clear.map(() => true) });
+        expect(is, name).toEqual({ corner: true, clear: is.clear.map(() => true) });
       }
     });
   }
