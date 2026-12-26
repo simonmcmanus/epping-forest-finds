@@ -952,13 +952,21 @@
     const styles = getComputedStyle(html);
     const how = { id: "slide", duration: parseFloat(styles.getPropertyValue("--motion-slow")), easing: styles.getPropertyValue("--ease-in-out").trim() };
     const far = from.offsetWidth * 1.04;
-    const move = (el, ...way) => {
-      el.animate({ opacity: [1, 1] }, how);
+    /* Each part is cut at the sides of the card, or of the walks' lists, as it goes: that stands still, so the cut moves against the part. All is
+       measured before anything moves. What only a screen reader has is cut already, and stays where it is */
+    const parts = (el) => {
       const card = $(".stop-card", el);
-      for (const part of card ? card.children : [el]) if (!part.matches(".stand")) part.animate({ transform: way.map((k) => `translateX(${k * far}px)`) }, how);
+      const box = el.parentElement.getBoundingClientRect();
+      return (card ? [...card.children] : [el]).filter((part) => !part.matches(".stand") && getComputedStyle(part).clipPath === "none").map((part) => {
+        const at = part.getBoundingClientRect();
+        return [part, at.left - box.left, box.right - at.right];
+      });
     };
-    move(from, 0, -by);
-    move(to, by, 0);
+    const both = [[from, parts(from), [0, -by * far]], [to, parts(to), [by * far, 0]]];
+    for (const [el, all, way] of both) {
+      el.animate({ opacity: [1, 1] }, how);
+      for (const [part, l, r] of all) part.animate({ transform: way.map((d) => `translateX(${d}px)`), clipPath: way.map((d) => `inset(-100vh ${d - r}px -100vh ${-d - l}px)`) }, how);
+    }
   }
   /* gives stop or walk `n` of a beat its turn. A walk that the reader has picked keeps it until they go to another beat */
   function turnTo(beat, n, picked = false, from = beat === beats[step] && view(step, done)) {

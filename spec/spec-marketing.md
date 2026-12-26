@@ -416,7 +416,9 @@ has the name only. The facts:
 time runs. The tab, the card's words and the signs change in the same frame, and
 the words go out sideways as the next come in, the way that the reader goes, in
 280 ms (`--motion-slow`), while the card stands still and the picture on its edge
-fades where it is (at once with reduced motion). Large letters
+fades where it is (at once with reduced motion). The words are cut at the card's sides
+by themselves as they go (`slide()`): the card has no clip, which in Safari would cut
+the picture that stands on it. Large letters
 take the tabs to more lines. From a tab that is pressed the journey goes on. A card
 that is scrolled down to begins with its first stop. A page scrolled under a mouse
 that lies still does not hold the journey up, nor does a mouse left lying on the
@@ -438,7 +440,7 @@ its own place at the foot right with a mouse, and beside the cue and “Play” 
 one, where the towns' names are up. On their row it goes up the page with them
 (`.in-row`, `settle()`). What is stopped there stays so at the stops. “Play”
 beside the cue sets the journey going, and the movement with it. A line round the
-middle button fills with the time until the next stop. Previous and next go by
+middle button, 4px inside the pill all round, fills with the time until the next stop. Previous and next go by
 stage, as the arrow keys do, and the last stop has no next (`aria-disabled`, so that
 the keyboard keeps its place). Pause (WCAG 2.2.2) stops all that moves by itself, at
 every stop: the journey, the train, the camera's own way along a stop and the coin,

@@ -1914,6 +1914,19 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".cue"), "and is not lost in the opening").toBeFocused();
   });
 
+  /* Safari alone gives a drawing between two edges the size of the whole button. This suite runs in Chromium, which does not, so here it is only held
+     that the line's size and place are right */
+  test("the line round Pause and Play has its middle on the button, and is inside the pill", async ({ page }) => {
+    await journeyAt(page, "cows");
+    for (const button of [stopTurns, startTurns]) {
+      const [knob, ring, pill] = [await box(button(page)), await box(button(page).locator(".ring")), await box(pilot(page))];
+      expect([ring.right - ring.left, ring.bottom - ring.top]).toEqual([36, 36]);
+      expect([ring.left + ring.right, ring.top + ring.bottom]).toEqual([knob.left + knob.right, knob.top + knob.bottom]);
+      expect([ring.left > pill.left, ring.top > pill.top, ring.right < pill.right, ring.bottom < pill.bottom]).toEqual([true, true, true, true]);
+      if (button === stopTurns) await stopTurns(page).click();
+    }
+  });
+
   for (const [what, act] of [
     ["touch", (page) => finger(page, "touchstart")],
     ["turn of the wheel", (page) => page.evaluate(() => document.body.dispatchEvent(new WheelEvent("wheel", { bubbles: true })))],
@@ -1972,6 +1985,68 @@ test.describe("the homepage story", () => {
     expect([back[1] < -40, back[2] > 40], "and back").toEqual([true, true]);
     expect(await box(card(page, "nature"))).toMatchObject({ top: expect.closeTo(top, 0) });
     expect(left).toBeGreaterThanOrEqual(0);
+  });
+
+  for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1710, 900]]) {
+    test(`at ${width}x${height} words that go out and come in are not seen beside the card, nor beside the walks' lists, and the page does not go sideways`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withMotion(page);
+      /* all that has just begun to slide, taken to `ms`: how far beside `box` the words reach, and what of them is there to be seen or touched */
+      const beside = (box, ms) => page.evaluate(([box, ms]) => {
+        const moving = document.getAnimations().filter((a) => a.id === "slide");
+        for (const a of moving) { a.pause(); a.currentTime = ms; }
+        const words = [...new Set(moving.filter((a) => a.effect.getKeyframes()[0].transform).map((a) => a.effect.target))];
+        const all = document.head.appendChild(document.createElement("style"));
+        all.textContent = ".story * { pointer-events: auto !important; }";
+        const { left, right, top, bottom } = words[0].closest(box).getBoundingClientRect();
+        const seen = new Set();
+        let inside = 0;
+        const at = (x, y) => document.elementsFromPoint(x, y).filter((el) => words.some((part) => part.contains(el)));
+        for (let y = Math.max(top, 0) + 1; y < Math.min(bottom, innerHeight); y += 4) {
+          for (const x of [left - 12, left - 6, left - 2, right + 2, right + 6, right + 12]) for (const el of at(x, y)) seen.add(el.tagName);
+          for (let x = left + 2; x < right; x += 20) inside += at(x, y).length;
+        }
+        all.remove();
+        const rects = words.map((el) => el.getBoundingClientRect());
+        return { out: rects.some((r) => r.left < left - 12 || r.right > right + 12), inside: inside > 0, seen: [...seen], sideways: document.documentElement.scrollWidth > innerWidth || scrollX !== 0 };
+      }, [box, ms]);
+      const cut = { out: true, inside: true, seen: [], sideways: false };
+      const rests = async (box) => {
+        await page.evaluate(() => document.getAnimations().forEach((a) => { if (a.id === "slide") a.finish(); }));
+        expect(await page.evaluate((box) => [...document.querySelectorAll(`${box}, ${box} .stop, ${box} .stop-card > :not(.sights), ${box} > .walk-way`)].filter((el) => getComputedStyle(el).clipPath !== "none" || el.style.clipPath).length, box), "nothing is cut once they stand").toBe(0);
+      };
+      await scrollToBeat(page, "nature");
+      await pause(page);
+      await page.clock.runFor(1500);
+      for (const name of ["food", "nature"]) {
+        await tab(page, name).click();
+        for (const ms of [70, 140, 210]) expect(await beside(".turns-card", ms), `${name}, ${ms} ms`).toEqual(cut);
+        await rests(".turns-card");
+      }
+      await scrollToBeat(page, "walks", 1500);
+      for (const n of [1, 0]) {
+        await walkTile(page, n).click();
+        expect(await beside(".walk-ways", 140), `walk ${n}`).toEqual(cut);
+        await rests(".walk-ways");
+      }
+    });
+  }
+
+  /* Safari alone paints a card that clips its sides no further up than its own shadow goes, and cuts the picture off there. This suite runs in
+     Chromium, which does not, so here it is held that nothing round the picture clips at all */
+  test("nothing round the picture that stands on a shared card can cut it off", async ({ page }) => {
+    await withForest(page);
+    for (const name of Object.keys(TABS)) {
+      await scrollToStop(page, name);
+      expect(await stop(page, name).locator(".stand").evaluate((picture) => {
+        const cuts = [];
+        for (let el = picture.parentElement; !el.matches(".story"); el = el.parentElement) {
+          const { overflowX, overflowY, clipPath, contain } = getComputedStyle(el);
+          if ([overflowX, overflowY, clipPath, contain].join() !== "visible,visible,none,none") cuts.push(`${el.className}: ${overflowX} ${overflowY} ${clipPath} ${contain}`);
+        }
+        return cuts;
+      }), name).toEqual([]);
+    }
   });
 
   test("at a turn the tab, the words and the signs change in the same moment", async ({ page }) => {

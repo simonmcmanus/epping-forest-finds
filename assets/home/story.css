@@ -131,8 +131,8 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 
 /* ---------- stops that take turns, one over another on the card they share, each as tall as the tallest. Only the one that is
    on is seen, the first until story.js has run, but all of them are there for a screen reader and the keyboard. The words of one go out
-   sideways as those of the next come in (story.js), and nothing of them is seen beside the card ---------- */
-:is(.turns-card, .walk-ways) { overflow-x: clip; }
+   sideways as those of the next come in, and are cut at the card's sides by themselves (`slide`, story.js): a clip of the card would cut
+   the picture that stands on it too, in Safari ---------- */
 .story-3d .turns-card { display: grid; grid-template: auto 1fr / minmax(0, 1fr); }
 .story-3d .turns-card > .stop { position: static; display: block; grid-area: 2 / 1; padding: 0; opacity: 0; pointer-events: none; }
 .story-3d .turns-card > :is(.here, html:not(.story-js) .stop:first-child) { opacity: 1; pointer-events: auto; }
@@ -181,7 +181,8 @@ html:not(.story-3d) :is(#stop-nature, #stop-food, #stop-history)::before { displ
 .pilot [aria-disabled="true"] { cursor: default; }
 .pilot [aria-disabled="true"] svg { opacity: .35; }
 .pilot [aria-disabled="true"]:hover::before { background: none; }
-.pilot .ring { position: absolute; inset: var(--space-1); width: auto; height: auto; stroke-width: 2.5; stroke-linecap: butt; transform: rotate(-90deg); }
+/* its size is said, as Safari does not stretch a drawing between its edges */
+.pilot .ring { position: absolute; top: var(--space-1); left: var(--space-1); width: calc(var(--press) - 2 * var(--space-1)); height: calc(var(--press) - 2 * var(--space-1)); stroke-width: 2.5; stroke-linecap: butt; transform: rotate(-90deg); }
 .ring circle { stroke: var(--line); }
 .ring circle + circle { stroke: var(--tree); stroke-dasharray: 100; stroke-dashoffset: calc(100 - 100 * var(--gone, 0)); transition: stroke-dashoffset var(--motion-fast) linear; }
 /* nothing moves by itself then, so there is nothing to stop */
