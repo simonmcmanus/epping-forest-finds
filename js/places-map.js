@@ -113,9 +113,9 @@ const placesMap3d = {
   // The still pictures of towns that have been fetched ahead, by their address.
   stills: new Map(),
   // What has been asked for before the engine was there to do it (placesMapAsk): the script, the files of the pictures by their
-  // address until the engine takes them, and how much of the wait is over. `noScript`: the last request for the script failed or was too slow.
+  // address until the engine takes them, and how much of the wait is over. `noScript`: the last request for the script failed or was too slow. `again`: it failed, and can be asked for once more.
   // `ahead`: the idle fetching of a visit has had its turn.
-  script: null, noScript: false, askedAt: 0, asked: new Map(), here: 0, ahead: false, coming: null,
+  script: null, noScript: false, again: false, askedAt: 0, asked: new Map(), here: 0, ahead: false, coming: null,
   // The one timer that looks whether to fetch ahead, and the address it last looked on ("" if a finger or a move was in the way).
   looking: 0, looked: "",
   // The timers that the app's cards wait for on a town's page (placesMapCards).
@@ -1250,7 +1250,7 @@ function placesMapLoadScript() {
       const script = document.createElement("script");
       script.src = placesMapEngine();
       // One that failed can be asked for again. So can one with no engine in it, such as the sign-in page of a hotel's wifi.
-      const failed = (why) => { clearTimeout(late); script.remove(); s.script = null; not(why); };
+      const failed = (why) => { clearTimeout(late); script.remove(); s.again = true; not(why); };
       script.onload = () => {
         if (!window.PlacesMap3d) { failed("no PlacesMap3d"); return; }
         clearTimeout(late);
@@ -1261,6 +1261,7 @@ function placesMapLoadScript() {
       };
       script.onerror = () => failed("the 3D map did not load");
       s.askedAt = performance.now();
+      s.again = false;
       document.head.appendChild(script);
     });
   });
@@ -1272,7 +1273,10 @@ function placesMapNoEngine() { return placesMap3d.noScript && !window.PlacesMap3
 const PLACES_MAP_SCRIPT_AGAIN_MS = 30000;
 function placesMapScriptAgain() {
   const s = placesMap3d;
-  if (!s.script && performance.now() - s.askedAt >= PLACES_MAP_SCRIPT_AGAIN_MS) placesMapLoadScript().catch(() => {});
+  if (!s.again || performance.now() - s.askedAt < PLACES_MAP_SCRIPT_AGAIN_MS) return;
+  s.again = false;
+  s.script = null;
+  placesMapLoadScript().catch(() => {});
 }
 
 // What the forest begins on is asked for in one go, the script with the pictures, as soon as Places is going to be shown, and
