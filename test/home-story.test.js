@@ -66,10 +66,10 @@ test("each walk wears its own badge, whatever order the walks come in and whatev
   }
 });
 
-const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-crawl"];
+const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 const sourceWalks = () => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
 
-test("the Turpin walk, the forest history and a pub crawl lead the walks, and the rest keep their order", () => {
+test("the Turpin walk, the forest history and the pub trail lead the walks, and the rest keep their order", () => {
   const others = sourceWalks().map((w) => w.id).filter((id) => !FEATURED.includes(id));
   assert.deepEqual(json("assets/home/story/walks.json").map((w) => w.id), [...FEATURED, ...others]);
 });
@@ -77,13 +77,15 @@ test("the Turpin walk, the forest history and a pub crawl lead the walks, and th
 test("the walks card has the featured three on tiles with their stops, the others in a row, and the length of each that is known", () => {
   const walks = json("assets/home/story/walks.json");
   const said = (html) => [...html.matchAll(/<li data-walk="([^"]+)".*?<\/li>/g)].map(([li, id]) => [id, text(li).trim().replace(" ,", ",")]);
-  const [, tiles, ways, others] = /(<ul class="facts walk-tiles"[\s\S]*?<\/ul>)\s*(<div class="walk-ways">[\s\S]*?<\/div>)\s*(<div class="walk-more"[\s\S]*?<\/ul>)/.exec(stop("walks"));
+  const [, tiles, ways, others] = /(<ul class="facts walk-tiles"[\s\S]*?<\/ul>)\s*(<div class="walk-ways">[\s\S]*?<\/div>\s*<\/div>)\s*(<div class="walk-more"[\s\S]*?<\/ul>)/.exec(stop("walks"));
   const km = (w, before) => (w.km ? `${before}${w.km.toFixed(1)} km` : "");
   const plain = (name) => name.replace(/&/g, "&amp;");
   assert.deepEqual(said(tiles), walks.slice(0, 3).map((w) => [w.id, `${plain(w.name)}${km(w, " ")}`]));
   assert.deepEqual(said(others), walks.slice(3).map((w) => [w.id, `${plain(w.name)}${km(w, ", ")}`]));
   const lists = [...ways.matchAll(/<ol [\s\S]*?<\/ol>/g)].map(([list]) => [...list.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]));
-  assert.deepEqual(lists, walks.slice(0, 3).map((w) => w.stops.map((s) => s[2])));
+  assert.deepEqual(lists, walks.slice(0, 3).map((w) => w.stops.map((s) => s[2]).filter((name, i, all) => all.indexOf(name) === i)), "a round has the stop that it comes back to once");
+  const names = [...ways.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(([, name]) => text(name).trim());
+  assert.deepEqual(names, walks.slice(0, 3).map((w, i) => `${plain(w.name)}${km(w, " ")}${i === 2 ? " round" : ""}`), "each under its name and length");
   assert.match(others, new RegExp(`aria-label="The other ${walks.length - 3} walks"`));
 });
 
@@ -104,10 +106,10 @@ test("a featured walk that leaves the data stops the build, by name", (t) => {
   t.after(() => fs.rmSync(root, { recursive: true }));
   fs.mkdirSync(path.join(root, "data"));
   for (const file of ["data/walks.json", "data/walks-trails.json"]) {
-    const walks = json(file).walks.filter((w) => w.id !== "loughton-pub-crawl");
+    const walks = json(file).walks.filter((w) => w.id !== "loughton-pub-trail");
     fs.writeFileSync(path.join(root, file), JSON.stringify({ walks }));
   }
-  assert.throws(() => story.buildWalks(root), /features the walk "loughton-pub-crawl"/);
+  assert.throws(() => story.buildWalks(root), /features the walk "loughton-pub-trail"/);
 });
 
 test("each walk's line stays within 3 m of its real route", () => {

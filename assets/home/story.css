@@ -350,6 +350,8 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 .badge-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (min-width: 640px) and (max-width: 899px) and (max-aspect-ratio: 1/1) { .walk-more { --across: 9; } }
 @media (max-height: 699px) { .walk-more { display: none; } .walk-tiles .walk-badge { width: 40px; height: 40px; } }
+/* on a phone on its side the names and the stops have the room, and the badge of the walk that is on is on the map */
+@media (max-height: 430px) { .walk-tiles .walk-badge { display: none; } }
 
 .cats { margin-top: var(--space-4); }
 
