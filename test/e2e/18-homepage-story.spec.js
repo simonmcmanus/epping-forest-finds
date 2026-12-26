@@ -1088,6 +1088,20 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__forest.walked), "the forest is given the walks once").toBe(1);
   });
 
+  test("a reader who has stopped the movement sees where the walk among the trees sets out, and the camera goes along it once they start it again", async ({ page }) => {
+    await withMotion(page);
+    await scrollToStop(page, "nature");
+    await page.locator(".pilot").getByRole("button", { name: /pause/i }).click();
+    await scrollToStop(page, "trees");
+    const gone = () => page.evaluate(() => window.__forest.look.mix[0][1]);
+    await expect.poll(() => lookedAt(page)).toMatchObject({ trail: WALKS.findIndex(({ id }) => id === "pollard-trees-trail") });
+    await page.clock.runFor(4000);
+    expect(await gone()).toBe(0);
+    await page.locator(".pilot").getByRole("button", { name: /play/i }).click();
+    await page.clock.runFor(4000);
+    expect(await gone()).toBeGreaterThan(0.2);
+  });
+
   test("a walk's turn is as long as the map takes for it, with its line waiting where there is something to read about a stop", async ({ page }) => {
     await page.setViewportSize(TALL);
     await withMotion(page);

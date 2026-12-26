@@ -951,7 +951,8 @@
     sub = s.sub || null;
     [left, leant] = [from, lean];
     spent = late = 0;
-    done = calm.matches || !s.ms || (!s.sights && rests(beat)) ? 1 : 0;
+    /* where the camera would go along a walk (`even`) it stays where that sets out for a reader who has stopped it */
+    done = calm.matches || !s.ms || (!s.sights && !s.even && rests(beat)) ? 1 : 0;
     const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
     flown = !grown || calm.matches || stays ? 1 : 0;
     /* the town pointed at is let go only as the camera leaves: from nature to food it stays, and so does the name */
