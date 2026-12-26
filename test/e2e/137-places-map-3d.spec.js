@@ -792,24 +792,18 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(everywhere).toEqual([]);
   });
 
-  test("painted pubs and churches of a raised town stand clear of its houses and trees", async ({ page }) => {
+  test("painted pubs and churches of a raised town stand clear by taking the place of only one building each", async ({ page }) => {
     await openReal(page, "/places/loughton/", { drawn: true });
     const own = locals("loughton").map((place) => place.id).sort();
     await expect.poll(() => stood(page, "loughton")).toEqual(own);
     await expect.poll(() => page.evaluate(() => placesMap3d.map.built("loughton").length)).toBeGreaterThan(1000);
-    // What stands on each one's plot: on the ground it is painted on, or just in front of it.
-    const crowded = () => page.evaluate((ids) => {
-      const built = placesMap3d.map.built("loughton");
-      return placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).filter(({ at, top }) => {
-        const high = at[1] - top[1];
-        return built.some(([x, y]) => Math.abs(x - at[0]) < 0.35 * high && y - at[1] > -0.15 * high && y - at[1] < 0.2 * high);
-      }).map((spot) => spot.id);
-    }, own);
-    await expect.poll(crowded).toEqual([]);
-    // And so it is in the picture: each of the three, drawn by itself, has less of it than it would with no room made.
-    for (const layer of ["homes", "large", "trees"]) {
-      expect(await page.evaluate((part) => placesMap3d.map.cleared("loughton", part), layer), `${layer} left out of the picture`).toBeGreaterThan(50);
-    }
+    // Each has two spots, where it stands with the town in view and its real place: one building goes at each, and hardly a tree.
+    const { homes, large, trees } = await page.evaluate(() => placesMap3d.map.taken("loughton"));
+    expect(homes + large).toBeLessThanOrEqual(2 * own.length);
+    expect(homes + large).toBeGreaterThanOrEqual(own.length);
+    expect(trees).toBeLessThanOrEqual(2 * own.length);
+    // And so it is in the picture: drawn by themselves, the houses have less of them than they would with no room made.
+    expect(await page.evaluate(() => placesMap3d.map.cleared("loughton", "homes")), "houses left out of the picture").toBeGreaterThan(0);
   });
 
   test("a painted pub stands in for its own pin on its town, and keeps its pin where its picture cannot be fetched", async ({ page }) => {
