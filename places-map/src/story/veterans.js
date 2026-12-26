@@ -117,11 +117,16 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
       const e = cam.matrixWorld.elements;
       for (const t of trees) {
         const H = OVER * round(t.town) * there;
-        const { at, more } = t.mesh.geometry.attributes;
-        at.setXYZW(0, t.x, -0.017 * H, t.y, H * 1.024);
-        more.setXY(0, H * 0.771, 1 - 0.24 * far(t.town) * night.value);
-        at.needsUpdate = more.needsUpdate = true;
-        t.mesh.visible = H > 0;
+        /* most of the time neither has changed since it was last sent to the graphics card */
+        const shade = 1 - 0.24 * far(t.town) * night.value;
+        if (t.H !== H || t.shade !== shade) {
+          Object.assign(t, { H, shade });
+          const { at, more } = t.mesh.geometry.attributes;
+          at.setXYZW(0, t.x, -0.017 * H, t.y, H * 1.024);
+          more.setXY(0, H * 0.771, shade);
+          at.needsUpdate = more.needsUpdate = true;
+          t.mesh.visible = H > 0;
+        }
         const goal = t.i === on && H > 0 ? share : 0;
         t.on = calm() ? goal : lerp(t.on, goal, 1 - Math.exp(-6 * dt));
         if (Math.abs(t.on - goal) < 0.01) t.on = goal;

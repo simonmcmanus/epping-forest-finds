@@ -1125,6 +1125,51 @@ test("the ground that is painted on the way to the tagged oak is that of the vie
   }
 });
 
+test("as the page first comes near to the veteran trees only the trees of the towns that they stand in are looked at again", async (t) => {
+  const land = await forest();
+  const towns = land.towns.map((town) => ({ ...town, trees: wood([[(town.box[0] + town.box[2]) / 2, (town.box[1] + town.box[3]) / 2]]) }));
+  const { tale, seen } = await telling(t, standing(land, towns), FRONTS[0], false, { veterans: VETERANS });
+  const go = (look) => {
+    const to = {};
+    tale.look({ mix: [[look, 0, FRONTS[0][2]], [look, 0, FRONTS[0][2]], 0], names: 0 });
+    tale.aim(to);
+    seen.aim(to);
+    tale.step(0.05, 1, to.dist);
+    return towns.map((town) => town.trees.geometry.attributes.room.version);
+  };
+  const before = go({ share: [0.9, 0.9] });
+  const after = go({ ...LOOKS.trees, on: 0 });
+  const turned = towns.filter((_, i) => after[i] !== before[i]).map(({ slug }) => slug);
+  const homes = new Set((await Promise.all(VETERANS.map(async ({ at }) => land.townOf((await engine("util.js")).xy(...at)).slug))));
+  for (const slug of homes) assert.ok(turned.includes(slug), `${slug} has one of them`);
+  assert.ok(turned.length <= 3, `${turned.length} towns: ${turned}`);
+});
+
+test("a veteran tree that is as tall and as light as before is not sent to the graphics card again", async (t) => {
+  const land = await forest();
+  const grow = { value: 1 };
+  const towns = land.towns.map((town) => ({ ...town, arrive: 1, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow, bulk: { value: 1 }, giant: { value: new T.Vector2() } } } } } }));
+  const { tale, scene, seen } = await telling(t, standing(land, towns), FRONTS[0], false, { veterans: VETERANS });
+  const look = [{ ...LOOKS.trees, on: 0 }, 0, FRONTS[0][2]];
+  const to = {};
+  tale.look({ mix: [look, look, 0], names: 0 });
+  tale.aim(to);
+  seen.aim(to);
+  const sent = () => {
+    const all = [];
+    scene.traverse((o) => { if (o.isMesh && o.geometry.attributes.more && o.visible) all.push(o.geometry.attributes); });
+    assert.ok(all.length >= VETERANS.length);
+    return all.map(({ at, more }) => [at.version, more.version]).flat();
+  };
+  for (let i = 0; i < 3; i++) tale.step(0.05, 1, to.dist);
+  const once = sent();
+  for (let i = 0; i < 10; i++) tale.step(0.05, 1, to.dist);
+  assert.deepEqual(sent(), once);
+  grow.value = 0.9;
+  tale.step(0.05, 1, to.dist);
+  assert.ok(sent().every((n, i) => n > once[i]), "but a larger or a smaller one is");
+});
+
 test("the glade in front of the tagged oak opens to the side that it is seen from, and only while the reader is there", async () => {
   const [{ dress, room }, { xy }, { TAGGED }] = await Promise.all(["story/story.js", "util.js", "constants.js"].map(engine));
   const [x, y] = xy(TAGGED.lon, TAGGED.lat);
@@ -1262,7 +1307,7 @@ async function hunting(screen, seen, calm = false) {
     return { to, ...found };
   };
   const herd = view.herd();
-  return { W, herd, way: ways.get(herd), route: routes.get(herd), ways, at, pr, clear };
+  return { W, land, view, herd, way: ways.get(herd), route: routes.get(herd), ways, at, pr, clear };
 }
 const inside = ([x, y], [l, t, r, b], by = 0) => x > l - by && x < r + by && y > t - by && y < b + by;
 
@@ -1289,6 +1334,19 @@ test("the herd that can be walked to where its collars are comes before a larger
   assert.deepEqual([way.from, way.own, way.seen], ["Loughton station", true, true]);
   assert.equal((await hunting(SCREENS[2], [])).way.seen, false, "a pasture has cows as scenery with no collar");
   assert.equal((await hunting(SCREENS[2], collars("north", 9))).way.own, false, "a field that only stands for theirs is no place to walk to");
+});
+
+test("once other herds have come the camera goes to the first of those", async () => {
+  const { land, view, herd } = await hunting(SCREENS[2], collars("loughton", 3));
+  assert.equal(view.herd(), herd);
+  const [other] = await herdsAt(collars("loughton", 5));
+  herd.going = true;
+  land.herds.push(other);
+  assert.equal(view.herd(), other, "the old one shrinks away");
+  land.herds.splice(0, land.herds.length - 1);
+  assert.equal(view.herd(), other);
+  land.herds.splice(0);
+  assert.equal(view.herd(), undefined);
 });
 
 test("on the way to the cows both ends are in view first, the line then keeps to the middle of the picture, and the camera rests at the herd", async () => {
