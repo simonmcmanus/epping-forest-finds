@@ -15,6 +15,7 @@ import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
 import { seams } from './seams.js';
+import { GONE } from './pace.js';
 import { trains } from './trains.js';
 import { busAt } from './buses.js';
 import { targetsFor, trainAt } from './live.js';
@@ -464,9 +465,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const grain = texture(await noise(256, 6, 21, 96, 160, turn), aniso);
     grain.wrapS = grain.wrapT = T.RepeatWrapping;
     grain.colorSpace = T.NoColorSpace;
-    const cliff = texture(cliffPaint(), aniso);
+    /* the painted cut edge: the land is not shown before it is there. Without it, plain bands of earth until there is signal */
+    const cliff = art.texture('edge/cliff');
+    cliff.colorSpace = T.NoColorSpace;
     cliff.wrapS = T.RepeatWrapping;
-    paints.push(grain, cliff);
+    await art.load(['edge/cliff']).catch((error) => {
+      if (error === GONE) throw error;
+      cliff.image = cliffPaint();
+      cliff.needsUpdate = true;
+      window.addEventListener('online', () => art.load(['edge/cliff']).then(changed, ignore), { once: true });
+    });
+    paints.push(grain);
     await turn();
     brush = await brushes(W, turn);
     const blocks = lands({ groups, blank, sharp: land.sharp, near, fore, cliff, grain, dusk: night, lip, turn });
@@ -2667,7 +2676,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
       walking();
       const here = youOn ? stands(youOn) : 1 - alone;
-      kit.you.step(dt, beat, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn });
+      kit.you.step(dt, beat, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn, built: every });
     }
     render(whole);
     if (host.onMoved) {
@@ -3718,6 +3727,35 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }),
     /* where on the screen each house, large building's corner and tree of a town's own that is drawn now stands */
     built: (slug) => close1.standing(townBy(slug)).map(([x, y]) => pr(x, heightOf(townBy(slug)), y)),
+    /* For tests: how much of a town makes way for its pubs and churches */
+    taken: (slug) => close1.taken(townBy(slug)),
+    /* For tests: one layer of a town's own things (`homes`, `large` or `trees`) is drawn by itself, as it is and again with no plot
+       cleared, and this is how many pixels of the two pictures differ: what the graphics card leaves out for its pubs and churches */
+    cleared(slug, layer) {
+      const t = townBy(slug),
+        part = t.fine[layer],
+        was = [],
+        kept = [...t.stood.value];
+      const set = (o, on) => { was.push([o, o.visible]); o.visible = on; };
+      for (const o of scene.children) if (!o.isLight) set(o, o === groups[t.i]);
+      for (const o of groups[t.i].children) set(o, o === part);
+      const gl = R.getContext();
+      const draw = () => {
+        R.render(scene, cam);
+        const px = new Uint32Array(gl.drawingBufferWidth * gl.drawingBufferHeight);
+        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px.buffer));
+        return px;
+      };
+      try {
+        const as = draw();
+        t.stood.value.fill(0);
+        return draw().reduce((n, px, i) => n + (px !== as[i]), 0);
+      } finally {
+        t.stood.value.splice(0, kept.length, ...kept);
+        for (const [o, on] of was.reverse()) o.visible = on;
+        wake(true);
+      }
+    },
     /* the pubs and churches of this raised town that are there to stand in for their pins */
     locals: (slug) => W.locals.filter((m) => m.t === slug && m.town.furnished && art.ready(m.pic)),
     /* where each building stands on the screen, foot and top */

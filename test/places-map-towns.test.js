@@ -449,7 +449,8 @@ test("the turf of a town is whole up to its outline, so nothing of the earth und
     // the triangles on top, each point where it is while the border is shut
     let turf = 0;
     for (let i = 0; i < p.count; i += 3) {
-      if ([i, i + 1, i + 2].some((k) => p.getY(k) < -0.001)) continue;
+      /* neither the cut earth under it nor what stands over the rim */
+      if ([i, i + 1, i + 2].some((k) => Math.abs(p.getY(k)) > 0.001)) continue;
       const [a, b, c] = [i, i + 1, i + 2].map((k) => [p.getX(k) + rim.getX(k), p.getZ(k) + rim.getY(k)]);
       turf += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
     }
@@ -741,4 +742,21 @@ test("Loughton's cricket ground is there as cricket, and every pitch's markings 
       for (const { p } of [...found.lines, ...found.fills]) for (const q of p) assert.ok(inPoly(...q, a.p), `${slug} ${found.sport} at ${q}`);
     }
   for (const sport of ["cricket", "football", "rugby", "tennis", "basketball", "netball", "multi", "bowls", "hockey", "athletics"]) assert.ok(sports.has(sport), `there is ${sport}`);
+});
+
+test("a pub takes the place of one building: the large one its foot is on, or else the nearest house", async () => {
+  const { plotsOf } = await import("../places-map/src/plots.js");
+  const square = (x, y, half) => [[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half]];
+  // two pubs: one among a street of houses, one on a large building with a house beside it, and another large building near by
+  const plots = plotsOf([{ stand: [0, 0], p: [0, 0], plot: 0 }, { stand: [5, 0], p: [5, 0], plot: 1 }]);
+  const plan = {
+    homes: { n: 5, x: [0.05, -0.2, 0.25, 5.15, 2], y: [0, 0, 0.1, 0, 0] },
+    shapes: [{ p: square(5, 0, 0.08) }, { p: square(0.6, 0, 0.2) }],
+  };
+  const { homes, large } = plots.made(plan);
+  assert.deepEqual([...homes], [1, 0, 0, 0, 0], "only the nearest house, and none where a large building goes");
+  assert.deepEqual([...large], [[plan.shapes[0].p, 2]], "only the large building that the foot is on");
+  assert.equal(plots.at(0.05, 0), 1, "a tree at its foot");
+  assert.equal(plots.at(0.3, 0), 0, "one a few houses' width off stays");
+  assert.deepEqual([...plots.made({ homes: { n: 1, x: [0.5], y: [0] }, shapes: [] }).homes], [0], "a house further off stays");
 });

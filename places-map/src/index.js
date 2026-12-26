@@ -14,7 +14,7 @@ import { keeper } from './quality.js';
 import { PAINTED } from './stature.js';
 
 /* the pictures, all in data/places-map/ */
-export const PICTURES = ['close/fronts.webp', 'bushes.webp', 'london.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
+export const PICTURES = ['close/fronts.webp', 'bushes.webp', 'london.webp', 'edge/cliff.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
 
 /* the towns that have land, without starting anything */
 export const landed = () => LAYOUT.towns.map((t) => t.slug);
@@ -425,6 +425,8 @@ export async function create(given) {
     spots: () => map.markSpots(),
     woods: (slug) => map.woodSpots(slug),
     built: (slug) => map.built(slug),
+    taken: (slug) => map.taken(slug),
+    cleared: (slug, layer) => map.cleared(slug, layer),
     lies: (places) => map.lies(places),
     /* from now on without its trains and cows, for that picture */
     plain: () => map.plain(),

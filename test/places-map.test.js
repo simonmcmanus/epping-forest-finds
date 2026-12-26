@@ -1170,7 +1170,7 @@ test("the 3D map is kept for ten minutes away, its large pictures given back whe
 test("what the forest begins on is asked for at once, each thing once, and the engine is given those files", async () => {
   const app = harness({ forest: "later" });
   await app.show("/places/");
-  const pictures = ["ground/phone", "trees", "cows"].map((name) => `./data/places-map/${name}.webp`);
+  const pictures = ["ground/phone", "trees", "cows", "edge/cliff"].map((name) => `./data/places-map/${name}.webp`);
   assert.deepEqual(app.context.downloads.map(({ url }) => url), pictures);
   for (const url of pictures) assert.deepEqual({ ...(await app.host().ahead(url)) }, { of: url });
   // Once: from then on, and for any other, the engine fetches it itself.
@@ -1236,7 +1236,7 @@ test("on another screen at rest it is fetched ahead once, with little urgency, a
   await app.wait();
   for (let i = 0; i < 60; i += 1) await new Promise((resolve) => setImmediate(resolve));
   const urls = app.context.downloads.map(({ url }) => url);
-  assert.deepEqual(urls, ["js/places-map-3d.js", "./data/places-map/still/land-phone-light.webp", "./data/places-map/ground/phone.webp", "./data/places-map/cows.webp"]);
+  assert.deepEqual(urls, ["js/places-map-3d.js", "./data/places-map/still/land-phone-light.webp", "./data/places-map/ground/phone.webp", "./data/places-map/cows.webp", "./data/places-map/edge/cliff.webp"]);
   assert.ok(app.context.downloads.every(({ priority }) => priority === "low"));
   await app.wait();
   for (let i = 0; i < 60; i += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -1418,7 +1418,7 @@ for (const [why, set, passes, others = 0] of [
     assert.deepEqual([...app.timers.values()].map(({ ms }) => ms), Array(1 + others).fill(5000));
     await app.wait();
     for (let i = 0; i < 60; i += 1) await tick();
-    assert.equal(app.context.downloads.length, 5);
+    assert.equal(app.context.downloads.length, 6);
   });
 }
 
@@ -1720,4 +1720,35 @@ test("a tilt is taken as the screen is looked at, whichever way up it is", () =>
   const { placesMapSwayAxes } = sway();
   const at = (angle) => Array.from(placesMapSwayAxes(30, 10, angle));
   assert.deepEqual([at(0), at(90), at(180), at(-90)], [[10, 30], [30, -10], [-10, -30], [-30, 10]]);
+});
+
+test("You comes up from behind a painted pub that is put up while it stands there", async () => {
+  const T = await import("three");
+  const { youMarker } = await import("../places-map/src/you.js");
+  // A page that paints nothing: the marker's pictures are of no account here.
+  const paint = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
+  const was = [globalThis.document, globalThis.Path2D];
+  globalThis.document = { createElement: () => ({ getContext: () => paint }) };
+  globalThis.Path2D = class { moveTo() {} bezierCurveTo() {} arcTo() {} lineTo() {} closePath() {} };
+  try {
+    const cam = new T.PerspectiveCamera(30, 0.5, 0.1, 100);
+    cam.position.set(0, 10, 10);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    const [w, h] = [400, 800];
+    const pr = (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h]; };
+    let standing = [];
+    const you = youMarker({ aniso: 1, calm: () => true, font: () => "", pr, cam, size: () => ({ w, h }), things: () => standing, lean: () => 0.55, facing: () => null, dark: () => false, opened: () => null });
+    you.place([0, 0], new T.Group(), 0);
+    let built = [];
+    const frames = () => { for (let i = 0; i < 50; i += 1) you.step(0.016, i * 16, { px: 100, raised: 1, shown: 1, still: true, town: null, built }); };
+    frames();
+    assert.equal(you.spot().rise, 0, "nothing in front of it yet");
+    standing = [{ x: 0, z: 0.3, h: () => 2, w: () => 2, lift: () => 0 }];
+    built = [...standing];
+    frames();
+    assert.ok(you.spot().rise > 20, "up, to be seen over it");
+  } finally {
+    [globalThis.document, globalThis.Path2D] = was;
+  }
 });

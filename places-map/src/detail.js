@@ -264,7 +264,7 @@ export async function larger(shapes, ways, turn, plots) {
   const pick = (all, k) => c.set(all[Math.floor(k * all.length) % all.length]).toArray();
   for (const o of shapes) {
     const first = at.length;
-    const is = plots?.under(o.p) || 0;
+    const is = plots?.get(o.p) || 0;
     /* which plot each of its corners is on */
     const marked = () => { for (let i = first; i < at.length; i += 3) gone.push(is); };
     const p = o.p.map(([x, y]) => new T.Vector2(x, y));
@@ -560,9 +560,9 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     const how = new Float32Array(h.n * 4);
     const look = new Float32Array(h.n * 4);
     const gone = new Float32Array(h.n);
-    const on = plots(t);
+    const on = plots(t).made(t.plan).homes;
     for (let i = 0; i < h.n; i++) {
-      gone[i] = on.at(h.x[i], h.y[i], 0.15);
+      gone[i] = on[i];
       spot.set([h.x[i], h.y[i], h.long[i], h.short[i]], i * 4);
       how.set([h.an[i], h.gap[i], h.from[i], h.off[i]], i * 4);
       /* the last: its street's kind, and after the point a quarter of how far off the railway is */
@@ -584,8 +584,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const [x, y] = [w.x[i], w.y[i]];
       /* the trees of a row are of one size, and stand upright beside each other */
       const even = w.row[i] ? 0.25 : 1;
-      /* a crown reaches some way out from its trunk */
-      const gone = plots(t).at(x, y, 0.3);
+      const gone = plots(t).at(x, y);
       const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
       items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, gone, tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
@@ -643,7 +642,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     const { homes: h, trees: w, shapes, ways } = t.plan;
     const homes = await houses(h, t, turn);
     await turn();
-    const large = new T.Mesh(await larger(shapes, ways, turn, plots(t)), largeMaterial({ stood: stood(t), dusk, ...fronts }));
+    const large = new T.Mesh(await larger(shapes, ways, turn, plots(t).made(t.plan).large), largeMaterial({ stood: stood(t), dusk, ...fronts }));
     await turn();
     const trees = await wooded(w, t, turn);
     await turn();
@@ -688,7 +687,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       }
       for (const o of shapes) {
         const tall = (o.levels || STOREYS[o.kind]) * STOREY;
-        const is = plots(t).under(o.p);
+        const is = plots(t).made(plan).large.get(o.p) || 0;
         const post = { stiff: true, lift, h: () => (seen('large') && !cleared(is) ? tall * fine.large.scale.y : 0), w: () => 0.16 };
         o.p.forEach((a, i) => {
           const b = o.p[(i + 1) % o.p.length];
@@ -771,8 +770,15 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const { gone } = fine.homes.geometry.attributes;
       const stands = (is) => !(is > 0 && t.stood.value[is - 1] > 0);
       if (fine.homes.visible) for (let i = 0; i < h.n; i++) if (h.gap[i] >= t.shared.gap.value && stands(gone.getX(i))) out.push([h.x[i], h.y[i]]);
-      if (fine.large.visible) for (const o of shapes) if (stands(plots(t).under(o.p))) for (const q of o.p) out.push(q);
+      if (fine.large.visible) for (const o of shapes) if (stands(plots(t).made(plan).large.get(o.p))) for (const q of o.p) out.push(q);
       return out;
+    },
+    /* how many of a town's houses, large buildings and trees make way for its pubs and churches, for tests */
+    taken(t) {
+      const { plan, fine } = t;
+      if (!fine) return null;
+      const count = (part) => part.geometry.attributes.gone.array.reduce((n, is) => n + (is > 0), 0);
+      return { homes: count(fine.homes), large: plots(t).made(plan).large.size, trees: [fine.trees, ...fine.trees.children].reduce((n, part) => n + count(part), 0) };
     },
     /* the trees of its woods that are on the screen now, how tall each is drawn, and whether it is one of those that are there from far off */
     woods(t) {
