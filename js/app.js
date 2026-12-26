@@ -503,6 +503,7 @@ const state = {
   headingUpAcrossEaseAt: null,
   headingUpAcrossEasing: false,
   headingUpAcrossTargetFor: null,
+  headingUpAcrossRouted: false, // whether that place was last worked out against the routed walk, not the straight line
   lastLocationUpdateAt: null,
   rawUserLocation: null, // the unfiltered GPS fix; state.userLocation is the smoothed one (see ingestLocationFix)
   locationFixHistory: [], // recent raw fixes, for telling travel from wander (recordFixAndDetectFastTravel)
@@ -9023,8 +9024,12 @@ function dampedHeadingUpFocusY(rawFocus, focusRect, force, follow = false, scale
 function dampedHeadingUpFocusX(rawFocus, focusRect, force, follow = false, scale = 0) {
   if (!selectedNavigationHeadingUpActive() || !(focusRect.width > 0)) return rawFocus.x;
   const held = state.headingUpAcrossFractionSmoothed;
+  // The route arriving redraws the walk, which heading noise never does: the hold lets go of the straight line's place.
+  const routed = Boolean(state.routingGraphReady);
   if (Number.isFinite(held) && state.headingUpAcrossTargetFor === selectedCompassTarget()
-    && selectedWalkCutOffAt({ x: focusRect.x + focusRect.width * held }, scale, focusRect)) state.headingUpAcrossEasing = true;
+    && (routed !== state.headingUpAcrossRouted
+      || selectedWalkCutOffAt({ x: focusRect.x + focusRect.width * held }, scale, focusRect))) state.headingUpAcrossEasing = true;
+  state.headingUpAcrossRouted = routed;
   const targetFraction = (rawFocus.x - focusRect.x) / focusRect.width;
   // The hold and ease are in fractions of one length; the rect's width stands for it here.
   const resolved = resolveHeadingUpAnchorFraction(targetFraction, { height: focusRect.width }, selectedCompassTarget(), force,
