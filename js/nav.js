@@ -2846,6 +2846,9 @@ function endZoomGesture(source) {
   if (!markerGroupingPaused()) revealMapPinsAfterZoom();
 }
 
+// Set when endAllZoomGestures ends a gesture of two resting fingers that are still down (see endMapPointer).
+let _restingPinchEndedEarly = false;
+
 // Ends every zoom input still holding the gesture open, the way its own end event would. The safety
 // net for a gesture whose end never arrives (the tab hidden or blurred mid-pinch, pointers lost with
 // no pointerup/pointercancel/lostpointercapture, a Safari gesturestart with no gestureend, the
@@ -2854,6 +2857,7 @@ function endAllZoomGestures({ dropPointers = false } = {}) {
   const heldPause = state.freePan && (_markerPauseSources.has("pan") || state.dragging);
   if (dropPointers) {
     state.pinchHandover = null;
+    _restingPinchEndedEarly = false;
     // Lost fingers go whatever is (or is not) live below: left behind they would make the next single-finger press
     // count as multi-touch, and the map would not drag.
     state.activePointers.clear();
@@ -2862,6 +2866,8 @@ function endAllZoomGestures({ dropPointers = false } = {}) {
     state.multiTouchOccurred = false;
     els.canvas.classList.remove("dragging");
   }
+  // Fingers still down that had only rested: the one left after a lift has still not asked to pan.
+  if (state.freePanPinch?.waiting && state.activePointers.size >= 2) _restingPinchEndedEarly = true;
   // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
   endFreePanPinch();
   // A drag whose end never arrives must not keep the pan pause open: the map settles where it is.
@@ -3910,7 +3916,8 @@ function setupMapCanvasHandlers() {
     const place = Array.from(state.activePointers.keys()).indexOf(event.pointerId);
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
-    const pinchNeverMoved = Boolean(state.freePanPinch && state.freePanPinch.waiting);
+    const pinchNeverMoved = Boolean(state.freePanPinch && state.freePanPinch.waiting) || _restingPinchEndedEarly;
+    if (state.activePointers.size === 0) _restingPinchEndedEarly = false;
     if (state.activePointers.size >= 2 && (place === 0 || place === 1)) rebaseFreePanPinch();
     if (state.activePointers.size < 2) {
       // Only the pinch the pointers started: a Safari gesture pinch ends on its own gestureend (or its
