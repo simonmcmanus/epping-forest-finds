@@ -226,6 +226,13 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     }
   }
 
+  /* a stop is ringed for one bus's way */
+  function choose(key) {
+    if (key !== picked) marked = null;
+    picked = key;
+    tell();
+  }
+
   return {
     /* a picked bus that TfL drops is picked until it has faded. With reduced motion nothing drives the buses (map.js), and
        a dropped one goes at once */
@@ -245,19 +252,21 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     at: (x, y, reach, screen) => busAt(shown.map((b) => ({ key: b.key, at: screen(b.x, b.y + b.middle, b.z) })), x, y, reach),
     /* a tap on the bus `key`, or on none (null) */
     pick(key) {
-      picked = picking(picked, key);
-      tell();
+      choose(picking(picked, key));
     },
     /* picks the bus `key` as a tap would, never letting it go. False where there is no such bus */
     take(key) {
       if (!fleet.has(key)) return false;
-      picked = key;
-      tell();
+      choose(key);
       return true;
     },
     /* rings a stop of the picked bus's way, until the bus is let go */
     mark(at, town) {
       marked = { at, town };
+    },
+    /* the town of the ringed stop, or null */
+    get ringed() {
+      return marked?.town ?? null;
     },
     get picked() {
       return picked;

@@ -460,6 +460,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let real = [];
   let realBuses = [];
   let brush = null;
+  let cliffAgain = null;
   async function basics() {
     const lamp = lights(scene, phone());
     lamp.set(night.value);
@@ -475,7 +476,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (error === GONE) throw error;
       cliff.image = cliffPaint();
       cliff.needsUpdate = true;
-      window.addEventListener('online', () => art.load(['edge/cliff']).then(changed, ignore), { once: true });
+      cliffAgain = () => art.load(['edge/cliff']).then(() => {
+        window.removeEventListener('online', cliffAgain);
+        changed();
+      }, ignore);
+      window.addEventListener('online', cliffAgain);
     });
     paints.push(grain);
     await turn();
@@ -3817,6 +3822,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
         /* the key of the bus whose way ahead is shown, or null */
         picked: kit?.buses.picked ?? null,
+        ringed: kit?.buses.ringed ?? null,
         names: kit ? kit.label.placed : [],
         /* London's box on the screen, or null where it is not drawn (london.js) */
         london: london.box,
@@ -3867,6 +3873,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       for (const [n, f] of hears) canvas.removeEventListener(n, f);
       finish(false);
       window.removeEventListener('online', close1.again);
+      window.removeEventListener('online', cliffAgain);
       dive.dispose();
       clearTimeout(asking);
       tale.dispose();
