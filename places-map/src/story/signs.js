@@ -205,14 +205,18 @@ export async function signs(list, parent, tall, night) {
       }
       return age < made.length * 0.028 + 0.5;
     },
-    /* stands a card of its own words so high over its place, with `room` pixels to the right of that, and lifts it by `lift` more. `s`: how large one of its own pixels is on the screen */
+    /* stands a card of its own words so high over its place, with `room` pixels to the right of that, and lifts it by `lift` more. `s`: how large one of its own pixels is on the screen. Gives its box there, from
+       the end of its pointer, or null while it is not there */
     over(high, s, room, lift) {
+      let box = null;
       for (const { o, w, tip: t } of made) {
         if (!t) continue;
         o.position.y = t.o.position.y = high;
         o.center.set(leans(w, s, room), FOOT - lift / (TALL * s));
         t.o.center.y = o.center.y;
+        if (o.visible) box = [(8 - o.center.x * w) * s, -CARD[0] * s, ((1 - o.center.x) * w - 8) * s, -CARD[1] * s];
       }
+      return box;
     },
     objects,
     drop() {

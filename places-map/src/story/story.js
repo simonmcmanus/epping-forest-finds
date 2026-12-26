@@ -532,7 +532,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         const [x, y] = [((foot.x + 1) / 2) * size().w, ((1 - foot.y) / 2) * size().h];
         const lift = Math.max(0, ...stand.filter((o) => o.h !== m.h).map((o) => lifts(o.y - y, s)));
         stand.push({ h: m.h, y: y - lift });
-        m.cards.over(high, s, edge - x, lift);
+        m.box = m.cards.over(high, s, edge - x, lift)?.map((v, i) => v + (i % 2 ? y - lift : x)) || null;
       }
       busy ||= m.going && m.on > 0;
       if (!m.on) m.cards?.drop();
@@ -583,7 +583,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     get asleep() {
       return !!waking?.on && !waking.t;
     },
-    /* the cows are not there while they are searched for, and come up as the answer */
+    /* the signs of the herds, and where each is on the screen. The cows are not there while they are searched for, and come up as the answer */
+    get signs() {
+      return marks.flatMap(({ text, box, going }) => (box && !going ? { text, box } : []));
+    },
     get sought() {
       return !!search && !search.known;
     },

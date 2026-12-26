@@ -45,7 +45,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     const failed = new Promise((done) => { fail = () => done(null); });
     const api = (w.api = await w.HomeForest3d.create({
       stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, london, calm: () => false, busy: () => false, waiting: () => true,
-      veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
+      herdSign: (metres) => ({ text: `${metres} m`, icon: "/assets/home/cow.png" }), veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
     }));
     w.go = (look, k = 0) => api.look({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 });
     w.go({});
@@ -313,6 +313,43 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  // On a phone, one of the smallest, and beside the card on a laptop.
+  for (const [size, insets] of [[[390, 664], { left: 0, right: 0, top: 98, bottom: 408 }], [[320, 568], { left: 0, right: 0, top: 98, bottom: 409 }], [[1404, 749], { left: 476, right: 10, top: 16, bottom: 66 }]]) {
+    test(`at ${size.join("x")} each herd has its sign once the search has found them, clear of the others, of You and of what lies over the map, and only the nearest keeps it as the camera comes in`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await forest(page, { size, insets });
+      await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
+      const signs = async () => (await state(page, "signs"))[0];
+      const at = (known, picked, k) => page.evaluate(([look, k]) => void window.go(look, k), [{ ...SEARCH, hunt: { ...SEARCH.hunt, known, picked } }, k]);
+      await at(false, false, 0);
+      await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 30_000 }).toBe(true);
+      expect(await signs(), "none before the search has found any").toEqual([]);
+      await at(true, false, 0.1);
+      await expect.poll(async () => (await signs()).length, { timeout: 30_000 }).toBe(2);
+      const far = await page.evaluate(() => /** @type {any} */ (window).api.herds().map(({ metres }) => `${metres} m`));
+      // The cows graze on, but the signs hold still once they are up and the camera has come to rest.
+      let was = "";
+      await expect.poll(async () => { const now = JSON.stringify((await signs()).map(({ box }) => box.map(Math.round))); const held = now === was; was = now; return held; }, { intervals: [900], timeout: 30_000 }).toBe(true);
+      const found = await signs();
+      expect(found.map(({ text }) => text)).toEqual(far);
+      const boxes = found.map(({ box }) => box);
+      const [left, top, wide, high] = (await state(page, "you"))[0].bubble;
+      const you = [left, top, left + wide, top + high];
+      const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      expect(over(boxes[0], boxes[1]), `one lies over the other: ${JSON.stringify(boxes)}`).toBe(false);
+      for (const box of boxes) {
+        expect(over(box, you), `${box} lies over You at ${you}`).toBe(false);
+        expect(box[0]).toBeGreaterThanOrEqual(insets.left);
+        expect(box[2]).toBeLessThanOrEqual(size[0] - insets.right);
+        expect(box[1], "under the journey's buttons").toBeGreaterThanOrEqual(insets.left ? 0 : 52);
+        expect(box[3]).toBeLessThanOrEqual(size[1] - insets.bottom);
+      }
+      await at(true, true, 1);
+      await expect.poll(async () => (await signs()).map(({ text }) => text), { timeout: 45_000 }).toEqual([far[0]]);
+      expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+    });
+  }
+
   test("a reader who is on the land has the one You there is, wherever the camera is, but while it stands at the station for the way to the cows", async ({ page }) => {
     test.setTimeout(120_000);
     await forest(page);
@@ -439,6 +476,29 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await expect.poll(async () => (await state(page, "london"))[0], { timeout: 30_000 }).not.toBeNull();
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-train-london-${colorScheme}.png`, { caret: "hide" });
+  });
+}
+
+// And for the same reader, all of the forest with a sign on each herd and the way to the nearest.
+for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
+  test(`snapshot: homepage story, the herds with their signs over all of the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      w.__homeForest3dForce = true;
+      localStorage.setItem("ff-location-v1", "declined");
+      let own;
+      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+    });
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    await page.evaluate(() => scrollTo({ top: document.querySelector('.stop[data-stop="cows"]').getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
+    await expect(page.locator('.stop[data-stop="cows"]')).toHaveClass(/\bhere\b/);
+    await expect.poll(async () => (await state(page, "signs"))[0].map(({ text }) => text), { timeout: 45_000 }).toEqual(["1.9km · 23 min", "7.1km · 1h 25min"]);
+    await atRest(page);
+    await expect(page).toHaveScreenshot(`homepage-story-herds-signs-${colorScheme}.png`, { caret: "hide" });
   });
 }
 

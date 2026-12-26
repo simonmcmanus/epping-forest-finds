@@ -3894,6 +3894,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         guide: told ? leader.state : null,
         /* "You": its foot, its bubble's box and its cone on the screen */
         you: api.you(),
+        /* the signs of the herds that the homepage's search has found: { text, box } (story/story.js) */
+        signs: tale.signs,
         /* pixels of the finer painting of the ground in view to a map unit */
         near: near.at ? near.scale : 0,
         /* and of the one of what is looked at in it */
