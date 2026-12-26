@@ -102,10 +102,22 @@ test("a town page asks TfL about trains once, without the 3D map", async () => {
   assert.equal(fed.at(-1).length, 1);
 });
 
-test("with reduced motion nothing is asked and the town page is told there is nothing live", async () => {
+test("with reduced motion the town page still asks TfL and shows the times", async () => {
   const { live, asked, fed } = page({ reducedMotion: true });
   live();
   await settle();
-  assert.deepEqual(asked, []);
-  assert.equal(fed.at(-1), null);
+  assert.deepEqual(asked, ["https://api.tfl.gov.uk/Line/central/Arrivals"]);
+  const board = lib().board(fed.at(-1), "Loughton", NOW);
+  assert.equal(board.state, "live");
+  assert.deepEqual(board.trains, [{ towards: "West Ruislip", due: "1 min" }]);
+});
+
+test("with reduced motion the 3D map's trains are not steered by the times the town page asks for", async () => {
+  const { context, live } = page({ reducedMotion: true });
+  const steered = [];
+  context.steer = (list) => steered.push(list);
+  vm.runInContext("placesMap3d.map = { live: (list) => steer(list) }; placesMap3d.mode = 'forest';", context);
+  live();
+  await settle();
+  assert.ok(steered.every((list) => list.length === 0));
 });
