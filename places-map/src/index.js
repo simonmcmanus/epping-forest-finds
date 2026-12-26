@@ -394,6 +394,9 @@ export async function create(given) {
     },
     hit: (x, y) => map.hit(x, y),
     /* the town whose row in the app's list the mouse or the keyboard is on rises as it does under the mouse, until null */
+    named(slug) {
+      if (!dead) map.named(slug);
+    },
     point(slug) {
       map.point(slug);
       touched();
