@@ -8661,4 +8661,28 @@ test.describe("The 3D Places map and a phone's memory", () => {
     await film(page, (at) => onForest(at) && at.sharp === 1, 400);
     await expect.poll(() => grounds(page), { timeout: 20000 }).toEqual([false, false]);
   });
+
+  test("a phone turned sideways paints the ground no larger than it does upright", async ({ page, context, isMobile }) => {
+    test.skip(!isMobile, "a phone's screen");
+    // The largest picture that the graphics card is asked to hold, in pixels.
+    const noteLargest = () => {
+      window.__largest = 0;
+      const hold = WebGL2RenderingContext.prototype.texStorage2D;
+      WebGL2RenderingContext.prototype.texStorage2D = function (target, levels, format, width, height) {
+        window.__largest = Math.max(window.__largest, width * height);
+        return hold.call(this, target, levels, format, width, height);
+      };
+    };
+    const largest = async (tab, size) => {
+      await tab.setViewportSize(size);
+      await tab.addInitScript(noteLargest);
+      await openReal(tab, "/places/");
+      await expect.poll(() => tab.evaluate(() => placesMap3d.map.state.sharp), { timeout: 20000 }).toBe(1);
+      return tab.evaluate(() => window.__largest);
+    };
+    const upright = await largest(page, { width: 390, height: 844 });
+    const other = await context.newPage();
+    await page.close();
+    expect(await largest(other, { width: 844, height: 390 })).toBeLessThanOrEqual(upright);
+  });
 });
