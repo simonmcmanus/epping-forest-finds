@@ -679,8 +679,9 @@ every 45 seconds, without cookies or the page's address. The code is the app's o
 it, and while the story is on the screen, the page is not hidden and what moves is not
 stopped; never with reduced motion, data saving or a connection that the browser calls
 slower than 4g; and in an automated browser only where a test sets `__ffLiveTrainsOn`.
-Where no answer comes the made-up trains run on, and nothing is said. While the reader is
-on the journey with the train the story has the trains to itself (`cast.js`): the one that
+Where no answer comes the made-up trains run on, and nothing is said. From the stop before the
+train's, whose look is already in the mix as the page leans that way, until the journey has gone on
+from Loughton, the story has the trains to itself (`cast.js`): the one that
 is followed is always a made-up one, which reaches Woodford and Loughton, and the real
 ones are back once the camera has left them. The privacy page says that the request is made.
 
