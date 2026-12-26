@@ -10893,6 +10893,13 @@ test("Settings > About and the terms credit the Environment Agency for the rows 
   assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit.replace("Contains", "contain"), "the terms should credit it too");
 });
 
+test("Settings > About and the terms credit Epping Forest District Council for the protected trees' species", () => {
+  const credit = "Species of protected trees on the 3D map are from Epping Forest District Council.";
+  const html = app.settingsFormHtml();
+  assertShowsText(html.slice(html.indexOf(">About</h3>")), credit, "About should credit the council");
+  assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit, "the terms should credit it too");
+});
+
 test("the privacy policy tells iPhone app users what Apple Health, locked-phone location, alerts, widgets and the Watch do", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assertElementShowsText(html, "h2#iphone-app", "The iPhone app");

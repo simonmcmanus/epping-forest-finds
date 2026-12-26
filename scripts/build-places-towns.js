@@ -10,7 +10,8 @@
 //   node scripts/build-places-towns.js --fetch leyton    asks only for what lies on that town: the rest of the file stays as it is
 //   node scripts/build-places-towns.js --shops           takes where the app's own shops and cafés are from its places again first
 //
-// Streets, paths, streams, parks, woods and the recorded trees (with OpenStreetMap's own, where the borough data ends) are the app's own data. Buildings, pitches, allotments,
+// Streets, paths, streams, parks, woods and the recorded trees (with OpenStreetMap's own, where the borough data ends, and the kinds
+// that the district's preservation orders give, scripts/fetch-protected-trees.js) are the app's own data. Buildings, pitches, allotments,
 // churchyards, school grounds and car parks are OpenStreetMap's, which the app credits, and so is all of it west of where the
 // app's own maps stop, in Walthamstow and Leyton. Garden, hedge and street trees,
 // and those that fill the woods between the recorded ones, are made up, and so are the houses of the few residential
@@ -49,6 +50,8 @@ const SHOPS = path.join(ROOT, "places-map/data/shops.json");
 const SELLS = new Set(["restaurant", "convenience", "deli", "cafe", "pastry", "bakery", "supermarket", "bar", "butcher", "greengrocer", "confectionery", "chemist", "dry_cleaning"]);
 // OpenStreetMap's own trees on the Essex side: [lon, lat, latin name or ""], in hundred-thousandths of a degree
 const OSM_TREES = path.join(ROOT, "places-map/data/osm-trees.json");
+// The kinds of the trees that Epping Forest District Council protects on the Essex side (scripts/fetch-protected-trees.js)
+const PROTECTED = path.join(ROOT, "places-map/data/protected-trees.json");
 const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
 // How far a tree of a row stands from the middle of the road beside it at least, by the kind of road, and how far from it any other tree does
 const CLEAR = [0.22, 0.165, 0.14, 0.12, 0.105, 0.05];
@@ -239,6 +242,36 @@ const gapByte = (gap) => Math.max(0, Math.min(255, Math.round(Math.log(gap / 0.0
 const linesOf = (g) => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : g.type === "Polygon" ? g.coordinates.slice(0, 1) : []);
 const ringsOf = (g) => (g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map((p) => p[0]) : []);
 
+/* What a preservation order says of the trees that have no kind (`loose`, wherever they are from), and the trees it has that
+   nothing else does. A tree of an order by itself is a real one: a recorded tree within 6 m is that tree already, else a loose
+   one within 8 m is it and takes its kind, else it is new. Then every loose tree inside a group of one kind takes that kind;
+   where groups lie in one another the smallest says. No place is made up for a tree of a group */
+function protect(loose, recorded, orders) {
+  const known = new Near(0.1);
+  const nearBy = (near, [x, y], r, of) => [...near.by(x, y, r)].filter((q) => Math.hypot(of(q)[0] - x, of(q)[1] - y) < r);
+  for (const p of recorded) known.add(...p, p);
+  const bare = new Near(0.1);
+  for (const t of loose) bare.add(...t.p, t);
+  const added = [];
+  for (const [lon, lat, latin] of orders.trees) {
+    const p = xy([lon / 1e5, lat / 1e5]);
+    if (nearBy(known, p, 6 * METRE, (q) => q).length) continue;
+    const far = (t) => Math.hypot(t.p[0] - p[0], t.p[1] - p[1]);
+    const [there] = nearBy(bare, p, 8 * METRE, (t) => t.p).filter((t) => !t.latin).sort((a, b) => far(a) - far(b));
+    if (there) there.latin = latin;
+    else added.push({ p, latin });
+    known.add(...p, p);
+  }
+  const groups = orders.groups.map(([latin, flat]) => { const p = pairs(flat).map(xy); return { latin, p, box: boxOf(p), size: Math.abs(area(p)) }; }).sort((a, b) => a.size - b.size);
+  for (const t of loose) {
+    if (t.latin) continue;
+    const [x, y] = t.p;
+    const group = groups.find(({ p, box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3] && inPoly(x, y, p));
+    if (group) t.latin = group.latin;
+  }
+  return added;
+}
+
 let shared = null;
 async function sources() {
   if (shared) return shared;
@@ -276,12 +309,20 @@ async function sources() {
   const known = new Near(0.1);
   for (const t of trees) if (t.p.every(Number.isFinite)) known.add(...t.p, t.p);
   for (const r of rows) for (const p of r.p) known.add(...p, p);
+  const recorded = trees.filter((t) => t.p.every(Number.isFinite)).map((t) => t.p).concat(rows.flatMap((r) => r.p));
+  const loose = [];
   for (const [lon, lat, latin] of JSON.parse(fs.readFileSync(OSM_TREES, "utf8"))) {
     const p = xy([lon / 1e5, lat / 1e5]);
-    if (![...known.by(...p, 0.06)].some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 6 * METRE)) trees.push({ p, latin });
+    if ([...known.by(...p, 0.06)].some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 6 * METRE)) continue;
+    const t = { p, latin };
+    trees.push(t);
+    (latin ? recorded : loose).push(latin ? p : t);
   }
+  // every tree with no kind, from wherever it comes, goes by the orders
+  const orders = JSON.parse(fs.readFileSync(PROTECTED, "utf8"));
+  trees.push(...protect(loose, recorded, orders));
   const sells = JSON.parse(fs.readFileSync(SHOPS, "utf8")).map(([lon, lat]) => xy([lon / 1e5, lat / 1e5]));
-  shared = { map, ways, areas, trees, rows, sells, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
+  shared = { map, ways, areas, trees, rows, sells, protected: orders, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
   return shared;
 }
 function takeShops() {
@@ -854,7 +895,7 @@ async function forest(slugs) {
   }));
 }
 
-module.exports = { town, pack, reduce, save, sources, ask, area, boxOf, inPoly, simpler, simplerRing, xy, sketch, forest, WAYS, AREAS, KIND, TREES };
+module.exports = { town, pack, protect, kindOf, reduce, save, sources, ask, area, boxOf, inPoly, simpler, simplerRing, xy, sketch, forest, WAYS, AREAS, KIND, TREES };
 
 if (require.main === module) {
   (async () => {
