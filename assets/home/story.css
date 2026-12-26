@@ -41,7 +41,7 @@
   --join-gold-ink: #181c11;
 }
 @supports (height: 100svh) { :root { --story-screen: 100svh; } }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --story-sky: #2c3841;
     --story-card: linear-gradient(#1f271a, #1a2116);
@@ -88,6 +88,8 @@ body > .site-head a { display: inline-flex; align-items: center; min-height: 44p
 /* in a narrow room the 3D leaves the towns' names more of it, and has the land a little to the right */
 @container (max-width: 559px) { .story-still img { left: calc(50% + 2cqw); } }
 @supports not (height: 1cqh) { .story-still img { height: 100%; } }
+/* without `translate` it is moved by the transform that it would grow with, so it only fades in */
+@supports not (translate: 0) { .story-still img { transform: translate(-50%, -50%); animation-name: none, story-shown; } }
 .story.is-covered .story-still { visibility: hidden; }
 .story-stops { position: relative; z-index: 2; margin-top: calc(-1 * var(--story-screen)); pointer-events: none; }
 .story-stops :is(a, button, input, label, .stop-card, .turns-card, .ending, .hero-intro) { pointer-events: auto; }
@@ -117,22 +119,25 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .story-3d .is-plain .past * { pointer-events: auto; }
 
 /* ---------- stops that take turns, one over another on the card they share, each as tall as the tallest. Only the one that is
-   on is seen, but all of them are there for a screen reader and the keyboard ---------- */
+   on is seen, the first until story.js has run, but all of them are there for a screen reader and the keyboard. Words and tab change in one frame:
+   a slow device shows a colour and a fade that begin together apart ---------- */
 .story-3d .turns-card { display: grid; grid-template: auto 1fr / minmax(0, 1fr); padding: 0; }
-.story-3d .turns-card > .stop { position: static; display: block; grid-area: 2 / 1; padding: 0; opacity: 0; pointer-events: none; transition: opacity var(--motion-base); }
-.story-3d .turns-card > .here { opacity: 1; pointer-events: auto; }
-.story-3d .turns-card > .stop:not(.here) * { pointer-events: none; }
+.story-3d .turns-card > .stop { position: static; display: block; grid-area: 2 / 1; padding: 0; opacity: 0; pointer-events: none; }
+.story-3d .turns-card > :is(.here, html:not(.story-js) .stop:first-child) { opacity: 1; pointer-events: auto; }
+.story-3d .turns-card > .stop:not(.here, html:not(.story-js) .stop:first-child) * { pointer-events: none; }
 .story-3d .turns-card .stop-card { position: static; display: grid; grid-template-rows: auto auto 1fr; width: auto; height: 100%; margin: 0; padding-top: var(--space-4); background: none; box-shadow: none; }
 .story-3d .turns-card .go { justify-self: start; }
-/* the line under the one that is on fills as its time runs (--done), and is full where nothing runs */
-.turn-tabs { display: flex; box-shadow: inset 0 -1px var(--line); }
-.turn-tabs button { position: relative; flex: 1; min-height: 44px; border: 0; padding: var(--space-2) var(--space-1); background: none; color: var(--muted); font: 700 .95rem/1.3 "Public Sans", system-ui, sans-serif; cursor: pointer; transition: color var(--motion-base), background-color var(--motion-base); }
+/* The line under the one that is on fills as its time runs (--done), and is full where nothing runs. Large letters take more lines, beside the
+   button that keeps the corner */
+.turn-tabs { display: flex; flex-wrap: wrap; box-shadow: inset 0 -1px var(--line); }
+.turn-tabs:has(> .halt) { padding-right: 44px; }
+.turn-tabs button { position: relative; flex: 1; min-height: 44px; border: 0; padding: var(--space-2) var(--space-1); background: none; color: var(--muted); font: 700 .95rem/1.3 "Public Sans", system-ui, sans-serif; cursor: pointer; transition: background-color var(--motion-base); }
 /* the card's own corners, so that the ring of the keyboard's focus follows them */
 .turn-tabs button:first-child { border-top-left-radius: var(--radius-card); }
 .turn-tabs button:last-child { border-top-right-radius: var(--radius-card); }
 .turn-tabs button:hover { background: var(--story-cell-hover); }
 .turn-tabs button[aria-pressed="true"] { color: var(--tree-deep); }
-.turn-tabs button::after { transform: scaleX(var(--done, 1)); transform-origin: 0 50%; opacity: 0; transition: opacity var(--motion-base); }
+.turn-tabs button::after { transform: scaleX(var(--done, 1)); transform-origin: 0 50%; opacity: 0; }
 .turn-tabs button[aria-pressed="true"]::after { opacity: 1; }
 /* a small round button, 44px to tap: the one that stops the turns, and those at the ends of the row of walks */
 .knob { position: relative; display: inline-grid; flex: none; place-items: center; width: 44px; height: 44px; border: 0; padding: 0; background: none; color: var(--tree-deep); cursor: pointer; }
@@ -144,7 +149,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .turn-tabs .knob::after { content: none; }
 /* the one that stops the movement has the same corner of every card, and in the opening the foot corner of the screen, beside the cue's line */
 .halt { position: absolute; z-index: 1; top: 0; right: 0; }
-.turn-tabs .halt { position: relative; }
+.turn-tabs .halt { position: absolute; }
 .hero-stop > .halt { top: auto; right: calc(var(--story-gutter) - var(--space-2)); bottom: calc(39px + var(--consent-space, 0px)); }
 .stop-card:has(> .halt) h2 { padding-right: var(--space-5); }
 /* nothing moves before the forest is there */
@@ -152,6 +157,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 /* nothing moves by itself then, so there is nothing to stop, and the last tab has the card's corner */
 @media (prefers-reduced-motion: reduce) {
   .halt { display: none; }
+  .turn-tabs:has(> .halt) { padding-right: 0; }
   .turn-tabs button:nth-last-child(2) { border-top-right-radius: var(--radius-card); }
 }
 
@@ -254,8 +260,8 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .stop-card .sights p { font-size: .84rem; line-height: 1.3; }
   .sights strong { font-size: 1rem; line-height: 1.25; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .story-3d .story:not(.is-plain, .is-told) .sights { position: absolute; width: 1px; height: 1px; margin: -1px; border: 0; clip-path: inset(50%); }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .story-3d.story-js .story:not(.is-plain, .is-told) .sights { position: absolute; width: 1px; height: 1px; margin: -1px; border: 0; clip-path: inset(50%); }
 }
 .exhibits { position: absolute; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
 .exhibit { position: relative; grid-area: 1 / 1; align-self: end; box-sizing: border-box; max-width: min(23.5rem, 100% - 2 * var(--space-4)); margin: 0; border-radius: var(--radius-cell); padding: var(--space-3) var(--space-5); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); color: var(--muted); font-size: 1.05rem; line-height: 1.4; text-align: center; text-wrap: balance; opacity: 0; transform: translateY(calc(-1 * var(--space-3))) scale(.9); transform-origin: 50% 0; transition: opacity var(--motion-fast), transform var(--motion-fast); }
@@ -334,7 +340,7 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 /* the lists lie over one another, so the card is as high for one as for another */
 .walk-ways { display: grid; margin-top: var(--space-3); }
 .walk-ways > * { grid-area: 1 / 1; align-self: start; opacity: 0; transition: opacity var(--motion-base); }
-.walk-ways > .here { opacity: 1; }
+.walk-ways > :is(.here, html:not(.story-js) :first-child) { opacity: 1; }
 /* the name of the walk that is on, in its colour, and how long it is */
 .stop-card .walk-way h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--space-3); margin: 0 0 var(--space-2); color: color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)); font: 700 1.3rem/1.2 var(--heading-font); text-wrap: balance; }
 .stop-card .walk-way h3 span { color: var(--muted); font: 600 .92rem/1.2 "Public Sans", system-ui, sans-serif; }
@@ -610,4 +616,20 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 @media (max-height: 559px) { html:not(.story-js) .cue { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .story *, .story *::after, .story-purse * { animation: none !important; transition: none !important; }
+}
+
+/* ---------- on paper: every stop one after another, whole, with neither the forest nor what is there to be pressed ---------- */
+@media print {
+  :root { --panel: transparent; --join-bg: none; --join-ink: var(--ink); --join-soft: var(--ink); --join-fine: var(--muted); --join-gold: var(--tree-deep); }
+  body, .story { background: none; }
+  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .turn-tabs, .knob, .swap, .whose, .walk-more, .ask:not(.some), #cookieConsentBanner { display: none !important; }
+  .home-rest::before { content: none; }
+  .story-stops { margin-top: 0; }
+  .story-stops :is(.stop, .stop-turns, .stop-card, .turns-card, .ending, .join, .walk-ways), .home-rest, .rest-card { position: static !important; display: block !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }
+  .story-stops .stop, .home-rest > .rest-card { break-inside: avoid; margin-bottom: calc(2 * var(--space-5)) !important; }
+  .walk-ways > .walk-way { margin-top: var(--space-3); }
+  .story-stops *, .reveal { opacity: 1 !important; transition: none !important; }
+  :is(.bar b, .lookup dd, .reign > *, .check, .slot img), .reveal { transform: none !important; }
+  /* what is drawn as a background, and not only stands on one */
+  .bar b, .walk-badge, .rail-line li::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
