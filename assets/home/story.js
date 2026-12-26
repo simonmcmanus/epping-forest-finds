@@ -428,6 +428,15 @@
   const ledger = $(".site-head .head-link", document);
   let stacked = false;
   let asked = 0;
+  /* how much of the journey's card the stop that is on has no need of, which is not seen (story.css) */
+  let spared = 0;
+  function trim(eases = false) {
+    const { card, stops, tabs, on } = journey;
+    if (!tabs.length) return;
+    card.classList.toggle("eases", eases);
+    spared = Math.max(0, card.offsetHeight - tabs[on].parentElement.offsetHeight - stops[on].offsetHeight);
+    card.style.setProperty("--spare", `${spared}px`);
+  }
   function settle() {
     const styles = getComputedStyle(html);
     stacked = styles.getPropertyValue("--story-layout").trim() === "stacked";
@@ -438,6 +447,7 @@
       el.style.setProperty("--card-high", `${high}px`);
       el.classList.toggle("is-tall", high + 16 > h);
     }
+    trim();
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
     story.classList.toggle("no-cue", foot.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
     /* The opening's pause button is on that row too, where all of it has 16px at each side: 8px on from Play, and 44px wide. With a mouse a wide screen has it
@@ -482,7 +492,7 @@
     }
     if (i === beats.length - 1) return { left: 0, right: 0, top: 8 + pilots, bottom: Math.max(h * 0.35, asked) };
     const top = pilots + (now(beats[i]).light ? 34 : 8);
-    return { left: 0, right: 0, top, bottom: Math.min(card.offsetHeight + 16 + asked, close(seen(i)) ? h * 0.72 : h - top - least(h)) };
+    return { left: 0, right: 0, top, bottom: Math.min(card.offsetHeight - (beats[i] === journey ? spared : 0) + 16 + asked, close(seen(i)) ? h * 0.72 : h - top - least(h)) };
   }
   /* How much of the towns' names is wanted. With a mouse only the town pointed at has its name up, and there is room for that
      wherever the whole forest is seen. With nothing to point with all twelve are up, so they are only in the opening, and only
@@ -1027,6 +1037,7 @@
     else {
       beat.tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === n)));
       beat.stops.forEach((s, i) => s.classList.toggle("here", i === n));
+      if (beat === journey) trim(beat === beats[step] && !!from);
       if (beat === beats[step] && !bound?.auto) carry(beat.stops[n], beat.el);
     }
     if (beat === beats[step]) slide(was, face(beat), Math.sign(n - last));

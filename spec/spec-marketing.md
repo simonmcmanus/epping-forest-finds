@@ -498,6 +498,12 @@ has the name only. The facts:
   Victoria County History of Essex, volume 6. Churchill was born on 30 November 1874:
   Hansard.
 
+**A town's figures** stand in cells that are as tall as what is in them. On the
+journey's card each stop is only as high as its own words: the card has the room of
+the tallest from the start, and what a lower one leaves of it is not seen (`trim()`,
+`--spare`), from the foot of a card beside the forest and from the head of one under it.
+It goes over from one height to the other as the train sets off, never while a stop plays.
+
 **Stops that share a card.** A line under the tab or tile that is on fills as its
 time runs. The tab, the card's words and the signs change in the same frame, and
 the words go out sideways as the next come in, the way that the reader goes, in

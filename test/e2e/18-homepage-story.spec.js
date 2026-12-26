@@ -1422,7 +1422,7 @@ test.describe("the homepage story", () => {
       await withMotion(page);
       for (const name of ["walks", "loughton"]) {
         await scrollToStop(page, name);
-        await expect.poll(async () => (await box(card(page, name))).bottom).toBeLessThanOrEqual(height);
+        await expect.poll(async () => (await box(card(page, name))).bottom, name).toBeLessThanOrEqual(height);
         expect((await box(card(page, name))).top, name).toBeGreaterThanOrEqual(height * 0.38);
       }
     });
@@ -2215,6 +2215,28 @@ test.describe("the homepage story", () => {
     await previousStop(page).click();
     await expect(page.locator("#hero-title")).toBeFocused();
   });
+
+  for (const [width, height] of [[390, 664], [390, 844], [1404, 749], [1710, 980]]) {
+    test(`a town's figures stand in cells as tall as what is in them at ${width}x${height}, and its card ends where its words do`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withMotion(page);
+      for (const [name, second] of [["woodford", false], ["loughton", true]]) {
+        await scrollToHalf(page, second);
+        await expect(stop(page, name)).toHaveClass(/\bhere\b/);
+        const over = await stop(page, name).locator(".six .fact").evaluateAll((cells) => cells.map((cell) => {
+          const inside = [...cell.children].map((el) => el.getBoundingClientRect());
+          return Math.round(cell.getBoundingClientRect().height - Math.max(...inside.map((b) => b.bottom)) + Math.min(...inside.map((b) => b.top)));
+        }));
+        expect(Math.max(...over), `${name}: ${over}`).toBeLessThanOrEqual(26);
+        /* what is seen of the card, against the foot of its last words and its head against the tabs */
+        await expect.poll(() => page.evaluate((name) => {
+          const [card, last, tabs] = [document.querySelector("[data-each] > .turns-card"), document.querySelector(`[data-stop="${name}"] .two`), document.querySelector("[data-each] .turn-tabs")].map((el) => el.getBoundingClientRect());
+          const { top, bottom } = getComputedStyle(document.querySelector("[data-each] > .turns-card"), "::before");
+          return { foot: Math.round(card.bottom - parseFloat(bottom) - last.bottom) <= 28, head: Math.round(card.top + parseFloat(top) - tabs.top) };
+        }, name), name).toEqual({ foot: true, head: 0 });
+      }
+    });
+  }
 
   /* the herd that the forest has a way to, as it gives it */
   const wayIs = (page, metres, { own = true, seen = true } = {}) => page.evaluate(([metres, own, seen]) => { window.__forest.way = { from: "Loughton station", metres, own, seen }; }, [metres, own, seen]);
