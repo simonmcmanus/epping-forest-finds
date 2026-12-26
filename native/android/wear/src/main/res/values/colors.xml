@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every colour of the watch app: the app's dark tokens (css/base.css) on a black face. -->
+<resources>
+    <color name="background">#000000</color>
+    <color name="ink">#E9ECEF</color>
+    <color name="muted">#A9B0B8</color>
+    <color name="line">#3B434C</color>
+    <color name="arrow">#9FD2B4</color>
+    <!-- Green text (dark nearest-walk-ink). -->
+    <color name="green_ink">#9FD3B3</color>
+    <!-- Progress: reached (forest), next (dark gold-ink). -->
+    <color name="reached">#4F8B62</color>
+    <color name="gold">#F0C85A</color>
+    <!-- "Verify on your phone" (forest-deep). -->
+    <color name="forest_deep">#205B3C</color>
+    <!-- "I'm here" and "Next stop" (cta). -->
+    <color name="cta">#E4CC85</color>
+    <color name="cta_ink">#000000</color>
+    <!-- Coin pill (light surface-warning and warn-ink). -->
+    <color name="pill">#FFF1CF</color>
+    <color name="pill_ink">#6B4A00</color>
+    <!-- "Colder" (dark accent). -->
+    <color name="colder">#9DB8D3</color>
+</resources>

@@ -1,0 +1,26 @@
+// Plain Java, no android.* and no third-party runtime dependencies: the app (minSdk 24) and a Wear OS module both use it.
+apply plugin: 'java-library'
+
+tasks.withType(JavaCompile).configureEach {
+    // Java 8 library calls only: later ones are missing on the oldest Android the app supports.
+    options.release = 8
+    options.encoding = 'UTF-8'
+    // Newer JDKs call the Java 8 target obsolete.
+    options.compilerArgs << '-Xlint:-options'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+dependencies {
+    testImplementation "junit:junit:$junitVersion"
+}
+
+// The iPhone widget's fixtures (native/test-widget), so both widgets are held to the same places.
+tasks.named('test') {
+    def fixtures = file('../../test-widget/fixtures')
+    inputs.dir(fixtures)
+    systemProperty 'widget.fixtures', fixtures.absolutePath
+}

@@ -89,6 +89,16 @@ test("the same data builds byte for byte the same file, with coordinates to 6 de
   }
 });
 
+test("the Android app is given byte for byte the same widget files as the iPhone", () => {
+  const iPhone = fs.mkdtempSync(path.join(os.tmpdir(), "widget-data-ios-"));
+  const android = fs.mkdtempSync(path.join(os.tmpdir(), "widget-data-android-"));
+  build({ out: iPhone, androidOut: android });
+  const files = (dir) => fs.readdirSync(dir, { recursive: true }).filter((file) => fs.statSync(path.join(dir, file)).isFile()).sort();
+  assert.ok(files(iPhone).includes("widget-data.json"));
+  assert.deepEqual(files(android), files(iPhone));
+  for (const file of files(iPhone)) assert.ok(fs.readFileSync(path.join(android, file)).equals(fs.readFileSync(path.join(iPhone, file))), file);
+});
+
 test("the widget only has to hold a small core file and a few small tree tiles in memory", () => {
   assert.ok(result.bytes < 2 * 1024 * 1024, `core file ${result.bytes} bytes`);
   assert.deepEqual(data.treeCells, [...data.treeCells].sort());
@@ -190,5 +200,20 @@ test("every picture a picked place can be drawn with is in the folder", () => {
   for (const filter of app.filters) keys.add(app.filterKindIconSlug(filter));
   for (const place of require("../scripts/generate-boot-places.js").buildBootPlaces(ROOT).places) add("landmark", place);
   const missing = [...keys].filter((key) => key && !fs.existsSync(path.join(out, "icons", `${key}.png`)));
+  assert.deepEqual(missing, []);
+});
+
+// What js/watch-destination.js guideDestination can name, which the Android widget and lock screen draw from this folder.
+test("every picture the app can name for the destination is in the folder", () => {
+  const vm = require("vm");
+  const context = { console, URLSearchParams, projectLonLat: () => null, window: { addEventListener() {}, location: { pathname: "/" } }, document: { addEventListener() {} } };
+  vm.createContext(context);
+  for (const file of ["js/categories.js", "js/normalize.js", "js/router-rules.js", "js/inspector.js", "js/watch-destination.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
+  }
+  const guideIconSlug = vm.runInContext("guideIconSlug", context);
+  const slugs = new Set(["tree", "town-tree", "cow", "water", "walkstop", "path", "road", "environment"].map((type) => guideIconSlug(type, {})));
+  for (const place of require("../scripts/generate-boot-places.js").buildBootPlaces(ROOT).places) slugs.add(guideIconSlug("landmark", place));
+  const missing = [...slugs].filter((slug) => !slug || !fs.existsSync(path.join(out, "icons", `${slug}.png`)));
   assert.deepEqual(missing, []);
 });

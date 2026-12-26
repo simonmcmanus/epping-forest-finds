@@ -1,5 +1,6 @@
 package uk.eppingforestfinds.app;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.webkit.WebView;
@@ -25,6 +26,15 @@ public class MainActivity extends BridgeActivity {
 
         // Plugins that live in this app module rather than in an npm package.
         registerPlugin(ForestHeadingPlugin.class);
+        registerPlugin(ForestWidgetPlugin.class);
+        registerPlugin(ForestWatchPlugin.class);
+        registerPlugin(ForestWalkActivityPlugin.class);
+
+        // Reopened or restored from Recents after the process ended, Android hands over the old link again: it was acted
+        // on already. A new link for a restored app arrives through onNewIntent.
+        if (savedInstanceState != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            setIntent(new Intent(getIntent()).setData(null));
+        }
         super.onCreate(savedInstanceState);
 
         // If the bridge failed to initialise there is no page to wait for: the 3 s cap releases it.
@@ -38,5 +48,13 @@ public class MainActivity extends BridgeActivity {
                 }
             );
         }
+    }
+
+    /** The widget shows where the reader was when they left the app: read now, while this is still on screen. */
+    @Override
+    public void onPause() {
+        super.onPause();
+        WidgetLocation.saveLastKnown(this);
+        ForestWidgetProvider.updateAll(this);
     }
 }
