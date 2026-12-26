@@ -1400,7 +1400,8 @@ today.” and “Open the map” → `/nearby`.
 
 No marketing page describes the app as invite-only, on trial or closed. The
 waiting list is for the beta of what is coming (walks, coins for checking trees),
-not for the map.
+not for the map. Whoever joined the mailing list before it was the waiting list waits
+for the beta too, and need not join again (`terms.html` §12).
 
 **Sign-up copy.** Heading “Be one of the first in”; introduction “Join the beta
 waiting list. We’ll email you when there’s a place, and send you the forest’s
