@@ -269,6 +269,7 @@ async function telling(t, W, screen, calm = true) {
   document.createElement = lettered;
   const { story } = await (told ||= engine("story/story.js"));
   const [w, h, insets] = screen;
+  const box = { w, h };
   const seen = lens(screen);
   const groups = W.towns.map(() => new T.Group());
   const scene = new T.Scene().add(...groups);
@@ -276,11 +277,11 @@ async function telling(t, W, screen, calm = true) {
   const everything = [...W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])), ...W.marks.map((m) => [m.stand[0], w < 800 ? m.H * 1.35 : 5.88 + m.H * 2.19, m.stand[1]])];
   seen.whole = (...a) => { const v = seen.fit(...a); return { ...v, dist: v.dist * 1.048 }; };
   const tale = story({
-    W, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; } }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => ({ w, h }), phone: () => w < 800,
+    W, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; } }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => box, phone: () => w < 800,
     calm: () => calm, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false, tilt: () => 0.99, fit: seen.whole,
     aim: (eye, v) => { seen.aim(v); if (eye !== seen.cam) eye.copy(seen.cam); }, everything: () => everything,
   });
-  return { tale, scene, seen, everything };
+  return { tale, scene, seen, everything, box };
 }
 
 for (const [who, calm] of [["wants no movement", true], ["has stopped it", false]]) test(`for a reader who ${who} all the trees along a walk have made way for it in its first frame`, async (t) => {
@@ -506,7 +507,7 @@ test("the signs of a stop come up once, and stay while the camera is on its way 
   const [phone, , desktop] = LIT[0][1];
   /* the opening: on a phone just as the still picture has the forest, and on a desktop beside its wider words */
   for (const [screen, opening, from] of [[phone, [{ share: [0.51, 0.72, 0] }, 0, { left: 0, right: 0, top: 240, bottom: 70 }], 0], [desktop, [FAR(1404), 0, { left: 640, right: 10, top: 16, bottom: 10 }], 0.12]]) {
-    const { tale, scene } = await telling(t, W, screen, false);
+    const { tale, scene, box } = await telling(t, W, screen, false);
     tale.ready({ fleet: [] });
     const here = [FAR(screen[0]), 0, screen[2]];
     const next = [{ rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, 0, screen[2]];
@@ -517,15 +518,35 @@ test("the signs of a stop come up once, and stay while the camera is on its way 
     /* the forest may be drawn once more before the page has said where it goes */
     await go();
     await go(opening, here, from);
+    /* one after another */
+    for (let i = 0; i < 20; i++) await go();
     const signs = up();
     assert.ok(signs.length > 10, `${signs.length} signs at ${screen[0]}px`);
     const stay = (what) => assert.ok(up().length === signs.length && up().every((o, i) => o === signs[i]), `at ${screen[0]}px other signs have come up ${what}`);
     for (let far = from; far <= 1; far += 0.05) { await go(opening, here, far); stay(`${Math.round(far * 100)}% of the way there`); }
     for (const lean of [0, 0.06, 0.119]) { await go(here, next, lean); stay("as the page leans over"); }
+    /* on a screen half as wide they would lie over one another, also before the page has said anything of it */
+    box.w /= 2;
+    for (let i = 0; i < 10; i++) await go();
+    assert.ok(up().length < signs.length && !up().some((o) => signs.includes(o)), `${up().length} signs of ${signs.length} at half of ${screen[0]}px`);
     tale.light(null, []);
     for (let i = 0; i < 10; i++) await go();
     assert.equal(up().length, 0, "and they go together");
   }
+});
+
+test("a place is in the town whose outline goes round it, also right at a corner of that, and in none beside the land", async () => {
+  const W = await forest();
+  const places = W.towns.flatMap(({ poly }) => poly.flatMap(([x, y]) => [[0, 0], [1e-6, 0], [-1e-6, 0], [0, 1e-6], [0, -1e-6], [1, 0.5]].map(([a, b]) => [x + a, y + b])));
+  for (let x = -66; x < 70; x += 1.3) for (let y = -90; y < 95; y += 1.7) places.push([x, y]);
+  let [inside, other] = [0, 0];
+  for (const p of places) {
+    const town = W.towns.find(({ poly }) => within(...p, poly));
+    inside += town ? 1 : 0;
+    other += W.townOf(p) === town ? 0 : 1;
+  }
+  assert.ok(inside > 5000 && inside < places.length - 3000, `${inside} of ${places.length} places are on the land`);
+  assert.equal(other, 0, `${other} of ${places.length} places are in another town`);
 });
 
 // The looks the page asks for, one of each kind.
@@ -677,6 +698,22 @@ test("from near a wood has a tree wherever there is room for one, none of them i
   }
   bare.sort((a, b) => a - b);
   assert.ok(bare[Math.floor(bare.length * 0.95)] < 0.24, `95% of it is within ${bare[Math.floor(bare.length * 0.95)]} of a tree`);
+});
+
+test("none of the trees that come up in a wood from near stands against a row of trees along a road, in any town", async () => {
+  const { towns } = await forest();
+  assert.equal(towns.length, 12);
+  let rowed = 0;
+  for (const { slug } of towns) {
+    const { trees } = await streetsOf(slug);
+    const all = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
+    const rows = all.filter((_, i) => trees.row[i]);
+    rowed += rows.length ? 1 : 0;
+    /* no other tree of a town's file is nearer than this to one of a row: 47 m, so that it is seen to be a row */
+    const against = all.slice(trees.first).filter(([x, y]) => rows.some(([a, b]) => Math.hypot(a - x, b - y) < 0.42));
+    assert.equal(against.length, 0, `${slug}: ${against.length} of ${trees.n - trees.first} more trees stand against a row`);
+  }
+  assert.ok(rowed > 2, `${rowed} towns with a row`);
 });
 
 // The two pastures that lie on the land, with this many collars in one of them or in none.

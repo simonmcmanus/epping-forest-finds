@@ -363,11 +363,20 @@ function searchMapFeatures(query) {
     if (entry) consider("cow", cow, searchEntryRank(entry, needle, tokens));
   }
 
+  // A tree is found by any of its numbers. Where one of them has exactly what was typed on its tag, it comes before those that
+  // only have it as another number, such as their record in the register: the tag is what a person reads on the tree.
+  const tag = stripLeadingZeros(needle);
+  const exactTree = (match) => match.type === "tree" && match.rank === SEARCH_RANK_EXACT;
+  const hasTag = (match) => normalizeSearchText(match.item.tagNumber) === tag;
+  const tagged = matches.some((match) => exactTree(match) && hasTag(match));
+  const otherNumber = (match) => (tagged && exactTree(match) && !hasTag(match) ? 1 : 0);
+
   // Unknown distance (no location fix, or a feature with no coordinate) sorts last within
   // its rank rather than jumping to the front as NaN comparisons would.
   const distance = (entry) => (Number.isFinite(entry.metres) ? entry.metres : Number.POSITIVE_INFINITY);
   matches.sort((a, b) => (
     (a.rank - b.rank)
+    || (otherNumber(a) - otherNumber(b))
     || (distance(a) - distance(b))
     || (searchTypeOrder(a.type) - searchTypeOrder(b.type))
   ));

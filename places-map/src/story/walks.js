@@ -281,9 +281,12 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const room = (text, own) => {
       const px = LETTERS[own][small];
       g.font = lettering(px);
+      /* the same few words are asked for again and again */
+      const known = new Map();
+      const long = (v) => known.get(v) ?? known.set(v, g.measureText(v).width).get(v);
       return [1, 2, 3].slice(0, text.split(' ').length).map((n) => {
-        const lines = broken(text, n, (v) => g.measureText(v).width);
-        return [Math.max(...lines.map((v) => g.measureText(v).width)), (lines.length - 1) * px * TALL + px + 12, lines];
+        const lines = broken(text, n, long);
+        return [Math.max(...lines.map(long)), (lines.length - 1) * px * TALL + px + 12, lines];
       });
     };
     const at = apart(pins.map((p) => seen.on(...p.at)), wide);

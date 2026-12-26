@@ -181,15 +181,16 @@ const GROWS = 0.45;
 export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
-  /* Where things will be on the screen once the camera has come to a view, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over it, `under` for
-     the way back, null off the land, and the clear `room` there. The same one for as long as none of that changes, and null with no view */
-  function lens(high) {
+  /* Where things will be on the screen once the camera has come to the view that `where` gives, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over
+     it, `under` for the way back, null off the land, and the clear `room` there. The same one for as long as none of that changes, and null with no view. Every frame asks for
+     it, so the view itself is only looked at again once the page has moved or the screen has another size */
+  function lens(high, where) {
     let eye = null;
     let rest = null;
+    let last = {};
     const v = new T.Vector3();
-    return (at) => {
+    const found = (at, w, h) => {
       if (!at) return null;
-      const { w, h } = size();
       const { left = 0, top = 0, right = 0, bottom = 0 } = at[2] || {};
       const key = JSON.stringify([w, h, at]);
       if (rest?.key === key) return rest;
@@ -208,9 +209,13 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       };
       return (rest = { key, on, under, room: [left + 8, top + 8, w - right - 8, h - bottom - 8] });
     };
+    return (id) => {
+      const { w, h } = size();
+      if (last.looking !== looking || last.id !== id || last.w !== w || last.h !== h) last = { looking, id, w, h, view: found(where(id), w, h) };
+      return last.view;
+    };
   }
-  const walked = lens(HIGH);
-  const settled = (id) => walked(looking?.mix.slice(0, 2).findLast(([o]) => o.walk === id));
+  const settled = lens(HIGH, (id) => looking?.mix.slice(0, 2).findLast(([o]) => o.walk === id));
   const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (...a) => host.onStop?.(...a) });
   const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, arrived: () => home.arrive });
   const trod = { value: strolls.trod };
@@ -342,7 +347,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let asked = 0;
   let dusk = 0;
   let read = null;
-  const reading = lens(UP);
+  const reading = lens(UP, readAt);
   function readAt() {
     const [a, b, t] = looking?.mix || [];
     const all = [a, b].filter((at) => at && overAll(at[0]) && Object.keys(at[0]).join() !== 'share').map(([look, , insets]) => [look, 0, insets]);
@@ -370,7 +375,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     changed();
   }
   function flagging(dt, there) {
-    const seen = (lit && fleet && reading(readAt())) || read;
+    const seen = (lit && fleet && reading()) || read;
     const anew = seen !== read && !(list && clear(list, seen.on, tall()));
     read = seen;
     if (anew) lay();
@@ -559,7 +564,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     step(dt, there, dist, halted = false) {
       if (!halted) now += dt;
       awake(dt);
-      if (looking && looking.mix.slice(0, 2).some(([o]) => o.tagged) && view.oakTall() !== aimedAt) {
+      if (comes[0] >= 0 && view.oakTall() !== aimedAt) {
         reframe();
         changed();
       }

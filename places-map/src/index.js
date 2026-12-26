@@ -58,7 +58,7 @@ export async function create(given) {
   /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.
      True when the scene's canvas has changed: it is empty then, so it has to be drawn before the page is next shown */
   const box = { w: 0, h: 0, dpr: 1, sharp: 1, plain: false };
-  /* `slim` has given back what takes the most room. Only `whole` ends that, as the size is looked at far more often than there is something to be seen */
+  /* `slim` has given back what takes the most room, until `whole` has the canvases given their size again */
   let slender = false;
   function measure() {
     const r = host.stage.getBoundingClientRect();
@@ -68,13 +68,13 @@ export async function create(given) {
     const resized = slender || r.width !== box.w || r.height !== box.h || sharp !== box.sharp;
     if (!resized && dpr === box.dpr) return false;
     Object.assign(box, { w: r.width, h: r.height, dpr, sharp });
-    R.setPixelRatio(dpr);
-    R.setSize(box.w, box.h, false);
+    R.setDrawingBufferSize(box.w, box.h, dpr);
     /* a canvas is wiped by being given a size, even its own */
     if (resized) {
       over.width = box.w * sharp;
       over.height = box.h * sharp;
     }
+    slender = false;
     return true;
   }
   host.stage.append(canvas, over);
@@ -126,11 +126,15 @@ export async function create(given) {
     R.setSize(1, 1, false);
     over.width = over.height = 1;
   }
-  /* and all of it is there again for the first frame that is drawn */
-  function whole() {
-    if (!slender || !measure()) return;
-    slender = false;
-    map.back();
+  /* All of it is there again for the first frame that is drawn: the canvases have the size of the stage, `sized` is done, which is told if that is another
+     than it was, and what was let go is asked for once more */
+  function whole(sized) {
+    const { w, h } = box;
+    const small = slender;
+    measure();
+    const done = sized(w !== box.w || h !== box.h);
+    if (small && !slender) map.back();
+    return done;
   }
   /* The homepage's forest is up all the while, also when the reader has scrolled past it (`host.unseen`): then nothing is drawn and no time goes by */
   const unseen = () => !!host.unseen?.();
@@ -138,7 +142,7 @@ export async function create(given) {
   /* the stage has another size, or something over it has. What has been made small out of sight stays so until it is seen again */
   function resize() {
     const { w, h } = box;
-    if (!slender || !hidden()) measure();
+    if (!slender) measure();
     map.resized(w !== box.w || h !== box.h);
   }
   let away = false;
@@ -155,8 +159,7 @@ export async function create(given) {
   function back(t) {
     away = false;
     clearTimeout(slimming);
-    if (slender) resize();
-    whole();
+    if (slender) whole(map.resized);
     canvas.style.visibility = over.style.visibility = '';
     if (draw(t)) next(0);
   }
@@ -262,9 +265,7 @@ export async function create(given) {
   const has = (screen) => !dead && map.has(screen);
   /* a move, or a picture, that begins in the frame it is asked for */
   const at = (what) => (options) => {
-    measure();
-    const done = map[what](options);
-    whole();
+    const done = whole(() => map[what](options));
     now();
     return done;
   };

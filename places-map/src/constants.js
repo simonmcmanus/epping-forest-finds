@@ -19,6 +19,8 @@ export const PAD = [-64.45, -89.12, 68, 94],
   GH = PAD[3] - PAD[1];
 /* the kinds of tree in the picture of trees (trees.webp), in the order they are painted there */
 export const KINDS = ['beech', 'oak', 'hornbeam', 'holly', 'birch', 'lime', 'plane'];
+/* No other tree is this near to one of a row along a road: neither those of the towns' files (scripts/build-places-towns.js) nor those between them (thicket.js) */
+export const AGAINST = 0.42;
 /* the sun: where it is, where it shines, and how far a shadow runs, across and down the map, for each unit of height */
 export const SUN = [-70, 120, 55],
   LIT = [4, 0, 14],
