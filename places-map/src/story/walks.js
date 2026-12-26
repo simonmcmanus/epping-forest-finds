@@ -2,7 +2,7 @@
    with its badge and its name where it sets out, and a numbered pin at each of its stops as it comes by, out of which springs the name
    of that. The trees that stand in its way make room for it (story.js) */
 import * as T from 'three';
-import { COLOURS, badgeOver, broken, laid, paced, parted, passing, signed, stretches } from './walk-lines.js';
+import { COLOURS, badgeOver, broken, laid, onLand, paced, parted, passing, signed, stretches } from './walk-lines.js';
 import { LOOK } from './signs.js';
 import { smooth, xy } from '../util.js';
 
@@ -377,7 +377,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
        draw yet, but the graphics card makes their shader for that now, while nothing moves */
     take(all) {
       list = all;
-      all.forEach((w, i) => Object.assign(w, { shown: stretches(W, w.line).length > 0, near: !!(w.at && W.townOf(xy(...w.at))), colour: COLOURS[i % COLOURS.length] }));
+      all.forEach((w, i) => Object.assign(w, { shown: stretches(W, w.line).length > 0, near: !!(w.at && onLand(W, xy(...w.at))), colour: COLOURS[i % COLOURS.length] }));
       lines = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(u, under)), { renderOrder: 19 + i, frustumCulled: false }));
       scene.add(...lines);
       document.fonts?.load(FONT).catch(() => {});

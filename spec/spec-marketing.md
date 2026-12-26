@@ -314,7 +314,8 @@ not by scrolling, and it plays again when the reader comes back:
 | Walks | The three walks on the tiles take turns, 10 to 13 seconds each, longer with more stops. Only the walk that is on is drawn |
 
 **A walk on the map.** Its name is on a sign in its colour beside its badge, where it
-sets out. The line slows down at each stop: the numbered pin comes up, the stop's
+sets out. It ends where the land does, but the narrow gap between two towns, where
+Connaught Water lies, counts as land. The line slows down at each stop: the numbered pin comes up, the stop's
 name springs out of it on a sign, and the same stop lights up in the card's list,
 the newest the heaviest. No name lies over another, under a pin or the badge, or
 outside the clear part of the screen; one there is no room for gives way to the

@@ -56,7 +56,7 @@
     --story-field: #12160f;
     --story-pin: #0c0f0a;
     --walk-glow: brightness(1.7);
-    --walk-lift: 50%;
+    --walk-lift: 60%;
     --join-bg: radial-gradient(120% 70% at 50% 0, #22503a, #132b1b 72%);
   }
 }
@@ -456,7 +456,8 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 .index-towns { margin-top: var(--space-4); }
 .index-towns h3 { margin-bottom: var(--space-1); }
 .index-towns ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); column-gap: var(--space-3); }
-.index-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-5); margin-top: var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-4); }
+/* three beside each other, and fewer where the reader's letters are too large for that */
+.index-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(10rem, (100% - 2 * var(--space-5)) / 3 - 1px)), 1fr)); gap: var(--space-4) var(--space-5); margin-top: var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-4); }
 .index-group h3 a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; color: var(--ink); text-decoration: none; }
 .index-group img { width: 26px; height: 26px; object-fit: contain; }
 .index-group ul { display: flex; flex-wrap: wrap; column-gap: var(--space-4); }
@@ -556,7 +557,10 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .rest-actions .go { flex: 0 0 100%; }
   .index-towns ul { grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); column-gap: 0; font-size: .92rem; white-space: nowrap; }
   .index-groups { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 0; padding-top: 0; }
-  .index-group { display: grid; grid-template-columns: 7.4rem minmax(0, 1fr); }
+  /* the places stand beside the name of their group, and under it where the reader's letters are too large for that */
+  .index-group { display: flex; flex-wrap: wrap; }
+  .index-group h3 { flex: 0 0 7.4rem; }
+  .index-group ul { flex: 1 1 8rem; min-width: 0; }
   .index-group + .index-group { border-top: 1px solid var(--line); }
 }
 

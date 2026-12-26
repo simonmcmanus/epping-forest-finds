@@ -1,7 +1,7 @@
 /* A walk worked out from its route: the parts of it that are on the land, how far along it everything is, which trees it
    comes by, and where its round marks go. Plain numbers, so node can run it. */
 import { YAW } from '../constants.js';
-import { box, clamp, smooth, xy } from '../util.js';
+import { box, clamp, distLine, smooth, xy } from '../util.js';
 
 /* A walk's colour goes by its place in the list. None is one of the greens of the land or the red of its roofs, each is dark
    enough for a number to be read in it on a white pin, and the first three, which the page turns through by itself, are the
@@ -13,6 +13,15 @@ const gone = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 /* The parts of a route, [lon, lat, gap] points, that are on the land: some walks go on far beyond it. The towns stand a little
    apart, and a walk from one to the next goes on over what is between them */
 const BETWEEN = 4;
+/* A place in the narrow gap between two towns, or a stone's throw off the edge of one, counts as on the land: Connaught Water
+   lies in such a gap. A map unit is 111 m */
+const GAP = 1;
+const THROW = 0.15;
+export function onLand(W, p) {
+  if (W.townOf(p)) return true;
+  const [a, b = 1e9] = W.towns.map((t) => distLine(...p, t.poly, true)).sort((m, n) => m - n);
+  return a < THROW || a + b < GAP;
+}
 export function stretches(W, line) {
   const out = [];
   let run = [];
@@ -25,7 +34,7 @@ export function stretches(W, line) {
   for (const [lon, lat, gap] of line) {
     const p = xy(lon, lat);
     if (gap) end();
-    if (!W.townOf(p)) {
+    if (!onLand(W, p)) {
       if (run.length) off.push(p);
       continue;
     }
@@ -77,7 +86,7 @@ export function laid(W, { line, at, stops = [] }) {
   const calls = [];
   stops.forEach(([lon, lat, name], i) => {
     const p = xy(lon, lat);
-    if (!W.townOf(p)) return;
+    if (!onLand(W, p)) return;
     /* a walk may come by a stop again on its way back, and they are in the order they are walked */
     const from = calls.at(-1)?.[1] || 0;
     const known = pins.findIndex((o) => gone(o.at, p) < SAME);
@@ -86,7 +95,7 @@ export function laid(W, { line, at, stops = [] }) {
     calls.push([known < 0 ? pins.length : known, q[2]]);
     if (known < 0) pins.push({ at: p, d: q[2], n: i + 1, name });
   });
-  const start = at && W.townOf(xy(...at)) ? xy(...at) : null;
+  const start = at && onLand(W, xy(...at)) ? xy(...at) : null;
   /* the badge stands over the way that a walk sets out on, if that is away from us: it leans to the other side */
   let lean = 0;
   if (start)

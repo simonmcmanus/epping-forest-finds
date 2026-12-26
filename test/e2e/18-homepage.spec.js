@@ -312,7 +312,8 @@ test.describe("the marketing homepage", () => {
 
   // WCAG contrast of every piece of visible text against what is painted behind it, plus the email box's edge.
   const readContrast = (page) => page.evaluate(() => {
-    const parse = (css) => { const m = css.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
+    // a mixed colour is given as "color(srgb r g b)", each from 0 to 1
+    const parse = (css) => { const m = css.match(/[\d.]+(e-\d+)?/g).map(Number); if (css.startsWith("color(srgb ")) for (const i of [0, 1, 2]) m[i] *= 255; return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
     const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
     const lum = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
       .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -356,6 +357,13 @@ test.describe("the marketing homepage", () => {
       else expect(seen.pageLuminance).toBeGreaterThan(0.7);
       expect(seen.low).toEqual([]);
       if (scheme === "dark") expect(seen.fieldEdge).toBeGreaterThanOrEqual(3);
+      // any walk can be picked, and its name is then a heading in its own colour
+      const colours = await page.locator('.walk-tiles [style*="--walk:"], .walk-more [style*="--walk:"]').evaluateAll((all) => [...new Set(all.map((el) => el.style.getPropertyValue("--walk")))]);
+      expect(colours.length).toBeGreaterThan(5);
+      for (const colour of colours) {
+        await page.locator(".walk-way").first().evaluate((el, colour) => el.style.setProperty("--walk", colour), colour);
+        expect((await readContrast(page)).low, colour).toEqual([]);
+      }
     });
   }
 
