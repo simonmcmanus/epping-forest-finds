@@ -2,7 +2,7 @@
    TfL predicts arrivals, it does not give positions. The routes and where their stops are along them come from
    scripts/build-places-buses.js, in tenths of a map unit. Nothing here draws (busfleet.js). */
 import BUSES from '../data/bus-routes.json';
-import { smooth } from './util.js';
+import { clamp, smooth } from './util.js';
 
 /* how far a bus goes in a second, in map units: about 18 km an hour */
 export const SPEED = 0.045;
