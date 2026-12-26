@@ -8146,6 +8146,26 @@ test.describe("The 3D Places map's still picture and warm-up", () => {
     await open(page, "/places/loughton/", { engine: "real", until: "domcontentloaded" });
     await expect(page.locator(".places-map-still")).toHaveCSS("cursor", "auto");
   });
+
+  test("a town is made ready for a tap again after 3D view is turned off and on @desktop", async ({ page }) => {
+    await open(page, "/places/");
+    await expectForest(page);
+    // Counts the warm-ups that are begun, and those that run to their end.
+    await page.evaluate(() => {
+      Object.assign(window, { __begun: 0, __made: 0 });
+      const work = window.placesMapReadyWork;
+      window.placesMapReadyWork = (town) => { window.__begun += 1; return (function* () { yield* work(town); window.__made += 1; })(); };
+    });
+    await page.evaluate(() => navigateInApp("/places/loughton/"));
+    await expect.poll(() => page.evaluate(() => window.__made)).toBe(1);
+    await page.locator("#settingsToggle").click();
+    await page.locator("#settingsMap3dToggle").setChecked(false, { force: true });
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await page.locator("#settingsMap3dToggle").setChecked(true, { force: true });
+    await page.evaluate(() => navigateInApp("/places/loughton/"));
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await expect.poll(() => page.evaluate(() => window.__begun)).toBe(2);
+  });
 });
 
 // The panel for a bus, a stop or a train (js/transit.js), over the drawn-nothing engine: the app's side of it is the whole of what

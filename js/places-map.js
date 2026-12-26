@@ -1093,6 +1093,8 @@ function placesMapRemove() {
   placesMapPinsGone();
   s.map = null;
   s.aside = "";
+  // The next map is made ready afresh.
+  s.ready = "";
   placesMapKeep(false);
   s.move += 1;
   map.destroy();
