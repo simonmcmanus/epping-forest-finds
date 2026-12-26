@@ -154,6 +154,49 @@ test.describe("the homepage's 3D forest", () => {
     await expect.poll(async () => apart(stand, await trains())).toBeGreaterThan(2);
   });
 
+  test("the real trains are on the map until the story needs its own, which goes to Woodford and on to Loughton, and are there again after", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.addInitScript(() => { /** @type {any} */ (window).__ffLiveTrainsOn = true; });
+    // Both of the main line are at Epping, further on than the story goes.
+    const due = (vehicleId, stationName, platformName) => ({ vehicleId, stationName: `${stationName} Underground Station`, timeToStation: 0, platformName, timestamp: new Date().toISOString() });
+    let answers = 0;
+    await page.route("https://api.tfl.gov.uk/**", (route) => { answers++; return route.fulfill({ json: [due("1", "Epping", "Eastbound - Platform 1"), due("2", "Epping", "Westbound - Platform 2")] }); });
+    await forest(page, { quick: true });
+    const EPPING = [0.1139, 51.6937];
+    const [WOODFORD, LOUGHTON] = [[0.0340, 51.6070], [0.0558, 51.6412]];
+    const near = (at) => page.evaluate((at) => { const { api } = /** @type {any} */ (window); const [x, y] = api.place(...at); return Math.min(...api.state.carriages.map((c) => Math.hypot(c[0] - x, c[1] - y))); }, at);
+    await page.evaluate(() => { const w = /** @type {any} */ (window); w.feed = w.api.asks({ onTrains: (list) => { w.heard = list.length; w.api.live(list); } }); w.feed.start(); });
+    await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).heard)).toBe(2);
+    await expect.poll(() => near(EPPING), { timeout: 60_000 }).toBeLessThan(12);
+    // The train part: the followed one is at the station that the page says, though the real ones are both at Epping.
+    const [atWoodford, atLoughton] = [
+      { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] },
+      { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
+    ];
+    await go(page, atWoodford);
+    await expect.poll(() => near(WOODFORD), { timeout: 60_000 }).toBeLessThan(40);
+    await page.evaluate(([from, to, insets]) => new Promise((done) => {
+      const ride = { ride: [from, to], rail: "main", between: ["Woodford", "Loughton"], yaw: [-0.35, -0.2], pitch: 0.5, dist: 46 };
+      let k = 0;
+      (function on() {
+        k = Math.min(1, k + 0.008);
+        /** @type {any} */ (window).api.look({ mix: [[ride, k, insets], [ride, k, insets], 0], names: 0 });
+        if (k < 1) requestAnimationFrame(on);
+        else done(null);
+      })();
+    }), /** @type {const} */ ([atWoodford, atLoughton, INSETS]));
+    await go(page, atLoughton);
+    await expect.poll(() => near(LOUGHTON), { timeout: 60_000 }).toBeLessThan(40);
+    await go(page, {});
+    await expect.poll(() => near(EPPING), { timeout: 90_000 }).toBeLessThan(12);
+    // With nothing to go by they run on as made-up ones.
+    await page.evaluate(() => /** @type {any} */ (window).feed.stop());
+    expect(await page.evaluate(() => /** @type {any} */ (window).heard)).toBe(0);
+    await expect.poll(() => near(EPPING), { timeout: 60_000 }).toBeGreaterThan(20);
+    expect(answers).toBeGreaterThan(0);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   test("the ground that is looked at from near is painted once more, finer, but never while the camera moves", async ({ browser, baseURL }) => {
     test.setTimeout(180_000);
     const page = await browser.newPage({ baseURL, deviceScaleFactor: 2 });
@@ -194,6 +237,22 @@ test.describe("the homepage's 3D forest", () => {
     } finally {
       await page.close();
     }
+  });
+
+  test("the way to the cows begins where You stands, and nothing of it is left once the reader has gone on", async ({ page }) => {
+    test.setTimeout(90_000);
+    await forest(page);
+    const hunt = { ...HERD, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
+    const way = () => page.evaluate(() => /** @type {any} */ (window).api.way());
+    expect(await way()).toBe(null);
+    await go(page, hunt);
+    await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
+    // With no collars it is the pasture that is found.
+    expect(await way()).toEqual({ from: "Loughton station", metres: expect.any(Number), own: true, seen: false });
+    await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 30_000 }).toBe(true);
+    await go(page, { yaw: 0.25, pitch: 0.62 });
+    await expect.poll(async () => (await state(page, "you"))[0], { timeout: 30_000 }).toBe(null);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
   for (const [from, look] of /** @type {const} */ ([

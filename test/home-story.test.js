@@ -107,32 +107,34 @@ test("each walk wears its own badge, whatever order the walks come in and whatev
   }
 });
 
-const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
+const FEATURED = ["turpins-trail", "loughton-pub-trail"];
 const sourceWalks = () => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
 
-test("the Turpin walk, the forest history and the pub trail lead the walks, and the rest keep their order", () => {
+test("the Turpin walk and the pub trail lead the walks, and the rest keep their order", () => {
   const others = sourceWalks().map((w) => w.id).filter((id) => !FEATURED.includes(id));
   assert.deepEqual(json("assets/home/story/walks.json").map((w) => w.id), [...FEATURED, ...others]);
 });
 
-test("the walks card has the featured three on tiles with their stops, the others in a row, and the length of each that is known", () => {
+test("the walks card has the featured two on tiles, each with its question, with their stops, the others in a row, and the length of each that is known", () => {
   const walks = json("assets/home/story/walks.json");
   const said = (html) => [...html.matchAll(/<li data-walk="([^"]+)".*?<\/li>/g)].map(([li, id]) => [id, text(li).trim().replace(" ,", ",")]);
   const [, tiles, ways, others] = /(<ul class="facts walk-tiles"[\s\S]*?<\/ul>)\s*(<div class="walk-ways">[\s\S]*?<\/div>\s*<\/div>)\s*(<div class="walk-more"[\s\S]*?<\/ul>)/.exec(stop("walks"));
   const km = (w, before) => (w.km ? `${before}${w.km.toFixed(1)} km` : "");
   const plain = (name) => name.replace(/&/g, "&amp;");
-  assert.deepEqual(said(tiles), walks.slice(0, 3).map((w) => [w.id, `${plain(w.name)}${km(w, " ")}`]));
-  assert.deepEqual(said(others), walks.slice(3).map((w) => [w.id, `${plain(w.name)}${km(w, ", ")}`]));
+  const pays = ({ trees = [] }) => (trees.length ? ` +${trees.length} ${trees.length === 1 ? "1 coin" : `${trees.length} coins`} to win` : "");
+  assert.deepEqual([...tiles.matchAll(/data-ask="(.*?)"/g)].map((m) => m[1]), ["More history? Why not try Turpin's trail?", "Or how about a scenic pub crawl?"]);
+  assert.deepEqual(said(tiles), walks.slice(0, 2).map((w) => [w.id, `${plain(w.name)}${km(w, " ")}${pays(w)}`]));
+  assert.deepEqual(said(others), walks.slice(2).map((w) => [w.id, `${plain(w.name)}${km(w, ", ")}${pays(w)}`]));
   const lists = [...ways.matchAll(/<ol [\s\S]*?<\/ol>/g)].map(([list]) => [...list.matchAll(/<span class="stop-name">(.*?)<\/span>/g)].map((m) => m[1]));
-  assert.deepEqual(lists, walks.slice(0, 3).map((w) => w.stops.map((s) => s[2]).filter((name, i, all) => all.indexOf(name) === i)), "a round has the stop that it comes back to once");
+  assert.deepEqual(lists, walks.slice(0, 2).map((w) => w.stops.map((s) => s[2]).filter((name, i, all) => all.indexOf(name) === i)), "a round has the stop that it comes back to once");
   const names = [...ways.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(([, name]) => text(name).trim());
-  assert.deepEqual(names, walks.slice(0, 3).map((w, i) => `${plain(w.name)}${km(w, " ")}${i === 2 ? " round" : ""}`), "each under its name and length");
-  assert.match(others, new RegExp(`aria-label="The other ${walks.length - 3} walks"`));
+  assert.deepEqual(names, walks.slice(0, 2).map((w, i) => `${plain(w.name)}${km(w, " ")}${i === 1 ? " round" : ""}`), "each under its name and length");
+  assert.match(others, new RegExp(`aria-label="The other ${walks.length - 2} walks"`));
 });
 
 test("each walk has in the card the colour that the forest draws it in", () => {
   const drawn = /COLOURS = \[(.*?)\]/.exec(read("places-map/src/story/walk-lines.js"))[1].match(/#\w{6}/g);
-  const shown = [...stop("walks").matchAll(/<li data-walk="[^"]+" style="--walk:(#\w{6})">/g)].map((m) => m[1]);
+  const shown = [...stop("walks").matchAll(/<li data-walk="[^"]+" style="--walk:(#\w{6})"[^>]*>/g)].map((m) => m[1]);
   assert.equal(shown.length, json("assets/home/story/walks.json").length);
   shown.forEach((colour, n) => assert.equal(colour, drawn[n % drawn.length]));
 });
@@ -214,10 +216,24 @@ test("the pubs of the pub walks are marked for the map, and nothing else is", ()
 test("Loughton's card names the walk that sets out there, with its length, badge and colour", () => {
   const walks = json("assets/home/story/walks.json");
   const walk = walks.find((w) => w.id === "save-the-forest");
-  const [line, colour] = /<p class="walk-here" data-walk-here style="--walk:(#\w{6})">.*?<\/p>/.exec(stop("loughton"));
+  const [line, colour] = /<p class="walk-here" data-walk-here aria-hidden="true" style="--walk:(#\w{6})">.*?<\/p>/.exec(stop("loughton"));
   assert.equal(text(line).trim().replace(" ,", ","), `Walk from here: ${walk.name}, ${walk.km.toFixed(1)} km`);
   assert.ok(line.includes(`--col:${walk.badge % 11};--row:${Math.floor(walk.badge / 11)}`));
   assert.ok(stop("walks").includes(`<li data-walk="save-the-forest" style="--walk:${colour}">`));
+});
+
+test("each walk has the trees by it that the app pays a coin for, and no other, in walking order, and the page says how many there are", () => {
+  const { checkpointEarnsCoin } = require("../js/walks.js");
+  const { checkpoints } = json("data/walk-checkpoints.json");
+  const walks = json("assets/home/story/walks.json");
+  for (const walk of walks) {
+    const paid = checkpoints.filter((cp) => cp.walk === walk.id && checkpointEarnsCoin(cp)).sort((a, b) => a.order - b.order);
+    assert.deepEqual((walk.trees || []).map(([lon, lat, , tag]) => [lon, lat, tag]), paid.map((cp) => [Number(cp.lon.toFixed(5)), Number(cp.lat.toFixed(5)), cp.feature.recordNumber]), walk.id);
+  }
+  const trees = (html) => [...html.matchAll(/<ul class="coin-trees[^>]*>(.*?)<\/ul>/g)].map(([, list]) => [...list.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]));
+  assert.deepEqual(trees(stop("loughton")), [["English oak, tag 7163", "Common beech, tag 18197"]]);
+  assert.match(text(stop("loughton")), /2 coins to win/);
+  assert.deepEqual(trees(stop("walks")), walks.slice(0, 2).map((w) => w.trees.map(([, , kind, tag]) => `${kind}, tag ${tag}`)));
 });
 
 test("a walk's simplified route keeps its ends and its corners", () => {

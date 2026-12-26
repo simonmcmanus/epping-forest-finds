@@ -9,6 +9,7 @@
    { path: [[lon, lat]], yaw: [from, to], dist: [phone, wider] }  on a way over the land, at one pace
    { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height
    { herd: true }  the herd with the most collars
+   { herd: true, hunt: { pitch, share, dist: [phone, wider] } }  the same, once it has been found (hunt.js): all of the way to it, fitted, then along that and to rest at the herd, from `dist`
    { walk: i }  that walk on the land, with its badge and pins, fitted, but no nearer than shows what is round it
    each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
@@ -17,6 +18,7 @@ import { S } from '../settings.js';
 import { FULL, view as lying } from '../field.js';
 import { PAINTED, TREE, treeSize } from '../stature.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
+import { followed } from './hunt.js';
 import { along } from './trail.js';
 import { badgeOver } from './walk-lines.js';
 import { BEER, CROWD, HALL, PIN, SIGN } from './walks.js';
@@ -102,11 +104,13 @@ const MOST = 0.36;
 const SMALL = 500;
 /* what the station takes there with its train, in pixels */
 const STATION = [44, 96];
+/* so far in from there, in pixels, and what is there is so much larger than in the middle of the picture */
+const [FOOT, NEARER] = [28, 1.12];
 /* until a walk is there the camera goes over the same woods by itself, and for a reader who wants no movement it stands where the walk has set out */
 const WOODS = { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] };
 const STANDS = [0.3, 0];
 
-export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, arrived, calm = () => false }) {
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, hunt = () => null, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall the tagged tree is from near: the trees round it are larger until its town's own have come */
   let ends = false;
@@ -142,8 +146,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   }
   const framings = new Map();
   const ways = [new Map(), new Map()];
-  /* the herd with the most collars, and with no collars the one with the most cows and the largest field */
-  const herd = () => W.herds.filter((h) => !h.going).sort((a, b) => b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length)[0];
+  /* The herd with the most collars, and with no collars the one with the most cows and the largest field. One that stands where its collars are comes before one
+     whose pasture is off this land */
+  const herd = () => W.herds.filter((h) => !h.going).sort((a, b) => !!a.field?.at - !!b.field?.at || b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length)[0];
 
   /* a pixel of the screen from as far off as 1, and the corners of a mark that is so many of them large, whose middle is so many to the right of a place and below it */
   const pixel = () => (2 * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
@@ -234,9 +239,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return eye(m.p[0] - Math.sin(o.yaw) * back, m.p[1] - Math.cos(o.yaw) * back, { dist, star: { m, tall } });
   }
 
-  /* `t` of the way from one view to another. `rail` and `stand`: how much of the way in it is to a train that is followed, and to one that waits */
+  /* `t` of the way from one view to another. `rail` and `stand`: how much of the way in it is to a train that is followed, and to one that waits. `near`: and to a herd */
   const between = (u, v, t) => ({
-    ...Object.fromEntries([...PARTS, 'rail', 'stand'].map((p) => [p, lerp(u[p] || 0, v[p] || 0, t)])),
+    ...Object.fromEntries([...PARTS, 'rail', 'stand', 'near'].map((p) => [p, lerp(u[p] || 0, v[p] || 0, t)])),
     dist: u.dist * Math.pow(v.dist / u.dist, t),
   });
 
@@ -294,7 +299,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       const h = herd();
       if (!h) return eye(...at);
       const from = (h.from ||= overHerd(W, h, o.yaw));
-      return eye(from.x, from.z, { yaw: from.yaw + lerp(-0.12, 0.12, k) });
+      const there = eye(from.x, from.z, { yaw: from.yaw + lerp(-0.12, 0.12, k), near: 1 });
+      const found = o.hunt && hunt(h);
+      return found ? hunted(o, k, insets, h, found, there) : there;
     }
     const walked = 'walk' in o && walk(o.walk);
     /* with none of it on the land, all of the forest */
@@ -308,6 +315,37 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       framings.set(key, { ...found, stand: o.train ? 1 : 0 });
     }
     return framings.get(key);
+  }
+
+  /* Herd `h` is looked for: all of the way to it with both of its ends, then behind the head of its line, and to the view that is `there`. With no movement
+     wanted all of it stays in view */
+  const tours = new Map();
+  function hunted(o, k, insets, h, { id, route }, there) {
+    const { w, h: high } = size();
+    const key = JSON.stringify([o, insets, w, high]);
+    let tour = tours.get(route);
+    if (!tour) {
+      tours.clear();
+      tours.set(route, (tour = { ...followed(route), far: new Map() }));
+    }
+    if (!tour.far.has(key)) {
+      if (tour.far.size > 20) tour.far.clear();
+      const ends = [...route.runs.flat().filter((_, i) => i % 4 === 0), ...h.spots.map((s) => s.at)].map(([x, y]) => [x, 0, y]);
+      tour.far.set(key, { ...within(insets, () => fit(ends, there.yaw, o.hunt.pitch, o.hunt.share)) });
+    }
+    const far = { ...tour.far.get(key), near: tour.seen(calm() ? 1 : k) };
+    const trail = { id, head: calm() ? route.long : tour.head(k) };
+    if (calm()) return { ...far, trail };
+    const [x, z] = tour.at(k);
+    /* where little is clear, the one of them that is lowest in the picture is still a little way in from the foot of that */
+    const { top = 0, bottom = 0 } = insets || {};
+    const dist = o.hunt.dist[phone() ? 0 : 1];
+    const [s, c] = [Math.sin(there.yaw), Math.cos(there.yaw)];
+    const lowest = Math.max(...[...h.spots.map((v) => v.at), route.runs.at(-1).at(-1)].map(([u, v]) => (u - there.x) * s + (v - there.z) * c));
+    const low = Math.max(0, lowest - (((high - top - bottom) / 2 - FOOT) * dist * pixel()) / Math.sin(there.pitch) / NEARER);
+    const rest = { ...there, dist, x: there.x + s * low, z: there.z + c * low };
+    const along = between(far, { ...there, x, z, near: far.near }, tour.nears(k));
+    return { ...between(along, rest, tour.comes(k)), trail };
   }
 
   /* In the app a town stands raised by itself, and here it lies in the forest: the eye is that much lower, so that the town is in the same place on the screen */
@@ -333,7 +371,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     let second = null;
     const u = view(...a, (r) => (first = r));
     const v = t > 0 ? view(...b, (r) => (second = r)) : u;
-    const { rail, stand, ...way } = between(u, v, t);
+    const { rail, stand, near, ...way } = between(u, v, t);
     Object.assign(to, way);
     /* a long way between two close views is made higher up. From one walk to another it is as long as it is on the narrow side of a phone */
     const { w, h } = size();
@@ -349,8 +387,8 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       /* the train that is followed is in place before we reach it, and runs on once we leave it. One that rides is where the ride has it from the start */
       riding: (t && b[0].ride) || t > 0.25 ? second : first,
       star: (t > 0.85 ? v.star : t < 0.15 && u.star) || null,
-      part: { rail, stand, herd: share('herd'), glade: share('tagged'), tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
+      part: { rail, stand, herd: near, glade: share('tagged'), tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
-  return { aim, at, last, oakTall, view };
+  return { aim, at, herd, last, oakTall, view };
 }
