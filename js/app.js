@@ -8272,7 +8272,7 @@ function nearbyNavigationAnchorActive() {
   // eases it back to the walking ring, so the map stays flat and north-up where the reader left it.
   if (cameraHeldOffReader()) return false;
   // A town frames the town alone: the reader is not the pivot or part of the fit, however far away they are.
-  if (townFrameScope()) return false;
+  if (townFrameScope() || townsMapStillComing()) return false;
   return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey() && !state.townChoosing);
 }
 
@@ -11154,8 +11154,14 @@ function surveyFocusRect() {
   return { x: rect.x, y: rect.y + head, width: rect.width, height: rect.height - head };
 }
 
+// The address is the forest-wide places map but the towns it frames are not in yet: the camera stays on the whole forest
+// until they are, never on the reader.
+function townsMapStillComing() {
+  return onTownsPage() && !loadedTowns();
+}
+
 function ensureOverviewTargetsVisible(options = {}) {
-  if (!state.dataLoaded) return;
+  if (!state.dataLoaded || townsMapStillComing()) return;
   if (state.townChoosing) {
     // The forest-wide towns map frames every town; it needs no location and no heading-up anchor.
     if (options.deliberate) state.townsCameraMoved = false;

@@ -197,7 +197,13 @@ test.describe("places map town names", () => {
       });
     }
 
-    async function openWithReader(page) {
+    async function openWithReader(page, { townsLate = false } = {}) {
+      // The towns file held back until the reader's fix is on the map and a few frames have been drawn with it.
+      let releaseTowns = () => {};
+      if (townsLate) {
+        const held = new Promise((resolve) => { releaseTowns = resolve; });
+        await page.route("**/data/towns.json*", async (route) => { await held; await route.continue(); });
+      }
       await page.addInitScript(() => {
         localStorage.setItem("ff-location-v1", "granted");
         localStorage.setItem("forest-finds-onboarding-v1", "done");
@@ -210,8 +216,18 @@ test.describe("places map town names", () => {
         };
         requestAnimationFrame(tick);
       });
-      await openPlacesMap(page);
-      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+      if (townsLate) {
+        await skipOnboarding(page);
+        await mockCowApi(page);
+        await gotoAndWaitForMap(page, "/places/");
+        await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+        await page.evaluate(() => new Promise((resolve) => { let n = 30; const tick = () => (n-- ? requestAnimationFrame(tick) : resolve()); tick(); }));
+        releaseTowns();
+        await page.waitForFunction(() => loadedTowns());
+      } else {
+        await openPlacesMap(page);
+        await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+      }
       await page.waitForFunction(() => state.townChoosing && state.dataLoaded && !state.viewportAnimationFrame);
       await waitForUiToSettle(page);
     }
@@ -230,6 +246,13 @@ test.describe("places map town names", () => {
         });
         expect(result.choosing).toBe(true);
         expect(result.inside).toBe(true);
+        expect(result.peak).toBeLessThanOrEqual(result.settled * 1.2);
+      });
+
+      test(`the places map stays off the reader's location while its towns are still loading (${project})`, { tag: project === "desktop" ? "@desktop" : [] }, async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== project, `${project} run`);
+        await openWithReader(page, { townsLate: true });
+        const result = await page.evaluate(() => ({ peak: window.__peakScale, settled: state.viewport.scale }));
         expect(result.peak).toBeLessThanOrEqual(result.settled * 1.2);
       });
 
