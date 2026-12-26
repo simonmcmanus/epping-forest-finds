@@ -4679,3 +4679,52 @@ test.describe("The 3D Places map, the name of a town that is left", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("The seams between the towns", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // What the page shows along a straight line of the land, one colour for each pixel of the page.
+  const colours = async (page, line) => {
+    const shot = await page.screenshot({ scale: "css" });
+    return page.evaluate(async ([png, ends]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+      context.drawImage(image, 0, 0);
+      const [[ax, ay], [bx, by]] = placesMap3d.map.lies(ends).at;
+      const n = Math.round(Math.hypot(bx - ax, by - ay));
+      return Array.from({ length: n + 1 }, (_, i) => [...context.getImageData(Math.round(ax + ((bx - ax) * i) / n), Math.round(ay + ((by - ay) * i) / n), 1, 1).data].slice(0, 3));
+    }, [shot.toString("base64"), line]);
+  };
+  // The longest stretch of it, within 6 pixels of the border in its middle, that is much darker than the whole line is: in pixels.
+  const darkest = (line) => {
+    const light = line.map(([r, g, b]) => r * 0.3 + g * 0.6 + b * 0.1);
+    const usual = [...light].sort((a, b) => a - b)[Math.floor(light.length * 0.6)];
+    const middle = Math.floor(light.length / 2);
+    return light.slice(middle - 6, middle + 7).reduce(([most, now], v) => (v < usual * 0.72 ? [Math.max(most, now + 1), now + 1] : [most, 0]), [0, 0])[0];
+  };
+
+  test("where two towns meet there is one thin line and no ditch, and a road goes straight on over it", async ({ page }) => {
+    // Wanstead and Woodford: over a road, and over the grass beside it.
+    const road = [[0.02013, 51.58443], [0.02086, 51.58637]];
+    const grass = [[0.02522, 51.58415], [0.02651, 51.58599]];
+    await openReal(page, "/places/");
+    await page.addStyleTag({ content: ".places-map-3d-names { visibility: hidden }" });
+    const [x, y] = await page.evaluate((at) => placesMap3d.map.lies([at]).at[0], [0.0225, 51.5852]);
+    await page.mouse.move(x, y);
+    for (let i = 0; i < 14; i += 1) await page.mouse.wheel(0, -100);
+    await page.waitForFunction(() => placesMap3d.map.state.ppu > 14 && !placesMap3d.map.state.moving);
+    // The town under the mouse rises: away from the land all of them lie level.
+    await page.mouse.move(page.viewportSize().width - 100, 40);
+    await page.waitForFunction(() => placesMap3d.map.state.towns.every((town) => Math.abs(town.y) < 0.001) && !placesMap3d.map.state.moving);
+    await startDrawing(page);
+    await page.waitForTimeout(1500);
+    for (const [what, line] of Object.entries({ road, grass })) {
+      const seen = await colours(page, line);
+      const wide = darkest(seen);
+      expect(wide, `${what}: ${seen.map(String).join(" ")}`).toBeGreaterThan(0);
+      expect(wide, `${what}: ${seen.map(String).join(" ")}`).toBeLessThanOrEqual(4);
+    }
+  });
+});
