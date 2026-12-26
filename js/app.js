@@ -11521,7 +11521,31 @@ function updateCompassOverlay({ snap = false } = {}) {
   }
 }
 
-function updateOverviewDirectionArrows({ snap = false } = {}) {
+// A raised 3D town turns the arrows in every frame of its camera, and most of them are further down the panel than anyone sees: one
+// of those is turned when it comes into sight, or when the map has come to rest. Until the browser has said, an arrow counts as in sight.
+const _arrowsInSight = new WeakMap();
+let _arrowSightObserver = null;
+function arrowInSight(arrow) {
+  if (typeof IntersectionObserver !== "function") return true;
+  if (!_arrowSightObserver) {
+    _arrowSightObserver = new IntersectionObserver((entries) => {
+      let came = false;
+      for (const { target, isIntersecting } of entries) {
+        came = came || (isIntersecting && _arrowsInSight.get(target) === false);
+        _arrowsInSight.set(target, isIntersecting);
+        if (!target.isConnected) _arrowSightObserver.unobserve(target);
+      }
+      if (came) updateOverviewDirectionArrows({ snap: true });
+    }, { rootMargin: "120px" });
+  }
+  if (!_arrowsInSight.has(arrow)) {
+    _arrowsInSight.set(arrow, true);
+    _arrowSightObserver.observe(arrow);
+  }
+  return _arrowsInSight.get(arrow);
+}
+
+function updateOverviewDirectionArrows({ snap = false, inSight = false } = {}) {
   // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
   if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
@@ -11531,6 +11555,7 @@ function updateOverviewDirectionArrows({ snap = false } = {}) {
 
   const heading = chromeHeading();
   for (const arrow of arrows) {
+    if (inSight && !arrowInSight(arrow)) continue;
     const itemLat = Number(arrow.dataset.itemLat);
     const itemLon = Number(arrow.dataset.itemLon);
     if (!Number.isFinite(itemLat) || !Number.isFinite(itemLon)) continue;

@@ -273,7 +273,8 @@ function placesMapSettle() {
 
 // What a tap is going to ask for is worked out before it, a few ms at a time while nothing moves and no finger is down: on the forest and on a
 // raised town the kinds of each place and the town it is in (a town's page and its counts, and those on the page of a place), and on the town
-// also which of the forest's trees are its own and what each of them has on its pin (its Trees tile).
+// also what is on the map before one of its tiles is tapped, which of the forest's trees are its own, and what each of them has on its pin
+// (its Trees tile).
 const PLACES_MAP_READY_MS = 5;
 const PLACES_MAP_READY_GAP_MS = 30;
 function* placesMapReadyWork(town) {
@@ -284,6 +285,9 @@ function* placesMapReadyWork(town) {
   }
   townPlacesIndex();
   if (!town) return;
+  // What the town's page would have for pins: a tile asks for it, to know which of its own are new.
+  if (isOverviewScreenActive() && typeof buildNearbyIconLookup === "function") buildNearbyIconLookup();
+  yield;
   yield* townVeteranWork(town);
   for (const tree of townVeterans(town)) {
     if (typeof communityTreeHighValue === "function") communityTreeHighValue(tree);
@@ -675,10 +679,11 @@ function placesMapArrowsTurn(now) {
   if (!now) s.turning = setTimeout(() => placesMapArrowsTurn(true), PLACES_MAP_SETTLED_MS);
   if (!now && Math.abs(yaw - s.turned) < Math.PI / 180) return;
   s.turned = yaw;
-  placesMapArrows();
+  placesMapArrows(!now);
 }
-function placesMapArrows() {
-  updateOverviewDirectionArrows({ snap: true });
+// `inSight`: only those that are, while the camera turns.
+function placesMapArrows(inSight = false) {
+  updateOverviewDirectionArrows({ snap: true, inSight });
   updateCompassOverlay({ snap: true });
 }
 // Part of that way can lie beside the land, where the country is lower.
@@ -1039,10 +1044,11 @@ function placesMapBusy() {
 
 // Re-reads what the panel and nav cover, where the panel is going to settle; true when that or the stage has changed. It is
 // asked after every paint, so between changes it measures the page a few times a second at most, and not while a finger
-// is still pulling the panel.
+// is still pulling the panel or moving the map: that lays the page out anew in the middle of a drag, and the panel lies still
+// then. One whose size does change has it measured all the same (`measuredAt` 0).
 function placesMapMeasure() {
   const s = placesMap3d;
-  if (s.size && (performance.now() - s.measuredAt < 250 || state.inspectorDragging)) return false;
+  if (s.size && (state.inspectorDragging || (s.measuredAt && (s.fingers.size || performance.now() - s.measuredAt < 250)))) return false;
   s.measuredAt = performance.now();
   const stage = placesMapStage().getBoundingClientRect();
   const dpr = pixelRatio();
