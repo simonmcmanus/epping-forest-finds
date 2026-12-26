@@ -203,6 +203,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     return quiet;
   };
   const phone = () => size().w < 800;
+  /* what is kept in memory goes by the device, not by how wide the page is: a phone turned sideways has no more of it */
+  const slight = () => phone() || Math.min(window.screen.width, window.screen.height) < 500;
+  const budget = () => (slight() ? 0 : 1);
   /* with a finger there is nothing to point with */
   const mouse = window.matchMedia('(hover: hover) and (pointer: fine)');
   const always = () => !mouse.matches;
@@ -462,7 +465,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let brush = null;
   let cliffAgain = null;
   async function basics() {
-    const lamp = lights(scene, phone());
+    const lamp = lights(scene, slight());
     lamp.set(night.value);
     const beyond = await country(scene, aniso, turn);
     const grain = texture(await noise(256, 6, 21, 96, 160, turn), aniso);
@@ -630,6 +633,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       (t) => {
         land.small = t;
         if (!land.full) land.sharp.map.value = t;
+        spent();
       },
       (error) => {
         ground1 = null;
@@ -819,18 +823,38 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* All of it as it is from far off, with its houses, trees and streets on it (painting.js): one picture for a phone and one for a wider map. It is
      asked for once, and the small one of it that is kept is made from the same */
   let sheet = null;
+  /* unpacked it is large (19 MB, or 39 MB for the wider one), so it is given back once both paintings are made from it, and unpacked again
+     for another sharp one */
+  const shut = (is) => {
+    if (!is.drawing) is.image.then((image) => image.close?.(), ignore);
+  };
+  const spent = () => {
+    if (!sheet || sheet.drawing || !land.small || (land.wanted && !land.full)) return;
+    shut(sheet);
+    sheet = null;
+  };
   const pictured = () => {
     const { name } = like();
     if (sheet?.name !== name) {
-      const is = { name, image: art.alone(`ground/${name}`) };
+      if (sheet) shut(sheet);
+      const is = { name, image: art.alone(`ground/${name}`), drawing: 0 };
       sheet = is;
       is.image.catch(() => sheet === is && (sheet = null));
     }
-    return sheet.image;
+    return sheet;
   };
   /* onto the graphics card a strip at a time, at this many pixels to a map unit or all that it has */
   async function painted(scale) {
-    const image = await pictured();
+    const from = pictured();
+    from.drawing++;
+    try {
+      return await paintedFrom(await from.image, scale);
+    } finally {
+      from.drawing--;
+      if (from !== sheet) shut(from);
+    }
+  }
+  function paintedFrom(image, scale) {
     const wide = Math.min(image.width, R.capabilities.maxTextureSize, scale ? Math.round(GW * scale) : 1e9);
     const tall = Math.round((wide / image.width) * image.height);
     const k = image.height / tall;
@@ -853,12 +877,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (land.full || land.painting) return;
     land.painting = true;
     try {
-      const full = await painted();
+      /* a phone turned sideways has the wider picture, at the grain of its own */
+      const full = await painted(slight() && !phone() ? GROUND[0] : 0);
       if (!land.wanted) {
         full.dispose();
+        spent();
         return;
       }
       land.full = land.sharp.map.value = full;
+      spent();
       land.sharp.share.value = shown && all && !dive.clear ? 0 : 1;
       changed();
     } finally {
@@ -920,7 +947,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     };
     if (early && t.own.painting) return;
     detailed = [t, ...detailed.filter((o) => o !== t && (o.own.full || o.own.painting))];
-    const i = phone() ? 0 : 1;
+    const i = budget();
     /* less finely for one among others in the forest, where the ground close to is painted by itself (closer) */
     const grain = GROUND_TOWN[i] * (raised ? 1 : 0.6);
     if ((t.own.full && t.own.grain >= grain && (t.fine || !t.plan)) || t.own.painting) return;
@@ -1040,7 +1067,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
   }
   async function closer() {
-    const i = phone() ? 0 : 1;
+    const i = budget();
     const mid = up || W.townOf([view.x, view.z]);
     const has = mid?.own?.full ? mid.own.grain : !up && land.full ? GROUND[i] : GROUND_SMALL;
     if (grainOf() < has * 1.3) return dropNear();
@@ -1131,7 +1158,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
           break;
         }
         if (!(await close1.load(t, paced(t, true)))) later = true;
-        else if (i < READY[phone() ? 0 : 1]) await detail(t, true, false, true);
+        else if (i < READY[budget()]) await detail(t, true, false, true);
       }
     } finally {
       making = false;
@@ -1178,7 +1205,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
           .filter((t) => t.made && insight(t))
           .map((t) => ({ t, d: inPoly(view.x, view.z, t.poly) ? 0 : distLine(view.x, view.z, t.poly, true) }))
           .sort((a, b) => a.d - b.d)
-          .slice(0, DETAILED[phone() ? 0 : 1])
+          .slice(0, DETAILED[budget()])
           .map((o) => o.t);
   async function arrivals() {
     /* on the homepage the one in the middle comes first */
@@ -1202,6 +1229,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       land.full.dispose();
       land.full = null;
     }
+    spent();
     /* off the screen a town's own painting goes too, unless there is no other of its ground */
     for (const t of W.towns) if ((t !== up || (!shown && land.small)) && t.slug !== dive.slug) forgo(t);
     detailed = detailed.filter((t) => t.own?.full);
@@ -3878,6 +3906,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       dive.dispose();
       clearTimeout(asking);
       tale.dispose();
+      if (sheet) shut(sheet);
       const gone = new Set(paints);
       for (const t of [land.small, land.full, near.at && near.map.value, fore.at && fore.map.value, ...W.towns.map((o) => o.own?.full)]) if (t) gone.add(t);
       scene.traverse((o) => {
