@@ -114,6 +114,13 @@ async function startFollowing(page) {
 }
 
 test.describe("a walk on the iPhone lock screen", () => {
+  test("the Android app's question says the home screen widget keeps the last position", async ({ page }) => {
+    await openWalkPage(page, { platform: "android" });
+    await startButton(page).click();
+    await expect(sheet(page)).toContainText("While your phone is locked, your location is used only on your phone. The card doesn't send it. If you use the home screen widget, it keeps your last position.");
+    await expect(sheet(page)).not.toContainText("saved");
+  });
+
   test("while following, the phone is handed what is near for the card and the Watch, and a picked place takes over", async ({ page }) => {
     await openWalkPage(page);
     await startFollowing(page);
@@ -368,6 +375,19 @@ test.describe("a walk on the iPhone lock screen", () => {
     });
   }
 
+  test("the Android app's refused row offers Settings, not iPhone Settings", async ({ page }) => {
+    await openWalkPage(page, { platform: "android" });
+    await startButton(page).click();
+    await sheet(page).getByRole("button", { name: "Not now" }).click();
+    await toOverview(page);
+    await page.evaluate(() => window.__walk.refuse("denied"));
+    await row(page).getByRole("button", { name: "Turn on" }).click();
+    await expect(row(page)).toContainText(PROBLEMS.denied);
+    await expect(page.getByRole("button", { name: "Open iPhone Settings" })).toHaveCount(0);
+    await row(page).getByRole("button", { name: "Open Settings", exact: true }).click();
+    await expect.poll(async () => (await calls(page, "openSettings")).length).toBe(1);
+  });
+
   test("when another walk cannot start, the one being followed stops and keeps its check-ins", async ({ page }) => {
     await openWalkPage(page);
     await startFollowing(page);
@@ -386,20 +406,19 @@ test.describe("a walk on the iPhone lock screen", () => {
     expect((await progressOf(page)).reached).toEqual([1]);
   });
 
-  test("the website and the Android app show none of it", async ({ page, browser }) => {
+  test("the website shows none of it", async ({ page }) => {
     await openWalkPage(page, { shim: false });
     await expect(row(page)).toHaveCount(0);
     await startButton(page).click();
     await expect(page.locator(".walk-stop-panel")).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
-    const context = await browser.newContext({ serviceWorkers: "block" });
-    const android = await context.newPage();
-    await openWalkPage(android, { platform: "android" });
-    await expect(row(android)).toHaveCount(0);
-    await startButton(android).click();
-    await expect(android.locator(".walk-stop-panel")).toBeVisible();
-    await expect(sheet(android)).toHaveCount(0);
-    await context.close();
+  });
+
+  test("the Android app asks about the lock screen on starting a walk, as the iPhone app does", async ({ page }) => {
+    await openWalkPage(page, { platform: "android" });
+    await expect(row(page)).toBeVisible();
+    await startButton(page).click();
+    await expect(sheet(page)).toBeVisible();
   });
 });
 

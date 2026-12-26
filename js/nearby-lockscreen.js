@@ -1,7 +1,7 @@
-// What is near you on the iPhone's lock screen, when not on a walk (spec/spec-native.md "Nearby on the lock screen"): the
-// sheet that asks, the switch in Settings and the trees, places and walks the native side chooses from while the phone is locked. Everything
-// here does nothing unless Native.walkActivity exists and the phone supports Live Activities, so the website and Android are
-// unchanged. Loaded after walk-lockscreen.js; wired by app.js (wireNearbyLockScreen).
+// What is near you on the lock screen of the iPhone or Android app, when not on a walk (spec/spec-native.md "Nearby on the
+// lock screen"): the sheet that asks, the switch in Settings and the trees, places and walks the native side chooses from
+// while the phone is locked. Everything here does nothing unless Native.walkActivity exists and the phone supports the card,
+// so the website is unchanged. Loaded after walk-lockscreen.js; wired by app.js (wireNearbyLockScreen).
 //
 // nearbyLockStart() and nearbyLockStop() are the only places the card is started and stopped.
 // A picked place (spec-native.md "A picked place on the lock screen") takes the card over while it is selected
@@ -83,9 +83,10 @@ function nearbyLockScreenShowing() {
   return isOverviewScreenActive() && !state.townChoosing && !state.walksPage && !state.overviewFiltersEphemeral && overviewScreenKey() === "nearby";
 }
 
-// Under a lock screen problem, which is always put right in iPhone Settings. Also used by the walk's row.
+// Under a lock screen problem, which is put right in the phone's Settings. Also used by the walk's row.
 function lockSettingsButtonHtml(problem) {
-  return `<button class="button button-ghost button-small settings-btn" type="button" data-lock-settings${problem ? "" : " hidden"}>Open iPhone Settings</button>`;
+  const label = Native.platform === "android" ? "Open Settings" : "Open iPhone Settings";
+  return `<button class="button button-ghost button-small settings-btn" type="button" data-lock-settings${problem ? "" : " hidden"}>${label}</button>`;
 }
 
 const NEARBY_LOCK_ROW_ID = "settingsNearbyLockRow"; // its place in Settings (js/settings.js)
@@ -154,7 +155,11 @@ function nearbyLockMaybeAsk() {
     id: NEARBY_LOCK_SHEET_ID,
     title: "Show what is near you on your lock screen?",
     body: "See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.",
-    small: "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
+    // Android's card has no Verify of its own that sends a position (spec-native.md "Lock screen on Android").
+    small: lockScreenPrivacyText(
+      "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
+      "Location stays on for up to 3 hours. The card doesn't send it.",
+    ),
   }, (accepted) => {
     if (accepted) nearbyLockStart();
     else nearbyLockStore({ choice: "off" });
@@ -464,8 +469,26 @@ function nearbyLockResume() {
   if (nearbyLockStored().choice !== "on") return;
   // The walk's card was tapped, so the phone supports these, whether or not this module has heard yet.
   nearbyLockSupported = true;
-  nearbyLockStart();
-  nearbyLockRedraw();
+  nearbyLockTakeStop().then((stopped) => {
+    if (stopped || nearbyLockStored().choice !== "on") return;
+    nearbyLockStart();
+    nearbyLockRedraw();
+  });
+}
+
+/**
+ * Android's "Stop" button acts in the phone, with or without the app running, and the phone remembers it until the card is
+ * turned on again. Taken here as the iPhone card's "Stop". Queued, so a start still on its way is heard first.
+ */
+function nearbyLockTakeStop() {
+  nearbyLockQueue = nearbyLockQueue.then(async () => {
+    if (nearbyLockStored().choice !== "on") return false;
+    const native = await walkLockPlugin().getNearbyState();
+    if (!native || !native.stopped || nearbyLockStored().choice !== "on") return false;
+    nearbyLockEnd();
+    return true;
+  }).catch(() => false);
+  return nearbyLockQueue;
 }
 
 /** "Stop" on the card: off, as the Settings switch turns it off. */
@@ -496,7 +519,9 @@ function nearbyLockSet(on) {
 
 // Matches what the app believes with what the phone did while it was away: ended (3 hours, swiped away) or stopped by closing.
 function nearbyLockMerge() {
-  if (!nearbyLockAvailable() || nearbyLockStored().since === null) return nearbyLockQueue;
+  if (!nearbyLockAvailable()) return nearbyLockQueue;
+  nearbyLockTakeStop();
+  if (nearbyLockStored().since === null) return nearbyLockQueue;
   nearbyLockQueue = nearbyLockQueue.then(async () => {
     const { since } = nearbyLockStored();
     if (since === null) return;
@@ -541,7 +566,10 @@ function destinationLockAsk() {
     id: DESTINATION_LOCK_SHEET_ID,
     title: "Show the way on your lock screen?",
     body: "See how far it is to the place you picked, and what is near you, while your phone is locked. After you leave the place it shows what is near you; turn this off in Settings.",
-    small: "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
+    small: lockScreenPrivacyText(
+      "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
+      "Location stays on for up to 3 hours. The card doesn't send it.",
+    ),
   }, (accepted) => {
     if (accepted) nearbyLockStart();
     else nearbyLockStore({ choice: "off" });
@@ -624,6 +652,7 @@ function wireNearbyLockScreen() {
       } else if (attempts > 0) setTimeout(() => ready(attempts - 1), 250);
     };
     ready(240);
+    plugin.onNearbyStopped(() => nearbyLockMerge());
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") nearbyLockTakeVerified().then(nearbyLockMerge).then(nearbyLockRedraw).then(destinationLockSync);
     });
