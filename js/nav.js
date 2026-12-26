@@ -3444,7 +3444,8 @@ function locationButtonState() {
 // has left, and 3D navigation (js/nav-3d.js) says what a tap does.
 const RECENTRE_BUTTON_WORDS = {
   "nav-offer": ["3D", "Navigate in 3D"],
-  "nav-wait": ["3D", "Navigate in 3D"],
+  "nav-wait": ["3D", "Loading 3D, tap to cancel"],
+  "nav-stop": ["Stop 3D", "Stop 3D navigation"],
   "nav-flat": ["Flat", "Back to the flat map"],
   "nav-back": ["Back to route", "Back to route"],
 };
@@ -3507,6 +3508,11 @@ function routeDrawnUnder(box) {
 // Following a route, the whole walk fills the map, so the button on a phone layout takes whichever top corner is clear of
 // it, and stays there until that one is needed. Desktop keeps its one corner beside the side panel.
 function keepLocationButtonOffRoute(button) {
+  if (typeof placesMapGuides === "function" && placesMapGuides()) nav3dAtRest(() => { if (!button.hidden) chooseLocationButtonSide(button); });
+  else chooseLocationButtonSide(button);
+}
+
+function chooseLocationButtonSide(button) {
   const following = Boolean(state.selected && !state.freePan && selectedCompassTarget() && canGuideToPlaces());
   if (!following || button.offsetTop > els.mapStage.clientHeight / 2) {
     button.classList.remove("is-other-side");
@@ -3759,9 +3765,8 @@ function recentreMap() {
   const shown = locationButtonState();
   if (shown === "show") return showMyLocation();
   if (shown === "nav-offer") return nav3dStart();
-  if (shown === "nav-flat") return nav3dStop();
+  if (shown === "nav-flat" || shown === "nav-wait" || shown === "nav-stop") return nav3dStop();
   if (shown === "nav-back") return void placesMap3d.map.home();
-  if (shown === "nav-wait") return;
   stopNorthEase();
   state.userHeading = null;
   if (state.freePan) {

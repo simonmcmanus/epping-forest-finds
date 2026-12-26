@@ -814,9 +814,10 @@ a.nearest-item {
   display: none;
 }
 
-/* On a phone the notice that 3D could not be had sits under the pointer button, which is the way to try again. */
+/* On a phone the notice that 3D could not be had sits under the pointer button, which is the way to try again, and the north
+   button stacked below that. */
 @media (max-width: 760px) {
-  #nav3dNotice { top: calc(var(--safe-top, 0px) + var(--tap-target) + var(--space-4) + var(--space-4)); }
+  #nav3dNotice { top: calc(var(--safe-top, 0px) + var(--tap-target) + var(--tap-target) + var(--space-5) + var(--space-3)); }
 }
 
 /* On a walk whose map the reader has moved: "Back to the walk" (js/app.js syncWalkBackButton), the gold button of the browse

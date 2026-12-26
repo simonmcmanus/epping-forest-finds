@@ -856,6 +856,9 @@ test("a destination off every town's land stays flat", async () => {
   await app.land();
   app.context.townForPoint = () => null;
   app.context.placesMapToBorder = () => 100;
+  // The towns as read anew: what was worked out for them before is not used.
+  const towns = [...TOWNS];
+  app.context.loadedTowns = () => towns;
   await app.settle();
   await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
@@ -1993,4 +1996,138 @@ test("no town has more painted pubs and churches than it can have plots cleared 
     const own = locals.filter((place) => place.town === town).length;
     assert.ok(own <= PLOTS, `${town.slug} has ${own}, and ${PLOTS} plots`);
   }
+});
+
+// A walk open on a stop, navigated in 3D.
+async function walking() {
+  const app = harness();
+  const stop = (longitude) => ({ longitude, latitude: 2, point: { x: longitude, y: 2 } });
+  app.context.goTo("/walks/w");
+  app.context.state.selected = { type: "walk", item: null, walkId: "w", stopIndex: 0, navTarget: stop(1) };
+  const walk = { id: "w", stops: [stop(1), stop(3)] };
+  app.context.loadedWalkById = () => walk;
+  return { app, stop };
+}
+
+test("after a check-in the 3D view goes on following the walker and the phone, with the reached stop alone ahead", async () => {
+  const { app } = await walking();
+  Object.assign(app.context, { placesMapLean: () => null, selectedRoutePoints: (target) => [app.context.state.userLocation.point, target.point], unprojectPoint: ({ x, y }) => ({ longitude: x, latitude: y }) });
+  await app.navigate();
+  await app.land();
+  const guide = () => JSON.parse(JSON.stringify(app.run("placesMapGuide()")));
+  guide();
+  app.context.state.selected.navTarget = null;
+  app.context.reached = [0];
+  app.context.state.userLocation = { longitude: 1.5, latitude: 2.5, point: { x: 1.5, y: 2.5 } };
+  app.context.state.compassHeading = 90;
+  const after = guide();
+  assert.deepEqual([after.you, after.heading, after.way], [[1.5, 2.5], 90, [[1, 2]]]);
+  assert.equal(app.run("placesMapGuide().way === placesMapGuide().way"), true, "the same way from frame to frame");
+});
+
+test("navigation turned on before the towns are in waits, throws nothing, and goes into 3D when they arrive", async () => {
+  const app = harness();
+  let towns = null;
+  app.context.loadedTowns = () => towns;
+  app.context.townForPoint = (list, lon, lat) => list.find(() => true) || null;
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item: { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  await app.navigate();
+  assert.equal(app.run("nav3dWalkerIn()"), false);
+  assert.equal(app.stage.dataset.mode, "hidden");
+  towns = TOWNS;
+  await app.settle();
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "place");
+});
+
+test("an engine that does not load while Settings or a walk's list of stops is up ends flat, said once when the way is back on screen", async () => {
+  for (const away of ["settings", "stops"]) {
+    const { app } = await walking();
+    let loading = false;
+    await app.navigate();
+    Object.assign(app.context, { placesMapNoEngine: () => loading });
+    const open = app.context.state.selected;
+    if (away === "settings") { app.context.searching = true; app.context.state.selected = { type: "community" }; }
+    else app.context.state.selected = { ...open, stopIndex: null, navTarget: null };
+    app.run("placesMap3d.map = null");
+    loading = true;
+    await app.settle();
+    assert.deepEqual(app.context.said, [], `${away}: not said elsewhere`);
+    app.context.searching = false;
+    app.context.state.selected = open;
+    await app.settle();
+    await app.settle();
+    assert.equal(app.run("nav3d.key"), "", away);
+    assert.equal(app.context.said.length, 1, away);
+  }
+});
+
+test("how far the walker is from the towns is worked out once for each position, not in every frame", async () => {
+  const app = await navigating();
+  await app.land();
+  let borders = 0;
+  const towns = [...TOWNS];
+  app.context.loadedTowns = () => towns;
+  app.context.townForPoint = () => null;
+  app.context.placesMapToBorder = () => { borders += 1; return 100; };
+  app.context.state.userLocation = { longitude: 9, latitude: 9, point: { x: 9, y: 9 } };
+  for (let frame = 0; frame < 20; frame += 1) app.run("nav3dWalkerIn()");
+  assert.equal(borders, towns.length);
+});
+
+test("a tap on the waiting button cancels a slow load, and navigation that cannot be shown can still be turned off", async () => {
+  const app = harness({ town: "later" });
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item: { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  await app.navigate();
+  assert.equal(app.run("nav3dButtonState()"), "nav-wait");
+  app.run("nav3dStop()");
+  app.arrive();
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  await app.navigate();
+  await app.land();
+  app.context.townForPoint = () => null;
+  app.context.placesMapToBorder = () => 900;
+  app.context.state.userLocation = { longitude: 8, latitude: 8, point: { x: 8, y: 8 } };
+  const towns = [...TOWNS];
+  app.context.loadedTowns = () => towns;
+  await app.settle();
+  assert.equal(app.run("nav3dButtonState()"), "nav-stop");
+});
+
+test("a screen reader is told of the wait, the 3D map and the flat one, once each", async () => {
+  const app = harness({ town: "later" });
+  const told = [];
+  app.context.els.aheadHintStatus = { set textContent(words) { told.push(words); } };
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item: { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  await app.navigate();
+  await app.settle();
+  assert.deepEqual(told, ["Loading the 3D map"]);
+  app.arrive();
+  await app.settle();
+  await app.land();
+  await app.settle();
+  app.run("nav3dStop()");
+  await app.settle();
+  assert.deepEqual(told, ["Loading the 3D map", "3D map showing", "Flat map"]);
+});
+
+test("the notice that 3D could not be had goes with the page, but not behind Settings", async () => {
+  const app = harness();
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item: { id: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  app.run("nav3dSay('landmark:id:inn', true)");
+  const open = app.context.state.selected;
+  app.context.searching = true;
+  app.context.state.selected = { type: "community" };
+  await app.settle();
+  assert.ok(app.context.notice, "kept behind Settings");
+  app.context.searching = false;
+  app.context.state.selected = null;
+  await app.settle();
+  assert.equal(app.context.notice, null);
+  assert.ok(open);
 });

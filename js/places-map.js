@@ -225,14 +225,13 @@ function placesMapAsOpen(run) {
 }
 // A place's own page, a tree's or a cow's, is the 2D map, however the reader came to it: the owner found it confusing that the
 // same page was 3D from a raised town and 2D from anywhere else (26 December 2026). Only 3D navigation takes it into the 3D map
-// (placesMapNavigates). Tests of the 3D view of a place by itself ask for it with window.__placesMap3dNavigate:
-// that keeps the raised town a page was opened from, if the place is on that town's land. What the 3D map shows now says
-// where it was opened from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
+// (placesMapNavigates). Tests of the 3D view of a place by itself ask for it with window.__placesMap3dNavigate: that keeps the
+// raised town a page was opened from, if the place is on that town's land. What the 3D map shows now says where it was opened
+// from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
 // A cow that the town draws keeps it too: her pasture may reach over a border, and the collar with it.
 const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree", "cow"]);
 // The longest that a page waits for the frame before it (placesMapGoes).
 const PLACES_MAP_PIECE_MS = 120;
-// Whether 3D navigation (js/nav-3d.js) is on for what is open.
 const PLACES_MAP_PLACES_IN_3D = false;
 function placesMapNavigates(picked = state.selected) {
   return PLACES_MAP_PLACES_IN_3D || Boolean(window.__placesMap3dNavigate) || placesMapNavigatingTo(picked);
@@ -564,7 +563,10 @@ function placesMapMark(mode) {
   if (town !== placesMap3d.turns) placesMapArrows();
   placesMap3d.turns = town;
   // While navigating, what the pointer button offers goes by what the 3D map has on screen (js/nav-3d.js).
-  if (typeof nav3d === "object" && typeof syncLocationButton === "function") syncLocationButton();
+  if (typeof nav3d === "object" && typeof syncLocationButton === "function") {
+    syncLocationButton();
+    nav3dTell();
+  }
   placesMapLive();
 }
 
@@ -983,22 +985,26 @@ function placesMapLean() {
 function placesMapGuide() {
   const s = placesMap3d;
   if (!placesMapGuides()) return null;
+  if (placesMapUnder()) return s.guide;
   const target = selectedCompassTarget();
-  if (placesMapUnder() || !target || !target.point) return s.guide;
+  // A walk's stop that has been reached has no way to it any more: the view goes on with the reader, with the stop alone ahead.
+  const reached = !target && walkScreen() && placesMapNavigationOn() ? nav3dDestination()?.item : null;
+  const to = target || reached;
+  if (!to || !to.point) return null;
   const { point, longitude, latitude } = state.userLocation;
   const slug = placesMapSlug(s.mode);
-  const points = selectedRoutePoints(target);
+  const points = reached ? [reached.point] : selectedRoutePoints(target);
   const wide = placesMapWide();
   const now = { slug, wide, n: points.length, next: points[1], last: points.at(-1) };
   if (!s.guide || Object.keys(now).some((key) => s.guide.of[key] !== now[key])) {
-    const on = wide ? placesMapThin(points, Infinity) : placesMapRoute(points.slice(1)).flat();
-    s.guide = { of: now, way: (on.length ? on : [target.point]).map((at) => { const to = unprojectPoint(at); return [to.longitude, to.latitude]; }) };
+    const on = reached ? [] : wide ? placesMapThin(points, Infinity) : placesMapRoute(points.slice(1)).flat();
+    s.guide = { of: now, way: (on.length ? on : [to.point]).map((at) => { const to = unprojectPoint(at); return [to.longitude, to.latitude]; }) };
   }
   s.guide = {
     ...s.guide,
     wide,
     you: point && (wide || pointInTown(loadedTownBySlug(slug), longitude, latitude)) ? [longitude, latitude] : null,
-    heading: selectedNavigationHeadingUpActive() ? state.compassHeading : null,
+    heading: selectedNavigationHeadingUpActive() || (reached && state.userHeading == null && Number.isFinite(state.compassHeading)) ? state.compassHeading : null,
     lean: placesMapLean(),
   };
   return s.guide;
