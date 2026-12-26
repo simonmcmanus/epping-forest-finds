@@ -7,6 +7,7 @@
 import * as T from 'three';
 import ROWS from '../data/rail-crossings.json';
 import { BED } from './constants.js';
+import { smooth } from './util.js';
 import { PICTURE, SEEN, WIDE } from './stature.js';
 
 /* half the width of the line's bed, and how long a ramp is, at a line's full width; how high a road's deck is over the
@@ -32,7 +33,7 @@ export function overBridge(list, x, y, slim, big, mapped) {
     const half = HALF * c.slant * slim;
     if (c.how === 'under') {
       if (Math.abs(a) < half) return null;
-    } else if (Math.abs(a) < half + RAMP * slim) return HIGH * big * (1 - mapped) * Math.min(1, (half + RAMP * slim - Math.abs(a)) / (RAMP * slim));
+    } else if (Math.abs(a) < half + RAMP * slim) return HIGH * big * Math.max(0.03, 1 - smooth(0.5, 0.9, slim)) * Math.min(1, (half + RAMP * slim - Math.abs(a)) / (RAMP * slim));
   }
   return 0;
 }
@@ -66,7 +67,7 @@ export function bridgeShape(W, list) {
     v.mid.push(c.x, c.y);
     v.way.push(...dir);
     v.arm.push(a, b, p, q);
-    v.road.push(road[0], road[1], foot);
+    v.road.push(road[0], road[1], c.kind >= 5 ? 1 : 0);
     colour.set(rgb).multiplyScalar(lit);
     v.color.push(colour.r, colour.g, colour.b, alpha);
   };
@@ -84,6 +85,7 @@ export function bridgeShape(W, list) {
     /* its width near to, and in pixels from far off (stature.js) */
     road = [WIDE[c.kind], SEEN[c.kind]];
     foot = c.kind === 6 ? 1 : 0;
+    /* a footbridge, and a bridge of a lane that is not seen from far off, are there from close to only */
     const half = HALF * c.slant;
     /* a flat strip from one end to the other, `q` across in road widths, its ends `h0` and `h1` high */
     const flat = (a0, a1, q0, q1, h0, h1, rgb, alpha) =>
@@ -153,8 +155,8 @@ export function bridgeMaterial() {
         '#include <begin_vertex>',
         `float w=max(road.x,road.y/max(ppu,1.));
          vec2 at=mid+way*(arm.x*slim+arm.z*w)+vec2(-way.y,way.x)*(arm.y*slim+arm.w*w);
-         vec3 transformed=vec3(at.x,${BED.toFixed(3)}+position.y*big*(1.-mapped),at.y);
-         if(road.z>.5&&mapped>.02)transformed=vec3(mid.x,-1.,mid.y);`,
+         vec3 transformed=vec3(at.x,${BED.toFixed(3)}+position.y*big*max(.03,1.-smoothstep(.5,.9,slim)),at.y);
+         if(road.z>.5&&slim>.3)transformed=vec3(mid.x,-1.,mid.y);`,
       );
     /* a face seen from behind is not lit from below */
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);');
