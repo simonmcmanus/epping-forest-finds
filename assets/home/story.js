@@ -844,7 +844,10 @@
 
   /* ---------- the cows: they are searched for, as in the app, the way there comes up as the result, and they are found as the camera comes to them ---------- */
   const cowCard = $(".stop-card", stopOf("cows"));
-  const HUNT = { types: 0.05, letter: 0.028, known: 0.19, found: 0.92 };
+  /* `picked`: the way to the first of them is drawn (GOES, places-map/src/story/hunt.js). The word is one that the app finds each cow by */
+  const HUNT = { word: "cow", types: 0.05, letter: 0.036, known: 0.19, picked: 0.33, found: 0.92 };
+  /* the ways to the pastures that the forest has been given, and how long each is */
+  let ways = [];
   /* a distance and the time that it takes on foot, in the app's own words for them (its formatDistance and walkTimeStr) */
   function onFoot(metres) {
     const km = metres / 1000;
@@ -864,26 +867,51 @@
     const far = way?.own ? `${onFoot(way.metres)} from ${way.from}` : cows.length ? "Last reported near here" : "Grazing in the forest";
     const name = way?.own && !way.seen ? "The longhorns’ pasture" : "English longhorns";
     const [off, takes] = way?.own ? onFoot(way.metres).split(" · ") : [];
+    /* The other pasture on this land is found too. It is as far as the way to it is long, and its herd is there where a collar has been reported near the end of that */
+    const next = way?.own && ways.find(({ from }) => from !== way.from);
+    const there = next && cows.some(({ lon, lat }) => between([lon, lat], next.line.at(-1)) < 700);
+    const other = next && { name: there ? "English longhorns" : "The longhorns’ pasture", metres: next.line.slice(1).reduce((sum, p, i) => sum + between(next.line[i], p), 0), from: next.from };
     herdSaid.textContent = way?.own ? ` ${way.seen ? "They are" : "Their pasture is"} ${off} from ${way.from}, ${takes} on foot.` : "";
-    return (result = { way, cows, far, name });
+    return (result = { way, cows, far, name, other });
   }
+  /* in metres, near enough for as small a piece of land as this */
+  const between = ([x, y], [lon, lat]) => Math.hypot((lon - x) * 69100, (lat - y) * 111320);
+  /* a row as the app has it: the distance and the time on foot with the walker beside them, and an arrow the way that it lies on the map */
+  function row(el, name, far, from) {
+    $("strong", el).textContent = name;
+    const line = ways.find((way) => way.from === from)?.line;
+    el.classList.toggle("has-way", !!line);
+    if (!line) return void ($(".far", el).textContent = far);
+    const walker = Object.assign(new Image(50, 60), { src: `${BASE}walker.webp`, alt: "" });
+    $(".far", el).replaceChildren(put("span", far.split(" from ")[0], walker), ` from ${from}`);
+    const [[x, y], [lon, lat]] = [line[0], line.at(-1)];
+    el.style.setProperty("--turn", `${Math.round((Math.atan2((lon - x) * 0.62, lat - y) + STOPS.cows.look.yaw) * (180 / Math.PI))}deg`);
+  }
+  const [first, second] = $$(".find", cowCard);
   let hunted = {};
   function hunt(u) {
-    const typed = Math.min(4, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
-    const [known, there] = [u >= HUNT.known, u >= HUNT.found];
+    const typed = Math.min(HUNT.word.length, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
+    const [known, picked, there] = [u >= HUNT.known, u >= HUNT.picked, u >= HUNT.found];
     const found = finds();
-    if (hunted.typed === typed && hunted.known === known && hunted.there === there && (!known || hunted.found === found)) return;
-    hunted = { typed, known, there, found };
-    const word = "cows".slice(0, typed);
-    const { far, name } = found;
+    if (hunted.typed === typed && hunted.known === known && hunted.picked === picked && hunted.there === there && (!known || hunted.found === found)) return;
+    hunted = { typed, known, picked, there, found };
+    const word = HUNT.word.slice(0, typed);
+    const { way, far, name, other } = found;
     $(".typed", cowCard).textContent = word || "Search the forest";
     $(".ask", cowCard).classList.toggle("some", !!word);
-    if (known) [$(".find strong", cowCard).textContent, $(".far", cowCard).textContent] = [name, far];
+    if (known) {
+      row(first, name, far, way?.own && way.from);
+      second.classList.toggle("none", !other);
+      if (other) row(second, other.name, onFoot(other.metres), other.from);
+      $(".tally", cowCard).textContent = other ? "2 matches" : "1 match";
+    }
     cowCard.classList.add("is-driven");
-    for (const [name, on] of [["asked", !!word], ["known", known], ["found", there]]) cowCard.classList.toggle(name, on);
+    for (const [name, on] of [["asked", !!word], ["known", known], ["picked", picked && !!way], ["found", there]]) cowCard.classList.toggle(name, on);
   }
   const wantWays = () => want("cow-routes.json", (list) => {
     api?.ways?.(list);
+    ways = list;
+    result = null;
     looked = "";
     wake();
   });
@@ -1973,7 +2001,7 @@
     story.classList.add("is-plain");
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
     treeCard.classList.remove("is-still");
-    cowCard.classList.remove("is-driven", "asked", "known", "found");
+    cowCard.classList.remove("is-driven", "asked", "known", "picked", "found");
     herdSaid.textContent = "";
     $(".typed", tagCard).textContent = TAG;
     $(".ask", tagCard).classList.add("some");

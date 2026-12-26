@@ -342,7 +342,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and on the card the figures give way to it. Its line waits at each stop and tree as on the walks card, and the town stays until the map has told it and 2.5 seconds more |
 | Veteran trees | The camera goes low over the woods from one veteran tree to the next, in 12 seconds: a common beech (tag 4951), an English oak (20863) and a hornbeam (4694), about 3 seconds at each (below), and then on to the tagged tree, which stands near by. A reader who has stopped the movement, or wants none, sees the first of them, and goes to the others with a button on the panel |
 | Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
-| Longhorns | “cows” is typed into a search, the result comes up, the way there is drawn and followed, and the herd is found, in 14 seconds (below) |
+| Longhorns | “cow” is typed into a search, the result comes up, the way there is drawn and followed, and the herd is found, in 14 seconds (below) |
 | Walks | The three walks, one after another, each until the map has told it and 2.5 seconds more, and then the journey goes on. None is told by itself a second time: once its line has come to its second stop, a reader who comes back has the next, or, with none left, the one that was on, and the journey goes on past the others. Each is a stage of the journey, so its buttons and the keys go from walk to walk, also back to one that has been told. The line waits at each stop and tree for as long as its name and what the card says of it take to read, 0.28 seconds a word and never less than 3 (`paced` in `walk-lines.js`), and 1.8 at a stop with nothing told, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
 
 **The journey goes on by itself** (owner, 26 Dec 2026). The opening waits. Once
@@ -445,11 +445,16 @@ way stays at the stop that is being read, on both, and goes on from there.
 The signs are not announced: the list has the same names.
 
 **Finding the cows.** The stop begins with “You” at Loughton station and the herd in one
-view. “cows” is typed into a search box that looks as the tag's does, and the
-result says how far the herd is and how long that takes on foot, in the app's own
-words (`formatDistance` and `walkTimeStr`). The way there is then drawn in the
-dashes and colours of the app's own route, the camera follows its head, and it
-comes to rest at the cows, whose result is marked “Found”. Coming back begins it
+view. The card is a search that looks as the app's own does, in the page's own CSS: a field
+with its magnifier and clear mark, how many it finds, and a tile for each with its picture,
+name, distance and time on foot, in the app's own words (`formatDistance` and
+`walkTimeStr`), and an arrow the way that it lies on the map. “cow” is typed in: the app
+finds each cow by that word, and not by “cows”. What it finds are the pastures that the
+page has a way to. The first is the one that is gone to, the other is as far as its own way
+is long, and is “English longhorns” where a collar has been reported near its end, or else
+“The longhorns’ pasture”. The way to the first is then drawn in the dashes and colours of
+the app's own route, and its tile is marked as picked; the camera follows the head of the
+line and comes to rest at the cows, and the tile's arrow turns into a tick. Coming back begins it
 anew. With reduced motion the whole way is there at once, with both of its ends in view.
 
 The ways are made by the app's own routing (`js/routing.js` over the local paths and
@@ -462,8 +467,9 @@ land, which is shown on another field: that has no distance, only “Last report
 near here”. With no answer from the collars it is “The longhorns’ pasture” that is
 found. With no collar in any pasture on this land the forest has cows of its own.
 
-On small and low screens the photograph gives way to the search as that begins, and
-the card stays as high. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
+The photograph is in the place of the results until they come, and on a wide screen at
+least 850px high it stays under them. The card has the room for both tiles from the start and stays
+as high; a herd off the map, or no way to any, leaves the second one's room free. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
 finds is once in the card's visually hidden sentence too, as soon as it is known: “They are 1.9km from Loughton
 station, 23 min on foot.”, or “Their pasture is …” where no collar has said that they are there. It is not announced.
 

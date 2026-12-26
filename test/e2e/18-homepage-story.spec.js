@@ -2307,7 +2307,10 @@ test.describe("the homepage story", () => {
   /* the herd that the forest has a way to, as it gives it */
   const wayIs = (page, metres, { own = true, seen = true } = {}) => page.evaluate(([metres, own, seen]) => { window.__forest.way = { from: "Loughton station", metres, own, seen }; }, [metres, own, seen]);
   const cowCard = (page) => stop(page, "cows").locator(".stop-card");
-  const shownIn = (page, words) => cowCard(page).locator(words).evaluate((el) => Number(getComputedStyle(el).opacity));
+  const shownIn = (page, words) => seenOf(cowCard(page).locator(words));
+  /* the one that is gone to, and the other pasture on this land */
+  const found = (page) => cowCard(page).locator(".find:not(.other)");
+  const other = (page) => cowCard(page).locator(".find.other");
   test("the cows are searched for, the way to them comes up, the camera goes along it and they are found, and anew for who comes back", async ({ page }) => {
     await withMotion(page);
     await expect.poll(() => page.evaluate(() => window.__forest.ways?.map(({ from }) => from))).toContain("Loughton station");
@@ -2319,17 +2322,17 @@ test.describe("the homepage story", () => {
       }
       await scrollToBeat(page, "cows", 100);
       await page.clock.runFor(1300);
-      const [typed, far] = [cowCard(page).locator(".typed"), cowCard(page).locator(".far")];
+      const [typed, far] = [cowCard(page).locator(".typed"), found(page).locator(".far")];
       await expect(typed, time).toHaveText("Search the forest");
       expect(await shownIn(page, ".find b")).toBe(0);
       expect(await page.evaluate(() => window.__forest.look.mix.slice(0, 2).some(([look]) => look.hunt))).toBe(true);
       await page.clock.runFor(2500);
-      await expect(typed).toHaveText("cows");
+      await expect(typed).toHaveText("cow");
       await page.clock.runFor(1500);
       await expect(far).toHaveText("1.9km · 23 min from Loughton station");
       await expect(cowCard(page).locator("p.visually-hidden"), "a screen reader has it too").toHaveText("Search for them in the app and it plots a walking route to where they were last reported. They are 1.9km from Loughton station, 23 min on foot.");
       await expect(page.locator("#storyStatus"), "and nothing is announced").not.toContainText("1.9km");
-      await expect.poll(() => shownIn(page, ".far")).toBe(1);
+      await expect.poll(() => shownIn(page, ".find:not(.other) .far")).toBe(1);
       expect(await shownIn(page, ".find b"), "not found yet").toBe(0);
       await page.clock.runFor(9500);
       await expect.poll(() => shownIn(page, ".find b")).toBe(1);
@@ -2347,7 +2350,7 @@ test.describe("the homepage story", () => {
       await scrollToBeat(page, "tag");
       await wayIs(page, metres);
       await scrollToBeat(page, "cows");
-      await expect(cowCard(page).locator(".far")).toHaveText(`${app(metres)} from Loughton station`);
+      await expect(found(page).locator(".far")).toHaveText(`${app(metres)} from Loughton station`);
     }
   });
 
@@ -2357,25 +2360,25 @@ test.describe("the homepage story", () => {
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(1);
     await wayIs(page, 1912, { own: false });
     await scrollToBeat(page, "cows");
-    await expect(cowCard(page).locator(".far")).toHaveText("Last reported near here");
+    await expect(found(page).locator(".far")).toHaveText("Last reported near here");
     await expect(cowCard(page)).not.toContainText("km");
   });
   test("with no answer from the collars it is their pasture that is found, and nothing is said to have been reported", async ({ page }) => {
     await withForest(page);
     await scrollToBeat(page, "cows");
-    await expect(cowCard(page).locator(".far")).toHaveText("Grazing in the forest");
+    await expect(found(page).locator(".far")).toHaveText("Grazing in the forest");
     await scrollToBeat(page, "tag");
     await wayIs(page, 1912, { seen: false });
     await scrollToBeat(page, "cows");
-    await expect(cowCard(page).locator(".find strong")).toHaveText("The longhorns’ pasture");
-    await expect(cowCard(page).locator(".far")).toHaveText("1.9km · 23 min from Loughton station");
+    await expect(found(page).locator("strong")).toHaveText("The longhorns’ pasture");
+    await expect(found(page).locator(".far")).toHaveText("1.9km · 23 min from Loughton station");
   });
 
   test("with reduced motion the cows are found from the start, and a screen reader has a sentence in place of the search", async ({ page }) => {
     await withForest(page);
     await wayIs(page, 1912);
     await scrollToBeat(page, "cows");
-    await expect(cowCard(page).locator(".typed")).toHaveText("cows");
+    await expect(cowCard(page).locator(".typed")).toHaveText("cow");
     await expect.poll(() => shownIn(page, ".find b")).toBe(1);
     await expect(cowCard(page).locator(".hunt")).toHaveAttribute("aria-hidden", "true");
     await expect(cowCard(page)).toContainText("Search for them in the app and it plots a walking route to where they were last reported.");
@@ -2399,10 +2402,42 @@ test.describe("the homepage story", () => {
       expect(new Set(high).size, String(high)).toBe(1);
       const over = await cowCard(page).locator(".hunt").evaluate((el) => [...el.querySelectorAll("*")].filter((o) => o.scrollWidth > o.clientWidth + 1 && getComputedStyle(o).display !== "inline").map((o) => o.className));
       expect(over).toEqual([]);
-      if (width < 900) await expect.poll(() => shownIn(page, ".longhorns")).toBe(0);
+      if (width < 900 || height < 850) await expect.poll(() => shownIn(page, ".longhorns")).toBe(0);
       else expect(await shownIn(page, ".longhorns")).toBe(1);
     });
   }
+
+  test("the cows' card is a search as the app has it: a field with its clear mark, how many it finds, and a row for each pasture on this land with an arrow the way it lies", async ({ page }) => {
+    const LIVE_BOTH = (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [{ position: { coordinates: [0.0757, 51.6398] } }, { position: { coordinates: [0.0641, 51.6931] } }] }) });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.install();
+    await withForest(page, STAND_IN, LIVE_BOTH);
+    await expect.poll(() => page.evaluate(() => window.__forest.ways?.length)).toBe(2);
+    await wayIs(page, 1912);
+    await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(2);
+    await scrollToBeat(page, "cows");
+    await pause(page);
+    await page.clock.runFor(1300);
+    await expect.poll(() => shownIn(page, ".longhorns"), "the photograph is there until something is found").toBe(1);
+    await expect.poll(() => shownIn(page, ".wipe")).toBe(0);
+    expect(await shownIn(page, ".tally")).toBe(0);
+    await page.clock.runFor(3200);
+    await expect(cowCard(page).locator(".tally")).toHaveText("2 matches");
+    await expect.poll(() => shownIn(page, ".tally")).toBe(1);
+    await expect.poll(() => shownIn(page, ".wipe")).toBe(1);
+    await expect(found(page)).toHaveText(/^English longhorns\s*1\.9km · 23 min\s*from Loughton station$/);
+    await expect(other(page), "its herd is there too, as far as the way to it is long").toHaveText(/^English longhorns\s*2km · 24 min\s*from Upshire$/);
+    const turns = await cowCard(page).locator(".find").evaluateAll((all) => all.map((el) => parseFloat(el.style.getPropertyValue("--turn"))));
+    expect(turns[0], "to the east").toBeGreaterThan(60);
+    expect(turns[0]).toBeLessThan(110);
+    expect(turns[1], "to the north-east").toBeGreaterThan(30);
+    expect(turns[1]).toBeLessThan(80);
+    /* it is picked once the way to it is drawn */
+    const edge = (row) => row.evaluate((el) => getComputedStyle(el).borderTopColor);
+    expect(await edge(found(page))).toBe(await edge(other(page)));
+    await page.clock.runFor(3500);
+    await expect.poll(async () => (await edge(found(page))) !== (await edge(other(page)))).toBe(true);
+  });
 
   test("without the forest the cows' card has its photograph and its words, and no search", async ({ page }) => {
     await page.goto("/");
@@ -4258,13 +4293,13 @@ test.describe("the homepage story", () => {
       await page.evaluate(() => { window.__forest.way = { from: "Loughton station", metres: 1912, own: true, seen: true }; });
       await scrollToBeat(page, "cows");
       await page.mouse.move(1, 1);
-      await expect(stop(page, "cows").locator(".far")).toHaveText(/Loughton station/);
+      await expect(found(page).locator(".far")).toHaveText(/Loughton station/);
       await picturesIn(stop(page, "cows"));
       await expect(page).toHaveScreenshot(`homepage-story-cows-found-${colorScheme}.png`, { caret: "hide" });
     });
   }
   // The search on its way: the word is being typed in, and then the way is there and the camera goes along it.
-  for (const [what, name, ms, typed, known] of [["while its search is typed in", "typing", 2500, /^cow?$/, false], ["on the way to the herd", "way", 7000, "cows", true]]) {
+  for (const [what, name, ms, typed, known] of [["while its search is typed in", "typing", 2500, /^co?$/, false], ["on the way to the herd", "way", 7000, "cow", true]]) {
     test(`snapshot: homepage story, the cows card ${what}`, async ({ page }) => {
       await withMotion(page);
       await wayIs(page, 1912);
@@ -4272,7 +4307,7 @@ test.describe("the homepage story", () => {
       await scrollToBeat(page, "cows", ms);
       await expect(cowCard(page)).toHaveClass(/\basked\b/);
       await expect(cowCard(page).locator(".typed")).toHaveText(typed);
-      await expect(cowCard(page).locator(".find strong")).toHaveCSS("opacity", known ? "1" : "0");
+      await expect.poll(() => seenOf(found(page).locator("strong"))).toBe(known ? 1 : 0);
       expect(await shownIn(page, ".find b"), "not found yet").toBe(0);
       await picturesIn(stop(page, "cows"));
       await expect(page).toHaveScreenshot(`homepage-story-cows-${name}.png`, { caret: "hide" });
@@ -4290,9 +4325,9 @@ test.describe("the homepage story", () => {
       if (way) await wayIs(page, 1912, way);
       await scrollToBeat(page, "cows");
       await page.mouse.move(1, 1);
-      await expect(cowCard(page).locator(".find strong")).toHaveText(name);
-      await expect(cowCard(page).locator(".far")).toHaveText(far);
-      await expect(cowCard(page).locator(".far")).toHaveCSS("opacity", "1");
+      await expect(found(page).locator("strong")).toHaveText(name);
+      await expect(found(page).locator(".far")).toHaveText(far);
+      await expect.poll(() => seenOf(found(page).locator(".far"))).toBe(1);
       await picturesIn(stop(page, "cows"));
       await expect(page).toHaveScreenshot(`homepage-story-cows-${file}.png`, { caret: "hide" });
     });
