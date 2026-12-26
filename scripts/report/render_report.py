@@ -195,21 +195,21 @@ def escape(value):
 GROUPED_LINES = {"central": "Central line", "weaver": "Weaver line (London Overground)"}
 
 LINE_PREFIX = re.compile(r"^\s*(?:CENTRAL LINE|WEAVER LINE|LONDON UNDERGROUND):\s*")
-# The sentence tfl_transit_status.describe_dates appends to a body.
-DATES_SENTENCE = re.compile(r"\s*\bDates: (?P<first>\d{1,2} [A-Z][a-z]{2} \d{4})[^:]*\.\s*$")
-# A month, or a numbered weekday: enough for the text to say when by itself. "May" needs a day number
-# beside it so the verb does not count.
-NAMES_A_DATE = re.compile(
-    r"\b(?:January|February|March|April|June|July|August|September|October|November|December"
-    r"|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b"
-    r"|\b\d{1,2}(?:st|nd|rd|th)? May\b|\bMay \d"
-    r"|\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d"
+# The sentence tfl_transit_status.describe_dates writes into a body: dates or ranges, "; " between them,
+# then perhaps "; and N more". Only that sentence matches, so words after it are never taken with it.
+_DAY = r"\d{1,2} [A-Z][a-z]{2} \d{4}"
+_PERIOD = rf"{_DAY}(?: to {_DAY})?"
+DATES_SENTENCE = re.compile(rf"\s*\bDates: (?P<periods>{_PERIOD}(?:; {_PERIOD})*)(?P<more>; and \d+ more)?\.")
+FIRST_DATE = re.compile(rf"\bDates: (?P<first>{_DAY})")
+MONTHS = (
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
 )
 
 
 def _closure_start(finding):
     """The first date in the body's "Dates:" sentence; undated closures go last."""
-    match = DATES_SENTENCE.search(finding.get("body", ""))
+    match = FIRST_DATE.search(finding.get("body", ""))
     if match:
         try:
             return datetime.strptime(match.group("first"), "%d %b %Y")
@@ -218,11 +218,28 @@ def _closure_start(finding):
     return datetime.max
 
 
+def _names_day(text, date):
+    """True if the text names this day number with its month ("26 December") or a weekday ("Sunday 3")."""
+    month = MONTHS[date.month - 1]
+    names = rf"(?:{month}|{month[:3]}{'|Sept' if month == 'September' else ''})"
+    others = "|".join(m for m in MONTHS if m != month)
+    day = rf"{date.day}(?:st|nd|rd|th)?"
+    return bool(re.search(
+        rf"\b{day} (?:of )?{names}\b|\b{names} {day}\b"
+        rf"|\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day {day}\b(?! (?:{others})\b)",
+        text,
+    ))
+
+
 def _closure_text(finding):
     text = LINE_PREFIX.sub("", finding.get("body", ""), count=1).strip()
-    without_dates = DATES_SENTENCE.sub("", text)
-    if NAMES_A_DATE.search(without_dates):
-        text = without_dates
+    dates = DATES_SENTENCE.search(text)
+    # The sentence goes only when it says no more than one date or range that the text already names.
+    if dates and not dates["more"] and ";" not in dates["periods"]:
+        rest = (text[:dates.start()] + text[dates.end():]).strip()
+        start = _closure_start(finding)
+        if start != datetime.max and _names_day(rest, start):
+            text = rest
     return f"Strike: {text}" if finding.get("status_label") == "Strike" else text
 
 
@@ -231,7 +248,8 @@ def _grouped_card(line, items):
     points, sources = [], []
     for item in items:
         own = [{"lon": item["lon"], "lat": item["lat"]}] if item.get("lon") is not None and item.get("lat") is not None else []
-        for point in own + list(item.get("points") or []):
+        listed = item.get("points")
+        for point in own + (listed if isinstance(listed, list) else []):
             if point not in points:
                 points.append(point)
         for source in item.get("sources") or []:

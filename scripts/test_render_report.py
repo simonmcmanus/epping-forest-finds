@@ -933,6 +933,43 @@ class GroupedClosureTests(unittest.TestCase):
         self.assertIn("CENTRAL LINE: Sunday 31 January, no service between A and B. Dates:", cards[0])
         self.assertIn('class="addr"', cards[0])
 
+    def grouped_items(self, *bodies):
+        card, = road_cards(render_findings([closure(body) for body in bodies]))
+        return closure_items(card)
+
+    def test_dates_stay_when_they_say_more_than_the_text_does(self):
+        kept = [
+            "Sunday 3 January, no service between A and B. Dates: 3 Jan 2027; 10 Jan 2027.",
+            "Sunday 4 January, no service. Dates: 4 Jan 2027; 11 Jan 2027; and 3 more.",
+            "Until the end of March, no service at weekends. Dates: 9 Jan 2027 to 28 Mar 2027.",
+            "Sunday 17 January and later, no service. Dates: 16 Jan 2027.",
+        ]
+        self.assertEqual(self.grouped_items(*kept), [kept[0], kept[1], kept[2], kept[3]])
+
+    def test_dates_go_when_the_text_already_names_the_start_day(self):
+        self.assertEqual(self.grouped_items(
+            "Sunday 3, no service. Dates: 3 Jan 2027.",
+            "Boxing Day, 26 December, no service. Dates: 26 Dec 2026 to 27 Dec 2026.",
+        ), ["Boxing Day, 26 December, no service.", "Sunday 3, no service."])
+
+    def test_words_after_the_dates_sentence_are_never_lost(self):
+        self.assertEqual(self.grouped_items(
+            "Sunday 3 January, no service. Dates: 3 Jan 2027. Buses replace trains.",
+            "Engineering works. Dates: 9 Jan 2027. Check before travelling.",
+        ), [
+            "Sunday 3 January, no service. Buses replace trains.",
+            "Engineering works. Dates: 9 Jan 2027. Check before travelling.",
+        ])
+
+    def test_a_points_value_that_is_not_a_list_counts_as_no_points(self):
+        html = render_findings([
+            closure(self.LATER, points=5),
+            closure(self.SOONER, points={"lon": 0.07, "lat": 51.65}),
+        ])
+        card, = road_cards(html)
+        self.assertIn("2 planned closures", card)
+        self.assertEqual(map_pin_count(html), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

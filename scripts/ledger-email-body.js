@@ -7,7 +7,7 @@
  *
  * One fixed concise format, always: each card is its headline plus a lead of at most LEAD_SENTENCES whole
  * sentences (about LEAD_MAX_CHARS characters; the first sentence is always kept), linked to its section on the
- * edition page; a grouped closures card lists each closure's first sentence (and its "Dates:") instead. The result must stay under EMAIL_SIZE_CAP bytes (Gmail clips near 102KB); if an edition has so
+ * edition page; a grouped closures card lists each closure up to its first date (or with its "Dates:" sentence) instead. The result must stay under EMAIL_SIZE_CAP bytes (Gmail clips near 102KB); if an edition has so
  * many cards that it would not, the leads are dropped and only headlines and links are sent.
  * See spec/spec-weekly-report.md "Ledger email".
  */
@@ -153,12 +153,24 @@ function sentencesOf(text) {
   return sentences;
 }
 
-/** One closure's first sentence, keeping its "Dates:" sentence when the card still carries one. */
+// The "Dates:" sentence the report renderer may leave on a closure.
+const DATES_SENTENCE = /Dates: \d{1,2} [A-Z][a-z]{2} \d{4}[^.:]*\./;
+// A day number beside a month or a weekday.
+const MONTH = "(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)";
+const DAY = "\\d{1,2}(?:st|nd|rd|th)?";
+const NAMES_A_DATE = new RegExp(`\\b${DAY} (?:of )?${MONTH}\\b|\\b${MONTH} ${DAY}\\b|\\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day ${DAY}\\b`);
+
+/**
+ * One closure's first sentence, plus its "Dates:" sentence when the card still carries one. Without that
+ * sentence, as many sentences as it takes to name a date; the first alone if none does.
+ */
 function closureLead(html) {
   const text = plain(html);
-  const dates = first(/(Dates: [^:]*)$/, text);
-  const opening = sentencesOf(text)[0];
-  return dates && !opening.includes(dates) ? `${opening} ${dates}` : opening;
+  const sentences = sentencesOf(text);
+  const dates = (DATES_SENTENCE.exec(text) || [""])[0];
+  if (dates) return sentences[0].includes(dates) ? sentences[0] : `${sentences[0]} ${dates}`;
+  const dated = sentences.findIndex((s) => NAMES_A_DATE.test(s));
+  return sentences.slice(0, Math.max(dated, 0) + 1).join(" ");
 }
 
 /** The first LEAD_SENTENCES whole sentences, within LEAD_MAX_CHARS where possible (the first is always kept). */

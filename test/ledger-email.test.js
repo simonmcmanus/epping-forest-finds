@@ -753,3 +753,14 @@ test("a grouped closures card emails every closure's first sentence with its dat
   assert.ok(!out.includes("Services resume"), "only each closure's lead is sent");
   assert.ok(!out.includes("Replacement buses"));
 });
+
+test("every emailed closure carries a date, even when its first sentence names none", () => {
+  const items = [
+    "No service between A and B. Buses replace trains. This is on Sunday 3 January. Check before travelling.",
+    "Step-free access is unavailable. Dates: 9 Jan 2027. Check before travelling.",
+  ].map((t) => `<li>${t}</li>`).join("");
+  const out = textOf(require("../scripts/ledger-email-body.js").buildEmailBody(mini(`<ul class="closures">${items}</ul>`), ctx));
+  assert.ok(out.includes("No service between A and B. Buses replace trains. This is on Sunday 3 January."), out);
+  assert.ok(out.includes("Step-free access is unavailable. Dates: 9 Jan 2027."), out);
+  assert.ok(!out.includes("Check before travelling"), "nothing past the date is sent");
+});
