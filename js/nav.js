@@ -2126,7 +2126,8 @@ function setupSearchAndNavHandlers() {
 function openTownChip(href, chip) {
   townChipToOpen = chip;
   navigateInApp(href);
-  if (!townChipToOpen) return;
+  // Turned on along the way: the address is written once the move is over, as a move does not write one.
+  if (!townChipToOpen) { syncLiveQueryStringForScreen(); syncHashFromSelection(); return; }
   townChipToOpen = null;
   setOverviewFilters([chip], { persist: false });
 }
