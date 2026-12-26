@@ -110,6 +110,10 @@ const startTurns = (page) => pilot(page).getByRole("button", { name: "Play", exa
 const openingPlay = (page) => stop(page, "start").getByRole("button", { name: "Play", exact: true });
 const nextStop = (page) => pilot(page).getByRole("button", { name: "Next stop", exact: true });
 const previousStop = (page) => pilot(page).getByRole("button", { name: "Previous stop", exact: true });
+/* The journey is held at this stop, however slow the machine is to press something there. With reduced motion it never goes on */
+async function staysHere(page) {
+  if (await page.evaluate(() => !matchMedia("(prefers-reduced-motion: reduce)").matches)) await stopTurns(page).click();
+}
 /* tall enough for the row of the other walks */
 const TALL = { width: 390, height: 844 };
 
@@ -1991,6 +1995,7 @@ test.describe("the homepage story", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await withForest(page);
     await scrollToStop(page, "food");
+    await staysHere(page);
     const opened = context.waitForEvent("page");
     await stop(page, "food").getByRole("link", { name: "See food and drink on the map" }).click({ modifiers: ["ControlOrMeta"] });
     await (await opened).close();
@@ -2015,6 +2020,7 @@ test.describe("the homepage story", () => {
       ]) {
         await withForest(page);
         await scrollToStop(page, slug === null ? "food" : "woodford");
+        await staysHere(page);
         await go();
         await expect(page).toHaveURL((url) => url.pathname === address);
         expect(await told(page), address).toBe(slug);
