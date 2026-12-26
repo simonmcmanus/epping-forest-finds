@@ -132,3 +132,18 @@ test("a line is gone where all of its width is still on the land, at every edge 
     }
   }
 });
+
+test("a place is in the town whose outline goes round it, also right at a corner of that, and in none beside the land", async () => {
+  const [{ shapes }, { inPoly }] = await Promise.all(["shapes.js", "util.js"].map(engine));
+  const W = shapes();
+  const places = W.towns.flatMap(({ poly }) => poly.flatMap(([x, y]) => [[0, 0], [1e-6, 0], [-1e-6, 0], [0, 1e-6], [0, -1e-6], [1, 0.5]].map(([a, b]) => [x + a, y + b])));
+  for (let x = -66; x < 70; x += 1.3) for (let y = -90; y < 95; y += 1.7) places.push([x, y]);
+  let [inside, other] = [0, 0];
+  for (const p of places) {
+    const town = W.towns.find(({ poly }) => inPoly(...p, poly));
+    inside += town ? 1 : 0;
+    other += W.townOf(p) === town ? 0 : 1;
+  }
+  assert.ok(inside > 5000 && inside < places.length - 3000, `${inside} of ${places.length} places are on the land`);
+  assert.equal(other, 0, `${other} of ${places.length} places are in another town`);
+});
