@@ -2,7 +2,7 @@
    (map.js). The picked bus is larger, with a ring round it, and the way it has still to go is drawn bold along its streets.
    Each town has its own stretches of that line, which rise and sink with its land. */
 import * as T from 'three';
-import { ROUTES, ahead, behind, busAt, busTargets, crossing, drive, picking, steer } from './buses.js';
+import { FADE, ROUTES, ahead, behind, busAt, busTargets, crossing, drive, picking, steer } from './buses.js';
 import { BED, RED, SLOPE } from './constants.js';
 import { fading } from './ends.js';
 import { clamp, cnv, lerp, texture } from './util.js';
@@ -183,24 +183,26 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       /* on the left of the road, as buses here drive */
       const out = 0.5 * WIDE * big * wide;
       const large = z * big * (key === picked ? PICKED : 1);
+      /* one that is fading shrinks away where it is going */
+      const shrunk = large * (bus.fading === undefined ? 1 : bus.fading / FADE);
       let road = [x + dy * out, y - dx * out];
       /* how far it reaches from its middle, one way and the one square to it: it lies along [dx, dy] */
       const reach = ([u, v]) => ((Math.abs(dx * u + dy * v) * L + Math.abs(dy * u - dx * v) * WIDE) * large) / 2;
       for (const station of stations) road = behind(road, station, [reach(station.off), reach([-station.off[1], station.off[0]])]);
       spot.set(road[0], heightOf(town) + BED * 0.5, road[1]);
       spin.setFromAxisAngle(up, Math.atan2(dx, dy));
-      at.compose(spot, spin, size.setScalar(large));
+      at.compose(spot, spin, size.setScalar(shrunk));
       if (key === picked) {
         ring.visible = true;
         ring.position.copy(spot);
-        ring.scale.setScalar(large);
+        ring.scale.setScalar(shrunk);
       }
       there.setX(n, found.there);
       cars.setMatrixAt(n, at);
       at.setPosition(0, 0, 0);
       lay.multiplyMatrices(FLAT, at).setPosition(spot.x, spot.y - 0.02, spot.z);
       shade.setMatrixAt(n, lay);
-      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, middle: (H * large) / 2 });
+      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, middle: (H * shrunk) / 2 });
       n++;
     }
     there.needsUpdate = true;
@@ -212,14 +214,17 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   }
 
   return {
-    /* a picked bus that is overdue at a stop (buses.js) is still picked when it comes back; one TfL drops is not */
+    /* a picked bus that TfL drops is picked until it has faded. With reduced motion nothing drives the buses (map.js), and
+       a dropped one goes at once */
     steer(list) {
       steer(fleet, busTargets(list));
+      if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) for (const [key, bus] of fleet) if (bus.fading) fleet.delete(key);
       if (!fleet.has(picked)) picked = null;
       tell();
     },
     drive(dt) {
       drive(fleet, dt);
+      if (!fleet.has(picked)) picked = null;
       tell();
     },
     place,

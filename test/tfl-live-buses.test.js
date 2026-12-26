@@ -156,7 +156,7 @@ test("a bus is drawn as far back from the stop it is due at as it has still to g
   assert.deepEqual(m.busTargets([{ id: "x", line: "999", stop: b.stop, seconds: 1 }, { id: "y", line: route.line, stop: "nowhere", seconds: 1 }]), []);
 });
 
-test("between answers a bus creeps on smoothly, waits when it is ahead of itself, and goes when TfL drops it", async () => {
+test("between answers a bus creeps on smoothly, waits when it is ahead of itself, and fades once TfL drops it", async () => {
   const { m, route, b } = await ride();
   const list = (seconds) => m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds, way: route.way }]);
   const fleet = new Map();
@@ -171,23 +171,23 @@ test("between answers a bus creeps on smoothly, waits when it is ahead of itself
   m.drive(fleet, 0.1);
   assert.equal(one.d, held);
   m.steer(fleet, []);
+  assert.equal(fleet.size, 1, "fading, not blinked out");
+  m.drive(fleet, m.FADE);
   assert.equal(fleet.size, 0);
 });
 
-test("a bus that has left is not drawn parked at its stop, and one still coming is drawn as before", async () => {
+test("an overdue bus carries on at its usual pace, no further than the last stop of its way", async () => {
   const { m, route, b } = await ride();
   const list = (seconds) => m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds, way: route.way }]);
   const fleet = new Map();
-  m.steer(fleet, list(30));
+  m.steer(fleet, list(0));
   const [one] = fleet.values();
-  const start = one.d;
   for (let i = 0; i < 100; i++) m.drive(fleet, 0.1);
-  assert.ok(Math.abs(one.d - start - 10 * m.SPEED) < 0.01 && one.d < b.d, "still on its way");
-  // Due in 20 seconds more: it pulls in, and is soon off the map.
-  for (let i = 0; i < 250; i++) m.drive(fleet, 0.1);
-  assert.equal(fleet.size, 1, "just due");
-  for (let i = 0; i < 200; i++) m.drive(fleet, 0.1);
-  assert.equal(fleet.size, 0, "still at its stop 25 seconds after it was due");
+  const end = route.stops.at(-1).d;
+  assert.ok(Math.abs(one.d - Math.min(end, b.d + 10 * m.SPEED)) < 0.01, `${one.d - b.d}`);
+  for (let i = 0; i < 100; i++) m.drive(fleet, 60);
+  assert.equal(fleet.size, 1);
+  assert.equal(one.d, end);
 });
 
 test("an arrival that TfL's answer says is well past is passed over for the bus's next stop", () => {
@@ -339,26 +339,92 @@ test("no bus route is drawn over the map until a bus is picked, and then only th
   assert.equal(drawn().length, 0, "lines left after the bus was let go");
 });
 
-test("a picked bus that drops off between stops is still picked when it comes back, and not once TfL drops it", async (t) => {
-  const [{ busfleet }, { towns }, { route, b }] = await Promise.all([engine("busfleet.js"), layout(), ride()]);
+// The buses' drawing with no line or land to look at: only which buses are drawn, where and how big.
+async function drawing(t) {
+  const [{ busfleet }, m, { towns }] = await Promise.all([engine("busfleet.js"), map(), layout()]);
   const context = new Proxy({}, { get: () => () => {}, set: () => true });
   const heard = [];
   globalThis.document = { createElement: () => ({ getContext: () => context }), dispatchEvent: (event) => heard.push(event.detail) };
   t.after(() => delete globalThis.document);
-  const groups = towns.map(() => ({ add() {} }));
+  const lines = [];
+  const groups = towns.map(() => ({ add: (mesh) => lines.push(mesh) }));
   const fleet = busfleet({ scene: { add() {} }, W: { towns: towns.map((town, i) => ({ ...town, i })) }, groups, aniso: 1, night: { value: 0 }, heightOf: () => 0 });
-  const answer = [{ id: "LX1", line: route.line, stop: b.stop, seconds: 5, way: route.way }];
-  const key = `${route.line}:LX1`;
+  const frame = () => { fleet.place(1, () => 1, 1, 1, 10, []); return fleet.running; };
+  const run = (seconds) => { for (let i = 0; i < seconds * 10; i++) fleet.drive(0.1); return frame(); };
+  return { m, fleet, frame, run, heard, lines };
+}
+
+// A stop with a clear stretch of drawn road after it.
+async function onward(seconds) {
+  const m = await map();
+  for (const route of m.ROUTES)
+    for (const stop of route.stops) {
+      const [p, q] = [m.where(route, stop.d), m.where(route, stop.d + seconds * m.SPEED)];
+      if (p && q && stop.d + seconds * m.SPEED < route.stops.at(-1).d && Math.hypot(q[0] - p[0], q[1] - p[1]) > 1.5) return { route, stop, p, q };
+    }
+  throw new Error("no stretch of any route is long enough");
+}
+
+test("a bus 40 seconds past its due time is still drawn, and has moved on from its stop along its route", async (t) => {
+  const { fleet, frame, run } = await drawing(t);
+  const { route, stop, p, q } = await onward(40);
+  fleet.steer([{ id: "LX1", line: route.line, stop: stop.stop, seconds: 0, way: route.way }]);
+  assert.equal(frame().length, 1);
+  const [one] = run(40);
+  assert.ok(one, "the overdue bus was taken off the map");
+  const from = (at) => Math.hypot(one.x - at[0], one.z - at[1]);
+  assert.ok(from(p) > 1, `still at its stop, ${from(p)}`);
+  assert.ok(from(q) < 0.5, `off its route, ${from(q)}`);
+});
+
+test("a bus that a new answer no longer lists fades away over a second or two", async (t) => {
+  const { fleet, frame, run } = await drawing(t);
+  const { route, stop } = await onward(40);
+  const answer = [{ id: "LX1", line: route.line, stop: stop.stop, seconds: 30, way: route.way }];
   fleet.steer(answer);
-  fleet.pick(key);
-  assert.deepEqual(heard, [true]);
-  fleet.drive(30);
-  fleet.place(1, () => 1, 1, 1, 10, []);
-  assert.deepEqual(heard, [true, false], "the words go with the bus");
-  fleet.steer(answer);
-  assert.equal(fleet.picked, key);
-  assert.deepEqual(heard, [true, false, true]);
+  const [{ middle }] = frame();
   fleet.steer([]);
+  const [fading] = run(0.7);
+  assert.ok(fading, "it blinked out");
+  assert.ok(fading.middle < middle * 0.7, "it is drawn smaller as it goes");
+  assert.equal(run(1).length, 0);
+  // Listed again before it has gone, it is whole again.
+  fleet.steer(answer);
+  frame();
+  fleet.steer([]);
+  run(0.7);
+  fleet.steer(answer);
+  assert.equal(run(2)[0].middle, middle);
+});
+
+test("with reduced motion a bus that TfL drops is gone at once", async (t) => {
+  const { fleet, frame } = await drawing(t);
+  const { route, stop } = await onward(40);
+  globalThis.matchMedia = () => ({ matches: true });
+  t.after(() => delete globalThis.matchMedia);
+  fleet.steer([{ id: "LX1", line: route.line, stop: stop.stop, seconds: 30, way: route.way }]);
+  frame();
+  fleet.steer([]);
+  assert.equal(frame().length, 0);
+});
+
+test("a picked bus stays picked while overdue and while fading, and its route goes when it has", async (t) => {
+  const { fleet, frame, run, heard, lines } = await drawing(t);
+  const { route, stop } = await onward(40);
+  const drawn = () => lines.filter((mesh) => mesh.visible && mesh.geometry.attributes.position?.count > 0);
+  const key = `${route.line}:LX1`;
+  fleet.steer([{ id: "LX1", line: route.line, stop: stop.stop, seconds: 5, way: route.way }]);
+  fleet.pick(key);
+  run(30);
+  assert.equal(fleet.picked, key);
+  assert.deepEqual(heard, [true]);
+  fleet.steer([]);
+  run(0.5);
+  assert.equal(fleet.picked, key, "let go while still on the map");
+  assert.ok(drawn().length > 0);
+  run(1.5);
+  frame();
   assert.equal(fleet.picked, null);
-  assert.deepEqual(heard, [true, false, true, false]);
+  assert.deepEqual(heard, [true, false]);
+  assert.equal(drawn().length, 0, "its route is left on the map");
 });

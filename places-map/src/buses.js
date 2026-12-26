@@ -10,9 +10,8 @@ export const SPEED = 0.045;
 const JUMP = 15;
 /* TfL's clock can be a little ahead of the bus, which waits rather than backing up, up to this far */
 const BACK = 3;
-/* one that has been due this long, in seconds, has left its stop: rather than wait there it is not drawn, and the next
-   answer brings it back on its way to the stop after (js/tfl-live-buses.js has the same number) */
-export const OVERDUE = 20;
+/* how long, in seconds, one that TfL no longer lists takes to fade */
+export const FADE = 1.5;
 
 export const ROUTES = BUSES.order.flatMap((id) =>
   BUSES.routes[id].map((way, i) => ({
@@ -47,8 +46,9 @@ export function busTargets(list) {
 }
 
 /* how far along its way a bus is that is due in `seconds`: as far back from that stop as it would go in that time at SPEED,
-   however many stops that is, so it keeps moving, but never before the start of its way */
-export const along = ({ at, seconds }) => Math.max(0, at - Math.max(0, seconds) * SPEED);
+   however many stops that is, so it keeps moving, but never before the start of its way. One that is overdue (less than no
+   seconds) has gone on past the stop at the same speed, no further than the last stop of its way */
+export const along = ({ route, at, seconds }) => Math.min(route.stops[route.stops.length - 1].d, Math.max(0, at - seconds * SPEED));
 
 /* [x, y, dx, dy, town] at `d` along a way, or null where the way is off the land */
 export function where({ pieces }, d) {
@@ -133,24 +133,25 @@ export function busAt(buses, x, y, reach) {
 /* which bus is picked after a tap on the bus `key`, or on none (null): a second tap on the same one lets it go */
 export const picking = (picked, key) => (key && key !== picked ? key : null);
 
-/* The buses there are, by key: those that are listed stay where they are and head for their new place, and the rest go */
+/* The buses there are, by key: those that are listed stay where they are and head for their new place, and the rest
+   start to fade */
 export function steer(fleet, targets) {
   const listed = new Set();
   for (const t of targets) {
     listed.add(t.key);
     const had = fleet.get(t.key);
-    if (had && had.route === t.route) Object.assign(had, t);
+    if (had && had.route === t.route) delete Object.assign(had, t).fading;
     else fleet.set(t.key, { ...t, d: along(t) });
   }
-  for (const key of [...fleet.keys()]) if (!listed.has(key)) fleet.delete(key);
+  for (const [key, bus] of fleet) if (!listed.has(key)) bus.fading ??= FADE;
 }
 
 /* `dt` seconds on: each creeps to where it is due, catching up no faster than four times its speed, and never backwards
-   for a small difference */
+   for a small difference. A fading one goes on until it has faded */
 export function drive(fleet, dt) {
   for (const [key, bus] of fleet) {
     bus.seconds -= dt;
-    if (bus.seconds < -OVERDUE) {
+    if (bus.fading !== undefined && (bus.fading -= dt) <= 0) {
       fleet.delete(key);
       continue;
     }
