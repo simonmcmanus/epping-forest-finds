@@ -6,6 +6,7 @@ import WATER from '../data/water.json';
 import RIVERS from '../data/rivers.json';
 import PANES from '../data/panes.json';
 import { MARKS, STOOD } from './monuments.js';
+import PAINTED from 'places-map:pictures';
 import { banksOf } from './rivers.js';
 import { TREE_CELLS, YAW } from './constants.js';
 import { box, clamp, distLine, inPoly, insideOf, xy } from './util.js';
@@ -100,8 +101,10 @@ export function buildWorld() {
   const locals = STOOD.filter((m) => LAYOUT.locals[m.id]).map((m) => {
     const [x, y, H] = LAYOUT.locals[m.id];
     /* `v.Y`: how far to the front it is, for which of two is pointed at */
-    return { ...m, p: xy(m.x, m.y), stand: [x, y], q: [x, y], H, size: 1, pop: 0, speed: 0, born: 0, v: { Y: x * Math.sin(YAW) + y * Math.cos(YAW) }, town: towns.find((t) => t.slug === m.t) };
+    return { ...m, shape: PAINTED[m.pic][0] / PAINTED[m.pic][1], p: xy(m.x, m.y), stand: [x, y], q: [x, y], H, size: 1, pop: 0, speed: 0, born: 0, v: { Y: x * Math.sin(YAW) + y * Math.cos(YAW) }, town: towns.find((t) => t.slug === m.t) };
   });
+  /* which of its town's each is (plots.js) */
+  locals.forEach((m, i) => (m.plot = locals.slice(0, i).filter((o) => o.town === m.town).length));
   return {
     towns,
     townOf,

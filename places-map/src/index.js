@@ -437,6 +437,7 @@ export async function create(given) {
     /* where each monument is drawn now, and how a move is going, for tests */
     spots: () => map.markSpots(),
     woods: (slug) => map.woodSpots(slug),
+    built: (slug) => map.built(slug),
     lies: (places) => map.lies(places),
     /* from now on without its trains and cows, for that picture */
     plain: () => map.plain(),

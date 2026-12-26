@@ -169,6 +169,8 @@ const LEAP = 150;
 const LEAP_KICK = 150;
 /* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
 const TOWN_POP = 1.12;
+/* a pub or church that only a raised town has is this much larger from near than a landmark of its kind would be */
+const LOCAL_NEAR = 1.4;
 const TOWN_KICK = 7;
 /* how dark the shadow at the foot of a building is */
 const SHADE = 0.45;
@@ -263,7 +265,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const [near, fore] = [patch(), patch()];
 
   /* the real streets, houses and trees of the towns that are seen from near */
-  const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wet: W.inWater });
+  const close1 = details({ art, groups, locals: W.locals, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wet: W.inWater });
   /* back online: what could not be had is asked for again at once */
   window.addEventListener('online', close1.again);
 
@@ -2261,6 +2263,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         o.material.dispose();
       }
       t.uniforms.splice(t.uniforms.indexOf(m.mesh.material.uniforms), 1);
+      t.stood?.value.fill(0);
       t.feet?.[m.order].set(0, 0, 0, 0);
       art.drop(m.pic);
       large = large.filter((id) => id !== m.pic);
@@ -2351,7 +2354,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       /* Close to in the app it is as large as the houses round it, but for the one that is open or pointed at. The homepage's stops are
          composed with them large */
       const usual = stature.landmark(ppu, far, framed, m.life, m.small);
-      const normal = tale.on ? usual : stature.among(ppu, far, framed, m.W, m.k, m.life, m.small);
+      const normal = tale.on ? usual : stature.among(ppu, far, framed, m.W, m.k, m.life, m.small, m.local ? LOCAL_NEAR : 1);
       m.lift = m === one || (visit && visit.m === m) ? usual / normal : 1;
       const goal = tale.star(m, wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       if (up !== m.town) m.out = false;
@@ -2425,6 +2428,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.lean.value = lean();
       u.away.value = e;
       show(m.mesh, m.pop > 0.003);
+      /* the houses and trees of its plot make way while it stands there */
+      if (m.local && m.town.stood) m.town.stood.value[m.plot] = m.pop > 0.003 && !dive.clear ? 1 : 0;
       m.town.feet?.[m.order].set(m.q[0], m.q[1], m.W * 0.95 * m.size * Math.max(m.pop, 0.01), Math.min(1, m.pop) * (1 - e) * SHADE);
     }
   }
@@ -3717,6 +3722,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const [foot, top] = [pr(x, heightOf(townBy(slug)), y), crown([x, y], heightOf(townBy(slug)), high)];
       return { at: foot, tall: foot[1] - top[1], high, first, from: [x, y] };
     }),
+    /* where on the screen each house, large building's corner and tree of a town's own that is drawn now stands */
+    built: (slug) => close1.standing(townBy(slug)).map(([x, y]) => pr(x, heightOf(townBy(slug)), y)),
     /* the pubs and churches of this raised town that are there to stand in for their pins */
     locals: (slug) => W.locals.filter((m) => m.t === slug && m.town.furnished && art.ready(m.pic)),
     /* where each building stands on the screen, foot and top */
