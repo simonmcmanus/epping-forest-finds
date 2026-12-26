@@ -86,7 +86,8 @@ const pose = async (page, of) => { await page.evaluate((flat) => { placesMap3d.m
 const lies = (page) => page.evaluate(() => {
   const middles = loadedTowns().map(({ bounds: [w, s, e, n] }) => [(w + e) / 2, (s + n) / 2]);
   const { boxes, at } = placesMap3d.map.lies(middles);
-  return { boxes, at, towns: loadedTowns().map((town) => town.slug), far: placesMap3d.map.state.dist };
+  // where the Central line leaves the forest, for London's room below it
+  return { boxes, at, end: placesMap3d.map.state.toLondon?.[0], towns: loadedTowns().map((town) => town.slug), far: placesMap3d.map.state.dist };
 });
 
 async function shoot(browser, name, theme) {
@@ -204,6 +205,7 @@ async function draw(page, of, name, theme) {
   return {
     size: [size.width * across, size.height * down].map(Math.round),
     boxes: at.boxes.map(([a, b, c, d]) => [...share([a, b]), ...share([c, d])]),
+    ...(of === "forest" ? { end: share(at.end) } : {}),
     towns: Object.fromEntries(at.towns.map((slug, i) => [slug, share(at.at[i])])),
     look: { tone: made.tone, seed: `data:image/webp;base64,${bare(made.seed).toString("base64")}` },
   };
@@ -325,8 +327,8 @@ async function main() {
       if (!wanted(name).length) continue;
       const [light, dark] = await Promise.all(["light", "dark"].map((theme) => shoot(browser, name, theme)));
       for (const of of wanted(name)) {
-        const { size, boxes, towns, look } = light[of];
-        (all[of] ||= {})[name] = { size, boxes, towns, light: look, dark: dark[of].look };
+        const { size, boxes, end, towns, look } = light[of];
+        (all[of] ||= {})[name] = { size, boxes, end, towns, light: look, dark: dark[of].look };
       }
     }
     const slugs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug);
@@ -342,9 +344,9 @@ async function main() {
       if (!mine.length) return;
       for (const [slug, rows] of Object.entries(await leans(browser, hand, mine))) ((all.town ||= {})[slug] ||= {})[hand] = rows;
     }));
-    const lines = (of) => Object.entries(all[of]).map(([name, { size, boxes, towns, light, dark }]) => [
+    const lines = (of) => Object.entries(all[of]).map(([name, { size, boxes, end, towns, light, dark }]) => [
       `    ${name}: {`,
-      `      size: ${JSON.stringify(size)}, boxes: ${JSON.stringify(boxes)},`,
+      `      size: ${JSON.stringify(size)}, boxes: ${JSON.stringify(boxes)},${end ? ` end: ${JSON.stringify(end)},` : ""}`,
       `      towns: ${JSON.stringify(towns)},`,
       `      light: ${JSON.stringify(light)},`,
       `      dark: ${JSON.stringify(dark)},`,

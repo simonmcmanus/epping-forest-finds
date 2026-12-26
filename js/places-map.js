@@ -1912,12 +1912,15 @@ function placesMapStillBox(of) {
   const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const share = placesMapStillShare(area, phone, mouse);
   const fit = (kind) => {
-    const { size, boxes } = PLACES_MAP_STILLS[of][kind];
+    const { size, boxes, end } = PLACES_MAP_STILLS[of][kind];
     const [x0, y0, x1, y1] = boxes[mouse ? 1 : 0].map((v, i) => v * size[i % 2]);
-    // On a phone whose clear part is short, the live forest rests higher, to leave London its room (map.js).
-    const under = of === "forest" && !mouse && area.w >= 330 && area.w < 560 && area.h >= 420 && area.h < 640 ? 16 : 0;
-    const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * share[1] - under) / (y1 - y0));
-    return { of, kind, x: area.x + area.w * (0.5 + share[2]) - ((x0 + x1) / 2) * k, y: area.y + (area.h - under) / 2 - ((y0 + y1) / 2) * k, w: size[0] * k, h: size[1] * k, middle: [(x0 + x1) / 2 / size[0], (y0 + y1) / 2 / size[1]], land: (y1 - y0) * k };
+    // Where it is wide, or a phone's clear part is short, the live forest rests higher: London has its room under the end of the
+    // Central line, `end` on the picture (`forestView`, places-map/src/map.js).
+    const under = !end ? 0 : area.w >= 560 ? 16 + Math.min(125, Math.max(83, area.h * 0.13)) : !mouse && area.w >= 330 && area.h >= 420 && area.h < 640 ? 20 : 0;
+    const foot = under ? end[1] * size[1] : y1;
+    const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * share[1]) / (y1 - y0), (area.h * share[1] - under) / (foot - y0));
+    const down = (y0 * k + Math.max(y1 * k, foot * k + under)) / 2;
+    return { of, kind, x: area.x + area.w * (0.5 + share[2]) - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - down, w: size[0] * k, h: size[1] * k, middle: [(x0 + x1) / 2 / size[0], (y0 + y1) / 2 / size[1]], land: (y1 - y0) * k };
   };
   if (phone) return fit("phone");
   // The less of the screen's height it has, the further off it is seen from, as above a tablet's panel.
@@ -2164,19 +2167,19 @@ function placesMapStillTownAt(event) {
 const PLACES_MAP_STILLS = {
   forest: {
     phone: {
-      size: [780,1040], boxes: [[0.2728,0.1833,0.7628,0.7367],[0.2728,0.1506,0.7628,0.7367]],
+      size: [780,1040], boxes: [[0.2728,0.1833,0.7628,0.7367],[0.2728,0.1506,0.7628,0.7367]], end: [0.5349,0.7321],
       towns: {"loughton":[0.5876,0.3654],"epping":[0.6701,0.223],"buckhurst-hill":[0.5632,0.4552],"theydon-bois":[0.6634,0.3038],"chingford":[0.4522,0.4988],"woodford":[0.5536,0.5292],"wanstead":[0.6464,0.6378],"leytonstone":[0.5488,0.6714],"walthamstow":[0.4233,0.6169],"leyton":[0.4722,0.6878],"waltham-abbey":[0.397,0.2632],"high-beach":[0.4761,0.3284]},
       light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRsoAAABXRUJQVlA4IL4AAACQBgCdASokADAAPtFWpEyoJKOiNVK4AQAaCWMAwc8ugrB9cVOFc0mghzT3Gri509keKxsxsUKXbhBtm0OAAP70ypR3oCsSHmxJ85vcvtf1b2QyMoV2jgKljgAuLoqIo3lc2S6m5yuZyJOagvXYz7IK1LWB2CJCzteX0mBRtLKtqbZhlC4OxF5AcBkQ87uiGlIVzxElfiOWJf0MUcOYqDyJJb8RP2CIk0zfhjnm1WgqYmnO+1gbVnaPxkH+wAAA"},
       dark: {"tone":"#2c3741","seed":"data:image/webp;base64,UklGRowAAABXRUJQVlA4IIAAAACQBACdASokADAAPtFaqE86pKOiJzgLa1AaCWUAzJQJ0s23kozyt1yzOjzNwQAA/u4fhTPxc5RlxRg69cFVwK9jDjtpwxEBjHiPXQQOFLEGg4IDyP7n/NIQ7RuQ8UUmkF1MVUA5b1GLGErUjKOHF2XSlGR6MQVwdRgL+ySJAAAAAA=="},
     },
     wide: {
-      size: [1240,860], boxes: [[0.3278,0.0946,0.6722,0.8207],[0.3278,0.0401,0.6722,0.8207]],
+      size: [1240,860], boxes: [[0.3278,0.0946,0.6722,0.8207],[0.3278,0.0401,0.6722,0.8207]], end: [0.5096,0.8166],
       towns: {"loughton":[0.5481,0.3263],"epping":[0.6053,0.1514],"buckhurst-hill":[0.5307,0.4406],"theydon-bois":[0.6016,0.2497],"chingford":[0.4498,0.4972],"woodford":[0.5237,0.5372],"wanstead":[0.5929,0.6832],"leytonstone":[0.5201,0.7293],"walthamstow":[0.4269,0.6547],"leyton":[0.4625,0.7521],"waltham-abbey":[0.4137,0.2],"high-beach":[0.4688,0.2801]},
       light: {"tone":"#dee7d4","seed":"data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAADwBACdASokABkAPtFWo0uoJKMhtVQIAQAaCWMAuKg5X8Idy5jNOcxaze9KWiVN/8AA/vTRUBPsaecXh+OKHRGhBj9pBCpl4c3rDZuzYmCwWo/0hyw5Hsrf2FEhrtWN/yHXFXfvOxy3svwio2H3uJdrqy7PoSdbaXco9L1yIxkcPoAA"},
       dark: {"tone":"#2b363f","seed":"data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAABwBACdASokABkAPsFWoEunpSMhtVv4APAYCWUAzjgpN2/u/cUjMmkRlYmoAAD+7h/kW86dqaUd/W4pnZoTBkLFoP1zBbl5tyJGc/0r8V/DiWnpb8AAAAAA"},
     },
     tall: {
-      size: [768,897], boxes: [[0.3299,0.2774,0.6857,0.7038],[0.3299,0.2478,0.6857,0.7038]],
+      size: [768,897], boxes: [[0.3299,0.2774,0.6857,0.7038],[0.3299,0.2478,0.6857,0.7038]], end: [0.5198,0.6997],
       towns: {"loughton":[0.5587,0.4224],"epping":[0.6198,0.3096],"buckhurst-hill":[0.5407,0.4921],"theydon-bois":[0.614,0.374],"chingford":[0.4614,0.5255],"woodford":[0.5335,0.5487],"wanstead":[0.5983,0.6305],"leytonstone":[0.5295,0.6555],"walthamstow":[0.4413,0.6149],"leyton":[0.4758,0.6677],"waltham-abbey":[0.4208,0.3417],"high-beach":[0.4783,0.3933]},
       light: {"tone":"#dfe8dc","seed":"data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAACQBQCdASokACoAPtFcqE8oJKOiLjQIAQAaCWUAwVQmbWQdQ6ZO+Rte9h/xHrfbxVQ+YYK+AAD+82pGR3z7emA+3J2lQReZuGnpFuZkUoLBYW8n+n69L8xeXM8s7ksp6JrCUvBhM8uwjBw/zwcUZSgnnbRBGr4ec8plQWGBLaYFZjvBRAYosAAA"},
       dark: {"tone":"#1d262b","seed":"data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAABwBQCdASokACoAPtFYpk6oJKMiJzgMkQAaCWdqoFeZBARaToHUzGS2vHF1to/M9SbMjgAAAP7vp7TgS9uvEucVVboL6zQTizYD/rEQ3iC7GXf0G29TdW7x9HXV9WRGcolTNR2vrmXZSQqbuPpOXIA8avEQFF2rcRZAAAAA"},

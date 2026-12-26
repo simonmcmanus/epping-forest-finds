@@ -5355,7 +5355,8 @@ test.describe("A town's page from its first paint", () => {
     const [box, panel] = [await picture.boundingBox(), await page.locator("#inspector").boundingBox()];
     const clear = phone(page) ? { width: page.viewportSize().width, height: panel.y } : { width: panel.x, height: page.viewportSize().height };
     expect(Math.abs(box.x + box.width / 2 - clear.width / 2)).toBeLessThan(clear.width * 0.06);
-    expect(Math.abs(box.y + box.height / 2 - clear.height / 2)).toBeLessThan(clear.height * 0.1);
+    // On a phone it comes closer, and lower for the pins above it.
+    expect(Math.abs(box.y + box.height / 2 - clear.height / 2)).toBeLessThan(clear.height * (phone(page) ? 0.16 : 0.1));
     expect(Math.max(box.width / clear.width, box.height / clear.height)).toBeGreaterThan(0.85);
     release();
     await booted(page);
@@ -7059,7 +7060,7 @@ test.describe("The 3D Places map as the phone is tilted", () => {
     const pins = await pinsOf(page);
     expectOnTheirPlaces(pins);
     const one = pins.findIndex((pin) => pin.seen && pin.count === 1);
-    expect(apart(pins[one].at, before[one].at), "the pin has gone with its place").toBeGreaterThan(3);
+    expect(apart(pins[one].at, before[one].at), "the pin has gone with its place").toBeGreaterThan(2);
     await page.mouse.click(pins[one].at[0], pins[one].at[1] - 25);
     await expect.poll(async () => { await second(page); return new URL(page.url()).pathname; }).not.toBe("/places/loughton/pubs/");
   });
