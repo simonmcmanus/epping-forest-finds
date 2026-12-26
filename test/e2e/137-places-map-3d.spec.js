@@ -542,14 +542,22 @@ test.describe("The 3D Places map, real engine", () => {
     }, [shot.toString("base64"), places, side]);
   };
   // What is over the edge of the land at each end of a line: the pixels round it that are clear of the land, of its cut side and of its foot, and
-  // are not the country, which is always greener than it is red, in the shade as well.
-  const overTheEdge = async (page) => {
+  // are not the country, which is always greener than it is red, in the shade as well. `straightOn`: a raised town's cut side can be higher on the
+  // screen than what is looked at, so there it is the open country that the line would come to first if it went straight on.
+  const overTheEdge = async (page, { straightOn = false } = {}) => {
     const { ends, land, foot, ppu } = await page.evaluate(() => placesMap3d.map.state);
-    const side = Math.min(60, Math.round(7 * ppu));
-    const rings = land.flatMap((ring, n) => [0, 0.5, 1].map((share) => ring.map(([x, y], i) => [x, y + (foot[n][i][1] - y) * share])));
-    const boxes = await pixelsRound(page, ends.map(([gone]) => gone), side);
+    const side = Math.min(straightOn ? 24 : 60, Math.round(7 * ppu));
+    // Trees stand on the land up to its edge, no taller than this against its cut side (`TREETOP` and `DEPTH`, places-map/src/map.js).
+    const rings = land.flatMap((ring, n) => [...(straightOn ? [-0.6] : []), 0, 0.5, 1].map((share) => ring.map(([x, y], i) => [x, y + (foot[n][i][1] - y) * share])));
+    const middles = ends.map(([gone, whole]) => {
+      const [dx, dy] = [gone[0] - whole[0], gone[1] - whole[1]].map((d) => d / apart(gone, whole));
+      let far = 0;
+      while (straightOn && [0, 6, 12].some((more) => rings.some((ring) => within([gone[0] + dx * (far + more), gone[1] + dy * (far + more)], ring)))) far += 1;
+      return [gone[0] + dx * far, gone[1] + dy * far];
+    });
+    const boxes = await pixelsRound(page, middles, side);
     return boxes.map((box, n) => {
-      const [x, y] = ends[n][0];
+      const [x, y] = middles[n];
       const near = rings.filter((ring) => ring.some(([a, b]) => Math.abs(a - x) < side * 4 && Math.abs(b - y) < side * 4));
       const clear = box.filter(({ at: [a, b] }) => [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].every(([dx, dy]) => !near.some((ring) => within([a + dx, b + dy], ring))));
       return { clear: clear.length, over: clear.filter(({ rgb: [r, g] }) => r > g).length };
@@ -581,7 +589,7 @@ test.describe("The 3D Places map, real engine", () => {
       if (slug !== "epping") await chooseReal(page, slug);
       const { ends } = await page.evaluate(() => placesMap3d.map.state);
       expect(ends, slug).toHaveLength(cuts);
-      for (const { clear, over } of await overTheEdge(page)) { expect(clear, slug).toBeGreaterThan(200); expect(over, slug).toBe(0); }
+      for (const { clear, over } of await overTheEdge(page, { straightOn: true })) { expect(clear, slug).toBeGreaterThan(200); expect(over, slug).toBe(0); }
       for (const share of await railway(page, ends.map(([, whole]) => whole))) expect(share, `${slug}, a few units before`).toBeGreaterThan(0.5);
       for (const share of await railway(page, ends.map(([gone]) => gone))) expect(share, `${slug}, at the edge`).toBeLessThan(0.2);
     }
@@ -4346,10 +4354,10 @@ test.describe("A town comes up at once", () => {
     });
   }
 
-  for (const [device, options] of [["a phone", { viewport: { width: 390, height: 844 } }], ["a small phone", { viewport: { width: 360, height: 740 } }], ["a large phone", { viewport: { width: 430, height: 932 } }], ["a tablet", { viewport: { width: 820, height: 1180 } }], ["a computer", { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false }], ["a large computer", { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false }]]) {
+  for (const [device, options] of [["a phone", { viewport: { width: 390, height: 844 } }], ["a small phone", { viewport: { width: 360, height: 740 } }], ["a large phone", { viewport: { width: 430, height: 932 } }], ["a tablet", { viewport: { width: 820, height: 1180 } }], ["a large tablet", { viewport: { width: 1024, height: 1366 } }], ["a computer", { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false }], ["a large computer", { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false }]]) {
     test.describe(device, () => {
       test.use(options);
-      test(`the live town lies within two pixels of its picture on ${device}`, async ({ page }) => {
+      test(`the live town lies within a pixel of its picture on ${device}`, async ({ page }) => {
         await openReal(page, "/places/loughton/");
         const off = await page.evaluate(async () => {
           const worst = {};
@@ -4363,7 +4371,7 @@ test.describe("A town comes up at once", () => {
           }
           return worst;
         });
-        for (const [slug, by] of Object.entries(off)) expect(by, slug).toBeLessThan(2);
+        for (const [slug, by] of Object.entries(off)) expect(by, slug).toBeLessThan(1);
       });
     });
   }
@@ -5021,3 +5029,126 @@ test.describe("The 3D Places map, straight from the homepage's forest", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// What a reader can come to that the snapshots above do not show.
+for (const theme of ["light", "dark"]) {
+  test.describe(`The 3D Places map's other states, ${theme}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.clock.setFixedTime(new Date("2026-06-10T12:00:00Z"));
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+    });
+    const png = (name) => `places-3d-${name}${theme === "dark" ? "-dark" : ""}.png`;
+    // Until the picture is as fine as it gets and no frame of it is being drawn any more. With a way shown it goes on being drawn, to turn with the
+    // phone, and is the same picture every time.
+    async function finished(page) {
+      await page.waitForFunction(() => { const { detailed, moving, fade } = placesMap3d.map.state; return detailed && !moving && fade === 1; });
+      if (await page.evaluate(() => Boolean(placesMap3d.map.state.guide))) { await waitForUiToSettle(page); return; }
+      const frames = () => page.evaluate(() => placesMap3d.map.state.frames);
+      let before = -1;
+      await expect.poll(async () => { const was = before; before = await frames(); return before === was; }, { intervals: [500] }).toBe(true);
+      await waitForUiToSettle(page);
+    }
+    async function show(page, path) {
+      await openReal(page, path, { drawn: true });
+      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+    }
+    // The reader's own hand on it, as a trackpad pinches.
+    async function goIn(page) {
+      const { x, y } = onTheMap(page);
+      await page.evaluate(([clientX, clientY]) => document.querySelector("#placesMapStage canvas").dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, deltaY: -90, ctrlKey: true })), [x, y]);
+      await page.waitForFunction(() => { const { away, moving } = placesMap3d.map.state; return away && !moving; });
+    }
+
+    for (const [name, what, sees] of [["you", "a pub in the reader's own town, with them and the way to it", { from: "/places/loughton/pubs/", to: "/find/the-plume-of-feathers/", up: "loughton" }], ["far", "a place far from the reader, with the way there over the whole forest", { from: "/places/leyton/", to: "/plaques/leyton-library/", up: null }]]) {
+      test.describe(name, () => {
+        test.use({ permissions: ["geolocation"], geolocation: name === "you" ? { latitude: 51.655241, longitude: 0.0628, accuracy: 5 } : { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
+        async function guided(page) {
+          await show(page, sees.from);
+          await expect.poll(() => page.evaluate(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && Boolean(state.buildingsLoaded); }), { timeout: 30000 }).toBe(true);
+          await goTo(page, sees.to);
+          await expect.poll(() => page.evaluate(() => { const { up, you, guide } = placesMap3d.map.state; return { up, you: Boolean(you), guide: Boolean(guide), routed: !selectedRouteIsFallback(selectedCompassTarget()) }; })).toEqual({ up: sees.up, you: true, guide: true, routed: true });
+          await finished(page);
+        }
+        test(`snapshot: ${what}, ${theme}`, async ({ page }) => {
+          await guided(page);
+          await expect(page).toHaveScreenshot(png(`way-${name}`));
+        });
+        if (name === "you") {
+          test(`snapshot: the way back to the route on the 3D town, ${theme}`, async ({ page }) => {
+            await guided(page);
+            await goIn(page);
+            await expect(pill(page)).toHaveText(/^\s*Back to route\s*$/);
+            await finished(page);
+            await expect(page).toHaveScreenshot(png("back-route"));
+          });
+        }
+      });
+    }
+
+    test(`snapshot: the way back to all of the 3D town, ${theme}`, async ({ page }) => {
+      await show(page, "/places/loughton/");
+      await goIn(page);
+      await expect(pill(page)).toHaveText(/^\s*Back to Loughton\s*$/);
+      await finished(page);
+      await expect(page).toHaveScreenshot(png("back-town"));
+    });
+
+    test(`snapshot: the way back to a place on the 3D town, ${theme}`, async ({ page }) => {
+      await show(page, "/places/loughton/pubs/");
+      await goTo(page, "/find/gunmakers-arms/");
+      await page.waitForFunction(() => placesMap3d.map.state.visiting && !placesMap3d.map.state.moving);
+      await goIn(page);
+      await expect(pill(page)).toHaveText(/^\s*Back to the place\s*$/);
+      await finished(page);
+      await expect(page).toHaveScreenshot(png("back-place"));
+    });
+
+    test(`snapshot: Settings over the 3D town, ${theme}`, async ({ page }) => {
+      await show(page, "/places/loughton/");
+      await page.locator("#settingsToggle").click();
+      await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+      await expect(stage(page)).toHaveAttribute("data-mode", "town");
+      await finished(page);
+      await expect(page).toHaveScreenshot(png("town-settings"));
+    });
+
+    test(`snapshot: some of the filters on the 3D town, with their pins, ${theme}`, async ({ page }) => {
+      await show(page, "/places/loughton/nearby/");
+      await page.evaluate(() => setOverviewFilters(["pubs", "churches"], { persist: false }));
+      await expect.poll(() => page.evaluate(() => [...new Set(placesMap3d.painted.flatMap(({ items }) => items).map(({ category }) => category))].sort())).toEqual(["place_of_worship", "pub"]);
+      await finished(page);
+      await expect(page).toHaveScreenshot(png("town-filters"));
+    });
+
+    for (const [name, how, y, percent] of [["low", "pulled down as far as it goes", 700, 20], ["high", "pulled right up", 20, 85]]) {
+      test(`snapshot: the 3D town with the panel ${how}, ${theme}`, async ({ page, isMobile }) => {
+        test.skip(!isMobile, "a desktop's panel has one height");
+        await show(page, "/places/loughton/");
+        const box = await page.locator("#inspectorDragHandle").boundingBox();
+        const from = [box.x + box.width / 2, box.y + 8];
+        await page.mouse.move(...from);
+        await page.mouse.down();
+        for (let i = 1; i <= 8; i += 1) await page.mouse.move(from[0], from[1] + ((y - from[1]) * i) / 8);
+        await page.mouse.up();
+        await expect(page.getByRole("separator", { name: "Drag to resize panel" })).toHaveAttribute("aria-valuenow", String(percent));
+        // Where the mouse points at nothing.
+        const title = await page.locator("#inspectorTitle").boundingBox();
+        await page.mouse.move(title.x + 20, title.y + 10);
+        await finished(page);
+        await expect(page).toHaveScreenshot(png(`town-panel-${name}`));
+      });
+    }
+
+    test.describe("a tablet", () => {
+      test.use({ viewport: { width: 820, height: 1180 }, deviceScaleFactor: 1 });
+      for (const [name, path] of [["forest", "/places/"], ["town", "/places/loughton/"]]) {
+        test(`snapshot: the 3D ${name} on a tablet, ${theme}`, async ({ page, isMobile }) => {
+          test.skip(!isMobile, "a tablet has a finger, not a mouse");
+          await show(page, path);
+          await finished(page);
+          await expect(page).toHaveScreenshot(png(`tablet-${name}`));
+        });
+      }
+    });
+  });
+}
