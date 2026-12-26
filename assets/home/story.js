@@ -721,13 +721,12 @@
   }
   let met = "";
   function introduce() {
-    /* what has been told last stays for as long as any of it is to be seen */
     const here = live && now() === STOPS.trees;
-    if (live && !here && onScreen(veterans[0])) return;
     const n = here ? telling() : 0;
     /* a kind that the reader has picked is all that is marked then */
     const key = [live, n, here && sub].join();
-    if (met === key) return;
+    /* what has been told last stays for as long as any of it is to be seen */
+    if (met === key || (met && live && !here && onScreen(veterans[0]))) return;
     met = key;
     veterans.forEach((el, i) => el.classList.toggle("here", i === n));
     const { kind, age } = veterans[n].dataset;

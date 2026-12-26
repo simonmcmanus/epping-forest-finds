@@ -368,8 +368,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     comes = at;
   }
   /* how tall most of the trees round it are drawn just now: larger than life from far off, and life-size from near */
+  const woods = (town) => [town.fine, town.far].map((o) => o?.trees).find((o) => o?.visible)?.material.uniforms;
   function round(town = home) {
-    const { uniforms: u } = [town.fine, town.far].map((o) => o?.trees).find((o) => o?.visible)?.material || {};
+    const u = woods(town);
     return u ? u.grow.value * lerp(u.bulk.value, Math.max(u.bulk.value, u.giant.value.x), u.giant.value.y) : 0;
   }
   /* true while the tag is coming or going. The beat itself goes at the map's own pace at rest */
@@ -682,12 +683,12 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!halted) now += dt;
       awake(dt);
       players.given(dist);
-      if (comes[0] >= 0 && view.oakTall() !== aimedAt) {
+      if ((comes[0] >= 0 || comes[2] >= 0) && view.oakTall() !== aimedAt) {
         reframe();
         changed();
       }
       const tagged = pulse(dt);
-      const told = others.step(dt, round, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1);
+      const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1);
       const flagged = flagging(dt, there);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
       trees(halted || calm());

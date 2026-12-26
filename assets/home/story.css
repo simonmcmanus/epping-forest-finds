@@ -344,9 +344,14 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .story-3d .story:not(.is-plain) .veterans :is(.here, li:first-child:not(:has(~ .here))) { opacity: 1; transform: none; transition: opacity var(--motion-slow) var(--motion-fast), transform var(--motion-entrance) var(--ease-out) var(--motion-fast); }
   /* its kind and its age, with a frame and heavier words and not by colour alone */
   .fact.its::before { position: absolute; z-index: 1; inset: 0; border: 3px solid var(--tree); border-radius: var(--radius-control); content: ""; pointer-events: none; animation: story-shown var(--motion-slow) var(--ease-out); }
-  .fact.its span { color: var(--ink); font-weight: 700; }
+  .fact.its span { color: var(--ink); font-weight: 700; letter-spacing: -.02em; }
 }
 .stop-card h3.lead { margin-top: var(--space-3); font-size: .92rem; }
+/* on a laptop there is room for all of it over the cookie banner */
+@media screen and (min-width: 900px) and (max-height: 849px) {
+  [data-stop="trees"] .fact { padding-block: var(--space-2); }
+  [data-stop="trees"] .stop-card > .go { margin-top: var(--space-4); }
+}
 /* on a low phone, either way up, all of this card is closer together, so that the map has the room for a tree and its tag */
 @media screen and (max-width: 639px) and (max-height: 699px), screen and (max-height: 430px) {
   .veterans { margin-top: var(--space-2); }
@@ -899,6 +904,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story-stops :is(.stop, .stop-turns, .stop-card, .turns-card, .ending, .join, .walk-ways, .town-faces), .home-rest, .rest-card { position: static !important; display: block !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }
   .story-stops .stop, .home-rest > .rest-card { break-inside: avoid; margin-bottom: calc(2 * var(--space-5)) !important; }
   .walk-ways > .walk-way { margin-top: var(--space-3); }
+  .veterans li { border: 1px solid var(--line-strong); background: none; color: var(--ink); break-inside: avoid; }
   /* a stop and what there is to tell of it are one sentence after the other */
   .walk-list li { display: block !important; }
   .walk-list ol li::before { display: inline-grid; margin-right: var(--space-2); }

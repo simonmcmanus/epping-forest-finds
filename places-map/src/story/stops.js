@@ -115,7 +115,8 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall the tagged tree is from near: the trees round it are larger until its town's own have come */
   let ends = false;
-  const oakTall = () => TAGGED.over * lerp(treeSize(PAINTED[phone() ? 0 : 1].trees), TREE, smooth(0, 1, ends ? 1 : arrived() || 0));
+  const grown = (near) => lerp(treeSize(PAINTED[phone() ? 0 : 1].trees), near, smooth(0, 1, ends ? 1 : arrived() || 0));
+  const oakTall = () => TAGGED.over * grown(TREE);
   const sights = (o) => {
     if (o.towns)
       return W.towns
@@ -306,9 +307,12 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   /* From one veteran tree to the next: the one that is come to has its middle in the middle of what is clear */
   const off = (o) => o.dist[phone() ? 0 : 1] * Math.min(1, size().h / LOW);
   function meets(o, { at: [x, z], rise }, k, eye) {
-    const dist = off(o);
-    const ppu = 1 / (dist * pixel());
-    const back = (OVER * treeSize(treeGap(ppu, ppu)) * 0.5) / Math.tan(o.pitch);
+    const ppu = 1 / (off(o) * pixel());
+    const small = treeSize(treeGap(ppu, ppu));
+    /* as with the tagged tree they are larger until the town's own trees have come, and so they are seen from further off until then */
+    const tall = grown(small);
+    const dist = (off(o) * tall) / small;
+    const back = (OVER * tall * 0.5) / Math.tan(o.pitch);
     const yaw = lerp(...o.yaw, k);
     return eye(x - Math.sin(yaw) * back, z - Math.cos(yaw) * back, { yaw, dist: dist * rise });
   }

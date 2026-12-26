@@ -108,8 +108,8 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
       if (trees.length) groups[trees[0].town.i].add(ring);
       changed();
     },
-    /* `round(town)`: how tall most of its trees are now, `on`: the one that is told of, and `share`: how much of the way in the camera is to them. True while a tag comes or goes */
-    step(dt, round, on, share, there) {
+    /* `round(town)`: how tall most of its trees are now, `far(town)`: how much of them is as from far off, where the woods are darker at night (WOODS, cutouts.js), `on`: the one that is told of, and `share`: how much of the way in the camera is to them. True while a tag comes or goes */
+    step(dt, round, far, on, share, there) {
       if (!trees.length) return false;
       now += dt;
       let busy = false;
@@ -119,7 +119,7 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
         const H = OVER * round(t.town) * there;
         const { at, more } = t.mesh.geometry.attributes;
         at.setXYZW(0, t.x, -0.017 * H, t.y, H * 1.024);
-        more.setX(0, H * 0.771);
+        more.setXY(0, H * 0.771, 1 - 0.24 * far(t.town) * night.value);
         at.needsUpdate = more.needsUpdate = true;
         t.mesh.visible = H > 0;
         const goal = t.i === on && H > 0 ? share : 0;

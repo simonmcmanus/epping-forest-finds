@@ -894,7 +894,7 @@ test("at each veteran tree all of that tree is in the clear part of the screen w
     const [w, h, insets] = screen;
     const size = treeSize(treeGap(220, 220));
     /* its town's own trees are there, and are this large */
-    const towns = land.towns.map((town) => ({ ...town, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow: { value: 1 }, bulk: { value: size }, giant: { value: new T.Vector2() } } } } } }));
+    const towns = land.towns.map((town) => ({ ...town, arrive: 1, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow: { value: 1 }, bulk: { value: size }, giant: { value: new T.Vector2() } } } } } }));
     const { tale, scene, seen } = await telling(t, standing(land, towns), screen, false, { veterans: VETERANS });
     const step = (k, on, seconds = 2) => {
       const look = [{ ...LOOKS.trees, on }, k, insets];
@@ -927,6 +927,20 @@ test("at each veteran tree all of that tree is in the clear part of the screen w
     }
     /* back at the first, as for a reader who scrolls up again */
     assert.deepEqual(step(0, 0).tags.at(-1).map(([name]) => name), [`tag ${VETERANS[0].tag}`]);
+  }
+});
+
+test("until the town's own trees have come, when all trees are larger, the veteran trees are seen from as much further off, whole as well", async () => {
+  const { treeSize, PAINTED } = await engine("stature.js");
+  const W = await forest();
+  const { xy } = await engine("util.js");
+  assert.equal(new Set(VETERANS.map(({ at }) => W.townOf(xy(...at)).slug)).size, 1, "all of them come with one town");
+  for (const screen of FRONTS) for (const [i, { at }] of VETERANS.entries()) {
+    const { pr, clear } = await viewOf(LOOKS.trees, LOOKS.trees.veterans[i][0], screen, 0);
+    const [x, y] = xy(...at);
+    const tall = 1.2 * treeSize(PAINTED[screen[0] < 800 ? 0 : 1].trees);
+    const [foot, top] = [pr(x, 0, y), pr(x, tall, y)];
+    assert.ok(top[1] > clear[1] && foot[1] < clear[3] && foot[1] - top[1] > 55, `${screen[0]}x${screen[1]}, ${i}: from ${top.map(Math.round)} to ${foot.map(Math.round)}`);
   }
 });
 
