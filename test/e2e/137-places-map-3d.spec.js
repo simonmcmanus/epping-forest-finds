@@ -68,6 +68,9 @@ const startDrawing = (page) => page.evaluate(() => { window.__drawing = true; })
 // A browser that says its connection is slow.
 const slowConnection = () => { Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "3g", addEventListener: () => {} }) }); };
 
+// One that says 4G. Left alone, Chromium guesses from how long requests take, and on a busy machine guesses lower, when buses are not asked for.
+const fastConnection = () => { Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "4g", addEventListener: () => {} }) }); };
+
 // Nothing has been asked of this reader yet (once: a reload keeps what they answered). Counts the position requests.
 function neverAsked() {
   if (!sessionStorage.getItem("test-asked")) {
@@ -370,6 +373,7 @@ test.describe("The 3D Places map's live trains", () => {
       });
     });
     await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+    await page.addInitScript(fastConnection);
     await open(page, "/places/", { motion: true });
     await expectForest(page);
     await expect.poll(() => page.evaluate(() => window.__fake3d.buses.at(-1))).toEqual(["20"]);
@@ -3280,6 +3284,7 @@ const tflArrivals = (vehicle, line, stops, more = {}) => stops.map(([naptanId, s
 const BUS_20 = [["150042005006", "Goldingham Avenue", 20], ["150042005010", "Colebrook Lane", 200], ["150042006003", "Chandler Road", 420]];
 async function answerBuses(page) {
   await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+  await page.addInitScript(fastConnection);
   await page.route("https://api.tfl.gov.uk/Line/20,**", (route) => route.fulfill({ json: tflArrivals("LX1", "20", BUS_20, { destinationName: "Debden" }) }));
 }
 // Puts that bus on the map, as the poller would with movement on, and taps one that is in sight.
