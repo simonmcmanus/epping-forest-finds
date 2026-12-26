@@ -65,6 +65,9 @@ const leaveOutDrawing = () => {
 };
 const startDrawing = (page) => page.evaluate(() => { window.__drawing = true; });
 
+// A browser that says its connection is slow.
+const slowConnection = () => { Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "3g", addEventListener: () => {} }) }); };
+
 // Nothing has been asked of this reader yet (once: a reload keeps what they answered). Counts the position requests.
 function neverAsked() {
   if (!sessionStorage.getItem("test-asked")) {
@@ -691,6 +694,8 @@ test.describe("The 3D Places map, real engine", () => {
   test("a town that is opened gets its own streets and houses, and its landmarks stand among them at a third or so of their height @desktop", async ({ page, isMobile }) => {
     const asked = [];
     page.on("request", (request) => { if (/\/places-map\/(towns\/|close\/fronts)/.test(request.url())) asked.push(new URL(request.url()).pathname); });
+    // Nothing is made ahead here: what is asked for is what opening this town takes.
+    await page.addInitScript(slowConnection);
     await openReal(page, "/places/");
     const giant = await height(page, "loughton");
     expect(asked, "nothing of any town is fetched for the forest").toEqual([]);
@@ -7479,4 +7484,40 @@ test.describe("The reader is one blue, on the map and off it", () => {
       expect(dot.filter((pixel) => apart(pixel, arrow) < 20).length, `pixels of the arrow's colour ${arrow} on the dot`).toBeGreaterThan(5);
     });
   }
+});
+});
+
+test.describe("The 3D Places map makes the likeliest towns ready", () => {
+  test.use({ deviceScaleFactor: 1 });
+  const townsAsked = (page) => {
+    const asked = [];
+    page.on("request", (request) => { const [, slug] = /\/places-map\/towns\/([a-z-]+)\.bin/.exec(request.url()) || []; if (slug) asked.push(slug); });
+    return asked;
+  };
+  const streets = (page) => page.evaluate(() => placesMap3d.map.state.streets.map(({ slug }) => slug));
+
+  test("while the forest rests a few towns are made, and a tap on one of them asks for no file and has its streets", async ({ page, isMobile }) => {
+    const asked = townsAsked(page);
+    await openReal(page, "/places/");
+    const few = isMobile ? 3 : 4;
+    await expect.poll(async () => (await streets(page)).length, { timeout: 30000 }).toBe(few);
+    // The files of all the others follow, and none of those is made.
+    await expect.poll(() => new Set(asked).size, { timeout: 20000 }).toBe(await page.evaluate(() => loadedTowns().length));
+    const ready = await streets(page);
+    expect(ready).toHaveLength(few);
+    const before = asked.length;
+    await chooseReal(page, ready[0]);
+    await expect.poll(() => page.evaluate((slug) => placesMap3d.map.state.streets.find((town) => town.slug === slug).there, ready[0])).toBeGreaterThan(0.99);
+    expect(asked.length).toBe(before);
+  });
+
+  test("nothing is made ahead on a slow connection", async ({ page }) => {
+    const asked = townsAsked(page);
+    await page.addInitScript(slowConnection);
+    await openReal(page, "/places/");
+    // Well past the time that the forest has to rest before anything is made.
+    await page.waitForTimeout(5000);
+    expect(asked).toEqual([]);
+    expect(await streets(page)).toEqual([]);
+  });
 });

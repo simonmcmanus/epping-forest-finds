@@ -1283,6 +1283,7 @@ function placesMapHost() {
     mapCanvas: els.canvas,
     assetBase: PLACES_MAP_PICTURES,
     ahead: placesMapTake,
+    spare: (name) => placesMapSpare(PLACES_MAP_PICTURES + name),
     // The reader looks at a still picture: the map is made without a pause.
     waiting: () => placesMapStanding() && document.visibilityState === "visible",
     insets: () => placesMap3d.insets,
@@ -1450,6 +1451,15 @@ function placesMapSignalGood() {
   let largest = null;
   for (const entry of performance.getEntriesByType("resource")) if (entry.transferSize > 50000 && entry.responseStart && !(largest && largest.transferSize >= entry.transferSize)) largest = entry;
   return Boolean(largest) && largest.transferSize / Math.max(1, largest.responseEnd - largest.responseStart) >= 400;
+}
+// Whether the engine may make a town ready before the reader asks for it: its file is up to 330 KB and its picture some MB of memory. Not where
+// data is being saved, on a slow connection or on a small device. Where the browser does not say how good the connection is, only if this visit
+// has shown it to be good, or the file is on the device already.
+async function placesMapSpare(url) {
+  const { connection, deviceMemory } = navigator;
+  if ((connection && (connection.saveData || (connection.effectiveType && connection.effectiveType !== "4g"))) || deviceMemory < 4) return false;
+  if (connection || placesMapSignalGood()) return true;
+  try { return Boolean(await caches.match(new URL(url, document.baseURI).href)); } catch { return false; }
 }
 async function placesMapFetchAhead() {
   const s = placesMap3d;
