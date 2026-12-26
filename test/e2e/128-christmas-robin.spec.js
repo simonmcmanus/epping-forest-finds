@@ -2,7 +2,7 @@
 // The Christmas robin: between 24 December and 5 January a robin lands on the Nearby panel while snow falls once.
 // The app leaves it out under browser automation (the rest of the suite runs on real dates), so these specs opt in.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { mockCowApi, settleMapIconsAndDraw, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
 
 const IN_SEASON = new Date("2026-12-28T12:00:00Z");
 const OUT_OF_SEASON = new Date("2027-01-06T12:00:00Z");
@@ -91,7 +91,8 @@ const holdPerformances = (page) => page.evaluate(() => {
   }, true);
 });
 const heldPerformance = (page, name) => page.waitForFunction((wanted) => /** @type {any} */ (window).__robinHeld === wanted, name);
-const playPerformance = (page) => page.evaluate(() => window.__robinMoving.forEach((a) => a.play()));
+// Only what is still held is played on: playing an animation the app has dropped would bring it back for good.
+const playPerformance = (page) => page.evaluate(() => window.__robinMoving.filter((a) => a.playState === "paused").forEach((a) => a.play()));
 const birdBox = (page) => page.evaluate(() => document.querySelector(".christmas-robin svg").getBoundingClientRect().toJSON());
 // Where the bird's drawing is at each time of the held performance, and whether a tap on it there would reach the robin.
 const birdAt = (page, times) => page.evaluate((list) => list.map((time) => {
@@ -116,6 +117,14 @@ const moveStarted = (page, pattern, times = 1) => page.waitForFunction(
   ([source, count]) => window.__robinMoves.filter((name) => new RegExp(source).test(name)).length >= count,
   [pattern, times],
 );
+
+// Holds the sheet's slide at its start when the window next changes size.
+const holdSheetSlide = (page) => page.evaluate(() => {
+  window.addEventListener("resize", () => {
+    window.__sheetSlide = document.getElementById("inspector").getAnimations();
+    window.__sheetSlide.forEach((a) => a.pause());
+  }, { once: true });
+});
 
 // Beside the side panel (the desktop layout), not on the bottom sheet.
 const sideLayout = (page) => page.viewportSize().width > 760;
@@ -527,12 +536,87 @@ test.describe("with motion", () => {
     await page.click("#nearbyToggle");
     await heldPerformance(page, "christmas-robin-return");
 
+    // The panel turns into the bottom sheet at the side panel's height and slides down from there, near the top of the
+    // screen. It is held at the start of that slide, so the robin certainly looks while there is no room above it.
+    await recordMoves(page);
+    await holdSheetSlide(page);
     await page.setViewportSize({ width: 390, height });
+    await page.waitForFunction(() => window.__sheetSlide?.length);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // Still swooping in: he has not taken off again.
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name === "christmas-robin-leave"))).toEqual([]);
+    await expect(robin(page)).toBeVisible();
+    await page.evaluate(() => window.__sheetSlide.forEach((a) => a.play()));
     await playPerformance(page);
     await expectAtRest(page);
     await expectPerched(page);
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name === "christmas-robin-leave"))).toEqual([]);
     await page.setViewportSize({ width, height });
     await expectAtRest(page);
+    await expectPerched(page);
+  });
+
+  test("a window narrowed to the bottom sheet leaves a resting robin out until the sheet is down", { tag: "@desktop" }, async ({ page }) => {
+    test.skip(!sideLayout(page), "starts beside the side panel");
+    await openSettled(page);
+    const { height } = page.viewportSize();
+    await recordMoves(page);
+    await holdSheetSlide(page);
+    await page.setViewportSize({ width: 390, height });
+    await page.waitForFunction(() => window.__sheetSlide?.length);
+    // Part way down, with room above the sheet, and something across the screen where he is passing.
+    await page.evaluate(async () => {
+      const panel = document.getElementById("inspector");
+      const bird = document.querySelector(".christmas-robin");
+      for (let time = 0; panel.offsetTop < bird.offsetHeight + 8; time += 5) window.__sheetSlide.forEach((a) => { a.currentTime = time; });
+      const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await frames();
+      const box = bird.getBoundingClientRect();
+      const button = document.createElement("button");
+      button.id = "inTheWay";
+      button.setAttribute("aria-label", "In the way");
+      Object.assign(button.style, { position: "fixed", left: "0", top: `${box.top}px`, width: "100vw", height: `${box.height}px`, zIndex: "50" });
+      document.body.append(button);
+      await frames();
+    });
+    // Nor does a title visit that falls due start from a sheet still on its way.
+    await page.clock.fastForward(9_000);
+    await expect(visiting(page)).toHaveCount(0);
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name.startsWith("christmas-robin")))).toEqual([]);
+    await expect(robin(page)).toBeVisible();
+    await page.evaluate(() => {
+      document.getElementById("inTheWay").remove();
+      window.__sheetSlide.forEach((a) => a.play());
+    });
+    await expectAtRest(page);
+    await expectPerched(page);
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name === "christmas-robin-leave"))).toEqual([]);
+  });
+
+  test("a window narrowed to the bottom sheet does not bring out a hidden robin above the screen", { tag: "@desktop" }, async ({ page }) => {
+    test.skip(!sideLayout(page), "starts beside the side panel");
+    await openSettled(page);
+    const { height } = page.viewportSize();
+    await page.evaluate(() => {
+      const box = document.querySelector(".christmas-robin").getBoundingClientRect();
+      const button = document.createElement("button");
+      button.id = "inTheWay";
+      button.setAttribute("aria-label", "In the way");
+      Object.assign(button.style, { position: "fixed", left: "0", top: `${box.top}px`, width: "100vw", height: `${box.height}px`, zIndex: "50" });
+      document.body.append(button);
+    });
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+    await expectAtRest(page);
+    await recordMoves(page);
+    await holdSheetSlide(page);
+    // What was in his way goes as the window narrows, so only the sheet's height keeps him in.
+    await page.evaluate(() => window.addEventListener("resize", () => document.getElementById("inTheWay").remove(), { once: true }));
+    await page.setViewportSize({ width: 390, height });
+    await page.waitForFunction(() => window.__sheetSlide?.length);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name.startsWith("christmas-robin")))).toEqual([]);
+    await page.evaluate(() => window.__sheetSlide.forEach((a) => a.play()));
     await expectPerched(page);
   });
 
@@ -783,10 +867,18 @@ test.describe("Places with its panel down to one line", () => {
   test.skip(({ isMobile }) => !isMobile, "only a phone's Places has the line; a desktop's panel is always open");
 
   // The map itself never arrives, unless a test wants the real one: the line and the robin do not wait for it.
-  async function openPlaces(page, { map = false, ...options } = {}) {
-    await page.addInitScript(() => { window.__placesMap3dForce = true; });
-    if (!map) await page.route(/\/js\/places-map-3d\.js/, () => {});
-    await open(page, { path: "/places/", ...options });
+  // Its script is asked for while the page is read, so a page without it never finishes loading: `load` is not waited for.
+  async function openPlaces(page, { map = false, lost = false, date = IN_SEASON, timers = false } = {}) {
+    if (timers) await page.clock.install({ time: date });
+    else await page.clock.setFixedTime(date);
+    await page.addInitScript(() => { window.__ffChristmasRobinOn = true; window.__placesMap3dForce = true; });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    if (!map) await page.route(/\/js\/places-map-3d\.js/, (route) => { if (lost) route.abort(); });
+    await page.goto("/places/", { waitUntil: map ? "load" : "domcontentloaded" });
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
+    // The first-visit cards float over the map; these are about the line and the robin.
+    await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
     await expect(page.getByRole("button", { name: "Show the list of places" })).toBeVisible();
   }
   const settledLine = async (page) => { await waitForUiToSettle(page); await expectPerched(page); };
@@ -884,7 +976,8 @@ test.describe("Places with its panel down to one line", () => {
     test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
     test("he flies in to the line, and later pecks its title", async ({ page }) => {
-      await openPlaces(page, { timers: true });
+      // The map is given up on here: while it is only late, the words that say so come up where he perches, and he makes way.
+      await openPlaces(page, { lost: true, timers: true });
       await expect.poll(() => page.evaluate(() => sessionStorage.getItem("ff-christmas-robin-seen"))).toBe("1");
       await expect(robin(page)).not.toHaveClass(/is-arriving/, { timeout: 15_000 });
       await settledLine(page);
@@ -897,6 +990,10 @@ test.describe("Places with its panel down to one line", () => {
 
   test("snapshot: Places down to one line with the Christmas robin", async ({ page }) => {
     await openPlaces(page);
+    await expect.poll(() => page.locator(".places-map-still img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing the forest");
+    // The loading strip along the top comes and goes with data that the picture does not wait for.
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
     await settledLine(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("places-line-christmas-robin.png", { fullPage: false });

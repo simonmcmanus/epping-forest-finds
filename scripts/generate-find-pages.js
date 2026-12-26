@@ -99,7 +99,8 @@ const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section panel-h
 // page measures the title as soon as the header is parsed, so before it is painted, by the app's own function (js/towns.js fitCrumbPill), and
 // again once the fonts are there: a short title has the pill beside it from the start, and nothing moves when the app takes over. It watches
 // from the head, behind the stylesheets: a script in the panel itself would have the browser paint the header without what is under it.
-const CRUMB_FIT_SCRIPT = `<script>{const fit=()=>(${fitCrumbPill})(document.querySelector(".panel-header")),parsed=new MutationObserver(()=>{if(!document.getElementById("inspectorBody"))return;parsed.disconnect();fit();if(document.fonts)document.fonts.ready.then(fit)});parsed.observe(document.documentElement,{childList:true,subtree:true})}</script>`;
+// Until then the pill is not shown (html.crumb-unmeasured, css/inspector.css): the browser may paint before the title has been read.
+const CRUMB_FIT_SCRIPT = `<script>{const root=document.documentElement;root.classList.add("crumb-unmeasured");const fit=()=>(${fitCrumbPill})(document.querySelector(".panel-header")),parsed=new MutationObserver(()=>{if(!document.getElementById("inspectorBody"))return;parsed.disconnect();root.classList.remove("crumb-unmeasured");fit();if(document.fonts)document.fonts.ready.then(fit)});parsed.observe(document.documentElement,{childList:true,subtree:true})}</script>`;
 function withCrumb(html, crumb) {
   const header = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${APP_INSPECTOR_TITLE_SECTION.replace(">", ` data-crumb="stacked">`)}${crumb}`, "inspector title section");
   return replaceOnce(header, "</head>", `  ${CRUMB_FIT_SCRIPT}\n</head>`, "</head>");

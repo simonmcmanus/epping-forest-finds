@@ -1170,6 +1170,14 @@ function staticNearbyIndexFiltersAreDefault() {
 // A town hub or walks page (data-server-rendered-town) keeps its content until the town sheet can render for real: the towns,
 // the places and the walks have each arrived or failed. A real location fix does not end it by itself.
 let _serverRenderedTownPage = null;
+let _serverTownAbout = null;
+
+// A served town page's About stays as it was served until the app has every count of it: fewer would show in between.
+function servedTownAboutStands() {
+  if (!_serverTownAbout?.isConnected || state.townSlug !== _serverRenderedTownPage || typeof loadStepStatus === "undefined") return false;
+  if (townPlacesPending() || loadStepStatus.get("trees") === "loading") return true;
+  return TOWN_TREE_SLUGS.includes(state.townSlug) && townTreeIndexStatus() === "loading";
+}
 // The generated page's walk cards (see boot in js/app.js): they stand in for the walks panel until walks.json arrives.
 let _serverWalkCardsHtml = "";
 function townSheetReadyToRender() {
@@ -1183,6 +1191,8 @@ let _serverRenderedTownsIndex = false;
 function serverRenderedNearbyListStillValid() {
   // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
   if (state.townChoosing || state.walksPage) return false;
+  // A group opened on the map lists its own places.
+  if (state.clusterExpanded) return false;
   // /places/'s towns list holds until the towns map opens (openTownPicker sets townChoosing, above) or a town is chosen
   // from it (chooseTown renders before the address moves on, so the address alone still says /places/).
   if (_serverRenderedTownsIndex) return onTownsPage() && !state.townSlug;
@@ -1695,6 +1705,8 @@ function selectOverview(animate = false) {
   // The town About tab and the forest panel have no list: the same markup again keeps its nodes, so their pictures are not re-created
   // (and re-decoded) on every GPS fix.
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list, .town-about, [data-forest-panel], .nearby-walks")) return;
+
+  if (townAboutOpen && !animate && servedTownAboutStands()) return;
 
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;
@@ -3393,10 +3405,13 @@ function walkChipPendingHtml() {
 }
 
 // The route is asked for before the paths and roads (or the graph built from them) are in: any figure would be the
-// crow-flies line dressed as a walk. Say what is happening until the graph is ready (ensureRoutingGraph, js/loader.js).
+// crow-flies line dressed as a walk. Say what is happening until the graph is ready (ensureRoutingGraph, js/loader.js),
+// and, where no route is found, until the graph has both of them: "No walking route" is not yet known.
 const WALK_ROUTE_PENDING_TEXT = "Working out the walking route\u2026";
 function walkRoutePendingNow(target) {
-  return Boolean(target && target.point && !state.routingGraphReady && canGuideToPlaces() && hasRealLocation());
+  if (!target || !target.point || !canGuideToPlaces() || !hasRealLocation()) return false;
+  if (!state.routingGraphReady) return true;
+  return Boolean(state.routingGraph) && routingGraphIncomplete() && selectedRouteIsFallback(target);
 }
 function walkRoutePendingHtml() {
   return `<span class="walk-chip walk-chip--pending walk-chip--route-pending" role="status"><span class="walk-chip-spinner" aria-hidden="true"></span><span class="walk-chip-values">${escapeHtml(WALK_ROUTE_PENDING_TEXT)}</span></span>`;

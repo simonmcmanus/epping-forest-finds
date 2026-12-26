@@ -442,3 +442,78 @@ test("the turf of a town is whole up to its outline, so nothing of the earth und
     assert.ok(Math.abs(turf - whole) < 0.1, `${slug}: ${turf.toFixed(2)} of ${whole.toFixed(2)} square units have turf`);
   }
 });
+
+test("a town whose file could not be had is not asked for again for ten seconds, or until the browser is back online", async () => {
+  const { details } = await import("../places-map/src/detail.js");
+  const [fetched, now, clock] = [global.fetch, performance.now, { at: 1000 }];
+  let asked = 0;
+  global.fetch = async () => { asked += 1; throw new TypeError("no signal"); };
+  performance.now = () => clock.at;
+  try {
+    const towns = details({ art: { texture: () => ({}) }, groups: [], routes: [], base: "", night: { value: 0 }, dusk: { value: 0 }, turn: { along: async () => {} }, changed: () => {} });
+    const town = { slug: "loughton" };
+    for (let i = 0; i < 20; i += 1) { assert.equal(await towns.load(town), null); clock.at += 100; }
+    assert.equal(asked, 1);
+    clock.at += 9000;
+    await towns.load(town);
+    assert.equal(asked, 2);
+    towns.again();
+    await towns.load(town);
+    assert.equal(asked, 3);
+  } finally {
+    global.fetch = fetched;
+    performance.now = now;
+  }
+});
+
+test("a painted building that is out of the view is not drawn, and one in it is", async () => {
+  const T = await import("three");
+  const { inView } = await import("../places-map/src/cutouts.js");
+  const camera = new T.PerspectiveCamera(30, 1, 1, 1000);
+  camera.position.set(0, 100, 100);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const view = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const drawn = (x) => {
+    const building = new T.Mesh(new T.PlaneGeometry(1, 1));
+    building.frustumCulled = false;
+    inView(building, x, 2, 0, 5);
+    return !building.frustumCulled || view.intersectsObject(building);
+  };
+  assert.equal(drawn(0), true);
+  assert.equal(drawn(400), false);
+});
+
+test("while the camera moves the streets are asked for at most every tenth of a second", async () => {
+  const { atMost } = await import("../places-map/src/util.js");
+  const asks = atMost(100);
+  // Sixty frames a second, for one second.
+  assert.equal(Array.from({ length: 60 }, (_, i) => i * (1000 / 60)).filter(asks).length, 10);
+});
+
+test("making one town's rivers again leaves the rest of each river where it was", () => {
+  const { remade } = require("../scripts/build-places-land.js");
+  const line = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => [from + i, 0]);
+  // The river runs from 0 to 30 units east; the town that is made again, and the box that is asked for, reach no further than 10.
+  const old = [{ n: "River Roding", w: 0.09, p: line(0, 30) }];
+  const fresh = [{ n: "River Roding", w: 0.09, p: line(0, 12) }];
+  const rivers = remade(old, fresh, [[-1, -1, 10, 1]]);
+  const covered = new Set(rivers.flatMap(({ p }) => p.map(([x]) => x)));
+  assert.deepEqual(line(0, 30).filter(([x]) => !covered.has(x)), []);
+  // And nothing is drawn twice over what was asked for again.
+  assert.equal(rivers.filter(({ p }) => p.some(([x]) => x < 10)).length, 1);
+});
+
+test("a part of an answer from OpenStreetMap, sent when its query ran out of time, is not taken for all of it", async () => {
+  const { ask } = require("../scripts/build-places-towns.js");
+  const [fetched, later] = [global.fetch, global.setTimeout];
+  const answers = [{ elements: [1], remark: "runtime error: Query timed out in \"query\" at line 1" }, { elements: [1, 2] }];
+  global.fetch = async () => ({ ok: true, json: async () => answers.shift() || { elements: [], remark: "runtime error: out of memory" } });
+  global.setTimeout = (done) => done();
+  try {
+    assert.deepEqual(await ask("way;out;"), [1, 2]);
+    await assert.rejects(ask("way;out;"), /in full: runtime error: out of memory/);
+  } finally {
+    [global.fetch, global.setTimeout] = [fetched, later];
+  }
+});

@@ -95,7 +95,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   }
   const rect = { left: 0, top: 0, width: 400, height: 800 };
   const animations = [];
-  const stage = Object.assign(element(animations), { dataset: {}, marked: new Set(), clientWidth: 400, getBoundingClientRect: () => rect });
+  const stage = Object.assign(element(animations), { dataset: { mode: "hidden" }, marked: new Set(), clientWidth: 400, getBoundingClientRect: () => rect });
   stage.toggleAttribute = (name, on) => { stage.marked[on ? "add" : "delete"](name); };
   const frames = [];
   const scroller = { scrollTop: 0, addEventListener: (type, run) => listeners.push([type, run]) };
@@ -192,6 +192,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     mapMarkersToPaint: () => (vm.runInContext("placesMapBare()", context) ? [] : vm.runInContext("placesMapPins", context)(context.markers)),
     cloneMarkersForReuse: (markers) => markers.map((marker) => ({ ...marker, screenPt: { x: 0, y: 0 } })),
     motionToken: (name, fallback) => fallback,
+    queueMicrotask,
+    updateTownUserArrow: () => {},
+    forgetCrowd: () => {},
     hasRealSelection: () => Boolean(context.state.selected),
     drawOverlay: () => calls.push(["overlay"]),
     under: {},
@@ -375,7 +378,11 @@ test("an opening whose forest cannot be finished gives way to the 2D map", async
   await app.land();
   assert.equal(app.stage.dataset.mode, "hidden");
   assert.equal(app.run("placesMapCovering()"), false);
-  assert.equal(app.calls.some(([name]) => name === "destroy"), true);
+  // Only that screen is lost: the map is kept, and a town still comes up in 3D.
+  assert.equal(app.calls.some(([name]) => name === "destroy"), false);
+  await app.show("/places/loughton/");
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "town");
 });
 
 test("with reduced motion the forest has no opening, and its still picture has every town standing", async () => {
@@ -720,9 +727,9 @@ test("a tree opened from a raised town keeps it, with its own pin, whether it is
   }
 });
 
-test("a place or a tree opened from the 2D map stays on it, and so does a cow opened from a raised town", async () => {
+test("a place, a tree or a cow opened from the 2D map stays on it", async () => {
   const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
-  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/walks/", "landmark", null], ["/nearby", "tree", null], ["/places/loughton/walks/", "tree", null], ["/places/loughton/", "cow", "drop"]]) {
+  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/walks/", "landmark", null], ["/nearby", "tree", null], ["/places/loughton/walks/", "tree", null], ["/places/loughton/walks/", "cow", null]]) {
     const app = harness();
     await app.show(from);
     await app.land();
@@ -733,6 +740,19 @@ test("a place or a tree opened from the 2D map stays on it, and so does a cow op
     assert.equal(app.calls.some(([name]) => name === "visit"), false);
     if (last) assert.equal(app.calls.filter(([name]) => name === "hide" || name === "drop").at(-1)[0], last);
   }
+});
+
+test("a cow opened from a raised town keeps it, and the camera goes to the one with her serial number", async () => {
+  const app = harness();
+  await app.show("/places/loughton/");
+  await app.land();
+  app.context.cowKey = (cow) => `cow:${cow.serialNo}`;
+  app.run(`SELECTION_ROUTES.push({ type: "cow", toKey: (item) => cowKey(item) })`);
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "cow", item: { serialNo: "7", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  await app.settle();
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:cow:cow:7");
+  assert.equal(app.calls.filter(([name]) => name === "visit").at(-1)[1].cow, "7");
 });
 
 test("the pin of a place off the town's land stays over the town until that has fallen into the 2D map", async () => {
@@ -1290,9 +1310,80 @@ test("a script that does not arrive is asked for once, and once more when the si
   await app.show("/places/");
   assert.equal(asked, 1);
   assert.equal(app.stage.dataset.mode, "hidden");
+  // Nothing stands in for a map that is not coming.
+  assert.equal(app.stage.children.length, 0);
   app.uses("online");
   await app.settle();
   assert.equal(asked, 2);
+});
+
+// A page whose requests for the engine's script are held for the test to answer, on a clock that the test moves.
+function noEngine() {
+  const app = harness();
+  const engine = app.context.PlacesMap3d;
+  app.context.PlacesMap3d = undefined;
+  const asked = [];
+  let now = 1000;
+  app.context.performance = { now: () => now, getEntriesByType: () => [] };
+  app.context.document.head.appendChild = (el) => {
+    if (el.rel === "preload") return;
+    asked.push(el);
+    el.parent = { children: [el] };
+  };
+  const answer = async (how) => {
+    if (how === "engine") app.context.PlacesMap3d = engine;
+    asked.at(-1)[how === "nothing" ? "onerror" : "onload"]();
+    await app.settle();
+  };
+  // Neither a still picture nor the pill: the 2D map alone.
+  const flat = () => assert.deepEqual([app.stage.children.length, app.stage.dataset.mode], [0, "hidden"]);
+  // Long enough for what is going to be gone.
+  const gone = async () => { await app.wait(); await app.settle(); await app.land(); };
+  return { app, asked, answer, flat, gone, later: (ms) => { now += ms; } };
+}
+
+for (const [why, how] of [["did not arrive", "nothing"], ["was a sign-in page", "page"]]) {
+  test(`where the 3D map's script ${why}, every screen is the 2D map at once, and it is asked for again no sooner than 30 seconds later`, async () => {
+    const { app, asked, answer, flat, gone, later } = noEngine();
+    await app.show("/places/");
+    assert.equal(app.stage.dataset.mode, "still");
+    await answer(how);
+    await gone();
+    flat();
+    later(29000);
+    for (const url of ["/places/loughton/", "/places/", "/nearby", "/places/epping/"]) {
+      await app.show(url);
+      await gone();
+      flat();
+    }
+    assert.equal(asked.length, 1);
+    later(2000);
+    await app.show("/places/");
+    assert.equal(asked.length, 2);
+    flat();
+    await answer("engine");
+    await app.show("/places/loughton/");
+    assert.equal(app.moved().at(-1)[0], "enter");
+  });
+}
+
+test("a script of the 3D map that is too slow leaves every screen on the 2D map until it comes, and is used from the next screen on", async () => {
+  const { app, asked, answer, flat, gone, later } = noEngine();
+  await app.show("/places/");
+  await gone();
+  flat();
+  later(60000);
+  for (const url of ["/places/loughton/", "/places/"]) {
+    await app.show(url);
+    await gone();
+    flat();
+  }
+  // The request is still on its way: it is not made a second time.
+  assert.equal(asked.length, 1);
+  await answer("engine");
+  flat();
+  await app.show("/places/loughton/");
+  assert.equal(app.moved().at(-1)[0], "enter");
 });
 
 test("once what Places begins on has been fetched ahead, the app is not woken for it again", async () => {

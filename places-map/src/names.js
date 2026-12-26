@@ -17,7 +17,6 @@ const LIGHT = {
   halo: 'rgba(255,255,255,.95)',
   line: '#24402a',
   shadow: 'rgba(25,40,25,.28)',
-  far: '#4b5f66',
 };
 /* the app's own dark label colours (MP in js/renderer.js) */
 const DARK = {
@@ -29,20 +28,17 @@ const DARK = {
   halo: 'rgba(9,12,16,.85)',
   line: '#f7efd2',
   shadow: 'rgba(0,0,0,.5)',
-  far: '#dfe5e8',
 };
 
 /* how many more orders to try where every name has to have a place */
 const ORDERS = 8;
 /* what it costs to leave one out */
 const OUT = 1e7;
-/* what it counts for to leave out the words at the end of a line: more than any pointer that goes a long way round, less than two that cross */
-const NO_WORDS = 2500;
 
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
 
-export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed, few, called = () => 1 }) {
+export function names({ g, W, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed, few, called = () => 1 }) {
   const hit = (a, b, p = 3) => a[0] < b[0] + b[2] + p && a[0] + a[2] + p > b[0] && a[1] < b[1] + b[3] + p && a[1] + a[3] + p > b[1];
   const spot = (t, c) => {
     const p = t.station ? t.station.p : t.c;
@@ -83,27 +79,6 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
   };
   const tip = (b, at, t) => (t.station ? hub(b, at) : rim(b, at));
 
-  /* the words that say where the lines go, beside the land where they leave it. `aside`: how far each has made way for the names and their
-     pointers, null for one that has no place there */
-  function signs(c, moved = true) {
-    const { w } = size();
-    const area = free();
-    const fs = phone() ? 10.5 : 13;
-    g.font = font(fs, 700);
-    const n = 'To London';
-    const tw = g.measureText(n).width;
-    return ends
-      .filter((e) => e.sign)
-      .flatMap((e) => {
-        const p = pr(e.sign.x, e.sign.z0, e.sign.y, c);
-        if (p[0] < area.x - 20 || p[0] > area.x + area.w + 20 || (moved && e.aside === null)) return [];
-        const [over, down] = (moved && e.aside) || [0, 0];
-        const x = clamp(p[0] - tw / 2 + over, area.x + 4, Math.min(w, area.x + area.w) - tw - 4);
-        const y = p[1] + fs * 0.75 + down;
-        return { e, n, fs, x, y, box: [x - 6, y - 12, tw + 12, 24] };
-      });
-  }
-
   /* ---------- choosing a place for every name ---------- */
   /* what is drawn for each town: `base` is the spot on the ground its middle keeps to, and `next` one it is to go to */
   const tags = W.towns.map((t) => ({ t, base: null, next: null, left: true, w: 0, h: 0, fs: 0, lines: [], shown: 0, big: 1, hot: 0, top: 0, x: 0, y: 0, at: [0, 0], near: 0, on: false }));
@@ -142,7 +117,6 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     laid = key;
     from = to.dist;
     const list = known.get(key);
-    for (const e of ends) e.aside = list.aside.get(e);
     for (const q of tags) {
       const it = list.find((i) => i.t === q.t);
       q.left = !it.box;
@@ -213,9 +187,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     };
 
     const fs = phone() ? 12 : area.w < 560 ? 13 : 15;
-    const said = signs(probe, false);
-    const perched = bird ? [[bird.x, bird.y, bird.w, bird.h]] : [];
-    const fixed = [...said.map((t) => t.box), ...perched];
+    const fixed = bird ? [[bird.x, bird.y, bird.w, bird.h]] : [];
     const all = W.towns.map((t) => {
       g.font = font(fs);
       const lines = narrow && t.name.length > 11 ? t.name.split(' ') : [t.name];
@@ -234,47 +206,13 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       return n * (every ? 45 : 14);
     };
 
-    /* The words at the ends of the lines have a few places to choose from off the land: where they belong, or as near to it as is clear, to either
-       side or lower */
-    const wordsCould = said.map(({ box: [x, y, w, h] }) => {
-      const most = covered([x, y, w, h]);
-      const list = [];
-      for (let over = -Math.floor(w / 4) * 4; over <= w; over += 4)
-        for (let down = 0; down <= 24; down += 4) {
-          const b = [x + over, y + down, w, h];
-          if (b[0] >= area.x && b[0] + w <= area.x + area.w && b[1] + h <= area.y + area.h && covered(b) <= most) list.push({ aside: [over, down], box: b, cost: Math.abs(over) + down * 1.5 });
-        }
-      return list.sort((a, b) => a.cost - b.cost);
-    });
-    /* the cheapest of them clear of these names, of their pointers and of each other, and left out where none is. Null when they come to `most` or more */
-    const wordsWith = (done, most) => {
-      const clear = (c) => {
-        if (c.by !== done) Object.assign(c, { by: done, clear: !perched.some((o) => hit(c.box, o, 4)) && !done.some((o) => hit(c.box, o.box, 4) || cuts(o.e, o.at, c.box)) });
-        return c.clear;
-      };
-      let pick = null;
-      const order = wordsCould.map((_, i) => i);
-      for (const list of [order, [...order].reverse()]) {
-        const places = [];
-        let cost = 0;
-        for (const i of list) {
-          places[i] = wordsCould[i].find((c) => cost + c.cost >= most || (clear(c) && !places.some((o) => o && hit(c.box, o.box, 0))));
-          cost += places[i] ? places[i].cost : NO_WORDS;
-        }
-        if (cost < (pick ? pick.cost : most)) pick = { places, cost };
-        if (!cost) break;
-      }
-      return pick;
-    };
-
-    /* a pointer goes round the buildings, and round the words at the ends of the lines when it can: they make way for it as little as they have to */
-    const overWords = 200;
+    /* a pointer goes round the buildings, and round the marker for You when it can */
     const stand = W.marks.map((m) => {
       const a = pr(m.q[0], 0, m.q[1], probe);
       const high = a[1] - pr(m.q[0], m.H, m.q[1], probe)[1];
       return [a[0] - high * 0.3, a[1] - high * 0.9, high * 0.6, high * 0.9];
     });
-    const past = (e, a) => (every ? 60 * stand.filter((b) => through(e, a, b)).length + overWords * fixed.filter((b) => through(e, a, b)).length : 0);
+    const past = (e, a) => (every ? 60 * stand.filter((b) => through(e, a, b)).length + 200 * fixed.filter((b) => through(e, a, b)).length : 0);
 
     /* Place the names in several orders, each as near its town as it can get, and keep the best set. Where all of them
        stay, a long pointer over the land counts for more, and there are more orders to choose from */
@@ -353,9 +291,8 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     let best = null;
     const keep = (done) => {
       const total = worth(done);
-      const words = wordsWith(done, best ? best.total - 0.01 - total : Infinity);
-      if (!words) return false;
-      best = { total: total + words.cost, done, words };
+      if (best && total >= best.total - 0.01) return false;
+      best = { total, done };
       return true;
     };
     for (const order of orders) {
@@ -367,12 +304,12 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const rest = best.done.filter((o) => !few.some((i) => i.t === o.t));
       return keep(lay([...few, ...all.filter((o) => !few.includes(o) && !rest.some((r) => r.t === o.t))], rest));
     };
-    /* one of them, or the words at the end of a line, is held in this place while those in its way look for others */
+    /* one of them is held in this place while those in its way look for others */
     const hold = (held) => {
       const clear = (o) => !hit(held.box, o.box, 6) && !cuts(o.e, o.at, held.box) && !cuts(held.e, held.at, o.box) && !crosses(held.e, held.at, o.e, o.at);
       const rest = best.done.filter((o) => o.t !== held.t && clear(o));
       const few = all.filter((o) => o.t !== held.t && !rest.some((r) => r.t === o.t));
-      const sets = [few, [...few].reverse()].map((list) => lay(list, [held, ...rest]).filter((o) => o.t));
+      const sets = [few, [...few].reverse()].map((list) => lay(list, [held, ...rest]));
       return sets.filter(keep).length > 0;
     };
     const crossed = (a, b) => {
@@ -410,27 +347,15 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
             for (const few of [[a, b, c], [a, c, b], [c, a, b]]) if (again(...few)) better = true;
             yield;
           }
-      /* Where the words at the end of a line had to go far, or had no place, each nearer one is held for them while the names in its way look
-         for others */
-      for (const [i, could] of wordsCould.entries())
-        for (const { aside: [over, down], box: b, cost } of could) {
-          if (cost >= (best.words.places[i]?.cost ?? NO_WORDS)) break;
-          if (over % 12 || down % 12) continue;
-          const mid = [b[0] + b[2] / 2, b[1] + b[3] / 2];
-          if (hold({ box: b, e: mid, at: mid })) better = true;
-          yield;
-        }
     }
-    /* with a mouse there is no more than one name at a time: they need not go for that */
-    const aside = new Map(said.map(({ e }, i) => [e, best.words.places[i]?.aside || (every ? null : [0, 0])]));
     /* the spot on the ground under the middle of each. One with no clean place gets one just over its town, for when that is
        seen from nearer */
     aim(probe, to);
-    return Object.assign(all.map((it) => {
+    return all.map((it) => {
       const { box } = best.done.find((o) => o.t === it.t) || {};
       const [x, y] = box ? [box[0] + it.w / 2, box[1] + it.h / 2] : [it.at[0], it.at[1] - 34];
       return { t: it.t, fs: it.fs, lines: it.lines, w: it.w, h: it.h, box, base: ground(x, y, probe) };
-    }), { aside });
+    });
   }
 
   /* ---------- where they are now ---------- */
@@ -516,12 +441,15 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     g.fillRect(x - bw / 2, y - bh / 2, bw, bh);
   }
   /* a station's dot on the track, shown while its town is pointed at, and never through a passing train */
+  const own = new Set(W.towns.map((t) => t.station));
+  const wanted = (s) => !!s.town && pointed() === s.town.slug && !(!calm() && !own.has(s) && trainNear(s.p, 3));
+  /* true while it is coming or going */
   function dot(s) {
-    const on = s.town && pointed() === s.town.slug;
-    const big = W.towns.some((t) => t.station === s);
-    const want = on && !(!calm() && !big && trainNear(s.p, 3)) ? 1 : 0;
+    const want = wanted(s) ? 1 : 0;
     s.a = calm() ? want : lerp(s.a ?? 0, want, part(want ? 0.3 : 0.14));
-    if (s.a < 0.02) return on;
+    if (Math.abs(s.a - want) < 0.02) s.a = want;
+    if (!s.a) return false;
+    const big = own.has(s);
     const [x, y] = pr(s.p[0], (s.town ? heightOf(s.town) : 0) + 0.3, s.p[1]);
     const r = (big ? 1.5 : 1) * (phone() ? 2.1 : 2.8);
     g.globalAlpha = s.a;
@@ -533,7 +461,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     g.strokeStyle = s.central ? RED : ORANGE;
     g.stroke();
     g.globalAlpha = 1;
-    return true;
+    return s.a !== want;
   }
   /* With a mouse a name goes as it is: its colours, its size and its pointer stay as they had come (`top`, of what is there of
      it), and all of it fades by this much. One that is pointed at again on its way out comes back the same way */
@@ -617,7 +545,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     if (hot) q.hot = 1;
     else if (always()) q.hot = calm() || q.hot < 0.02 ? 0 : lerp(q.hot, 0, part(0.2));
     if (hot || always()) q.big = calm() ? (hot ? 1.1 : 1) : lerp(q.big, hot ? HOT : 1, part(0.28));
-    if (Math.abs(q.big - 1) < 0.004 && !hot) q.big = 1;
+    if (Math.abs(q.big - (hot ? HOT : 1)) < 0.004) q.big = hot ? HOT : 1;
     const half = (q.w * q.big) / 2 + 4;
     const mx = q.big > 1 ? clamp(q.x + q.w / 2, half, w - half) : q.x + q.w / 2;
     const my = q.y + q.h / 2;
@@ -653,6 +581,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     }
   }
   function flying(now) {
+    if (!leaves.length) return;
     leaves = leaves.filter((l) => now - l.t0 < l.life);
     const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
     const s = Math.max(px * 0.42, phone() ? 3 : 4.5);
@@ -692,7 +621,10 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     const ready = labels > 0 && !moving && framed && arrange(on ? 10 : 3);
     const held = taken();
     const bird = perch();
-    const key = `${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y}`;
+    /* the town that is pointed at, how high it stands by now and whether a train is where its station's dot goes */
+    const town = pointed();
+    const under = town ? `${town},${heightOf(W.towns.find((t) => t.slug === town))},${W.stations.reduce((n, s) => n + wanted(s), 0)}` : '';
+    const key = `${under},${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y}`;
     const waiting = labels > 0 && framed && (!!on || always()) && !moving && !ready;
     if (key === drawn && !lively && !leaves.length) {
       lively = waiting;
@@ -724,7 +656,9 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
       const want = q.on && q.base && !q.next && (always() || on === q.t.slug) && called(q.t) ? 1 : 0;
       q.shown = calm() ? want : lerp(q.shown, want, part(want ? 0.3 : 0.14));
       if (Math.abs(q.shown - want) < 0.01) q.shown = want;
-      if (q.shown !== want || q.next || (want && on === q.t.slug) || (q.shown && (q.big !== 1 || q.hot) && always())) lively ||= !calm() || !!q.next;
+      /* a pointed one has grown to its size; where all of them stay, another has shrunk and turned back */
+      const changing = want && on === q.t.slug ? q.big !== HOT : q.shown && (q.big !== 1 || q.hot) && always();
+      if (q.shown !== want || q.next || changing) lively ||= !calm() || !!q.next;
       if (called(q.t) !== 1) lively = true;
       q.a = q.shown * labels;
       q.top = always() || q.shown <= 0.02 ? q.a : Math.max(q.top, q.a);
@@ -733,16 +667,6 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     }
     for (const q of tags) if (q.shown > 0.02 && called(q.t) > 0.8) pointer(q, P);
     g.globalAlpha = labels;
-    for (const t of signs(cam)) {
-      g.font = font(t.fs, 700);
-      g.textAlign = 'left';
-      g.strokeStyle = P.halo;
-      g.lineWidth = 4;
-      g.lineJoin = 'round';
-      g.strokeText(t.n, t.x, t.y);
-      g.fillStyle = P.far;
-      g.fillText(t.n, t.x, t.y);
-    }
     for (const q of tags) if (q.shown > 0.02) label(q, dpr);
     g.globalAlpha = 1;
     flying(now);
@@ -763,14 +687,11 @@ export function names({ g, W, ends, cam, probe, aim, pr, ground, to, view, off, 
     async prepare(turn) {
       while (!arrange(4)) await turn();
     },
-    /* where the names and their pointers are and which are showing, and the signs at the ends of the lines, for tests */
+    /* where the names and their pointers are and which are showing, for tests */
     get placed() {
       return tags
         .filter((q) => q.base && q.shown)
         .map((q) => ({ slug: q.t.slug, box: [q.x, q.y, q.w, q.h], line: [tip([q.x, q.y, q.w, q.h], q.at, q.t), q.at], size: q.fs, shown: q.shown }));
-    },
-    get signs() {
-      return signs(cam).map((sign) => sign.box);
     },
     townAt: (x, y) => hits.find((i) => inside(x, y, i.box))?.t || null,
     clear: () => {

@@ -1305,7 +1305,7 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--cta);
+  background: var(--tree);
   transform: scaleX(var(--share, 0));
   transform-origin: 0 50%;
   transition: transform var(--motion-screen) var(--ease-out);
@@ -1314,3 +1314,12 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   .places-map-still-picture img { transition: none; }
   .map-wait-pill, .map-wait-bar::before { transition: none; }
 }
+
+/* An arrival from the homepage's forest (js/places-town-still.js): not painted until the town is there, then the panel and its bar slide in. */
+html[data-arrival="wait"] { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-arrival="below"] :is(#inspector, .inspector-actions) { animation: places-arrive-below var(--motion-screen) var(--ease-out) backwards; }
+  html[data-arrival="side"] :is(#inspector, .inspector-actions) { animation: places-arrive-side var(--motion-screen) var(--ease-out) backwards; }
+}
+@keyframes places-arrive-below { from { translate: 0 var(--arrival-distance); } }
+@keyframes places-arrive-side { from { translate: var(--arrival-distance) 0; } }

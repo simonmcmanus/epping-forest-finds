@@ -122,6 +122,23 @@ const LINES = [
   { n: "barking", from: [-0.07206, 51.58034], to: [0.03407, 51.5502], by: /Gospel Oak to Barking/ },
 ];
 
+/* The rivers once those of `boxes` have been asked for again: what was had before stays wherever it is outside them and the new
+   lines of its name do not run, from one point before to one after */
+function remade(old, fresh, boxes) {
+  const asked = ([x, y]) => boxes.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d);
+  const drawn = (n, q) => fresh.some((r) => r.n === n && r.p.some((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.1));
+  const rest = old.flatMap((v) => {
+    const gone = v.p.map((q) => asked(q) || drawn(v.n, q));
+    const runs = [[]];
+    v.p.forEach((q, i) => {
+      if (!gone[i] || gone[i - 1] === false || gone[i + 1] === false) runs.at(-1).push(q);
+      else if (runs.at(-1).length) runs.push([]);
+    });
+    return runs.filter((p) => p.length > 1).map((p) => ({ ...v, p }));
+  });
+  return [...rest, ...fresh];
+}
+
 async function main(only) {
   // the towns' outlines as the map draws them (places-map/src/shapes.js)
   const { borders } = await engine("borders.js");
@@ -174,7 +191,7 @@ async function main(only) {
     (byName.get(name) || byName.set(name, []).get(name)).push(p);
   }
   const rivers = [...byName].flatMap(([n, list]) => joined(list).filter((p) => long(p) > 1.5).map((p) => ({ n, w: WIDTH.find(([is]) => is.test(n))?.[1] || 0.09, p: ring(simpler(p, 0.02)) })));
-  write("rivers.json", [...(read("rivers.json") || []).filter((v) => !v.p.some(beside)), ...rivers]);
+  write("rivers.json", remade(read("rivers.json") || [], rivers, asked.map(({ box: [a, b, c, d] }) => [a - 1, b - 1, c + 1, d + 1])));
 
   // woods that are large enough to be seen from far off, and railways
   const kept = read("woods-and-rails.json");
@@ -199,4 +216,5 @@ async function main(only) {
   console.log(`${lakes.length} lakes and ponds, ${rivers.length} rivers, ${woods.length} woods, ${lines.map((l) => `${l.n} (${l.p.length} points)`).join(", ")}, ${Object.keys(cells).length} squares of trees`);
 }
 
+module.exports = { remade };
 if (require.main === module) main(process.argv.slice(2)).catch((error) => { console.error(error); process.exitCode = 1; });

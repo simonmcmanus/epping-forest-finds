@@ -347,12 +347,17 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await page.route(LINK_URL, (route) => { linked.push(route.request().postDataJSON().deviceId); return route.fulfill(json({ ok: true })); });
     // The server only returns the account's other devices' reports to someone who is signed in.
     await page.route(LIST_URL, (route) => route.fulfill(json({ generatedAt: 1, reports: me.signedIn ? reports : [] })));
+    // Unstubbed, the local server's 401 would ask who is signed in again in the middle of the steps below.
+    await page.route("**/api/community/leaderboard", (route) => route.fulfill(json({ rows: [] })));
     await setup(page, "/community");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     await expect.poll(() => linked.length).toBe(1);
 
     // Same browser, same signed-in account again: the link is remembered, not repeated.
     await page.reload();
+    // The row is drawn from this browser's cache before /api/auth/me answers; the name is only drawn once it has,
+    // so wait for it before changing who the server says is signed in.
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     expect(linked.length).toBe(1);
 

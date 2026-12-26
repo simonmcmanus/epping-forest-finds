@@ -111,10 +111,11 @@ test("every town with a station has its name point to its own, and the trains go
 });
 
 test("a line is gone where all of its width is still on the land, at every edge of the map and of a town raised by itself, and whole a few units before", async () => {
-  const [{ shapes }, { fades, leaving, mapEnds }, { inPoly, distLine }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
+  const [{ shapes }, { fades, leaving }, { inPoly, distLine }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
   const W = shapes();
-  assert.equal(mapEnds(W).length, 5);
-  assert.equal(mapEnds(W).filter(({ sign }) => sign).length, 2);
+  // Two lines that have become one by then leave the map at one place: six ends, at five places.
+  fades(W, null, 0, 0);
+  assert.equal(leaving(W).filter(([p], i, all) => !all.slice(0, i).some(([q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)).length, 5);
   // Each town's lines, and how often they leave its own land: not where one begins, at Epping and at Chingford.
   const away = ([x, y], [[a, b], [c, d]]) => Math.hypot(x - (a + c) / 2, y - (b + d) / 2);
   const cuts = { epping: 1, chingford: 1, "waltham-abbey": 0, "high-beach": 0 };
@@ -144,4 +145,19 @@ test("a line is gone where all of its width is still on the land, at every edge 
       }
     }
   }
+});
+
+test("a place is in the town whose outline goes round it, also right at a corner of that, and in none beside the land", async () => {
+  const [{ shapes }, { inPoly }] = await Promise.all(["shapes.js", "util.js"].map(engine));
+  const W = shapes();
+  const places = W.towns.flatMap(({ poly }) => poly.flatMap(([x, y]) => [[0, 0], [1e-6, 0], [-1e-6, 0], [0, 1e-6], [0, -1e-6], [1, 0.5]].map(([a, b]) => [x + a, y + b])));
+  for (let x = -66; x < 70; x += 1.3) for (let y = -90; y < 95; y += 1.7) places.push([x, y]);
+  let [inside, other] = [0, 0];
+  for (const p of places) {
+    const town = W.towns.find(({ poly }) => inPoly(...p, poly));
+    inside += town ? 1 : 0;
+    other += W.townOf(p) === town ? 0 : 1;
+  }
+  assert.ok(inside > 5000 && inside < places.length - 3000, `${inside} of ${places.length} places are on the land`);
+  assert.equal(other, 0, `${other} of ${places.length} places are in another town`);
 });

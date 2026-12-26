@@ -557,16 +557,22 @@ function pack(d) {
 // ---- asking OpenStreetMap ----
 const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
 async function ask(query) {
+  let last = "";
   for (let round = 0; round < 4; round++) {
     for (const url of SERVERS) {
       try {
         const answer = await fetch(url, { method: "POST", body: new URLSearchParams({ data: query }), headers: { "User-Agent": "places-map-build/1.0" } });
-        if (answer.ok) return (await answer.json()).elements;
+        if (answer.ok) {
+          const { elements, remark } = await answer.json();
+          // What ran out of time or memory is answered with a part of it, and a note that says so.
+          if (!/runtime error/i.test(remark || "")) return elements;
+          last = remark;
+        }
       } catch { /* the next one */ }
       await new Promise((done) => setTimeout(done, 5000));
     }
   }
-  throw new Error("OpenStreetMap did not answer");
+  throw new Error(`OpenStreetMap did not answer${last && ` in full: ${last}`}`);
 }
 const AREA_TAGS = [
   ["natural", { wood: "wood" }],

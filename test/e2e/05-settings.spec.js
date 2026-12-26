@@ -343,7 +343,7 @@ test.describe("Settings screen", () => {
     // use the same "survives/doesn't survive reload" idiom via sessionStorage).
     await page.evaluate(() => { window.__reloadMarker = true; });
     await page.click("#dataUpdateReloadButton");
-    await page.waitForFunction(() => window.__reloadMarker === undefined, { timeout: 20_000 });
+    await page.waitForFunction(() => window.__reloadMarker === undefined, undefined, { timeout: 20_000 });
   });
 
   test("settings screen stays open when the map canvas is tapped", async ({ page }) => {

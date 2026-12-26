@@ -398,7 +398,12 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     // only rewrote the hash could not exercise any of it.
     history,
     fetch: fetchImpl || (async () => { throw new Error("fetch should not run in tests"); }),
-    setTimeout,
+    // The app asks for a failed layer again for as long as it is open: its long waits must not hold the test run open.
+    setTimeout(callback, ms, ...args) {
+      const timer = setTimeout(callback, ms, ...args);
+      if (ms >= 30000) timer.unref();
+      return timer;
+    },
     clearTimeout,
     setInterval,
     clearInterval,
@@ -15955,6 +15960,7 @@ test("selection viewport re-fits to the whole routed line once the routing graph
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     // Only the tail is cached -- the head is always the live user position, so the drawn line
@@ -15992,6 +15998,7 @@ test("selection fit honours assumeInspectorOpen so a route is not framed behind 
   app.state.routingGraph = {};
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point],
@@ -16044,6 +16051,7 @@ test("a route with points ahead and behind stays framed at full tilt instead of 
     app.state.routingGraphReady = true;
     app.state.routingGraphBuilding = false;
     app.state.selectedRouteCache = {
+      graph: app.state.routingGraph,
       target: tree,
       fromLatitude: app.state.userLocation.latitude,
       fromLongitude: app.state.userLocation.longitude,
@@ -16090,6 +16098,7 @@ test("the balanced anchor only overrides the bearing anchor when points lie on b
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point], // nothing behind
@@ -16131,6 +16140,7 @@ test("heading-up navigation frames the whole walking route, not just the destina
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     // Only the tail is cached -- the head is always the live user position, so the drawn line
@@ -16187,6 +16197,7 @@ test("heading-up selection leaves room for the route detour while the graph is b
   app.state.routingGraph = {};
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [app.projectLonLat(0.0515, 51.6513), tree.point],
@@ -16251,6 +16262,7 @@ test("detour slack is dropped once the routing graph resolves, including when th
   app.state.routingGraph = {};
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point],
@@ -16362,6 +16374,7 @@ test("routing-graph re-fit leaves a settled viewport alone when the whole route 
   app.state.routingGraphBuilding = false;
   app.state.selectedRouteCache = {
     target: tree,
+    graph: app.state.routingGraph,
     fromLatitude: app.state.userLocation.latitude,
     fromLongitude: app.state.userLocation.longitude,
     tail: [tree.point],
@@ -16880,6 +16893,7 @@ function selectRouteBehindWalker(app, metresAhead = 4) {
   tail.push(makePoint(app, -0.004, 0).point);
   tail.push(destination.point);
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -16920,6 +16934,7 @@ test("a route with a long way ahead and some behind is not reframed by a hair of
   app.state.trees = [{ id: "ahead-dest", commonName: "Ahead destination", ...destination }];
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -16975,6 +16990,7 @@ test("a route that genuinely loops both ways still gets the balanced anchor", ()
   app.state.trees = [{ id: "loop-dest", commonName: "Loop destination", ...destination }];
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -17003,6 +17019,7 @@ test("a crow-flies fallback line has nothing to balance, so the plain bearing an
   app.state.trees = [{ id: "straight-dest", commonName: "Straight destination", ...destination }];
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   app.state.selectedRouteCache = {
+    graph: app.state.routingGraph,
     target: app.state.trees[0],
     fromLatitude: 0,
     fromLongitude: 0,
@@ -32933,6 +32950,55 @@ test("sign-in status on the web announces the remembered name, or nothing withou
   })()`, 1000);
   assert.equal(announced, "Signed in as Sam|");
 });
+
+// A walker at one end of a bent footpath and a tree at the other, with whatever graph the test sets.
+async function withFootpathWalk(check) {
+  const previousUserLocation = app.state.userLocation;
+  const resetRoute = () => {
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.routingGraphBuilding = false;
+    app.state.routingGraphStale = false;
+    app.state.selectedRouteCache = null;
+  };
+  resetData(app);
+  resetRoute();
+  useMapBounds(app);
+  app.state.userLocation = makePoint(app, 51.6500, 0.0000);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0010) };
+  app.state.trees.push(target);
+  app.state.selected = { type: "tree", item: target };
+  const footpath = [{ highway: "footway", segments: [[app.projectLonLat(0, 51.65), app.projectLonLat(0.0005, 51.6503), app.projectLonLat(0.001, 51.65)]] }];
+  const built = (paths) => app.buildRoutingGraphAsync([], paths, app.unprojectPoint, app.distanceMetres);
+  try {
+    await check({ target, footpath, built });
+  } finally {
+    app.state.userLocation = previousUserLocation;
+    resetRoute();
+    resetData(app);
+  }
+}
+
+test("a walk not found before the paths arrived is found on the new graph without the walker moving", () => withFootpathWalk(async ({ target, footpath, built }) => {
+  app.state.routingGraphReady = true;
+  app.state.routingGraph = await built([]);
+  assert.equal(app.selectedRouteIsFallback(target), true);
+  app.state.routingGraph = await built(footpath);
+  assert.equal(app.selectedRouteIsFallback(target), false);
+}));
+
+test("paths that arrive after the walking graph was built give the walk, the old graph serving meanwhile", () => withFootpathWalk(async ({ target, footpath, built }) => {
+  const old = await built([]);
+  app.state.roads = [];
+  app.state.paths = footpath;
+  app.state.routingGraph = old;
+  app.state.routingGraphReady = true;
+  app.state.routingGraphStale = true;
+  assert.equal(app.selectedRouteIsFallback(target), true, "still the old answer while the new graph is built");
+  assert.equal(app.state.routingGraph, old);
+  for (let i = 0; i < 100 && app.state.routingGraph === old; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(app.selectedRouteIsFallback(target), false);
+}));
 
 runRegisteredTests().catch((error) => {
   console.error(error);

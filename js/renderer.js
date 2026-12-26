@@ -1192,7 +1192,7 @@ function drawRaisedTownPins() {
   } else {
     placesMapAsOpen(() => {
       if (placesMapGuides()) { drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute, { inView: true }); placesMapBehindYou(ctx); }
-      if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
+      if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapPinAt);
     });
   }
   drawLandingPins(ctx);
@@ -3627,7 +3627,8 @@ function selectedRoutePoints(target) {
   if (!state.routingGraphReady || !state.routingGraph) return straightLine;
 
   const cache = state.selectedRouteCache;
-  const isSameTarget = cache && cache.target === target;
+  // An answer holds only for the graph it was searched on.
+  const isSameTarget = cache && cache.target === target && cache.graph === state.routingGraph;
   const buildingsChanged = isSameTarget && cache.buildingsLoaded === false && Boolean(state.buildingsLoaded);
   const movedMetres = isSameTarget && !buildingsChanged
     ? distanceMetres(cache.fromLatitude, cache.fromLongitude, state.userLocation.latitude, state.userLocation.longitude)
@@ -3670,6 +3671,7 @@ function selectedRoutePoints(target) {
   const lostJoin = lastJoin && failures > 0 && failures < SELECTED_ROUTE_LOST_JOIN_SEARCHES ? lastJoin : null;
   state.selectedRouteCache = {
     target,
+    graph: state.routingGraph,
     fromLatitude: state.userLocation.latitude,
     fromLongitude: state.userLocation.longitude,
     tail,
@@ -4289,8 +4291,15 @@ function crowdField(lookup, flat) {
       places.push([longitude, latitude]);
     }
   }
-  return { lookup, items, types, kinds, icons: [], land: flat(places), grids: new Map() };
+  return { lookup, size: crowdSize(lookup), items, types, kinds, icons: [], land: flat(places), grids: new Map() };
 }
+const crowdSize = (lookup) => MARKER_LOOKUP_TYPES.reduce((n, type) => n + ((type !== "path" && lookup && lookup[type] && lookup[type].size) || 0), 0);
+// The same places as the field was made of, in whatever order: every step of the reader's makes the lookup anew.
+function crowdSame(field, lookup) {
+  return crowdSize(lookup) === field.size && field.items.every((item, i) => lookup[field.types[i]].has(item));
+}
+// The map has gone: nothing of it is held on to.
+function forgetCrowd() { _crowd = null; _crowdChange = null; }
 
 // Those places in cells 2^(step / 2) map units wide: { kind, cx, cz, members, specks }. Kept, as each step is come by again and again.
 function* crowdGrid(field, step) {
@@ -4511,6 +4520,7 @@ function crowdMarkers(lookup) {
   const { map } = s;
   const { lens, ahead } = map;
   const now = performance.now();
+  if (_crowd && _crowd.map === map && _crowd.field.lookup !== lookup && crowdSame(_crowd.field, lookup)) _crowd.field.lookup = lookup;
   if (!_crowd || _crowd.map !== map || _crowd.field.lookup !== lookup) {
     _crowd = { map, field: crowdField(lookup, map.flat), set: _crowd && _crowd.map === map ? _crowd.set : null, job: null, at: "", since: now };
   }

@@ -181,3 +181,12 @@ export const shift = (p, d) =>
       l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     return [q[0] - ((b[1] - a[1]) / l) * d, q[1] + ((b[0] - a[0]) / l) * d];
   });
+/* Yes to the first that asks, by a clock of `now`, and then no more often than every `ms` */
+export const atMost = (ms) => {
+  let last = -Infinity;
+  return (now) => {
+    if (Math.abs(now - last) < ms) return false;
+    last = now;
+    return true;
+  };
+};

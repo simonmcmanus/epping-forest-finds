@@ -19,7 +19,7 @@ test.describe("Selected route line follows the road/path network", () => {
     // Building the ~120k-node regional graph from the full roads+paths GeoJSON is deliberately
     // lazy (see "Routing Graph (Lazy, Derived)" in spec-data-fetching.md) and triggered only once
     // a real selection needs it, so give it a generous window here.
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
 
     // Once the graph is ready, drawSelectedRoute's next frame should have populated the memoized
     // route cache for this selection (js/renderer.js's selectedRoutePoints).
@@ -115,7 +115,7 @@ test.describe("Selected route line follows the road/path network", () => {
     }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
     await expect(page.locator('[data-live-field="distance"]').first()).toContainText("No walking route");
     const moves = await page.evaluate(() => {
       const moves = [];
@@ -182,7 +182,7 @@ test.describe("Selected route line follows the road/path network", () => {
     expect(whileBuilding.isFallback, "there is no route yet, so anything drawn would be a fallback").toBe(true);
     expect(whileBuilding.moves, "so nothing is drawn").toBe(0);
 
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
 
     const whenReady = await page.evaluate(() => {
       const moves = [];
@@ -202,7 +202,7 @@ test.describe("Selected route line follows the road/path network", () => {
   test("the drawn route starts where the walker is now, not where the journey began", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
     await page.waitForFunction(
       () => Boolean(state.selectedRouteCache && state.selectedRouteCache.tail && state.selectedRouteCache.tail.length > 1)
     );
@@ -237,7 +237,7 @@ test.describe("Selected route line follows the road/path network", () => {
     // for that: once the real routed line exists it is much longer than that straight line (the
     // assertion above in the previous test), so without ensureRoutingGraph's re-fit its far end
     // lands off-screen or behind the inspector.
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
     await page.waitForFunction(
       () => Boolean(state.selectedRouteCache && state.selectedRouteCache.tail && state.selectedRouteCache.tail.length > 1)
     );
@@ -281,7 +281,7 @@ test.describe("Selected route line follows the road/path network", () => {
     // zoomed out. See claude/heading-up-tilt-aware-fit.md.
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
 
     for (const beta of [20, 30, 45, 60]) {
       const framing = await page.evaluate(async (b) => {
@@ -371,7 +371,7 @@ test.describe("Selected route line follows the road/path network", () => {
     // See resolveHeadingUpTargetScale in js/app.js.
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
 
     const result = await page.evaluate(async () => {
       const FRAMES = 180;
@@ -475,7 +475,7 @@ test.describe("Selected route line follows the road/path network", () => {
     // moving the camera and nothing else.
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
 
     const result = await page.evaluate(async () => {
       const FRAMES = 180;
@@ -681,7 +681,7 @@ test.describe("Selected route line follows the road/path network", () => {
     // selectedRoutePoints (js/renderer.js) checks state.routingGraph itself, not just the
     // ready flag, before it will even look at a cache override -- so the real graph must have
     // finished building before the synthetic cache below takes effect.
-    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await page.waitForFunction(() => state.routingGraphReady === true, undefined, { timeout: 20_000 });
 
     const result = await page.evaluate(() => {
       state.compassHeading = 0;
@@ -707,6 +707,7 @@ test.describe("Selected route line follows the road/path network", () => {
         ];
         state.selected = { type: "tree", item };
         state.selectedRouteCache = {
+          graph: state.routingGraph,
           target: item, fromLatitude: state.userLocation.latitude, fromLongitude: state.userLocation.longitude,
           tail, routed: true,
         };

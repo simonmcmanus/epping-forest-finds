@@ -22,7 +22,9 @@ function townSheetLineHtml(context) {
   return townSheetLineMarkup(context.town, escapeHtml);
 }
 function townSheetTitleHtml(context) {
-  return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
+  // The Nearby tab's heading is "Places in <town>" to a screen reader, as its served page says it.
+  const before = townPageTab() === "nearby" ? '<span class="sr-only">Places in </span>' : "";
+  return `${before}<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }
 
 // --- Choosing a town (a map view with a slim bar, not a dialog) -----------------------------------------------------
@@ -174,14 +176,16 @@ function wireTownPickerEvents() {
       retryTownTrees();
       return;
     }
-    // The forest-wide Nearby tab does what the Nearby button does (it leaves the places page and any town), never a plain link.
+    // The forest-wide Nearby tab goes to Nearby (it leaves the places page and any town), never a plain link.
     const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
     if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       // The places view is open (the Nearby button would only refit it): Nearby is its own address, a new history entry the route
       // applies (so Back returns to /places/ and the panel and map follow the address either way).
       if (state.townChoosing) { navigateInApp(NEARBY_PATH); return; }
-      els.nearbyToggle.click();
+      // With the 3D map the Explore button leads to the forest, so this goes to Nearby itself.
+      if (typeof placesMapExplores === "function" && placesMapExplores()) goToNearby();
+      else els.nearbyToggle.click();
       return;
     }
     const allWalks = event.target.closest && event.target.closest("[data-all-walks]");

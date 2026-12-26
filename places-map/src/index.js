@@ -239,8 +239,22 @@ export async function create(given) {
     run();
   };
 
+  /* the reader is here: a touch or a key anywhere on the page, or the page is back from the background */
+  const here = () => {
+    if (dead || !map || document.visibilityState === 'hidden') return;
+    touched();
+  };
+  const signs = [
+    [window, 'pointerdown'],
+    [window, 'keydown'],
+    [document, 'visibilitychange'],
+  ];
+  for (const [on, type] of signs) on.addEventListener(type, here, { capture: true, passive: true });
+
   function destroy() {
     dead = true;
+    turn.close();
+    for (const [on, type] of signs) on.removeEventListener(type, here, { capture: true });
     clearTimeout(slimming);
     rest();
     canvas.removeEventListener('webglcontextlost', lost);
@@ -265,6 +279,7 @@ export async function create(given) {
   const has = (screen) => !dead && map.has(screen);
   /* a move, or a picture, that begins in the frame it is asked for */
   const at = (what) => (options) => {
+    map.touch();
     const done = whole(() => map[what](options));
     now();
     return done;
@@ -315,6 +330,8 @@ export async function create(given) {
     /* where a [lon, lat] is on the screen now, [x, y] in the page's pixels, on the land as high as it stands. The app draws its
        pins there, after each `host.onMoved()` */
     place: (lon, lat) => map.place(lon, lat),
+    /* where the top of a real cow is on the screen: by serial number, or with none the one whose page is open (`visit` with `cow`) */
+    cow: (serial) => map.cow(serial),
     /* where "You" is on it: { foot, bubble }, for what the app draws over that */
     you: () => map.you(),
     /* the same for thousands of places at once: where they are on the land, and that on the screen; and how the town is seen now */
@@ -362,6 +379,7 @@ export async function create(given) {
       if (map.fresh()) run();
     },
     resize() {
+      map.touch();
       resize();
       now();
     },
