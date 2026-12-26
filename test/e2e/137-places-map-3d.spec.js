@@ -65,9 +65,23 @@ const leaveOutDrawing = () => {
 };
 const startDrawing = (page) => page.evaluate(() => { window.__drawing = true; });
 
+// Nothing has been asked of this reader yet (once: a reload keeps what they answered). Counts the position requests.
+function neverAsked() {
+  if (!sessionStorage.getItem("test-asked")) {
+    sessionStorage.setItem("test-asked", "1");
+    for (const key of ["ff-cookie-consent", "ff-track-v1", "ff-location-v1"]) localStorage.removeItem(key);
+  }
+  const query = navigator.permissions.query.bind(navigator.permissions);
+  navigator.permissions.query = (what) => (what && what.name === "geolocation" ? Promise.resolve({ state: "prompt", onchange: null }) : query(what));
+  window.__positionAsks = 0;
+  const get = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+  navigator.geolocation.getCurrentPosition = (...args) => { window.__positionAsks += 1; get(...args); };
+}
+
 // `until`: a page whose engine is held back never finishes loading.
-async function open(page, path, { engine = "fake", force = true, motion = false, hold = false, until = "load", drawn = false } = {}) {
+async function open(page, path, { engine = "fake", force = true, motion = false, hold = false, until = "load", drawn = false, asks = false } = {}) {
   await skipOnboarding(page);
+  if (asks) await page.addInitScript(neverAsked);
   await mockCowApi(page);
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
   if (motion) await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -81,7 +95,7 @@ async function open(page, path, { engine = "fake", force = true, motion = false,
   // The places with a page of their own that stand on a town's land.
   await page.evaluate(() => { window.placesOf = (slug) => state.landmarks.filter((place) => place.findSlug && townForPoint(loadedTowns(), place.longitude, place.latitude)?.slug === slug); });
   // The first-visit cards float over the map; these journeys are about the map under them.
-  await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
+  if (!asks) await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
 }
 
 const townName = (page, slug) => page.evaluate((wanted) => loadedTownBySlug(wanted).name, slug);
@@ -492,8 +506,8 @@ const settled = (page, path) => page.waitForFunction((wanted) => {
   return mode === wanted && !state.viewportAnimationTo && map.state.fade === 1 && !map.state.moving;
 }, modeOf(path));
 
-async function openReal(page, path, { drawn = false } = {}) {
-  await open(page, path, { engine: "real", drawn });
+async function openReal(page, path, { drawn = false, asks = false } = {}) {
+  await open(page, path, { engine: "real", drawn, asks });
   await settled(page, path);
   // Its pins are the app's: they are all there once the places are.
   if (path.endsWith("/nearby/")) await expect(page.locator("#loadingOverlay")).toBeHidden();
@@ -7155,4 +7169,99 @@ test.describe("The 3D Places map under a pointer that lies still", () => {
       expect(errors).toEqual([]);
     });
   }
+});
+
+test.describe("The question about location on /places/", () => {
+  const card = (page) => page.locator("#consentBanner");
+  const asked = (page) => page.evaluate(() => window.__positionAsks);
+  const phone = (page) => page.viewportSize().width < 800;
+  const inLoughton = { permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } };
+
+  test("a first visit to /places/ asks about location once the forest has stood, and asks the phone nothing before a tap @desktop", async ({ page }) => {
+    await open(page, "/places/", { asks: true, hold: true, motion: true });
+    await expect(card(page)).toBeHidden();
+    await page.evaluate(() => window.__fake3d.finish());
+    await expectForest(page);
+    await expect(card(page)).toBeVisible();
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
+    await waitForUiToSettle(page);
+    const at = await card(page).boundingBox();
+    if (phone(page)) {
+      // At the bottom, over the panel and above the bar.
+      const bar = await page.locator(".inspector-actions").boundingBox();
+      expect(at.y + at.height).toBeLessThanOrEqual(bar.y);
+      expect(at.y).toBeGreaterThan(page.viewportSize().height / 2);
+    } else expect(at.x + at.width).toBeLessThanOrEqual((await page.locator("#inspector").boundingBox()).x);
+    expect(await asked(page)).toBe(0);
+  });
+
+  test("Not now closes it for good @desktop", async ({ page }) => {
+    await open(page, "/places/", { asks: true });
+    await card(page).getByRole("button", { name: "Not now" }).click();
+    await expect(card(page)).toBeHidden();
+    await page.reload();
+    await expectForest(page);
+    await page.waitForTimeout(2500);
+    await expect(card(page)).toBeHidden();
+    expect(await asked(page)).toBe(0);
+  });
+
+  test("the card stays over the way from the forest into Loughton @desktop", async ({ page }) => {
+    await open(page, "/places/", { asks: true, motion: true });
+    await expect(card(page)).toBeVisible();
+    await page.evaluate(() => {
+      window.__gone = 0;
+      const watch = () => {
+        if (!document.getElementById("consentBanner").checkVisibility({ visibilityProperty: true })) window.__gone += 1;
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await tapMap(page);
+    await expectTownPage(page, "loughton");
+    await waitForUiToSettle(page);
+    await expect(card(page)).toBeVisible();
+    expect(await page.evaluate(() => window.__gone)).toBe(0);
+  });
+
+  test("without the 3D view the card is there over the towns map too @desktop", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
+    await open(page, "/places/", { asks: true, force: false });
+    await expect(card(page)).toBeVisible();
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Allow location & cookies");
+  });
+
+  test.describe("with location allowed by the phone", () => {
+    test.use(inLoughton);
+
+    test("Enable asks the phone, and You comes up on the forest, which stays @desktop", async ({ page }) => {
+      await openReal(page, "/places/", { asks: true, drawn: true });
+      expect(await asked(page)).toBe(0);
+      const sheet = await page.locator("#inspector").boundingBox();
+      await card(page).getByRole("button", { name: "Enable location & cookies" }).click();
+      await expect(card(page)).toBeHidden();
+      expect(await asked(page)).toBeGreaterThan(0);
+      await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.you())), { timeout: 30000 }).toBe(true);
+      await expectForest(page);
+      await waitForUiToSettle(page);
+      expect((await page.locator("#inspector").boundingBox()).height).toBeCloseTo(sheet.height, 0);
+    });
+  });
+
+  test("when the phone refuses after Enable, /places/ says so @desktop", async ({ page }) => {
+    await open(page, "/places/", { asks: true });
+    await card(page).getByRole("button", { name: "Enable location & cookies" }).click();
+    await expect(page.locator("#consentBannerTitle")).toHaveText("Location is off");
+    await expect(card(page)).toBeVisible();
+  });
+
+  test("snapshot: the question about location on the forest of /places/", async ({ page }) => {
+    await openReal(page, "/places/", { asks: true, drawn: true });
+    await page.addStyleTag({ content: "#loadingOverlay, #compassCalibrationBanner { display: none !important; }" });
+    await expect(card(page)).toBeVisible();
+    let before = -1;
+    await expect.poll(async () => { const was = before; before = await page.evaluate(() => placesMap3d.map.state.frames); return before === was; }, { intervals: [500] }).toBe(true);
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("places-3d-forest-location-card.png");
+  });
 });
