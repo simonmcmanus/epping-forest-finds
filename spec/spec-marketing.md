@@ -450,8 +450,9 @@ one with the name of its stop all the time, and they are on paper.
 
 The lines are written by hand from the facts, at most 80 characters each, in
 `scripts/home-walk-lines.json`, beside the fact that each is written from. A legend is
-told as one. When a fact changes its line is gone from the page until it is written
-anew, and `test/home-story.test.js` names it. In `walks.json` a stop is
+told as one. A fact of 80 characters or fewer needs none: it is shown as its own line,
+also when it has just changed. When a longer fact changes its line is gone from the
+page until it is written anew, and `test/home-story.test.js` names it. In `walks.json` a stop is
 `[lon, lat, name]`, with `{ tells }` or `{ pub: true }` after them. A pub is what the
 map has as one, and on a walk of pubs any place for food and drink that it stops at.
 

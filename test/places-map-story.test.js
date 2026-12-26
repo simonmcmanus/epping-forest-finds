@@ -709,24 +709,41 @@ async function streetsOf(slug) {
   return thicken(unpack(Uint8Array.from(fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`))).buffer), poly, async () => {}, W.inWater);
 }
 
-test("the look at a town as the app begins with it is the app's own view, worked out for what the app's panel leaves clear", async () => {
-  const [W, { stops }] = await Promise.all([forest(), engine("story/stops.js")]);
-  const views = { loughton: { x: 20, z: -14, dist: 329, yaw: -0.3, pitch: 0.77, free: 1 }, "": { x: -9, z: 14, dist: 720, yaw: -0.3, pitch: 0.99, free: 1 } };
-  const page = { bottom: 40 };
-  let clear = page;
-  let under = null;
-  const view = stops({
-    W, size: () => ({ w: 390, h: 664 }), phone: () => true, tilt: () => 0.9, insets: () => clear, walk: () => null, arrived: () => 1, everything: () => [],
-    fit: () => assert.fail("a view of the story's own"),
-    within: (insets, work) => { clear = insets; const made = work(); clear = page; return made; },
-    whole: (slug) => { under = clear; return views[slug]; },
-  });
-  for (const [slug, panel] of [["loughton", { bottom: 428 }], ["", { bottom: 172 }]]) {
-    const end = [{ app: slug }, 0, panel];
-    const to = {};
-    view.aim(to, [end, end, 0]);
-    for (const [part, value] of Object.entries(views[slug])) assert.ok(Math.abs(to[part] - value) < 1e-9, `${slug || "all"}: ${part}`);
-    assert.deepEqual(under, panel);
+test("the last look on the way into a town has its middle and its edges on the same pixels as the app's first picture of it, and the whole forest is the app's own view", async () => {
+  const [W, { stops }, { S }] = await Promise.all([forest(), engine("story/stops.js"), engine("settings.js")]);
+  /* the page's words lie over the bottom of a phone, and beside the map on a computer. The app's panel lies elsewhere */
+  for (const [w, h, page, panel] of [
+    [390, 664, { left: 0, right: 0, top: 8, bottom: 40 }, { left: 0, right: 0, top: 0, bottom: 428 }],
+    [1404, 749, { left: 476, right: 10, top: 16, bottom: 10 }, { left: 420, right: 0, top: 0, bottom: 0 }],
+    [1710, 980, { left: 560, right: 10, top: 16, bottom: 10 }, { left: 420, right: 0, top: 0, bottom: 0 }],
+  ]) {
+    const app = lens([w, h, panel]);
+    /* as the app rests: each town raised, and the forest lying */
+    const rest = (slug) => {
+      const towns = slug ? [W.towns.find((town) => town.slug === slug)] : W.towns;
+      return app.fit(towns.flatMap((town) => town.poly.map((p) => [p[0], slug ? S.lift : 0, p[1]])), -0.3, slug ? 0.77 : 0.99, [0.95, 0.94]);
+    };
+    let clear = page;
+    let under = null;
+    const view = stops({
+      W, size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, insets: () => clear, walk: () => null, arrived: () => 1, everything: () => [],
+      fit: () => assert.fail("a view of the story's own"),
+      within: (insets, work) => { clear = insets; const made = work(); clear = page; return made; },
+      whole: (slug) => { under = clear; return rest(slug); },
+    });
+    for (const slug of ["loughton", "epping", "chingford", "waltham-abbey", ""]) {
+      const end = [{ app: slug }, 0, panel];
+      const to = {};
+      view.aim(to, [end, end, 0]);
+      assert.deepEqual(under, panel);
+      const poly = slug ? W.towns.find((town) => town.slug === slug).poly : W.towns.flatMap((town) => town.poly);
+      const middle = [0, 1].map((k) => poly.reduce((sum, p) => sum + p[k], 0) / poly.length);
+      const seen = (v, high) => { app.aim(v); return [middle, ...poly].map((p) => app.pr(p[0], high, p[1])); };
+      const there = seen(rest(slug), slug ? S.lift : 0);
+      const here = seen(to, 0);
+      const off = Math.max(...here.map((p, i) => Math.hypot(p[0] - there[i][0], p[1] - there[i][1])));
+      assert.ok(off < 0.5, `${w}px, ${slug || "all"}: ${off.toFixed(1)}px from where the app has it`);
+    }
   }
 });
 

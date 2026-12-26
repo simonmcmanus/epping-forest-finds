@@ -213,9 +213,9 @@ test.describe("the homepage's 3D forest", () => {
       const mix = (t, k) => w.api.look({ mix: [[from, 0, insets], [tag, k, insets], t], names: 0 });
       let n = 0;
       (function on() {
-        mix(0.5 + Math.sin(n / 12) * 0.2, 0);
+        mix(0.5 + Math.sin(n++ / 12) * 0.2, 0);
         const { near, moving, dist } = w.api.state;
-        if (near < 400 && n++ < 1200) return requestAnimationFrame(on);
+        if (near < 400) return requestAnimationFrame(on);
         done([near, moving, dist]);
         mix(1, 1);
       })();

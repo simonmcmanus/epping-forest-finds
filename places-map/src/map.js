@@ -2800,15 +2800,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const tale = story({
     W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive, aim,
     everything: () => edges(),
-    /* What the app's own map begins with, for the way into it. No town is raised on the homepage, so its land is seen from as much lower down,
-       and is in the same place on the screen */
-    whole: (slug) => {
-      const t = slug && townBy(slug);
-      const v = whole(t);
-      if (!t) return v;
-      const { x, z, far } = under0(v);
-      return { ...v, x, z, dist: far };
-    },
+    /* What the app's own map begins with, for the way into it (a town raised, as it is there) */
+    whole: (slug) => whole(slug && townBy(slug)),
     tilt: () => S.tilt + (phone() ? 0.08 : 0),
     point: (slug) => live() && point(townBy(slug)),
     /* a town and all that stands on it, from its middle */
