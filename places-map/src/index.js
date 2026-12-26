@@ -270,6 +270,11 @@ export async function create(host) {
     visit: at('visit'),
     /* back to all of the forest, or of the raised town, from wherever the reader has gone in it, or to the place that has been gone down to */
     home: at('home'),
+    /* a trial: the picture goes with the phone's tilt, as `follow` says (js/places-map-sway.js) */
+    sway(follow) {
+      map.sway(follow);
+      run();
+    },
     /* resolves once it has faded off the screen */
     hide(options) {
       const done = map.hide(options);

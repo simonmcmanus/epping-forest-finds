@@ -408,7 +408,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
   const GAP = 5;
   /* how far apart two have to be, up or down: over 0 when they touch */
   const press = (a, x, y, w, h) => (Math.abs(a.x + a.w / 2 - x - w / 2) < (a.w + w) / 2 + GAP ? (a.h + h) / 2 + GAP - Math.abs(a.y + a.h / 2 - y - h / 2) : 0);
-  function where(framed, loose) {
+  function where(framed, loose, tilted) {
     const { h } = size();
     const area = free();
     const px = h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
@@ -433,7 +433,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       const r = q.t.reach * px;
       q.on = sees(q.t);
       q.near = Math.hypot(c[0] - mx, c[1] - my) - r * 0.5;
-      if (framed ? q.left || moved || Math.abs(q.x - x) + Math.abs(q.y - y) > 4 : view.dist > to.dist * 1.5) q.on = false;
+      if (framed ? q.left || moved || (!tilted && Math.abs(q.x - x) + Math.abs(q.y - y) > 4) : view.dist > to.dist * 1.5) q.on = false;
     }
     if (loose) return;
     /* two that meet at the edge of the screen make room for each other, and one that still has none goes */
@@ -658,7 +658,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
   /* `labels` is how much of them there is, from 0 in a town by itself to 1 over the whole forest. `framed`: that is what
      is being shown, so when it is still every name is given the best place there is. `loose`: on the way into a town or back,
      when they come and go where they are on the ground, whatever the edges of the screen */
-  function draw(now, { dpr, labels, moving, framed, loose, far = 0, grown = null }) {
+  function draw(now, { dpr, labels, moving, framed, loose, far = 0, grown = null, tilted = '' }) {
     frames = clamp(((now - before) * 60) / 1000, 0.25, 6);
     before = now;
     const { w, h } = size();
@@ -669,7 +669,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     /* the town that is pointed at, how high it stands by now and whether a train is where its station's dot goes */
     const town = pointed();
     const under = town ? `${town},${heightOf(W.towns.find((t) => t.slug === town))},${W.stations.reduce((n, s) => n + wanted(s), 0)}` : '';
-    const key = `${under},${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y},${far},${far && grown},${!!london?.box}`;
+    const key = `${under},${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y},${far},${far && grown},${!!london?.box},${tilted}`;
     const waiting = labels > 0 && framed && (!!on || always()) && !moving && !ready;
     const rocking = !!london?.lively(now);
     if (key === drawn && !lively && !rocking && !leaves.length) {
@@ -699,7 +699,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       q.base = q.next;
       q.next = null;
     }
-    where(framed, loose);
+    where(framed, loose, tilted);
     for (const q of tags) {
       const want = q.on && q.base && !q.next && (always() || on === q.t.slug) ? 1 : 0;
       q.shown = calm() ? want : lerp(q.shown, want, part(want ? 0.3 : 0.14));

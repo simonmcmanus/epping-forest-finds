@@ -1654,3 +1654,54 @@ test("some painted buildings stand in bushes, always the same ones, low and clea
     }
   }
 });
+
+/* ---------- tilting the phone, a trial (js/places-map-sway.js) ---------- */
+const sway = () => {
+  const context = { Math };
+  require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "places-map-sway.js"), "utf8") + "\n;this.api = { placesMapSwayer, placesMapSwayAxes };", context);
+  return context.api;
+};
+const held = (swayer, seconds, how = "on") => {
+  let out;
+  for (let i = 0; i < seconds * 60; i += 1) out = swayer.step(1 / 60, how);
+  return Array.from(out);
+};
+
+test("a tilt turns the picture smoothly, never past 10 and 7 degrees, and the way the phone is held becomes the middle", () => {
+  const swayer = sway().placesMapSwayer();
+  swayer.read([0, 45]);
+  assert.deepEqual(held(swayer, 1), [0, 0, false]);
+  swayer.read([8, 45]);
+  const first = swayer.step(1 / 60, "on")[0];
+  assert.ok(first > 0 && first < 0.5, `it starts gently: ${first}`);
+  const turned = held(swayer, 0.7)[0];
+  assert.ok(turned > 2 && turned < 4, `${turned}`);
+  assert.deepEqual(held(swayer, 20), [0, 0, false], "held like that, it is the middle");
+  swayer.read([-32, 85]);
+  let [most, lean] = [0, 0];
+  for (let i = 0; i < 90; i += 1) {
+    const [a, b] = swayer.step(1 / 60, "on");
+    [most, lean] = [Math.min(most, a), Math.max(lean, b)];
+  }
+  assert.ok(most >= -10 && most < -7 && lean <= 7 && lean > 5, `${most}, ${lean}`);
+});
+
+test("a tilt smaller than the sensor's noise does nothing, a finger holds the picture, and a move takes it back to 0", () => {
+  const swayer = sway().placesMapSwayer();
+  swayer.read([0, 45]);
+  held(swayer, 1);
+  assert.equal(swayer.read([0.3, 45.3]), false);
+  assert.deepEqual(held(swayer, 1), [0, 0, false]);
+  swayer.read([15, 45]);
+  const [turned] = held(swayer, 0.5);
+  swayer.read([-15, 45]);
+  assert.deepEqual(held(swayer, 1, "hold"), [turned, 0, false]);
+  assert.ok(Math.abs(held(swayer, 0.05)[0] - turned) < 0.2, "no jump as the finger lifts");
+  assert.deepEqual(held(swayer, 0.6, "off"), [0, 0, false]);
+});
+
+test("a tilt is taken as the screen is looked at, whichever way up it is", () => {
+  const { placesMapSwayAxes } = sway();
+  const at = (angle) => Array.from(placesMapSwayAxes(30, 10, angle));
+  assert.deepEqual([at(0), at(90), at(180), at(-90)], [[10, 30], [30, -10], [-10, -30], [-30, 10]]);
+});

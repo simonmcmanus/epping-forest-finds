@@ -2155,6 +2155,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     kit.beyond.show(!clear);
   }
 
+  /* ---------- a trial: tilting the phone (js/places-map-sway.js) ---------- */
+  /* `tilts(dt, how)` says by how many degrees the picture is turned and leaned round the land in the middle. It is not part of the
+     view: the camera alone has it, so pins, names and taps go by it, and nothing has been moved */
+  let tilts = null;
+  let tilted = [0, 0];
+  let tilting = false;
+  function swayedView(dt) {
+    if (!tilts) return view;
+    const off = !shown || fade !== 1 || dive.on || flight || staging || after || growth || opening || visit || bound() || calm() || size().plain;
+    const [turn, lean, busy] = tilts(dt, off ? 'off' : grip.size || grip.busy ? 'hold' : 'on');
+    tilted = [turn, lean];
+    tilting = busy;
+    if (!turn && !lean) return view;
+    const t = pinned();
+    const high = t ? heightOf(t) : 0;
+    const pitch = Math.min(Math.PI / 2 - 0.01, view.pitch + (lean * Math.PI) / 180);
+    return { ...over0(under0(view, high), view.yaw + (turn * Math.PI) / 180, pitch, high), free: view.free };
+  }
+
   /* ---------- one frame ---------- */
   let nightWas = -1;
   function lighting(dt) {
@@ -2271,7 +2290,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       running(dt, living);
     } else opacity(over, 0);
     graze(dt, living, k);
-    aim(cam, view, off);
+    aim(cam, swayedView(dt), off);
     const { share } = land.sharp;
     const finer = (q) => {
       if (q.value < 1) q.value = whole && !calm() ? Math.min(1, q.value + real / SHARPEN) : 1;
@@ -2314,11 +2333,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     render(whole);
     if (host.onMoved) {
       const t = pinned();
-      const where = `${eye},${size().w},${size().h},${t ? heightOf(t) : 0}`;
+      const where = `${eye},${size().w},${size().h},${t ? heightOf(t) : 0},${tilted}`;
       if (where !== movedAt || (dive.on && whole) || kit?.you.lively) host.onMoved();
       movedAt = where;
     }
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null });
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null, tilted: tilted[0] || tilted[1] ? `${tilted}` : '' });
     if (finished && shown && !flight && !staging && !dive.on && !growth && !after) arrived();
     return true;
   }
@@ -2367,6 +2386,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function gap() {
     if (moving() || (!dive.clear && kit?.you.lively && !calm())) return 0;
     if (covered()) return null;
+    if (tilting) return 0;
     const settling =
       W.towns.some((t) => t.changing) ||
       W.herds.some((h) => h.there !== (h.going ? 0 : 1)) ||
@@ -2832,6 +2852,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* the app's own map is wholly hidden, so it need not be drawn */
     get covering() {
       return shown === 1 && fade === 1 && !dive.clear;
+    },
+    /* the phone has been tilted: no sign of the reader, as a sensor's noise is none */
+    sway(follow) {
+      tilts = follow;
+      tilting = true;
     },
     /* the reader is here, or something was asked of the map */
     touch() {
