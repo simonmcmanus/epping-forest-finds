@@ -331,7 +331,7 @@ test.describe("3D navigation screens", () => {
     await open(page, "/settings", { on });
     await toggle(page).scrollIntoViewIfNeeded();
     await expect(toggle(page)).toBeChecked({ checked: on });
-    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
   };
   test("snapshot: settings, 3D navigation off", async ({ page }) => {
     await settingsRow(page, false);
