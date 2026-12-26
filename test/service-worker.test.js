@@ -74,7 +74,7 @@ const until = async (condition) => {
   assert.fail("condition was never met");
 };
 
-function loadServiceWorker({ dev = false, network, update = false, waiting = false, installing = false, fastTimers = false, failPuts = [], saveData = false } = {}) {
+function loadServiceWorker({ dev = false, network, update = false, waiting = false, installing = false, fastTimers = false, failPuts = [], saveData = false, effectiveType } = {}) {
   const handlers = {};
   const waitingMessages = [];
   const registration = { ...(update ? { active: {} } : {}), ...(waiting ? { waiting: { postMessage: (message) => waitingMessages.push(message) } } : {}), ...(installing ? { installing: {} } : {}) };
@@ -103,7 +103,7 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
         matchAll: (...args) => matchAllImpl(...args),
       },
       registration,
-      navigator: { connection: { saveData } },
+      navigator: { connection: { saveData, effectiveType } },
     },
     importScripts: (...files) => {
       for (const file of files) vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context);
@@ -406,6 +406,37 @@ test.describe("installing", () => {
     await sw.dispatchLifecycle("install");
     await sw.settle();
     assert.equal(sw.requested.filter(({ url }) => /places-map(-3d\.js|\/trees)/.test(url)).length, 0);
+  });
+
+  const withKeptTowns = async (options) => {
+    const sw = loadServiceWorker({ update: true, ...options });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    for (let i = 0; i < 12; i += 1) await cache.put(`./data/places-map/towns/t${i}.bin`, new Response("old town"));
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    return sw;
+  };
+  const askedTowns = (sw) => sw.requested.filter(({ url }) => /places-map\/towns\/t\d/.test(url)).length;
+
+  test("a release asks about the kept 3D Places map files a few at a time", async () => {
+    let now = 0;
+    let most = 0;
+    const sw = await withKeptTowns({
+      network: async (url) => {
+        if (!url.includes("places-map/towns/t")) return new Response("ok");
+        most = Math.max(most, now += 1);
+        await new Promise((done) => setTimeout(done, 5));
+        now -= 1;
+        return new Response("new town");
+      },
+    });
+    assert.equal(askedTowns(sw), 12);
+    assert.ok(most <= 4, `${most} asked at once`);
+  });
+
+  test("on a connection slower than 4G a release does not ask about the kept 3D Places map files", async () => {
+    for (const effectiveType of ["slow-2g", "2g", "3g"]) assert.equal(askedTowns(await withKeptTowns({ effectiveType })), 0, effectiveType);
+    assert.equal(askedTowns(await withKeptTowns({ effectiveType: "4g" })), 12);
   });
 
   test("a release brings the 3D Places map's pictures that this device has up to date as it installs", async () => {

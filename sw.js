@@ -840,16 +840,22 @@ const savingData = () => Boolean(self.navigator && self.navigator.connection && 
 
 // The 3D Places map's pictures and town files that this device has are asked about as a release installs: its code reads
 // numbers out of them, and the background sync replaces them only one at a time, after it has started. Unchanged ones cost
-// a conditional request each; with no signal the old ones stay.
+// a conditional request each, a few at a time; with no signal the old ones stay, and on a connection that says it is
+// slower than 4G none is asked about.
+const PLACES_ASKED_AT_ONCE = 4;
+const slowerThan4g = () => /2g|3g/.test((self.navigator && self.navigator.connection && self.navigator.connection.effectiveType) || "");
 async function refreshPlacesFiles() {
-  if (savingData() || !self.registration || !self.registration.active) return;
+  if (savingData() || slowerThan4g() || !self.registration || !self.registration.active) return;
   const cache = await caches.open(DATA_CACHE_NAME);
   const kept = (await cache.keys()).filter((request) => new URL(request.url).pathname.includes("/data/places-map/"));
-  await Promise.all(kept.map(async (request) => {
+  const ask = async (request) => {
     const response = await fetch(request.url, { headers: conditionalHeaders(await cache.match(request)) });
     const type = response.headers.get("content-type") || "";
     if (response.ok && !response.redirected && !/^text\/html/i.test(type)) await cache.put(request.url, response);
-  }).map((asked) => asked.catch(() => {})));
+  };
+  await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
+    while (kept.length) await ask(kept.shift()).catch(() => {});
+  }));
 }
 
 // The 3D map's engine asked for by a page of an older release than this one, with no copy kept: the server has only the
