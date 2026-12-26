@@ -889,7 +889,7 @@
     const slug = townOf(href);
     if (slug === null) return [{ towns: [/^\/places\/([a-z-]+)\//.exec(href)?.[1] || "loughton"], yaw: 0, pitch: 1.15, share: [1.5, 1.5] }, 0, insets];
     const panel = innerWidth >= 768 ? { right: 404 } : { bottom: slug ? back.clientHeight / 2 + 96 : 172 };
-    return [slug ? { towns: [slug], yaw: -0.3, pitch: 0.768, share: [0.95, 0.94] } : {}, 0, { left: 0, top: 0, right: 0, bottom: 0, ...panel }];
+    return [{ app: slug }, 0, { left: 0, top: 0, right: 0, bottom: 0, ...panel }];
   }
   /* The camera goes gently at first, from wherever it was, and then faster and faster after its goal, so that it is there as the page changes */
   let went = 0;

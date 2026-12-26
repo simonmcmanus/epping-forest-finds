@@ -749,7 +749,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const hasten = (t) => void (t.own && detail(t, true, true).catch(ignore));
   /* pixels of the page to a map unit where it stands raised */
   const landing1 = (t) => {
-    const v = fit(outline(t, YAW), YAW, TOWN_TILT, [0.95, 0.94]);
+    const v = whole(t);
     return ppuAt(Math.max(4, v.dist - S.lift / Math.sin(Math.max(0.3, v.pitch))));
   };
   /* `raised`: it stands by itself, or is about to. `early`: it has only been pressed yet, and all of this is let go again
@@ -1177,6 +1177,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (!always()) return [0.98, 0.97];
     return [clamp((phone() ? 2.61 : 2.35) - 666 / w, 0.4, 0.87), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
   };
+  /* the view that town `t` rests in once it stands raised, or without one all of the forest */
+  const whole = (t) => (t ? fit(outline(t, YAW), YAW, TOWN_TILT, [0.95, 0.94]) : fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()));
   /* on the homepage the view is where the page has been scrolled to (story/), and `rests` where it starts from */
   function frame() {
     if (!tale.on || up) {
@@ -1187,9 +1189,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     tale.aim(to);
   }
   function resting() {
-    Object.assign(rests, up ? fit(outline(up, YAW), YAW, TOWN_TILT, [0.95, 0.94]) : fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()));
+    Object.assign(rests, whole(up));
     room = rests.dist;
-    farOff = up ? fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()).dist : room;
+    farOff = up ? whole().dist : room;
     /* the land of a raised town is that much nearer the camera */
     nearest0 = Math.min(room * 0.8, (up ? S.lift / Math.sin(LEAN) : 0) + size().h / (2 * TAN * NEAREST[phone() ? 0 : 1]));
     if (visit) {
@@ -2690,6 +2692,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const tale = story({
     W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive,
     everything: () => edges(),
+    /* What the app's own map begins with, for the way into it. No town is raised on the homepage, so its land is seen from as much lower down,
+       and is in the same place on the screen */
+    whole: (slug) => {
+      const t = slug && townBy(slug);
+      const v = whole(t);
+      if (!t) return v;
+      const { x, z, far } = under0(v);
+      return { ...v, x, z, dist: far };
+    },
     tilt: () => S.tilt + (phone() ? 0.08 : 0),
     point: (slug) => live() && point(townBy(slug)),
     /* a town and all that stands on it, from its middle */
