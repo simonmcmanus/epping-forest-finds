@@ -239,6 +239,9 @@ export const LANDMARKS = [
     y: 51.6416,
     k: 'station',
     along: 'main',
+    /* at its full size among the others with all of the forest in view; with its town raised, and from nearer, only so
+       much of it, to sit beside the platforms at the trains' scale (stature.js) */
+    small: 0.6,
     link: '/nearby#place=id:node/6353329614',
   },
 ];

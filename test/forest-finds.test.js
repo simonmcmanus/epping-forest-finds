@@ -1324,7 +1324,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/places-town-still.js", "js/places-map.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/places-town-still.js", "js/town-trains.js", "js/places-map.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js", "js/tfl-live-trains.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -10912,6 +10912,12 @@ test("Settings > About and the terms credit the Environment Agency for the rows 
   assertShowsText(about, credit, "About should credit the Environment Agency");
   assertElementShowsText(about, 'p.settings-description a[href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"][target="_blank"]', "Open Government Licence");
   assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit.replace("Contains", "contain"), "the terms should credit it too");
+});
+
+test("Settings > About credits the Forestry Commission for the map of trees outside woods", () => {
+  const html = app.settingsFormHtml();
+  const about = html.slice(html.indexOf(">About</h3>"));
+  assertShowsText(about, "National Trees Outside Woodland map © Forestry Commission", "About should credit the map of trees");
 });
 
 test("the privacy policy tells iPhone app users what Apple Health, locked-phone location, alerts, widgets and the Watch do", () => {

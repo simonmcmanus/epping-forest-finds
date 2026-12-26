@@ -6057,6 +6057,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; scale: -1 1; } /* the portraits face left; on the left of the text the monarch is mirrored to face the words. The independent `scale` property, not `transform`, so the head-rise animation (which animates `transform` on this same element) never overrides the mirror */
 .town-royal-year { font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .town-neighbours { clear: both; margin: 0; }
+/* The next trains (js/town-trains.js) are the departures list with no line column. */
+.town-trains { clear: both; }
+.town-trains .departures-list, .town-trains .departure-item { grid-template-columns: minmax(0, 1fr) auto; }
+.town-trains .departure-item { grid-template-columns: subgrid; }
+.town-about .town-trains p { margin: var(--space-1) 0 0; font-size: 0.88rem; color: var(--muted); }
 /* The same heading whether the page's outline makes it an h2 (generated page) or an h3 (the app), so nothing moves at the handoff. */
 .town-about .town-neighbours .detail-section-heading { margin: var(--space-5) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
 .town-about .sources-block .detail-section-heading { margin: 0 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; } /* the generic .town-about h2 rule must not enlarge the generated page's Sources heading */

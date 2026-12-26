@@ -55,10 +55,16 @@ test.describe("progressive enhancement handoff", () => {
     await page.addInitScript(() => {
       localStorage.setItem("ff-tree-adventure-seen-v1", "1");
       window.__bodyStates = [];
+      let listParsed = false;
       new MutationObserver(() => {
         const body = document.getElementById("inspectorBody");
         if (!body) return;
-        window.__bodyStates.push({ skeleton: Boolean(body.querySelector(".nearby-skeleton")), rows: body.querySelectorAll(".nearest-item").length });
+        const skeleton = Boolean(body.querySelector(".nearby-skeleton"));
+        const rows = body.querySelectorAll(".nearest-item").length;
+        // The HTML parser can yield between opening the panel and its rows: nothing has been replaced yet. It
+        // delivers the parsed rows here before any script runs, so every change boot makes is still recorded.
+        listParsed ||= rows > 0;
+        if (listParsed || skeleton) window.__bodyStates.push({ skeleton, rows });
       }).observe(document, { childList: true, subtree: true });
     });
     let release = () => {};

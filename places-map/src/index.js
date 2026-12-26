@@ -13,7 +13,7 @@ import { keeper } from './quality.js';
 import { PAINTED } from './stature.js';
 
 /* the pictures, all in data/places-map/ */
-export const PICTURES = ['close/fronts.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
+export const PICTURES = ['close/fronts.webp', 'bushes.webp', 'london.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
 
 /* the towns that have land, without starting anything */
 export const landed = () => LAYOUT.towns.map((t) => t.slug);
@@ -319,6 +319,11 @@ export async function create(given) {
     visit: at('visit'),
     /* back to all of the forest, or of the raised town, from wherever the reader has gone in it, or to the place that has been gone down to */
     home: at('home'),
+    /* a trial: the picture goes with the phone's tilt, as `follow` says (js/places-map-sway.js) */
+    sway(follow) {
+      map.sway(follow);
+      run();
+    },
     /* resolves once it has faded off the screen */
     hide(options) {
       const done = map.hide(options);
@@ -362,6 +367,16 @@ export async function create(given) {
     /* its buildings with these links hop */
     hop(links) {
       map.hop(links);
+      touched();
+    },
+    /* the real Central line trains, [{ id, station, seconds, east }] (js/tfl-live-trains.js) */
+    live(list) {
+      map.live(list);
+      touched();
+    },
+    /* the real buses, [{ id, line, stop, seconds, way }] (js/tfl-live-buses.js) */
+    buses(list) {
+      map.buses(list);
       touched();
     },
     hit: (x, y) => map.hit(x, y),

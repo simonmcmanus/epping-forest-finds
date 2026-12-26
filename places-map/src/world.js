@@ -31,7 +31,7 @@ export function buildWorld() {
   const side = (t, k) => [t.poly[k], t.poly[(k + 1) % t.poly.length]].map(String).sort().join();
   for (const t of towns) t.poly.forEach((_, k) => sides.set(side(t, k), [...(sides.get(side(t, k)) || []), t.i]));
   for (const t of towns) t.beside = t.poly.map((_, k) => sides.get(side(t, k)).find((i) => i !== t.i) ?? -1);
-  const stations = LAYOUT.stations.map(([n, x, y, central, t]) => ({ n, p: [x, y], central: !!central, town: towns[t] || null }));
+  const stations = LAYOUT.stations.map(([n, x, y, central, t, dist]) => ({ n, p: [x, y], central: !!central, town: towns[t] || null, dist }));
   LAYOUT.towns.forEach((t, i) => (towns[i].station = stations[t.station]));
   const holds = towns.map((t) => insideOf(t.poly));
   const townOf = (p) =>

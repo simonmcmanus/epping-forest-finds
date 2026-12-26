@@ -932,7 +932,7 @@ test("from near a wood has a tree wherever there is room for one, none of them i
   const all = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
   const more = all.slice(trees.first);
   const here = all.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 6);
-  assert.ok(more.length > trees.first, `${more.length} more`);
+  assert.ok(more.length > 3000, `${more.length} more, besides those with a real place`);
   for (let i = trees.first; i < trees.n; i++) assert.ok(trees.wood[i] && trees.gap[i] < treeGap(60 * 3, 60) && trees.gap[i] > treeGap(400, 400) * 1.18, "one that is there from further off, or not even from near");
   const round = more.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 5);
   for (const [x, y] of round) {

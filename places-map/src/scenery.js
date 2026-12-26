@@ -1,6 +1,7 @@
 /* Everything that stands still: the light, the country beyond, and each town with its trees, houses, buildings and cows. */
 import * as T from 'three';
 import { DEPTH, GW, GH, LIT, PAD, SUN } from './constants.js';
+import { bushesOf, FOOT, SHAPES } from './bushes.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
@@ -304,7 +305,24 @@ export function standing(t, { W, art, sizes, group, night }) {
     m.speed = 0;
     group.add(m.mesh);
     t.uniforms.push(m.mesh.material.uniforms);
+    bushed(m, { art, night, wind: t.trees.material.uniforms });
   }
+}
+/* What shares a building's size, bounce, ripple and light with it: its bushes grow and go as it does. The wind is the trees' */
+const WITH = ['dim', 'grow', 'away', 'keep', 'kick', 'amp', 'from', 'rip', 'lean', 'pop', 'give', 'heading'];
+function bushed(m, { art, night, wind }) {
+  const list = bushesOf(m);
+  if (!list.length) return;
+  const about = Object.fromEntries(WITH.map((k) => [k, m.mesh.material.uniforms[k]]));
+  const items = list.map((b) => {
+    const square = (b.h * m.H) / SHAPES[b.kind].tall;
+    return { x: m.q[0], y: m.q[1], h: square, w: square, tone: 1.02, flip: b.flip, cell: [b.kind / 3, 0, 1 / 3, 1], off: [b.x * m.W, b.y * m.H - FOOT * square, (b.back ? -0.02 : 0.04) * m.H] };
+  });
+  m.bushes = cutouts(art.texture('bushes'), items, { night, about: { ...about, time: wind.time, sway: wind.sway } });
+  /* they are its child, so they are there only while it is, and go up with its bounce */
+  m.bushes.renderOrder = 4;
+  m.bushes.geometry.boundingSphere = m.mesh.geometry.boundingSphere = new T.Sphere();
+  m.mesh.add(m.bushes);
 }
 
 const blob = new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2);

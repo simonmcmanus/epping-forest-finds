@@ -3,7 +3,7 @@
    many pixels a map unit (about 111 m) takes on the screen, `ppu`, against what it is with the whole forest in view, `far`,
    and with one town in view, `town`. */
 import { S } from './settings.js';
-import { clamp, smooth } from './util.js';
+import { clamp, lerp, smooth } from './util.js';
 
 /* all of its size with the forest in view, `at` of it with a town, and less from nearer still: `by` 1 would keep it as large
    on the screen as it is, and 0 as large on the land */
@@ -13,7 +13,8 @@ function share(ppu, far, town, at, by, least, whole = 1) {
 }
 /* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
 /* `life`: how much larger than the others one is from near that has less room than it needs with all of the forest or its town in view */
-export const landmark = (ppu, far, town, life = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town));
+/* `small`: how much of that size one keeps with its town in view (monuments.js) */
+export const landmark = (ppu, far, town, life = 1, small = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town)) * (1 + (small - 1) * smooth(far, town, ppu));
 /* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
 /* The railway, down to its real width. With the forest in view it has only so much of the width that it is made with (`rails`, PAINTED) that it
@@ -71,6 +72,10 @@ export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
 /* how large a tree is from far off and from near, for how far apart they are. As near as can be it is `TREE` */
 export const treeSize = (apart) => Math.max(0.25, apart * (1.95 + 0.6 * smooth(0.7, 1.1, apart)));
 export const TREE = treeSize(REAL);
+/* A recorded tree (`own`, its size by what is recorded of it, 1 the largest) from close to, where the app has a pin for each tree: every
+   one is there, at a size that lets a street of them be seen as trees along a street. `c`, 0 to 1: how much of that is so */
+export const closeness = (ppu) => smooth(60, 140, ppu);
+export const closeTree = (c, apart, bulk, own) => (own > 0 ? [lerp(apart, 0.03, c), lerp(bulk, 0.24 * own, c)] : [apart, bulk]);
 /* those of a row are a quarter larger than that from far off, or a village's avenue is lost on a phone */
 export const rowSize = (apart) => treeSize(apart) * (1 + 0.25 * smooth(0.2, 0.318, apart));
 /* From far off, 1, the houses of a street are one row of warm roofs along it; from near, 0, each is by itself. By their gap */

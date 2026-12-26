@@ -132,6 +132,7 @@ export function shapes() {
       });
       if (b < 5) {
         r.stops.push(at);
+        (s.dist ||= {})[r.n] = at;
         if (b < best) {
           best = b;
           on = q;
