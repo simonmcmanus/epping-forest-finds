@@ -2753,9 +2753,9 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
 
 // --- Zoom gesture --------------------------------------------------------------------------
 //
-// One notion of "a zoom gesture is live" for every continuous zoom input: the two-finger radius
-// pinch, the radius wheel (including its glide, until the settle timer ends it), Safari's gesture
-// events and the map-scale wheel zoom. While any is live the item pins on screen stay painted
+// One notion of "a zoom gesture is live" for every continuous zoom input: the two-finger
+// or Safari pinch and
+// the map-scale wheel zoom. While any is live the item pins on screen stay painted
 // and nothing item-related is calculated (see buildActiveMapMarkers, js/renderer.js); when the last one
 // ends the fresh set replaces them. Each input names itself, so overlapping inputs (a wheel
 // glide still settling as fingers land) keep the gesture live until all of them have ended.
