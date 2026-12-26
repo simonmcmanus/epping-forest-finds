@@ -156,7 +156,7 @@
 
   /* what one lit thing is called, one and several */
   const WORDS = {
-    nature: ["tree, pond or stream", "trees, ponds and streams"],
+    nature: ["veteran tree, pond or stream", "veteran trees, ponds and streams"],
     food: ["place to eat, drink and shop", "places to eat, drink and shop"],
     transport: ["way to get here", "ways to get here"],
     history: ["piece of history", "pieces of history"],
@@ -615,6 +615,13 @@
     const count = (key) => (town ? fmt(town.groups[key] || 0) : tally.get(key));
     total.textContent = group ? count(group) : town ? fmt(town.total) : everything;
     totalWords.textContent = (group ? WORDS[group][total.textContent === "1" ? 0 : 1] : "places and features") + (town ? ` in ${town.name}` : "");
+    /* the town's own page, where the button goes, counts these with the veteran trees. The map here has no signs for them */
+    const more = !group || group === "nature" ? (town?.ordinary || 0) + (town?.protected || 0) : 0;
+    if (more) {
+      const besides = put("span", "and ", put("strong", fmt(more)), town.protected ? " street, park and protected trees" : " street and park trees");
+      besides.className = "whole";
+      totalWords.append(", ", besides);
+    }
     const label = group && $(`[data-key="${group}"] span`, filterCard).textContent;
     const [does, to] = town ? [`Go into ${town.name}`, `/places/${over}/`] : group ? [`See ${label.toLowerCase()} on the map`, `/nearby/${group}/`] : ["Open the map", "/nearby"];
     see.textContent = does;

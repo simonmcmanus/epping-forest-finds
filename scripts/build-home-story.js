@@ -5,7 +5,7 @@
  * Everything the homepage's scroll story quotes or draws, from the real data: the figures in its cards (written into
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
- *   towns.json  each town's places by filter group, for pointing at a town
+ *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
  *   walks.json  each walk's name, length, start, route (to within 3 m), stops and badge, the featured walks first
  * The walks card itself is written into index.html too: the featured walks on tiles, their stops, and a row of the others.
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
@@ -154,10 +154,14 @@ function buildGrid({ keys, groups, items, kinds }) {
   return { bounds: { south, west }, cellLat: CELL_LAT, cellLon: CELL_LON, cols, groups, cells };
 }
 
-/** Every town's places, veteran trees and water, in total and by filter group, by the app's own town borders. */
+/**
+ * Every town's places, veteran trees and water, in total and by filter group, by the app's own town borders. Its public
+ * trees (`ordinary`) and `protected` ones are in none of these, as they are in none of the whole forest's figures.
+ */
 function buildTowns(root, { groups, items }) {
   const towns = read(root, "data/towns.json").towns;
-  const out = Object.fromEntries(towns.map((t) => [t.slug, { name: t.name, total: 0, groups: {}, keys: {} }]));
+  const townTrees = read(root, "data/town-trees/index.json").towns;
+  const out = Object.fromEntries(towns.map((t) => [t.slug, { name: t.name, total: 0, groups: {}, keys: {}, ...townTrees[t.slug] }]));
   for (const item of items) {
     const town = townForPoint(towns, item.lon, item.lat);
     if (!town) continue;
@@ -226,7 +230,6 @@ function figures(root, data, towns, walks) {
   const sub = Object.fromEntries(inventory.groups.flatMap((g) => g.subfilters.map((s) => [s.key, s.count])));
   const group = Object.fromEntries(inventory.groups.map((g) => [g.key, g.count]));
   const townList = read(root, "data/towns.json").towns;
-  const townTrees = read(root, "data/town-trees/index.json").towns;
   const out = {
     total: inventory.total,
     ...Object.fromEntries(Object.entries(sub).map(([k, v]) => [`key-${k}`, v])),
@@ -239,7 +242,7 @@ function figures(root, data, towns, walks) {
     const t = towns[slug];
     for (const k of ["pubs", "cafes", "restaurants", "shops"]) out[`${slug}-${k}`] = t.keys[k] || 0;
     // The town page's own sum: its public and protected trees as well as the veteran ones.
-    out[`${slug}-trees`] = notableTrees({ veteran: townList.find((town) => town.slug === slug).treeCount, ...townTrees[slug] }).count;
+    out[`${slug}-trees`] = notableTrees({ veteran: townList.find((town) => town.slug === slug).treeCount, ordinary: t.ordinary, protected: t.protected }).count;
     out[`${slug}-history`] = t.groups.history || 0;
   }
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, formatCount(v)]));

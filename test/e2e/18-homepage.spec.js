@@ -491,6 +491,7 @@ test.describe("the marketing homepage", () => {
 
   test("snapshot: homepage below the story, a question opened by its link", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/reports/", route => route.fulfill({ status: 500, body: "" }));
     await page.goto("/#faq-tree-age");
     await expect(page.locator("#faq-tree-age p")).toBeVisible();
     await picturesIn(page.locator(".rest-faq"));

@@ -68,7 +68,8 @@ function updateHomepage(html, counts, inventory = buildInventory(ROOT)) {
       out = out.replace(new RegExp(`(<li data-nearby="${subfilter.key}")(?: hidden)?(?=>)`), `$1${subfilter.count === 0 ? " hidden" : ""}`);
     }
   }
-  out = out.replace(/\d[\d,]*(?=(?:<\/strong>)? veteran trees)/g, formatCount(counts.veteranTrees));
+  // A figure marked data-fig is the story's own (scripts/build-home-story.js): the nature stop counts the water with the veteran trees.
+  out = out.replace(/(?<!data-fig="[\w-]+">[\d,]*)\d[\d,]*(?=(?:<\/strong>)? veteran trees)/g, formatCount(counts.veteranTrees));
   return out;
 }
 

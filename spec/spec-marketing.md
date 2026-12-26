@@ -159,7 +159,8 @@ the copy is corrected in the same change. In the browser,
 against the app's own `placeLabelFilterKey` over the loaded places.
 
 Correcting it is `scripts/sync-homepage-counts.js`'s job, not a hand edit. It
-rewrites the veteran trees' figure in `index.html`, the figures in §2 to §4 of this document,
+rewrites the veteran trees' figure in `index.html` (a figure marked `data-fig` is
+the story's own, and is left to its script), the figures in §2 to §4 of this document,
 hides a category without a place in “Find your way” (§5), and runs the story's
 script, all from the current data. `--check` reports drift without changing
 anything and exits non-zero.
@@ -184,8 +185,8 @@ rendered with thousands separators.
 which writes every figure marked `data-fig` or `data-bar` in the stops, the walks
 card and the Loughton line into `index.html`, and writes
 `assets/home/story/grid.json` (places, veteran trees by type and age, and water
-in a grid, for the signs), `towns.json` (each town's places by filter group, and
-`agesIn`) and `walks.json` (name, length, start and its name, route to within
+in a grid, for the signs), `towns.json` (each town's places by filter group, how
+many street and park trees and protected trees it has, and `agesIn`) and `walks.json` (name, length, start and its name, route to within
 3 m, stops and badge). The featured walks (`FEATURED`: Turpin's trail, A royal
 hunting forest and the Loughton pub trail) lead it and are the tiles of the walks
 card, and the build fails when one is missing from the data. Each walk's colour in
@@ -218,7 +219,7 @@ the story, and the map does the rest by itself.
 | Stop | What the card holds | Button goes to |
 | --- | --- | --- |
 | Hero | Headline (§3.1), sub-line (§3.2) and a “Scroll to explore” cue, over the whole forest with its towns' names. No button (owner's decision, 25 Dec 2026): the header has “The Ledger” | none |
-| Nature | Trees, ponds and streams, with a tile for each | `/nearby/nature/` |
+| Nature | Veteran trees, ponds and streams, with a tile for each | `/nearby/nature/` |
 | Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
 | Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, Tube, rail and bus counts | `/nearby/transport/` |
@@ -227,7 +228,7 @@ the story, and the map does the rest by itself.
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when by its girth it took root, that a pollard can be far older, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/search`, the app's search, which finds a tree by its tag number |
 | Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
 | Walks (Beta) | How many walks, three of them on tiles (badge, name, length), the name and length of the one that is on as a heading in its colour over its stops, and a badge for each of the others | `#signup` (join the beta) |
-| What are you here for? | A total and a tile for each filter group | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
+| What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
 
 **Ten beats.** With the 3D forest the thirteen stops are ten beats, and each beat
@@ -237,6 +238,11 @@ the whole story is about eleven screens long. Nature, food and history share one
 card, and so do Woodford and Loughton: a row of tabs across the top of the card
 names them, and one of them is on at a time. A card taller than the screen scrolls past
 whole. Without the 3D every stop keeps a card of its own, one under another.
+
+**The pictures on the cards.** Nature, food, history, Woodford and Loughton have a
+small painted piece of the forest standing on the top edge of their card. The train,
+the veteran trees, the tagged tree, the longhorns and the walks have none, as their
+stop shows the thing itself on the map, and neither has the filters stop.
 
 ### The 3D forest
 
@@ -420,13 +426,26 @@ the other 52”, beside the number of walks, shows the row in the place of the
 stops, under the name of the walk that is on, and “See the stops” puts them
 back. The card stays as high.
 
-**What changes with it.** Tiles that can show their kind become toggle buttons,
-with a line along the foot that fills when one is pressed: pressing one lights
-only that kind, and the tree types and ages pull the camera back over the whole
-forest. Signs say what is where. On the filters stop, pointing at a town gives
-that town's figures, and so does choosing it from the list “Figures for” over
-the tiles, by keyboard or touch. The button then goes into that town. The longhorns are placed where the cow feed
-(`/api/cows`) last reported them, or on the engine's own pastures.
+**What changes with it.** Tiles that can show their kind become toggle buttons.
+Every box of figures has the same hairlines, whether its tiles can be pressed or
+not. The one that is pressed has a tint and a line along its foot, and only its
+kind is lit. The tree types and ages pull the camera back over the whole forest.
+The walks' tiles alone have a line all the time, which their turns fill. Signs say
+what is where. The longhorns are placed where the cow feed (`/api/cows`) last
+reported them, or on the engine's own pastures.
+
+**A town's figures.** The filters stop gives the figures of the town that a mouse
+points at, for as long as it does, or of the one chosen from the list “Figures
+for” over the tiles, by mouse, keyboard or touch. The button goes into a town only
+when it was chosen from the list: a mouse on its way to the button has left the
+town that it pointed at. A press on the town itself goes into it as well. The
+sentence over the list counts what the tiles count. With nothing pressed, or with
+Nature, it goes on to say how many street and park trees the town has besides, or
+“street, park and protected trees” where it has some of those too. The town's own
+page counts all of them as its notable trees, and they are in none of the whole
+forest's figures. A town with neither has the plain sentence. The status line says
+the same words. They are a little smaller than on the other cards, so that at
+390px they never take more than two lines.
 
 **The towns' names.** With a mouse, pointing at a town shows its name wherever
 the whole forest is in view, on a window of any size: in the opening, with

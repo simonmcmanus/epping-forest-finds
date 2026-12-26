@@ -7,6 +7,7 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
 const WALKS = require("../../assets/home/story/walks.json");
+const TOWNS = require("../../assets/home/story/towns.json").towns;
 const { readReleaseVersion } = require("../../scripts/release-version");
 const { picturesIn } = require("./helpers");
 
@@ -412,10 +413,27 @@ test.describe("the homepage story", () => {
     await expect.poll(() => lastLit(page)).toBe(null);
   });
 
-  test("a tile that can be pressed shows it by a line along its foot, and a plain one has none", async ({ page }) => {
+  test("the boxes of figures look the same whether their tiles can be pressed or not, and only the one that is pressed has a tint and a line along its foot", async ({ page }) => {
     await withForest(page);
-    await expect(stop(page, "trees").getByRole("button", { name: /oaks/ })).toHaveCSS("box-shadow", /inset/);
-    await expect(stop(page, "woodford").locator(".fact").first()).toHaveCSS("box-shadow", "none");
+    /* the tint of a tile, and whether anything is drawn along its foot */
+    const look = (tile) => tile.evaluate((el) => {
+      const { content, transform, opacity } = getComputedStyle(el, "::after");
+      const line = !/^(none|normal)$/.test(content) && opacity !== "0" && !transform.startsWith("matrix(0,");
+      return { tint: getComputedStyle(el).backgroundColor, foot: line || getComputedStyle(el).boxShadow !== "none" };
+    });
+    const plain = await look(stop(page, "woodford").locator(".fact").first());
+    expect(plain.foot).toBe(false);
+    for (const [name, tile] of [["nature", /ponds and streams/], ["trees", /oaks/], ["filters", /Food/]]) {
+      await scrollToStop(page, name);
+      const button = stop(page, name).getByRole("button", { name: tile });
+      await expect.poll(() => look(button), name).toEqual(plain);
+      await button.click();
+      await page.mouse.move(1, 1);
+      await expect.poll(async () => (await look(button)).foot, name).toBe(true);
+      expect((await look(button)).tint, name).not.toBe(plain.tint);
+    }
+    /* the walks' tiles have a line of their own, which fills as the time of the one that is on runs */
+    await expect(walkTile(page, 1)).toHaveCSS("box-shadow", /inset/);
   });
 
   test("a filter tapped on the last stop counts that kind and points the button at it", async ({ page }) => {
@@ -467,6 +485,92 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "filters");
     await expect(list).toHaveValue("");
     await expect(lead).toHaveText(whole);
+  });
+
+  /* the sentence of the filters stop for a town: its figures, and the trees that only its own page has besides */
+  const townWords = (slug, nature = false) => {
+    const { name, total, groups, ordinary = 0, protected: kept = 0 } = TOWNS[slug];
+    const n = nature ? groups.nature : total;
+    const what = !nature ? "places and features" : n === 1 ? "veteran tree, pond or stream" : "veteran trees, ponds and streams";
+    const more = ordinary + kept ? `, and ${(ordinary + kept).toLocaleString("en-GB")} ${kept ? "street, park and protected" : "street and park"} trees` : "";
+    return `${n.toLocaleString("en-GB")} ${what} in ${name}${more}`;
+  };
+  test("the filters stop says how many street, park and protected trees a town has besides, which the page its button opens counts too", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "filters");
+    const filters = stop(page, "filters");
+    const list = filters.getByRole("combobox", { name: "Figures for" });
+    const lead = filters.locator(".lead");
+    const heard = page.locator("#storyStatus");
+    expect(townWords("woodford")).toMatch(/^\d+ places and features in Woodford, and [\d,]+ street and park trees$/);
+    expect(townWords("chingford", true)).toMatch(/^\d+ veteran trees, ponds and streams in Chingford, and [\d,]+ street, park and protected trees$/);
+    expect(townWords("epping")).toMatch(/^\d+ places and features in Epping$/);
+    for (const slug of Object.keys(TOWNS)) {
+      await list.selectOption(slug);
+      await expect(lead).toHaveText(townWords(slug));
+      await expect(heard).toHaveText(townWords(slug));
+    }
+    await filters.getByRole("button", { name: /Nature/ }).click();
+    for (const slug of Object.keys(TOWNS)) {
+      await list.selectOption(slug);
+      await expect(lead).toHaveText(townWords(slug, true));
+      await expect(heard).toHaveText(townWords(slug, true));
+    }
+    /* they are no part of any other kind, nor of the whole forest's figures */
+    await list.selectOption("woodford");
+    await filters.getByRole("button", { name: /Food/ }).click();
+    await expect(lead).toHaveText(`${TOWNS.woodford.groups.food} places to eat, drink and shop in Woodford`);
+    await filters.getByRole("button", { name: /Nature/ }).click();
+    await list.selectOption("");
+    await expect(lead).toHaveText(/^[\d,]+ veteran trees, ponds and streams$/);
+  });
+
+  for (const [width, height] of [[390, 664], [390, 844], [1404, 749]]) {
+    test(`at ${width}x${height} the figures of a town take two lines at most, and nothing else on the filters card moves by more than one from town to town`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      await scrollToStop(page, "filters");
+      const filters = stop(page, "filters");
+      const seen = [];
+      for (const kind of [null, /Nature/]) {
+        if (kind) await filters.getByRole("button", { name: kind }).click();
+        for (const slug of ["", ...Object.keys(TOWNS)]) {
+          await filters.getByRole("combobox").selectOption(slug);
+          seen.push({ slug, ...await filters.locator(".stop-card").evaluate((card) => {
+            const lead = card.querySelector(".lead");
+            const line = parseFloat(getComputedStyle(lead).lineHeight);
+            return { line, lines: Math.round(lead.offsetHeight / line), high: card.offsetHeight, parts: [...card.children].filter((el) => el !== lead).map((el) => el.offsetHeight).join() };
+          }) });
+        }
+      }
+      for (const { slug, line, lines, high, parts } of seen) {
+        expect(lines, slug).toBeLessThanOrEqual(2);
+        expect(high - seen[0].high, slug).toBeLessThanOrEqual(line + 1);
+        expect(parts, slug).toBe(seen[0].parts);
+      }
+    });
+  }
+
+  test("a town's card ends as far under its last words as the others do under their button, and a finger has all of the link to itself", async ({ page }) => {
+    await withForest(page);
+    /* how far the card goes on under what is last on it: the button's own edge, or the words of a link */
+    const under = (name) => stop(page, name).locator(".stop-card").evaluate((card) => {
+      const last = [...card.querySelectorAll(".cta-btn, .more")].filter((el) => el.getClientRects().length).at(-1);
+      const words = document.createRange();
+      words.selectNodeContents(last);
+      return card.getBoundingClientRect().bottom - (last.matches(".more") ? words : last).getBoundingClientRect().bottom;
+    });
+    const usual = await under("filters");
+    for (const name of ["woodford", "loughton"]) {
+      await scrollToStop(page, name);
+      expect(Math.abs(await under(name) - usual), name).toBeLessThan(3);
+      const target = await stop(page, name).getByRole("link", { name: /^Go into/ }).evaluate((link) => {
+        const { left, width, top, bottom, height } = link.getBoundingClientRect();
+        const its = (y) => [0.05, 0.5, 0.95].every((x) => document.elementFromPoint(left + x * width, y) === link);
+        return { high: Math.round(height), whole: its(top + 1) && its((top + bottom) / 2) && its(bottom - 1), inside: bottom <= link.closest(".stop-card").getBoundingClientRect().bottom };
+      });
+      expect(target, name).toEqual({ high: 44, whole: true, inside: true });
+    }
   });
 
   test("with a town chosen the button on the filters stop goes into that town, whatever kind of place is pressed, and the camera goes there first", async ({ page }) => {
@@ -1383,13 +1487,18 @@ test.describe("the homepage story", () => {
     });
   }
 
-  test("until the story's script has come the cards that share a screen show the first of their stops, and the walks the first of their lists", async ({ page }) => {
+  /* the page as it is until the story's script has come, which it does with the function that this gives */
+  async function beforeScript(page) {
     await page.addInitScript(() => { window.__homeForest3dForce = true; });
     await page.route("**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: STAND_IN }));
     await page.route("**/api/cows**", (route) => route.abort());
     const come = await holdBack(page, "**/assets/home/story.js");
     await page.goto("/", { waitUntil: "commit" });
     await page.locator("#signupForm").waitFor({ state: "attached" });
+    return come;
+  }
+  test("until the story's script has come the cards that share a screen show the first of their stops, and the walks the first of their lists", async ({ page }) => {
+    const come = await beforeScript(page);
     await page.locator("#nature").evaluate((el) => el.scrollIntoView());
     await expect(stop(page, "nature").locator("h2")).toBeInViewport({ ratio: 1 });
     await expect.poll(() => reach(page, "nature"), "its button can be pressed").toBe(true);
@@ -2252,6 +2361,7 @@ test.describe("the homepage story", () => {
     await stopTurns(page).click();
     await page.mouse.move(1, 1);
     await scrollToBeat(page, "woodford");
+    await expect(page.locator(".story")).toHaveClass(/\bis-told\b/);
     await expect(facts(page).first()).toBeInViewport({ ratio: 1 });
     await picturesIn(stop(page, "woodford"));
     await expect(page).toHaveScreenshot("homepage-story-woodford-stopped.png", { caret: "hide" });
@@ -2273,17 +2383,46 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "filters");
     await stop(page, "filters").getByRole("combobox").selectOption("Loughton");
     await page.mouse.move(1, 1);
+    await expect(stop(page, "filters").getByRole("link", { name: "Go into Loughton" })).toBeVisible();
     await picturesIn(stop(page, "filters"));
     await expect(page).toHaveScreenshot("homepage-story-filters-town.png", { caret: "hide" });
   });
+  // The longest of its sentences, for a town that has street, park and protected trees besides.
+  test("snapshot: homepage story, the filters card with Nature pressed for a town with street, park and protected trees", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "filters");
+    await stop(page, "filters").getByRole("button", { name: /Nature/ }).click();
+    await stop(page, "filters").getByRole("combobox").selectOption("Walthamstow");
+    await page.mouse.move(1, 1);
+    await expect(stop(page, "filters").locator(".lead")).toHaveText(townWords("walthamstow", true));
+    await picturesIn(stop(page, "filters"));
+    await expect(page).toHaveScreenshot("homepage-story-filters-town-trees.png", { caret: "hide" });
+  });
 
+  // The walks' badges are there once their stop has been reached.
   test("snapshot: homepage story, on paper", async ({ page }) => {
     await withForest(page);
+    await scrollToStop(page, "walks");
+    await expect(stop(page, "walks")).toHaveClass(/\bseen\b/);
     await page.emulateMedia({ media: "print" });
     await page.locator(".story-stops img").evaluateAll((all) => { for (const img of all) img.loading = "eager"; });
-    await expect.poll(() => page.locator(".story-stops img").evaluateAll((all) => all.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await picturesIn(page.locator(".story-stops"));
     await expect(page.locator(".story")).toHaveScreenshot("homepage-story-paper.png", { caret: "hide" });
   });
+
+  // Until the story's script has come: the cards have the room that the forest will need, and neither tabs nor anything to press for it.
+  for (const [what, name] of [["a card that stops share", "nature"], ["the walks card", "walks"]]) {
+    test(`snapshot: homepage story, ${what} before the story's script has come`, async ({ page }) => {
+      await beforeScript(page);
+      await stop(page, name).evaluate((el) => el.closest(".story-stops > *").scrollIntoView({ block: "end", behavior: "instant" }));
+      await expect(stop(page, name).locator("h2")).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".story :is(.turn-tabs, button.fact, .knob)")).toHaveCount(0);
+      await expect(page.locator(".story-still img")).toHaveClass(/\bhere\b/);
+      await picturesIn(page.locator(".story-still"));
+      if (name === "nature") await picturesIn(stop(page, name));
+      await expect(page).toHaveScreenshot(`homepage-story-${name}-before-script.png`, { caret: "hide" });
+    });
+  }
 
   // What a stop looks like while it plays, `ms` after the page has come to it. The clock stands there.
   const atOnce = async (page, name, ms) => {
@@ -2362,8 +2501,16 @@ test.describe("the homepage story", () => {
     await expect(page).toHaveScreenshot("homepage-story-news-forest.png", { caret: "hide" });
   });
   test("snapshot: homepage story, the opening with the forest up over the cookie banner", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await firstVisit(page);
     await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+    /* both of them are above the banner */
+    const top = (await banner(page).boundingBox()).y;
+    for (const part of [stopTurns(page), page.locator(".cue")]) {
+      await expect(part).toBeVisible();
+      const { y, height } = await part.boundingBox();
+      expect(y + height).toBeLessThanOrEqual(top);
+    }
     await expect(page).toHaveScreenshot("homepage-story-start-first-visit.png", { caret: "hide" });
   });
 
