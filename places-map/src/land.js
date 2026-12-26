@@ -34,6 +34,32 @@ function shared(t, p, rim) {
   for (let i = 0; i < p.count; i++) out.set(known.get(key(p.getX(i) + rim.getX(i), p.getZ(i) + rim.getY(i))) || [], i * 2);
   return new T.BufferAttribute(out, 2);
 }
+/* The turf on top, cut into triangles by the outline itself. ExtrudeGeometry cuts it by the inner edge of the rounded rim, and drawn out to
+   the outline those triangles leave holes, through which the cut earth is seen */
+function topped(g) {
+  const [lids, side] = [0, 1].map((k) => g.groups.find((x) => x.materialIndex === k));
+  const p = g.attributes.position.array;
+  const at = (i) => p.subarray(i * 3, i * 3 + 3);
+  const starts = Array.from({ length: side.count / (6 * ROWS) }, (_, n) => side.start + n * 6 * ROWS);
+  const out = starts.map((i) => at(i + 6 * ((ROWS - 1) / 2)));
+  const inner = starts.map((i) => at(i + 6 * (ROWS - 1) + 2));
+  const foot = p.subarray(0, (lids.count / 2) * 3);
+  const top = T.ShapeUtils.triangulateShape(out.map(([x, y]) => new T.Vector2(x, y)), []).flatMap(([a, b, c]) => {
+    const up = (out[b][0] - out[a][0]) * (out[c][1] - out[a][1]) - (out[b][1] - out[a][1]) * (out[c][0] - out[a][0]) > 0;
+    return (up ? [a, b, c] : [a, c, b]).flatMap((k) => [...inner[k]]);
+  });
+  const made = new T.BufferGeometry();
+  const all = new Float32Array(foot.length + top.length + side.count * 3);
+  all.set(foot);
+  all.set(top, foot.length);
+  all.set(p.subarray(side.start * 3, (side.start + side.count) * 3), foot.length + top.length);
+  made.setAttribute('position', new T.BufferAttribute(all, 3));
+  made.setAttribute('uv', new T.BufferAttribute(new Float32Array((all.length / 3) * 2), 2));
+  const lid = (foot.length + top.length) / 3;
+  made.addGroup(0, lid, 0);
+  made.addGroup(lid, side.count, 1);
+  return made;
+}
 export async function land(t, turn) {
   const s = new T.Shape(t.poly.map(([x, y]) => new T.Vector2(x, -y)));
   const B = 0.55;
@@ -46,6 +72,7 @@ export async function land(t, turn) {
     bevelSegments: 3,
     curveSegments: 1,
   });
+  g = topped(g);
   await turn();
   g.translate(0, 0, B - DEPTH);
   g.rotateX(-Math.PI / 2);
