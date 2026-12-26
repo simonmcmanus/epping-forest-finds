@@ -464,7 +464,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const fleet = await trains({ W, scene, aniso, night, liftAt, heightOf, turn });
     const buses = busfleet({ scene, W, groups, aniso, night, heightOf });
     const you = youMarker({
-      aniso, calm, font, pr, cam, size, lean, dark: () => host.dark(),
+      aniso, calm, font, pr, cam, size, lean, dark: () => host.dark(), blue: () => host.blue?.(),
       things: (p, t) => [...things().filter((q) => Math.hypot(q.x - p[0], q.z - p[1]) < 48), ...(t ? close1.round(t, p, 4) : [])],
       facing: () => host.facing?.() ?? null,
       /* the pin of the place that is open, on the screen: a painted building has none */

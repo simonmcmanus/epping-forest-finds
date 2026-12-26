@@ -1300,6 +1300,7 @@ function placesMapHost() {
       return { scale: state.viewport.scale / dpr, tx: state.viewport.tx / dpr, ty: state.viewport.ty / dpr };
     },
     dark: () => Boolean(window.ForestFindsTheme) && window.ForestFindsTheme.resolved() === "dark",
+    blue: () => youBlueRgb(),
     calm: prefersReducedMotion,
     you: () => (hasRealLocation() ? { lon: state.userLocation.longitude, lat: state.userLocation.latitude } : null),
     // Which way the phone faces, in degrees from north, while the 2D map would show it (drawUserRadarOverlay, js/renderer.js).
