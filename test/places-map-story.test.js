@@ -113,9 +113,9 @@ async function strolling(t, screen, late = false) {
   };
   let to = seen({});
   aim(to);
-  const after = (seconds, calm = false) => {
+  const after = (seconds, calm = false, halted = false) => {
     let busy = false;
-    for (let left = seconds; left > 1e-6; left -= 0.05) busy = strolls.step(Math.min(left, 0.05), 1, to.dist, calm);
+    for (let left = seconds; left > 1e-6; left -= 0.05) busy = strolls.step(Math.min(left, 0.05), 1, to.dist, calm, halted);
     return busy;
   };
   const drawn = () => {
@@ -197,6 +197,33 @@ test("a walk draws itself from its start to its end, and each stop's pin comes u
   assert.equal(drawn().marks.length, list[1].stops.length + 1);
 });
 
+test("a walk is all there and told to its end once the movement is stopped, nothing of it moves after that, and it does not begin again by itself", async (t) => {
+  const { list, told, stroll, after, drawn, go } = await strolling(t, SCREENS[0]);
+  const names = ({ stops }) => stops.map((_, i) => i);
+  const rests = (what, i) => {
+    const all = drawn();
+    assert.equal(all.marks.length, list[i].stops.length + 1, `${what}: its badge and every pin`);
+    assert.deepEqual([told.at(-1)[0], told.at(-1)[1], [...told.at(-1)[2]].sort()], [i, null, names(list[i])], `${what}: the page has all of its stops`);
+    const count = told.length;
+    for (const halted of [true, false]) {
+      after(4, false, halted);
+      assert.deepEqual(drawn(), all, `${what}: it stands, ${halted ? "stopped" : "and once the movement is started again"}`);
+      assert.equal(told.length, count, `${what}: nothing more is told`);
+    }
+  };
+  go(0);
+  stroll(0);
+  after(3.5);
+  const part = drawn().marks.length;
+  assert.ok(part > 1 && part < list[0].stops.length + 1, "it is stopped half way");
+  assert.equal(after(0.05, false, true), false, "in one frame, and there may be no other");
+  rests("stopped on its way", 0);
+  go(1);
+  stroll(1);
+  assert.equal(after(0.05, false, true), false);
+  rests("picked while all is stopped", 1);
+});
+
 test("the camera has all of a walk in the clear part of the screen with its pins and its badge, none over another, and comes near to it", async (t) => {
   for (const screen of SCREENS) {
     const { W, list, clear, pr, look, seen, stroll, after, drawn, go } = await strolling(t, screen);
@@ -236,19 +263,19 @@ function wood(spots) {
 }
 // The story as the map tells it over this land, on a screen this wide, for a reader who wants no movement.
 let told;
-async function telling(t, W, w) {
+async function telling(t, W, w, calm = true) {
   inPage(t);
   const { story } = await (told ||= engine("story/story.js"));
   const groups = W.towns.map(() => new T.Group());
   const scene = new T.Scene().add(...groups);
   const tale = story({
     W, groups, scene, host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, cam: new T.PerspectiveCamera(24, w / 800, 1, 1400), to: { dist: 400 },
-    size: () => ({ w, h: 800 }), phone: () => w < 800, calm: () => true, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false,
+    size: () => ({ w, h: 800 }), phone: () => w < 800, calm: () => calm, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false,
   });
   return { tale, scene };
 }
 
-test("for a reader who wants no movement all the trees along a walk have made way for it in its first frame", async (t) => {
+for (const [who, calm] of [["wants no movement", true], ["has stopped it", false]]) test(`for a reader who ${who} all the trees along a walk have made way for it in its first frame`, async (t) => {
   const land = await forest();
   const list = handed();
   const walk = landOf(land, list[0]);
@@ -257,10 +284,10 @@ test("for a reader who wants no movement all the trees along a walk have made wa
     const [trees, far, fine] = [1, 2, 3].map(() => wood(walk.filter((p) => land.townOf(p) === town)));
     return { ...town, trees, far: { trees: far }, fine: { trees: fine } };
   });
-  const { tale } = await telling(t, { ...land, towns }, 390);
+  const { tale } = await telling(t, { ...land, towns }, 390, calm);
   tale.walks(list);
   tale.stroll(0);
-  assert.equal(tale.step(0.016, 1, 100), false, "nothing is still on its way, so there may be no other frame");
+  assert.equal(tale.step(0.016, 1, 100, !calm), false, "nothing is still on its way, so there may be no other frame");
   const lots = towns.flatMap((town) => [town.trees, town.far.trees, town.fine.trees]).filter((lot) => lot.geometry.attributes.at.count);
   assert.ok(lots.length >= 3);
   for (const { geometry, material } of lots) {

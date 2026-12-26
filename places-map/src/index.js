@@ -58,6 +58,7 @@ export async function create(given) {
   /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.
      True when the scene's canvas has changed: it is empty then, so it has to be drawn before the page is next shown */
   const box = { w: 0, h: 0, dpr: 1, sharp: 1, plain: false };
+  /* `slim` has given back what takes the most room. Only `whole` ends that, as the size is looked at far more often than there is something to be seen */
   let slender = false;
   function measure() {
     const r = host.stage.getBoundingClientRect();
@@ -65,7 +66,6 @@ export async function create(given) {
     const dpr = Math.min(FINE[fine].dpr, sharp);
     if (!r.width || !r.height) return false;
     const resized = slender || r.width !== box.w || r.height !== box.h || sharp !== box.sharp;
-    slender = false;
     if (!resized && dpr === box.dpr) return false;
     Object.assign(box, { w: r.width, h: r.height, dpr, sharp });
     R.setPixelRatio(dpr);
@@ -116,7 +116,7 @@ export async function create(given) {
   let slimming = 0;
   function slim() {
     clearTimeout(slimming);
-    if (dead || slender || (map.visible && !unseen())) return;
+    if (dead || slender || !hidden()) return;
     map.release();
     slender = true;
     /* or what is left of it would be stretched over the stage until it is drawn again */
@@ -124,8 +124,21 @@ export async function create(given) {
     R.setSize(1, 1, false);
     over.width = over.height = 1;
   }
+  /* and all of it is there again for the first frame that is drawn */
+  function whole() {
+    if (!slender || !measure()) return;
+    slender = false;
+    map.back();
+  }
   /* The homepage's forest is up all the while, also when the reader has scrolled past it (`host.unseen`): then nothing is drawn and no time goes by */
   const unseen = () => !!host.unseen?.();
+  const hidden = () => !map.visible || unseen();
+  /* the stage has another size, or something over it has. What has been made small out of sight stays so until it is seen again */
+  function resize() {
+    const { w, h } = box;
+    if (!slender || !hidden()) measure();
+    map.resized(w !== box.w || h !== box.h);
+  }
   let away = false;
   function leave() {
     last = 0;
@@ -140,10 +153,8 @@ export async function create(given) {
   function back(t) {
     away = false;
     clearTimeout(slimming);
-    if (slender) {
-      measure();
-      map.back();
-    }
+    if (slender) resize();
+    whole();
     canvas.style.visibility = over.style.visibility = '';
     if (draw(t)) next(0);
   }
@@ -248,6 +259,7 @@ export async function create(given) {
   const at = (what) => (options) => {
     measure();
     const done = map[what](options);
+    whole();
     now();
     return done;
   };
@@ -344,9 +356,7 @@ export async function create(given) {
       if (map.fresh()) run();
     },
     resize() {
-      const { w, h } = box;
-      measure();
-      map.resized(w !== box.w || h !== box.h);
+      resize();
       now();
     },
     slim,

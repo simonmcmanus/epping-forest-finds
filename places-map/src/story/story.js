@@ -377,8 +377,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   }
 
   /* Every tree that has come into the scene since the last frame, and those along a walk that has just been picked: one lot of them a frame, as
-     there is time enough before its line begins. With no movement wanted its line is there at once and no other frame may follow, so all of them are done */
-  function trees() {
+     there is time enough before its line begins. Where its line is there `at once` no other frame may follow, so all of them are done */
+  function trees(atOnce) {
     let { by } = strolls;
     for (const t of W.towns) {
       for (const [mesh, near] of [[t.trees, false], [t.far?.trees, false], [t.fine?.trees, true]]) {
@@ -390,7 +390,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         if (!s.open && !by.meets(t.box)) s.by = by;
         else {
           makeWay(mesh, by);
-          if (!calm()) by = null;
+          if (!atOnce) by = null;
         }
       }
     }
@@ -554,7 +554,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const tagged = pulse(dt);
       const flagged = flagging(dt, there);
       const walked = strolls.step(dt, there, dist, calm(), halted);
-      trees();
+      trees(halted || calm());
       return tagged || flagged || walked || !!waking;
     },
     /* what only this draws goes back to the graphics card, and is sent again when it is next drawn */

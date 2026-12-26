@@ -2802,10 +2802,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     get visible() {
       return shown > 0 || fade > 0;
     },
-    /* in view again after `release` */
+    /* in view again after `release`. A raised town has a ground of its own */
     back() {
       attended = '';
-      refine();
+      if (!up) refine();
       changed();
     },
     get moving() {

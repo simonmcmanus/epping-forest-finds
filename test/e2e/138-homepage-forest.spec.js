@@ -5,6 +5,7 @@
  * for the forest (18-homepage-story.spec.js).
  */
 const { test, expect } = require("@playwright/test");
+const { waitForFrames } = require("./helpers");
 
 const INSETS = { left: 0, right: 0, top: 8, bottom: 392 };
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
@@ -56,25 +57,32 @@ test.describe("the homepage's 3D forest", () => {
     const before = await frames(page);
     await expect.poll(() => frames(page), "in view its trains and cows go on").toBeGreaterThan(before + 2);
     await set(page, { unseen: true });
-    await page.waitForTimeout(300);
+    await waitForFrames(page, 20);
     const [left, trains] = await state(page, "frames", "carriages");
     // The page goes on asking for things, as when it is resized or a list has come.
     await go(page, HERD);
-    await page.evaluate(() => window.api.resize());
-    await page.waitForTimeout(1500);
+    const resize = () => page.evaluate(() => window.api.resize());
+    await resize();
+    await waitForFrames(page, 90);
     expect(await state(page, "frames", "carriages")).toEqual([left, trains]);
     const scene = page.locator(".places-map-3d-scene");
     const size = () => scene.evaluate((c) => [c.width, c.height]);
     const whole = await size();
     expect(whole[0]).toBeGreaterThan(300);
     await expect.poll(size, { timeout: 20_000 }).toEqual([2, 2]);
-    // In the first frame that is drawn the canvas has its size, and shows.
-    await set(page, { unseen: false });
+    // The phone is turned there, and the cows answer: nobody sees it, so it stays as small as that.
+    await page.evaluate(() => { document.getElementById("stage").style.height = "332px"; });
+    await resize();
+    await waitForFrames(page, 20);
+    expect(await size()).toEqual([2, 2]);
+    // The page resizes it as it comes into view. In the first frame that is drawn the canvas has its size, and shows.
     const first = await page.evaluate((left) => new Promise((done) => {
-      const look = () => (window.api.state.frames > left ? done([document.querySelector(".places-map-3d-scene").width, getComputedStyle(document.querySelector(".places-map-3d-scene")).visibility]) : requestAnimationFrame(look));
+      window.is.unseen = false;
+      window.api.resize();
+      const look = () => (window.api.state.frames > left ? done([document.querySelector(".places-map-3d-scene"), getComputedStyle(document.querySelector(".places-map-3d-scene")).visibility].flatMap((v) => (typeof v === "string" ? v : [v.width, v.height]))) : requestAnimationFrame(look));
       look();
     }), left);
-    expect(first).toEqual([whole[0], "visible"]);
+    expect(first).toEqual([whole[0], whole[1] / 2, "visible"]);
     // And its ground is painted finely again, and the streets that are in view there.
     await expect.poll(async () => (await state(page, "sharp"))[0], { timeout: 30_000 }).toBe(1);
     await expect.poll(async () => (await state(page, "near"))[0], { timeout: 45_000 }).toBeGreaterThan(0);

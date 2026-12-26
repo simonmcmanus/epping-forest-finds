@@ -407,9 +407,10 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       want = id;
       asked = 0;
     },
-    /* `dist`: how far off the camera is. True while something of it is on its way */
+    /* `dist`: how far off the camera is. True while something of it is on its way. With no movement wanted, or for as long as the reader has stopped it
+       (`halted`), a walk is all there and told to its end at once */
     step(dt, there, dist, calm, halted = false) {
-      const t = calm ? 99 : dt;
+      const t = calm || halted ? 99 : dt;
       asked += t;
       if (now) now.on = Math.max(0, Math.min(1, now.on + ((now.id === want ? 1 : -1) * t) / GOING));
       if (now && !now.on) end();
