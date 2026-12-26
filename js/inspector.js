@@ -1174,7 +1174,7 @@ let _serverTownAbout = null;
 
 // A served town page's About stays as it was served until the app has every count of it: fewer would show in between.
 function servedTownAboutStands() {
-  if (!_serverTownAbout?.isConnected || typeof loadStepStatus === "undefined") return false;
+  if (!_serverTownAbout?.isConnected || state.townSlug !== _serverRenderedTownPage || typeof loadStepStatus === "undefined") return false;
   if (townPlacesPending() || loadStepStatus.get("trees") === "loading") return true;
   return TOWN_TREE_SLUGS.includes(state.townSlug) && townTreeIndexStatus() === "loading";
 }
