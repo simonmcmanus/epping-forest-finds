@@ -8231,6 +8231,44 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(panel(page)).not.toContainText("no longer listed");
   });
 
+  for (const [why, connection] of [["a connection slower than 4G", { effectiveType: "3g", saveData: false }], ["data saving", { effectiveType: "4g", saveData: true }]]) {
+    test(`a bus opened from a stop's departures has its live times on ${why}, asked for only while its panel is open @desktop`, async ({ page }) => {
+      let asked = 0;
+      await page.addInitScript((given) => {
+        Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ ...given, addEventListener: () => {} }) });
+      }, connection);
+      await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: {
+        stopName: "Loughton Station", departures: [{ line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false }],
+      } }));
+      await openPanels(page, { answer: () => { asked += 1; return buses(); }, clock: true, path: "/nearby#place=id:node/474892584" });
+      await expect(page.locator("#inspectorBody .departure-go")).toBeAttached();
+      expect(asked).toBe(0);
+      await page.locator("#inspectorBody .departure-go").evaluate((button) => button.click());
+      await expect(panel(page).locator(".departure-item", { hasText: "Colebrook Lane" })).toContainText("3 min");
+      expect(asked).toBe(1);
+      await page.clock.fastForward(65000);
+      await expect.poll(() => asked).toBe(2);
+      await panel(page).getByRole("button", { name: "Close" }).evaluate((button) => button.click());
+      await page.clock.fastForward(65000);
+      await page.clock.fastForward(65000);
+      await waitForUiToSettle(page);
+      expect(asked).toBe(2);
+    });
+  }
+
+  test("on a connection slower than 4G an opened panel has live times, and the map still has no moving buses @desktop", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__ffLiveBusesOn = true;
+      Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ effectiveType: "3g", saveData: false, addEventListener: () => {} }) });
+    });
+    await page.route("https://api.tfl.gov.uk/**", (route) => route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: buses() }));
+    await open(page, "/places/", { motion: true });
+    await expectForest(page);
+    await openStop(page);
+    await expect(panel(page).locator(".departure-item").first()).toBeVisible();
+    expect(await page.evaluate(() => window.__fake3d.buses.flat())).toEqual([]);
+  });
+
   test("the panel takes the keyboard to its heading, says that it has opened, and gives the keyboard back when closed @desktop", async ({ page }) => {
     await openPanels(page, { answer: buses });
     await placesList(page);

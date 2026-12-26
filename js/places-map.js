@@ -547,9 +547,12 @@ function placesMapLive() {
   const board = Boolean(window.TownTrains?.wanted());
   // On a preview deploy, made-up ones where the address asks for them (js/tfl-sample-arrivals.js).
   const sample = (kind) => window.TflSampleArrivals?.options(kind);
+  // A panel that the reader opened by hand may ask where nothing is asked for otherwise (data saving, a slow connection).
+  const opened = (kind) => (window.Transit?.current()?.kind === "train" ? "train" : window.Transit?.current() && "bus") === kind;
   if (!s.trains && (map || board) && window.TflLiveTrains) {
     s.trains = window.TflLiveTrains.poller({
       ...sample("trains"),
+      asked: () => opened("train"),
       onTrains: (list) => { s.heard = { list, at: Date.now() }; if (s.map && s.map.live) s.map.live(prefersReducedMotion() ? [] : list); },
       onArrivals: (arrivals) => { placesMapHeard("train", arrivals); window.TownTrains?.feed(arrivals); },
     });
@@ -574,6 +577,7 @@ function placesMapLive() {
   if (!s.buses && window.TflLiveBuses) {
     s.buses = window.TflLiveBuses.poller({
       ...sample("buses"),
+      asked: () => opened("bus"),
       onBuses: (list) => { if (s.map && s.map.buses && (!prefersReducedMotion() || !list.length)) s.map.buses(list); },
       onArrivals: (arrivals) => placesMapHeard("bus", arrivals),
     });
@@ -1324,7 +1328,11 @@ function placesMapHeard(kind, arrivals) {
   } else if (arrivals === null) {
     s.answers[kind] = s.answers[kind] || null;
     s.answersLost[kind] = true;
-  } else if (s.answers[kind] === null) s.answers[kind] = undefined;
+  } else if (s.answers[kind] === null) {
+    // Asked at last: it is loading, not lost.
+    s.answers[kind] = undefined;
+    s.answersLost[kind] = false;
+  }
   window.Transit?.draw();
 }
 // A phone's sheet that is folded to its line comes up for a panel that opens, and folds again as that is closed on the same screen.
