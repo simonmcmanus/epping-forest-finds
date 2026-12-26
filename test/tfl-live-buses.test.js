@@ -123,12 +123,36 @@ async function ride() {
   throw new Error("no stretch of any route is drawn");
 }
 
-test("a bus is drawn on its way to the stop it is due at, and never back past the one before", async () => {
-  const { m, route, a, b } = await ride();
-  const list = (seconds) => m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds, way: route.way }]);
+// A stop far enough along its way that a bus a quarter of an hour from it has not reached the start of the way.
+async function farStop() {
+  const m = await map();
+  for (const route of m.ROUTES)
+    for (let i = 1; i < route.stops.length; i++) {
+      const [a, b] = [route.stops[i - 1], route.stops[i]];
+      if (b.d > 960 * m.SPEED && b.d - a.d < 800 * m.SPEED) return { m, route, a, b, list: (seconds) => m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds, way: route.way }]) };
+    }
+  throw new Error("no route is long enough");
+}
+
+test("a bus a long way from its stop is not parked at the one before: it moves from one reading to the next", async () => {
+  const { m, list } = await farStop();
+  assert.ok(Math.abs(m.along(list(840)[0]) - m.along(list(900)[0]) - 60 * m.SPEED) < 1e-9);
+  const fleet = new Map();
+  m.steer(fleet, list(900));
+  const [one] = fleet.values();
+  const start = one.d;
+  for (let i = 0; i < 600; i++) m.drive(fleet, 0.1);
+  assert.ok(Math.abs(one.d - start - 60 * m.SPEED) < 0.01, `${one.d - start}`);
+});
+
+test("a bus is drawn as far back from the stop it is due at as it has still to go, and never before the start of its way", async () => {
+  const { m, route, a, b, list } = await farStop();
   assert.equal(m.along(list(0)[0]), b.d);
   assert.ok(Math.abs(m.along(list(20)[0]) - (b.d - 20 * m.SPEED)) < 1e-9);
-  assert.equal(m.along(list(900)[0]), a.d);
+  const long = m.along(list(900)[0]);
+  assert.ok(long < a.d, "further back than the stop before");
+  assert.ok(Math.abs(long - (b.d - 900 * m.SPEED)) < 1e-9);
+  assert.equal(m.along(list(1e6)[0]), 0);
   assert.deepEqual(m.busTargets([{ id: "x", line: "999", stop: b.stop, seconds: 1 }, { id: "y", line: route.line, stop: "nowhere", seconds: 1 }]), []);
 });
 
@@ -248,4 +272,46 @@ test("a bus that goes off the edge of the land is whole until its nose is there 
     }
   }
   assert.ok(seen > 4, `${seen}`);
+});
+
+// The buses' drawing, run here: what is added to the land, and which of its lines are showing.
+test("no bus route is drawn over the map until a bus is picked, and then only the way that bus has still to go", async (t) => {
+  const [{ busfleet }, m, { towns }] = await Promise.all([engine("busfleet.js"), map(), layout()]);
+  const context = new Proxy({}, { get: () => () => {}, set: () => true });
+  globalThis.document = { createElement: () => ({ getContext: () => context }) };
+  t.after(() => delete globalThis.document);
+  const lines = [];
+  const groups = towns.map(() => ({ add: (mesh) => lines.push(mesh) }));
+  const W = { towns: towns.map((town, i) => ({ ...town, i })) };
+  const fleet = busfleet({ scene: { add() {} }, W, groups, aniso: 1, night: { value: 0 }, heightOf: () => 0 });
+  const frame = () => fleet.place(1, () => 1, 1, 1, 10, []);
+  const drawn = () => lines.filter((mesh) => mesh.visible && mesh.geometry.attributes.position?.count > 0);
+  const { route, b } = await ride();
+  fleet.steer([0, 1].map((i) => ({ id: `LX${i}`, line: route.line, stop: b.stop, seconds: 30 + i, way: route.way })));
+  frame();
+  assert.equal(fleet.running.length, 2, "both buses are there");
+  assert.equal(drawn().length, 0, "lines with no bus picked");
+  const key = `${route.line}:LX0`;
+  fleet.pick(key);
+  frame();
+  // Every line now showing runs along the picked bus's own route.
+  const own = m.ROUTES.find((r) => r.line === route.line && r.way === route.way).pieces.flatMap((piece) => piece.points);
+  assert.ok(drawn().length > 0, "the picked bus has no line");
+  for (const mesh of drawn()) {
+    const at = mesh.geometry.attributes.position;
+    for (let i = 0; i < at.count; i++) {
+      const [x, z] = [at.getX(i), at.getZ(i)];
+      const near = own.some((p, j) => {
+        if (!j) return false;
+        const [ax, ay] = own[j - 1];
+        const [dx, dy] = [p[0] - ax, p[1] - ay];
+        const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - ay) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(x - ax - u * dx, z - ay - u * dy) < 0.01;
+      });
+      assert.ok(near, `a line off the picked bus's route at ${x}, ${z}`);
+    }
+  }
+  fleet.pick(key);
+  frame();
+  assert.equal(drawn().length, 0, "lines left after the bus was let go");
 });

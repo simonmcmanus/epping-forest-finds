@@ -1,6 +1,6 @@
-/* The real buses and the lines of their routes along the streets, drawn: nothing of either unless there are live buses to
-   show. Each town has its own stretches of line, which rise and sink with its land. A bus that is picked (map.js) is larger,
-   with a ring round it, and the way it has still to go is drawn bold over its route. */
+/* The real buses, drawn: nothing unless there are live buses to show, and no line of any route until one is picked
+   (map.js). The picked bus is larger, with a ring round it, and the way it has still to go is drawn bold along its streets.
+   Each town has its own stretches of that line, which rise and sink with its land. */
 import * as T from 'three';
 import { ROUTES, ahead, behind, busAt, busTargets, crossing, drive, picking, steer } from './buses.js';
 import { BED, RED, SLOPE } from './constants.js';
@@ -59,7 +59,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     scene.add(m);
   }
 
-  /* one ribbon a town, widened in the shader so that it keeps a few pixels from far off and a lane's width from near */
+  /* the lines are ribbons, widened in the shader so that it keeps a few pixels from far off and a lane's width from near */
   const half = { value: 0.1 };
   const widened = (material, times) => {
     const halfWidth = { value: 0.1 };
@@ -74,7 +74,6 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     return material;
   };
   const offset = (material, by) => Object.assign(material, { polygonOffsetFactor: by, polygonOffsetUnits: by });
-  const line = offset(widened(new T.MeshLambertMaterial({ color: new T.Color(RED).lerp(new T.Color('#fff'), 0.4) }), 1), -2);
   /* the picked bus's way: red over a soft white, unlit, so that it reads on the land at night too */
   const soft = new T.Color(RED).lerp(new T.Color('#fff'), 0.85);
   const under = offset(widened(new T.MeshBasicMaterial({ color: soft }), 2.6), -6);
@@ -119,12 +118,6 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     return mesh;
   };
   const stretches = (ways, slug) => ways.filter((piece) => piece.town === slug).map((piece) => piece.points);
-  const ribbons = W.towns.map((t) => {
-    const g = strip(stretches(ROUTES.flatMap((r) => r.pieces), t.slug));
-    const mesh = laid(t, g, line, 0.035);
-    mesh.userData.laid = g.attributes.position.count > 0;
-    return mesh;
-  });
   const ways = W.towns.map((t) => {
     const g = new T.BufferGeometry();
     return [laid(t, g, under, 0.045), laid(t, g, bold, 0.055)];
@@ -163,9 +156,8 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
      (`behind`, buses.js) */
   function place(grown, stands, big, wide, ppu, stations) {
     half.value = clamp(1.2 / ppu, 0.03, 0.16);
-    for (const m of [line, under, bold]) m.userData.widen();
+    for (const m of [under, bold]) m.userData.widen();
     const whole = (i) => grown > 0.99 && stands(W.towns[i]) > 0.99;
-    ribbons.forEach((mesh, i) => (mesh.visible = fleet.size > 0 && mesh.userData.laid && whole(i)));
     if (!fleet.has(picked)) picked = null;
     chosen(fleet.get(picked));
     ways.forEach((pair, i) => pair.forEach((mesh) => (mesh.visible = !!pair[0].userData.laid && whole(i))));
