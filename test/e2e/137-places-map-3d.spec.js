@@ -1268,6 +1268,8 @@ test.describe("The 3D Places map in the reader's hands", () => {
   });
 
   test("a press on a town that turns into a drag leaves none of it being made", async ({ page }) => {
+    // Nothing is made ahead here: a rest after the drag would bring that, whatever was pressed.
+    await page.addInitScript(slowConnection);
     const errors = await openMoving(page, "/places/", { made: "forest" });
     const [x, y] = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);
     await fingers(page, along([[x, y - 8]], [[x + 90, y + 60]]));
