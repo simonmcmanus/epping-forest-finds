@@ -14,7 +14,9 @@ function widgetActiveWalk() {
     startedAt = entry.startedAt;
     active = { id, reached: entry.reached, startedAt };
   }
-  return active;
+  // "End walk" on the lock-screen card (js/walk-lockscreen.js). An older walk does not take its place.
+  const ended = typeof walkLockStored === "function" ? walkLockStored().ended : {};
+  return active && ended[active.id] === active.reached.length ? null : active;
 }
 
 // The trees whose check card already shows this reader's answer rather than a Verify button (js/community.js keys them
@@ -29,6 +31,12 @@ function widgetMember() {
   return walksEnabled() && !(Native.auth && !Native.auth.token());
 }
 
+// The place the app is navigating to (js/watch-destination.js guideDestination), in the widget's words.
+function widgetDestination() {
+  const place = typeof guideDestination === "function" ? guideDestination() : null;
+  return place ? { name: place.name, lat: place.latitude, lon: place.longitude, icon: place.icon, path: place.path, at: place.at } : null;
+}
+
 function widgetState() {
   const member = widgetMember();
   const visits = {};
@@ -41,6 +49,7 @@ function widgetState() {
     visits,
     activeWalk: member ? widgetActiveWalk() : null,
     verifiedTrees: member ? widgetVerifiedTrees() : [],
+    destination: widgetDestination(),
   };
 }
 

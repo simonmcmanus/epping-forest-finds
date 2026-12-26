@@ -22,6 +22,8 @@ public enum AroundYou {
     static let oldFixAge = 30.0 * 60_000
     /// A walk left unfinished longer than this is no longer under way.
     static let walkLifetime = 24.0 * 3_600_000
+    /// A destination picked this long ago is forgotten, as on the Watch.
+    static let destinationLifetime = 3.0 * 3_600_000
     /// Outside every town and this far from the Forest is "away".
     static let nearForest = 500.0
     static let farAway = 50_000.0
@@ -49,6 +51,7 @@ public enum AroundYou {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let builder = Builder(data: data, state: state, settings: settings, now: (now.timeIntervalSince1970 * 1000).rounded(), calendar: calendar)
+        if authorisation == .approximate { return builder.approximateLocation() }
         guard authorisation == .allowed else { return builder.noLocation(off: true) }
         guard let fix = fix else { return builder.noLocation(off: false) }
         return builder.located(fix)

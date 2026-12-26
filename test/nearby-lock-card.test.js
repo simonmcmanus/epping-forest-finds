@@ -62,6 +62,38 @@ const place = (name, extra = {}) => ({ kind: "events", name, lat: 51.65, lon: 0.
 // The list was made while both events were on; the card reads it later. The pub is as an older app sends it.
 const events = { nowMs: 2000, places: [place("Over", { ends: 1000 }), place("On", { ends: 3000 }), place("Pub", { kind: "pubs" })] };
 
+// A picked place (spec-native.md "A picked place on the lock screen").
+const find = (name, metresNorth) => ({ name, lat: 51.65 + metresNorth / 111320, lon: 0.04 });
+const near = (over) => ({ lat: 51.65, lon: 0.04, reach: 3, finds: [find("here", 0), find("oak", 20), find("pub", 90)], ...over });
+const tagged = (arrived, pays) => ({ name: "Pedunculate Oak", tag: "4021", arrived, ...(pays ? { pays } : {}) });
+// What js/nearby-lockscreen.js sends for a tagged tree: no picture, which is the app's tree.
+const destination = JSON.stringify({ name: "Pedunculate Oak", lat: 51.65, lon: 0.04, path: "/nearby#tree=1", since: 1,
+  tree: { key: "1", target: "tree:1", name: "Pedunculate Oak", tag: "4021", lat: 51.65, lon: 0.04, coins: 1 } });
+const guide = {
+  walk: [40, 11, 10, 14, 15, 16, 11],
+  words: {
+    going: tagged(false, 1),
+    paying: tagged(true, 1),
+    checked: tagged(true),
+    veteran: { name: "Veteran tree", tag: "7", pays: 1, arrived: true },
+    place: { name: "The Owl", arrived: true },
+  },
+  near: {
+    place: near({ skip: "here" }),
+    itself: near(),
+    stop: near({ reach: 25 }),
+    none: near({ finds: [find("here", 0)] }),
+  },
+  destination,
+  notices: { unverified: false, verified: true, none: null },
+  checkIns: {
+    story: { story: "An old pollard.", stop: 2, total: 4, finished: false },
+    plain: { stop: 2, total: 4, finished: false },
+    last: { stop: 4, total: 4, finished: true },
+  },
+};
+const noGuide = { walk: [], words: {}, near: {}, destination: "", checkIns: {}, notices: {} };
+
 let out;
 if (!skip) {
   test.before(() => {
@@ -72,8 +104,8 @@ if (!skip) {
       path.join(ROOT, "native", "test-nearby-card", "main.swift")];
     execFileSync(SWIFTC, ["-swift-version", "5", "-o", driver, ...sources], { stdio: ["ignore", "pipe", "pipe"] });
     const run = (input) => JSON.parse(execFileSync(driver, { input: JSON.stringify(input) }));
-    const nothing = { lists: {}, headings: {}, rows: {}, events: { nowMs: 0, places: [] } };
-    out = run({ ...nothing, lists, headings, rows: asked, events, bundle: bundled(path.join(dir, "squares"), JSON.stringify({ towns })) });
+    const nothing = { lists: {}, headings: {}, rows: {}, events: { nowMs: 0, places: [] }, guide: noGuide };
+    out = run({ ...nothing, lists, headings, rows: asked, events, guide, bundle: bundled(path.join(dir, "squares"), JSON.stringify({ towns })) });
     // As native/scripts/sync-www.js writes it into the app.
     out.real = run({ ...nothing, headings: Object.fromEntries(grid.map((point, index) => [index, point])),
       bundle: bundled(path.join(dir, "real"), compactJson(townsFile, false)) }).headings;
@@ -120,4 +152,33 @@ check("a list from an older app still reads, and a current one carries what to s
 
 check("an event that has ended since the list was made is dropped from the locked card", () => {
   assert.deepEqual(out.current, ["On", "Pub"]);
+});
+
+check("a picked place is arrived at within 10 m and stays so until more than 15 m away", () => {
+  assert.deepEqual(out.arrived, [false, false, true, true, true, false, false]);
+});
+
+check("the picked place's card says Stop on the way and Done there, asking to verify only a tree that pays", () => {
+  assert.deepEqual(out.words.going, { headline: "Pedunculate Oak, tag 4021", detail: "", pill: "Stop", verify: false });
+  assert.deepEqual(out.words.paying, { headline: "You're at the Pedunculate Oak", detail: "Look for tag 4021", pill: "Done", verify: true });
+  assert.deepEqual(out.words.checked, { headline: "You've arrived", detail: "Pedunculate Oak, tag 4021", pill: "Done", verify: false });
+  assert.equal(out.words.veteran.headline, "You're at the veteran tree");
+  assert.deepEqual(out.words.place, { headline: "You've arrived", detail: "The Owl", pill: "Done", verify: false });
+});
+
+check("the also-near row is the closest find that is not where the card already points", () => {
+  assert.deepEqual(out.near, { place: "oak", itself: "oak", stop: "pub", none: "" });
+});
+
+check("a picked tree handed over by the app reads on the phone", () => {
+  assert.equal(out.picked, "Pedunculate Oak|4021||/nearby#tree=1");
+});
+
+check("a check-in under a picked place's card still says the stop reached, not the distance to the place", () => {
+  assert.deepEqual(out.checkIns, { story: "An old pollard.", plain: "Stop 2 of 4", last: "All stops reached" });
+});
+
+check("a card still saying a tree is being checked goes stale soon after that message should have gone", () => {
+  // The message lasts a minute; the other cards keep the two minutes the app re-sends them within.
+  assert.deepEqual(out.stale, { unverified: 70, verified: 120, none: 120 });
 });
