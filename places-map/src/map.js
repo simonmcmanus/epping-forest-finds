@@ -4,14 +4,14 @@
    short pieces, so the page never stops: a town's page does not make the forest behind it. */
 import * as T from 'three';
 import SIZES from 'places-map:pictures';
-import { DEPTH, GW, GH, PAD, YAW, CAR } from './constants.js';
+import { DEPTH, GW, GH, PAD, YAW, CAR, BED } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
 import { adjust } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
-import { country, HAZE, lands, lights, nowhere, pasture, standing, building } from './scenery.js';
+import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle } from './scenery.js';
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
@@ -2093,8 +2093,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
     const big = tale.train(stature.train(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
-    buses.place(out, stands, big, slim, ppu, stationed(), sees);
-    rails.narrow(slim, stature.mapped(ppu, far, framed));
+    rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu);
+    buses.place(out, stands, big, slim, ppu, stationed(), sees, rails.bus);
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
     opacity(over, (tale.alone ? 1 : tale.names) * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
@@ -2488,6 +2488,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       u.give.value = clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       u.lean.value = lean();
       u.away.value = e;
+      if (m.bushes) stir = Math.max(stir, rustle(m, dt, calm()));
       show(m.mesh, m.pop > 0.003);
       /* the houses and trees of its plot make way while it stands there */
       if (m.local) {
@@ -3873,6 +3874,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
+        /* the raised town's bridges: the deck on the screen, and the track under it (bridges.js) */
+        bridges:
+          kit && up
+            ? kit.rails.bridges(up).map(([name, how, x, y, high]) => ({ name, how, deck: pr(x, heightOf(up) + BED + high, y), track: pr(x, heightOf(up) + BED, y) }))
+            : [],
         /* the key of the bus whose way ahead is shown, or null */
         picked: kit?.buses.picked ?? null,
         names: kit ? kit.label.placed : [],
