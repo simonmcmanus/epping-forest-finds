@@ -8145,12 +8145,43 @@ test.describe("A group of pins opened from inside another on a town", () => {
   });
 });
 
+test.describe("The 3D Places map's still picture and warm-up", () => {
+  test("the pointer is a hand over the forest's still picture, where a tap opens a town, and not over a town's @desktop", async ({ page }) => {
+    await page.route(ENGINE, () => {});
+    await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+    await expect(page.locator(".places-map-still")).toHaveCSS("cursor", "pointer");
+    await open(page, "/places/loughton/", { engine: "real", until: "domcontentloaded" });
+    await expect(page.locator(".places-map-still")).toHaveCSS("cursor", "auto");
+  });
+
+  test("a town is made ready for a tap again after 3D view is turned off and on @desktop", async ({ page }) => {
+    await open(page, "/places/");
+    await expectForest(page);
+    // Counts the warm-ups that are begun, and those that run to their end.
+    await page.evaluate(() => {
+      Object.assign(window, { __begun: 0, __made: 0 });
+      const work = window.placesMapReadyWork;
+      window.placesMapReadyWork = (town) => { window.__begun += 1; return (function* () { yield* work(town); window.__made += 1; })(); };
+    });
+    await page.evaluate(() => navigateInApp("/places/loughton/"));
+    await expect.poll(() => page.evaluate(() => window.__made)).toBe(1);
+    await page.locator("#settingsToggle").click();
+    await page.locator("#settingsMap3dToggle").setChecked(false, { force: true });
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await page.locator("#settingsMap3dToggle").setChecked(true, { force: true });
+    await page.evaluate(() => navigateInApp("/places/loughton/"));
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    // Begun again, maybe more than once where the screen changes under it.
+    await expect.poll(() => page.evaluate(() => window.__begun)).toBeGreaterThan(1);
+  });
+});
+
 // The panel for a bus, a stop or a train (js/transit.js), over the drawn-nothing engine: the app's side of it is the whole of what
 // is looked at here. The engine tells of a tapped bus with the same event.
 test.describe("The panel for a bus or a stop", () => {
   const STOP = { kind: "stop", stop: "150042005010", name: "Colebrook Lane" };
   // `answer` is what TfL says each time it is asked: arrivals, "fail" or "never".
-  async function openPanels(page, { answer, clock = false, path = "/places/" }) {
+  async function openPanels(page, { answer, clock = false, path = "/places/", motion = false }) {
     const tfl = { answer };
     if (clock) await page.clock.install();
     await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
@@ -8160,7 +8191,7 @@ test.describe("The panel for a bus or a stop", () => {
       if (tfl.answer === "fail") return route.fulfill({ status: 500, headers, body: "" });
       return route.fulfill({ headers, json: tfl.answer() });
     });
-    await open(page, path);
+    await open(page, path, { motion });
     await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
     return tfl;
   }
@@ -8208,6 +8239,24 @@ test.describe("The panel for a bus or a stop", () => {
     await shot(page, "transit-panel-not-listed.png");
   });
 
+  // The rest of what a stop's and a train's panel can say. A train is opened by a tap on a real one, which is then looked for again.
+  const openTrain = (page) => page.evaluate(() => window.Transit.open({ kind: "train", id: "T1" }));
+  for (const [state, show, answer, words, file] of [
+    ["a bus stop's panel while live times are loading", openStop, "never", "Loading live times…", "transit-panel-stop-loading.png"],
+    ["a bus stop's panel when live times are not available", openStop, "fail", unavailable, "transit-panel-stop-unavailable.png"],
+    ["a train's panel when live times are not available", openTrain, "fail", unavailable, "transit-panel-train-unavailable.png"],
+    ["a train's panel when TfL no longer lists it", openTrain, () => [], "This train is no longer listed.", "transit-panel-train-not-listed.png"],
+  ]) {
+    test(`snapshot: ${state}`, async ({ page }) => {
+      await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
+      // A train can only be tapped, and is only asked about, on a map whose trains move.
+      await openPanels(page, { answer, motion: show === openTrain });
+      await show(page);
+      await expect(panel(page)).toContainText(words);
+      await shot(page, file);
+    });
+  }
+
   for (const [what, show] of [["a bus", tapped], ["a bus stop", openStop]]) {
     test(`the panel for ${what} says live times are not available once TfL has been lost for two minutes @desktop`, async ({ page }) => {
       const tfl = await openPanels(page, { answer: buses, clock: true });
@@ -8238,6 +8287,44 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(panel(page)).not.toContainText("no longer listed");
   });
 
+  for (const [why, connection] of [["a connection slower than 4G", { effectiveType: "3g", saveData: false }], ["data saving", { effectiveType: "4g", saveData: true }]]) {
+    test(`a bus opened from a stop's departures has its live times on ${why}, asked for only while its panel is open @desktop`, async ({ page }) => {
+      let asked = 0;
+      await page.addInitScript((given) => {
+        Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ ...given, addEventListener: () => {} }) });
+      }, connection);
+      await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: {
+        stopName: "Loughton Station", departures: [{ line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false }],
+      } }));
+      await openPanels(page, { answer: () => { asked += 1; return buses(); }, clock: true, path: "/nearby#place=id:node/474892584" });
+      await expect(page.locator("#inspectorBody .departure-go")).toBeAttached();
+      expect(asked).toBe(0);
+      await page.locator("#inspectorBody .departure-go").evaluate((button) => button.click());
+      await expect(panel(page).locator(".departure-item", { hasText: "Colebrook Lane" })).toContainText("3 min");
+      expect(asked).toBe(1);
+      await page.clock.fastForward(65000);
+      await expect.poll(() => asked).toBe(2);
+      await panel(page).getByRole("button", { name: "Close" }).evaluate((button) => button.click());
+      await page.clock.fastForward(65000);
+      await page.clock.fastForward(65000);
+      await waitForUiToSettle(page);
+      expect(asked).toBe(2);
+    });
+  }
+
+  test("on a connection slower than 4G an opened panel has live times, and the map still has no moving buses @desktop", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__ffLiveBusesOn = true;
+      Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ effectiveType: "3g", saveData: false, addEventListener: () => {} }) });
+    });
+    await page.route("https://api.tfl.gov.uk/**", (route) => route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: buses() }));
+    await open(page, "/places/", { motion: true });
+    await expectForest(page);
+    await openStop(page);
+    await expect(panel(page).locator(".departure-item").first()).toBeVisible();
+    expect(await page.evaluate(() => window.__fake3d.buses.flat())).toEqual([]);
+  });
+
   test("the panel takes the keyboard to its heading, says that it has opened, and gives the keyboard back when closed @desktop", async ({ page }) => {
     await openPanels(page, { answer: buses });
     await placesList(page);
@@ -8248,6 +8335,16 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(page.locator("#inspectorStatus")).toContainText("Colebrook Lane");
     await panel(page).getByRole("button", { name: "Close" }).press("Enter");
     await expect(opener).toBeFocused();
+  });
+
+  test("an Escape that something else has already taken leaves the panel open @desktop", async ({ page }) => {
+    await openPanels(page, { answer: buses });
+    await openStop(page);
+    await page.evaluate(() => window.addEventListener("keydown", (event) => event.preventDefault(), { capture: true, once: true }));
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
   });
 
   test("a change in the live times is said aloud @desktop", async ({ page }) => {

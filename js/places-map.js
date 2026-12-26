@@ -547,9 +547,12 @@ function placesMapLive() {
   const board = Boolean(window.TownTrains?.wanted());
   // On a preview deploy, made-up ones where the address asks for them (js/tfl-sample-arrivals.js).
   const sample = (kind) => window.TflSampleArrivals?.options(kind);
+  // A panel that the reader opened by hand may ask where nothing is asked for otherwise (data saving, a slow connection).
+  const opened = (kind) => (window.Transit?.current()?.kind === "train" ? "train" : window.Transit?.current() && "bus") === kind;
   if (!s.trains && (map || board) && window.TflLiveTrains) {
     s.trains = window.TflLiveTrains.poller({
       ...sample("trains"),
+      asked: () => opened("train"),
       onTrains: (list) => { s.heard = { list, at: Date.now() }; if (s.map && s.map.live) s.map.live(prefersReducedMotion() ? [] : list); },
       onArrivals: (arrivals) => { placesMapHeard("train", arrivals); window.TownTrains?.feed(arrivals); },
     });
@@ -574,6 +577,7 @@ function placesMapLive() {
   if (!s.buses && window.TflLiveBuses) {
     s.buses = window.TflLiveBuses.poller({
       ...sample("buses"),
+      asked: () => opened("bus"),
       onBuses: (list) => { if (s.map && s.map.buses && (!prefersReducedMotion() || !list.length)) s.map.buses(list); },
       onArrivals: (arrivals) => placesMapHeard("bus", arrivals),
     });
@@ -1089,6 +1093,8 @@ function placesMapRemove() {
   placesMapPinsGone();
   s.map = null;
   s.aside = "";
+  // The next map is made ready afresh.
+  s.ready = "";
   placesMapKeep(false);
   s.move += 1;
   map.destroy();
@@ -1324,7 +1330,11 @@ function placesMapHeard(kind, arrivals) {
   } else if (arrivals === null) {
     s.answers[kind] = s.answers[kind] || null;
     s.answersLost[kind] = true;
-  } else if (s.answers[kind] === null) s.answers[kind] = undefined;
+  } else if (s.answers[kind] === null) {
+    // Asked at last: it is loading, not lost.
+    s.answers[kind] = undefined;
+    s.answersLost[kind] = false;
+  }
   window.Transit?.draw();
 }
 // A phone's sheet that is folded to its line comes up for a panel that opens, and folds again as that is closed on the same screen.
@@ -2016,7 +2026,7 @@ function placesMapWakeOver() {
         const { clump } = clumps[i];
         clump.style.translate = `${at[0] - from[i].at[0]}px ${at[1] - from[i].at[1]}px`;
         if (!up || clump.sinks) return;
-        clump.sinks = clump.animate({ scale: ["1", "0"] }, { duration: motionToken("--motion-base", 200), easing: "ease-in", fill: "forwards" });
+        clump.sinks = clump.animate({ scale: ["1", "0"] }, { duration: motionToken("--motion-base", 200), easing: motionToken("--ease-clump-sink", "ease-in"), fill: "forwards" });
         clump.sinks.onfinish = () => { left -= 1; };
       });
       requestAnimationFrame(step);
@@ -2063,6 +2073,7 @@ function placesMapAwake() {
 // A town that is still to be made has one of its own ("town"), raised by itself. It springs up out of where the town lies on the 2D
 // map, which goes at once: no town page is that map first on a device that has the 3D one. Its tone alone is there until it has arrived.
 const PLACES_MAP_STILL_MS = { up: 760, off: 420, seen: 110, town: 560 };
+function placesMapStillMs(of) { return motionToken(`--motion-still-${of}`, PLACES_MAP_STILL_MS[of]); }
 // A town's begins at this share of its height, and no smaller or larger than this against the size it comes to.
 const PLACES_MAP_STILL_FLAT = 0.3;
 const PLACES_MAP_STILL_FROM = [0.2, 1.4];
@@ -2246,7 +2257,7 @@ function placesMapStillRise(still, was) {
     still.there = true;
     still.el.classList.add("is-up");
     // From when it is at rest it goes with the panel.
-    still.up = performance.now() + (prefersReducedMotion() ? 0 : PLACES_MAP_STILL_MS.town);
+    still.up = performance.now() + (prefersReducedMotion() ? 0 : placesMapStillMs("town"));
     if (prefersReducedMotion()) return;
     const steps = 28;
     const zoom = from ? from.zoom : 0.86;
@@ -2255,7 +2266,7 @@ function placesMapStillRise(still, was) {
       const size = zoom + (1 - zoom) * placesMapSpring(t, 0.06);
       const height = PLACES_MAP_STILL_FLAT + (1 - PLACES_MAP_STILL_FLAT) * placesMapSpring(t, 0.2);
       return { transform: placesMapStillLies(still, from, { size, height, way: 1 - placesMapSpring(t, 0.04) }), opacity: Math.min(1, i / 4) };
-    }), { duration: PLACES_MAP_STILL_MS.town });
+    }), { duration: placesMapStillMs("town") });
   };
   const { sharp } = still;
   if (sharp.complete && sharp.naturalWidth) rise();
@@ -2279,7 +2290,7 @@ function placesMapStillFollow() {
   const foot = placesMapStillFoot(still);
   const picture = still.el.firstElementChild;
   picture.style.transformOrigin = "0 0";
-  picture.animate([{ transform: `translate(${x - still.x}px, ${y - still.y}px) scale(${w / still.w})` }, { transform: "none" }], { duration: motionToken("--motion-base", 200), easing: "ease-out" })
+  picture.animate([{ transform: `translate(${x - still.x}px, ${y - still.y}px) scale(${w / still.w})` }, { transform: "none" }], { duration: motionToken("--motion-base", 200), easing: motionToken("--ease-still-shift", "ease-out") })
     .onfinish = () => { picture.style.transformOrigin = `${foot.x}px ${foot.y}px`; };
 }
 // `at`: with no move, where the 3D forest is or has just been. `town`: of that town, not of the forest.
@@ -2292,7 +2303,7 @@ function placesMapStillUp({ at = false, town = null } = {}) {
   if (was) placesMapAwake();
   else if (s.still) placesMapStillGone();
   const el = document.createElement("div");
-  el.className = "places-map-still";
+  el.className = town ? "places-map-still" : "places-map-still is-forest";
   el.setAttribute("aria-hidden", "true");
   el.append(Object.assign(document.createElement("div"), { className: "places-map-still-picture" }));
   el.addEventListener("click", placesMapStillTap);
@@ -2308,7 +2319,7 @@ function placesMapStillUp({ at = false, town = null } = {}) {
   placesMapMark(s.mode === "forest" ? "forest" : "hidden");
   const covers = () => was && was.el.remove();
   if (at || prefersReducedMotion() || !(was || (state.dataLoaded && els.canvas.width))) covers();
-  else el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: PLACES_MAP_STILL_MS.seen }).onfinish = covers;
+  else el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: placesMapStillMs("seen") }).onfinish = covers;
   if (town) { placesMapStillRise(s.still, was); return; }
   if (at || prefersReducedMotion()) return;
   const from = s.came && state.dataLoaded && loadedTowns() ? placesMapStillOver(s.came) : null;
@@ -2317,10 +2328,10 @@ function placesMapStillUp({ at = false, town = null } = {}) {
   picture.style.transformOrigin = from.origin;
   const end = placesMapStillAt({ zoom: 1, dx: 0, dy: 0 });
   picture.animate([
-    { transform: placesMapStillAt(from), easing: "cubic-bezier(0.22, 0.8, 0.3, 1)" },
-    { transform: placesMapStillAt({ zoom: 0.975, dx: 0, dy: 0 }), offset: 0.72, easing: "ease-in-out" },
+    { transform: placesMapStillAt(from), easing: motionToken("--ease-still-up", "cubic-bezier(0.22, 0.8, 0.3, 1)") },
+    { transform: placesMapStillAt({ zoom: 0.975, dx: 0, dy: 0 }), offset: 0.72, easing: motionToken("--ease-still-settle", "ease-in-out") },
     { transform: end },
-  ], { duration: PLACES_MAP_STILL_MS.up });
+  ], { duration: placesMapStillMs("up") });
 }
 
 // Another screen: it goes in on the town that was chosen, or only fades, over the 2D map as it is there.
@@ -2338,14 +2349,14 @@ function placesMapStillOff(screen) {
   // A town's goes down flat into its place on that map.
   if (still.slug && !prefersReducedMotion()) {
     const from = placesMapStillFrom(still);
-    if (from) picture.animate([{}, { transform: placesMapStillLies(still, from, { size: from.zoom, height: PLACES_MAP_STILL_FLAT, way: 1 }) }], { duration: PLACES_MAP_STILL_MS.off, easing: "cubic-bezier(0.5, 0, 0.2, 1)", fill: "forwards" });
+    if (from) picture.animate([{}, { transform: placesMapStillLies(still, from, { size: from.zoom, height: PLACES_MAP_STILL_FLAT, way: 1 }) }], { duration: placesMapStillMs("off"), easing: motionToken("--ease-still-off", "cubic-bezier(0.5, 0, 0.2, 1)"), fill: "forwards" });
   }
   const into = !s.failed && screen !== "forest" && !still.slug ? placesMapStillOver(placesMapHere()) : null;
   if (into) {
     picture.style.transformOrigin = into.origin;
-    picture.animate([{ transform: placesMapStillAt({ zoom: 1, dx: 0, dy: 0 }) }, { transform: placesMapStillAt(into) }], { duration: PLACES_MAP_STILL_MS.off, easing: "cubic-bezier(0.5, 0, 0.2, 1)", fill: "forwards" });
+    picture.animate([{ transform: placesMapStillAt({ zoom: 1, dx: 0, dy: 0 }) }, { transform: placesMapStillAt(into) }], { duration: placesMapStillMs("off"), easing: motionToken("--ease-still-off", "cubic-bezier(0.5, 0, 0.2, 1)"), fill: "forwards" });
   }
-  const fade = still.el.animate([{ opacity: 1 }, { opacity: 1, offset: into ? 0.35 : still.slug ? 0.15 : 0 }, { opacity: 0 }], { duration: prefersReducedMotion() ? 0 : PLACES_MAP_STILL_MS.off, fill: "forwards" });
+  const fade = still.el.animate([{ opacity: 1 }, { opacity: 1, offset: into ? 0.35 : still.slug ? 0.15 : 0 }, { opacity: 0 }], { duration: prefersReducedMotion() ? 0 : placesMapStillMs("off"), fill: "forwards" });
   fade.onfinish = () => { if (s.still === still) placesMapStillGone(); };
   requestDraw();
 }

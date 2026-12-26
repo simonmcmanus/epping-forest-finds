@@ -1186,8 +1186,9 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   position: absolute;
   inset: 0;
   overflow: hidden;
-  cursor: pointer;
 }
+/* A tap on the forest's opens the town under it; on a town's it does nothing. */
+.places-map-still.is-forest { cursor: pointer; }
 .places-map-still-picture {
   position: absolute;
   background-size: 100% 100%;

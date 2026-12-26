@@ -8,7 +8,8 @@
   // The routes the map has lines for (places-map/data/bus-routes.json).
   const ROUTES = ["20","101","179","215","230","257","275","397","w12","w14"];
   const URL_BUSES = `https://api.tfl.gov.uk/Line/${ROUTES.join(",")}/Arrivals`;
-  // The answer for all of them is large, so it is asked for less often than the trains, and only on a fast connection.
+  // The answer for all of them is large, so it is asked for less often than the trains, and only on a fast connection
+  // unless a panel is open for it.
   const EVERY_MS = 60000;
   const STALE_S = 120;
   // A stop it was due at this long ago is behind it.
