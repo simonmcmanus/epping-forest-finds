@@ -210,6 +210,15 @@ test.describe("installing", () => {
     }
   });
 
+  test("a raised town's own pub and church pictures are not downloaded by install or the first data sync", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA" });
+    await sw.settle();
+    assert.deepEqual(sw.requested.filter((r) => /places-map\/(close\/)?local\//.test(r.url)).map((r) => r.url), []);
+  });
+
   test("the lazily loaded buildings file is part of the data shell, cached by the first sync so buildings work offline", async () => {
     const sw = loadServiceWorker();
     await sw.dispatchLifecycle("install");
