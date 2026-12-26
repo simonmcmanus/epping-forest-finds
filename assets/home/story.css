@@ -140,10 +140,16 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .story .knob:focus-visible { border-radius: 50%; outline-offset: -5px; }
 .turn-tabs .knob, .turn-tabs .knob:hover { flex: none; background: none; color: var(--tree-deep); }
 .turn-tabs .knob::after { content: none; }
-.lead .knob { margin-block: calc(-1 * var(--space-3)); vertical-align: middle; }
-/* nothing changes by itself then, so there is nothing to stop, and the last tab has the card's corner */
+/* the one that stops the movement has the same corner of every card, and in the opening the foot corner of the screen, beside the cue's line */
+.halt { position: absolute; z-index: 1; top: 0; right: 0; }
+.turn-tabs .halt { position: relative; }
+.hero-stop > .halt { top: auto; right: calc(var(--story-gutter) - var(--space-2)); bottom: calc(39px + var(--consent-space, 0px)); }
+.stop-card:has(> .halt) h2 { padding-right: var(--space-5); }
+/* nothing moves before the forest is there */
+.story:not(.is-live) .halt { visibility: hidden; }
+/* nothing moves by itself then, so there is nothing to stop, and the last tab has the card's corner */
 @media (prefers-reduced-motion: reduce) {
-  :is(.turn-tabs, .lead) > .knob { display: none; }
+  .halt { display: none; }
   .turn-tabs button:nth-last-child(2) { border-top-right-radius: var(--radius-card); }
 }
 
@@ -155,7 +161,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .cue { position: absolute; bottom: 50px; left: var(--story-gutter); translate: 0 calc(-1 * var(--consent-space, 0px)); transition: translate var(--motion-slow) var(--ease-out), opacity var(--motion-slow); display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 700; color: inherit; text-decoration: none; white-space: nowrap; }
 /* as tall as a finger needs, and looks no larger for it */
 .cue::before { position: absolute; top: 50%; right: 0; left: 0; height: 44px; translate: 0 -50%; content: ""; }
-.cue svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; animation: story-nod 1.8s ease-in-out infinite; }
+.cue svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; animation: story-nod 1.6s ease-in-out 3; }
 @keyframes story-nod { 50% { transform: translateY(5px); } }
 /* it goes where the words need its place */
 .no-cue .cue { visibility: hidden; }
@@ -241,7 +247,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .sights strong { font-size: 1rem; line-height: 1.25; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .story-3d .story:not(.is-plain) .sights { position: absolute; width: 1px; height: 1px; margin: -1px; border: 0; clip-path: inset(50%); }
+  .story-3d .story:not(.is-plain, .is-told) .sights { position: absolute; width: 1px; height: 1px; margin: -1px; border: 0; clip-path: inset(50%); }
 }
 .exhibits { position: absolute; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
 .exhibit { position: relative; grid-area: 1 / 1; align-self: end; box-sizing: border-box; max-width: min(23.5rem, 100% - 2 * var(--space-4)); margin: 0; border-radius: var(--radius-cell); padding: var(--space-3) var(--space-5); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); color: var(--muted); font-size: 1.05rem; line-height: 1.4; text-align: center; text-wrap: balance; opacity: 0; transform: translateY(calc(-1 * var(--space-3))) scale(.9); transform-origin: 50% 0; transition: opacity var(--motion-fast), transform var(--motion-fast); }
@@ -308,7 +314,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .walk-badge { display: block; flex: none; width: 54px; height: 54px; background-repeat: no-repeat; background-size: 1100% 500%; background-position: calc(var(--col) * 10%) calc(var(--row) * 25%); }
 /* the sheet of badges is fetched only as its stop comes near */
 html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk-badges.webp"); }
-.walk-badge.worn { position: absolute; top: -46px; right: var(--space-5); width: 96px; height: 96px; }
+.walk-badge.worn { position: absolute; top: -46px; right: 44px; width: 96px; height: 96px; }
 /* without the script nothing here takes turns or can be picked */
 html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 /* a name has the room of two lines, so that the lengths under them are in one line */
@@ -356,7 +362,7 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 /* ---------- the ending: the beta's waiting list, and the map that is open already ---------- */
 .story .join-stop { padding-block: 48px 40px; }
 .story-3d .story .join-stop { min-height: 0; padding-block: 10vh; }
-.ending { width: 480px; max-width: 100%; margin-top: var(--space-5); border-radius: var(--radius-card); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); }
+.ending { position: relative; width: 480px; max-width: 100%; margin-top: var(--space-5); border-radius: var(--radius-card); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); }
 .story .join { position: relative; margin: 0; border: 0; border-radius: var(--radius-card); padding: 64px 24px 24px; background-color: var(--panel); background-image: var(--join-bg); box-shadow: none; color: var(--join-soft); text-align: center; }
 .join-art { position: absolute; top: -44px; right: 0; left: 0; display: flex; align-items: center; justify-content: center; }
 .join-art > * { flex: none; width: 76px; height: 76px; margin: 0 -7px; object-fit: contain; filter: var(--story-drop); }
@@ -478,6 +484,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   /* the forest has the sentence's room, and a screen reader still reads it */
   .hero-sub { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cue { bottom: 22px; font-size: .95rem; }
+  .hero-stop > .halt { bottom: calc(11px + var(--consent-space, 0px)); }
   .story .stop-card { padding: var(--space-4); }
   .story-3d .turns-card .stop-card { padding-top: var(--space-3); }
   .stop-card h2 { font-size: 1.3rem; }
