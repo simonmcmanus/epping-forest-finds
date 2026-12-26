@@ -1719,8 +1719,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     el.style.opacity = v;
   };
   const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
-  /* how narrow the railway was as its shadow was last drawn */
-  let cast = 0;
   /* the railway and the trains */
   function running(dt, living) {
     const { rails, fleet } = kit;
@@ -1729,18 +1727,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (growth) bridge.y = FLAT * (1 - LAND.at(growth.t - OPENING.bridge));
     else bridge.y = calm() || bridge.y > -0.01 ? 0 : bridge.y * Math.exp(-14 * dt);
     const down = bridge.y - sunk(bridge.stand);
-    if (links.position.y !== down) land.stale = true;
     links.position.y = down;
     show(links, there > 0.01 && bridge.stand > 0);
     if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(living);
     const slim = slimOf(ppu);
     fleet.place(() => plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(ppu, far, framed));
     rails.narrow(slim, stature.mapped(ppu, far, framed));
-    /* and its shadow goes with it, a step at a time */
-    if (Math.abs(slim / cast - 1) > 0.06) {
-      cast = slim;
-      land.stale = true;
-    }
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
     opacity(over, fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
