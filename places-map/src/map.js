@@ -1,6 +1,6 @@
 /* The 3D map itself: one scene, one camera, and what a pointer does to them. index.js starts it and runs its frames.
    It shows the whole forest, or one town raised by itself (`up`), and from either can go down into the app's own map
-   (dive.js), where a town's trees, buildings and cows can stay on, small. Each is made when a screen asks for it, in
+   (dive.js). Each is made when a screen asks for it, in
    short pieces, so the page never stops: a town's page does not make the forest behind it. */
 import * as T from 'three';
 import SIZES from 'places-map:pictures';
@@ -20,7 +20,7 @@ import { busfleet } from './busfleet.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
-import { guide, headed, middleOf, outline as rounds } from './guide.js';
+import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
 import { clear, sides, turned } from './beside.js';
@@ -31,17 +31,14 @@ import { clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, sm
 
 /* the fade on and off where there is no move to carry the change, in seconds */
 const FADE = 0.3;
-/* monuments, cows and trees keep one modest size over the app's map, in pixels: [phone, wider] */
+/* the size that monuments, cows and trees draw in to on the way into the app's map, in pixels: [phone, wider] */
 const MONUMENT = [25, 38];
 const COW = [17, 30];
 const TREE = [11, 15, 40];
 /* how tall most cows are, in map units */
 const COW_TALL = 2.35;
-/* ms between frames: 0 is every one the display has. At rest half are enough, and over the app's map fewer still once
-   it has been left alone for a while */
+/* ms between frames: 0 is every one the display has. At rest half are enough */
 const REST = 33;
-const QUIET = 100;
-const QUIET_AFTER = 4000;
 /* with no more than this many pixels of it showing, it stands still */
 const STRIP = 40;
 /* how long the app's map is up before the memory that only the 3D view needs goes back */
@@ -146,8 +143,6 @@ const SHADE = 0.45;
 const TOWN_TILT = (44 * Math.PI) / 180;
 /* room for the trees at its edges */
 const TREETOP = 3;
-/* how long the app's map has been still before its pins are looked at, in ms */
-const PINNED = 120;
 /* the opening waits this long at most for the graphics card to be ready for it, in ms */
 const CAUGHT_UP = 8000;
 
@@ -1515,6 +1510,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let press = null;
   /* the building or cow under the pointer */
   let one = null;
+  /* where the pointer was when it came on to that */
+  let caught = null;
   let now = 0;
   let wind = 0;
   let finished = null;
@@ -1542,10 +1539,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* on the app's map the scene stays as glass, or there is nothing left of it but the building whose page has opened */
     landed(o) {
       letLandGo();
-      if (!o.stay) {
-        shown = 0;
-        if (!o.mark || calm()) fade = 0;
-      } else finish(true);
+      shown = 0;
+      if (!o.mark || calm()) fade = 0;
     },
     left: () => kit.label.forget(),
   });
@@ -1556,6 +1551,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let upAt = 0;
   /* how much of the way it is from the one to the other: the names, and the lines at a town's edges, go by it */
   let alone = 0;
+  /* how much of a town's land shows on its way up or down: the rest of it has faded into the country round it */
+  const shows = (a) => smooth(0, a.rising ? 0.2 : 0.45, a.stand);
   /* a town, or the country between them, is still on its way up or down */
   let staging = false;
   /* The others drop away in a ripple from the one that was chosen, or come back up round it. `now`: at once, unseen */
@@ -1595,7 +1592,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function buried(hub) {
     for (const t of up ? [up] : W.towns) {
       Object.assign(anim[t.i], { out: 0, speed: 0, rising: false, wait: up ? LEAP : later(t, hub), kick: up ? LEAP_KICK : S.outKick });
-      for (const m of t.marks || []) if (!dive.stay || t.slug !== dive.slug) Object.assign(m, { pop: 0, speed: 0 });
+      for (const m of t.marks || []) Object.assign(m, { pop: 0, speed: 0 });
     }
     staging = true;
   }
@@ -1698,6 +1695,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     el.style.opacity = v;
   };
   const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
+  /* how narrow the railway was as its shadow was last drawn */
+  let cast = 0;
   /* the railway and the trains */
   function running(dt) {
     const { rails, fleet, buses } = kit;
@@ -1719,6 +1718,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     fleet.place(() => out, stands, slim, big);
     buses.place(out, stands, big, slim, ppu);
     rails.narrow(slim, stature.mapped(ppu, far, framed));
+    /* and its shadow goes with it, a step at a time */
+    if (Math.abs(slim / cast - 1) > 0.06) {
+      cast = slim;
+      land.stale = true;
+    }
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : Math.min(1, veil + dt / CHANGE);
     opacity(over, fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
@@ -1885,7 +1889,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!t.mesh) return;
       const [turf, side] = t.mesh.material;
       /* the last of it fades into the country round it as it goes down */
-      const faint = 1 - smooth(0, a.rising ? 0.2 : 0.45, a.stand);
+      const faint = 1 - shows(a);
       const lit = a.glow * (1 - night.value * 0.55);
       turf.emissive.setRGB(0.13 * lit, 0.12 * lit, 0.03 * lit).lerp(kit.beyond.tone, faint);
       side.emissive.setRGB(0.1 * lit, 0.07 * lit, 0.03 * lit).lerp(kit.beyond.tone, faint);
@@ -1893,10 +1897,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       turf.color.setScalar(c);
       side.color.setScalar(c);
     });
-    /* a border is shut while the land on both its sides is level (scenery.js, seams.js) */
+    /* a border is shut while the land on both its sides is level (scenery.js) */
     const heights = groups.map((o) => o.position.y);
     W.towns.forEach((t, i) => t.apart && heights.forEach((y, k) => (t.apart.value[k] = smooth(0.02, 0.6, Math.abs(y - heights[i])))));
-    kit?.between.lie(heights, lip.value.y);
     hush = visit && !up ? Math.max(hush, calm() ? 1 : Math.min(1, hush + dt / CHANGE)) : up && alone < 1 ? hush : up ? 0 : Math.max(0, hush - dt / CHANGE);
     alone = calm() ? (up ? 1 : 0) : clamp(alone + ((up ? 1 : -1) * dt) / CHANGE, 0, 1);
     staging ||= alone > 0 && alone < 1;
@@ -1928,8 +1931,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (dive.out !== null) return anim[m.town.i].rising || anim[m.town.i].out === 1 ? (mine ? TOWN_POP : 1) : 0;
     if (dive.clear || (dive.on && !(dive.back && dive.bare))) {
       if (m.t !== dive.slug) return 0;
-      if (dive.mark) return dive.mark === m ? small * 0.35 : 0;
-      return dive.stay ? small * (m === one ? 1.6 : 1) : 0;
+      return dive.mark === m ? small * 0.35 : 0;
     }
     if (mine) return dive.on || now - upAt > m.order * 70 ? TOWN_POP * (m === one ? S.townOne : 1) : 1;
     if (up || !(anim[m.town.i].rising || anim[m.town.i].out === 1)) return 0;
@@ -2017,86 +2019,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
   }
 
-  /* over the app's map only the trees in real woodland stay, and none in front of a building or over one of the app's
-     own pins. Those under a pin shrink away, and grow back when it has gone */
-  function thin(t, k) {
-    const gap = (phone() ? 15 : 24) / k;
-    const mine = t.marks;
-    const first = !t.base;
-    t.base = t.wood.map((v) => {
-      const hides = mine.some((m) => Math.abs(m.p[0] - v.x) < gap && v.y > m.p[1] - gap * 0.4 && v.y < m.p[1] + gap);
-      return v.wood && !v.side && !v.bush && !hides ? 1 : 0;
-    });
-    t.thinned = k;
-    t.pins = '';
-    if (first || !fade) underPins(t, true);
-    else {
-      stay(t);
-      heed(true);
-    }
-  }
-  /* which trees are to be there; `now`: with nothing to be seen of it */
-  function stay(t, now) {
-    t.goal = t.base.map((v, i) => (v && !t.under?.[i] ? 1 : 0));
-    unsettled = true;
-    if (!now) return;
-    const { stay } = t.trees.geometry.attributes;
-    stay.array.set(t.goal);
-    stay.needsUpdate = true;
-  }
-  /* where a tree is drawn over the app's map, in screen pixels */
-  function treeBox(t, v, much, at) {
-    const { w: W0, h: H0 } = size();
-    const size1 = much * keep(at.k) * at.k;
-    const w = v.w * size1;
-    const h = v.h * size1;
-    return { x: W0 / 2 + (v.x - at.x) * at.k - w / 2, y: H0 / 2 + (v.y - at.z) * at.k - h, w, h };
-  }
   /* how much of its size a tree keeps there */
   const keep = (k) => clamp(4.1 * 0.42 * k, TREE[phone() ? 0 : 1], TREE[2]) / (4.1 * k);
-  function underPins(t, now) {
-    const at = dive.above(host.viewport());
-    const pins = host.pins?.() || [];
-    /* the same pins on the same ground at the same zoom hide the same trees */
-    const from = { x: at.x * at.k, y: at.z * at.k };
-    const key = `${at.k.toFixed(3)}|${pins.map((p) => [p.x + from.x, p.y + from.y, p.w, p.h].map(Math.round)).join('|')}`;
-    if (key === t.pins && !now) return;
-    t.pins = key;
-    t.under = t.wood.map((v, i) => {
-      if (!t.base[i] || !pins.length) return false;
-      const b = treeBox(t, v, 1, at);
-      return pins.some((p) => b.x < p.x + p.w && b.x + b.w > p.x && b.y < p.y + p.h && b.y + b.h > p.y);
-    });
-    stay(t, now);
-    wake();
-  }
-  /* the app's map has been painted. Its pins are looked at once, when it has been still for a moment */
-  let unsettled = false;
-  let pinsDue = 0;
-  function heed(moved) {
-    if (pinsDue && !moved) return;
-    clearTimeout(pinsDue);
-    pinsDue = setTimeout(() => {
-      pinsDue = 0;
-      const t = townBy(dive.slug);
-      if (t?.base && !dive.back && (shown || fade)) underPins(t, !fade);
-    }, PINNED);
-  }
-  function regrass(dt) {
-    const t = townBy(dive.slug);
-    if (!unsettled || !t?.goal || !dive.on) return;
-    unsettled = false;
-    const { stay } = t.trees.geometry.attributes;
-    /* at once before anything has been seen, or for a reader who wants no movement */
-    const f = calm() || !fade ? 1 : 1 - Math.exp(-12 * dt);
-    t.goal.forEach((goal, i) => {
-      const was = stay.array[i];
-      if (was === goal) return;
-      stay.array[i] = Math.abs(goal - was) < 0.02 ? goal : lerp(was, goal, f);
-      unsettled ||= stay.array[i] !== goal;
-      stay.needsUpdate = true;
-    });
-  }
   /* What the live woods go by: how far off all of the forest is seen from. While a town is up it stays what it was, or the panel that comes with
      the town, which leaves less room for the forest, would make its trees shrink before it has sprung up */
   let held = 0;
@@ -2118,7 +2042,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const grown = growth ? (rising ? 1 : 0) : stand;
       show(groups[t.i], near > 0 || (!clear && a > 0));
       if (!t.rooted || (clear && !near)) continue;
-      if (own && dive.stay && !(t.thinned > k * 0.8 && t.thinned < k * 1.25)) thin(t, k);
       const [u] = t.uniforms;
       u.kick.value += dt;
       u.sway.value = calm() ? 0 : S.sway;
@@ -2146,6 +2069,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(t.mesh, !clear && a > 0);
     }
     if (!kit) return;
+    /* a seam is there as much as the land on both its sides is */
+    kit.between.lie(W.towns.map(heightOf), W.towns.map((t) => (groups[t.i].visible && t.mesh?.visible ? shows(anim[t.i]) : 0)), lip.value.y);
     kit.rails.show(!clear && (there > 0.01 || dive.out !== null));
     kit.beyond.show(!clear);
   }
@@ -2166,7 +2091,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     kit.fleet.light();
     kit.buses.light();
   }
-  let touched = 0;
   /* where the camera was in the last frame, and whether it had moved by then */
   let eye = '';
   let gliding = false;
@@ -2264,7 +2188,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     } else opacity(over, 0);
     graze(dt, k);
     aim(cam, view, off);
-    regrass(dt);
     const { share } = land.sharp;
     const finer = (q) => {
       if (q.value < 1) q.value = whole && !calm() ? Math.min(1, q.value + real / SHARPEN) : 1;
@@ -2336,18 +2259,32 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const i = host.insets() || {};
     return w - (i.left || 0) - (i.right || 0) < STRIP || h - (i.top || 0) - (i.bottom || 0) < STRIP;
   };
+  /* With no movement wanted and directions open it rests as well, until the app says something else of the way. It says so itself (`fresh`), and is
+     asked now and then for what it does not know of, such as a compass that has gone quiet */
+  const turnedAway = () => !!visit && shown === 1 && !dive.on && otherWay(told, host.guide?.() || null);
+  let asking = 0;
+  function attendWay() {
+    clearTimeout(asking);
+    asking = setTimeout(() => {
+      if (turnedAway()) wake();
+      else if (told && shown && calm()) attendWay();
+    }, 250);
+  }
   /* ms until the next frame is wanted: null when nothing would change, or none of it can be seen */
   function gap() {
     if (moving() || (!dive.clear && kit?.you.lively && !calm())) return 0;
     if (covered()) return null;
     const settling =
-      unsettled ||
       W.towns.some((t) => t.changing) ||
       W.herds.some((h) => h.there !== (h.going ? 0 : 1)) ||
       (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || (!!near.at && near.come.value < 1)));
     /* with no movement wanted, only until everything is in its place */
-    if (calm()) return settling || !rested || !!told || (!dive.clear && kit.label.lively) ? REST : null;
-    return dive.clear && !settling && !one && performance.now() - touched > QUIET_AFTER ? QUIET : REST;
+    if (calm()) {
+      if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway()) return REST;
+      if (told) attendWay();
+      return null;
+    }
+    return REST;
   }
   let seenAt = '';
   let paintedAt = '';
@@ -2762,8 +2699,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const api = {
     slugs: W.towns.map((t) => t.slug),
     /* Make what a screen needs, or say whether it is there: "opening", what that begins on;
-       "forest", all of it; "town:<slug>" with that town raised by itself, or
-       "near:<slug>" with only its trees, buildings and cows, over the app's map */
+       "forest", all of it, or "town:<slug>" with that town raised by itself */
     make(name) {
       const { kind, t } = parts(name);
       if (kind === 'opening') return begins();
@@ -2797,13 +2733,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return shown === 1 && fade === 1 && !dive.clear;
     },
     touch() {
-      touched = performance.now();
       rested = 0;
     },
     /* something the app knows may have changed: the cows are looked at again */
     fresh() {
       checkHerds();
-      return !!kit?.you.stale;
+      return !!kit?.you.stale || (calm() && turnedAway());
     },
     /* the whole forest, from nothing: the first time (`animate`) its towns spring up out of the flat land. `still`: only how that begins */
     open({ animate = false, still = false } = {}) {
@@ -2876,7 +2811,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       if (!same) {
         dive.stop();
-        dive.stand(slug, { stay: false });
+        dive.stand(slug);
         Object.assign(view, dive.above(host.viewport()));
       }
       fade = 1;
@@ -2884,21 +2819,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       dive.home(true);
       return landing();
     },
-    /* Into the app's map: the raised town falls, or from the forest `slug` does. `stay`: its trees, buildings and cows
-       stay on over it, small. `link` is a page being opened: its building shrinks towards its pin and goes */
-    drop({ slug, link, stay = false } = {}) {
+    /* Into the app's map: the raised town falls, or from the forest `slug` does. `link` is a page being opened: its building shrinks towards
+       its pin and goes */
+    drop({ slug, link } = {}) {
       const t = (dive.on && townBy(dive.slug)) || up || visit?.town || townBy(slug);
-      if (!t || !shown || (slug && t.slug !== slug) || (dive.clear && dive.stay === stay)) return Promise.resolve(false);
+      if (!t || !shown || (slug && t.slug !== slug) || dive.clear) return Promise.resolve(false);
       reset();
       glass(true);
       const mark = (link && W.marks.find((m) => m.town === t && m.link === link)) || null;
       if (!up && !dive.on) resume = strayed && !visit ? { ...view } : null;
       visit = null;
-      if (stay && t.base) underPins(t, true);
-      if (!dive.on) dive.go({ slug: t.slug, stay, mark });
+      if (!dive.on) dive.go({ slug: t.slug, mark });
       else {
         if (dive.back) dive.turn();
-        dive.focus({ stay, mark });
+        dive.focus({ mark });
       }
       return landing();
     },
@@ -2917,7 +2851,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         const far = (t) => Math.hypot(t.c[0] - v.x, t.c[1] - v.z);
         const t = W.townOf([v.x, v.z]) || W.towns.reduce((a, b) => (far(b) < far(a) ? b : a));
         dive.stop();
-        dive.stand(t.slug, { stay: false });
+        dive.stand(t.slug);
         Object.assign(view, v);
         eye = '';
       }
@@ -2944,29 +2878,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         fly(BACK);
       }
       return landing();
-    },
-    /* a town's small trees, buildings and cows over the app's map, with no move */
-    companion(slug) {
-      if (dive.on && !dive.back && dive.slug === slug && dive.stay && !dive.mark && shown) return;
-      const over = dive.clear && fade > 0;
-      const before = dive.slug;
-      reset();
-      stage(null, true);
-      glass(true);
-      checkHerds();
-      shown = 1;
-      /* still in sight from the page before: that one goes as this one comes, and what they share stays */
-      if (over || (dive.on && !dive.back)) dive.focus({ slug, stay: true, mark: null });
-      else {
-        fade = 0;
-        dive.stand(slug);
-        for (const t of W.towns) t.here = t.slug === slug ? 1 : 0;
-        if (townBy(slug).base) underPins(townBy(slug), true);
-      }
-      Object.assign(view, dive.above(host.viewport()));
-      letLandGo();
-      if (over && before === slug) return;
-      for (const m of W.marks) if (m.t === slug) Object.assign(m, { pop: over ? 0 : kept(m, dive.k), speed: 0, k: 0 });
     },
     /* back to the whole of the forest, or of the raised town, from wherever the reader has gone in it. From round a place that has been
        gone down to it is back to that, unless the town was pinched away to its `whole` */
@@ -3043,7 +2954,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         else far = half;
       }
       grip.clear();
-      Object.assign(to, over(far).v);
+      const { v } = over(far);
+      /* a group by the edge of the land: to where it may rest, or the next touch would push the land aside */
+      const { x, z } = bounds(v, { x: 0, z: 0 });
+      Object.assign(to, v, { x, z });
       fly(crowd ? CROWD_TIME : NEARER);
       return true;
     },
@@ -3075,24 +2989,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       glass(true);
       return fade ? landing() : Promise.resolve(true);
     },
-    /* what is under a point: in a raised town as a tap finds it, or over the app's map */
+    /* what is under a point of a raised town, as a tap finds it */
     hit(x, y) {
-      if (up && live() && settledIn()) return under(x, y);
-      if (!dive.clear || !dive.stay || !shown) return null;
-      const m = markAt(x, y);
-      if (m) return { kind: 'place', link: m.link, id: m.id };
-      const c = cowAt(x, y);
-      return c ? { kind: 'cow', serial: c.cow.serial } : null;
+      return up && live() && settledIn() ? under(x, y) : null;
     },
     /* a row of the app's list of towns is pointed at, or null: none is any more */
     point(slug) {
       if (!slug && listed && listed === hover) point(null);
       listed = slug;
-    },
-    hover(x, y) {
-      const before = one;
-      one = x === null || x === undefined || !dive.clear ? null : markAt(x, y) || cowAt(x, y);
-      return one !== before;
     },
     /* the app has painted its map. True when this one shows another place, so that it moves with it in the same frame */
     painted() {
@@ -3102,14 +3006,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const at = dive.above(host.viewport());
       const where = `${at.x},${at.z},${at.dist}`;
       const moved = where !== paintedAt;
-      heed(moved);
       paintedAt = where;
       if (!dive.clear) return false;
       /* in use again, even when a frame of ours came first and is there already */
-      if (moved) {
-        touched = performance.now();
-        changed();
-      }
+      if (moved) changed();
       Object.assign(view, at);
       return where !== seenAt;
     },
@@ -3171,13 +3071,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     /* where the middle of each of these towns is on the screen now, on the flat land, and whether it has begun to spring up */
     springs: (slugs) => slugs.map(townBy).map((t) => ({ at: pr(t.c[0], FLAT, t.c[1]), up: !growth || growth.t >= t.born })),
-    treeSpots: () => {
-      const t = townBy(dive.slug);
-      if (!t || !dive.clear || !dive.stay) return [];
-      const { stay } = t.trees.geometry.attributes;
-      const at = dive.above(host.viewport());
-      return t.wood.flatMap((v, i) => (stay.getX(i) * v.up > 0.02 ? [treeBox(t, v, stay.getX(i), at)] : []));
-    },
     /* the trees of a town's woods and open land: where each stands on the screen, how tall it is there and on the land, and whether it is one of
        those that are there from far off */
     woodSpots: (slug) => close1.woods(townBy(slug)).map(({ x, y, high, first }) => {
@@ -3203,7 +3096,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         slug: dive.slug,
         back: dive.back,
         clear: dive.clear,
-        stay: dive.stay,
         up: up?.slug || null,
         /* a place is open with the whole forest round it */
         wide: !!visit && !up,
@@ -3220,6 +3112,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],
+        /* how many borders between two towns have their line now (seams.js) */
+        seams: kit ? kit.between.there : 0,
         /* where the lines leave the land, of the map or of a raised town: where each is gone, and where it is still whole */
         ends: leaving(W).map((e) => e.map((p) => pr(p[0], up ? heightOf(up) : 0, p[1]))),
         moving: moving(),
@@ -3256,10 +3150,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       clearTimeout(due);
       forget();
       clearTimeout(herdsDue);
-      clearTimeout(pinsDue);
       for (const [n, f] of hears) canvas.removeEventListener(n, f);
       finish(false);
       dive.dispose();
+      clearTimeout(asking);
       const gone = new Set(paints);
       for (const t of [land.small, land.full, near.at && near.map.value, ...W.towns.map((o) => o.own?.full)]) if (t) gone.add(t);
       scene.traverse((o) => {

@@ -1936,6 +1936,7 @@ function hideFarFromForestNotice() {
 
 function getMinDistanceToForest(userLat, userLon, forestLayer) {
   let minDistance = Infinity;
+  const so = { metres: Infinity, flat: Infinity };
   
   for (const feature of forestLayer.data.features) {
     const geometry = feature.geometry;
@@ -1949,8 +1950,7 @@ function getMinDistanceToForest(userLat, userLon, forestLayer) {
       // Check exterior ring
       if (polygon.length > 0) {
         const ring = polygon[0];
-        const distance = getMinDistanceToRing(userLat, userLon, ring);
-        minDistance = Math.min(minDistance, distance);
+        minDistance = getMinDistanceToRing(userLat, userLon, ring, so);
       }
     }
   }
@@ -1958,27 +1958,30 @@ function getMinDistanceToForest(userLat, userLon, forestLayer) {
   return minDistance;
 }
 
-function getMinDistanceToRing(userLat, userLon, ring) {
-  let minDistance = Infinity;
-  
-  // Check distance to each segment of the ring
-  for (let i = 0; i < ring.length - 1; i++) {
-    const [lon1, lat1] = ring[i];
-    const [lon2, lat2] = ring[i + 1];
-    
-    const distance = distanceToLineSegment(userLat, userLon, lat1, lon1, lat2, lon2);
-    minDistance = Math.min(minDistance, distance);
+// On a sheet as flat as the ground near the reader, a distance comes out within a few per cent of the real one: only the parts of the outline that
+// come this much nearer to being the nearest are measured in full. Every other one of its thousands costs next to nothing.
+const RING_SURELY_FURTHER = 1.1;
+// `so`: the nearest of the rings before this one, in metres and squared on that sheet.
+function getMinDistanceToRing(userLat, userLon, ring, so = { metres: Infinity, flat: Infinity }) {
+  const squash = Math.cos(userLat * Math.PI / 180);
+  const far = RING_SURELY_FURTHER * RING_SURELY_FURTHER;
+  const last = ring.length - 1;
+  // From the last point to the first, too, which closes the ring.
+  for (let i = 0; i <= last; i += 1) {
+    const from = ring[i], to = ring[i === last ? 0 : i + 1];
+    const lon1 = from[0], lat1 = from[1];
+    const dx = to[0] - lon1, dy = to[1] - lat1;
+    const long = dx * dx + dy * dy;
+    // The point that distanceToLineSegment takes.
+    const t = long ? Math.max(0, Math.min(1, ((userLon - lon1) * dx + (userLat - lat1) * dy) / long)) : 0;
+    const wide = (lon1 + t * dx - userLon) * squash;
+    const high = lat1 + t * dy - userLat;
+    const flat = wide * wide + high * high;
+    if (flat > so.flat * far) continue;
+    so.flat = Math.min(so.flat, flat);
+    so.metres = Math.min(so.metres, distanceToLineSegment(userLat, userLon, lat1, lon1, to[1], to[0]));
   }
-  
-  // Also check distance to first and last point to close the ring
-  if (ring.length > 0) {
-    const [lon1, lat1] = ring[0];
-    const [lon2, lat2] = ring[ring.length - 1];
-    const distance = distanceToLineSegment(userLat, userLon, lat1, lon1, lat2, lon2);
-    minDistance = Math.min(minDistance, distance);
-  }
-  
-  return minDistance;
+  return so.metres;
 }
 
 function visibleCanvasRect() {
@@ -4902,13 +4905,38 @@ function townScopeEntries(context, latitude, longitude) {
   const everything = context.filterKeys.length >= everythingFilterKeys().length;
   const others = context.def === TOWN_PLACES_DEF && !everything && !townPlacesPending()
     ? context.filterKeys.filter((key) => key === "trees" || key === "cows" || key === "waymarked_trails" || key === "ponds_streams")
-      .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity))
-      .filter((entry) => entryInTown(entry, context.town))
+      .flatMap((key) => (key === "trees" ? townScopeTrees(context.town, latitude, longitude)
+        : nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity).filter((entry) => entryInTown(entry, context.town))))
     : [];
   // The town's public and protected trees come with its Trees chip, fetched for the whole town.
   if (others.some((entry) => entry.type === "tree") || (context.def === TOWN_PLACES_DEF && !everything && context.filterKeys.includes("trees"))) requestTownTreesForTown(context.town);
   const title = (entry) => (entry.type === "town-tree" ? townTreeName(entry.item) : placeTitle(entry.item));
   return places.concat(others).sort((a, b) => a.metres - b.metres || title(a).localeCompare(title(b)));
+}
+
+// The veteran trees of a town, looked for once among the thousands of the forest: in pieces ahead of its Trees chip (placesMapReady,
+// js/places-map.js), or at once when the chip comes first.
+let _townVeterans = { trees: null, byTown: new Map() };
+function* townVeteranWork(town) {
+  if (_townVeterans.trees !== state.trees) _townVeterans = { trees: state.trees, byTown: new Map() };
+  const { trees, byTown } = _townVeterans;
+  if (byTown.has(town)) return;
+  const inside = [];
+  for (let i = 0; i < trees.length; i += 1) {
+    if (pointInTown(town, Number(trees[i].longitude), Number(trees[i].latitude))) inside.push(trees[i]);
+    if (i % 200 === 199) yield;
+  }
+  byTown.set(town, inside);
+}
+function townVeterans(town) {
+  for (const _ of townVeteranWork(town));
+  return _townVeterans.byTown.get(town);
+}
+// The trees of a town's Trees chip.
+function townScopeTrees(town, latitude, longitude) {
+  const veteran = townVeterans(town).map((tree) => ({ kind: "tree", type: "tree", item: tree, metres: distanceMetres(latitude, longitude, tree.latitude, tree.longitude) }));
+  if (!state.townTrees.length) return veteran;
+  return veteran.concat(townTreeEntriesWithin(latitude, longitude, Infinity).filter((entry) => entryInTown(entry, town)));
 }
 
 const _townTreeMembership = new WeakMap();
@@ -7719,8 +7747,11 @@ function startCompassSmoothing() {
       paintedHeading = state.compassHeading;
       // (While the map eases out of heading-up, prepareCanvasForDraw drives the arrows once per frame.)
       if (!chromeFollowsDrawnHeading()) {
-        updateOverviewDirectionArrows();
-        updateCompassOverlay();
+        // On a raised 3D town they turn with its camera, which is what they go by there.
+        if (!(typeof placesMapTurnsArrows === "function" && placesMapTurnsArrows())) {
+          updateOverviewDirectionArrows();
+          updateCompassOverlay();
+        }
         syncAheadHint();
       }
       if (hasHeading) refreshNearbyListForHeading();
@@ -7749,7 +7780,11 @@ function startCompassSmoothing() {
     // pins/compass live on the overlay. In beta-only tilt mode the same overlay path applies
     // until the baked terrain projection has moved enough to need a repaint. Repainting the
     // entire terrain for every heading sample was the main source of the visible step/jitter.
-    if (covered) state.compassCovered = true;
+    if (covered) {
+      state.compassCovered = true;
+      // With reduced motion that map is at rest until the reader turns.
+      if (moved) placesMapFresh();
+    }
     // The 2D map is there again: it has not been painted at this heading.
     else if (state.compassCovered || viewportChanged || tiltNeedsFullRedraw) { state.compassCovered = false; requestDraw(); }
     // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
@@ -8395,7 +8430,8 @@ function cameraOriginPoint(useFinalBrowseState = false) {
 // through its own body. Call this before state.selected changes (and before any other state
 // that feeds selectedNavigationHeadingUpActive()/nearbyOrigin() does), mirroring how
 // startNearbyOriginTransition is called before state.nearbyAnchor changes.
-function startCameraOriginTransition() {
+// `picked`: what is about to be selected, where that is known already.
+function startCameraOriginTransition(picked = null) {
   // Keep a render-only snapshot of the set that is leaving. Hit testing still switches to the
   // destination lookup immediately, but the old pins can now fade out in order instead of
   // disappearing as one opaque slab and leaving a blank map under the camera move.
@@ -8408,9 +8444,10 @@ function startCameraOriginTransition() {
   // A pick from an expanded group leaves outgoingIconLookup null (the !state.selectionCluster guard below), so
   // there is no outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
   // pick sets the record just before state.selected changes, so the validated reader cannot see it yet.
-  // Nor do the pins of the raised 3D town leave on the 2D map: they go with it (js/places-map.js).
+  // Nor do the pins of the raised 3D town leave on the 2D map: they go with it (js/places-map.js). Nor does anything
+  // leave a 2D map that the 3D one is over before and after: a place on a raised town, or Back from the town to the forest.
   state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHidden
-    && !state.selectionCluster && !(typeof placesMapPinned === "function" && placesMapPinned())
+    && !state.selectionCluster && !(typeof placesMapPinned === "function" && (placesMapPinned() || placesMapStays(picked)))
     && typeof activeIconLookup === "function"
     ? activeIconLookup()
     : null;
@@ -11407,6 +11444,8 @@ function paintArrivalLine() {
 
 // `snap` writes the final angle, skipping the tilted arrow's smoothing.
 function updateCompassOverlay({ snap = false } = {}) {
+  // The title is still that of the page before: the arrow comes with the new one (placesMapGoes, js/places-map.js).
+  if (typeof placesMapTurns === "function" && placesMapTurns()) return;
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;

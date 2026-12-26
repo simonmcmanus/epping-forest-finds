@@ -109,3 +109,37 @@ test("over the whole forest the way is in the middle, and not one end of it", as
   const step = (wide) => guide().step(1 / 60, { points, at: [0, 0], yaw: 0, live: true, wide, lens: lens({ near: 6.5, far: 1800 }), calm: false });
   assert.ok(step(true).far < step(false).far * 0.7);
 });
+
+test("a reader who turns on the spot, or stands still, is framed as one whose view is worked out anew every time", async () => {
+  const { guide, fit, turned, outer } = await import("../places-map/src/guide.js");
+  for (const off of [0.7, 2.3, 8]) {
+    for (const wide of [false, true]) {
+      for (const sways of [[0], [-0.5, 0, 0.5], Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8)]) {
+        const points = turned([...scene(off, 70), [off * 0.4, -off * 0.2, 4], [off * 0.3, off * 0.1, 4], [off * 0.1, off * 0.3, 4]], 0.4, sways);
+        const [all, few] = [fit(points, lens(), !wide), fit(outer(points), lens(), !wide)];
+        for (const key of ["far", "x", "y"]) assert.ok(Math.abs(all[key] - few[key]) < 1e-6, `${key} at ${off}`);
+      }
+    }
+  }
+  // What it is framed by is looked at again as soon as any of it changes: the lean, the place, the panel.
+  const g = guide();
+  const points = scene(2.3, 40);
+  const at = (more) => g.step(1 / 60, { points, at: [0, 0], yaw: 0, live: true, lens: lens(), calm: true, ...more });
+  const first = at();
+  assert.deepEqual(at(), first);
+  assert.notDeepEqual(at({ points: scene(6, 40) }), first);
+  assert.notDeepEqual(at({ lens: lens({ room: { w: 168, t: 60, b: 60 }, key: "panel" }) }), first);
+  assert.deepEqual(at({ lens: lens({ key: "phone" }) }), first);
+});
+
+test("with no movement wanted, only what is to be seen of the way wakes the map", async () => {
+  const { changed } = await import("../places-map/src/guide.js");
+  const way = [[0.07, 51.65]];
+  const was = { you: [0.06, 51.65], way, heading: 90, lean: 0.3, wide: false };
+  assert.equal(changed(was, { ...was, you: [0.06, 51.65] }), false);
+  assert.equal(changed(was, { ...was, heading: 90.01, lean: 0.301 }), false, "a phone that lies still says a little of something else all the time");
+  assert.equal(changed(null, null), false);
+  for (const other of [{ heading: 91 }, { heading: null }, { lean: 0.4 }, { you: null }, { you: [0.0601, 51.65] }, { way: [...way] }, { wide: true }]) assert.equal(changed(was, { ...was, ...other }), true, JSON.stringify(other));
+  assert.equal(changed(was, null), true);
+  assert.equal(changed(null, was), true);
+});

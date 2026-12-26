@@ -217,8 +217,7 @@ export async function create(host) {
   };
   return {
     /* Can this screen be shown now? "opening", as much of the forest as open({ animate: true }) begins on;
-       "forest", all of it; "town:<slug>", that town raised by itself; or "near:<slug>", its trees,
-       buildings and cows small over the app's map */
+       "forest", all of it; or "town:<slug>", that town raised by itself */
     has,
     /* make what it needs, in short pieces while nothing is moving. Resolves true when it is there */
     prepare(screen) {
@@ -251,12 +250,6 @@ export async function create(host) {
     visit: at('visit'),
     /* back to all of the forest, or of the raised town, from wherever the reader has gone in it, or to the place that has been gone down to */
     home: at('home'),
-    companion(slug) {
-      const wiped = measure();
-      map.companion(slug);
-      touched();
-      if (wiped) now();
-    },
     /* resolves once it has faded off the screen */
     hide(options) {
       const done = map.hide(options);
@@ -311,9 +304,6 @@ export async function create(host) {
       touched();
     },
     hit: (x, y) => map.hit(x, y),
-    hover(x, y) {
-      if (map.hover(x, y)) touched();
-    },
     /* the town whose row in the app's list the mouse or the keyboard is on rises as it does under the mouse, until null */
     point(slug) {
       map.point(slug);
@@ -346,7 +336,6 @@ export async function create(host) {
     },
     /* where each monument is drawn now, and how a move is going, for tests */
     spots: () => map.markSpots(),
-    trees: () => map.treeSpots(),
     woods: (slug) => map.woodSpots(slug),
     lies: (places) => map.lies(places),
     /* from now on without its trains and cows, for that picture */

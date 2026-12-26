@@ -226,14 +226,19 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   const mapped = { value: 0 };
   /* `along`: which way its picture is repeated along the line */
   const L = ({ along, ...o }) => {
-    const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o });
-    const before = (s) => {
+    /* `forceSinglePass`: three.js would draw all that can be seen through twice, its back and then its front, and look its shader up again
+       for both, in every frame. No two sides of these are ever seen one through the other */
+    const m = new T.MeshLambertMaterial({ side: T.DoubleSide, forceSinglePass: true, ...o });
+    const narrowed = (s) => {
       Object.assign(s.uniforms, { slim, mapped });
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim;')
         .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim;`)
         /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
+    };
+    const before = (s) => {
+      narrowed(s);
       /* From far off a sleeper is less than a pixel. There it is drawn as a map would: one calm line of warm grey with a darker edge, a hint of
          sleepers across it, fewer and larger than they are, and a pale line for each track. The same line up to the edge, so that it is a
          railway and no road */
@@ -249,6 +254,11 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               diffuseColor.rgb=mix(diffuseColor.rgb,c,.94*mapped);}`);
     };
     m.customProgramCacheKey = () => `line,${along},${!!o.vertexColors}`;
+    /* What casts its shadow is as narrow and as high as it is drawn, and there is as little of it left where the line fades: a grain of holes, finer
+       than can be seen, that grow until all of it is gone */
+    m.cast = thin(new T.MeshDepthMaterial({ map: o.map || null, alphaTest: o.alphaTest || 0 }), W, 'mid.xy', narrowed, '.02+.97*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))');
+    m.cast.transparent = false;
+    m.cast.customProgramCacheKey = () => `cast,${along},${!!o.vertexColors}`;
     return thin(m, W, 'mid.xy', before);
   };
   const ties = track(rnd, lane);
@@ -375,6 +385,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         for (const g of list) g.dispose();
         q.receiveShadow = true;
         q.castShadow = kind !== 'track';
+        q.customDepthMaterial = M[kind].cast;
         if (kind === 'track') q.renderOrder = 1;
         q.visible = false;
         (town ? groups[town.i] : links).add(q);
