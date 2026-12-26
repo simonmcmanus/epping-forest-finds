@@ -126,6 +126,30 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
+  test("leaving for Nearby while a walk link's Retry is still looking keeps the reader on Nearby when the walks arrive", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    let holding = false;
+    let held = null;
+    await page.route("**/data/walks.json", (route) => {
+      if (holding) held = route;
+      else return route.abort();
+    });
+    await gotoAndWaitForMap(page, "/walks/save-the-forest");
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await page.waitForFunction(() => !routerBooting);
+    holding = true;
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect.poll(() => Boolean(held)).toBe(true);
+    await page.locator("#nearbyToggle").click();
+    await held.continue();
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .walk-detail")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/nearby$/);
+  });
+
   test("a walk link standing in on the Walks page still opens its walk when the list redraws as the walks arrive", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
