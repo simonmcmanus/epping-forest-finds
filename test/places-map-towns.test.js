@@ -449,3 +449,16 @@ test("while the camera moves the streets are asked for at most every tenth of a 
   // Sixty frames a second, for one second.
   assert.equal(Array.from({ length: 60 }, (_, i) => i * (1000 / 60)).filter(asks).length, 10);
 });
+
+test("making one town's rivers again leaves the rest of each river where it was", () => {
+  const { remade } = require("../scripts/build-places-land.js");
+  const line = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => [from + i, 0]);
+  // The river runs from 0 to 30 units east; the town that is made again, and the box that is asked for, reach no further than 10.
+  const old = [{ n: "River Roding", w: 0.09, p: line(0, 30) }];
+  const fresh = [{ n: "River Roding", w: 0.09, p: line(0, 12) }];
+  const rivers = remade(old, fresh, [[-1, -1, 10, 1]]);
+  const covered = new Set(rivers.flatMap(({ p }) => p.map(([x]) => x)));
+  assert.deepEqual(line(0, 30).filter(([x]) => !covered.has(x)), []);
+  // And nothing is drawn twice over what was asked for again.
+  assert.equal(rivers.filter(({ p }) => p.some(([x]) => x < 10)).length, 1);
+});
