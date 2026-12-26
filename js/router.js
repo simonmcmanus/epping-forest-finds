@@ -466,7 +466,10 @@ function townTreeLinkHeld() {
 }
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("click", (event) => {
-    if (!heldTownTreeLink || !event.target.closest?.("#nearbyToggle, #inspectorBack")) return;
+    if (!event.target.closest?.("#nearbyToggle, #inspectorBack")) return;
+    // A walk link still waiting to hear whether walks are on is dropped by a reader who goes back to Nearby.
+    if (walkIdFromPath(window.location.pathname) && !communityFeaturesKnown()) readerLeftLaunchScreen = true;
+    if (!heldTownTreeLink) return;
     if (window.location.hash === heldTownTreeLink) replaceHashInPlace("");
     heldTownTreeLink = "";
   }, true);
@@ -494,6 +497,8 @@ function setHashFromSelection(value, { force = false } = {}) {
   // get: an incidental render of Nearby meanwhile (a cow refresh, a location fix) must not push /nearby over it, or the walk is
   // lost and Back from it lands on an empty Nearby.
   if (!force && walkLinkPending()) return;
+  // The same while a first visit's link still waits to hear whether walks are on at all (scheduleWalkLinkFallback bounds that wait).
+  if (!force && !value && !communityFeaturesKnown() && walkIdFromPath(window.location.pathname) && launchRouteStillToApply()) return;
   const { pathname, hash } = urlPartsForRouteValue(value);
   if (!force && !value && heldTownTreeLink && window.location.hash === heldTownTreeLink && window.location.pathname === pathname) return;
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;

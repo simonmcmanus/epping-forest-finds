@@ -36,23 +36,96 @@ async function openCarpenters(page) {
 }
 
 test.describe("town sheet and walks", () => {
-  test("/places/loughton/walks/ shows the town sheet with the Walks tab current and the walk cards", async ({ page }) => {
+  test("the Loughton walk list shows its cards, their pictures and chips, and a tile opens the walk with the same coin count", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
-    // The Walks tab of the town's About | Nearby | Walks strip is the current one (the rail has no Walks chip).
-    await expect(page.locator("#inspectorBody .town-tab[data-town-tab='walks']")).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).not.toHaveAttribute("aria-current", "page");
-    const titles = await page.locator("#inspectorBody .walk-card-title").allTextContents();
-    expect(titles).toContain("Loughton pub crawl");
-    expect(titles).not.toContain("Epping pub crawl");
-    await expect(page.locator("#inspectorBody .walk-card-meta").first()).toHaveText(/^\d+ stops · [\d.]+ km · about (\d+ min|\d+ hr)/);
-    // A walk nobody has started shows no progress at all (no "Not started" pill).
-    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-    await expect(page.locator("#inspectorBody .walk-progress")).toHaveCount(0);
-    await expect(page.getByText("Not started")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Place page" })).toHaveCount(0);
-    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+    await test.step("/places/loughton/walks/ shows the town sheet with the Walks tab current and the walk cards", async () => {
+      await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+      await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
+      // The Walks tab of the town's About | Nearby | Walks strip is the current one (the rail has no Walks chip).
+      await expect(page.locator("#inspectorBody .town-tab[data-town-tab='walks']")).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).not.toHaveAttribute("aria-current", "page");
+      const titles = await page.locator("#inspectorBody .walk-card-title").allTextContents();
+      expect(titles).toContain("Loughton pub crawl");
+      expect(titles).not.toContain("Epping pub crawl");
+      await expect(page.locator("#inspectorBody .walk-card-meta").first()).toHaveText(/^\d+ stops · [\d.]+ km · about (\d+ min|\d+ hr)/);
+      // A walk nobody has started shows no progress at all (no "Not started" pill).
+      await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+      await expect(page.locator("#inspectorBody .walk-progress")).toHaveCount(0);
+      await expect(page.getByText("Not started")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Place page" })).toHaveCount(0);
+      await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+    });
+    await test.step("a walk card's preview draws a thin route over a faded map backdrop", async () => {
+      const style = await page.locator("#inspectorBody .walk-card").first().evaluate((card) => {
+        const route = getComputedStyle(card.querySelector(".walk-map-route"));
+        const casing = getComputedStyle(card.querySelector(".walk-map-route-casing"));
+        return { routeWidth: parseFloat(route.strokeWidth), casingWidth: parseFloat(casing.strokeWidth), backdrop: parseFloat(getComputedStyle(card.querySelector(".walk-map-back")).opacity) };
+      });
+      expect(style.routeWidth, "the route line is thin: narrower than its casing").toBeLessThan(style.casingWidth);
+      expect(style.routeWidth, "and thinner than the old heavy line").toBeLessThan(3);
+      expect(style.backdrop, "the backdrop is faded").toBeLessThan(0.6);
+    });
+    await test.step("each walk card is full width with a map preview drawn from the forest's own data, the walk icon on it, and its towns", async () => {
+      const card = page.locator("#inspectorBody .walk-card", { hasText: "Loughton pub crawl" });
+      await expect(card).toBeVisible();
+      const sizes = await card.evaluate((el) => {
+        const list = el.closest(".walk-list").getBoundingClientRect();
+        const map = el.querySelector(".walk-card-map").getBoundingClientRect();
+        return { cardWidth: el.getBoundingClientRect().width, listWidth: list.width, mapWidth: map.width, mapHeight: map.height };
+      });
+      expect(sizes.cardWidth).toBeGreaterThanOrEqual(sizes.listWidth - 1);
+      expect(sizes.mapWidth).toBeGreaterThanOrEqual(sizes.cardWidth - 3);
+      expect(sizes.mapHeight).toBeGreaterThan(100);
+      await expect(card.locator(".walk-card-icon .app-icon")).toBeVisible();
+      // The icon sits in the foot beside the title, not over the map's route.
+      const iconBox = await card.locator(".walk-card-icon").boundingBox();
+      const mapBox = await card.locator(".walk-card-map").boundingBox();
+      expect(iconBox.y, "the badge starts on the map preview").toBeLessThan(mapBox.y + mapBox.height);
+      expect(iconBox.y + iconBox.height, "and runs on below its bottom edge, onto the foot").toBeGreaterThan(mapBox.y + mapBox.height);
+      expect(iconBox.x + iconBox.width / 2, "the badge sits on the right").toBeGreaterThan(mapBox.x + mapBox.width / 2);
+      expect(iconBox.y + iconBox.height / 2, "its centre is exactly on the map's bottom edge").toBeCloseTo(mapBox.y + mapBox.height, 0);
+      const titleBox = await card.locator(".walk-card-title").boundingBox();
+      expect(titleBox.y - (mapBox.y + mapBox.height), "the walk name sits directly below the map").toBeLessThan(20);
+      await expect(card.locator(".walk-card-title")).toHaveText("Loughton pub crawl");
+      // Real background detail: shapes from the forest, water, road and path data sit behind the route.
+      await page.waitForFunction(() => document.querySelectorAll('.walk-card[data-walk-id="loughton-pub-crawl"] .walk-map-back path').length > 3);
+    });
+    await test.step("a walk crossing several places shows no place shields or names on its card", async () => {
+      const card = page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]');
+      await card.scrollIntoViewIfNeeded();
+      await expect(card.locator(".walk-card-title")).toContainText("Turpin");
+      await expect(card.locator(".walk-card-meta")).toBeVisible();
+      // The card foot carries only the walk's coin chip (coin image and its +N); no place shield images or names.
+      await expect(card.locator(".walk-card-foot img:not(.walk-coin-img)"), "no shield images in the card foot").toHaveCount(0);
+      await expect(card).not.toContainText("High Beach");
+      await expect(card).not.toContainText("Loughton");
+      await expect(card.locator(".walk-card-foot .walk-card-coin-total")).toHaveText(/^\+\d+$/);
+      const fit = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+      expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+    });
+    await test.step("a walk tile's difficulty and coin chips are the same size as each other", async () => {
+      await coinTileReady(page);
+      const boxes = await page.locator(`${GOLDEN_HILL} .walk-card-chips > span`).evaluateAll((chips) => chips.map((chip) => {
+        const box = chip.getBoundingClientRect();
+        return { cls: chip.className, h: Math.round(box.height), text: chip.textContent.trim() };
+      }));
+      const difficulty = boxes.find((chip) => /difficulty/.test(chip.cls));
+      const coins = boxes.find((chip) => /walk-card-coin-total/.test(chip.cls));
+      expect(difficulty.text).toBe("Moderate");
+      expect(coins.h).toBe(difficulty.h);
+    });
+    await test.step("a walk tile shows the coin total with the coin image, and the walk's page shows the same count", async () => {
+      await coinTileReady(page);
+      const chip = page.locator(`${GOLDEN_HILL} .walk-card-coin-total`);
+      await expect(chip.locator("img.walk-coin-img")).toBeVisible();
+      const tileText = (await chip.innerText()).trim();
+      expect(tileText).toMatch(/^\+3$/);
+      await page.locator(GOLDEN_HILL).click();
+      const badge = page.locator("#inspectorBody .walk-coins-badge");
+      await expect(badge).toBeVisible();
+      await expect(badge.locator("img.walk-coin-img")).toBeVisible();
+      await expect(badge).toContainText(tileText);
+    });
   });
 
   for (const [visitor, keys] of [
@@ -237,19 +310,19 @@ test.describe("town sheet and walks", () => {
     await expect(card.locator(".walk-progress-ring")).toHaveAttribute("aria-label", "1 of 5 stops reached");
   });
 
-  test("a town with no walks says so and offers the picker and links nowhere else", async ({ page }) => {
+  test("a town with no walks says so on its Walks tab", async ({ page }) => {
     await open(page, "/places/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
-    await expect(page.locator("#inspectorBody .nearby-walks .empty")).toHaveText("No walks pass through Theydon Bois yet.");
-    await expect(page.locator("#inspectorBody .nearby-walks a")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Choose another place" })).toBeVisible();
-  });
-
-  test("an empty town's walks tab shows the forest sign and a friendly line, and an error sits on the town notice surface", async ({ page }) => {
-    await open(page, "/places/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
-    const section = page.locator("#inspectorBody .nearby-walks");
-    await expect(section.locator("h3")).toHaveText("Walks in Theydon Bois");
-    await expect(section.locator(".walks-empty img")).toHaveAttribute("src", /epping-forest-sign/);
-    await expect(section.locator(".walks-empty-hint")).toContainText("Try another place");
+    await test.step("a town with no walks says so and offers the picker and links nowhere else", async () => {
+      await expect(page.locator("#inspectorBody .nearby-walks .empty")).toHaveText("No walks pass through Theydon Bois yet.");
+      await expect(page.locator("#inspectorBody .nearby-walks a")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Choose another place" })).toBeVisible();
+    });
+    await test.step("an empty town's walks tab shows the forest sign and a friendly line, and an error sits on the town notice surface", async () => {
+      const section = page.locator("#inspectorBody .nearby-walks");
+      await expect(section.locator("h3")).toHaveText("Walks in Theydon Bois");
+      await expect(section.locator(".walks-empty img")).toHaveAttribute("src", /epping-forest-sign/);
+      await expect(section.locator(".walks-empty-hint")).toContainText("Try another place");
+    });
   });
 
   test("a place inside a town links to the town page, and a walk stop links to its walk", async ({ page }) => {
@@ -326,34 +399,30 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveURL(/\/places\/epping\/$/);
   });
 
-  test("Back from the choosing map restores the same town sheet and address with no extra history entry", async ({ page }) => {
+  test("Back closes the choosing map, and Forward opens it again", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
-    const before = await page.evaluate(() => history.length);
-    await page.locator("#inspectorTitle .town-sheet-name").click();
-    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
-    await page.goBack();
-    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
-    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
-    await expect.poll(() => page.evaluate(() => history.length)).toBeLessThanOrEqual(before + 1);
-  });
-
-  test("choosing a town from the picker adds one history entry above Places, and Back goes to Places, then the town before", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    const before = await page.evaluate(() => history.length);
-    await page.locator("#inspectorTitle .town-sheet-name").click();
-    await tapTown(page, "epping");
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
-    await waitForUiToSettle(page);
-    expect(await page.evaluate(() => history.length), "one entry for Places and one for the town").toBe(before + 2);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/places\/$/);
-    await expect(page.locator("[data-forest-town='epping']").first()).toBeVisible();
-    await waitForUiToSettle(page);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    await test.step("Back from the choosing map restores the same town sheet and address with no extra history entry", async () => {
+      const before = await page.evaluate(() => history.length);
+      await page.locator("#inspectorTitle .town-sheet-name").click();
+      await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
+      await page.goBack();
+      await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
+      await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+      await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
+      await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+      await expect.poll(() => page.evaluate(() => history.length)).toBeLessThanOrEqual(before + 1);
+    });
+    await test.step("Forward onto the picker's own history entry opens the picker again rather than showing nothing", async () => {
+      await page.locator("#inspectorTitle .town-sheet-name").click();
+      await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
+      await page.goBack();
+      await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
+      await page.goForward();
+      // The picker has no bar of its own (the places list beside the map is the choice), so it is the places list on the map.
+      await expect(page).toHaveURL(/\/places\/$/);
+      await expect(page.locator("[data-forest-town]").first()).toBeVisible();
+      await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
+    });
   });
 
   test("Escape on the Places map reached by Back from a chosen town returns to the town before it, not to a towns map over Nearby", async ({ page }) => {
@@ -413,111 +482,145 @@ test.describe("town sheet and walks", () => {
     expect(moves, "one camera move, not a refit to the forest and then another to the town").toBe(1);
   });
 
-  test("the town sheet frames the whole town above the sheet and draws the town's border", async ({ page }) => {
+  test("the Loughton sheet frames its town, a town chosen on the map adds its history entries, and Back and Forward move between towns", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
-    await page.evaluate(() => draw());
-    await settleMapIconsAndDraw(page);
-    const result = await page.evaluate(() => {
-      const town = loadedTownBySlug("loughton");
-      const canvas = els.canvas;
-      const scale = state.canvasMotion.scale;
-      const ctx = canvas.getContext("2d");
-      const sheet = els.inspector.getBoundingClientRect();
-      // The canvas can be larger than the screen and offset from it: measure in viewport coordinates.
-      const box = canvas.getBoundingClientRect();
-      const factor = box.width / state.canvasLogicalWidth;
-      const toView = (point) => ({ x: box.left + point.x * factor, y: box.top + point.y * factor });
-      const view = { width: window.innerWidth, height: window.innerHeight };
-      // The part of the viewport the sheet does not cover: above it on a phone, beside it on a wide screen.
-      const bottomSheet = isBottomSheetLayout();
-      const visible = bottomSheet ? { left: 0, top: 0, right: view.width, bottom: sheet.top } : { left: 0, top: 0, right: sheet.left, bottom: view.height };
-      const [west, south, east, north] = town.bounds;
-      const corners = [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => toView(worldToScreen(projectLonLat(lon, lat))));
-      const cornersInside = corners.filter((p) => p.x >= visible.left && p.x <= visible.right && p.y >= visible.top && p.y <= visible.bottom).length;
-      let inView = 0;
-      let painted = 0;
-      for (const [lon, lat] of town.border) {
-        const canvasPoint = worldToScreen(projectLonLat(lon, lat));
-        const p = toView(canvasPoint);
-        if (p.x < visible.left + 3 || p.x > visible.right - 3 || p.y < visible.top + 3 || p.y > visible.bottom - 3) continue;
-        inView += 1;
-        const [r, g, b] = ctx.getImageData(Math.round(canvasPoint.x * scale), Math.round(canvasPoint.y * scale), 1, 1).data;
-        if (Math.abs(r - 134) < 30 && Math.abs(g - 102) < 30 && Math.abs(b - 12) < 45) painted += 1;
-      }
-      // The town should fill the free area, not sit as a speck in it.
-      const widths = corners.map((p) => p.x);
-      const heights = corners.map((p) => p.y);
-      const fill = Math.max((Math.max(...widths) - Math.min(...widths)) / (visible.right - visible.left), (Math.max(...heights) - Math.min(...heights)) / (visible.bottom - visible.top));
-      return { cornersInside, inView, painted, fill, borderVertices: town.border.length };
+    await test.step("the town sheet frames the whole town above the sheet and draws the town's border", async () => {
+      await page.evaluate(() => draw());
+      await settleMapIconsAndDraw(page);
+      const result = await page.evaluate(() => {
+        const town = loadedTownBySlug("loughton");
+        const canvas = els.canvas;
+        const scale = state.canvasMotion.scale;
+        const ctx = canvas.getContext("2d");
+        const sheet = els.inspector.getBoundingClientRect();
+        // The canvas can be larger than the screen and offset from it: measure in viewport coordinates.
+        const box = canvas.getBoundingClientRect();
+        const factor = box.width / state.canvasLogicalWidth;
+        const toView = (point) => ({ x: box.left + point.x * factor, y: box.top + point.y * factor });
+        const view = { width: window.innerWidth, height: window.innerHeight };
+        // The part of the viewport the sheet does not cover: above it on a phone, beside it on a wide screen.
+        const bottomSheet = isBottomSheetLayout();
+        const visible = bottomSheet ? { left: 0, top: 0, right: view.width, bottom: sheet.top } : { left: 0, top: 0, right: sheet.left, bottom: view.height };
+        const [west, south, east, north] = town.bounds;
+        const corners = [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => toView(worldToScreen(projectLonLat(lon, lat))));
+        const cornersInside = corners.filter((p) => p.x >= visible.left && p.x <= visible.right && p.y >= visible.top && p.y <= visible.bottom).length;
+        let inView = 0;
+        let painted = 0;
+        for (const [lon, lat] of town.border) {
+          const canvasPoint = worldToScreen(projectLonLat(lon, lat));
+          const p = toView(canvasPoint);
+          if (p.x < visible.left + 3 || p.x > visible.right - 3 || p.y < visible.top + 3 || p.y > visible.bottom - 3) continue;
+          inView += 1;
+          const [r, g, b] = ctx.getImageData(Math.round(canvasPoint.x * scale), Math.round(canvasPoint.y * scale), 1, 1).data;
+          if (Math.abs(r - 134) < 30 && Math.abs(g - 102) < 30 && Math.abs(b - 12) < 45) painted += 1;
+        }
+        // The town should fill the free area, not sit as a speck in it.
+        const widths = corners.map((p) => p.x);
+        const heights = corners.map((p) => p.y);
+        const fill = Math.max((Math.max(...widths) - Math.min(...widths)) / (visible.right - visible.left), (Math.max(...heights) - Math.min(...heights)) / (visible.bottom - visible.top));
+        return { cornersInside, inView, painted, fill, borderVertices: town.border.length };
+      });
+      expect(result.cornersInside, "all four corners of the town's bounds are on screen above or beside the sheet").toBe(4);
+      expect(result.fill).toBeGreaterThan(0.4);
+      expect(result.inView).toBeGreaterThan(result.borderVertices * 0.9);
+      expect(result.painted / Math.max(1, result.inView), "the town's border is drawn").toBeGreaterThan(0.6);
     });
-    expect(result.cornersInside, "all four corners of the town's bounds are on screen above or beside the sheet").toBe(4);
-    expect(result.fill).toBeGreaterThan(0.4);
-    expect(result.inView).toBeGreaterThan(result.borderVertices * 0.9);
-    expect(result.painted / Math.max(1, result.inView), "the town's border is drawn").toBeGreaterThan(0.6);
+    await test.step("choosing a town from the picker adds one history entry above Places, and Back goes to Places, then the town before", async () => {
+      const before = await page.evaluate(() => history.length);
+      await page.locator("#inspectorTitle .town-sheet-name").click();
+      await tapTown(page, "epping");
+      await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => history.length), "one entry for Places and one for the town").toBe(before + 2);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/places\/$/);
+      await expect(page.locator("[data-forest-town='epping']").first()).toBeVisible();
+      await waitForUiToSettle(page);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+      await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    });
+    await test.step("Back and Forward move between the towns chosen on the map", async () => {
+      await page.locator("#inspectorTitle .town-sheet-name").click();
+      await tapTown(page, "epping");
+      await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
+      await page.goBack();
+      await expect(page).toHaveURL(/\/places\/$/);
+      await waitForUiToSettle(page);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+      await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+      await page.goForward();
+      await expect(page).toHaveURL(/\/places\/$/);
+      await waitForUiToSettle(page);
+      await page.goForward();
+      await expect(page).toHaveURL(/\/places\/epping\/$/);
+      await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
+    });
   });
 
-  test("a walk page's figures sit in a row of the place page's square-cornered stat chips across the full width, each with an icon, and the title badge is large enough to read", async ({ page }) => {
+  test("a walk page shows its figures, keeps still when a filter is tapped and gives a stop its Did you know box", async ({ page }) => {
     await open(page, "/walks/save-the-forest");
-    const stats = page.locator("#inspectorBody .walk-stats");
-    await expect(stats).toBeVisible();
-    const items = stats.locator(".walk-stat");
-    expect(await items.count()).toBeGreaterThanOrEqual(2);
-    for (let i = 0; i < await items.count(); i++) {
-      await expect(items.nth(i).locator("img")).toBeVisible();
-      // The place page's stat chip: small rounded corners (8px), never the pill the walk tile's chips used to be.
-      expect(await items.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBe(8);
-    }
-    const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
-    const row = await stats.boundingBox();
-    const first = await items.first().boundingBox();
-    // The coin tile is the row's last tile (a sibling of the figure tiles), so the row's last tile closes the right edge.
-    const last = await stats.locator("> li").last().boundingBox();
-    expect(row.width).toBeGreaterThan(body.width - 2);
-    expect(first.x).toBeLessThan(body.x + 4);
-    expect(last.x + last.width).toBeGreaterThan(body.x + body.width - 4);
-    // The walk's own badge in the header was 44px wide; it is at least 1.5 times that.
-    const badge = await page.locator("#inspector .title-icon").first().boundingBox();
-    expect(badge.width).toBeGreaterThanOrEqual(66);
-  });
-  test("toggling a walk page's filter leaves the panel where it is and fills the full width", async ({ page }) => {
-    await open(page, "/walks/save-the-forest");
-    const panel = page.locator("#inspectorBody .walk-detail");
-    const rail = page.locator("#inspectorBody .filter-rail");
-    await expect(rail).toBeVisible();
-    const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
-    const bar = await rail.boundingBox();
-    expect(bar.width, "the filter row spans the whole panel").toBeGreaterThanOrEqual(body.width + 30);
-    const fold = page.locator("#inspectorBody .rail-fold");
-    if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-    // The walk page now opens with its Share and Maps row above the filter, so on a short phone sheet the first filter icon sits at the
-    // sheet's lower edge and the browser scrolls the sheet 2px to tap it. Bring it into view first: the check is that the filter
-    // itself moves nothing, not that a tap on a half-hidden icon does not scroll.
-    const icon = page.locator("#inspectorBody .rail-ico").first();
-    await icon.scrollIntoViewIfNeeded();
-    const before = await panel.boundingBox();
-    await icon.click();
-    // sample during the would-be slide
-    for (const wait of [0, 30, 120, 250]) {
-      await page.waitForTimeout(wait);
-      await expect(page.locator(".inspector-screen-ghost"), "no outgoing copy slides away").toHaveCount(0);
-      const now = await panel.boundingBox();
-      expect(Math.abs(now.x - before.x), "the panel does not slide sideways").toBeLessThanOrEqual(1);
-      expect(Math.abs(now.y - before.y)).toBeLessThanOrEqual(1);
-    }
-  });
-  test("a walk stop's Did you know box has a small icon on its right", async ({ page }) => {
-    await open(page, "/walks/save-the-forest");
-    await page.locator("[data-walk-stop]").first().click();
-    const fact = page.locator(".walk-stop-panel .walk-fact");
-    await expect(fact).toBeVisible();
-    const icon = fact.locator(".walk-fact-icon");
-    await expect(icon).toBeVisible();
-    const box = await fact.boundingBox();
-    const at = await icon.boundingBox();
-    expect(at.x + at.width / 2, "the icon is in the box's right half").toBeGreaterThan(box.x + box.width / 2);
-    expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
-    expect(at.width, "the icon is big enough to read as a lightbulb").toBeGreaterThanOrEqual(36);
-    expect(at.width).toBeLessThanOrEqual(48);
+    await test.step("a walk page's figures sit in a row of the place page's square-cornered stat chips across the full width, each with an icon, and the title badge is large enough to read", async () => {
+      const stats = page.locator("#inspectorBody .walk-stats");
+      await expect(stats).toBeVisible();
+      const items = stats.locator(".walk-stat");
+      expect(await items.count()).toBeGreaterThanOrEqual(2);
+      for (let i = 0; i < await items.count(); i++) {
+        await expect(items.nth(i).locator("img")).toBeVisible();
+        // The place page's stat chip: small rounded corners (8px), never the pill the walk tile's chips used to be.
+        expect(await items.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBe(8);
+      }
+      const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
+      const row = await stats.boundingBox();
+      const first = await items.first().boundingBox();
+      // The coin tile is the row's last tile (a sibling of the figure tiles), so the row's last tile closes the right edge.
+      const last = await stats.locator("> li").last().boundingBox();
+      expect(row.width).toBeGreaterThan(body.width - 2);
+      expect(first.x).toBeLessThan(body.x + 4);
+      expect(last.x + last.width).toBeGreaterThan(body.x + body.width - 4);
+      // The walk's own badge in the header was 44px wide; it is at least 1.5 times that.
+      const badge = await page.locator("#inspector .title-icon").first().boundingBox();
+      expect(badge.width).toBeGreaterThanOrEqual(66);
+    });
+    await test.step("toggling a walk page's filter leaves the panel where it is and fills the full width", async () => {
+      const panel = page.locator("#inspectorBody .walk-detail");
+      const rail = page.locator("#inspectorBody .filter-rail");
+      await expect(rail).toBeVisible();
+      const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
+      const bar = await rail.boundingBox();
+      expect(bar.width, "the filter row spans the whole panel").toBeGreaterThanOrEqual(body.width + 30);
+      const fold = page.locator("#inspectorBody .rail-fold");
+      if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+      // The walk page now opens with its Share and Maps row above the filter, so on a short phone sheet the first filter icon sits at the
+      // sheet's lower edge and the browser scrolls the sheet 2px to tap it. Bring it into view first: the check is that the filter
+      // itself moves nothing, not that a tap on a half-hidden icon does not scroll.
+      const icon = page.locator("#inspectorBody .rail-ico").first();
+      await icon.scrollIntoViewIfNeeded();
+      const before = await panel.boundingBox();
+      await icon.click();
+      // sample during the would-be slide
+      for (const wait of [0, 30, 120, 250]) {
+        await page.waitForTimeout(wait);
+        await expect(page.locator(".inspector-screen-ghost"), "no outgoing copy slides away").toHaveCount(0);
+        const now = await panel.boundingBox();
+        expect(Math.abs(now.x - before.x), "the panel does not slide sideways").toBeLessThanOrEqual(1);
+        expect(Math.abs(now.y - before.y)).toBeLessThanOrEqual(1);
+      }
+    });
+    await test.step("a walk stop's Did you know box has a small icon on its right", async () => {
+      await page.locator("[data-walk-stop]").first().click();
+      const fact = page.locator(".walk-stop-panel .walk-fact");
+      await expect(fact).toBeVisible();
+      const icon = fact.locator(".walk-fact-icon");
+      await expect(icon).toBeVisible();
+      const box = await fact.boundingBox();
+      const at = await icon.boundingBox();
+      expect(at.x + at.width / 2, "the icon is in the box's right half").toBeGreaterThan(box.x + box.width / 2);
+      expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
+      expect(at.width, "the icon is big enough to read as a lightbulb").toBeGreaterThanOrEqual(36);
+      expect(at.width).toBeLessThanOrEqual(48);
+    });
   });
   test("a walk stop's Did you know lightbulb glows on a loop, and does not animate when reduced motion is set", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -554,48 +657,6 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-sheet-loughton-walks.png");
-  });
-
-  test("each walk card is full width with a map preview drawn from the forest's own data, the walk icon on it, and its towns", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    const card = page.locator("#inspectorBody .walk-card", { hasText: "Loughton pub crawl" });
-    await expect(card).toBeVisible();
-    const sizes = await card.evaluate((el) => {
-      const list = el.closest(".walk-list").getBoundingClientRect();
-      const map = el.querySelector(".walk-card-map").getBoundingClientRect();
-      return { cardWidth: el.getBoundingClientRect().width, listWidth: list.width, mapWidth: map.width, mapHeight: map.height };
-    });
-    expect(sizes.cardWidth).toBeGreaterThanOrEqual(sizes.listWidth - 1);
-    expect(sizes.mapWidth).toBeGreaterThanOrEqual(sizes.cardWidth - 3);
-    expect(sizes.mapHeight).toBeGreaterThan(100);
-    await expect(card.locator(".walk-card-icon .app-icon")).toBeVisible();
-    // The icon sits in the foot beside the title, not over the map's route.
-    const iconBox = await card.locator(".walk-card-icon").boundingBox();
-    const mapBox = await card.locator(".walk-card-map").boundingBox();
-    expect(iconBox.y, "the badge starts on the map preview").toBeLessThan(mapBox.y + mapBox.height);
-    expect(iconBox.y + iconBox.height, "and runs on below its bottom edge, onto the foot").toBeGreaterThan(mapBox.y + mapBox.height);
-    expect(iconBox.x + iconBox.width / 2, "the badge sits on the right").toBeGreaterThan(mapBox.x + mapBox.width / 2);
-    expect(iconBox.y + iconBox.height / 2, "its centre is exactly on the map's bottom edge").toBeCloseTo(mapBox.y + mapBox.height, 0);
-    const titleBox = await card.locator(".walk-card-title").boundingBox();
-    expect(titleBox.y - (mapBox.y + mapBox.height), "the walk name sits directly below the map").toBeLessThan(20);
-    await expect(card.locator(".walk-card-title")).toHaveText("Loughton pub crawl");
-    // Real background detail: shapes from the forest, water, road and path data sit behind the route.
-    await page.waitForFunction(() => document.querySelectorAll('.walk-card[data-walk-id="loughton-pub-crawl"] .walk-map-back path').length > 3);
-  });
-
-  test("a walk crossing several places shows no place shields or names on its card", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    const card = page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]');
-    await card.scrollIntoViewIfNeeded();
-    await expect(card.locator(".walk-card-title")).toContainText("Turpin");
-    await expect(card.locator(".walk-card-meta")).toBeVisible();
-    // The card foot carries only the walk's coin chip (coin image and its +N); no place shield images or names.
-    await expect(card.locator(".walk-card-foot img:not(.walk-coin-img)"), "no shield images in the card foot").toHaveCount(0);
-    await expect(card).not.toContainText("High Beach");
-    await expect(card).not.toContainText("Loughton");
-    await expect(card.locator(".walk-card-foot .walk-card-coin-total")).toHaveText(/^\+\d+$/);
-    const fit = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
-    expect(fit.scroll).toBeLessThanOrEqual(fit.client);
   });
 
   for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
@@ -657,24 +718,6 @@ test.describe("town sheet and walks", () => {
     await expect(rowan.locator(".walk-card-difficulty")).toBeVisible();
   });
 
-  test("the all-walks page has no 'More walks to explore' section", async ({ page }) => {
-    await open(page, "/walks");
-    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-    await expect(page.locator("#inspectorBody details.walks-more")).toHaveCount(0);
-  });
-
-  test("a walk card's preview draws a thin route over a faded map backdrop", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    const style = await page.locator("#inspectorBody .walk-card").first().evaluate((card) => {
-      const route = getComputedStyle(card.querySelector(".walk-map-route"));
-      const casing = getComputedStyle(card.querySelector(".walk-map-route-casing"));
-      return { routeWidth: parseFloat(route.strokeWidth), casingWidth: parseFloat(casing.strokeWidth), backdrop: parseFloat(getComputedStyle(card.querySelector(".walk-map-back")).opacity) };
-    });
-    expect(style.routeWidth, "the route line is thin: narrower than its casing").toBeLessThan(style.casingWidth);
-    expect(style.routeWidth, "and thinner than the old heavy line").toBeLessThan(3);
-    expect(style.backdrop, "the backdrop is faded").toBeLessThan(0.6);
-  });
-
   test("snapshot: town panel with the Walks button, Loughton hub", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/");
@@ -723,19 +766,6 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(`${GOLDEN_HILL} .walk-card-coin-total`)).toBeVisible();
   }
 
-  test("a walk tile's difficulty and coin chips are the same size as each other", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    await coinTileReady(page);
-    const boxes = await page.locator(`${GOLDEN_HILL} .walk-card-chips > span`).evaluateAll((chips) => chips.map((chip) => {
-      const box = chip.getBoundingClientRect();
-      return { cls: chip.className, h: Math.round(box.height), text: chip.textContent.trim() };
-    }));
-    const difficulty = boxes.find((chip) => /difficulty/.test(chip.cls));
-    const coins = boxes.find((chip) => /walk-card-coin-total/.test(chip.cls));
-    expect(difficulty.text).toBe("Moderate");
-    expect(coins.h).toBe(difficulty.h);
-  });
-
   test("the difficulty and coin chips on a walk tile and a walk page are the place page's stat chip: its corners and type size, and a real chip height", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 10 });
@@ -767,20 +797,6 @@ test.describe("town sheet and walks", () => {
       expect(chip.radius, "corner radius").toBe(stat.radius);
       expect(Math.abs(chip.font - stat.font), "type size").toBeLessThanOrEqual(0.5);
     }
-  });
-
-  test("a walk tile shows the coin total with the coin image, and the walk's page shows the same count", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    await coinTileReady(page);
-    const chip = page.locator(`${GOLDEN_HILL} .walk-card-coin-total`);
-    await expect(chip.locator("img.walk-coin-img")).toBeVisible();
-    const tileText = (await chip.innerText()).trim();
-    expect(tileText).toMatch(/^\+3$/);
-    await page.locator(GOLDEN_HILL).click();
-    const badge = page.locator("#inspectorBody .walk-coins-badge");
-    await expect(badge).toBeVisible();
-    await expect(badge.locator("img.walk-coin-img")).toBeVisible();
-    await expect(badge).toContainText(tileText);
   });
 
   test("a walk with no coin-paying checkpoints shows no coin chip on its tile", async ({ page }) => {
@@ -1055,38 +1071,6 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("town-page-towns-file-failed-retry.png");
   });
 
-  test("Back and Forward move between the towns chosen on the map", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    await page.locator("#inspectorTitle .town-sheet-name").click();
-    await tapTown(page, "epping");
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
-    await page.goBack();
-    await expect(page).toHaveURL(/\/places\/$/);
-    await waitForUiToSettle(page);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await page.goForward();
-    await expect(page).toHaveURL(/\/places\/$/);
-    await waitForUiToSettle(page);
-    await page.goForward();
-    await expect(page).toHaveURL(/\/places\/epping\/$/);
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
-  });
-
-  test("Forward onto the picker's own history entry opens the picker again rather than showing nothing", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    await page.locator("#inspectorTitle .town-sheet-name").click();
-    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
-    await page.goBack();
-    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
-    await page.goForward();
-    // The picker has no bar of its own (the places list beside the map is the choice), so it is the places list on the map.
-    await expect(page).toHaveURL(/\/places\/$/);
-    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
-    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
-  });
-
   test("the town name opens the picker and choosing another town sets it", async ({ page }) => {
     await open(page, "/places/loughton/");
     await page.locator(".town-sheet-name").click();
@@ -1102,14 +1086,20 @@ test.describe("town sheet and walks", () => {
     expect(await page.evaluate(() => state.overviewFilters)).toEqual(["pubs"]);
   });
 
-  test("the all-walks page, with no town, lists the walks under a 'Walks in Epping Forest' heading, with no ordering caption", async ({ page }) => {
+  test("the all-walks page heads the forest's walks and has no 'More walks to explore' section", async ({ page }) => {
     await open(page, "/walks");
-    // The list's own heading is read aloud only; each place's group is headed by its name in the shared section heading.
-    await expect(page.locator("#inspectorBody #nearbyWalksHeading")).toHaveText("Walks in Epping Forest");
-    await expect(page.locator("#inspectorBody .nearby-walks .detail-section-heading").first()).toBeVisible();
-    await expect(page.locator("#inspectorBody .walks-caption")).toHaveCount(0);
-    await expect(page.locator("#inspectorBody")).not.toContainText(/nearest .* first/i);
-    expect(await page.locator("#inspectorBody .walk-card").count()).toBeGreaterThan(1);
+    await test.step("the all-walks page, with no town, lists the walks under a 'Walks in Epping Forest' heading, with no ordering caption", async () => {
+      // The list's own heading is read aloud only; each place's group is headed by its name in the shared section heading.
+      await expect(page.locator("#inspectorBody #nearbyWalksHeading")).toHaveText("Walks in Epping Forest");
+      await expect(page.locator("#inspectorBody .nearby-walks .detail-section-heading").first()).toBeVisible();
+      await expect(page.locator("#inspectorBody .walks-caption")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody")).not.toContainText(/nearest .* first/i);
+      expect(await page.locator("#inspectorBody .walk-card").count()).toBeGreaterThan(1);
+    });
+    await test.step("the all-walks page has no 'More walks to explore' section", async () => {
+      await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+      await expect(page.locator("#inspectorBody details.walks-more")).toHaveCount(0);
+    });
   });
 
   test("a place outside every town has no 'Located in' row", async ({ page }) => {
@@ -1170,17 +1160,36 @@ test.describe("town sheet and walks", () => {
 
 
 test.describe("the towns page", () => {
-  test("/places/ opens the towns map with no Cancel button, and Escape leaves it for Nearby", async ({ page }) => {
+  test("the Places page opens a town and Back returns, and Escape leaves for Nearby", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/places/");
     await page.waitForFunction(() => loadedTowns());
-    // The places page has no bar of its own (no Cancel, nothing to pick by name): the places list is the choice, beside the map.
-    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/\/nearby/);
+    await test.step("/places/ opens the towns map with no Cancel button", async () => {
+      // The places page has no bar of its own (no Cancel, nothing to pick by name): the places list is the choice, beside the map.
+      await expect(page.locator("[data-forest-town]").first()).toBeVisible();
+      await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Choose a place" })).toBeHidden();
+    });
+    await test.step("Back from a town opened on the Places page returns to /places/ (header Back button)", async () => {
+      await page.locator("[data-forest-town='loughton']").first().click();
+      await expect(page).toHaveURL(/\/places\/loughton\/$/);
+      await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+      await page.locator("#inspectorBack").click();
+      await expect(page).toHaveURL(/\/places\/$/);
+      await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
+    });
+    await test.step("browser Back from a town opened on the Places page returns to /places/", async () => {
+      await page.locator("[data-forest-town='loughton']").first().click();
+      await expect(page).toHaveURL(/\/places\/loughton\/$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/places\/$/);
+      await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
+    });
+    await test.step("Escape leaves the towns map for Nearby", async () => {
+      await page.keyboard.press("Escape");
+      await expect(page).toHaveURL(/\/nearby/);
+    });
   });
 
   test("the town page's Explore the forest button, at the foot of the About tab, opens the towns map", async ({ page }) => {
@@ -1212,31 +1221,6 @@ test.describe("the towns page", () => {
     await page.waitForFunction(() => loadedTowns());
     await expect(page).toHaveURL(/\/places\/$/);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
-  });
-
-  test("Back from a town opened on the Places page returns to /places/ (header Back button)", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page, "/places/");
-    await page.waitForFunction(() => loadedTowns());
-    await page.locator("[data-forest-town='loughton']").first().click();
-    await expect(page).toHaveURL(/\/places\/loughton\/$/);
-    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
-    await page.locator("#inspectorBack").click();
-    await expect(page).toHaveURL(/\/places\/$/);
-    await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
-  });
-
-  test("browser Back from a town opened on the Places page returns to /places/", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page, "/places/");
-    await page.waitForFunction(() => loadedTowns());
-    await page.locator("[data-forest-town='loughton']").first().click();
-    await expect(page).toHaveURL(/\/places\/loughton\/$/);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/places\/$/);
-    await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
   });
 
   for (const [label, goBack] of [["header Back button", (page) => page.locator("#inspectorBack").click()], ["browser Back", (page) => page.goBack()]]) {

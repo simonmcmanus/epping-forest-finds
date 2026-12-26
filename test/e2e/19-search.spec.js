@@ -15,19 +15,46 @@ test.describe("Searching the map", () => {
     await setup(page);
   });
 
-  test("a town's name, even part of it, finds the town: sign-post icon, 'Place', opens its page, and Back returns to Search", async ({ page }) => {
-    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", "lough");
-    const row = page.locator("#mapSearchResults .search-town").first();
-    await expect(row).toContainText("Loughton");
-    await expect(row).toContainText("Place");
-    await expect(row.locator(".town-link-icon img")).toHaveCount(1);
-    await row.locator("a").click();
-    await expect(page).toHaveURL(/\/places\/loughton\/$/);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/nearby\/search/);
-    await expect(page.locator("#mapSearchInput")).toBeVisible();
+  test("a town is found by part of its name and Back returns to Search, where picking a result releases the field", async ({ page }) => {
+    await test.step("a town's name, even part of it, finds the town: sign-post icon, 'Place', opens its page, and Back returns to Search", async () => {
+      await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "lough");
+      const row = page.locator("#mapSearchResults .search-town").first();
+      await expect(row).toContainText("Loughton");
+      await expect(row).toContainText("Place");
+      await expect(row.locator(".town-link-icon img")).toHaveCount(1);
+      await row.locator("a").click();
+      await expect(page).toHaveURL(/\/places\/loughton\/$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/nearby\/search/);
+      await expect(page.locator("#mapSearchInput")).toBeVisible();
+    });
+    await test.step("picking a search result dismisses the keyboard by releasing the search field", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", FIXTURE_PLACE);
+      await page.focus("#mapSearchInput");
+      await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText(FIXTURE_PLACE);
+      // Record whether the field still holds focus at the moment the place opens; once the
+      // results screen is replaced the field is gone, so the end state alone proves nothing.
+      await page.evaluate(() => {
+        window.__focusWhenOpened = null;
+        const original = window.openSearchResult;
+        window.openSearchResult = function (...args) {
+          window.__focusWhenOpened = document.activeElement === document.getElementById("mapSearchInput");
+          return original.apply(this, args);
+        };
+      });
+
+      // iOS Safari does not move focus to a tapped button, so the field keeps it unless the app
+      // lets go. A scripted click reproduces that (Playwright's own click would focus the button).
+      await page.evaluate(() => document.querySelector("#mapSearchResults .nearest-item").click());
+
+      await page.waitForFunction(
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Railway Bell")
+      );
+      expect(await page.evaluate(() => window.__focusWhenOpened)).toBe(false);
+    });
   });
 
   for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
@@ -109,16 +136,60 @@ test.describe("Searching the map", () => {
   });
   });
 
-  test("the search panel is one dark colour to its bottom edge, with no grey showing under the results", async ({ page }) => {
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", "zzzzq");
-    await expect(page.locator("#mapSearchResults")).toContainText("Nothing on the map");
-    const colours = await page.evaluate(() => {
-      const bg = (q) => getComputedStyle(document.querySelector(q)).backgroundColor;
-      return { panel: bg("aside.inspector"), body: bg(".inspector-body") };
+  test("the dark Search panel is one colour, and arrow keys step through the results", async ({ page }) => {
+    await test.step("the search panel is one dark colour to its bottom edge, with no grey showing under the results", async () => {
+      await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "zzzzq");
+      await expect(page.locator("#mapSearchResults")).toContainText("Nothing on the map");
+      const colours = await page.evaluate(() => {
+        const bg = (q) => getComputedStyle(document.querySelector(q)).backgroundColor;
+        return { panel: bg("aside.inspector"), body: bg(".inspector-body") };
+      });
+      expect(colours.panel).toBe(colours.body);
     });
-    expect(colours.panel).toBe(colours.body);
+    await test.step("arrow keys step from the search field into the results, and Enter opens the focused row", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "oak");
+
+      const rows = page.locator("#mapSearchResults .nearest-item");
+      await expect(rows.first()).toBeVisible();
+      const rowCount = await rows.count();
+      expect(rowCount, "enough oak results in the fixture data to step through").toBeGreaterThanOrEqual(3);
+
+      const input = page.locator("#mapSearchInput");
+      await input.focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(rows.first()).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(rows.nth(1)).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(rows.nth(2)).toBeFocused();
+
+      await page.keyboard.press("ArrowUp");
+      await expect(rows.nth(1)).toBeFocused();
+      // ArrowUp from the first row goes back up into the search field, unlike the plain Nearby
+      // list which has no field above it.
+      await page.keyboard.press("ArrowUp");
+      await expect(rows.first()).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(input).toBeFocused();
+
+      const secondRowInfo = await rows.nth(1).evaluate((el) => ({ type: el.dataset.searchType, key: el.dataset.searchKey }));
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await expect(rows.nth(1)).toBeFocused();
+      await page.keyboard.press("Enter");
+
+      await page.waitForFunction(() => Boolean(state.selected));
+      const selectedMatches = await page.evaluate((expected) => {
+        const key = expected.type === "tree" ? treeHashKey(state.selected.item)
+          : expected.type === "landmark" ? placeHashKey(state.selected.item)
+          : null;
+        return state.selected?.type === expected.type && key === expected.key;
+      }, secondRowInfo);
+      expect(selectedMatches).toBe(true);
+    });
   });
 
   test("snapshot: search results with a walk card", async ({ page }) => {
@@ -147,95 +218,83 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveScreenshot("search-results-walks.png");
   });
 
-  test("the Search header shows the restrained magnifier glyph", async ({ page }) => {
-    await page.click("#searchToggle");
-    const icon = page.locator("#inspectorTitleEmoji svg.header-ui-icon--search");
-    await expect(icon).toBeVisible();
-    // Half the 84px sign size used by the town and forest panels.
-    await expect.poll(async () => Math.round((await icon.boundingBox())?.height || 0)).toBe(42);
-    expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);
-  });
+  test("the search icon opens Search, with its glyph, focus ring and example searches", async ({ page }) => {
+    await test.step("the search icon in the main navigation opens the search screen", async () => {
+      await expect(page.locator("#searchToggle")).toBeVisible();
 
-  test("the search icon in the main navigation opens the search screen", async ({ page }) => {
-    await expect(page.locator("#searchToggle")).toBeVisible();
+      await page.click("#searchToggle");
 
-    await page.click("#searchToggle");
-
-    await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Search")
-    );
-    await expect(page.locator("#mapSearchInput")).toBeVisible();
-    await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
-    await expect(page).toHaveURL(/\/nearby\/search$/);
-  });
-
-  test("the focused search field shows a solid ring that contrasts with the idle field by at least 3:1", async ({ page }) => {
-    await page.click("#searchToggle");
-    const input = page.locator("#mapSearchInput");
-    await expect(input).toBeVisible();
-    await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
-    const read = () => page.evaluate(() => {
-      const field = document.querySelector(".search-field");
-      const inputEl = document.getElementById("mapSearchInput");
-      const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
-      const lum = ([r, g, b]) => {
-        const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-      };
-      const ringOf = (el) => {
-        const s = getComputedStyle(el);
-        return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0
-          ? { width: parseFloat(s.outlineWidth), color: s.outlineColor } : null;
-      };
-      // The ring may sit on the field wrapper or the input itself; take whichever is drawn.
-      const ring = ringOf(field) || ringOf(inputEl);
-      return { ring, ringLum: ring ? lum(rgb(ring.color)) : null };
+      await page.waitForFunction(
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Search")
+      );
+      await expect(page.locator("#mapSearchInput")).toBeVisible();
+      await expect(page.locator("#searchToggle")).toHaveClass(/screen-active/);
+      await expect(page).toHaveURL(/\/nearby\/search$/);
     });
-    const idle = await read();
-    expect(idle.ring).toBeNull();
-    await input.focus();
-    const focused = await read();
-    expect(focused.ring).not.toBeNull();
-    expect(focused.ring.width).toBeGreaterThanOrEqual(3);
-    const [hi, lo] = [Math.max(focused.ringLum, 1), Math.min(focused.ringLum, 1)];
-    // Ring against a white surface (the idle field's own background).
-    expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(3);
-  });
-
-  test("results are listed the way the nearby view lists places", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", FIXTURE_PLACE);
-
-    const result = page.locator("#mapSearchResults .nearest-item").first();
-    await expect(result).toContainText(FIXTURE_PLACE);
-    await expect(result).toContainText("Pubs");
-    await expect(result.locator(":scope > .nearest-icon + .nearest-content")).toBeVisible();
-  });
-
-  test("picking a search result dismisses the keyboard by releasing the search field", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", FIXTURE_PLACE);
-    await page.focus("#mapSearchInput");
-    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText(FIXTURE_PLACE);
-    // Record whether the field still holds focus at the moment the place opens; once the
-    // results screen is replaced the field is gone, so the end state alone proves nothing.
-    await page.evaluate(() => {
-      window.__focusWhenOpened = null;
-      const original = window.openSearchResult;
-      window.openSearchResult = function (...args) {
-        window.__focusWhenOpened = document.activeElement === document.getElementById("mapSearchInput");
-        return original.apply(this, args);
-      };
+    await test.step("the Search header shows the restrained magnifier glyph", async () => {
+      await page.click("#searchToggle");
+      const icon = page.locator("#inspectorTitleEmoji svg.header-ui-icon--search");
+      await expect(icon).toBeVisible();
+      // Half the 84px sign size used by the town and forest panels.
+      await expect.poll(async () => Math.round((await icon.boundingBox())?.height || 0)).toBe(42);
+      expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);
     });
+    await test.step("the focused search field shows a solid ring that contrasts with the idle field by at least 3:1", async () => {
+      await page.click("#searchToggle");
+      const input = page.locator("#mapSearchInput");
+      await expect(input).toBeVisible();
+      await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+      const read = () => page.evaluate(() => {
+        const field = document.querySelector(".search-field");
+        const inputEl = document.getElementById("mapSearchInput");
+        const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+        const lum = ([r, g, b]) => {
+          const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+          return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+        };
+        const ringOf = (el) => {
+          const s = getComputedStyle(el);
+          return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0
+            ? { width: parseFloat(s.outlineWidth), color: s.outlineColor } : null;
+        };
+        // The ring may sit on the field wrapper or the input itself; take whichever is drawn.
+        const ring = ringOf(field) || ringOf(inputEl);
+        return { ring, ringLum: ring ? lum(rgb(ring.color)) : null };
+      });
+      const idle = await read();
+      expect(idle.ring).toBeNull();
+      await input.focus();
+      const focused = await read();
+      expect(focused.ring).not.toBeNull();
+      expect(focused.ring.width).toBeGreaterThanOrEqual(3);
+      const [hi, lo] = [Math.max(focused.ringLum, 1), Math.min(focused.ringLum, 1)];
+      // Ring against a white surface (the idle field's own background).
+      expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(3);
+    });
+    await test.step("the empty search screen offers example searches that can be tapped", async () => {
+      await page.click("#searchToggle");
 
-    // iOS Safari does not move focus to a tapped button, so the field keeps it unless the app
-    // lets go. A scripted click reproduces that (Playwright's own click would focus the button).
-    await page.evaluate(() => document.querySelector("#mapSearchResults .nearest-item").click());
+      const examples = page.locator("#mapSearchResults .search-example");
+      await expect(examples).toHaveCount(5);
+      await expect(page.getByRole("button", { name: "Pub", exact: true })).toBeVisible();
+      await expect(page.locator("#mapSearchResults .nearest-item")).toHaveCount(0);
 
-    await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Railway Bell")
-    );
-    expect(await page.evaluate(() => window.__focusWhenOpened)).toBe(false);
+      // The examples sit inside the dashed prompt box, not below it.
+      const box = await page.locator("#mapSearchResults .empty").boundingBox();
+      for (let i = 0; i < 5; i += 1) {
+        const chip = await examples.nth(i).boundingBox();
+        expect(chip.y).toBeGreaterThanOrEqual(box.y);
+        expect(chip.y + chip.height).toBeLessThanOrEqual(box.y + box.height);
+      }
+
+      for (const label of ["Oak", "Pub", "Café", "Cow", "Forest Road"]) {
+        await page.fill("#mapSearchInput", "");
+        await page.getByRole("button", { name: label, exact: true }).click();
+        await expect(page.locator("#mapSearchInput")).toHaveValue(label);
+        await expect(page.locator("#mapSearchClear")).toBeVisible();
+        await expect(page.locator("#mapSearchResults .nearest-item").first(), `${label} finds results`).toBeVisible();
+      }
+    });
   });
 
   test("a place featured in the Ledger links back to its edition", async ({ page }) => {
@@ -246,61 +305,30 @@ test.describe("Searching the map", () => {
     await expect(page.locator(".ledger-mention a")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-09-03.html");
   });
 
-  test("category groups and subcategories discover places whose names are unknown", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", "Cafés");
+  test("category words find places, and a query with no match offers Browse by town", async ({ page }) => {
+    await test.step("category groups and subcategories discover places whose names are unknown", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "Cafés");
 
-    await expect(page.locator('#mapSearchResults [data-search-type="landmark"]').first()).toBeVisible();
-    const matchesCafe = await page.evaluate(() => {
-      return state.searchHighlightResults.some((result) => result.item?.category === "cafe");
+      await expect(page.locator('#mapSearchResults [data-search-type="landmark"]').first()).toBeVisible();
+      const matchesCafe = await page.evaluate(() => {
+        return state.searchHighlightResults.some((result) => result.item?.category === "cafe");
+      });
+      expect(matchesCafe).toBe(true);
+
+      await page.fill("#mapSearchInput", "Food");
+      await expect(page.locator('#mapSearchResults [data-search-type="landmark"]').first()).toBeVisible();
     });
-    expect(matchesCafe).toBe(true);
+    await test.step("a query that matches nothing offers Browse by town, which opens the places list", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "zzzqqqnothinghere");
 
-    await page.fill("#mapSearchInput", "Food");
-    await expect(page.locator('#mapSearchResults [data-search-type="landmark"]').first()).toBeVisible();
-  });
-
-  test("arrow keys step from the search field into the results, and Enter opens the focused row", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", "oak");
-
-    const rows = page.locator("#mapSearchResults .nearest-item");
-    await expect(rows.first()).toBeVisible();
-    const rowCount = await rows.count();
-    expect(rowCount, "enough oak results in the fixture data to step through").toBeGreaterThanOrEqual(3);
-
-    const input = page.locator("#mapSearchInput");
-    await input.focus();
-    await page.keyboard.press("ArrowDown");
-    await expect(rows.first()).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(rows.nth(1)).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(rows.nth(2)).toBeFocused();
-
-    await page.keyboard.press("ArrowUp");
-    await expect(rows.nth(1)).toBeFocused();
-    // ArrowUp from the first row goes back up into the search field, unlike the plain Nearby
-    // list which has no field above it.
-    await page.keyboard.press("ArrowUp");
-    await expect(rows.first()).toBeFocused();
-    await page.keyboard.press("ArrowUp");
-    await expect(input).toBeFocused();
-
-    const secondRowInfo = await rows.nth(1).evaluate((el) => ({ type: el.dataset.searchType, key: el.dataset.searchKey }));
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
-    await expect(rows.nth(1)).toBeFocused();
-    await page.keyboard.press("Enter");
-
-    await page.waitForFunction(() => Boolean(state.selected));
-    const selectedMatches = await page.evaluate((expected) => {
-      const key = expected.type === "tree" ? treeHashKey(state.selected.item)
-        : expected.type === "landmark" ? placeHashKey(state.selected.item)
-        : null;
-      return state.selected?.type === expected.type && key === expected.key;
-    }, secondRowInfo);
-    expect(selectedMatches).toBe(true);
+      const link = page.locator("#mapSearchResults").getByRole("link", { name: "Browse by town" });
+      await expect(link).toBeVisible();
+      await expect(page.locator("#mapSearchResults .town-sheet-row, #mapSearchResults [data-town-slug]")).toHaveCount(0);
+      await link.click();
+      await expect(page).toHaveURL(/\/places\/?$/);
+    });
   });
 
   test("keyboard focus stays visible inside the scrollable results list", { tag: "@desktop" }, async ({ page }) => {
@@ -344,23 +372,6 @@ test.describe("Searching the map", () => {
     expect(tabInView).toBe(true);
   });
 
-  test("searching a tree tag finds that tree, and choosing it navigates there", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", FIXTURE_TREE.tagNumber);
-
-    const result = page.locator("#mapSearchResults .nearest-item").first();
-    await expect(result).toContainText(FIXTURE_TREE.commonName);
-    await expect(result).toContainText(FIXTURE_TREE.tagNumber);
-
-    await result.click();
-
-    await page.waitForFunction(
-      (name) => document.getElementById("inspectorTitle")?.textContent?.includes(name),
-      FIXTURE_TREE.commonName
-    );
-    await expect(page).toHaveURL(new RegExp(`tree=${FIXTURE_TREE.hashKey}`));
-  });
-
   test("picking a live cow with no serial number opens that cow, titled 'Cow'", async ({ page }) => {
     // The live feed gives collars a position and a type only; registered last, so it replaces the fixture feed.
     await page.route("**/api/cows**", (route) => route.fulfill({
@@ -389,80 +400,57 @@ test.describe("Searching the map", () => {
     await page.waitForFunction((expected) => state.selected && state.selected.type === "cow" && cowKey(state.selected.item) === expected, key);
   });
 
-  test("a species and generic tree type can be searched together", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", "oak tree");
+  test("Search lists species, places and tags, says when nothing matches and puts the prompt back when cleared", async ({ page }) => {
+    await test.step("a species and generic tree type can be searched together", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "oak tree");
 
-    const first = page.locator('#mapSearchResults [data-search-type="tree"]').first();
-    await expect(first).toBeVisible();
-    await expect(first).toContainText(/oak/i);
-  });
+      const first = page.locator('#mapSearchResults [data-search-type="tree"]').first();
+      await expect(first).toBeVisible();
+      await expect(first).toContainText(/oak/i);
+    });
+    await test.step("results are listed the way the nearby view lists places", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", FIXTURE_PLACE);
 
-  test("a street split across many map ways is offered once, and can be navigated to", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", FIXTURE_ROAD);
+      const result = page.locator("#mapSearchResults .nearest-item").first();
+      await expect(result).toContainText(FIXTURE_PLACE);
+      await expect(result).toContainText("Pubs");
+      await expect(result.locator(":scope > .nearest-icon + .nearest-content")).toBeVisible();
+    });
+    await test.step("a query that matches nothing says so rather than showing an empty list", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "zzzqqqnothinghere");
 
-    // Roads are not in the nearby list at all, so search is the only way to steer to one.
-    const roadRows = page.locator('#mapSearchResults [data-search-type="road"]');
-    await expect(roadRows.first()).toBeVisible();
+      await expect(page.locator("#mapSearchResults")).toContainText("Nothing on the map matches");
+      await expect(page.locator("#mapSearchResults .nearest-item")).toHaveCount(0);
+    });
+    await test.step("clearing the field puts the prompt back", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", FIXTURE_PLACE);
+      await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
 
-    // OpenStreetMap splits this street into 164 separate ways; the list offers it once.
-    const named = await page.evaluate((name) => {
-      const ways = state.roads.filter((road) => road.name === name).length;
-      const rows = searchMapFeatures(name)
-        .filter((result) => result.type === "road" && result.item.name === name).length;
-      return { ways, rows };
-    }, FIXTURE_ROAD);
-    expect(named.ways).toBeGreaterThan(1);
-    expect(named.rows).toBe(1);
+      await page.click("#mapSearchClear");
 
-    await roadRows.first().click();
+      await expect(page.locator("#mapSearchInput")).toHaveValue("");
+      await expect(page.locator("#mapSearchResults")).toContainText("Search for a tree tag");
+    });
+    await test.step("searching a tree tag finds that tree, and choosing it navigates there", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", FIXTURE_TREE.tagNumber);
 
-    await expect(page).toHaveURL(/#road=/);
-  });
+      const result = page.locator("#mapSearchResults .nearest-item").first();
+      await expect(result).toContainText(FIXTURE_TREE.commonName);
+      await expect(result).toContainText(FIXTURE_TREE.tagNumber);
 
-  test("a query that matches nothing says so rather than showing an empty list", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", "zzzqqqnothinghere");
+      await result.click();
 
-    await expect(page.locator("#mapSearchResults")).toContainText("Nothing on the map matches");
-    await expect(page.locator("#mapSearchResults .nearest-item")).toHaveCount(0);
-  });
-
-  test("a query that matches nothing offers Browse by town, which opens the places list", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", "zzzqqqnothinghere");
-
-    const link = page.locator("#mapSearchResults").getByRole("link", { name: "Browse by town" });
-    await expect(link).toBeVisible();
-    await expect(page.locator("#mapSearchResults .town-sheet-row, #mapSearchResults [data-town-slug]")).toHaveCount(0);
-    await link.click();
-    await expect(page).toHaveURL(/\/places\/?$/);
-  });
-
-  test("the empty search screen offers example searches that can be tapped", async ({ page }) => {
-    await page.click("#searchToggle");
-
-    const examples = page.locator("#mapSearchResults .search-example");
-    await expect(examples).toHaveCount(5);
-    await expect(page.getByRole("button", { name: "Pub", exact: true })).toBeVisible();
-    await expect(page.locator("#mapSearchResults .nearest-item")).toHaveCount(0);
-
-    // The examples sit inside the dashed prompt box, not below it.
-    const box = await page.locator("#mapSearchResults .empty").boundingBox();
-    for (let i = 0; i < 5; i += 1) {
-      const chip = await examples.nth(i).boundingBox();
-      expect(chip.y).toBeGreaterThanOrEqual(box.y);
-      expect(chip.y + chip.height).toBeLessThanOrEqual(box.y + box.height);
-    }
-
-    for (const label of ["Oak", "Pub", "Café", "Cow", "Forest Road"]) {
-      await page.fill("#mapSearchInput", "");
-      await page.getByRole("button", { name: label, exact: true }).click();
-      await expect(page.locator("#mapSearchInput")).toHaveValue(label);
-      await expect(page.locator("#mapSearchClear")).toBeVisible();
-      await expect(page.locator("#mapSearchResults .nearest-item").first(), `${label} finds results`).toBeVisible();
-    }
+      await page.waitForFunction(
+        (name) => document.getElementById("inspectorTitle")?.textContent?.includes(name),
+        FIXTURE_TREE.commonName
+      );
+      await expect(page).toHaveURL(new RegExp(`tree=${FIXTURE_TREE.hashKey}`));
+    });
   });
 
   test("tapping an example search runs it without raising the keyboard, and the field still takes focus when tapped", async ({ page }) => {
@@ -475,17 +463,6 @@ test.describe("Searching the map", () => {
 
     await page.locator("#mapSearchInput").click();
     await expect(page.locator("#mapSearchInput")).toBeFocused();
-  });
-
-  test("clearing the field puts the prompt back", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", FIXTURE_PLACE);
-    await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
-
-    await page.click("#mapSearchClear");
-
-    await expect(page.locator("#mapSearchInput")).toHaveValue("");
-    await expect(page.locator("#mapSearchResults")).toContainText("Search for a tree tag");
   });
 
   test("typing a query highlights the top matches and frames all of them, live", async ({ page }) => {
@@ -564,18 +541,42 @@ test.describe("Searching the map", () => {
     expect(lookup.opacity).toBe(1);
   });
 
-  test("the nearby button is the way back out of search", async ({ page }) => {
-    await page.click("#searchToggle");
-    await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Search")
-    );
+  test("Nearby is the way out of Search, and a street is offered once and can be navigated to", async ({ page }) => {
+    await test.step("the nearby button is the way back out of search", async () => {
+      await page.click("#searchToggle");
+      await page.waitForFunction(
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Search")
+      );
 
-    await page.click("#nearbyToggle");
+      await page.click("#nearbyToggle");
 
-    await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
-    );
-    await expect(page).not.toHaveURL(/\/search/);
+      await page.waitForFunction(
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
+      );
+      await expect(page).not.toHaveURL(/\/search/);
+    });
+    await test.step("a street split across many map ways is offered once, and can be navigated to", async () => {
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", FIXTURE_ROAD);
+
+      // Roads are not in the nearby list at all, so search is the only way to steer to one.
+      const roadRows = page.locator('#mapSearchResults [data-search-type="road"]');
+      await expect(roadRows.first()).toBeVisible();
+
+      // OpenStreetMap splits this street into 164 separate ways; the list offers it once.
+      const named = await page.evaluate((name) => {
+        const ways = state.roads.filter((road) => road.name === name).length;
+        const rows = searchMapFeatures(name)
+          .filter((result) => result.type === "road" && result.item.name === name).length;
+        return { ways, rows };
+      }, FIXTURE_ROAD);
+      expect(named.ways).toBeGreaterThan(1);
+      expect(named.rows).toBe(1);
+
+      await roadRows.first().click();
+
+      await expect(page).toHaveURL(/#road=/);
+    });
   });
 });
 
@@ -684,25 +685,24 @@ test.describe("Searching while the tree data is still loading", () => {
     return releaseTrees;
   }
 
-  test("Search says results may be incomplete while the trees are still loading", async ({ page }) => {
+  test("Search says the trees are still loading, then updates its results when they arrive while it is open", async ({ page }) => {
     const releaseTrees = await openSearchWithTreesHeld(page);
-    await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees, results may be incomplete");
-    await expect(page.locator("#mapSearchResults")).not.toContainText("Nothing on the map matches");
-    releaseTrees();
-  });
-
-  test("Search updates its results when the tree data arrives while it is open", async ({ page }) => {
-    const releaseTrees = await openSearchWithTreesHeld(page);
-    await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees");
-    // The other map layers parse on the same main thread as the trees. Let them finish first, so the
-    // time left after the trees are let go is the trees' own (on a slow machine it is otherwise spent on roads).
-    for (const step of ["places", "paths", "roads", "environment"]) {
-      await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/done/);
-    }
-    releaseTrees();
-    await expect(page.locator('#mapSearchResults [data-search-type="tree"]').first()).toBeVisible();
-    await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");
-    await expect(page.locator("#mapSearchResults")).toContainText(/oak/i);
+    await test.step("Search says results may be incomplete while the trees are still loading", async () => {
+      await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees, results may be incomplete");
+      await expect(page.locator("#mapSearchResults")).not.toContainText("Nothing on the map matches");
+    });
+    await test.step("Search updates its results when the tree data arrives while it is open", async () => {
+      await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees");
+      // The other map layers parse on the same main thread as the trees. Let them finish first, so the
+      // time left after the trees are let go is the trees' own (on a slow machine it is otherwise spent on roads).
+      for (const step of ["places", "paths", "roads", "environment"]) {
+        await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/done/);
+      }
+      releaseTrees();
+      await expect(page.locator('#mapSearchResults [data-search-type="tree"]').first()).toBeVisible();
+      await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");
+      await expect(page.locator("#mapSearchResults")).toContainText(/oak/i);
+    });
   });
 
   // The note is about trees and places only. A slow roads, paths or environment download (the

@@ -149,14 +149,30 @@ function christmasRobinObstacles(region, panel, skip = null) {
   return found;
 }
 
+// Whether the sheet is on its way down, under a robin that is out, to where there is room to stand on it: a window
+// narrowed to the bottom sheet starts it at the side panel's height. Never true of a robin that is not out, so one with
+// nowhere to perch is not brought out on the way.
+function christmasRobinSheetComingDown(button, panel) {
+  if (!christmasRobin.out) return false;
+  const from = panel.offsetTop;
+  const slide = panel.getAnimations?.().find((move) => /** @type {CSSTransition} */ (move).transitionProperty === "height");
+  if (!slide) return false;
+  // Its keyframes are unresolved calc(), so where it ends is read from the layout there, and it is put straight back.
+  const at = slide.currentTime;
+  slide.currentTime = Number(slide.effect.getComputedTiming().endTime) - 1;
+  const to = panel.offsetTop;
+  slide.currentTime = at;
+  return to > from && to >= button.offsetHeight;
+}
+
 // Keeps the robin on the panel's edge, as far along from its usual place as it last was, without looking around.
 // --robin-top and --robin-right are what css/map-ui.css positions it from.
 function christmasRobinFollow() {
   const { button, panel, shift } = christmasRobin;
   button.style.setProperty("--robin-top", `${panel.offsetTop}px`);
   button.style.setProperty("--robin-right", `${panel.offsetLeft + panel.offsetWidth - shift}px`);
-  // Under a full-height sheet's edge, where there is no room over it (the CSS keeps him below the top of the screen).
-  button.classList.toggle("is-over", button.offsetTop + button.offsetHeight > panel.offsetTop);
+  // No room above a full-height sheet.
+  button.classList.toggle("is-crowded", panel.offsetTop < button.offsetHeight && !christmasRobinSheetComingDown(button, panel));
 }
 
 // Where he stands on the map, in its CSS pixels, as he was last placed: { x, y, w, h }, or null while he is not out.
@@ -234,6 +250,11 @@ function christmasRobinPlace() {
     christmasRobinFollow();
     christmasRobin.out = home && !button.classList.contains("is-blocked");
     christmasRobinMark(christmasRobin.out);
+    return;
+  }
+  // It rides the sheet down, over whatever it passes, and is looked at again when the slide ends.
+  if (home && christmasRobin.out && christmasRobinSheetComingDown(button, panel)) {
+    christmasRobinFollow();
     return;
   }
   const perch = ["--robin-top", "--robin-right"].map((name) => [name, button.style.getPropertyValue(name)]);
@@ -395,9 +416,9 @@ function christmasRobinVisit() {
   const robin = christmasRobin;
   const { button, panel } = robin;
   const title = panel.querySelector("#inspectorTitle");
-  const end = title && christmasRobinMayVisit(christmasRobin) ? christmasRobinTitleEnd(title) : null;
-  // The grip's grab area reaches over the title of a panel down to one line.
-  const under = end && document.elementsFromPoint(end.right - 3, end.y).find((node) => !node.matches(".inspector-drag-handle"));
+  const end = title && christmasRobinMayVisit(christmasRobin) && !christmasRobinSheetComingDown(button, panel)
+    ? christmasRobinTitleEnd(title) : null;
+  const under = end && document.elementFromPoint(end.right - 3, end.y);
   // The bird lands to the right of the last letter, so it needs that much of the panel there.
   const flight = button.querySelector(".christmas-robin-flight").getBoundingClientRect();
   const left = end && end.right - CHRISTMAS_ROBIN_PECK_TIP.x - 3;
