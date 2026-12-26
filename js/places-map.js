@@ -881,15 +881,25 @@ function placesMapToScreen(point) {
   const dpr = pixelRatio();
   return at ? { x: at[0] * dpr, y: at[1] * dpr } : { x: NaN, y: NaN };
 }
+// How long a drop takes. Reading it is a look at the page's styles, so that is done once a frame, not once a pin.
+let placesMapDropTakes = 0;
+function placesMapDropMs() {
+  if (!placesMapDropTakes) {
+    placesMapDropTakes = motionToken("--motion-base", 200);
+    queueMicrotask(() => { placesMapDropTakes = 0; });
+  }
+  return placesMapDropTakes;
+}
 // How far a pin that is dropping on to the town still is above its place, in CSS pixels, and how much of it is there.
 function placesMapPinDrop(point) {
   const s = placesMap3d;
   if (!s.dropAt) return null;
   const stands = s.spot && placesMapToScreen(s.spot);
   if (stands && Math.hypot(point.x - stands.x, point.y - stands.y) < 1) return null;
-  const whole = motionToken("--motion-base", 200);
+  const whole = placesMapDropMs();
   const later = placesMapPinsLater();
-  if (performance.now() - s.dropAt >= whole + later) return null;
+  // The longest drop is over: nothing is asked of any pin from here. (On the way down, `dropAt` still says that they have set off.)
+  if (performance.now() - s.dropAt >= whole + later) { if (!s.landing) s.dropAt = 0; return null; }
   const { x, y, width, height } = bestVisibleCanvasRect();
   const far = Math.min(1, Math.hypot(point.x - x - width / 2, point.y - y - height / 2) / (Math.hypot(width, height) / 2));
   const t = (performance.now() - s.dropAt - far * later) / whole;
