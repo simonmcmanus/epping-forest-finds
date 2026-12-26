@@ -147,7 +147,7 @@ test.describe("Loading experience", () => {
 
   test("map canvas is visible once loading completes", async ({ page }) => {
     await page.goto("/nearby");
-    await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; }, { timeout: 30_000 });
+    await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; }, undefined, { timeout: 30_000 });
     await expect(page.locator("#mapCanvas")).toBeVisible();
   });
 
@@ -191,7 +191,7 @@ test.describe("Loading experience", () => {
 
   test("cows step completes with fixture data count", async ({ page }) => {
     await page.goto("/nearby");
-    await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; }, { timeout: 30_000 });
+    await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; }, undefined, { timeout: 30_000 });
     // The fixture has 2 cows; the step-count badge should reflect that
     await expect(page.locator("[data-step-count='cows']")).toContainText("2");
   });
@@ -270,7 +270,7 @@ test.describe("Loading experience", () => {
   test("snapshot: map ready state", async ({ page }) => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed")); // pre-feature pixels: the overlay never lands, so no tree carries the cue
     await page.goto("/nearby");
-    await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; }, { timeout: 30_000 });
+    await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; }, undefined, { timeout: 30_000 });
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-ready.png", { fullPage: false });
