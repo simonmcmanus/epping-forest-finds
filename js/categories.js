@@ -293,7 +293,6 @@ const PLACE_PAINTINGS = {
   "/find/the-forest-gate-hotel/": ["pub-the-forest-gate-hotel"],
   "/find/the-foresters-arms/": ["pub-the-foresters-arms"],
   "/find/the-george/": ["pub-the-george"],
-  "/find/the-hobo-club/": ["pub-the-hobo-club"],
   "/find/the-loughton-club/": ["pub-the-loughton-club"],
   "/find/the-plough-e4/": ["pub-the-plough-e4"],
   "/find/the-queen-s-head/": ["pub-the-queen-s-head"],
