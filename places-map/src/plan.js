@@ -1,4 +1,4 @@
-import { rnd } from './util.js';
+import { inPoly, rnd } from './util.js';
 /* What the bytes of a house and of a tree stand for: the same in a town's own file (detail.js) and in the whole forest's (sketch.js) */
 export const METRE = 1 / 111.2;
 export const gapOf = (v) => 0.04 * Math.exp(v / 64);
@@ -19,6 +19,22 @@ export function homesOf(h, byte) {
     h.levels[j] = (is(j) >> 2) & 7;
     h.road[j] = 1 + (is(j) >> 5);
   }
+}
+/* A town's plan without what would stand in the foot of a building that has been moved or enlarged (buildings.js): a house or
+   a tree whose place is `under` it, and a large building whose middle is or that it stands on */
+export function without(plan, under) {
+  const kept = (o) => Array.from({ length: o.n }, (_, i) => i).filter((i) => !under.some((u) => u.at(o.x[i], o.y[i])));
+  const only = (o, list) => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, v?.length === o.n ? (ArrayBuffer.isView(v) ? v.constructor.from(list, (i) => v[i]) : list.map((i) => v[i])) : v]));
+  const [homes, trees] = [kept(plan.homes), kept(plan.trees)];
+  const below = (n) => trees.filter((i) => i < n).length;
+  const { near = plan.trees.n, first = plan.trees.n } = plan.trees;
+  const middle = (p) => p.reduce(([x, y], q) => [x + q[0] / p.length, y + q[1] / p.length], [0, 0]);
+  return {
+    ...plan,
+    homes: { ...only(plan.homes, homes), n: homes.length },
+    trees: { ...only(plan.trees, trees), n: trees.length, near: below(near), first: below(first) },
+    shapes: plan.shapes.filter((o) => !under.some((u) => u.at(...middle(o.p)) || inPoly(...u.foot, o.p))),
+  };
 }
 /* how large a recorded tree is, by the two bits for that */
 const SIZES = [1, 0.8, 0.62, 0.48];

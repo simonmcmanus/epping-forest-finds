@@ -20,7 +20,7 @@
     { "id": "church-wanstead", "name": "St Mary the Virgin", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-leytonstone", "name": "St John the Baptist", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "hunting-lodge", "name": "Queen Elizabeth’s Hunting Lodge", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "lopping-hall", "name": "Lopping Hall", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "lopping-hall", "name": "Lopping Hall", "scale": 1, "eastMetres": 6, "northMetres": -27 },
     { "id": "pub-kings-oak", "name": "The King’s Oak", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "obelisk", "name": "Boudicca’s Obelisk", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "temple", "name": "The Temple", "scale": 1, "eastMetres": 0, "northMetres": 0 },

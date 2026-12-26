@@ -8,6 +8,8 @@ import { clamp, xy } from './util.js';
 export const FILE = 'buildings.json';
 /* how long it is waited for, in ms: the map is made without it rather than late */
 const WAIT = 3000;
+/* what is cleared at a landmark's foot, in map units (about 111 m): to each side, behind and in front of it */
+const FOOT = { wide: 0.2, back: 0.2, front: 0.25 };
 
 export async function adjustments(base, wait = WAIT) {
   const stop = new AbortController();
@@ -34,7 +36,7 @@ export function parse(file) {
 
 /* Moves and sizes the buildings of a map that has just been made (world.js): their real places and where they stand with all of
    the forest or their town in view, so their bushes, taps and the plots they clear (plots.js) go with them. Each has its `scale`,
-   which map.js takes its size times. The trees that were planted before one that is moved or enlarged here are taken away */
+   which map.js takes its size times. A landmark that is moved or enlarged here also clears the houses and trees at its foot */
 export function adjust(W, by) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   const view = ([x, y]) => [x * co - y * si, x * si + y * co];
@@ -56,5 +58,12 @@ export function adjust(W, by) {
     if (!m.town) continue;
     const before = ([U, V]) => Math.abs(U - X) < m.v.w && V > Y - m.v.up && V < Y + 0.4;
     m.town.wood = m.town.wood.filter((q) => q.flat || !before(view([q.x, q.y])));
+    /* and the town's own, when it is come near to (detail.js) */
+    const [fx, fy] = view(m.p);
+    const at = (x, y) => {
+      const [U, V] = view([x, y]);
+      return Math.abs(U - fx) < FOOT.wide * scale && V > fy - FOOT.back * scale && V < fy + FOOT.front * scale;
+    };
+    (m.town.under ||= []).push({ at, foot: m.p });
   }
 }
